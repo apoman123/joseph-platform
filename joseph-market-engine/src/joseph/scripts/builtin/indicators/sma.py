@@ -56,6 +56,7 @@ class SimpleMovingAverage(joseph_script.Indicator):
         "length bars; empty until length bars exist."
     )
     CATEGORY = "Moving averages"
+    INCREMENTAL = True
     OVERLAY = True
     INPUTS = {
         "length": joseph_script.Input(

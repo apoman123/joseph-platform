@@ -120,6 +120,7 @@ class RegressionChannel(joseph_script.Indicator):
         "Pearson's R, over the last bars or from an anchor bar."
     )
     CATEGORY = "Trend"
+    INCREMENTAL = True
     OVERLAY = True
     INPUTS = {
         "length": joseph_script.Input(

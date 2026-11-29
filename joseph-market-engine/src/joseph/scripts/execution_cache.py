@@ -10,6 +10,7 @@ import collections
 import dataclasses
 import hashlib
 import json
+import pickle
 from collections.abc import Awaitable
 from collections.abc import Callable
 from collections.abc import Mapping
@@ -20,28 +21,65 @@ from joseph.domain import errors
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _Checkpoint:
-    """An opaque sandbox snapshot plus host-verifiable historical identities.
+    """A resumable state snapshot plus host-verifiable historical identities.
 
     Attributes:
-        token: Base64 compressed pickle; only a sandbox may decode it.
-        bars: SHA-256 identities of every evaluated prefix bar, in order.
+        token: Opaque state. A base64 string from a sandbox, which only a
+            sandbox may decode, or raw pickle bytes produced in process by
+            trusted catalog code.
+        count: Number of leading main bars the snapshot has evaluated.
+        prefix: Fingerprint of exactly those leading bars.
         end_ms: Exclusive UTC millisecond end of the last prefix bar.
         extra: Identity of auxiliary bars closed by end_ms.
         periods: Identity of calendar bounds over the same prefix.
     """
 
-    token: str
-    bars: tuple[str, ...]
+    token: str | bytes
+    count: int
+    prefix: str
     end_ms: int
     extra: str
     periods: str
 
 
-def _digest(value: object) -> str:
-    """Hashes exact JSON inputs without retaining large source/data keys.
+_DATA_FIELDS = frozenset({"bars", "extra_series", "periods"})
+"""Bundle fields holding market data, fingerprinted without JSON encoding."""
+
+
+def _settings(bundle: Mapping[str, Any]) -> dict[str, Any]:
+    """Selects the non-market-data fields that identify a run.
+
+    The instrument's ``as_of_ms`` is the metadata read time, which changes
+    on every request; keying on it would make every live refresh a miss
+    and discard every snapshot. Scripts still receive it unchanged.
 
     Args:
-        value: JSON-compatible settings or data; Decimal-like values stringify.
+        bundle: Full prepared script input.
+
+    Returns:
+        Source, parameters, instrument metadata without its read time, and
+        simulation settings.
+    """
+    settings = {
+        name: value
+        for name, value in bundle.items()
+        if name not in _DATA_FIELDS
+    }
+    instrument = settings.get("instrument")
+    if isinstance(instrument, Mapping) and "as_of_ms" in instrument:
+        settings["instrument"] = {
+            name: value
+            for name, value in instrument.items()
+            if name != "as_of_ms"
+        }
+    return settings
+
+
+def _digest(value: object) -> str:
+    """Hashes exact JSON settings, rejecting non-finite values.
+
+    Args:
+        value: JSON-compatible settings; Decimal-like values stringify.
 
     Returns:
         SHA-256 hexadecimal digest of canonical finite JSON.
@@ -64,6 +102,22 @@ def _digest(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _fingerprint(value: object) -> str:
+    """Hashes host-built market data about ten times faster than JSON.
+
+    Equal values built in the same key order always hash equally; values
+    differing only in dict order may hash differently, which costs a cache
+    miss and never a wrong hit.
+
+    Args:
+        value: Picklable bars, auxiliary series or period tables.
+
+    Returns:
+        SHA-256 hexadecimal digest of the value's pickle encoding.
+    """
+    return hashlib.sha256(pickle.dumps(value, protocol=5)).hexdigest()
+
+
 def _history_identity(
     bundle: Mapping[str, Any], count: int, end_ms: int
 ) -> tuple[str, str]:
@@ -84,7 +138,7 @@ def _history_identity(
     periods = {
         name: rows[:count] for name, rows in bundle.get("periods", {}).items()
     }
-    return _digest(extra), _digest(periods)
+    return _fingerprint(extra), _fingerprint(periods)
 
 
 def _observe(task: asyncio.Task[dict[str, Any]]) -> None:
@@ -110,7 +164,11 @@ class ExecutionCache:
     """
 
     def __init__(
-        self, *, max_bytes: int = 64_000_000, checkpoint_bytes: int = 32_000_000
+        self,
+        *,
+        max_bytes: int = 64_000_000,
+        checkpoint_bytes: int = 32_000_000,
+        max_checkpoints: int = 32,
     ) -> None:
         """Allocates bounded process-local LRU stores without external I/O.
 
@@ -118,12 +176,14 @@ class ExecutionCache:
             max_bytes: Optional positive result-byte budget; default 64 MB.
             checkpoint_bytes: Optional positive snapshot-byte budget;
                 default 32 MB.
+            max_checkpoints: Optional positive snapshot count; default 32.
 
         Raises:
-            ValueError: Unless both byte budgets are positive.
+            ValueError: Unless the budgets and the count are positive.
         """
-        if max_bytes <= 0 or checkpoint_bytes <= 0:
+        if max_bytes <= 0 or checkpoint_bytes <= 0 or max_checkpoints <= 0:
             raise ValueError("execution cache budgets must be positive")
+        self._max_checkpoints = max_checkpoints
         self.stats = {"hits": 0, "misses": 0, "shared": 0, "evaluated_bars": 0}
         self._max_bytes = max_bytes
         self._checkpoint_bytes = checkpoint_bytes
@@ -158,7 +218,10 @@ class ExecutionCache:
                 not cached.
             asyncio.CancelledError: If this waiter cancels; others continue.
         """
-        key = _digest({"tenant": tenant_id, "bundle": bundle})
+        state_key = _digest({"tenant": tenant_id, "bundle": _settings(bundle)})
+        key = state_key + _fingerprint(
+            [bundle.get(name) for name in sorted(_DATA_FIELDS)]
+        )
         cached = self._results.get(key)
         if cached is not None:
             self._results.move_to_end(key)
@@ -168,7 +231,7 @@ class ExecutionCache:
         if pending is None:
             self.stats["misses"] += 1
             pending = asyncio.create_task(
-                self._compute(key, tenant_id, bundle, execute)
+                self._compute(key, state_key, bundle, execute)
             )
             self._pending[key] = pending
             pending.add_done_callback(_observe)
@@ -179,7 +242,7 @@ class ExecutionCache:
     async def _compute(
         self,
         key: str,
-        tenant_id: str,
+        state_key: str,
         bundle: Mapping[str, Any],
         execute: Callable[[Mapping[str, Any]], Awaitable[dict[str, Any]]],
     ) -> dict[str, Any]:
@@ -187,7 +250,8 @@ class ExecutionCache:
 
         Args:
             key: Exact tenant/input cache digest.
-            tenant_id: Required owner used for snapshot isolation.
+            state_key: Tenant/settings digest without market data, which
+                isolates snapshots by owner, source and parameters.
             bundle: Full prepared script input, never modified here.
             execute: Async isolated worker operation.
 
@@ -198,31 +262,25 @@ class ExecutionCache:
             errors.JosephError: If execution or finite input validation fails.
         """
         try:
-            base = {
-                name: value
-                for name, value in bundle.items()
-                if name not in {"bars", "extra_series", "periods"}
-            }
-            state_key = _digest({"tenant": tenant_id, "bundle": base})
             bars = bundle.get("bars", [])
-            identities = tuple(_digest(bar) for bar in bars)
             prepared = {**bundle, "_checkpoint_enabled": True}
             state = self._states.get(state_key)
-            if (
+            resumed = (
                 state is not None
-                and state.bars == identities[: len(state.bars)]
-            ):
-                extra, periods = _history_identity(
-                    bundle, len(state.bars), state.end_ms
-                )
-                if extra == state.extra and periods == state.periods:
-                    prepared["_checkpoint"] = state.token
+                and state.count < len(bars)
+                and _fingerprint(bars[: state.count]) == state.prefix
+                and _history_identity(bundle, state.count, state.end_ms)
+                == (state.extra, state.periods)
+            )
+            if resumed and state is not None:
+                self._states.move_to_end(state_key)
+                prepared["_checkpoint"] = state.token
             raw = dict(await execute(prepared))
             token = raw.pop("_checkpoint", None)
             evaluated = raw.pop("_evaluated_bars", len(bars))
             self.stats["evaluated_bars"] += int(evaluated)
             if (
-                isinstance(token, str)
+                isinstance(token, (str, bytes))
                 and len(token) <= 4_000_000
                 and len(bars) > 1
             ):
@@ -230,9 +288,24 @@ class ExecutionCache:
                 end_ms = int(
                     bars[count - 1].get("end_ms", bars[count - 1]["time_ms"])
                 )
-                extra, periods = _history_identity(bundle, count, end_ms)
+                if (
+                    resumed
+                    and state is not None
+                    and count == state.count
+                    and token == state.token
+                ):
+                    # Only the provisional last bar changed: the snapshot
+                    # and its verified identities stay valid as they are.
+                    prefix, extra, periods = (
+                        state.prefix,
+                        state.extra,
+                        state.periods,
+                    )
+                else:
+                    prefix = _fingerprint(bars[:count])
+                    extra, periods = _history_identity(bundle, count, end_ms)
                 checkpoint = _Checkpoint(
-                    token, identities[:count], end_ms, extra, periods
+                    token, count, prefix, end_ms, extra, periods
                 )
                 previous = self._states.pop(state_key, None)
                 self._state_bytes -= len(previous.token) if previous else 0
@@ -240,11 +313,11 @@ class ExecutionCache:
                 self._state_bytes += len(token)
                 while (
                     self._state_bytes > self._checkpoint_bytes
-                    or len(self._states) > 32
+                    or len(self._states) > self._max_checkpoints
                 ):
                     _, removed = self._states.popitem(last=False)
                     self._state_bytes -= len(removed.token)
-            size = len(json.dumps(raw, allow_nan=False).encode())
+            size = len(pickle.dumps(raw, protocol=5))
             if size <= self._max_bytes:
                 self._results[key] = (raw, size)
                 self._result_bytes += size

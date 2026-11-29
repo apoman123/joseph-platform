@@ -80,6 +80,7 @@ class VolumeDelta(joseph_script.Indicator):
         "an estimate from intrabar candle direction."
     )
     CATEGORY = "Volume"
+    INCREMENTAL = True
     OVERLAY = False
     INPUTS = {
         "use_buy_volume": joseph_script.Input(

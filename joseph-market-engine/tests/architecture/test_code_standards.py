@@ -191,6 +191,7 @@ _SCRIPT_DECLARATIONS = frozenset(
         "INPUTS",
         "REQUESTS",
         "PERIODS",
+        "INCREMENTAL",
     }
 )
 _SCRIPT_ROLES = frozenset(

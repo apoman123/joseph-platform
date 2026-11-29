@@ -38,6 +38,7 @@ class AverageTrueRange(joseph_script.Indicator):
         "minus low."
     )
     CATEGORY = "Volatility"
+    INCREMENTAL = True
     OVERLAY = False
     INPUTS = {
         "length": joseph_script.Input(

@@ -92,6 +92,18 @@ checkpoint triggers a full run. Checkpoints are capped at 32 entries and
 to eight MB, individual snapshots to four MB before compression, and output
 to sixteen MB.
 
+Built-in and installed plugin indicators run in the market-engine process
+and use the same mechanism with `INCREMENTAL = True`: their snapshots are
+raw in-memory pickles of trusted catalog code, capped at 256 entries and
+192 MB, and never leave the process. Sandbox snapshots stay text that only
+a sandbox decodes. Every built-in indicator opts in. A live chart refresh
+whose history is unchanged therefore replays only the provisional bar and
+any newly closed bars. When a new bar shifts the start of a full-length
+run window, the next run is complete again.
+
+The instrument metadata's read time (`instrument.as_of_ms`) is not part of
+any cache key, because it changes on every request; scripts still receive it.
+
 ## Five independent script classes
 
 Step-by-step development guides with worked examples:

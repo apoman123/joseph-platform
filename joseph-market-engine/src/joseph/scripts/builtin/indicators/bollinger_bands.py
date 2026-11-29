@@ -65,6 +65,7 @@ class BollingerBands(joseph_script.Indicator):
         "population standard deviations above and below it."
     )
     CATEGORY = "Volatility"
+    INCREMENTAL = True
     OVERLAY = True
     INPUTS = {
         "length": joseph_script.Input(

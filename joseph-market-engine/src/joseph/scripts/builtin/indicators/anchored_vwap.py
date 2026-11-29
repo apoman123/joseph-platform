@@ -82,6 +82,7 @@ class AnchoredVwap(joseph_script.Indicator):
         "chosen bar, with up to three standard-deviation bands."
     )
     CATEGORY = "Volume"
+    INCREMENTAL = True
     OVERLAY = True
     PERIODS = ("1d", "1w", "1M")
     INPUTS = {

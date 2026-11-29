@@ -59,6 +59,7 @@ class ExponentialMovingAverage(joseph_script.Indicator):
         "the first source value."
     )
     CATEGORY = "Moving averages"
+    INCREMENTAL = True
     OVERLAY = True
     INPUTS = {
         "length": joseph_script.Input(

@@ -252,3 +252,76 @@ async def test_entry_bounds_evict_old_results_and_snapshots() -> None:
     assert len(cache._states) == 32
     await cache.run("a", {**_bundle(), "version": 0}, execute)
     assert len(calls) == 514
+
+
+@pytest.mark.asyncio
+async def test_raw_snapshots_resume_and_unchanged_tokens_keep_identities() -> (
+    None
+):
+    """Raw in-process bytes resume like sandbox text across bar revisions."""
+    cache = execution_cache.ExecutionCache(max_checkpoints=1)
+    tokens: list[object] = []
+
+    async def execute(bundle: Any) -> dict[str, Any]:
+        """Hands back the restored snapshot, or a new one on a full run.
+
+        Args:
+            bundle: Prepared input with an optional restored token.
+
+        Returns:
+            Empty plots, the snapshot and the evaluated-bar count.
+        """
+        tokens.append(bundle.get("_checkpoint"))
+        token = bundle.get("_checkpoint") or b"raw-state"
+        return {"plots": [], "_checkpoint": token, "_evaluated_bars": 1}
+
+    body = _bundle()
+    await cache.run("catalog", body, execute)
+    for close in (9, 10):
+        updated = copy.deepcopy(body)
+        updated["bars"][-1]["close"] = close
+        await cache.run("catalog", updated, execute)
+    assert tokens == [None, b"raw-state", b"raw-state"]
+    other = {**_bundle(), "version": 2}
+    await cache.run("catalog", other, execute)
+    assert len(cache._states) == 1
+    await cache.run("catalog", {**body, "inputs": {"length": 9}}, execute)
+    assert tokens[-1] is None
+
+
+def test_cache_rejects_nonpositive_checkpoint_counts() -> None:
+    """A snapshot count below one fails at construction."""
+    with pytest.raises(ValueError, match="positive"):
+        execution_cache.ExecutionCache(max_checkpoints=0)
+
+
+@pytest.mark.asyncio
+async def test_instrument_read_time_does_not_change_the_key() -> None:
+    """A newer instrument read time keeps hits and snapshots valid."""
+    cache = execution_cache.ExecutionCache()
+    calls: list[dict[str, Any]] = []
+
+    async def execute(bundle: Any) -> dict[str, Any]:
+        """Records the input and returns a snapshot.
+
+        Args:
+            bundle: Prepared worker input.
+
+        Returns:
+            Empty plots and an opaque token.
+        """
+        calls.append(bundle)
+        return {"plots": [], "_checkpoint": "opaque"}
+
+    body = {**_bundle(), "instrument": {"tick_size": "0.1", "as_of_ms": 1}}
+    await cache.run("a", body, execute)
+    later = {**body, "instrument": {"tick_size": "0.1", "as_of_ms": 2}}
+    await cache.run("a", later, execute)
+    assert len(calls) == 1
+    later["bars"] = [*body["bars"][:-1], {"time_ms": 60, "end_ms": 120}]
+    await cache.run("a", later, execute)
+    assert calls[-1]["_checkpoint"] == "opaque"
+    assert calls[-1]["instrument"]["as_of_ms"] == 2
+    changed = {**later, "instrument": {"tick_size": "1", "as_of_ms": 2}}
+    await cache.run("a", changed, execute)
+    assert "_checkpoint" not in calls[-1]

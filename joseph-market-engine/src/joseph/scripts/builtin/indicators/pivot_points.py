@@ -117,6 +117,7 @@ class PivotPoints(joseph_script.Indicator):
         "previous period's high, low and close."
     )
     CATEGORY = "Support and resistance"
+    INCREMENTAL = True
     OVERLAY = True
     PERIODS = ("1d", "1w", "1M")
     INPUTS = {

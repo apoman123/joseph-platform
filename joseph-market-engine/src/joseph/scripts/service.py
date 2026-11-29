@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import collections
 import dataclasses
-import json
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
@@ -35,8 +34,21 @@ from joseph.scripts import repository
 from joseph.scripts import runner
 from joseph.scripts import worker
 
-_RESULT_CACHE_SIZE = 512
-"""Cached catalog-script results keyed by exact inputs and bars."""
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class SourceBars:
+    """Script bar records converted once from one fetched candle batch.
+
+    Attributes:
+        bars: bar_record dictionaries in order; shared by the studies of a
+            batch and never modified.
+        starts: UTC millisecond start times of those bars.
+        closes: End time by start time (as a string) of each closed bar.
+    """
+
+    bars: list[dict[str, Any]]
+    starts: frozenset[int]
+    closes: dict[str, int]
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -226,6 +238,35 @@ def bar_record(bar: market.Candle) -> dict[str, Any]:
     }
 
 
+def source_bars(
+    batch: market_service.CandleBatchResult, request: models.ScriptRun
+) -> SourceBars:
+    """Selects and converts the candles one script run reads.
+
+    Args:
+        batch: Fetched candles.
+        request: Run settings selecting provisional and ended bars.
+
+    Returns:
+        Bar records, their starts and closed-bar end times.
+    """
+    bars = [
+        bar_record(bar)
+        for bar in batch.candles
+        if (bar.is_final or request.include_open)
+        and (request.to_ms is None or bar.end_ms <= request.to_ms)
+    ]
+    return SourceBars(
+        bars=bars,
+        starts=frozenset(bar["time_ms"] for bar in bars),
+        closes={
+            str(int(bar["time_ms"])): int(bar["end_ms"])
+            for bar in bars
+            if bar["is_final"]
+        },
+    )
+
+
 def require_write(principal: identity.Principal) -> None:
     """Applies the same authoring permission policy.
 
@@ -300,6 +341,8 @@ class ScriptService:
         market_data: Authoritative backend candle service, including provenance.
         catalog: Built-in and installed plugin scripts, run in process.
         execution_cache: Tenant-isolated exact results and opaque snapshots.
+        catalog_cache: Exact catalog results and in-process snapshots of
+            INCREMENTAL catalog indicators, keyed by script and source hash.
     """
 
     def __init__(
@@ -328,10 +371,19 @@ class ScriptService:
             catalog_lib.CatalogConfig(packages=catalog_lib.NO_PACKAGES)
         )
         self.execution_cache = execution_cache.ExecutionCache()
-        self._slots = asyncio.Semaphore(4)
-        self._results: collections.OrderedDict[str, dict[str, Any]] = (
-            collections.OrderedDict()
+        # Catalog results are tenant-independent; their raw in-process
+        # checkpoints (about 0.4-1.5 MB per 5000-bar study) never leave
+        # host memory.
+        self.catalog_cache = execution_cache.ExecutionCache(
+            max_bytes=128_000_000,
+            checkpoint_bytes=192_000_000,
+            max_checkpoints=256,
         )
+        self._slots = asyncio.Semaphore(4)
+        self._converted: collections.OrderedDict[
+            tuple[int, bool, int | None],
+            tuple[market_service.CandleBatchResult, SourceBars],
+        ] = collections.OrderedDict()
 
     def resolve(
         self, tenant_id: str, script_id: str, version: int | None = None
@@ -413,7 +465,10 @@ class ScriptService:
         Catalog classes run in process on a worker thread (they are trusted
         platform or operator-installed code); tenant source runs only in the
         isolated runner. Catalog results are cached by exact input, so polls
-        over unchanged bars cost nothing.
+        over unchanged bars cost nothing; INCREMENTAL catalog indicators
+        resume from an in-memory snapshot taken before the last bar, so a
+        changed provisional bar or newly appended bars replay only those
+        bars.
 
         Args:
             tenant_id: Owner of tenant library pins.
@@ -450,23 +505,26 @@ class ScriptService:
         payload = {**data, "kind": script.kind}
         if not cache:
             return await self._run_class(script, payload)
-        try:
-            key = script.source_hash + json.dumps(
-                payload, sort_keys=True, allow_nan=False, default=str
-            )
-        except ValueError:
-            raise errors.ValidationFailedError(
-                "script input is not finite JSON"
-            ) from None
-        cached = self._results.get(key)
-        if cached is not None:
-            self._results.move_to_end(key)
-            return cached
-        result = await self._run_class(script, payload)
-        self._results[key] = result
-        while len(self._results) > _RESULT_CACHE_SIZE:
-            self._results.popitem(last=False)
-        return result
+
+        async def run_in_process(bundle: Mapping[str, Any]) -> dict[str, Any]:
+            """Runs the catalog class with raw in-process checkpoints.
+
+            Args:
+                bundle: Payload plus the cache's private checkpoint fields.
+
+            Returns:
+                The raw worker result, including private checkpoint fields.
+            """
+            prepared = {**bundle, "_checkpoint_enabled": "raw"}
+            if not isinstance(prepared.get("_checkpoint"), bytes):
+                prepared.pop("_checkpoint", None)
+            return await self._run_class(script, prepared)
+
+        return await self.catalog_cache.run(
+            f"catalog:{script.script_id}:{script.source_hash}",
+            payload,
+            run_in_process,
+        )
 
     async def _run_class(
         self, script: ResolvedScript, payload: dict[str, Any]
@@ -1052,6 +1110,35 @@ class ScriptService:
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
+    def _source_bars(
+        self,
+        batch: market_service.CandleBatchResult,
+        request: models.ScriptRun,
+    ) -> SourceBars:
+        """Converts fetched candles once for every study of a batch.
+
+        Studies of one batched run share the fetched candles and the bar
+        selection, so the conversion is reused instead of repeated per study.
+
+        Args:
+            batch: Fetched candles, shared by the studies of a batch.
+            request: Run settings selecting provisional and ended bars.
+
+        Returns:
+            Read-only bar records, their starts and closed-bar end times.
+        """
+        key = (id(batch), request.include_open, request.to_ms)
+        found = self._converted.get(key)
+        if found is not None and found[0] is batch:
+            self._converted.move_to_end(key)
+            return found[1]
+        converted = source_bars(batch, request)
+        # The entry keeps the batch alive, so its id cannot be reused.
+        self._converted[key] = (batch, converted)
+        while len(self._converted) > 4:
+            self._converted.popitem(last=False)
+        return converted
+
     async def run(
         self,
         principal: identity.Principal,
@@ -1100,12 +1187,12 @@ class ScriptService:
                 "provisional bars are supported only for indicators"
             )
         batch = source or await self.fetch(request)
-        bars = [
-            bar_record(bar)
-            for bar in batch.candles
-            if (bar.is_final or request.include_open)
-            and (request.to_ms is None or bar.end_ms <= request.to_ms)
-        ]
+        prepared = (
+            self._source_bars(batch, request)
+            if source is not None
+            else source_bars(batch, request)
+        )
+        bars = prepared.bars
         if not bars:
             raise errors.MissingDataError(
                 "no closed candles are available for this script run"
@@ -1154,7 +1241,7 @@ class ScriptService:
             raise errors.ValidationFailedError(
                 "only strategies can publish simulated fills"
             )
-        starts = {bar["time_ms"] for bar in bars}
+        starts = prepared.starts
         if any(
             event.get("time_ms") not in starts
             for event in result.get("alerts", [])
@@ -1173,11 +1260,7 @@ class ScriptService:
             "instrument_id": request.instrument_id,
             "tf": request.tf.value,
             "bars_count": len(bars),
-            "bar_closes": {
-                str(int(bar["time_ms"])): int(bar["end_ms"])
-                for bar in bars
-                if bar["is_final"]
-            },
+            "bar_closes": prepared.closes,
             "feed_state": batch.feed_state.value,
             "data_source": batch.source,
             "complete": batch.complete,

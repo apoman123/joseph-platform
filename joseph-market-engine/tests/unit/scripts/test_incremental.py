@@ -5,13 +5,22 @@
 
 from __future__ import annotations
 
+import base64
 import copy
+import gzip
+import random
 import threading
+import types
 from typing import Any
+from typing import cast
 
 import pytest
 
 import joseph_script
+from joseph.domain import timeframes
+from joseph.scripts import catalog
+from joseph.scripts import models
+from joseph.scripts import service
 from joseph.scripts import worker
 
 
@@ -115,3 +124,171 @@ def test_unsupported_checkpoint_state_keeps_full_runs_valid(
     result = worker.run_instance(indicator, _bundle(3))
     assert result["_checkpoint"] is None
     assert result["plots"][0]["points"][-1]["value"] == 6
+
+
+def _market_bars(count: int) -> list[dict[str, Any]]:
+    """Builds a deterministic random walk of hourly bars, the last open.
+
+    Args:
+        count: Number of bars, at least two.
+
+    Returns:
+        Bar records in the host's bar_record shape.
+    """
+    generator = random.Random(7)
+    bars = []
+    price = 100.0
+    for index in range(count):
+        close = price * (1 + generator.gauss(0, 0.01))
+        bars.append(
+            {
+                "time_ms": 1_700_000_000_000 + index * 3_600_000,
+                "end_ms": 1_700_000_000_000 + (index + 1) * 3_600_000,
+                "is_final": index < count - 1,
+                "open": price,
+                "high": max(price, close) * 1.002,
+                "low": min(price, close) * 0.998,
+                "close": close,
+                "volume": generator.uniform(1, 100),
+                "quote_turnover": None,
+                "trade_count": None,
+                "taker_buy_volume": None,
+                "taker_buy_method": None,
+            }
+        )
+        price = close
+    return bars
+
+
+def _catalog_data(
+    script: service.ResolvedScript, bars: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Prepares catalog input as ScriptService.run does.
+
+    Args:
+        script: Resolved built-in indicator.
+        bars: Chart bars, the last one provisional.
+
+    Returns:
+        Execution data with closed auxiliary series and period bounds.
+    """
+    data: dict[str, Any] = {
+        "kind": "indicator",
+        "instrument": {"tick_size": 0.01},
+        "bars": bars,
+        "instrument_id": "mock:perp:BTCUSD",
+        "timeframe": "1h",
+        "extra_series": {
+            alias: [dict(bar) for bar in bars if bar["is_final"]]
+            for alias in script.requests
+        },
+        "inputs": dict(script.defaults),
+        "initial_equity": 10000,
+        "commission_bps": 0,
+        "slippage_bps": 0,
+        "overlay": script.overlay,
+    }
+    if script.periods:
+        data["periods"] = service.period_bounds(
+            "mock:perp:BTCUSD", bars, script.periods
+        )
+    return data
+
+
+_BUILTIN_INDICATORS = [
+    entry.script_id
+    for entry in catalog.build(
+        catalog.CatalogConfig(packages=catalog.NO_PACKAGES)
+    ).entries("indicator")
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("script_id", _BUILTIN_INDICATORS)
+async def test_builtin_indicators_resume_exactly_in_process(
+    script_id: str,
+) -> None:
+    """Every built-in indicator resumes to the same output as a full run."""
+    scripts = service.ScriptService(
+        cast("Any", None), cast("Any", None), cast("Any", None)
+    )
+    script = scripts.resolve("tenant", script_id)
+    assert script.entry is not None
+    assert getattr(script.entry.cls, "INCREMENTAL", False) is True
+    bars = _market_bars(400)
+    await scripts.execute("tenant", script, _catalog_data(script, bars[:390]))
+    ticked = copy.deepcopy(bars[:390])
+    ticked[-1]["close"] *= 1.01
+    ticked[-1]["high"] = max(ticked[-1]["high"], ticked[-1]["close"])
+    for revision in (ticked, bars):
+        before = scripts.catalog_cache.stats["evaluated_bars"]
+        resumed = await scripts.execute(
+            "tenant", script, _catalog_data(script, revision)
+        )
+        full = worker.run_class(
+            script.entry.cls,
+            copy.deepcopy(_catalog_data(script, revision)),
+        )
+        assert resumed == full
+        evaluated = scripts.catalog_cache.stats["evaluated_bars"] - before
+        assert evaluated == (1 if revision is ticked else 11)
+
+
+@pytest.mark.parametrize("raw", [True, False])
+def test_each_side_decodes_only_its_own_checkpoint_form(raw: bool) -> None:
+    """Hosts never unpickle sandbox text; sandboxes never take raw bytes."""
+    mode: object = "raw" if raw else True
+    first = worker.run_instance(
+        RunningTotal(), {**_bundle(10), "_checkpoint_enabled": mode}
+    )
+    token = first["_checkpoint"]
+    assert isinstance(token, bytes if raw else str)
+    foreign: str | bytes = (
+        base64.b64encode(gzip.compress(token)).decode()
+        if isinstance(token, bytes)
+        else gzip.decompress(base64.b64decode(token))
+    )
+    rejected = worker.run_instance(
+        RunningTotal(),
+        {**_bundle(10), "_checkpoint_enabled": mode, "_checkpoint": foreign},
+    )
+    assert rejected["_evaluated_bars"] == 10
+    accepted = worker.run_instance(
+        RunningTotal(),
+        {**_bundle(10), "_checkpoint_enabled": mode, "_checkpoint": token},
+    )
+    assert accepted["_evaluated_bars"] == 1
+    # Only the provisional bar changed: the snapshot is handed back as is.
+    assert accepted["_checkpoint"] is token
+    assert accepted["plots"] == first["plots"]
+
+
+def test_batched_studies_share_one_bar_conversion() -> None:
+    """Studies of one fetched batch reuse its converted bars."""
+    scripts = service.ScriptService(
+        cast("Any", None), cast("Any", None), cast("Any", None)
+    )
+    candle = types.SimpleNamespace(
+        start_ms=0,
+        end_ms=60000,
+        is_final=True,
+        open=1,
+        high=2,
+        low=0,
+        close=1,
+        base_volume=1,
+        quote_turnover=None,
+        trade_count=None,
+        taker_buy_base_volume=None,
+        taker_buy_method=None,
+    )
+    batch = cast("Any", types.SimpleNamespace(candles=[candle]))
+    request = models.ScriptRun(
+        instrument_id="mock:perp:BTCUSD", tf=timeframes.Timeframe.M1
+    )
+    first = scripts._source_bars(batch, request)
+    assert scripts._source_bars(batch, request) is first
+    assert first.bars == service.source_bars(batch, request).bars
+    assert first.closes == {"0": 60000}
+    other = cast("Any", types.SimpleNamespace(candles=[candle]))
+    assert scripts._source_bars(other, request) is not first

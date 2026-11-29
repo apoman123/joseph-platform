@@ -1725,13 +1725,82 @@ def run_class(cls: type, bundle: dict[str, Any]) -> dict[str, Any]:
     return run_instance(cls(), bundle)
 
 
+def _snapshot(state: tuple[Any, ...], *, raw: bool) -> str | bytes | None:
+    """Serializes a resumable run state, or gives up on unsupported state.
+
+    Args:
+        state: Script instance, context, equity peak and drawdown.
+        raw: True for trusted in-process runs, which keep plain pickle bytes
+            in host memory; False for sandbox text sent back to the host.
+
+    Returns:
+        Raw pickle bytes, base64 gzip text, or None when the state cannot
+        be pickled or exceeds four MB.
+    """
+    try:
+        frozen = pickle.dumps(state, protocol=5)
+    except Exception:  # noqa: BLE001 - Non-serializable user state remains runnable through full recomputation.
+        return None
+    if len(frozen) > 4_000_000:
+        return None
+    if raw:
+        return frozen
+    return base64.b64encode(gzip.compress(frozen)).decode()
+
+
+def _restore(
+    instance: Any, bundle: dict[str, Any], *, raw: bool
+) -> tuple[Any, Context, float, float, str | bytes] | None:
+    """Restores a checkpoint whose history is a prefix of the bundle's bars.
+
+    Trusted in-process catalog runs exchange raw pickle bytes with the
+    host's memory-only cache; sandboxes exchange base64 gzip text. Each side
+    decodes only its own form, so sandbox output is never unpickled on the
+    host.
+
+    Args:
+        instance: Fresh script instance; the snapshot must be of its class.
+        bundle: Run input with the optional opaque ``_checkpoint``.
+        raw: True to accept only raw bytes, False to accept only text.
+
+    Returns:
+        Restored instance, context, equity peak, drawdown and the token
+        itself; None for no, foreign, stale or undecodable checkpoints.
+    """
+    token = bundle.get("_checkpoint")
+    if not token or not isinstance(token, bytes if raw else str):
+        return None
+    try:
+        frozen = (
+            token
+            if isinstance(token, bytes)
+            else gzip.decompress(base64.b64decode(token))
+        )
+        restored = pickle.loads(frozen)  # noqa: S301 - Raw bytes come only from this process's trusted catalog runs; text only inside a disposable, network-isolated user-code container.
+        old_instance, old_context, old_peak, old_drawdown = restored
+    except Exception:  # noqa: BLE001 - Unsupported or stale checkpoints fall back to a fresh evaluation.
+        return None
+    if (
+        type(old_instance) is not type(instance)
+        or not isinstance(old_context, Context)
+        or old_context.history != bundle["bars"][: len(old_context.history)]
+    ):
+        return None
+    old_context.total_bars = len(bundle["bars"])
+    old_context.extra_series = dict(bundle.get("extra_series", {}))
+    old_context.periods = dict(bundle.get("periods", {}))
+    return old_instance, old_context, old_peak, old_drawdown, token
+
+
 def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
     """Evaluates one script instance over the bundle's bars in order.
 
     Incremental indicators explicitly opt in with INCREMENTAL=True. Their
     checkpoint precedes the last bar, so a provisional last bar is replayed
-    from its prior state. Pickles are created and restored only in the
-    isolated worker; unsupported state falls back to full recomputation.
+    from its prior state. Sandbox pickles are created and restored only in
+    the isolated worker; trusted catalog runs (``_checkpoint_enabled`` set
+    to "raw") keep raw pickle bytes in host memory instead. Unsupported
+    state falls back to full recomputation.
 
     Args:
         instance: Fresh concrete script instance for this run.
@@ -1752,43 +1821,25 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
         context.kind == "indicator"
         and getattr(instance, "INCREMENTAL", False) is True
     )
-    if incremental and bundle.get("_checkpoint"):
-        fresh_instance = instance
-        try:
-            restored = pickle.loads(  # noqa: S301 - Opaque state is decoded only inside a disposable, network-isolated user-code container.
-                gzip.decompress(base64.b64decode(bundle["_checkpoint"]))
-            )
-            old_instance, old_context, old_peak, old_drawdown = restored
-            if (
-                type(old_instance) is type(instance)
-                and isinstance(old_context, Context)
-                and old_context.history
-                == bundle["bars"][: len(old_context.history)]
-            ):
-                instance, context = old_instance, old_context
-                peak, drawdown = old_peak, old_drawdown
-                context.total_bars = len(bundle["bars"])
-                context.extra_series = dict(bundle.get("extra_series", {}))
-                context.periods = dict(bundle.get("periods", {}))
-        except Exception:  # noqa: BLE001 - Unsupported or stale checkpoints fall back to a fresh evaluation inside the sandbox.
-            instance = fresh_instance
-            context = Context(bundle)
+    raw = bundle.get("_checkpoint_enabled") == "raw"
+    resumed = _restore(instance, bundle, raw=raw) if incremental else None
+    restored_token = None
+    if resumed is not None:
+        instance, context, peak, drawdown, restored_token = resumed
     run: Callable[[Context], None] = getattr(instance, "on_bar", lambda _: None)
     start = len(context.history)
     checkpoint = None
     for index in range(start, len(bundle["bars"])):
         bar = bundle["bars"][index]
         if incremental and index == len(bundle["bars"]) - 1:
-            try:
-                frozen = pickle.dumps(
-                    (instance, context, peak, drawdown), protocol=5
+            if index == start and restored_token is not None:
+                # Only the last bar is new: the restored state already is
+                # the snapshot before it.
+                checkpoint = restored_token
+            else:
+                checkpoint = _snapshot(
+                    (instance, context, peak, drawdown), raw=raw
                 )
-                if len(frozen) <= 4_000_000:
-                    checkpoint = base64.b64encode(
-                        gzip.compress(frozen)
-                    ).decode()
-            except Exception:  # noqa: BLE001 - Non-serializable user state remains runnable through full recomputation.
-                checkpoint = None
         context.advance(bar)
         run(context)
         value = context.equity

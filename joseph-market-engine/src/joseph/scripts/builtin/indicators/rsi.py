@@ -100,6 +100,7 @@ class RelativeStrengthIndex(joseph_script.Indicator):
         "losses; 100 without losses, 0 without gains."
     )
     CATEGORY = "Momentum"
+    INCREMENTAL = True
     OVERLAY = False
     INPUTS = {
         "length": joseph_script.Input(
