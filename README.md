@@ -54,6 +54,8 @@ make dev     # market :8000, execution :8100 (paper; LIVE off), terminal http://
 ```
 
 `make dev` uses development tokens; `make help` lists every target.
+Press `Ctrl-C` in that terminal to stop all three services; see
+[Stopping the project](#stopping-the-project).
 
 ### Market-data keys
 
@@ -175,7 +177,8 @@ Set
 The market service controls that daemon; use a dedicated/rootless daemon for
 untrusted authors. Setting the runtime to `disabled` omits this access.
 
-Stop the stack with `make compose-down`; the data volumes are retained.
+Stop the stack with `make compose-down`; the data volumes are retained (see
+[Stopping the project](#stopping-the-project)).
 Restart or update with `make compose-up`. Keep the vault key stable so stored
 broker credentials remain decryptable.
 
@@ -189,6 +192,53 @@ IB Gateway is optional and needed only for Interactive Brokers; follow
 args in `deploy/.env`: `EXECUTION_UV_EXTRAS="--extra ibkr --extra sinopac"`
 and `MARKET_PLUGIN_REQUIREMENTS`. The synthetic `mock` venue requires
 `JOSEPH_DEMO_ONLY=true`.
+
+### Stopping the project
+
+**DEMO terminal (`pnpm dev`) or `make dev`.** Press `Ctrl-C` in the terminal
+running it. `make dev` then stops the market engine, the execution engine
+and the web terminal together, including their child processes (uvicorn,
+Next.js and the market engine's script worker processes). A single
+`make dev-market`, `make dev-execution` or `make dev-web` also stops with
+`Ctrl-C`.
+
+If that terminal was closed or a port stays busy, stop whatever still
+listens on the development ports:
+
+```bash
+lsof -t -i tcp:8000 -i tcp:8100 -i tcp:3000 -sTCP:LISTEN | xargs -r kill
+```
+
+**Containers (`make compose-up`).** Stop and remove the stack's containers
+and network; the `market-data` and `execution-data` volumes (databases and
+encrypted broker credentials) are kept, so `make compose-up` resumes where
+it left off:
+
+```bash
+make compose-down
+```
+
+To pause without removing containers, use `docker compose -f
+deploy/docker-compose.yml --env-file deploy/.env stop` and later `... start`.
+If you started IB Gateway, include its profile so it stops too:
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile ibkr down
+```
+
+With `JOSEPH_SCRIPT_RUNTIME=docker`, the market engine removes its Python
+runner containers when it shuts down; idle ones it could not remove exit by
+themselves within five minutes. To remove any that are left at once:
+
+```bash
+docker ps -aq --filter label=joseph.script-worker | xargs -r docker rm -f
+```
+
+**Resetting data (irreversible).** `make clean` deletes the local
+development databases and web build output. `docker compose -f
+deploy/docker-compose.yml --env-file deploy/.env down -v` also deletes the
+container volumes, including stored broker credentials; keep
+`deploy/.env` (its vault key) if you only want to restart.
 
 ## Configuration and operations
 
