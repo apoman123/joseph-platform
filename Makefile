@@ -2,6 +2,10 @@
 # Requires: uv (Python 3.12+), Node 20.11+ with corepack (pnpm 10).
 
 SHELL := /bin/bash
+# Each uv project owns its .venv; do not inherit a sibling's activated one.
+unexport VIRTUAL_ENV
+# Shell startup hooks may reactivate a venv after make filters its environment.
+UV := env -u VIRTUAL_ENV uv
 # corepack fetches the pnpm pinned in package.json without a prompt.
 export COREPACK_ENABLE_DOWNLOAD_PROMPT := 0
 ME := joseph-market-engine
@@ -23,9 +27,9 @@ help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 setup: ## Install every dependency (locked versions)
-	cd $(ME) && uv sync --frozen
-	cd $(EE) && uv sync --frozen
-	cd system-tests && uv sync --frozen
+	cd $(ME) && $(UV) sync --frozen
+	cd $(EE) && $(UV) sync --frozen
+	cd system-tests && $(UV) sync --frozen
 	cd $(TERM_DIR) && pnpm install --frozen-lockfile
 
 dev-market: ## Run the market engine on :8000 (selected real data feeds)
@@ -33,14 +37,14 @@ dev-market: ## Run the market engine on :8000 (selected real data feeds)
 	JOSEPH_DEV_TOKENS=$(DEV_TOKEN):tenant-01:user-01 \
 	JOSEPH_SERVICE_TOKEN=$(SERVICE_TOKEN) \
 	JOSEPH_MARKET_ENV_FILE="$(MARKET_ENV_FILE)" \
-	uv run uvicorn joseph.bootstrap:create_application --factory --port 8000
+	$(UV) run uvicorn joseph.bootstrap:create_application --factory --port 8000
 
 dev-execution: ## Run the execution engine on :8100 (paper trading; LIVE off)
 	cd $(EE) && mkdir -p var && \
 	JOSEPH_DEV_TOKENS=$(DEV_TOKEN):tenant-01:user-01 \
 	JOSEPH_SERVICE_TOKEN=$(SERVICE_TOKEN) JOSEPH_MARKET_GATEWAY=http \
 	JOSEPH_MARKET_URL=http://localhost:8000 \
-	uv run uvicorn joseph_execution.bootstrap:create_application --factory --port 8100
+	$(UV) run uvicorn joseph_execution.bootstrap:create_application --factory --port 8100
 
 dev-web: ## Run the terminal on :3000 against the local engines
 	cd $(TERM_DIR) && \
@@ -50,17 +54,24 @@ dev-web: ## Run the terminal on :3000 against the local engines
 	NEXT_PUBLIC_EXECUTION_WS_URL=ws://localhost:8100 \
 	NEXT_PUBLIC_DEV_TOKEN=$(DEV_TOKEN) pnpm dev
 
+# Job control gives each service its own process group, including descendants
+# such as uvicorn and Next.js. Reap every group on failure or interruption.
 dev: ## Run all three services (Ctrl-C stops them)
-	@trap 'kill 0' INT TERM; \
-	$(MAKE) --no-print-directory dev-market & sleep 4; \
-	$(MAKE) --no-print-directory dev-execution & \
-	$(MAKE) --no-print-directory dev-web & wait
+	@set -m; \
+	pids=(); \
+	trap 'trap "" INT TERM; kill -TERM -- "$${pids[@]/#/-}" 2>/dev/null || true; wait || true' EXIT; \
+	trap 'trap "" INT TERM; exit 130' INT; \
+	trap 'trap "" INT TERM; exit 143' TERM; \
+	$(MAKE) --no-print-directory dev-market & pids+=($$!); \
+	$(MAKE) --no-print-directory dev-execution & pids+=($$!); \
+	$(MAKE) --no-print-directory dev-web & pids+=($$!); \
+	wait -n "$${pids[@]}"; exit $$?
 
 # Google Python style per project: formatter, ruff, pydoclint and the GPY
 # checks of test_code_standards.py (docs/standards/CODING_STANDARDS.md).
-PY_STYLE = uv run ruff format --check $(1) && uv run ruff check $(1) && \
-	uv run pydoclint -q $(1) && \
-	uv run pytest -q -p no:cacheprovider $(2)
+PY_STYLE = $(UV) run ruff format --check $(1) && $(UV) run ruff check $(1) && \
+	$(UV) run pydoclint -q $(1) && \
+	$(UV) run pytest -q -p no:cacheprovider $(2)
 
 lint: ## Format checks and Google-style linters on every project
 	cd $(ME) && $(call PY_STYLE,src tests scripts,tests/architecture/test_code_standards.py)
@@ -69,30 +80,30 @@ lint: ## Format checks and Google-style linters on every project
 	cd $(TERM_DIR) && pnpm format:check && pnpm lint
 
 typecheck: ## mypy --strict and tsc
-	cd $(ME) && uv run mypy
-	cd $(EE) && uv run mypy
-	cd system-tests && uv run mypy
+	cd $(ME) && $(UV) run mypy
+	cd $(EE) && $(UV) run mypy
+	cd system-tests && $(UV) run mypy
 	cd $(TERM_DIR) && pnpm typecheck
 
 test-python: ## Unit/integration/contract/architecture/security/chaos/property (both engines)
-	cd $(ME) && uv run pytest
-	cd $(EE) && uv run pytest
-	cd joseph-candles && uv run pytest -q -p no:cacheprovider
+	cd $(ME) && $(UV) run pytest
+	cd $(EE) && $(UV) run pytest
+	cd joseph-candles && $(UV) run pytest -q -p no:cacheprovider
 
 test-terminal: ## Vitest (unit, component, contract, architecture) + boundary/secret/license scans
 	cd $(TERM_DIR) && pnpm contracts:check && pnpm test && pnpm arch:check && pnpm secrets:scan && pnpm licenses:check
 
 test-system: ## Cross-service system tests (boots both engines)
-	cd system-tests && uv run pytest
+	cd system-tests && $(UV) run pytest
 
 test-e2e: ## Browser system tests + accessibility (DEMO mode)
 	cd $(TERM_DIR) && pnpm build && pnpm test:e2e
 
 test-network: ## Opt-in live venue tests against real public APIs
-	cd $(ME) && JOSEPH_NETWORK_TESTS=1 uv run pytest tests/network
+	cd $(ME) && JOSEPH_NETWORK_TESTS=1 $(UV) run pytest tests/network
 
 test-sandbox: ## Opt-in testnet order round trips (needs JOSEPH_SANDBOX_<VENUE>_* keys)
-	cd $(EE) && JOSEPH_SANDBOX_TESTS=1 uv run pytest -m sandbox tests/sandbox -s
+	cd $(EE) && JOSEPH_SANDBOX_TESTS=1 $(UV) run pytest -m sandbox tests/sandbox -s
 
 test: test-python test-terminal test-system test-e2e ## Every offline test tier
 
@@ -100,12 +111,12 @@ contracts: ## Regenerate TypeScript types from JSON Schemas
 	cd $(TERM_DIR) && pnpm contracts:gen
 
 openapi: ## Regenerate OpenAPI documents from both engines
-	cd $(ME) && uv run python scripts/export_openapi.py
-	cd $(EE) && uv run python scripts/export_openapi.py
+	cd $(ME) && $(UV) run python scripts/export_openapi.py
+	cd $(EE) && $(UV) run python scripts/export_openapi.py
 
 ci: lint typecheck test ## Everything CI runs
-	cd $(ME) && uv run python scripts/export_openapi.py --check
-	cd $(EE) && uv run python scripts/export_openapi.py --check
+	cd $(ME) && $(UV) run python scripts/export_openapi.py --check
+	cd $(EE) && $(UV) run python scripts/export_openapi.py --check
 
 # Optional script plugin packages (joseph.scripts entry points):
 # space-separated pip requirements,
@@ -119,7 +130,7 @@ plugins: ## Install script plugin packages (joseph.scripts entry points) into th
 	@test -n '$(PLUGIN_REQUIREMENTS)' || { \
 	  echo 'Set PLUGIN_REQUIREMENTS, e.g. make plugins PLUGIN_REQUIREMENTS="-e ../my-scripts"' >&2; \
 	  exit 2; }
-	uv pip install --python $(ME)/.venv/bin/python --no-deps $(PLUGIN_REQUIREMENTS)
+	$(UV) pip install --python $(ME)/.venv/bin/python --no-deps $(PLUGIN_REQUIREMENTS)
 	$(ME)/.venv/bin/python -m joseph.scripts.catalog --check
 
 # The market image takes PLUGIN_REQUIREMENTS too (git URLs or index
