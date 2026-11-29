@@ -88,6 +88,7 @@ def _script_contracts() -> str:
         scripts.AlertJob,
         scripts.ScriptBatchRun,
         scripts.ScriptBatchResult,
+        scripts.ScriptBatchFrame,
         scripts.ScriptImport,
         scripts.ScriptImportResult,
         script_routes.CatalogScript,
@@ -109,7 +110,7 @@ def _script_contracts() -> str:
     text = json.dumps(
         {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "python-scripts.schema.json",
+            "$id": "https://schemas.joseph.local/v1/python-scripts.schema.json",
             "$defs": definitions,
         },
         indent=2,

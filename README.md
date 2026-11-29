@@ -167,6 +167,10 @@ supported [Python script classes](docs/scripting/README.md).
 When `JOSEPH_SCRIPT_RUNTIME=docker`, `make compose-up` also builds the trusted
 runner image, loads `deploy/docker-compose.scripts.yml`, and grants the market
 container access to the selected Docker socket's group. Set
+`JOSEPH_SCRIPT_WORKERS=4` to allow four parallel isolated jobs (default two).
+Studies appear as they finish, identical runs share cached results, and
+deterministic indicators can opt into [incremental execution](docs/PYTHON_SCRIPTS_AND_MCP.md#parallel-runs-caching-and-incremental-indicators).
+Set
 `JOSEPH_DOCKER_SOCKET` and, if needed, `DOCKER_GID` for a non-default daemon.
 The market service controls that daemon; use a dedicated/rootless daemon for
 untrusted authors. Setting the runtime to `disabled` omits this access.

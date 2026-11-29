@@ -18,6 +18,7 @@ make dev-market
 
 `JOSEPH_SCRIPT_RUNNER_IMAGE` defaults to `joseph-python-runner:1`.
 `JOSEPH_SCRIPT_TIMEOUT_S` defaults to 10 seconds and is bounded to 1–30 seconds.
+`JOSEPH_SCRIPT_WORKERS` defaults to two and accepts 1–16 parallel workers.
 These settings can also be placed in the selected `JOSEPH_MARKET_ENV_FILE`.
 No additional market-data API keys are needed for scripts. They use the existing
 CCXT, Alpaca, Fugle, and Treasury/FRED configuration described in the README.
@@ -37,6 +38,59 @@ UID 65534 with a read-only filesystem, a private 16 MiB temporary filesystem,
 after success, failure, timeout, or cancellation. The image provides Python
 3.12's standard library and `joseph_script`; third-party packages are not
 installed by user source.
+
+## Parallel runs, caching, and incremental indicators
+
+The market engine prestarts `JOSEPH_SCRIPT_WORKERS` idle Docker workers.
+Studies in one batch execute concurrently within that global bound. Each
+worker handles exactly one request, then its container and descendants are
+removed and a replacement starts in the background. This avoids sharing
+processes, module state or temporary files between scripts or tenants.
+Each worker retains the resource limits above; increasing the worker count
+also increases the deployment's possible aggregate CPU and memory use.
+
+Imported-script results have a process-local, tenant-scoped LRU cache capped
+at 512 entries and 64 MB. Keys include the immutable script/dependency source,
+version, inputs, instrument, resolution, simulation settings, main bars,
+requested auxiliary bars and calendar bounds. Concurrent identical requests
+share one computation; cancelling one waiter does not cancel another's work.
+Worker failures are not cached. A restart clears these caches.
+
+Charts use `POST /v1/scripts/run-batch/stream` and display each result as soon
+as its worker finishes. The authenticated response is NDJSON: each record
+has an original zero-based `index` and an independent `entry` result/error.
+Records arrive in completion order. The existing `/run-batch` endpoint
+continues returning the whole result array in request order.
+
+Indicators can explicitly enable incremental execution:
+
+```python
+class Average(Indicator):
+    """Plots a moving average using only the history available at each bar."""
+
+    INCREMENTAL = True
+
+    def on_bar(self, ctx):
+        """Appends the average for the current bar."""
+        ctx.plot("Average", ctx.sma(length=20))
+```
+
+Use this only for deterministic, causal indicators whose mutable state lives
+in instance attributes or `ctx.state` and can be pickled. Historical outputs
+must not depend on module globals, randomness, wall time, `ctx.is_last`, or
+`ctx.total_bars`. Other indicators, strategies, filters and alerts keep their
+fresh full-run behavior.
+
+For opted-in indicators, the sandbox snapshots state immediately before the
+last bar. Subsequent requests restore that opaque checkpoint in a fresh
+sandbox and replay the last bar plus new bars, so an open candle can change
+without double-counting state. The host verifies the entire retained prefix,
+closed auxiliary data and calendar bounds first. Revised or shifted history,
+changed versions/inputs/dependencies, unsupported state or an evicted
+checkpoint triggers a full run. Checkpoints are capped at 32 entries and
+32 MB, and the host never unpickles user state. Full input remains bounded
+to eight MB, individual snapshots to four MB before compression, and output
+to sixteen MB.
 
 ## Five independent script classes
 

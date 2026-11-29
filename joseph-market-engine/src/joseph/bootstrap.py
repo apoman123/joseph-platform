@@ -742,6 +742,7 @@ def create_application(
             enabled=built.settings.script_runtime == "docker",
             image=built.settings.script_runner_image,
             timeout_s=built.settings.script_timeout_s,
+            workers=built.settings.script_workers,
         ),
         built.market_data,
         script_catalog.build(
@@ -752,6 +753,8 @@ def create_application(
             )
         ),
     )
+    built.starters.append(scripts.runner.start)
+    built.closers.append(scripts.runner.close)
     routers.append(scripts_router.build_router(scripts, deps.get_principal))
     universe = market_universe.UniverseService(built.market_data)
     heatmaps = heatmap_service.HeatmapService(

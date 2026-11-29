@@ -6,17 +6,30 @@
 Authenticated authoring and isolated execution of five Python script kinds.
 """
 
+from collections.abc import AsyncIterator
 from collections.abc import Callable
 from typing import Annotated
 from typing import Literal
 
 import fastapi
 import pydantic
+from starlette import responses
 
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.scripts import models
 from joseph.scripts import service as script_service
+
+
+class StudyStreamResponse(responses.StreamingResponse):
+    """An NDJSON stream of independently completed study records.
+
+    Attributes:
+        media_type: Content type string application/x-ndjson; each record
+            follows ScriptBatchFrame rather than one JSON array at EOF.
+    """
+
+    media_type = "application/x-ndjson"
 
 
 class ScriptList(pydantic.BaseModel):
@@ -409,6 +422,52 @@ def build_router(
             errors.JosephError: If the shared candles cannot be fetched.
         """
         return await service.run_batch(principal, body)
+
+    @router.post(
+        "/run-batch/stream",
+        response_class=StudyStreamResponse,
+        response_model=models.ScriptBatchFrame,
+    )
+    async def stream_batch(
+        body: models.ScriptBatchRun, principal: principal_dep
+    ) -> StudyStreamResponse:
+        """Streams indexed study entries immediately as each worker completes.
+
+        Args:
+            body: Shared chart range and up to sixteen script entries.
+            principal: Authenticated tenant owner.
+
+        Returns:
+            No-store application/x-ndjson stream. Each line has integer
+            index and ScriptBatchEntry entry, in completion order. EOF
+            follows all entries; a study error is confined to its entry.
+
+        Raises:
+            errors.JosephError: If the shared candle fetch fails before headers.
+        """
+        source = await service.fetch(body)
+
+        async def lines() -> AsyncIterator[str]:
+            """Yields one bounded indexed result per NDJSON record.
+
+            Yields:
+                JSON object and newline for each completed study.
+            """
+            async for index, entry in service.batch_entries(
+                principal, body, source
+            ):
+                yield (
+                    models.ScriptBatchFrame(
+                        index=index, entry=entry
+                    ).model_dump_json()
+                    + "\n"
+                )
+
+        return StudyStreamResponse(
+            lines(),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     @router.post("/{script_id}/run")
     async def run_script(

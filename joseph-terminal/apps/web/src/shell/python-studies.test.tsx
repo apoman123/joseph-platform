@@ -137,4 +137,50 @@ describe('study run scheduling', () => {
     ).toBe(RESULT);
     view.unmount();
   });
+  it('draws streamed results before the rest of the batch finishes', async () => {
+    const runtime = createRuntime(() => [], DEMO);
+    const port = new FakeChartPort();
+    const chart = activeChart(runtime.workspace.get());
+    let finish: (answer: ScriptBatchResult) => void = () => undefined;
+    const draw = vi.spyOn(port, 'addCanvasLayer');
+    vi.spyOn(runtime.clients.studies, 'runBatch').mockImplementation(
+      (_body, onResult) => {
+        const first = ANSWER.results[0];
+        if (first) onResult?.(first, 0);
+        return new Promise(resolve => void (finish = resolve));
+      }
+    );
+    const view = renderHook(() => useStudyRuns(port, chart, runtime, 60_000));
+    await act(async () => undefined);
+    expect(port.canvasLayers.has(`study:${chart.chart_id}:builtin:ema`)).toBe(
+      true
+    );
+    expect(draw).toHaveBeenCalledTimes(1);
+    await act(async () => void finish(ANSWER));
+    expect(draw).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('keeps completed drawings when a later stream record fails', async () => {
+    const runtime = createRuntime(() => [], DEMO);
+    const port = new FakeChartPort();
+    const chart = activeChart(runtime.workspace.get());
+    vi.spyOn(runtime.clients.studies, 'runBatch').mockImplementation(
+      (_body, onResult) => {
+        const first = ANSWER.results[0];
+        if (first) onResult?.(first, 0);
+        return Promise.reject(new Error('stream disconnected'));
+      }
+    );
+    const view = renderHook(() => useStudyRuns(port, chart, runtime, 60_000));
+    await act(async () => undefined);
+    expect(view.result.current['builtin:ema']).toBeUndefined();
+    expect(view.result.current['builtin:volume_delta']).toBe(
+      'stream disconnected'
+    );
+    expect(port.canvasLayers.has(`study:${chart.chart_id}:builtin:ema`)).toBe(
+      true
+    );
+    view.unmount();
+  });
 });

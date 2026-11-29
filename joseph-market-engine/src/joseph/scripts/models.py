@@ -979,6 +979,20 @@ class ScriptBatchEntry(pydantic.BaseModel):
     error: str | None = None
 
 
+class ScriptBatchFrame(pydantic.BaseModel):
+    """One completed study in the NDJSON batch stream.
+
+    Attributes:
+        index: Original request position, integer from zero through fifteen.
+        entry: Independent result or error for that position. Each index is
+            emitted once, in completion order rather than request order.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    index: Annotated[int, pydantic.Field(ge=0, le=15)]
+    entry: ScriptBatchEntry
+
+
 class ScriptBatchResult(pydantic.BaseModel):
     """Per-study outcomes of a batched run, in request order.
 

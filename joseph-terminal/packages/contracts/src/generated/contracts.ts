@@ -695,6 +695,7 @@ export type Version8 = number;
  */
 export type Visuals = ScriptVisual[];
 export type ScriptId9 = string;
+export type Index = number;
 export type ScriptId10 = string;
 export type Version9 = number | null;
 export type Results = ScriptBatchEntry[];
@@ -3197,6 +3198,21 @@ export interface StrategyTrade {
   pnl?: Pnl;
   quantity: Quantity2;
   return_pct?: ReturnPct;
+}
+/**
+ * One completed study in the NDJSON batch stream.
+ *
+ * Attributes:
+ *     index: Original request position, integer from zero through fifteen.
+ *     entry: Independent result or error for that position. Each index is
+ *         emitted once, in completion order rather than request order.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScriptBatchFrame".
+ */
+export interface ScriptBatchFrame {
+  entry: ScriptBatchEntry;
+  index: Index;
 }
 /**
  * One study of a batched run.

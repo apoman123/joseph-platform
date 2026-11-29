@@ -1600,6 +1600,27 @@
       "title": "ScriptBatchEntry",
       "type": "object"
     },
+    "ScriptBatchFrame": {
+      "additionalProperties": false,
+      "description": "One completed study in the NDJSON batch stream.\n\nAttributes:\n    index: Original request position, integer from zero through fifteen.\n    entry: Independent result or error for that position. Each index is\n        emitted once, in completion order rather than request order.",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/ScriptBatchEntry"
+        },
+        "index": {
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index",
+        "entry"
+      ],
+      "title": "ScriptBatchFrame",
+      "type": "object"
+    },
     "ScriptBatchItem": {
       "additionalProperties": false,
       "description": "One study of a batched run.\n\nAttributes:\n    script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.\n    version: Pinned tenant version, or latest when omitted.\n    inputs: Input overrides of this study.",
@@ -3062,6 +3083,6 @@
       "type": "object"
     }
   },
-  "$id": "python-scripts.schema.json",
+  "$id": "https://schemas.joseph.local/v1/python-scripts.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

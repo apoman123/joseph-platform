@@ -74,6 +74,7 @@ _ALERT_ENV_NAMES = frozenset(
         "JOSEPH_SCRIPT_RUNTIME",
         "JOSEPH_SCRIPT_RUNNER_IMAGE",
         "JOSEPH_SCRIPT_TIMEOUT_S",
+        "JOSEPH_SCRIPT_WORKERS",
         "JOSEPH_MCP_PUBLIC_URL",
         "JOSEPH_MCP_SIGNING_KEY",
     }
@@ -402,6 +403,8 @@ class Settings:
             JOSEPH_SCRIPT_RUNNER_IMAGE, default joseph-python-runner:1.
         script_timeout_s: Per-container wall-clock limit, one to thirty seconds;
             JOSEPH_SCRIPT_TIMEOUT_S, default ten seconds.
+        script_workers: Parallel prewarmed containers, one through sixteen;
+            JOSEPH_SCRIPT_WORKERS, default two. Each lease is single-use.
         mcp_public_url: Canonical audience and public MCP URL,
             JOSEPH_MCP_PUBLIC_URL, default http://localhost:8000/mcp.
         mcp_signing_key: Optional operator-managed secret signing key;
@@ -518,6 +521,7 @@ class Settings:
     script_runtime: str = "disabled"
     script_runner_image: str = "joseph-python-runner:1"
     script_timeout_s: float = 10.0
+    script_workers: int = 2
     mcp_public_url: str = "http://localhost:8000/mcp"
     mcp_signing_key: str | None = None
     whatsapp_access_token: str | None = None
@@ -627,6 +631,9 @@ class Settings:
         script_runtime = source.get("JOSEPH_SCRIPT_RUNTIME", "disabled")
         if script_runtime not in {"disabled", "docker"}:
             raise ValueError("JOSEPH_SCRIPT_RUNTIME must be disabled or docker")
+        script_workers = int(source.get("JOSEPH_SCRIPT_WORKERS", "2"))
+        if not 1 <= script_workers <= 16:
+            raise ValueError("JOSEPH_SCRIPT_WORKERS must be between 1 and 16")
         if (phone_id and not phone_id.isascii()) or (
             phone_id and not phone_id.isdigit()
         ):
@@ -701,6 +708,7 @@ class Settings:
                 "JOSEPH_SCRIPT_RUNNER_IMAGE", "joseph-python-runner:1"
             ),
             script_timeout_s=float(source.get("JOSEPH_SCRIPT_TIMEOUT_S", "10")),
+            script_workers=script_workers,
             mcp_public_url=source.get(
                 "JOSEPH_MCP_PUBLIC_URL", "http://localhost:8000/mcp"
             ),

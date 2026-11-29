@@ -15,6 +15,7 @@
  */
 
 import type {
+  ScriptBatchEntry,
   ScriptBatchResult,
   ScriptBatchRun,
   AlertJob,
@@ -551,6 +552,13 @@ export interface StreamClient {
 export type CatalogKind = CatalogScript['kind'];
 
 /**
+ * Receives one completed study before the rest of its batch finishes.
+ * @param entry Independent validated result or study error.
+ * @param index Zero-based position in the original batch request.
+ */
+export type StudyProgress = (entry: ScriptBatchEntry, index: number) => void;
+
+/**
  * Chart studies: the engine's built-in and plugin script catalog and
  * batched script runs (`/v1/scripts/catalog`, `/v1/scripts/run-batch`).
  */
@@ -570,9 +578,14 @@ export interface StudyClient {
   /**
    * Runs several studies over one fetch of the same chart candles.
    * @param body Shared candle range plus one entry per study.
+   * @param onResult Optional completion callback; HTTP clients use NDJSON
+   *     when present. Clients without streaming may return all entries at EOF.
    * @return One result or error per study, in request order.
    */
-  runBatch(body: ScriptBatchRun): Promise<ScriptBatchResult>;
+  runBatch(
+    body: ScriptBatchRun,
+    onResult?: StudyProgress
+  ): Promise<ScriptBatchResult>;
 }
 
 /** All backend clients injected into features. */

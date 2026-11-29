@@ -349,23 +349,32 @@ export function useStudyRuns(
           inputs: row.inputs,
         })) as unknown as ScriptBatchRun['runs'],
       };
+      const completed = new Set<number>();
+      const receive: NonNullable<
+        Parameters<typeof runtime.clients.studies.runBatch>[1]
+      > = (entry, index) => {
+        if (disposed || completed.has(index)) return;
+        const row = group[index];
+        if (!row) return;
+        completed.add(index);
+        try {
+          if (entry.result) apply(row, entry.result);
+          else failures[row.study_id] = entry.error ?? 'Study failed';
+        } catch (failure) {
+          failures[row.study_id] =
+            failure instanceof Error ? failure.message : 'Study failed';
+        }
+        setErrors({...failures});
+        port.invalidate();
+      };
       try {
-        const answer = await runtime.clients.studies.runBatch(body);
+        const answer = await runtime.clients.studies.runBatch(body, receive);
         if (disposed) return;
-        answer.results.forEach((entry, index) => {
-          const row = group[index];
-          if (!row) return;
-          try {
-            if (entry.result) apply(row, entry.result);
-            else failures[row.study_id] = entry.error ?? 'Study failed';
-          } catch (failure) {
-            failures[row.study_id] =
-              failure instanceof Error ? failure.message : 'Study failed';
-          }
-        });
+        answer.results.forEach(receive);
       } catch (failure) {
         if (disposed) return;
-        for (const row of group) {
+        for (const [index, row] of group.entries()) {
+          if (completed.has(index)) continue;
           failures[row.study_id] =
             failure instanceof Error ? failure.message : 'Study failed';
         }

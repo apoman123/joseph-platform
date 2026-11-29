@@ -12,6 +12,7 @@ import asyncio
 import collections
 import dataclasses
 import json
+from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
 
@@ -27,6 +28,7 @@ from joseph.market_data.adapters import http
 from joseph.market_data.app import service as market_service
 from joseph.scripts import accounting
 from joseph.scripts import catalog as catalog_lib
+from joseph.scripts import execution_cache
 from joseph.scripts import importer
 from joseph.scripts import models
 from joseph.scripts import repository
@@ -297,6 +299,7 @@ class ScriptService:
         runner: Network-isolated user-code executor.
         market_data: Authoritative backend candle service, including provenance.
         catalog: Built-in and installed plugin scripts, run in process.
+        execution_cache: Tenant-isolated exact results and opaque snapshots.
     """
 
     def __init__(
@@ -324,6 +327,7 @@ class ScriptService:
         self.catalog = catalog or catalog_lib.build(
             catalog_lib.CatalogConfig(packages=catalog_lib.NO_PACKAGES)
         )
+        self.execution_cache = execution_cache.ExecutionCache()
         self._slots = asyncio.Semaphore(4)
         self._results: collections.OrderedDict[str, dict[str, Any]] = (
             collections.OrderedDict()
@@ -438,6 +442,10 @@ class ScriptService:
                 )
             bundle = self.bundle(tenant_id, script.tenant)
             bundle.update(data)
+            if cache:
+                return await self.execution_cache.run(
+                    tenant_id, bundle, self.runner.run
+                )
             return await self.runner.run(bundle)
         payload = {**data, "kind": script.kind}
         if not cache:
@@ -954,43 +962,95 @@ class ScriptService:
             request: Shared chart range plus one entry per study.
 
         Returns:
-            One result or error per entry, in request order; one study's
-            failure never fails the others.
+            One result or error per entry in request order. Studies execute in
+            parallel within the global runner bound; failures are independent.
 
         Raises:
             errors.JosephError: If the shared candles cannot be fetched.
         """
-        source = await self.fetch(request)
-        entries = []
-        for item in request.runs:
-            shared = {
-                name: getattr(request, name)
-                for name in models.ScriptRun.model_fields
+        indexed = [
+            item async for item in self.batch_entries(principal, request)
+        ]
+        indexed.sort(key=lambda item: item[0])
+        return models.ScriptBatchResult(results=[entry for _, entry in indexed])
+
+    async def _batch_entry(
+        self,
+        principal: identity.Principal,
+        request: models.ScriptBatchRun,
+        index: int,
+        source: market_service.CandleBatchResult,
+    ) -> tuple[int, models.ScriptBatchEntry]:
+        """Runs one indexed study without allowing its failure to stop siblings.
+
+        Args:
+            principal: Authenticated tenant owner.
+            request: Shared candle request and ordered script entries.
+            index: Zero-based index of the script to execute.
+            source: Candles fetched once for the entire batch.
+
+        Returns:
+            Original index and either a validated result or an error entry.
+        """
+        item = request.runs[index]
+        shared = {
+            name: getattr(request, name)
+            for name in models.ScriptRun.model_fields
+        }
+        single = models.ScriptRun(
+            **shared
+            | {
+                "version": item.version,
+                "inputs": {**request.inputs, **item.inputs},
             }
-            single = models.ScriptRun(
-                **shared
-                | {
-                    "version": item.version,
-                    "inputs": {**request.inputs, **item.inputs},
-                }
+        )
+        try:
+            result = await self.run(
+                principal, item.script_id, single, source=source
             )
-            try:
-                result = await self.run(
-                    principal, item.script_id, single, source=source
-                )
-            except errors.JosephError as exc:
-                entries.append(
-                    models.ScriptBatchEntry(
-                        script_id=item.script_id, error=str(exc)[:500]
-                    )
-                )
-            else:
-                entries.append(
-                    models.ScriptBatchEntry(
-                        script_id=item.script_id, result=result
-                    )
-                )
-        return models.ScriptBatchResult(results=entries)
+        except errors.JosephError as exc:
+            return index, models.ScriptBatchEntry(
+                script_id=item.script_id, error=str(exc)[:500]
+            )
+        return index, models.ScriptBatchEntry(
+            script_id=item.script_id, result=result
+        )
+
+    async def batch_entries(
+        self,
+        principal: identity.Principal,
+        request: models.ScriptBatchRun,
+        source: market_service.CandleBatchResult | None = None,
+    ) -> AsyncIterator[tuple[int, models.ScriptBatchEntry]]:
+        """Yields parallel study results as each finishes, within runner limits.
+
+        Args:
+            principal: Authenticated tenant owner.
+            request: Shared chart range and up to sixteen study entries.
+            source: Optional already fetched source; None fetches once.
+
+        Yields:
+            Original request index and result/error entry, in completion order.
+
+        Raises:
+            errors.JosephError: If the shared candles cannot be fetched.
+            asyncio.CancelledError: When disconnected, after per-entry cleanup.
+        """
+        source = source or await self.fetch(request)
+        tasks = [
+            asyncio.create_task(
+                self._batch_entry(principal, request, index, source)
+            )
+            for index in range(len(request.runs))
+        ]
+        try:
+            for completed in asyncio.as_completed(tasks):
+                yield await completed
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def run(
         self,

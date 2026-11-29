@@ -1663,6 +1663,27 @@
         "title": "ScriptBatchEntry",
         "type": "object"
       },
+      "ScriptBatchFrame": {
+        "additionalProperties": false,
+        "description": "One completed study in the NDJSON batch stream.\n\nAttributes:\n    index: Original request position, integer from zero through fifteen.\n    entry: Independent result or error for that position. Each index is\n        emitted once, in completion order rather than request order.",
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/ScriptBatchEntry"
+          },
+          "index": {
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "entry"
+        ],
+        "title": "ScriptBatchFrame",
+        "type": "object"
+      },
       "ScriptBatchItem": {
         "additionalProperties": false,
         "description": "One study of a batched run.\n\nAttributes:\n    script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.\n    version: Pinned tenant version, or latest when omitted.\n    inputs: Input overrides of this study.",
@@ -4672,6 +4693,48 @@
           }
         },
         "summary": "Run Batch",
+        "tags": [
+          "python-scripts"
+        ]
+      }
+    },
+    "/v1/scripts/run-batch/stream": {
+      "post": {
+        "description": "Streams indexed study entries immediately as each worker completes.\n\nArgs:\n    body: Shared chart range and up to sixteen script entries.\n    principal: Authenticated tenant owner.\n\nReturns:\n    No-store application/x-ndjson stream. Each line has integer\n    index and ScriptBatchEntry entry, in completion order. EOF\n    follows all entries; a study error is confined to its entry.\n\nRaises:\n    errors.JosephError: If the shared candle fetch fails before headers.",
+        "operationId": "stream_batch_v1_scripts_run_batch_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptBatchRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Batch",
         "tags": [
           "python-scripts"
         ]

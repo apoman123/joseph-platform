@@ -94,7 +94,8 @@ export function historyFirst(
       return {
         catalog: kind => studies.catalog(kind),
         catalogScript: id => studies.catalogScript(id),
-        runBatch: body => idle().then(() => studies.runBatch(body)),
+        runBatch: (body, onResult) =>
+          idle().then(() => studies.runBatch(body, onResult)),
       };
     },
   };

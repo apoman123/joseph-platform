@@ -29,7 +29,10 @@ from fastapi import testclient
 from joseph import bootstrap
 from joseph.domain import clock
 from joseph.domain import errors
+from joseph.domain import identity
+from joseph.domain import timeframes
 from joseph.platform import config
+from joseph.scripts import models
 from joseph.scripts import worker
 
 HEADERS = {"Authorization": "Bearer import-a"}
@@ -347,3 +350,111 @@ def test_import_needs_the_runtime() -> None:
         assert (
             client.get("/v1/scripts", headers=HEADERS).json()["scripts"] == []
         )
+
+
+def test_stream_returns_indexed_results_and_independent_errors(
+    served: tuple[testclient.TestClient, SubprocessRunner],
+) -> None:
+    """NDJSON keeps indices while fast errors precede worker output."""
+    client, _ = served
+    imported = client.post(
+        "/v1/scripts/import", headers=HEADERS, json={"files": _files()}
+    )
+    assert imported.status_code == 200, imported.text
+    response = client.post(
+        "/v1/scripts/run-batch/stream",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 10,
+            "runs": [{"script_id": "doubled-close"}, {"script_id": "missing"}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    assert response.headers["cache-control"] == "no-store"
+    frames = [json.loads(line) for line in response.text.splitlines()]
+    assert frames[0]["index"] == 1
+    by_index = {frame["index"]: frame["entry"] for frame in frames}
+    assert by_index[0]["result"]["bars_count"] > 0
+    assert by_index[1]["error"]
+    assert (
+        client.post("/v1/scripts/run-batch/stream", json={}).status_code == 401
+    )
+
+
+@pytest.mark.asyncio
+async def test_batch_entries_yield_fast_results_before_slow_studies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fast study results stream before a blocked sibling completes."""
+    settings = dataclasses.replace(
+        config.Settings(), demo_only=True, database_url="sqlite://"
+    )
+    container = bootstrap.build_container(settings)
+    app = bootstrap.create_application(container)
+    service = app.state.python_scripts
+    release = asyncio.Event()
+    request = models.ScriptBatchRun(
+        instrument_id="mock:perp:BTCUSD",
+        tf=timeframes.Timeframe.M1,
+        runs=[
+            models.ScriptBatchItem(script_id="slow"),
+            models.ScriptBatchItem(script_id="fast"),
+        ],
+    )
+    principal = identity.Principal("tenant-a", "user-a", frozenset())
+
+    async def entry(
+        caller: identity.Principal,
+        body: models.ScriptBatchRun,
+        index: int,
+        source: Any,
+    ) -> tuple[int, models.ScriptBatchEntry]:
+        """Blocks only the first requested study.
+
+        Args:
+            caller: Unused authenticated caller.
+            body: Unused batch request.
+            index: Original request index.
+            source: Unused prefetched candle fixture.
+
+        Returns:
+            Original index and a deterministic fixture error entry.
+        """
+        del caller, body, source
+        if index == 0:
+            await release.wait()
+        return index, models.ScriptBatchEntry(
+            script_id="slow" if index == 0 else "fast", error="fixture"
+        )
+
+    fake_source = object()
+
+    async def fetch(body: models.ScriptBatchRun) -> Any:
+        """Returns a sentinel candle batch for the scheduling test.
+
+        Args:
+            body: Unused chart request.
+
+        Returns:
+            Non-null sentinel passed unchanged to the entry callback.
+        """
+        del body
+        return fake_source
+
+    monkeypatch.setattr(service, "_batch_entry", entry)
+    monkeypatch.setattr(service, "fetch", fetch)
+    try:
+        stream = service.batch_entries(principal, request)
+        index, _ = await asyncio.wait_for(anext(stream), timeout=1)
+        assert index == 1
+        release.set()
+        index, _ = await asyncio.wait_for(anext(stream), timeout=1)
+        assert index == 0
+        await stream.aclose()
+        result = await service.run_batch(principal, request)
+        assert [row.script_id for row in result.results] == ["slow", "fast"]
+    finally:
+        await container.aclose()

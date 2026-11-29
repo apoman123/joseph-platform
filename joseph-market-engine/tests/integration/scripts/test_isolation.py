@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 
 import pytest
 
@@ -58,24 +59,28 @@ class Sandboxed(Indicator):
         print("user stdout must not corrupt the result" * 1000)
         ctx.plot("Isolated", 1)
 """
-    result = await runner.DockerRunner(enabled=True).run(
-        {
-            "script_id": "isolation",
-            "source_hash": "test-isolation",
-            "kind": "indicator",
-            "source": source,
-            "bars": [
-                {
-                    "time_ms": 0,
-                    "open": 1,
-                    "close": 1,
-                    "high": 1,
-                    "low": 1,
-                    "volume": 0,
-                }
-            ],
-        }
-    )
+    runtime = runner.DockerRunner(enabled=True)
+    try:
+        result = await runtime.run(
+            {
+                "script_id": "isolation",
+                "source_hash": "test-isolation",
+                "kind": "indicator",
+                "source": source,
+                "bars": [
+                    {
+                        "time_ms": 0,
+                        "open": 1,
+                        "close": 1,
+                        "high": 1,
+                        "low": 1,
+                        "volume": 0,
+                    }
+                ],
+            }
+        )
+    finally:
+        await runtime.close()
     assert result["plots"][0]["points"] == [
         {"time_ms": 0, "value": 1.0, "color": "#5cb8e6"}
     ]
@@ -90,13 +95,95 @@ async def test_runner_terminates_infinite_user_code() -> None:
         "\n        while True:\n            pass\n"
     )
     runtime = runner.DockerRunner(enabled=True, timeout_s=1)
-    with pytest.raises(errors.ValidationFailedError, match="wall-clock"):
-        await runtime.run(
+    try:
+        with pytest.raises(errors.ValidationFailedError, match="wall-clock"):
+            await runtime.run(
+                {
+                    "script_id": "infinite",
+                    "source_hash": "test-infinite",
+                    "kind": "indicator",
+                    "source": source,
+                    "bars": [{"time_ms": 0, "open": 1, "close": 1}],
+                }
+            )
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_pool_does_not_reuse_tmp_files_or_background_processes() -> None:
+    """A replacement worker cannot see a previous script's private tmpfs."""
+    source = """from joseph_script import Indicator
+from pathlib import Path
+import os
+import time
+class Isolated(Indicator):
+    def on_bar(self, ctx):
+        path = Path('/tmp/previous-lease')
+        if ctx.input('write', False):
+            path.write_text('private')
+            if os.fork() == 0:
+                os.setsid()
+                time.sleep(60)
+                os._exit(0)
+        else:
+            assert not path.exists()
+        ctx.plot('Clean', 1)
+"""
+    runtime = runner.DockerRunner(enabled=True, workers=1)
+    body: dict[str, Any] = {
+        "script_id": "clean-lease",
+        "source_hash": "clean-lease",
+        "kind": "indicator",
+        "source": source,
+        "bars": [{"time_ms": 0, "open": 1, "close": 1}],
+    }
+    try:
+        await runtime.run({**body, "inputs": {"write": True}})
+        result = await runtime.run({**body, "inputs": {"write": False}})
+        assert result["plots"][0]["points"][0]["value"] == 1
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_incremental_snapshots_resume_in_new_sandboxes() -> None:
+    """Opted-in indicators resume opaque state in fresh workers."""
+    source = """from joseph_script import Indicator
+class Total(Indicator):
+    INCREMENTAL = True
+    def on_bar(self, ctx):
+        ctx.state['sum'] = ctx.state.get('sum', 0) + ctx.bar['close']
+        ctx.plot('Total', ctx.state['sum'])
+"""
+    runtime = runner.DockerRunner(enabled=True, workers=2)
+    body: dict[str, Any] = {
+        "script_id": "incremental",
+        "source_hash": "incremental",
+        "kind": "indicator",
+        "source": source,
+        "_checkpoint_enabled": True,
+        "bars": [
             {
-                "script_id": "infinite",
-                "source_hash": "test-infinite",
-                "kind": "indicator",
-                "source": source,
-                "bars": [{"time_ms": 0, "open": 1, "close": 1}],
+                "time_ms": index * 60000,
+                "end_ms": (index + 1) * 60000,
+                "open": 1,
+                "close": 1,
             }
+            for index in range(100)
+        ],
+    }
+    try:
+        first = await runtime.run(body)
+        assert first["_checkpoint"]
+        body["bars"].append(
+            {"time_ms": 6_000_000, "end_ms": 6_060_000, "open": 1, "close": 1}
         )
+        second = await runtime.run(
+            {**body, "_checkpoint": first["_checkpoint"]}
+        )
+        full = await runtime.run(body)
+        assert second["_evaluated_bars"] == 2
+        assert second["plots"] == full["plots"]
+    finally:
+        await runtime.close()

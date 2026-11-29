@@ -6,6 +6,7 @@
 
 /** @fileoverview Real Python studies, heatmap tabs and automatic MCP control. */
 
+import type {ScriptBatchFrame} from '@joseph/contracts';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
@@ -283,4 +284,72 @@ test('MCP starts with the backend and controls an explicitly enabled browser acr
   );
   expect(metadata.status()).toBe(200);
   expect((await metadata.json()).authorization_servers).toBeUndefined();
+});
+
+test('a fast isolated study reaches the browser before a slow sibling', async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    process.env.JOSEPH_SCRIPT_TESTS !== '1',
+    'Requires the isolated Docker runner'
+  );
+  const suffix = String(Date.now());
+  const slow = `stream-slow-${suffix}`;
+  const fast = `stream-fast-${suffix}`;
+  for (const [id, delay] of [
+    [slow, '2'],
+    [fast, '0'],
+  ]) {
+    const saved = await request.post(`${MARKET}/v1/scripts`, {
+      headers: AUTH,
+      data: {
+        script_id: id,
+        kind: 'indicator',
+        name: id,
+        source: `from joseph_script import Indicator\nimport time\nclass Probe(Indicator):\n    def on_bar(self, ctx):\n        if ctx.bar_index == 0:\n            time.sleep(${delay})\n        ctx.plot('Close', ctx.bar['close'])\n`,
+      },
+    });
+    expect(saved.status()).toBe(201);
+  }
+  await page.goto('/');
+  const completed = await page.evaluate(
+    async ({market, auth, slowId, fastId}) => {
+      const response = await fetch(`${market}/v1/scripts/run-batch/stream`, {
+        method: 'POST',
+        headers: {...auth, 'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          instrument_id: 'mock:perp:BTCUSD',
+          tf: '1m',
+          limit: 10,
+          runs: [{script_id: slowId}, {script_id: fastId}],
+        }),
+      });
+      if (!response.ok || !response.body) {
+        throw new Error('Missing study stream');
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const indices: number[] = [];
+      let pending = '';
+      for (;;) {
+        const {done, value} = await reader.read();
+        pending += decoder.decode(value, {stream: !done});
+        let newline: number;
+        while ((newline = pending.indexOf('\n')) >= 0) {
+          const line = pending.slice(0, newline);
+          pending = pending.slice(newline + 1);
+          if (!line.trim()) continue;
+          // The server's authenticated stream follows ScriptBatchFrame.
+          const frame = JSON.parse(line) as ScriptBatchFrame;
+          if (frame.entry.error) throw new Error(frame.entry.error);
+          indices.push(frame.index);
+        }
+        if (done) break;
+      }
+      return indices;
+    },
+    {market: MARKET, auth: AUTH, slowId: slow, fastId: fast}
+  );
+  expect(completed).toEqual([1, 0]);
 });

@@ -199,6 +199,68 @@ export class HttpTransport {
       signal?.removeEventListener('abort', cancel);
     }
   }
+
+  /**
+   * Reads authenticated NDJSON computation records as they arrive.
+   * @param path Fixed computation endpoint beginning with `/`.
+   * @param body JSON request payload.
+   * @param onRecord Callback for each parsed record, in wire order.
+   * @return Resolves at EOF after every record has been delivered.
+   * @throws ApiError For a non-2xx response; Error for absent or oversized
+   *     streams; SyntaxError for malformed JSON; fetch errors propagate.
+   */
+  async stream<T>(
+    path: string,
+    body: unknown,
+    onRecord: (record: T) => void
+  ): Promise<void> {
+    const token = this.options.getToken?.() ?? null;
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Accept': 'application/x-ndjson',
+        'Content-Type': 'application/json',
+        ...(token ? {Authorization: `Bearer ${token}`} : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      const parsed: unknown = text ? JSON.parse(text) : {};
+      throw new ApiError(
+        response.status,
+        toErrorResponse(parsed, response.status)
+      );
+    }
+    if (!response.body) throw new Error('Study response has no stream');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let pending = '';
+    try {
+      for (;;) {
+        const {done, value} = await reader.read();
+        pending += decoder.decode(value, {stream: !done});
+        let newline: number;
+        while ((newline = pending.indexOf('\n')) >= 0) {
+          if (newline > 20_000_000) {
+            throw new Error('Study record exceeds twenty MB');
+          }
+          const line = pending.slice(0, newline);
+          pending = pending.slice(newline + 1);
+          if (line.trim()) onRecord(JSON.parse(line) as T);
+        }
+        if (pending.length > 20_000_000) {
+          throw new Error('Study record exceeds twenty MB');
+        }
+        if (done) break;
+      }
+      if (pending.trim()) onRecord(JSON.parse(pending) as T);
+    } finally {
+      await reader.cancel();
+      reader.releaseLock();
+    }
+  }
 }
 
 /**

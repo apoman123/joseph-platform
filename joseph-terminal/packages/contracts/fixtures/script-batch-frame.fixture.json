@@ -1,0 +1,16 @@
+{
+  "schema": "python-scripts.schema.json",
+  "definition": "ScriptBatchFrame",
+  "valid": [
+    {"index": 0, "entry": {"script_id": "first", "error": "Unavailable"}},
+    {"index": 15, "entry": {"script_id": "last", "result": null, "error": "Failed"}}
+  ],
+  "invalid": [
+    {"index": -1, "entry": {"script_id": "first"}},
+    {"index": 16, "entry": {"script_id": "last"}},
+    {"index": 0.5, "entry": {"script_id": "fraction"}},
+    {"index": "0", "entry": {"script_id": "string"}},
+    {"index": 0},
+    {"index": 0, "entry": {"script_id": "first"}, "unexpected": true}
+  ]
+}

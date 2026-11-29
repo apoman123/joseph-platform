@@ -7,6 +7,7 @@
 /** @fileoverview Typed managed Python scripts, scans, alerts and heatmaps. */
 
 import type {
+  ScriptBatchFrame,
   ScriptBatchResult,
   ScriptBatchRun,
   ScriptImport,
@@ -26,7 +27,12 @@ import type {
   CatalogScript,
 } from '../generated/contracts';
 import {HttpTransport, type HttpClientOptions} from './http';
-import type {PythonCatalog, ScriptsClient, StudyClient} from './ports';
+import type {
+  PythonCatalog,
+  ScriptsClient,
+  StudyClient,
+  StudyProgress,
+} from './ports';
 
 /** Heatmap request: family, optional data set and optional tile limit. */
 export interface HeatmapQuery {
@@ -287,10 +293,47 @@ export class PythonClient implements ScriptsClient, StudyClient {
   /**
    * Runs several studies over one fetch of the same chart candles.
    * @param body Shared candle range plus one entry per study.
+   * @param onResult Optional callback delivered as each study completes.
    * @return One result or error per study, in request order.
+   * @throws Error For duplicate, mismatched, missing or invalid stream entries.
    */
-  runBatch(body: ScriptBatchRun): Promise<ScriptBatchResult> {
-    return this.http.request('POST', '/v1/scripts/run-batch', undefined, body);
+  async runBatch(
+    body: ScriptBatchRun,
+    onResult?: StudyProgress
+  ): Promise<ScriptBatchResult> {
+    if (!onResult) {
+      return this.http.request(
+        'POST',
+        '/v1/scripts/run-batch',
+        undefined,
+        body
+      );
+    }
+    const results: ScriptBatchResult['results'] = [];
+    const received = new Set<number>();
+    await this.http.stream<ScriptBatchFrame>(
+      '/v1/scripts/run-batch/stream',
+      body,
+      frame => {
+        if (
+          !Number.isInteger(frame.index) ||
+          frame.index < 0 ||
+          frame.index >= body.runs.length ||
+          received.has(frame.index) ||
+          !frame.entry ||
+          frame.entry.script_id !== body.runs[frame.index]?.script_id
+        ) {
+          throw new Error('Invalid or duplicate study stream entry');
+        }
+        received.add(frame.index);
+        results[frame.index] = frame.entry;
+        onResult(frame.entry, frame.index);
+      }
+    );
+    if (received.size !== body.runs.length) {
+      throw new Error('Study stream ended before every result arrived');
+    }
+    return {results};
   }
 
   /**

@@ -19,6 +19,9 @@ import io
 import json
 import math
 import os
+import pickle
+import signal
+import struct
 import sys
 import types
 from collections.abc import Callable
@@ -1725,21 +1728,67 @@ def run_class(cls: type, bundle: dict[str, Any]) -> dict[str, Any]:
 def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
     """Evaluates one script instance over the bundle's bars in order.
 
+    Incremental indicators explicitly opt in with INCREMENTAL=True. Their
+    checkpoint precedes the last bar, so a provisional last bar is replayed
+    from its prior state. Pickles are created and restored only in the
+    isolated worker; unsupported state falls back to full recomputation.
+
     Args:
-        instance: Fresh script instance for this run.
-        bundle: Kind, closed bars, inputs and simulation settings.
+        instance: Fresh concrete script instance for this run.
+        bundle: Kind, full closed/open bars, inputs, simulation settings and
+            optional opaque _checkpoint supplied by the host's private cache.
 
     Returns:
-        Plot series, simulated fills/equity and reproducibility statistics.
+        Plot series, simulated fills/equity, reproducibility statistics,
+        optional opaque _checkpoint and _evaluated_bars for host accounting.
 
     Raises:
         ValueError: If a filter returns a non-boolean or equity is not finite.
     """
     context = Context(bundle)
-    run: Callable[[Context], None] = getattr(instance, "on_bar", lambda _: None)
     peak = context.cash
     drawdown = 0.0
-    for bar in bundle["bars"]:
+    incremental = (
+        context.kind == "indicator"
+        and getattr(instance, "INCREMENTAL", False) is True
+    )
+    if incremental and bundle.get("_checkpoint"):
+        fresh_instance = instance
+        try:
+            restored = pickle.loads(  # noqa: S301 - Opaque state is decoded only inside a disposable, network-isolated user-code container.
+                gzip.decompress(base64.b64decode(bundle["_checkpoint"]))
+            )
+            old_instance, old_context, old_peak, old_drawdown = restored
+            if (
+                type(old_instance) is type(instance)
+                and isinstance(old_context, Context)
+                and old_context.history
+                == bundle["bars"][: len(old_context.history)]
+            ):
+                instance, context = old_instance, old_context
+                peak, drawdown = old_peak, old_drawdown
+                context.total_bars = len(bundle["bars"])
+                context.extra_series = dict(bundle.get("extra_series", {}))
+                context.periods = dict(bundle.get("periods", {}))
+        except Exception:  # noqa: BLE001 - Unsupported or stale checkpoints fall back to a fresh evaluation inside the sandbox.
+            instance = fresh_instance
+            context = Context(bundle)
+    run: Callable[[Context], None] = getattr(instance, "on_bar", lambda _: None)
+    start = len(context.history)
+    checkpoint = None
+    for index in range(start, len(bundle["bars"])):
+        bar = bundle["bars"][index]
+        if incremental and index == len(bundle["bars"]) - 1:
+            try:
+                frozen = pickle.dumps(
+                    (instance, context, peak, drawdown), protocol=5
+                )
+                if len(frozen) <= 4_000_000:
+                    checkpoint = base64.b64encode(
+                        gzip.compress(frozen)
+                    ).decode()
+            except Exception:  # noqa: BLE001 - Non-serializable user state remains runnable through full recomputation.
+                checkpoint = None
         context.advance(bar)
         run(context)
         value = context.equity
@@ -1755,7 +1804,14 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
         matched = instance.matches(context)
         if not isinstance(matched, bool):
             raise ValueError("Filter.matches must return a boolean")
+    diagnostics = {}
+    if bundle.get("_checkpoint_enabled"):
+        diagnostics = {
+            "_checkpoint": checkpoint,
+            "_evaluated_bars": len(bundle["bars"]) - start,
+        }
     return {
+        **diagnostics,
         "plots": [
             {"name": name, "points": points}
             for name, points in context.plots.items()
@@ -1786,21 +1842,38 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:  # noqa: GPY013 - Container validation failures become a bounded JSON error reply.
-    """Reads a bounded environment bundle and prints one container result.
+    """Reads one bounded stdin frame or legacy environment bundle.
+
+    Stdin workers wait at most five minutes for a lease before exiting.
 
     Returns:
         Zero with JSON output, or one with a bounded user-source error. No
         host credentials, files or execution-service connections are available.
     """
     try:
-        pieces = [
-            os.environ.pop(f"JOSEPH_SCRIPT_INPUT_{index}")
-            for index in range(int(os.environ.pop("JOSEPH_SCRIPT_INPUT_COUNT")))
-        ]
-        packed = base64.b64decode("".join(pieces))
-        data = gzip.decompress(packed)
-        if len(data) > 2_000_000:
-            raise ValueError("script input is too large")
+        if "--stdin" in sys.argv:
+            # Idle prewarmed workers exit after five minutes if the host dies.
+            signal.alarm(300)
+            header = sys.stdin.buffer.read(4)
+            if len(header) != 4:
+                raise ValueError("missing script input frame")
+            size = struct.unpack("!I", header)[0]
+            if size > 8_000_000:
+                raise ValueError("script input exceeds eight MB")
+            data = sys.stdin.buffer.read(size)
+            signal.alarm(0)
+            if len(data) != size:
+                raise ValueError("truncated script input frame")
+        else:
+            pieces = [
+                os.environ.pop(f"JOSEPH_SCRIPT_INPUT_{index}")
+                for index in range(
+                    int(os.environ.pop("JOSEPH_SCRIPT_INPUT_COUNT"))
+                )
+            ]
+            data = gzip.decompress(base64.b64decode("".join(pieces)))
+            if len(data) > 8_000_000:
+                raise ValueError("script input exceeds eight MB")
         bundle = json.loads(data)
         # Keep user stdout out of the JSON protocol and bound host logs.
         with contextlib.redirect_stdout(io.StringIO()):

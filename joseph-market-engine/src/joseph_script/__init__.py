@@ -148,6 +148,11 @@ class Script:
         PERIODS: Calendar periods ("1d", "1w", "1M") whose bounds the host
             computes for every bar on the instrument's session calendar,
             read with ``ctx.period``.
+        INCREMENTAL: Optional bool, default False. Indicators may opt into
+            sandbox checkpoints when state lives in instance attributes or
+            ctx.state, is pickle-compatible, and depends only on past bars.
+            Module globals, randomness, wall time, total_bars and is_last
+            must not affect historical outputs. Other roles always run fully.
     """
 
     ID: ClassVar[str] = ""
@@ -159,13 +164,15 @@ class Script:
     REQUESTS: ClassVar[Mapping[str, Request]] = {}
     CATEGORY: ClassVar[str] = ""
     PERIODS: ClassVar[tuple[str, ...]] = ()
+    INCREMENTAL: ClassVar[bool] = False
 
 
 class Indicator(Script, abc.ABC):
     """Base class for closed-bar visual calculations without trading authority.
 
     Subclasses implement on_bar and publish plots/drawings through the context.
-    Instances are fresh per run; persistent run state belongs in ctx.state.
+    Instances are fresh per full run. INCREMENTAL indicators may resume a
+    sandbox checkpoint of instance attributes and ctx.state before the last bar.
     """
 
     @abc.abstractmethod
