@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -1583,7 +1583,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "ib-async", marker = "extra == 'ibkr'", specifier = ">=2.1,<3" },
     { name = "joseph-execution-engine", extras = ["hyperliquid", "lighter"], marker = "extra == 'venues'" },
-    { name = "lighter-sdk", marker = "extra == 'lighter'", specifier = "==1.1.9" },
+    { name = "lighter-sdk", marker = "extra == 'lighter'", specifier = "==1.2.0" },
     { name = "msgpack", marker = "extra == 'hyperliquid'", specifier = ">=1.0.5,<2" },
     { name = "protobuf", specifier = ">=6.31.1,<8" },
     { name = "pydantic", specifier = ">=2.9,<3" },
@@ -1745,7 +1745,7 @@ wheels = [
 
 [[package]]
 name = "lighter-sdk"
-version = "1.1.9"
+version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1758,9 +1758,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/40/da/0f7ad45de788b78cd3081976ccb064bb16aba1c0d71dced72a7464f1f86d/lighter_sdk-1.1.9.tar.gz", hash = "sha256:3f83e91977f3ee1bd91dd35facc95e709ab1327ab4cdc02eedb5034c8f03a997", size = 29437774, upload-time = "2026-11-18T14:15:38.755Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/77/f6/764517ac480b90ff9608720efad3f3bbcbe015e30a94a657a1c830129c4a/lighter_sdk-1.2.0.tar.gz", hash = "sha256:9e98d9c14f6fa02d91d653a5c8db494a48bab6c250677e2ed6c3c206406eb4f1", size = 29441657, upload-time = "2026-11-24T20:07:04.368Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/d3/ebc2570190e9d3f8d24f9dac0bae2adaa4a3facdd07a2d6eb25ba62f22b0/lighter_sdk-1.1.9-py3-none-any.whl", hash = "sha256:f53cdf4065da25a228d032767c72821ceff6fd281abd39c9bf70bb8f9352cd4c", size = 29897910, upload-time = "2026-11-18T14:15:03.721Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/5f/6c4c930fa10d2da33f37fad9b6616239cbcc1e857414ff949163c8a1ab25/lighter_sdk-1.2.0-py3-none-any.whl", hash = "sha256:9aa78e01550b7d7689e1cd67a8004fbd1b942391cf001f1d9dfd2beac38bd71b", size = 29903862, upload-time = "2026-11-24T20:07:00.862Z" },
 ]
 
 [[package]]
