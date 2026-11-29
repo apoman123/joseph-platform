@@ -6,6 +6,8 @@
 
 /** @fileoverview Real Python studies, heatmap tabs and automatic MCP control. */
 
+import {mkdir, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {API, TOKEN} from '../playwright.fullstack.config';
 
@@ -112,6 +114,63 @@ test('Python editor saves, executes and attaches a real isolated indicator', asy
     .getByRole('button', {name: 'Remove Browser Python average'})
     .click();
   await expect(legend).not.toContainText('Browser Python average');
+});
+
+test('Import brings a folder of scripts and helpers into My scripts', async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    process.env.JOSEPH_SCRIPT_TESTS !== '1',
+    'Build the isolated runner and enable JOSEPH_SCRIPT_TESTS=1'
+  );
+  const stamp = Date.now();
+  const root = testInfo.outputPath('import-repo');
+  await mkdir(join(root, 'levels'), {recursive: true});
+  await mkdir(join(root, 'studies'), {recursive: true});
+  await writeFile(join(root, 'levels', '__init__.py'), 'from . import calc\n');
+  await writeFile(
+    join(root, 'levels', 'calc.py'),
+    "def mid(bar):\n    return (bar['high'] + bar['low']) / 2\n"
+  );
+  await writeFile(
+    join(root, 'studies', 'mid.py'),
+    [
+      'import joseph_script',
+      'from levels import calc',
+      'class Mid(joseph_script.Indicator):',
+      `    ID = 'browser_mid_${stamp}'`,
+      "    TITLE = 'Imported midpoint'",
+      "    INPUTS = {'width': joseph_script.Input(2, title='Width', minimum=1)}",
+      '    def on_bar(self, ctx):',
+      "        ctx.plot('Mid', calc.mid(ctx.bar))",
+      '',
+    ].join('\n')
+  );
+  await page.goto('/');
+  await page.getByTestId('indicators-menu').click();
+  const library = page.getByRole('dialog', {name: 'Indicators'});
+  await library.getByTestId('import-scripts').click();
+  await library.getByTestId('import-folder-input').setInputFiles(root);
+  await expect(library).toContainText('Imported midpoint', {timeout: 30_000});
+  await expect(library).toContainText(/created/i);
+  await expect(library.getByRole('tab', {name: 'My scripts'})).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  await library
+    .getByRole('button', {name: 'Add Imported midpoint', exact: true})
+    .click();
+  await library
+    .getByRole('button', {name: 'Close indicators', exact: true})
+    .click();
+  const legend = page.getByLabel('Active indicators');
+  await expect(legend).toContainText('Imported midpoint');
+  await legend
+    .getByRole('button', {name: 'Imported midpoint settings'})
+    .click();
+  await expect(
+    page.getByTestId('indicator-settings').getByLabel('Width')
+  ).toHaveValue('2');
 });
 
 test('MCP starts with the backend and controls an explicitly enabled browser across panels', async ({

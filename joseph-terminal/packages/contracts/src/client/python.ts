@@ -9,6 +9,8 @@
 import type {
   ScriptBatchResult,
   ScriptBatchRun,
+  ScriptImport,
+  ScriptImportResult,
   ScriptInput,
   ScriptVersion,
   ScriptRun,
@@ -93,6 +95,17 @@ export class PythonClient implements ScriptsClient, StudyClient {
       undefined,
       body
     );
+  }
+
+  /**
+   * Imports the script classes among selected files as owned scripts, with
+   * the helper modules they import bundled into each saved version.
+   * @param body Selected `.py` files by path relative to the chosen folder.
+   * @return Outcome per script file and the files that could not be read;
+   *     rejects when the isolated runtime is disabled or the body is invalid.
+   */
+  importScripts(body: ScriptImport): Promise<ScriptImportResult> {
+    return this.http.request('POST', '/v1/scripts/import', undefined, body);
   }
 
   /**

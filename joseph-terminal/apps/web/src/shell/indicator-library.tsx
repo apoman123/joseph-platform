@@ -8,22 +8,37 @@
  * @fileoverview Indicator picker: the engine's built-in and plugin
  * indicator scripts and the user's own scripts, with search, catalog
  * categories and a starred collection. Adding a script appends a study to
- * the chart; the chart's studies are listed under Chart options.
+ * the chart; the chart's studies are listed under Chart options. Import
+ * saves the script files of a chosen folder or file selection as the user's
+ * own scripts.
  */
 
 'use client';
 import type {
   CatalogScript,
   ChartState,
+  ImportedScript,
   WorkspaceDocument,
 } from '@joseph/contracts';
-import {BookOpen, Code2, Layers, Puzzle, Search, Star, X} from 'lucide-react';
+import {
+  BookOpen,
+  Code2,
+  FileCode2,
+  FolderOpen,
+  Layers,
+  Puzzle,
+  Search,
+  Star,
+  Upload,
+  X,
+} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import {createPortal} from 'react-dom';
 import {LayersMenu} from './layers-menu';
 import {attachPython, editPython, pythonState} from './python-state';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
+import {readImportSelection, type SkippedFile} from './script-import';
 import {catalogStudy, loadStudyCatalog} from './study-catalog';
 
 /** Workspace panel key storing the user's starred indicator identifiers. */
@@ -37,6 +52,23 @@ const CATEGORIES = [
 ] as const;
 /** Selected library category. */
 type Category = (typeof CATEGORIES)[number]['id'];
+/** Owned script kinds the library lists; libraries are imported, not listed. */
+const LISTED_KINDS: readonly string[] = [
+  'indicator',
+  'strategy',
+  'filter',
+  'alert',
+];
+/** Owned script kinds that can be added to a chart. */
+const CHART_KINDS: readonly string[] = ['indicator', 'strategy', 'alert'];
+
+/** What the last import saved, shown under My scripts. */
+interface ImportReport {
+  /** Outcome per script file. */
+  scripts: ImportedScript[];
+  /** Files left out by the browser or the engine, with the reason. */
+  skipped: SkippedFile[];
+}
 
 /**
  * Reads persisted collection identifiers from untrusted workspace panel data.
@@ -122,7 +154,18 @@ function IndicatorLibrary({
   const [plugins, setPlugins] = useState<readonly CatalogScript[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [importMenu, setImportMenu] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const filesInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const importArea = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // React's input props lack the directory picker attribute.
+    folderInput.current?.setAttribute('webkitdirectory', '');
+  }, []);
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -178,11 +221,11 @@ function IndicatorLibrary({
     chart.studies.filter(study => study.script_id === scriptId).length;
   const managed = (owned?.scripts ?? []).filter(
     script =>
-      ['indicator', 'strategy', 'alert'].includes(script.kind) &&
+      LISTED_KINDS.includes(script.kind) &&
       (category === 'scripts' || category === 'collection') &&
       (category !== 'collection' ||
         favorites.includes(`python:${script.script_id}`)) &&
-      `${script.name} ${script.script_id}`
+      `${script.name} ${script.script_id} ${script.short_title ?? ''} ${script.category ?? ''} ${script.description ?? ''}`
         .toLowerCase()
         .includes(query.trim().toLowerCase())
   );
@@ -190,6 +233,63 @@ function IndicatorLibrary({
     setCategory(next);
     setSection('');
     setQuery('');
+  };
+  const importBlocked = runtime.config.demo
+    ? 'Import needs the market engine; DEMO mode cannot save scripts'
+    : owned?.runtime_enabled === false
+      ? 'Import needs the isolated Python runtime enabled on the market engine'
+      : null;
+  const importSelection = async (list: FileList | null) => {
+    setImportMenu(false);
+    if (!list || list.length === 0) return;
+    setImporting(true);
+    try {
+      const selection = await readImportSelection(list);
+      const result = await python.client.importScripts({
+        files: selection.files,
+      });
+      setReport({
+        scripts: result.scripts,
+        skipped: [
+          ...selection.skipped,
+          ...(result.skipped ?? []).map(row => ({
+            path: row.path ?? '',
+            reason: row.reason ?? '',
+          })),
+        ],
+      });
+      selectCategory('scripts');
+      const saved = result.scripts.filter(row => row.status !== 'failed');
+      const failed = result.scripts.length - saved.length;
+      if (saved.length === 0) {
+        runtime.notifier.notify(
+          failed
+            ? `No scripts imported: ${failed} failed`
+            : 'No script classes found in the selected files',
+          'error'
+        );
+      } else {
+        runtime.notifier.notify(
+          `Imported ${saved.length} script${saved.length === 1 ? '' : 's'}${failed ? `; ${failed} failed` : ''}`,
+          failed ? 'warning' : 'success'
+        );
+      }
+      python.catalog.set(await python.client.list());
+    } catch (failure) {
+      runtime.notifier.notify(
+        failure instanceof Error ? failure.message : String(failure),
+        'error'
+      );
+    } finally {
+      setImporting(false);
+      if (filesInput.current) filesInput.current.value = '';
+      if (folderInput.current) folderInput.current.value = '';
+    }
+  };
+  const choose = (picker: HTMLInputElement | null) => {
+    setImportMenu(false);
+    importButton.current?.focus();
+    picker?.click();
   };
   return (
     <div
@@ -204,16 +304,30 @@ function IndicatorLibrary({
         role="dialog"
         aria-modal="true"
         aria-label="Indicators"
+        onPointerDown={event => {
+          if (
+            importMenu &&
+            !(
+              event.target instanceof Node &&
+              importArea.current?.contains(event.target)
+            )
+          ) {
+            setImportMenu(false);
+          }
+        }}
         onKeyDown={event => {
           event.stopPropagation();
           if (event.key === 'Escape') {
             event.preventDefault();
-            onClose();
+            if (importMenu) {
+              setImportMenu(false);
+              importButton.current?.focus();
+            } else onClose();
           }
           if (event.key !== 'Tab') return;
           const nodes = [
             ...(dialog.current?.querySelectorAll<HTMLElement>(
-              'button:not(:disabled):not([tabindex="-1"]), input, [tabindex="0"]'
+              'button:not(:disabled):not([tabindex="-1"]), input:not([type="file"]), summary, [tabindex="0"]'
             ) ?? []),
           ];
           const first = nodes[0];
@@ -232,14 +346,92 @@ function IndicatorLibrary({
             <h2>Indicators</h2>
             <p>Find a study for your chart</p>
           </div>
-          <button
-            type="button"
-            className="j-btn j-btn--ghost j-btn--icon"
-            aria-label="Close indicators"
-            onClick={onClose}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
+          <div className="indicator-library__actions">
+            <div ref={importArea} className="indicator-library__import">
+              <button
+                ref={importButton}
+                type="button"
+                className="j-btn"
+                data-testid="import-scripts"
+                aria-haspopup="menu"
+                aria-expanded={importMenu}
+                disabled={importBlocked !== null || importing}
+                title={
+                  importBlocked ??
+                  'Import indicator, strategy, filter and alert script files'
+                }
+                onClick={() => void setImportMenu(value => !value)}
+              >
+                <Upload size={16} aria-hidden="true" />
+                <span>Import</span>
+              </button>
+              {importMenu && (
+                <div className="j-menu indicator-library__import-menu">
+                  <div role="menu" aria-label="Import scripts">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="j-menu__item"
+                      autoFocus
+                      onClick={() => void choose(filesInput.current)}
+                    >
+                      <FileCode2 size={16} aria-hidden="true" />
+                      Choose files…
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="j-menu__item"
+                      aria-describedby="import-folder-help"
+                      onClick={() => void choose(folderInput.current)}
+                    >
+                      <FolderOpen size={16} aria-hidden="true" />
+                      Choose folder…
+                    </button>
+                  </div>
+                  <p
+                    id="import-folder-help"
+                    className="indicator-library__import-help"
+                  >
+                    A folder also brings the helper packages its scripts import.
+                  </p>
+                </div>
+              )}
+              <input
+                ref={filesInput}
+                type="file"
+                multiple
+                accept=".py"
+                hidden
+                tabIndex={-1}
+                aria-label="Script files"
+                data-testid="import-files-input"
+                onChange={event =>
+                  void importSelection(event.currentTarget.files)
+                }
+              />
+              <input
+                ref={folderInput}
+                type="file"
+                multiple
+                hidden
+                tabIndex={-1}
+                aria-label="Script folder"
+                data-testid="import-folder-input"
+                onChange={event =>
+                  void importSelection(event.currentTarget.files)
+                }
+              />
+            </div>
+            <button
+              type="button"
+              className="j-btn j-btn--ghost j-btn--icon"
+              aria-label="Close indicators"
+              onClick={onClose}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <label className="indicator-library__search">
           <Search size={17} aria-hidden="true" />
@@ -308,6 +500,17 @@ function IndicatorLibrary({
             role="tabpanel"
             aria-labelledby={`indicator-category-${category}`}
           >
+            {importing && (
+              <p className="j-notice j-notice--info" role="status">
+                Importing scripts…
+              </p>
+            )}
+            {report && category === 'scripts' && (
+              <ImportResults
+                report={report}
+                onDismiss={() => void setReport(null)}
+              />
+            )}
             {sections.length > 1 && (
               <label className="indicator-library__section">
                 <span className="sr-only">Category</span>
@@ -356,7 +559,7 @@ function IndicatorLibrary({
                   {query
                     ? 'Try a different name or description.'
                     : category === 'scripts'
-                      ? 'Indicators you write in the Python editor appear here.'
+                      ? 'Indicators you write in the Python editor or import appear here.'
                       : category === 'plugin'
                         ? 'Indicator packages the operator installs appear here.'
                         : 'Star an indicator to save it to your collection.'}
@@ -454,18 +657,38 @@ function IndicatorLibrary({
                   <Star size={16} aria-hidden="true" />
                 </button>
                 <div className="indicator-library__study">
-                  <strong>{script.name}</strong>
+                  <strong>
+                    {script.name}{' '}
+                    {script.short_title && (
+                      <span className="j-muted">{script.short_title}</span>
+                    )}{' '}
+                    {script.declared && (
+                      <span className="j-badge j-badge--course">Imported</span>
+                    )}
+                  </strong>
                   <p>
-                    {script.kind} · Python · v{script.version}
+                    {[
+                      script.kind,
+                      script.category,
+                      'Python',
+                      `v${script.version}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
-                  <button
-                    type="button"
-                    className="j-btn"
-                    disabled={!owned?.runtime_enabled}
-                    onClick={() => void attachPython(runtime, chart, script)}
-                  >
-                    Add {script.name}
-                  </button>
+                  {script.description && <p>{script.description}</p>}
+                  {CHART_KINDS.includes(script.kind) ? (
+                    <button
+                      type="button"
+                      className="j-btn"
+                      disabled={!owned?.runtime_enabled}
+                      onClick={() => void attachPython(runtime, chart, script)}
+                    >
+                      Add {script.name}
+                    </button>
+                  ) : (
+                    <p className="j-muted">Filter · use it in the screener</p>
+                  )}
                   <button
                     type="button"
                     className="j-btn"
@@ -526,5 +749,95 @@ function IndicatorLibrary({
         </details>
       </div>
     </div>
+  );
+}
+
+/** Badge modifier per import outcome. */
+const STATUS_BADGE = {
+  created: 'j-badge--bid',
+  updated: 'j-badge--course',
+  unchanged: 'j-badge--muted',
+  failed: 'j-badge--ask',
+} as const;
+
+/**
+ * Lists what the last import saved: each script with its outcome, then the
+ * files left out with the reason.
+ * @param props Import outcome and a callback that hides it.
+ * @return Results region.
+ */
+function ImportResults({
+  report,
+  onDismiss,
+}: {
+  report: ImportReport;
+  onDismiss: () => void;
+}): ReactElement {
+  const count = report.scripts.length;
+  const skipped = report.skipped.length;
+  return (
+    <section
+      className="indicator-library__import-results"
+      aria-label="Import results"
+      data-testid="import-results"
+    >
+      <header>
+        <strong>
+          Import results · {count} script{count === 1 ? '' : 's'}
+        </strong>
+        <button
+          type="button"
+          className="j-btn j-btn--ghost j-btn--sm"
+          onClick={onDismiss}
+        >
+          Dismiss
+        </button>
+      </header>
+      {count === 0 && (
+        <p className="j-muted">
+          No indicator, strategy, filter or alert classes were found.
+        </p>
+      )}
+      <ul>
+        {report.scripts.map(row => (
+          <li key={row.path}>
+            <span className={`j-badge ${STATUS_BADGE[row.status]}`}>
+              {row.status}
+            </span>
+            <strong>{row.name}</strong>
+            <span className="j-muted">
+              {[
+                row.kind,
+                row.version != null ? `v${row.version}` : null,
+                row.modules
+                  ? `${row.modules} helper module${row.modules === 1 ? '' : 's'}`
+                  : null,
+                row.path,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            {row.error && (
+              <p className="indicator-library__import-error">{row.error}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {skipped > 0 && (
+        <details>
+          <summary>
+            {skipped} file{skipped === 1 ? '' : 's'} skipped
+          </summary>
+          <ul>
+            {report.skipped.map(row => (
+              <li key={`${row.path}:${row.reason}`}>
+                <code>{row.path}</code>{' '}
+                <span className="j-muted">{row.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }

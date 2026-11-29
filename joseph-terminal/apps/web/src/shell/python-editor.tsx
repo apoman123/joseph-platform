@@ -96,6 +96,29 @@ function object(value: string): Record<string, unknown> {
 }
 
 /**
+ * Returns the fields a declared (imported) version carries into its next
+ * version: the declaration flag, its module and helper modules, and the
+ * settings the engine read from the class declarations. The engine reads
+ * the declarations again on save, so these only keep the version whole.
+ * @param version Loaded declared version.
+ * @return Fields to merge into the save payload; absent ones stay
+ *     undefined and are not serialized.
+ */
+export function declaredFields(version: ScriptVersion): Partial<ScriptInput> {
+  return {
+    declared: true,
+    module: version.module,
+    modules: version.modules,
+    inputs: version.inputs,
+    short_title: version.short_title,
+    description: version.description,
+    category: version.category,
+    periods: version.periods,
+    metrics: version.metrics,
+  };
+}
+
+/**
  * Renders immutable Python authoring and all five role-specific workflows.
  * @param props Authenticated terminal runtime.
  * @return Editor, real execution reports, filter progress and alert controls.
@@ -176,6 +199,7 @@ export function PythonEditor({
       setBusy(false);
     }
   };
+  const declared = saved?.declared === true ? saved : null;
   const draft = (): ScriptInput => ({
     script_id: slug,
     kind,
@@ -186,6 +210,7 @@ export function PythonEditor({
     requests: object(requests) as ScriptInput['requests'],
     overlay,
     ...(saved ? {expected_version: saved.version} : {}),
+    ...(declared ? declaredFields(declared) : {}),
   });
   const ensureSaved = () => {
     if (
@@ -333,6 +358,17 @@ export function PythonEditor({
             : 'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'}{' '}
         {chart.instrument_id} · {chart.timeframe}
       </p>
+      {declared && (
+        <p className={styles.notice} data-testid="declared-note">
+          Imported script: the name, overlay, default inputs and other
+          timeframes / symbols come from the class declarations and are read
+          again on every save. Edit them in the source.
+          {declared.module ? ` Module ${declared.module}.` : ''}
+          {Object.keys(declared.modules ?? {}).length > 0
+            ? ` Helper modules bundled: ${Object.keys(declared.modules ?? {}).join(', ')}.`
+            : ''}
+        </p>
+      )}
       <div className={styles.fields}>
         <label className={styles.field}>
           Script ID
@@ -348,6 +384,7 @@ export function PythonEditor({
           <input
             className="j-input"
             value={name}
+            readOnly={declared !== null}
             onChange={event => void setName(event.target.value)}
           />
         </label>
@@ -359,6 +396,7 @@ export function PythonEditor({
           <input
             type="checkbox"
             checked={overlay}
+            disabled={declared !== null}
             onChange={event => void setOverlay(event.target.checked)}
           />
           Overlay price chart
@@ -381,6 +419,7 @@ export function PythonEditor({
           <textarea
             className="j-input"
             value={defaults}
+            readOnly={declared !== null}
             onChange={event => void setDefaults(event.target.value)}
             rows={4}
           />
@@ -401,6 +440,7 @@ export function PythonEditor({
             className="j-input"
             placeholder='{"daily": {"tf": "1d", "limit": 500}}'
             value={requests}
+            readOnly={declared !== null}
             onChange={event => void setRequests(event.target.value)}
             rows={4}
           />

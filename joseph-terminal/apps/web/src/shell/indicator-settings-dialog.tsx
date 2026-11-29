@@ -7,16 +7,17 @@
 /**
  * @fileoverview Settings dialog of one chart study, generated from the
  * script's declared inputs: an Inputs section per input group, then the
- * Style inputs and per-plot color overrides. Owned scripts without
- * declared inputs edit the inputs their version stores. Saving changes this
- * chart's study only.
+ * Style inputs and per-plot color overrides. Owned scripts whose version
+ * declares its inputs (imported scripts) use those declarations; other owned
+ * scripts edit the inputs their version stores. Saving changes this chart's
+ * study only.
  */
 
 'use client';
-import type {CatalogInput} from '@joseph/contracts';
+import type {CatalogInput, InputSpec, ScriptVersion} from '@joseph/contracts';
 import type {StudyState} from '@joseph/terminal-shell';
 import {X} from 'lucide-react';
-import {useEffect, useRef, useState, type ReactElement} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 import {pythonState} from './python-state';
 import {studyKey} from './python-studies';
 import {useStore} from './react-bindings';
@@ -62,6 +63,40 @@ export function studyFields(
       tooltip: '',
     },
   }));
+}
+
+/**
+ * Completes the declared inputs of an owned script version into the shape
+ * catalog scripts declare theirs in.
+ * @param inputs Declared inputs of the version, or undefined.
+ * @return Inputs in declaration order, or null when the version declares
+ *     none (its stored inputs are edited instead).
+ */
+export function declaredInputs(
+  inputs: Readonly<Record<string, InputSpec | undefined>> | undefined
+): Record<string, CatalogInput> | null {
+  if (!inputs || Object.keys(inputs).length === 0) return null;
+  return Object.fromEntries(
+    Object.entries(inputs).flatMap(([name, spec]) =>
+      spec
+        ? [
+            [
+              name,
+              {
+                default: spec.default,
+                title: spec.title ?? '',
+                minimum: spec.minimum ?? null,
+                maximum: spec.maximum ?? null,
+                options: spec.options ?? null,
+                step: spec.step ?? null,
+                group: spec.group ?? '',
+                tooltip: spec.tooltip ?? '',
+              },
+            ],
+          ]
+        : []
+    )
+  );
 }
 
 /**
@@ -135,6 +170,51 @@ export function IndicatorSettingsDialog(): ReactElement | null {
 }
 
 /**
+ * Finds the owned script version a study pins: from the loaded owned
+ * catalog when it lists that version, otherwise read from the engine.
+ * @param study Chart study.
+ * @param candidate Whether the study may be an owned script (it is not a
+ *     catalog script).
+ * @return The version, or null for catalog studies, in DEMO mode, while
+ *     loading or when it cannot be read (its stored inputs are edited then).
+ */
+function useOwnedVersion(
+  study: StudyState,
+  candidate: boolean
+): ScriptVersion | null {
+  const runtime = useRuntime();
+  const python = pythonState(runtime);
+  const owned = useStore(python.catalog);
+  const listed =
+    owned?.scripts.find(
+      script =>
+        script.script_id === study.script_id && script.version === study.version
+    ) ?? null;
+  const [fetched, setFetched] = useState<ScriptVersion | null>(null);
+  const lookup = candidate && !listed && !runtime.config.demo;
+  useEffect(() => {
+    if (!lookup || study.version < 1) return;
+    let alive = true;
+    python.client.get(study.script_id, study.version).then(
+      value => {
+        if (alive) setFetched(value);
+      },
+      () => undefined
+    );
+    return () => {
+      alive = false;
+    };
+  }, [lookup, python, study.script_id, study.version]);
+  if (!candidate) return null;
+  return (
+    listed ??
+    (fetched?.script_id === study.script_id && fetched.version === study.version
+      ? fetched
+      : null)
+  );
+}
+
+/**
  * Renders the form of one study.
  * @param props Chart id and study.
  * @return Modal dialog.
@@ -148,10 +228,14 @@ function SettingsForm({
 }): ReactElement {
   const runtime = useRuntime();
   const catalog = useStudyCatalog();
-  const results = useStore(pythonState(runtime).results);
+  const python = pythonState(runtime);
+  const results = useStore(python.results);
   const entry = catalogEntry(catalog, study);
+  const version = useOwnedVersion(study, entry === undefined);
+  const owned = useMemo(() => declaredInputs(version?.inputs), [version]);
   const saved = study.inputs as Record<string, unknown>;
-  const fields = studyFields(entry?.inputs ?? null, saved);
+  const fields = studyFields(entry?.inputs ?? owned, saved);
+  const description = entry?.description || version?.description;
   const initial = () =>
     Object.fromEntries(
       fields.map(({name, spec}) => [name, saved[name] ?? spec.default])
@@ -172,7 +256,7 @@ function SettingsForm({
     // Declared inputs arrive with the catalog after the first render.
     setValues(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reinitializes only when the declarations arrive; edits stay local until saved
-  }, [entry]);
+  }, [entry, owned]);
   useEffect(() => {
     dialog.current
       ?.querySelector<HTMLElement>('input, select, button')
@@ -242,8 +326,8 @@ function SettingsForm({
             save();
           }}
         >
-          {entry?.description && (
-            <p className="indicator-dialog__help">{entry.description}</p>
+          {description && (
+            <p className="indicator-dialog__help">{description}</p>
           )}
           {[...groups].map(([group, items]) => (
             <fieldset key={group} className="indicator-dialog__group">
