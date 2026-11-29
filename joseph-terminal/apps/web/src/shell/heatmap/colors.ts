@@ -16,6 +16,11 @@
  * magnitudes, so one outlier does not wash every other tile out to grey.
  * Every tile takes its segment's colour; a missing value is drawn in the
  * separate "no data" grey.
+ *
+ * A change is never grey: every rise is in a green (red for a fall)
+ * segment, the colour growing stronger with the size of the move, so the
+ * weakest green and red reach all the way to zero. Only an exact 0 takes
+ * the neutral middle colour.
  */
 
 /** Colour scheme id. */
@@ -213,14 +218,21 @@ export function buildLegend(
       0.95
     );
     const step = niceStep(spread / 3);
+    // Centre segment: exactly zero. Its neighbours reach zero from either
+    // side, so a small rise is green and a small fall red, never neutral.
     const segments = palette.map((color, index) => {
       const centre = (index - 3) * step;
+      let from = index === 0 ? -Infinity : centre - step / 2;
+      let to = index === SEGMENTS - 1 ? Infinity : centre + step / 2;
+      if (index === 2) to = 0;
+      if (index === 3) from = to = 0;
+      if (index === 4) from = 0;
       return {
         index,
         color,
         label: boundLabel(centre, percent, true),
-        from: index === 0 ? -Infinity : centre - step / 2,
-        to: index === SEGMENTS - 1 ? Infinity : centre + step / 2,
+        from,
+        to,
       };
     });
     return {segments, step, scale};
@@ -251,6 +263,16 @@ export function buildLegend(
  */
 export function segmentOf(legend: Legend, value: number | null): number | null {
   if (value === null || !Number.isFinite(value)) return null;
+  if (legend.scale === 'diverging') {
+    if (value === 0) return 3;
+    if (value > 0) {
+      const found = legend.segments.find(
+        segment =>
+          segment.index > 3 && value > segment.from && value <= segment.to
+      );
+      return found ? found.index : SEGMENTS - 1;
+    }
+  }
   const found = legend.segments.find(
     segment => value >= segment.from && value < segment.to
   );

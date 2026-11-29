@@ -36,12 +36,37 @@ describe('legend segmentation', () => {
       '+2%',
       '+3%',
     ]);
-    expect(segmentOf(legend, 0.2)).toBe(3);
+    expect(segmentOf(legend, 0.2)).toBe(4);
     expect(segmentOf(legend, -0.6)).toBe(2);
     expect(segmentOf(legend, 2.6)).toBe(6);
     expect(segmentOf(legend, -40)).toBe(0);
     expect(segmentOf(legend, 40)).toBe(6);
     expect(segmentOf(legend, null)).toBeNull();
+  });
+
+  it('colours every rise green and every fall red, never neutral', () => {
+    const values = [-3.2, -2.1, -1, -0.4, 0, 0.3, 1.2, 2.2, 2.9, 3.1];
+    const legend = buildLegend(values, 'diverging', scheme('classic'), true);
+    const green = (value: number) => (segmentOf(legend, value) ?? 0) > 3;
+    const red = (value: number) => (segmentOf(legend, value) ?? 6) < 3;
+    for (const rise of [0.001, 0.01, 0.2, 0.49, 0.5, 1, 1.5, 2.4, 9]) {
+      expect(green(rise)).toBe(true);
+    }
+    for (const fall of [-0.001, -0.01, -0.2, -0.49, -0.5, -1, -1.5, -9]) {
+      expect(red(fall)).toBe(true);
+    }
+    expect(segmentOf(legend, 0)).toBe(3);
+    // Stronger moves never take a weaker colour.
+    const rises = [0.01, 0.5, 1, 1.6, 2, 2.6, 5].map(v => segmentOf(legend, v));
+    const falls = [-0.01, -0.5, -1, -1.6, -2, -2.6, -5].map(v =>
+      segmentOf(legend, v)
+    );
+    expect(rises).toEqual([...rises].sort((a, b) => (a ?? 0) - (b ?? 0)));
+    expect(falls).toEqual([...falls].sort((a, b) => (b ?? 0) - (a ?? 0)));
+    expect(segmentOf(legend, 0.01)).toBe(4);
+    expect(segmentOf(legend, 2.6)).toBe(6);
+    expect(segmentOf(legend, -0.01)).toBe(2);
+    expect(segmentOf(legend, -2.6)).toBe(0);
   });
 
   it('ignores a single outlier when finding the spread', () => {
