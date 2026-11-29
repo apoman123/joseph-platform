@@ -77,6 +77,7 @@ typecheck: ## mypy --strict and tsc
 test-python: ## Unit/integration/contract/architecture/security/chaos/property (both engines)
 	cd $(ME) && uv run pytest
 	cd $(EE) && uv run pytest
+	cd joseph-candles && uv run pytest -q -p no:cacheprovider
 
 test-terminal: ## Vitest (unit, component, contract, architecture) + boundary/secret/license scans
 	cd $(TERM_DIR) && pnpm contracts:check && pnpm test && pnpm arch:check && pnpm secrets:scan && pnpm licenses:check

@@ -222,9 +222,29 @@ jobs:
           path: joseph-terminal/apps/web/test-results-fullstack
           if-no-files-found: ignore
 
+  candles-client:
+    name: Client — joseph-candles (NumPy candle client)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: joseph-candles
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: joseph-candles/uv.lock
+      - run: uv sync --frozen
+      - run: |
+          uv run ruff format --check src tests
+          uv run ruff check src tests
+          uv run mypy
+          uv run pytest -q -p no:cacheprovider
+
   images:
     name: Image — ${{ matrix.image }}
-    needs: [terminal, terminal-e2e, engines, system, fullstack]
+    needs: [terminal, terminal-e2e, engines, system, fullstack, candles-client]
     # Forks never publish or deploy.
     if: github.event_name == 'push' && !github.event.repository.fork && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest

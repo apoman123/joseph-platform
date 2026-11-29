@@ -26,6 +26,7 @@ Futures and options are not supported.
 | `joseph-market-engine/` | 8000 | FastAPI service: market data, screener filters and alert conditions, indicators (built-ins and plugin packages), Python scripts and strategy activations, signals, alerts, backtests. Holds no trading credentials |
 | `joseph-execution-engine/` | 8100 | FastAPI service: accounts and an encrypted credential vault, risk gateway, order management system (OMS), reconciliation, audit log, kill switch. The only holder of trading credentials |
 | `system-tests/` | | Cross-service tests that boot both engines |
+| `joseph-candles/` | | Standalone NumPy client of `GET /v1/candles` for machine-learning code; not part of the services |
 | `deploy/` | | Docker Compose stack for the three services (plus optional IB Gateway) |
 | `docs/` | | Manual, runbook, architecture, ADRs, reports |
 
@@ -154,7 +155,7 @@ These come from venues, data plans or law; code cannot remove them.
 - **Operators:** [Operations runbook](docs/OPERATIONS.md) · [Brokers](docs/BROKERS.md) · [CI/CD](docs/CI_CD.md)
 - **Script developers:** [Script development guides](docs/scripting/README.md): [indicators](docs/scripting/INDICATORS.md) · [strategies](docs/scripting/STRATEGIES.md) · [alerts](docs/scripting/ALERTS.md) · [filters](docs/scripting/FILTERS.md) · [plugin packages](docs/scripting/PLUGIN_PACKAGES.md)
 - **Contributors:** [Architecture](docs/architecture/INDEX.md) · [ADRs](docs/adr/) · [Extending](docs/EXTENDING.md) · [Coding standards](docs/standards/CODING_STANDARDS.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Feature status](docs/FEATURE_STATUS.md)
-- **Components:** [Market engine](joseph-market-engine/README.md) · [Execution engine](joseph-execution-engine/README.md) · [Terminal](joseph-terminal/README.md)
+- **Components:** [Market engine](joseph-market-engine/README.md) · [Execution engine](joseph-execution-engine/README.md) · [Terminal](joseph-terminal/README.md) · [NumPy candle client](joseph-candles/README.md)
 - **Reports:** [Threat model](docs/reports/THREAT_MODEL.md) · [Licensing](docs/reports/LICENSING_REPORT.md) · [TradingView use-case audit](docs/reports/TRADINGVIEW_USE_CASE_AUDIT.md) · [Tests](docs/reports/TEST_REPORT.md)
 - **API contracts:** `joseph-terminal/packages/contracts/` (`schemas/`, `openapi/`, `asyncapi/`)
 
