@@ -172,8 +172,8 @@ importers:
         specifier: workspace:*
         version: link:../drawing-core
       lightweight-charts-drawing:
-        specifier: 0.6.2
-        version: 0.6.2(lightweight-charts@5.3.0)
+        specifier: 0.11.1
+        version: 0.11.1(lightweight-charts@5.3.0)
 
   packages/feature-registry:
     dependencies:
@@ -1074,6 +1074,9 @@ packages:
   '@types/estree@1.0.10':
     resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
 
+  '@types/estree@1.0.11':
+    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
+
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
@@ -1712,8 +1715,8 @@ packages:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
 
-  lightweight-charts-drawing@0.6.2:
-    resolution: {integrity: sha512-KyT0vzrN52z2PvPYmpqUfYhVE80KyxtNRvlT5yb70/swQhVB/mTP8qSJiKxp/1V07Eohkl1waxHpFqOpmBTC1A==}
+  lightweight-charts-drawing@0.11.1:
+    resolution: {integrity: sha512-swl0xLtKPAHpdQskSc5ky5dhHQKHXxJ2tiFgyRHp3IQuFddea/RUtkMAOdfh5gnEFzjN1wjOWORbf21+BcQmyw==}
     peerDependencies:
       lightweight-charts: ^5.0.0
 
@@ -2956,6 +2959,8 @@ snapshots:
 
   '@types/estree@1.0.10': {}
 
+  '@types/estree@1.0.11': {}
+
   '@types/json-schema@7.0.15': {}
 
   '@types/lodash@4.17.27': {}
@@ -3645,7 +3650,7 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  lightweight-charts-drawing@0.6.2(lightweight-charts@5.3.0):
+  lightweight-charts-drawing@0.11.1(lightweight-charts@5.3.0):
     dependencies:
       lightweight-charts: 5.3.0
 
@@ -3855,7 +3860,7 @@ snapshots:
 
   rollup@4.68.8:
     dependencies:
-      '@types/estree': 1.0.10
+      '@types/estree': 1.0.11
     optionalDependencies:
       '@rollup/rollup-android-arm-eabi': 4.68.8
       '@rollup/rollup-android-arm64': 4.68.8
