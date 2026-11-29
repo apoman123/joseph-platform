@@ -1267,16 +1267,222 @@ class Context:
         self.history.append(dict(bar))
 
 
+class _Modules:
+    """Helper modules bundled with a script, imported by their own names.
+
+    Packages are the bundled names that prefix another one; a package
+    without its own source is an empty namespace. A module runs once per
+    container, registered in ``sys.modules`` as Python would, so
+    ``dataclasses`` and pickling-free introspection see it.
+
+    Attributes:
+        sources: Source text by dotted module name.
+        packages: Every package name, bundled or implied.
+        tops: Top-level names the bundle provides.
+        loaded: Modules loaded so far, by name.
+    """
+
+    def __init__(self, sources: Mapping[str, str]) -> None:
+        """Indexes the bundle.
+
+        Args:
+            sources: Source text by dotted module name.
+        """
+        self.sources = dict(sources)
+        self.packages: set[str] = set()
+        for name in self.sources:
+            parts = name.split(".")
+            self.packages.update(
+                ".".join(parts[:end]) for end in range(1, len(parts))
+            )
+        self.tops = {name.split(".")[0] for name in self.sources}
+        self.loaded: dict[str, types.ModuleType] = {}
+
+    def provides(self, name: str) -> bool:
+        """Tells whether a dotted name is a bundled module or package.
+
+        Args:
+            name: Absolute dotted module name.
+
+        Returns:
+            True when the bundle holds it.
+        """
+        return name in self.sources or name in self.packages
+
+    def load(self, name: str, hook: Any) -> types.ModuleType:
+        """Loads a bundled module and its parent packages, once each.
+
+        Args:
+            name: Absolute dotted module name the bundle provides.
+            hook: Import function given to every bundled module.
+
+        Returns:
+            The module.
+
+        Raises:
+            ImportError: If the bundle lacks the module.
+        """
+        parts = name.split(".")
+        module = None
+        for end in range(1, len(parts) + 1):
+            current = ".".join(parts[:end])
+            module = self.loaded.get(current)
+            if module is None:
+                if not self.provides(current):
+                    raise ImportError(f"No module named {current!r}")
+                module = types.ModuleType(current)
+                package = current in self.packages
+                if package:
+                    module.__path__ = []
+                module.__package__ = (
+                    current if package else current.rpartition(".")[0]
+                )
+                module.__dict__["__builtins__"] = hook.allowed
+                self.loaded[current] = module
+                sys.modules[current] = module
+                source = self.sources.get(current)
+                if source is not None:
+                    exec(  # noqa: S102 - Bundled source runs only inside the restricted runner container.
+                        compile(
+                            source, f"{current.replace('.', '/')}.py", "exec"
+                        ),
+                        module.__dict__,
+                    )
+                if end > 1:
+                    setattr(
+                        self.loaded[".".join(parts[: end - 1])],
+                        parts[end - 1],
+                        module,
+                    )
+        if module is None:
+            raise ImportError(f"No module named {name!r}")
+        return module
+
+
+class _Importer:
+    """The ``__import__`` of user source inside the runner.
+
+    It resolves, in order, the pinned tenant libraries (``libraries``),
+    the bundled helper modules (also through relative imports) and then
+    the standard Python import.
+
+    Attributes:
+        libraries: Pinned library bundles by alias.
+        modules: Bundled helper modules.
+        cache: Loaded libraries by content hash.
+        allowed: Builtins given to user modules, with this importer.
+    """
+
+    def __init__(
+        self,
+        libraries: Mapping[str, Any],
+        modules: _Modules,
+        cache: dict[str, types.ModuleType],
+    ) -> None:
+        """Binds the import sources of one script.
+
+        Args:
+            libraries: Pinned library bundles by alias.
+            modules: Bundled helper modules.
+            cache: Loaded libraries by content hash.
+        """
+        self.libraries = libraries
+        self.modules = modules
+        self.cache = cache
+        self.allowed = dict(vars(builtins))
+        self.allowed["__import__"] = self
+
+    def __call__(
+        self,
+        name: str,
+        globals_: Mapping[str, Any] | None = None,
+        locals_: Mapping[str, Any] | None = None,
+        fromlist: tuple[str, ...] | None = (),
+        level: int = 0,
+    ) -> Any:
+        """Imports a module for user source.
+
+        Args:
+            name: Python module name supplied by the import statement.
+            globals_: Importing module globals, optional.
+            locals_: Importing scope locals, optional.
+            fromlist: Requested public imported names, optional.
+            level: Relative-import level, default absolute.
+
+        Returns:
+            Library namespace, bundled module or standard import result.
+
+        Raises:
+            ValueError: If an undeclared library alias is requested.
+            ImportError: If a module is unavailable.
+        """
+        fromlist = tuple(fromlist or ())
+        if level:
+            package = str((globals_ or {}).get("__package__") or "")
+            parts = package.split(".") if package else []
+            if level - 1 >= len(parts):
+                raise ImportError("attempted relative import beyond package")
+            base = ".".join(parts[: len(parts) - level + 1])
+            name = f"{base}.{name}" if name else base
+        if name == "libraries" or name.startswith("libraries."):
+            return self._library(name, fromlist)
+        if name.split(".")[0] in self.modules.tops:
+            module = self.modules.load(name, self)
+            for item in fromlist:
+                if (
+                    item != "*"
+                    and not hasattr(module, item)
+                    and self.modules.provides(f"{name}.{item}")
+                ):
+                    self.modules.load(f"{name}.{item}", self)
+            if fromlist:
+                return module
+            return self.modules.loaded[name.split(".")[0]]
+        if level:
+            raise ImportError(f"No module named {name!r}")
+        return builtins.__import__(name, globals_, locals_, fromlist, 0)  # noqa: GPY037 - Container-only hook resolves immutable pinned imports.
+
+    def _library(self, name: str, fromlist: tuple[str, ...]) -> Any:
+        """Resolves only the importing script's pinned library aliases.
+
+        Args:
+            name: ``libraries`` or ``libraries.<alias>``.
+            fromlist: Requested aliases for ``from libraries import ...``.
+
+        Returns:
+            Library namespace.
+
+        Raises:
+            ValueError: If an undeclared library alias is requested.
+        """
+        if name == "libraries":
+            module = types.ModuleType("libraries")
+            for alias in fromlist:
+                if alias not in self.libraries:
+                    raise ValueError("undeclared library alias")
+                setattr(module, alias, _load(self.libraries[alias], self.cache))
+            return module
+        alias = name.split(".")[1]
+        if alias not in self.libraries:
+            raise ValueError("undeclared library alias")
+        return _load(self.libraries[alias], self.cache)
+
+
 def _load(
-    bundle: dict[str, Any], cache: dict[str, types.ModuleType]
+    bundle: dict[str, Any],
+    cache: dict[str, types.ModuleType],
+    modules: _Modules | None = None,
 ) -> types.ModuleType:
     """Loads one source module.
 
-    Loads one source module and its pinned library graph inside the container.
+    Loads one source module, its bundled helper modules and its pinned
+    library graph inside the container.
 
     Args:
         bundle: Source module with recursively resolved dependency bundles.
         cache: Modules indexed by immutable content hash, local to this run.
+        modules: Helper modules shared with other scripts of the same
+            container; the bundle's own ``modules`` when None.
 
     Returns:
         Loaded module; library objects expose their declared __all__ names.
@@ -1290,70 +1496,18 @@ def _load(
         return cache[key]
     namespace = types.ModuleType(f"joseph_user_{key}")
     sys.modules[namespace.__name__] = namespace
-    libraries = bundle.get("libraries", {})
-
-    def library_import(
-        name: str,
-        globals_: dict[str, Any] | None = None,
-        locals_: dict[str, Any] | None = None,
-        fromlist: tuple[str, ...] = (),
-        level: int = 0,
-    ) -> Any:
-        """Resolves only this module's pinned library aliases.
-
-        Resolves only this module's pinned library aliases before stdlib
-        imports.
-
-        Args:
-            name: Python module name supplied by the import statement.
-            globals_: Importing module globals, optional.
-            locals_: Importing scope locals, optional.
-            fromlist: Requested public imported names, optional.
-            level: Relative-import level, default absolute.
-
-        Returns:
-            Dependency namespace or standard Python import result.
-
-        Raises:
-            ValueError: If an undeclared library alias is requested.
-            ImportError: If a standard Python module is unavailable.
-        """
-        if name == "libraries":
-            module = types.ModuleType("libraries")
-            for alias in fromlist:
-                if alias not in libraries:
-                    raise ValueError("undeclared library alias")
-                setattr(module, alias, _load(libraries[alias], cache))
-            return module
-        if name.startswith("libraries."):
-            alias = name.split(".")[1]
-            if alias not in libraries:
-                raise ValueError("undeclared library alias")
-            return _load(libraries[alias], cache)
-        return builtins.__import__(name, globals_, locals_, fromlist, level)  # noqa: GPY037 - Container-only hook resolves immutable pinned imports.
-
-    allowed_builtins = dict(vars(builtins))
-    allowed_builtins["__import__"] = library_import
-    namespace.__dict__["__builtins__"] = allowed_builtins
+    if modules is None:
+        modules = _Modules(bundle.get("modules") or {})
+    importer = _Importer(bundle.get("libraries", {}), modules, cache)
+    namespace.__dict__["__builtins__"] = importer.allowed
+    module_name = str(bundle.get("module") or "")
+    namespace.__package__ = module_name.rpartition(".")[0]
     exec(  # noqa: S102 - User source runs only inside the restricted runner container.
         compile(bundle["source"], f"{bundle['script_id']}.py", "exec"),
         namespace.__dict__,
     )
-    base = getattr(joseph_script, str(bundle["kind"]).title())
-    classes = [
-        value
-        for value in namespace.__dict__.values()
-        if isinstance(value, type)
-        and value.__module__ == namespace.__name__
-        and issubclass(value, base)
-        and value is not base
-    ]
-    if len(classes) != 1 or inspect.isabstract(classes[0]):
-        raise ValueError(
-            "implement exactly one concrete subclass of the selected"
-            " script base"
-        )
-    instance = classes[0]()
+    cls = _script_class(namespace, str(bundle["kind"]))
+    instance = cls()
     namespace.__dict__["__script_instance__"] = instance
     if bundle["kind"] == "library":
         exports = instance.exports()
@@ -1379,6 +1533,73 @@ def _load(
     return namespace
 
 
+def _script_class(namespace: types.ModuleType, kind: str) -> type:
+    """Finds the one concrete script class a loaded source defines.
+
+    Args:
+        namespace: Loaded source module.
+        kind: Declared script role.
+
+    Returns:
+        The class.
+
+    Raises:
+        ValueError: If the source defines no or several concrete subclasses
+            of the role base.
+    """
+    base = getattr(joseph_script, kind.title())
+    classes = [
+        value
+        for value in namespace.__dict__.values()
+        if isinstance(value, type)
+        and value.__module__ == namespace.__name__
+        and issubclass(value, base)
+        and value is not base
+    ]
+    if len(classes) != 1 or inspect.isabstract(classes[0]):
+        raise ValueError(
+            "implement exactly one concrete subclass of the selected"
+            " script base"
+        )
+    return classes[0]
+
+
+def describe(bundle: Mapping[str, Any]) -> dict[str, Any]:
+    """Reads the class declarations of imported scripts without a run.
+
+    Every script loads (module code runs, ``on_bar`` does not) with the
+    shared helper modules, and its class's declarations are read with
+    ``joseph_script.declarations``; the host validates them.
+
+    Args:
+        bundle: ``modules`` shared by all scripts and ``scripts``, each with
+            ``script_id``, ``kind``, ``source`` and optional ``module``.
+
+    Returns:
+        ``scripts``: per script, ``declarations`` or an ``error``.
+    """
+    modules = _Modules(bundle.get("modules") or {})
+    cache: dict[str, types.ModuleType] = {}
+    described: list[dict[str, Any]] = []
+    for index, script in enumerate(bundle.get("scripts") or []):
+        try:
+            loaded = _load(
+                {**script, "source_hash": f"describe_{index}"}, cache, modules
+            )
+            cls = type(loaded.__dict__["__script_instance__"])
+            described.append(
+                {"declarations": joseph_script.declarations(cls), "error": None}
+            )
+        except Exception as exc:  # noqa: BLE001 - One script's failure is reported, the others still load.
+            described.append(
+                {
+                    "declarations": None,
+                    "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+                }
+            )
+    return {"scripts": described}
+
+
 def evaluate(bundle: dict[str, Any]) -> dict[str, Any]:
     """Runs closed bars in order and returns display data.
 
@@ -1393,6 +1614,8 @@ def evaluate(bundle: dict[str, Any]) -> dict[str, Any]:
     Raises:
         Exception: If source code or its declared entry point fails.
     """
+    if "describe" in bundle:
+        return describe(bundle["describe"])
     if "symbols" in bundle:
         results = []
         for symbol in bundle["symbols"]:

@@ -158,7 +158,7 @@ def build_router(
         )
 
     @router.post("", status_code=201)
-    def create_script(
+    async def create_script(
         body: models.ScriptInput, principal: principal_dep
     ) -> models.ScriptVersion:
         """Creates a private Python script at immutable version one.
@@ -174,7 +174,32 @@ def build_router(
             errors.JosephError: On invalid source, dependencies, access or slug
                 conflict.
         """
-        return service.save(principal, body, create=True)
+        return await service.save(principal, body, create=True)
+
+    @router.post("/import")
+    async def import_scripts(
+        body: models.ScriptImport, principal: principal_dep
+    ) -> models.ScriptImportResult:
+        """Imports the scripts among selected files as the caller's own.
+
+        Every file whose class inherits Indicator, Strategy, Filter or Alert
+        becomes a script named by its class ``ID``, with the selected helper
+        modules it imports; importing again adds a version when a file
+        changed. The host only parses the files; the classes load in the
+        isolated runner, which reads their declarations.
+
+        Args:
+            body: Selected ``.py`` files with their relative paths.
+            principal: Authenticated author with strategy:write permission.
+
+        Returns:
+            One outcome per script file and the files that were skipped.
+
+        Raises:
+            errors.JosephError: On missing permission, oversized input or a
+                disabled runtime.
+        """
+        return await service.import_files(principal, body)
 
     @router.get("/catalog")
     def list_catalog(
@@ -320,7 +345,7 @@ def build_router(
         return service.repository.get(principal.tenant_id, script_id, version)
 
     @router.post("/{script_id}/versions", status_code=201)
-    def save_version(
+    async def save_version(
         script_id: str, body: models.ScriptInput, principal: principal_dep
     ) -> models.ScriptVersion:
         """Appends a version only when its expected edit version still matches.
@@ -341,7 +366,7 @@ def build_router(
             raise errors.ValidationFailedError(
                 "script_id does not match the path"
             )
-        return service.save(principal, body, create=False)
+        return await service.save(principal, body, create=False)
 
     @router.delete("/{script_id}", status_code=204)
     def archive_script(

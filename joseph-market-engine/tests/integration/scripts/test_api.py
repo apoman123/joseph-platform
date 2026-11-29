@@ -425,3 +425,56 @@ class TypedLibrary(Library):
     )
     assert response.status_code == 200, response.text
     assert response.json()["plots"][0]["points"]
+
+
+def test_imported_package_runs_in_the_container(
+    docker_client: tuple[
+        testclient.TestClient, bootstrap.Container, clock.ManualClock
+    ],
+) -> None:
+    """Imports a script with a helper package and runs it in Docker.
+
+    Args:
+        docker_client: Running Docker-backed source and execution application.
+    """
+    client, _, _ = docker_client
+    files = [
+        {"path": "repo/levels/__init__.py", "source": "from . import calc\n"},
+        {
+            "path": "repo/levels/calc.py",
+            "source": (
+                "def mid(bar):\n    return (bar['high'] + bar['low']) / 2\n"
+            ),
+        },
+        {
+            "path": "repo/studies/mid.py",
+            "source": (
+                "import joseph_script\n"
+                "from levels import calc\n"
+                "class Mid(joseph_script.Indicator):\n"
+                "    ID = 'imported_mid'\n"
+                "    TITLE = 'Imported midpoint'\n"
+                "    INPUTS = {'width': joseph_script.Input(2, minimum=1)}\n"
+                "    def on_bar(self, ctx):\n"
+                "        ctx.plot('Mid', calc.mid(ctx.bar))\n"
+            ),
+        },
+    ]
+    imported = client.post(
+        "/v1/scripts/import", headers=HEADERS, json={"files": files}
+    )
+    assert imported.status_code == 200, imported.text
+    (outcome,) = imported.json()["scripts"]
+    assert (outcome["status"], outcome["script_id"]) == (
+        "created",
+        "imported-mid",
+    )
+    saved = client.get("/v1/scripts/imported-mid", headers=HEADERS).json()
+    assert saved["defaults"] == {"width": 2}
+    response = client.post(
+        "/v1/scripts/imported-mid/run",
+        headers=HEADERS,
+        json={"instrument_id": "mock:perp:BTCUSD", "tf": "1m", "limit": 5},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["plots"][0]["name"] == "Mid"

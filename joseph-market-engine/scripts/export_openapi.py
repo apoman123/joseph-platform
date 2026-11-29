@@ -88,6 +88,8 @@ def _script_contracts() -> str:
         scripts.AlertJob,
         scripts.ScriptBatchRun,
         scripts.ScriptBatchResult,
+        scripts.ScriptImport,
+        scripts.ScriptImportResult,
         script_routes.CatalogScript,
         script_routes.CatalogList,
         activations.StrategyActivationInput,

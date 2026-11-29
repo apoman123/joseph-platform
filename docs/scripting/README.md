@@ -3,8 +3,8 @@
 Every indicator, strategy, alert and filter in Joseph is a Python class that
 inherits one abstract base from the `joseph_script` package. This applies
 everywhere: the platform's default scripts, scripts you write in the terminal's
-**Python editor**, and scripts installed from plugin packages. There is no
-other way to define these four things.
+**Python editor**, script files you **import**, and scripts installed from
+plugin packages. There is no other way to define these four things.
 
 | Guide | Base class | You implement |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ scripts (see [Libraries](#libraries)).
 ## Contents
 
 - [Where scripts come from and where they run](#where-scripts-come-from-and-where-they-run)
+- [Importing script files](#importing-script-files)
 - [Anatomy of a script](#anatomy-of-a-script)
 - [Declarations](#declarations)
 - [Inputs](#inputs)
@@ -38,7 +39,7 @@ scripts (see [Libraries](#libraries)).
 | --- | --- | --- | --- |
 | Built-in (ships with the market engine) | `builtin:<ID>` | Public: the `{}` button shows it, so you can start your own script from it (the Strategy panel has **Copy to my scripts**) | In the market engine process |
 | Plugin package (installed by the operator) | `plugin:<entry point>:<ID>` | Protected | In the market engine process |
-| Your script (Python editor) | your slug, e.g. `my-ema` | Yours; immutable versions | Only in the isolated runner container, which must be enabled (`JOSEPH_SCRIPT_RUNTIME=docker`, see [Python scripts](../PYTHON_SCRIPTS_AND_MCP.md#enable-python-execution)) |
+| Your script (Python editor or **Import**) | your slug, e.g. `my-ema` | Yours; immutable versions | Only in the isolated runner container, which must be enabled (`JOSEPH_SCRIPT_RUNTIME=docker`, see [Python scripts](../PYTHON_SCRIPTS_AND_MCP.md#enable-python-execution)) |
 
 Built-in and plugin scripts are trusted code chosen by the operator. Your own
 scripts are untrusted, so they run in a container with no network, no files,
@@ -88,11 +89,65 @@ not run it.
 `joseph_script.Indicator` is preferred to `from joseph_script import
 Indicator`. Both work; the platform's own code uses the first form.
 
+## Importing script files
+
+Scripts developed elsewhere, such as in your own repository, can be imported
+without writing them into the editor or installing a plugin package:
+
+1. Open **Indicators** on the chart toolbar and choose **Import**.
+2. Choose **Choose files…** to pick `.py` files, or **Choose folder…** to pick
+   a whole folder (a repository, or the part of it holding the scripts and
+   the packages they import).
+3. The dialog lists each script it found: **created**, **updated** (a new
+   version), **unchanged** or **failed**, with the reason. Imported scripts
+   appear under **My scripts** with an *Imported* tag. Indicators,
+   strategies and alerts are added to a chart from there. Filters are used
+   in the screener, and alerts and strategies also appear in the Alerts and
+   Strategy panels.
+
+What the import does:
+
+- **Which files are scripts.** Every file whose top-level class inherits
+  `joseph_script.Indicator`, `Strategy`, `Filter` or `Alert` becomes one
+  script. A file with two such classes fails; put each in its own file.
+  Other files are helper modules. `Library` classes are not imported.
+- **Helper modules.** Files are named as Python names modules: a folder with
+  an `__init__.py` is a package (and so is any folder inside one), so
+  `src/mylib/levels.py` is `mylib.levels`. A script may import the selected
+  modules it needs, absolutely (`from mylib import levels`) or relatively
+  (`from . import shared`). Each script stores only the helper modules it
+  imports, directly or through other helpers, together with their parent
+  packages, whose `__init__.py` runs as in Python. Imports under
+  `if TYPE_CHECKING:` are ignored. Everything else a script imports must be in
+  the standard library or `joseph_script`; a script importing anything else
+  (for example `numpy`) fails with that module's name.
+- **Settings from the class.** An imported script's id is its class `ID` with
+  `_` replaced by `-` (`my_bands` becomes `my-bands`). Its name, legend name,
+  description, category, pane, inputs, requests, periods and filter metrics
+  come from the class declarations, so its settings dialog looks like a
+  built-in's. The engine reads the declarations by loading the class in the
+  isolated runner; the host only parses the files and never runs them.
+- **Importing again** saves a new version of each script whose file or
+  helpers changed and leaves the others unchanged. Charts keep using the
+  version they were pinned to until you add the script again.
+- **Editing.** An imported script opens in the Python editor like any other.
+  Its name, pane, default inputs and requests are read-only there: they are
+  read from the class again on every save, so edit `TITLE`, `INPUTS` and the
+  other declarations in the source.
+- The import needs the isolated runtime (`JOSEPH_SCRIPT_RUNTIME=docker`).
+  The terminal leaves out hidden folders, virtual environments,
+  `__pycache__`, `node_modules`, `build`, `dist` and test folders and files.
+
+From code or MCP, `POST /v1/scripts/import` takes
+`{"files": [{"path": "src/mylib/levels.py", "source": "..."}, ...]}` with paths
+relative to the selected folder, and returns one outcome per script.
+
 ## Declarations
 
-Class attributes describe the script without running it. All are optional for
-your own scripts, whose saved name and settings come from the editor. Built-in
-and plugin scripts must set `ID`.
+Class attributes describe the script without running it. Built-in, plugin
+and [imported](#importing-script-files) scripts must set `ID`, and their name
+and settings come from these declarations. For scripts written in the editor
+they are optional: the saved name and settings come from the editor's fields.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
@@ -126,10 +181,10 @@ default starting with `#` a colour picker, a number a numeric field checked
 against `minimum`/`maximum`, and anything else a text field. Inputs in the
 same `group` share a section.
 
-For built-in and plugin scripts the dialog comes from `INPUTS`. For your own
-scripts, the host does not run the source to read declarations: the dialog
-edits the inputs stored in the version's **Default inputs (JSON)** field in
-the Python editor (the templates fill it in, for example `{"length": 20}`),
+For built-in, plugin and imported scripts the dialog comes from `INPUTS`. For
+scripts written in the editor, the host does not run the source to read
+declarations: the dialog edits the inputs stored in the version's **Default
+inputs (JSON)** field in the Python editor (the templates fill it in, for example `{"length": 20}`),
 and each `ctx.input(name, default, ...)` call supplies the default and the
 bounds at run time.
 
@@ -262,7 +317,8 @@ class TA(joseph_script.Library):
 Pin it in the importing script's **Pinned libraries** field, e.g.
 `{"ta": {"script_id": "my-ta", "version": 3}}`, then
 `from libraries.ta import ema_step`. Libraries are available to your own
-scripts. Built-in scripts are self-contained and import nothing but
+scripts. Scripts you [import](#importing-script-files) share code through
+ordinary Python modules and packages instead, bundled with each script. Built-in scripts are self-contained and import nothing but
 `joseph_script` and the standard library.
 
 ## Limits
@@ -270,6 +326,8 @@ scripts. Built-in scripts are self-contained and import nothing but
 | Limit | Value |
 | --- | --- |
 | Source size | 64 KiB, 10,000 syntax nodes |
+| Bundled helper modules (imported scripts) | 128 modules, 64 KiB each, 1 MB in total |
+| One import | 500 files, 4 MB |
 | Bars per run | 2 to 5,000 (chart studies, backtests) |
 | Plot series | 64 |
 | Persistent drawings | 500; per-bar visuals 16,000 |

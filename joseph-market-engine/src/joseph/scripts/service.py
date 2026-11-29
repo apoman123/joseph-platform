@@ -27,6 +27,7 @@ from joseph.market_data.adapters import http
 from joseph.market_data.app import service as market_service
 from joseph.scripts import accounting
 from joseph.scripts import catalog as catalog_lib
+from joseph.scripts import importer
 from joseph.scripts import models
 from joseph.scripts import repository
 from joseph.scripts import runner
@@ -52,6 +53,7 @@ class ResolvedScript:
         entry: Catalog entry for built-in and plugin scripts, else None.
         tenant: Tenant version for tenant source, else None.
         periods: Calendar periods whose per-bar bounds the host computes.
+        metrics: Market data a filter loads beyond the snapshot.
     """
 
     script_id: str
@@ -65,6 +67,7 @@ class ResolvedScript:
     entry: catalog_lib.CatalogEntry | None
     tenant: models.ScriptVersion | None
     periods: tuple[str, ...] = ()
+    metrics: tuple[str, ...] = ()
 
 
 def auto_intrabar_tf(
@@ -239,6 +242,53 @@ def require_write(principal: identity.Principal) -> None:
         raise errors.ForbiddenError("strategy:write scope required")
 
 
+def apply_declarations(
+    script: models.ScriptInput, raw: object
+) -> models.ScriptInput:
+    """Replaces a declared script's settings with its class declarations.
+
+    Args:
+        script: The declared script.
+        raw: Declarations the runner read from its class.
+
+    Returns:
+        The script with name, overlay, defaults, requests, inputs,
+        titles, category, periods and metrics from the class.
+
+    Raises:
+        errors.ValidationFailedError: If the declarations are invalid.
+    """
+    if not isinstance(raw, Mapping):
+        raise errors.ValidationFailedError(
+            "the runner returned malformed declarations"
+        )
+    declared = catalog_lib.check_declarations(
+        raw, kind=script.kind, name=script.name
+    )
+    data = script.model_dump()
+    data.update(
+        name=declared.title,
+        short_title=declared.short_title,
+        description=declared.description,
+        category=declared.category,
+        overlay=declared.overlay,
+        inputs=declared.inputs,
+        defaults=declared.defaults,
+        requests=declared.requests,
+        periods=list(declared.periods),
+        metrics=list(declared.metrics),
+        declared=True,
+    )
+    try:
+        return models.ScriptInput.model_validate(data, strict=False)
+    except pydantic.ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise errors.ValidationFailedError(
+            f"invalid declaration {where}: {first['msg']}"
+        ) from None
+
+
 class ScriptService:
     """Coordinates private script versions and an isolated simulation runtime.
 
@@ -316,6 +366,7 @@ class ScriptService:
                 entry=entry,
                 tenant=None,
                 periods=entry.periods,
+                metrics=entry.metrics,
             )
         script = self.repository.get(tenant_id, script_id, version)
         return ResolvedScript(
@@ -329,6 +380,8 @@ class ScriptService:
             source_hash=script.source_hash,
             entry=None,
             tenant=script,
+            periods=tuple(script.periods),
+            metrics=tuple(script.metrics),
         )
 
     def runnable(self, script: ResolvedScript) -> bool:
@@ -517,7 +570,9 @@ class ScriptService:
         if budget is None:
             budget = [0, 0]
         budget[0] += 1
-        budget[1] += len(script.source.encode())
+        budget[1] += len(script.source.encode()) + sum(
+            len(text.encode()) for text in script.modules.values()
+        )
         if budget[0] > 64 or budget[1] > 1_000_000:
             raise errors.ValidationFailedError(
                 "resolved library graph exceeds its source budget"
@@ -570,7 +625,7 @@ class ScriptService:
         self.bundle(principal.tenant_id, script)
         return {"valid": True, "kind": script.kind, "executed": False}
 
-    def save(
+    async def save(
         self,
         principal: identity.Principal,
         script: models.ScriptInput,
@@ -600,7 +655,273 @@ class ScriptService:
         """
         require_write(principal)
         self.validate(principal, script)
+        if script.declared:
+            script = await self.declare(script)
         return self.repository.save(principal.tenant_id, script, create=create)
+
+    async def describe(
+        self,
+        scripts: list[dict[str, Any]],
+        modules: Mapping[str, str],
+    ) -> list[dict[str, Any]]:
+        """Reads class declarations of tenant source in the isolated runner.
+
+        Args:
+            scripts: ``script_id``, ``kind``, ``source`` and ``module`` of
+                each script.
+            modules: Helper modules shared by the scripts.
+
+        Returns:
+            Per script, ``declarations`` (untrusted JSON) or an ``error``.
+
+        Raises:
+            errors.UnsupportedError: If the isolated runtime is disabled.
+            errors.ValidationFailedError: If the runner fails as a whole.
+        """
+        if not self.runner.enabled:
+            raise errors.UnsupportedError(
+                "reading script declarations needs the isolated runtime: "
+                "enable JOSEPH_SCRIPT_RUNTIME=docker and build the runner "
+                "image; see README"
+            )
+        result = await self.runner.run(
+            {"describe": {"modules": dict(modules), "scripts": scripts}}
+        )
+        described = result.get("scripts")
+        if not isinstance(described, list) or len(described) != len(scripts):
+            raise errors.ValidationFailedError(
+                "the runner returned malformed declarations"
+            )
+        return [item if isinstance(item, dict) else {} for item in described]
+
+    async def declare(self, script: models.ScriptInput) -> models.ScriptInput:
+        """Reads a declared script's settings from its class in the runner.
+
+        Args:
+            script: Declared script about to be saved.
+
+        Returns:
+            The script with its class declarations applied.
+
+        Raises:
+            errors.UnsupportedError: If the isolated runtime is disabled.
+            errors.ValidationFailedError: If the class fails to load or its
+                declarations are invalid.
+        """
+        (described,) = await self.describe(
+            [
+                {
+                    "script_id": script.script_id,
+                    "kind": script.kind,
+                    "source": script.source,
+                    "module": script.module,
+                }
+            ],
+            script.modules,
+        )
+        if described.get("error"):
+            raise errors.ValidationFailedError(
+                f"the script failed to load: {described['error']}"
+            )
+        return apply_declarations(script, described.get("declarations"))
+
+    async def import_files(
+        self, principal: identity.Principal, body: models.ScriptImport
+    ) -> models.ScriptImportResult:
+        """Saves the scripts among selected files as the caller's own.
+
+        Each script file becomes a declared script whose id is its class
+        ``ID`` ("_" becomes "-"): a new script, or a new version of the
+        caller's script with that id when its content changed. Its helper
+        modules are bundled with it. Nothing runs on the host: the files
+        are analyzed statically and the classes load only in the runner.
+
+        Args:
+            principal: Authenticated author with strategy:write permission.
+            body: Selected files.
+
+        Returns:
+            One outcome per script file and the skipped files.
+
+        Raises:
+            errors.ForbiddenError: If authoring permission is absent.
+            errors.ValidationFailedError: If the files exceed four MB.
+            errors.UnsupportedError: If the isolated runtime is disabled.
+        """
+        require_write(principal)
+        if sum(len(item.source.encode()) for item in body.files) > 4_000_000:
+            raise errors.ValidationFailedError(
+                "selected files exceed four MB; select the scripts' folder "
+                "without tests or virtual environments"
+            )
+        analysis = importer.analyze(
+            [(item.path, item.source) for item in body.files]
+        )
+        outcomes: dict[str, models.ImportedScript] = {}
+        ready: list[tuple[importer.Candidate, models.ScriptInput]] = []
+        for candidate in analysis.scripts:
+            failed = models.ImportedScript(
+                path=candidate.path,
+                kind=candidate.kind,
+                status="failed",
+                name=candidate.class_name,
+                modules=len(candidate.modules),
+                error=candidate.error,
+            )
+            if candidate.error is not None:
+                outcomes[candidate.path] = failed
+                continue
+            try:
+                script = models.ScriptInput.model_validate(
+                    {
+                        "script_id": "imported",
+                        "kind": candidate.kind,
+                        "name": candidate.class_name[:120],
+                        "source": candidate.source,
+                        "declared": True,
+                        "module": candidate.module,
+                        "modules": candidate.modules,
+                    },
+                    strict=False,
+                )
+                models.validate_source(script)
+            except pydantic.ValidationError as exc:
+                outcomes[candidate.path] = failed.model_copy(
+                    update={"error": str(exc.errors()[0]["msg"])}
+                )
+                continue
+            except errors.ValidationFailedError as exc:
+                outcomes[candidate.path] = failed.model_copy(
+                    update={"error": exc.message}
+                )
+                continue
+            ready.append((candidate, script))
+        if ready:
+            shared: dict[str, str] = {}
+            for _, script in ready:
+                shared.update(script.modules)
+            described = await self.describe(
+                [
+                    {
+                        "script_id": "imported",
+                        "kind": script.kind,
+                        "source": script.source,
+                        "module": script.module,
+                    }
+                    for _, script in ready
+                ],
+                shared,
+            )
+            for (candidate, script), item in zip(ready, described, strict=True):
+                outcomes[candidate.path] = self._save_imported(
+                    principal, candidate, script, item
+                )
+        return models.ScriptImportResult(
+            scripts=[outcomes[path] for path in sorted(outcomes)],
+            skipped=[
+                {"path": path, "reason": reason}
+                for path, reason in analysis.skipped
+            ],
+            files=len(body.files),
+        )
+
+    def _imported_script(
+        self, script: models.ScriptInput, described: Mapping[str, Any]
+    ) -> models.ScriptInput:
+        """Applies an imported class's declarations and its id.
+
+        Args:
+            script: Declared script before its declarations apply.
+            described: What the runner read from its class.
+
+        Returns:
+            The script under its class ``ID`` ("_" becomes "-").
+
+        Raises:
+            errors.ValidationFailedError: If the class failed to load or its
+                declarations or id are invalid.
+        """
+        if described.get("error"):
+            raise errors.ValidationFailedError(
+                f"failed to load: {described['error']}"
+            )
+        declared = apply_declarations(script, described.get("declarations"))
+        slug = catalog_lib.check_declarations(
+            described["declarations"], kind=script.kind, name=script.name
+        ).slug.replace("_", "-")[:63]
+        try:
+            return models.ScriptInput.model_validate(
+                {**declared.model_dump(), "script_id": slug}, strict=False
+            )
+        except pydantic.ValidationError:
+            raise errors.ValidationFailedError(
+                f"class ID {slug} is not a valid script id"
+            ) from None
+
+    def _save_imported(
+        self,
+        principal: identity.Principal,
+        candidate: importer.Candidate,
+        script: models.ScriptInput,
+        described: Mapping[str, Any],
+    ) -> models.ImportedScript:
+        """Saves one described script file of an import.
+
+        Args:
+            principal: Authenticated author.
+            candidate: The analyzed file.
+            script: Its declared script, before declarations apply.
+            described: What the runner read from its class.
+
+        Returns:
+            Its outcome.
+        """
+        outcome = models.ImportedScript(
+            path=candidate.path,
+            kind=script.kind,
+            status="failed",
+            name=candidate.class_name,
+            modules=len(script.modules),
+        )
+        try:
+            declared = self._imported_script(script, described)
+            outcome = outcome.model_copy(
+                update={"script_id": declared.script_id, "name": declared.name}
+            )
+            try:
+                prior = self.repository.get(
+                    principal.tenant_id, declared.script_id
+                )
+            except errors.NotFoundError:
+                saved = self.repository.save(
+                    principal.tenant_id, declared, create=True
+                )
+                return outcome.model_copy(
+                    update={"status": "created", "version": saved.version}
+                )
+            if prior.kind != declared.kind:
+                return outcome.model_copy(
+                    update={
+                        "error": (
+                            f"your {prior.kind} script {prior.script_id} "
+                            "already uses this id"
+                        )
+                    }
+                )
+            if repository.content_hash(declared) == prior.source_hash:
+                return outcome.model_copy(
+                    update={"status": "unchanged", "version": prior.version}
+                )
+            saved = self.repository.save(
+                principal.tenant_id,
+                declared.model_copy(update={"expected_version": prior.version}),
+                create=False,
+            )
+        except errors.JosephError as exc:
+            return outcome.model_copy(update={"error": exc.message})
+        return outcome.model_copy(
+            update={"status": "updated", "version": saved.version}
+        )
 
     async def fetch(
         self, request: models.ScriptRun

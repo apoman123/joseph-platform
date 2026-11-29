@@ -37,6 +37,22 @@ HEADS = sa.Table(
 ("Visible latest versions; deleting a head archives a script, retaining pins.")
 
 
+def content_hash(script: models.ScriptInput) -> str:
+    """Identifies a version's source and configuration.
+
+    Args:
+        script: Script content; ``expected_version`` is not part of it.
+
+    Returns:
+        ``sha256:`` and the hex digest of the canonical JSON content.
+    """
+    content = script.model_dump(exclude={"expected_version"})
+    digest = hashlib.sha256(
+        json.dumps(content, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return "sha256:" + digest
+
+
 class ScriptRepository:
     """Stores script source privately and never resolves cross-tenant imports.
 
@@ -162,15 +178,24 @@ class ScriptRepository:
             raise errors.ConflictError(
                 "script changed; reload its latest version before saving"
             )
-        version = 1 if prior is None else prior.version + 1
+        if prior is None:
+            # A deleted (archived) script keeps its versions; a new script
+            # under its id continues after them.
+            with self.engine.connect() as connection:
+                latest = connection.execute(
+                    sa.select(sa.func.max(VERSIONS.c.version)).where(
+                        VERSIONS.c.tenant_id == tenant_id,
+                        VERSIONS.c.script_id == script.script_id,
+                    )
+                ).scalar_one_or_none()
+            version = int(latest or 0) + 1
+        else:
+            version = prior.version + 1
         content = script.model_dump(exclude={"expected_version"})
-        digest = hashlib.sha256(
-            json.dumps(content, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
         row = models.ScriptVersion(
             **content,
             version=version,
-            source_hash="sha256:" + digest,
+            source_hash=content_hash(script),
             created_at_ms=int(time.time() * 1000),
         )
         try:

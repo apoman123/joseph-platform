@@ -7,6 +7,14 @@ their source in this repository. Plugin scripts are the same
 market engine process as trusted operator code, and their source stays
 protected.
 
+A package's scripts can also be used without installing it: any user can
+[import](README.md#importing-script-files) its folder from the Indicators
+dialog. Imported scripts become that user's own scripts, run in the isolated
+runner and keep their helper modules, but they can import only the standard
+library, `joseph_script` and modules in the selected folder. Ship a plugin
+package when the operator should offer the scripts to everyone, or when they
+need other dependencies.
+
 ## Package layout
 
 ```

@@ -270,69 +270,123 @@ def _module_source(cls: type) -> str:
         ) from None
 
 
-def _check_inputs(cls: type) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Validates and serializes a class's declared inputs and requests.
+@dataclasses.dataclass(frozen=True, slots=True)
+class Declarations:
+    """Validated class declarations of a script.
+
+    Attributes:
+        slug: The class ``ID``.
+        title: Display name, at most 120 characters.
+        short_title: Compact legend name, at most 40 characters.
+        description: Catalog description, at most 500 characters.
+        category: Catalog section, at most 60 characters.
+        overlay: Whether plots share the price pane.
+        inputs: Declared inputs as JSON objects, in display order.
+        requests: Declared additional series as JSON objects.
+        periods: Declared calendar periods.
+        metrics: Declared filter metrics.
+    """
+
+    slug: str
+    title: str
+    short_title: str
+    description: str
+    category: str
+    overlay: bool
+    inputs: dict[str, dict[str, Any]]
+    requests: dict[str, dict[str, Any]]
+    periods: tuple[str, ...]
+    metrics: tuple[str, ...]
+
+    @property
+    def defaults(self) -> dict[str, Any]:
+        """Default value of every declared input.
+
+        Returns:
+            Input name to default JSON value.
+        """
+        return {name: spec["default"] for name, spec in self.inputs.items()}
+
+
+def check_declarations(
+    raw: Mapping[str, Any], *, kind: str, name: str
+) -> Declarations:
+    """Validates declarations read by ``joseph_script.declarations``.
+
+    Built-in and plugin classes are read in process; imported tenant classes
+    are read inside the isolated runner, so ``raw`` is untrusted JSON there.
 
     Args:
-        cls: Script class.
+        raw: The declarations mapping.
+        kind: The class's script role.
+        name: Class name used in messages and as the fallback title.
 
     Returns:
-        Inputs and requests as JSON mappings.
+        The validated declarations.
 
     Raises:
         errors.ValidationFailedError: For malformed declarations.
     """
-    inputs: dict[str, Any] = {}
-    for name, spec in dict(getattr(cls, "INPUTS", {})).items():
-        if not isinstance(spec, joseph_script.Input) or not (
-            isinstance(name, str) and name.isidentifier()
-        ):
-            raise errors.ValidationFailedError(
-                f"{cls.__qualname__}.INPUTS needs identifier keys and Input"
-                " values"
-            )
-        inputs[name] = spec.to_json()
-    requests: dict[str, Any] = {}
-    for alias, spec in dict(getattr(cls, "REQUESTS", {})).items():
-        if not isinstance(spec, joseph_script.Request) or not (
-            isinstance(alias, str) and alias.isidentifier()
-        ):
-            raise errors.ValidationFailedError(
-                f"{cls.__qualname__}.REQUESTS needs identifier keys and"
-                " Request values"
-            )
-        requests[alias] = spec.to_json()
-        try:
-            models.SeriesRequest.model_validate(requests[alias], strict=False)
-        except pydantic.ValidationError:
-            raise errors.ValidationFailedError(
-                f"{cls.__qualname__}.REQUESTS[{alias!r}] is invalid"
-            ) from None
+    slug = raw.get("id")
+    if not isinstance(slug, str) or not _SLUG.fullmatch(slug):
+        raise errors.ValidationFailedError(
+            f"{name}.ID must be a lowercase slug"
+        )
+    inputs = raw.get("inputs")
+    if not isinstance(inputs, Mapping) or not all(
+        isinstance(key, str)
+        and key.isidentifier()
+        and isinstance(spec, Mapping)
+        and "default" in spec
+        for key, spec in inputs.items()
+    ):
+        raise errors.ValidationFailedError(
+            f"{name}.INPUTS needs identifier keys and Input values"
+        )
+    requests = raw.get("requests")
+    if not isinstance(requests, Mapping) or not all(
+        isinstance(alias, str) and alias.isidentifier() for alias in requests
+    ):
+        raise errors.ValidationFailedError(
+            f"{name}.REQUESTS needs identifier keys and Request values"
+        )
     if len(requests) > 4:
         raise errors.ValidationFailedError(
-            f"{cls.__qualname__} declares more than four requests"
+            f"{name} declares more than four requests"
         )
-    return inputs, requests
-
-
-def _check_periods(cls: type) -> tuple[str, ...]:
-    """Validates a class's declared calendar periods.
-
-    Args:
-        cls: Script class.
-
-    Returns:
-        The declared periods.
-
-    Raises:
-        errors.ValidationFailedError: For a period other than 1d, 1w or 1M.
-    """
-    periods = tuple(getattr(cls, "PERIODS", ()))
+    for alias, spec in requests.items():
+        try:
+            models.SeriesRequest.model_validate(spec, strict=False)
+        except pydantic.ValidationError:
+            raise errors.ValidationFailedError(
+                f"{name}.REQUESTS[{alias!r}] is invalid"
+            ) from None
+    periods = tuple(raw.get("periods") or ())
     if any(period not in PERIOD_TIMEFRAMES for period in periods):
         raise errors.ValidationFailedError(
-            f"{cls.__qualname__}.PERIODS accepts only 1d, 1w and 1M"
+            f"{name}.PERIODS accepts only 1d, 1w and 1M"
         )
-    return periods
+    metrics = tuple(raw.get("metrics") or ())
+    if (kind != "filter" and metrics) or not set(metrics) <= set(
+        joseph_script.FILTER_METRICS
+    ):
+        raise errors.ValidationFailedError(
+            f"{name}.METRICS must name filter metrics: "
+            + ", ".join(joseph_script.FILTER_METRICS)
+        )
+    title = str(raw.get("title") or name)
+    return Declarations(
+        slug=slug,
+        title=title[:120],
+        short_title=str(raw.get("short_title") or title)[:40],
+        description=str(raw.get("description") or "")[:500],
+        category=str(raw.get("category") or "")[:60],
+        overlay=bool(raw.get("overlay", True)),
+        inputs={key: dict(spec) for key, spec in inputs.items()},
+        requests={key: dict(spec) for key, spec in requests.items()},
+        periods=periods,
+        metrics=metrics,
+    )
 
 
 def make_entry(
@@ -365,20 +419,12 @@ def make_entry(
             f"{getattr(cls, '__qualname__', cls)!r} is not a concrete"
             " subclass of exactly one joseph_script role"
         )
-    slug = str(getattr(cls, "ID", "") or "")
-    if not _SLUG.fullmatch(slug):
-        raise errors.ValidationFailedError(
-            f"{cls.__qualname__}.ID must be a lowercase slug"
-        )
-    inputs, requests = _check_inputs(cls)
-    metrics = tuple(getattr(cls, "METRICS", ()) or ())
-    if (kind != "filter" and metrics) or not set(metrics) <= set(
-        joseph_script.FILTER_METRICS
-    ):
-        raise errors.ValidationFailedError(
-            f"{cls.__qualname__}.METRICS must name filter metrics: "
-            + ", ".join(joseph_script.FILTER_METRICS)
-        )
+    try:
+        raw = joseph_script.declarations(cls)
+    except TypeError as exc:
+        raise errors.ValidationFailedError(str(exc)) from None
+    declared = check_declarations(raw, kind=kind, name=cls.__qualname__)
+    slug = declared.slug
     if origin == "builtin":
         script_id = f"builtin:{slug}"
         text = _module_source(cls)
@@ -395,7 +441,6 @@ def make_entry(
             f"{package}=={package_version}:{cls.__module__}."
             f"{cls.__qualname__}".encode()
         ).hexdigest()
-    title = str(getattr(cls, "TITLE", "") or cls.__name__)
     return CatalogEntry(
         script_id=script_id,
         kind=kind,
@@ -403,17 +448,17 @@ def make_entry(
         origin=origin,
         package=package,
         package_version=package_version,
-        title=title[:120],
-        short_title=str(getattr(cls, "SHORT_TITLE", "") or title)[:40],
-        description=str(getattr(cls, "DESCRIPTION", ""))[:500],
-        category=str(getattr(cls, "CATEGORY", ""))[:60],
-        overlay=bool(getattr(cls, "OVERLAY", True)),
-        inputs=inputs,
-        requests=requests,
+        title=declared.title,
+        short_title=declared.short_title,
+        description=declared.description,
+        category=declared.category,
+        overlay=declared.overlay,
+        inputs=declared.inputs,
+        requests=declared.requests,
         source=source,
         source_hash=digest,
-        periods=_check_periods(cls),
-        metrics=metrics,
+        periods=declared.periods,
+        metrics=declared.metrics,
     )
 
 

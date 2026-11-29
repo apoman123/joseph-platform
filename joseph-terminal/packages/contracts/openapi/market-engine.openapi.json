@@ -1019,6 +1019,190 @@
         "title": "HeatmapTile",
         "type": "object"
       },
+      "ImportFile": {
+        "additionalProperties": false,
+        "description": "One selected file of a script import.\n\nAttributes:\n    path: Path relative to the selected folder, such as\n        ``src/pkg/indicator.py``; a file's own name when files are\n        selected one by one.\n    source: UTF-8 file text, at most sixty-four KiB.",
+        "properties": {
+          "path": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 65536,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "source"
+        ],
+        "title": "ImportFile",
+        "type": "object"
+      },
+      "ImportedScript": {
+        "additionalProperties": false,
+        "description": "The outcome of one script file of an import.\n\nAttributes:\n    path: The script file.\n    kind: indicator, strategy, filter or alert.\n    status: created (new script), updated (new version), unchanged\n        (same as the latest version) or failed.\n    script_id: Saved script id (the class ``ID`` with \"-\" for \"_\"), or\n        None when it failed before one was known.\n    name: Display title, or the class name.\n    version: Latest version after the import, or None when it failed.\n    modules: Number of helper modules bundled with it.\n    error: Why it failed, otherwise None.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "kind": {
+            "enum": [
+              "indicator",
+              "strategy",
+              "library",
+              "filter",
+              "alert"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "modules": {
+            "default": 0,
+            "title": "Modules",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "script_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Script Id"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "updated",
+              "unchanged",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "status",
+          "name"
+        ],
+        "title": "ImportedScript",
+        "type": "object"
+      },
+      "InputSpec": {
+        "additionalProperties": false,
+        "description": "A declared input of a script class, as its settings dialog shows it.\n\nAttributes:\n    default: JSON default value.\n    title: Settings label; the input name when empty.\n    minimum: Optional inclusive numeric lower bound.\n    maximum: Optional inclusive numeric upper bound.\n    options: Optional accepted values.\n    step: Optional numeric step.\n    group: Optional settings section.\n    tooltip: Optional help text.",
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "group": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Group",
+            "type": "string"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          },
+          "tooltip": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Tooltip",
+            "type": "string"
+          }
+        },
+        "required": [
+          "default"
+        ],
+        "title": "InputSpec",
+        "type": "object"
+      },
       "JsonValue": {},
       "LibraryRef": {
         "additionalProperties": false,
@@ -1650,16 +1834,86 @@
         "title": "ScriptBatchRun",
         "type": "object"
       },
+      "ScriptImport": {
+        "additionalProperties": false,
+        "description": "Imports the scripts among selected files as the caller's own.\n\nAttributes:\n    files: Selected ``.py`` files: scripts and the helper modules and\n        packages they import, at most five hundred.",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFile"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "ScriptImport",
+        "type": "object"
+      },
+      "ScriptImportResult": {
+        "additionalProperties": false,
+        "description": "What an import saved.\n\nAttributes:\n    scripts: One outcome per script file, in path order.\n    skipped: Files that could not be read, with the reason.\n    files: Number of files received.",
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "scripts": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedScript"
+            },
+            "title": "Scripts",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scripts",
+          "files"
+        ],
+        "title": "ScriptImportResult",
+        "type": "object"
+      },
       "ScriptInput": {
         "additionalProperties": false,
-        "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.",
+        "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.",
         "properties": {
+          "category": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Category",
+            "type": "string"
+          },
+          "declared": {
+            "default": false,
+            "title": "Declared",
+            "type": "boolean"
+          },
           "defaults": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
             "title": "Defaults",
             "type": "object"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
           },
           "expected_version": {
             "anyOf": [
@@ -1672,6 +1926,14 @@
               }
             ],
             "title": "Expected Version"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InputSpec"
+            },
+            "maxProperties": 200,
+            "title": "Inputs",
+            "type": "object"
           },
           "kind": {
             "enum": [
@@ -1691,6 +1953,42 @@
             "title": "Libraries",
             "type": "object"
           },
+          "metrics": {
+            "items": {
+              "enum": [
+                "order_book",
+                "open_interest",
+                "funding"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Metrics",
+            "type": "array"
+          },
+          "module": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Module"
+          },
+          "modules": {
+            "maxProperties": 128,
+            "patternProperties": {
+              "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$": {
+                "maxLength": 65536,
+                "type": "string"
+              }
+            },
+            "title": "Modules",
+            "type": "object"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -1701,6 +1999,19 @@
             "default": true,
             "title": "Overlay",
             "type": "boolean"
+          },
+          "periods": {
+            "items": {
+              "enum": [
+                "1d",
+                "1w",
+                "1M"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Periods",
+            "type": "array"
           },
           "requests": {
             "additionalProperties": {
@@ -1713,6 +2024,12 @@
           "script_id": {
             "pattern": "^[a-z][a-z0-9-]{0,62}$",
             "title": "Script Id",
+            "type": "string"
+          },
+          "short_title": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Short Title",
             "type": "string"
           },
           "source": {
@@ -2055,9 +2372,20 @@
         "additionalProperties": false,
         "description": "A tenant-visible immutable, content-addressed script version.\n\nAttributes:\n    version: Positive monotonically increasing version number.\n    source_hash: SHA-256 of the source and dependency/input configuration.\n    created_at_ms: Creation time in UTC epoch milliseconds.",
         "properties": {
+          "category": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Category",
+            "type": "string"
+          },
           "created_at_ms": {
             "title": "Created At Ms",
             "type": "integer"
+          },
+          "declared": {
+            "default": false,
+            "title": "Declared",
+            "type": "boolean"
           },
           "defaults": {
             "additionalProperties": {
@@ -2065,6 +2393,12 @@
             },
             "title": "Defaults",
             "type": "object"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
           },
           "expected_version": {
             "anyOf": [
@@ -2077,6 +2411,14 @@
               }
             ],
             "title": "Expected Version"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InputSpec"
+            },
+            "maxProperties": 200,
+            "title": "Inputs",
+            "type": "object"
           },
           "kind": {
             "enum": [
@@ -2096,6 +2438,42 @@
             "title": "Libraries",
             "type": "object"
           },
+          "metrics": {
+            "items": {
+              "enum": [
+                "order_book",
+                "open_interest",
+                "funding"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Metrics",
+            "type": "array"
+          },
+          "module": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Module"
+          },
+          "modules": {
+            "maxProperties": 128,
+            "patternProperties": {
+              "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$": {
+                "maxLength": 65536,
+                "type": "string"
+              }
+            },
+            "title": "Modules",
+            "type": "object"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -2106,6 +2484,19 @@
             "default": true,
             "title": "Overlay",
             "type": "boolean"
+          },
+          "periods": {
+            "items": {
+              "enum": [
+                "1d",
+                "1w",
+                "1M"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Periods",
+            "type": "array"
           },
           "requests": {
             "additionalProperties": {
@@ -2118,6 +2509,12 @@
           "script_id": {
             "pattern": "^[a-z][a-z0-9-]{0,62}$",
             "title": "Script Id",
+            "type": "string"
+          },
+          "short_title": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Short Title",
             "type": "string"
           },
           "source": {
@@ -4191,6 +4588,48 @@
           }
         },
         "summary": "Get Catalog Script",
+        "tags": [
+          "python-scripts"
+        ]
+      }
+    },
+    "/v1/scripts/import": {
+      "post": {
+        "description": "Imports the scripts among selected files as the caller's own.\n\nEvery file whose class inherits Indicator, Strategy, Filter or Alert\nbecomes a script named by its class ``ID``, with the selected helper\nmodules it imports; importing again adds a version when a file\nchanged. The host only parses the files; the classes load in the\nisolated runner, which reads their declarations.\n\nArgs:\n    body: Selected ``.py`` files with their relative paths.\n    principal: Authenticated author with strategy:write permission.\n\nReturns:\n    One outcome per script file and the files that were skipped.\n\nRaises:\n    errors.JosephError: On missing permission, oversized input or a\n        disabled runtime.",
+        "operationId": "import_scripts_v1_scripts_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Scripts",
         "tags": [
           "python-scripts"
         ]

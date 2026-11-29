@@ -210,7 +210,9 @@ See [Alerts](ALERTS.md) for how conditions become notifications.
 1. Open the **Python editor**, choose **Indicator**, paste or write the source,
    **Validate**, then **Save version** (each save is an immutable version).
 2. **Preview on closed bars** runs it on the active chart.
-3. Add it from the indicator picker under **My scripts**. Each chart keeps its
+3. Add it from the indicator picker under **My scripts**. Scripts written
+   elsewhere can be brought in with **Import** in the same dialog (see
+   [Importing script files](README.md#importing-script-files)). Each chart keeps its
    own inputs, style and visibility. The legend's gear opens the settings
    generated from `INPUTS`, `{}` opens the source, the eye hides it and the
    cross removes it.

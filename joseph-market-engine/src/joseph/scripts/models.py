@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import json
 import keyword
+import sys
 from typing import Annotated
 from typing import Literal
 from typing import TypeAlias
@@ -149,6 +150,54 @@ class SeriesRequest(pydantic.BaseModel):
         return self
 
 
+ModuleName: TypeAlias = Annotated[
+    str,
+    pydantic.Field(
+        pattern=(
+            r"^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$"
+        )
+    ),
+]
+"""Dotted Python module name of a bundled helper module."""
+
+ModuleSource: TypeAlias = Annotated[str, pydantic.Field(max_length=65536)]
+"""Python source of one bundled module, at most sixty-four KiB."""
+
+MODULE_LIMIT = 128
+"""Most helper modules one script version may bundle."""
+
+RESERVED_MODULES = frozenset({"joseph", "joseph_script", "libraries"})
+"""Top-level names a bundled module may not take."""
+
+
+class InputSpec(pydantic.BaseModel):
+    """A declared input of a script class, as its settings dialog shows it.
+
+    Attributes:
+        default: JSON default value.
+        title: Settings label; the input name when empty.
+        minimum: Optional inclusive numeric lower bound.
+        maximum: Optional inclusive numeric upper bound.
+        options: Optional accepted values.
+        step: Optional numeric step.
+        group: Optional settings section.
+        tooltip: Optional help text.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    default: pydantic.JsonValue
+    title: Annotated[str, pydantic.Field(max_length=120)] = ""
+    minimum: float | None = None
+    maximum: float | None = None
+    options: (
+        Annotated[list[pydantic.JsonValue], pydantic.Field(max_length=200)]
+        | None
+    ) = None
+    step: float | None = None
+    group: Annotated[str, pydantic.Field(max_length=60)] = ""
+    tooltip: Annotated[str, pydantic.Field(max_length=500)] = ""
+
+
 class ScriptInput(pydantic.BaseModel):
     """Creates an immutable script version with explicit type and dependencies.
 
@@ -162,6 +211,20 @@ class ScriptInput(pydantic.BaseModel):
         libraries: Python import aliases mapped to pinned library versions.
         expected_version: Optimistic lock for edits; required for a new version.
         requests: Up to four declared cross-symbol/timeframe source aliases.
+        declared: Whether name, overlay, defaults, requests and the fields
+            below come from the class declarations (``TITLE``, ``INPUTS``,
+            ``REQUESTS``...); the engine reads them in the isolated runner
+            on every save. Imported scripts are declared.
+        module: Dotted module name of the source when it belongs to a
+            package (relative imports resolve from it), otherwise None.
+        modules: Helper modules the source imports, by dotted module name
+            (a package by its own name); they load only inside the runner.
+        inputs: Declared inputs in display order.
+        short_title: Compact legend name.
+        description: Catalog description.
+        category: Catalog section.
+        periods: Calendar periods read with ``ctx.period``.
+        metrics: Market data a filter loads beyond the snapshot.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -176,6 +239,95 @@ class ScriptInput(pydantic.BaseModel):
     requests: dict[str, SeriesRequest] = pydantic.Field(
         default_factory=dict, max_length=4
     )
+    declared: bool = False
+    module: ModuleName | None = None
+    modules: Annotated[
+        dict[ModuleName, ModuleSource], pydantic.Field(max_length=MODULE_LIMIT)
+    ] = pydantic.Field(default_factory=dict)
+    inputs: Annotated[dict[str, InputSpec], pydantic.Field(max_length=200)] = (
+        pydantic.Field(default_factory=dict)
+    )
+    short_title: Annotated[str, pydantic.Field(max_length=40)] = ""
+    description: Annotated[str, pydantic.Field(max_length=500)] = ""
+    category: Annotated[str, pydantic.Field(max_length=60)] = ""
+    periods: Annotated[
+        list[Literal["1d", "1w", "1M"]], pydantic.Field(max_length=3)
+    ] = pydantic.Field(default_factory=list)
+    metrics: Annotated[
+        list[Literal["order_book", "open_interest", "funding"]],
+        pydantic.Field(max_length=3),
+    ] = pydantic.Field(default_factory=list)
+
+
+class ImportFile(pydantic.BaseModel):
+    """One selected file of a script import.
+
+    Attributes:
+        path: Path relative to the selected folder, such as
+            ``src/pkg/indicator.py``; a file's own name when files are
+            selected one by one.
+        source: UTF-8 file text, at most sixty-four KiB.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    path: Annotated[str, pydantic.Field(min_length=1, max_length=512)]
+    source: Annotated[str, pydantic.Field(max_length=65536)]
+
+
+class ScriptImport(pydantic.BaseModel):
+    """Imports the scripts among selected files as the caller's own.
+
+    Attributes:
+        files: Selected ``.py`` files: scripts and the helper modules and
+            packages they import, at most five hundred.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    files: Annotated[
+        list[ImportFile], pydantic.Field(min_length=1, max_length=500)
+    ]
+
+
+class ImportedScript(pydantic.BaseModel):
+    """The outcome of one script file of an import.
+
+    Attributes:
+        path: The script file.
+        kind: indicator, strategy, filter or alert.
+        status: created (new script), updated (new version), unchanged
+            (same as the latest version) or failed.
+        script_id: Saved script id (the class ``ID`` with "-" for "_"), or
+            None when it failed before one was known.
+        name: Display title, or the class name.
+        version: Latest version after the import, or None when it failed.
+        modules: Number of helper modules bundled with it.
+        error: Why it failed, otherwise None.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    path: str
+    kind: ScriptKind
+    status: Literal["created", "updated", "unchanged", "failed"]
+    script_id: str | None = None
+    name: str
+    version: int | None = None
+    modules: int = 0
+    error: str | None = None
+
+
+class ScriptImportResult(pydantic.BaseModel):
+    """What an import saved.
+
+    Attributes:
+        scripts: One outcome per script file, in path order.
+        skipped: Files that could not be read, with the reason.
+        files: Number of files received.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    scripts: list[ImportedScript]
+    skipped: list[dict[str, str]] = pydantic.Field(default_factory=list)
+    files: int
 
 
 class ScriptVersion(ScriptInput):
@@ -772,6 +924,44 @@ def validate_source(script: ScriptInput) -> None:
                 "source aliases must be public Python identifiers of at "
                 "most 64 characters"
             )
+    _validate_modules(script)
+
+
+def _validate_modules(script: ScriptInput) -> None:
+    """Checks bundled helper modules without executing them.
+
+    Args:
+        script: Script with its helper modules.
+
+    Returns:
+        None when every module name is free and every module parses.
+
+    Raises:
+        errors.ValidationFailedError: For a reserved or standard-library
+            module name, a keyword segment, malformed Python or a bundle
+            above one MB.
+    """
+    names = list(script.modules) + ([script.module] if script.module else [])
+    for name in names:
+        parts = name.split(".")
+        if any(keyword.iskeyword(part) for part in parts) or (
+            parts[0] in RESERVED_MODULES or parts[0] in sys.stdlib_module_names
+        ):
+            raise errors.ValidationFailedError(
+                f"module name {name} is reserved by Python or the platform"
+            )
+    if sum(len(text.encode()) for text in script.modules.values()) > 1_000_000:
+        raise errors.ValidationFailedError(
+            "bundled modules exceed one MB in total"
+        )
+    for name, text in script.modules.items():
+        try:
+            ast.parse(text, filename=f"{name}.py")
+        except (SyntaxError, ValueError, RecursionError) as exc:
+            line = getattr(exc, "lineno", None)
+            raise errors.ValidationFailedError(
+                f"invalid Python in module {name} at line {line or 1}"
+            ) from None
 
 
 class ScriptBatchEntry(pydantic.BaseModel):

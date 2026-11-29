@@ -303,3 +303,58 @@ def role_of(cls: type) -> str | None:
         if isinstance(cls, type) and issubclass(cls, base)
     ]
     return found[0] if len(found) == 1 else None
+
+
+def declarations(cls: type) -> dict[str, Any]:
+    """Reads a script class's declarations as JSON, without running it.
+
+    The host validates the result (``joseph.scripts.catalog``); the same
+    reader runs inside the isolated runner for imported tenant scripts.
+
+    Args:
+        cls: Script class.
+
+    Returns:
+        ``id``, ``title``, ``short_title``, ``description``, ``category``,
+        ``overlay``, ``inputs`` and ``requests`` (JSON objects by name),
+        ``periods`` and ``metrics`` (lists).
+
+    Raises:
+        TypeError: If INPUTS or REQUESTS hold keys that are not strings or
+            values that are not ``Input`` / ``Request``, or a sequence
+            declaration is not a list or tuple of strings.
+    """
+    qualname = getattr(cls, "__qualname__", repr(cls))
+    inputs: dict[str, Any] = {}
+    for name, spec in dict(getattr(cls, "INPUTS", {}) or {}).items():
+        if not isinstance(name, str) or not isinstance(spec, Input):
+            raise TypeError(
+                f"{qualname}.INPUTS needs string keys and Input values"
+            )
+        inputs[name] = spec.to_json()
+    requests: dict[str, Any] = {}
+    for alias, spec in dict(getattr(cls, "REQUESTS", {}) or {}).items():
+        if not isinstance(alias, str) or not isinstance(spec, Request):
+            raise TypeError(
+                f"{qualname}.REQUESTS needs string keys and Request values"
+            )
+        requests[alias] = spec.to_json()
+    sequences: dict[str, list[str]] = {}
+    for attribute in ("PERIODS", "METRICS"):
+        value = getattr(cls, attribute, ()) or ()
+        if not isinstance(value, (list, tuple)) or not all(
+            isinstance(item, str) for item in value
+        ):
+            raise TypeError(f"{qualname}.{attribute} must be strings")
+        sequences[attribute.lower()] = list(value)
+    return {
+        "id": str(getattr(cls, "ID", "") or ""),
+        "title": str(getattr(cls, "TITLE", "") or ""),
+        "short_title": str(getattr(cls, "SHORT_TITLE", "") or ""),
+        "description": str(getattr(cls, "DESCRIPTION", "") or ""),
+        "category": str(getattr(cls, "CATEGORY", "") or ""),
+        "overlay": bool(getattr(cls, "OVERLAY", True)),
+        "inputs": inputs,
+        "requests": requests,
+        **sequences,
+    }

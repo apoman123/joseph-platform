@@ -578,7 +578,7 @@ class ScriptJobs:
         """
         previous = job.model_copy(deep=True)
         metrics = frozenset(request.metrics).union(
-            *(script.entry.metrics for script in filters if script.entry)
+            *(script.metrics for script in filters)
         )
         try:
             rows, job.universe_count = await self._universe(request)
