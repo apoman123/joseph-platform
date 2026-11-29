@@ -752,9 +752,12 @@ def create_application(
                 required=built.settings.script_plugins_required,
             )
         ),
+        processes=built.settings.script_processes,
     )
     built.starters.append(scripts.runner.start)
+    built.starters.append(scripts.start)
     built.closers.append(scripts.runner.close)
+    built.closers.append(scripts.close)
     routers.append(scripts_router.build_router(scripts, deps.get_principal))
     universe = market_universe.UniverseService(built.market_data)
     heatmaps = heatmap_service.HeatmapService(

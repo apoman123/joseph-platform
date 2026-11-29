@@ -41,6 +41,7 @@ services:
       # Script plugins (joseph.scripts): entry points to load ("*", "none"
       # or names), catalog ids to disable, ids that must load or startup fails.
       JOSEPH_SCRIPT_PLUGIN_PACKAGES: ${JOSEPH_SCRIPT_PLUGIN_PACKAGES:-*}
+      JOSEPH_SCRIPT_PROCESSES: ${JOSEPH_SCRIPT_PROCESSES:-4}
       JOSEPH_SCRIPT_PLUGINS_DISABLED: ${JOSEPH_SCRIPT_PLUGINS_DISABLED:-}
       JOSEPH_SCRIPT_PLUGINS_REQUIRED: ${JOSEPH_SCRIPT_PLUGINS_REQUIRED:-}
       # US stocks (nasdaq/nyse/cboe) need an Alpaca market-data key.

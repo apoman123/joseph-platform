@@ -19,6 +19,8 @@ make dev-market
 `JOSEPH_SCRIPT_RUNNER_IMAGE` defaults to `joseph-python-runner:1`.
 `JOSEPH_SCRIPT_TIMEOUT_S` defaults to 10 seconds and is bounded to 1–30 seconds.
 `JOSEPH_SCRIPT_WORKERS` defaults to two and accepts 1–16 parallel workers.
+`JOSEPH_SCRIPT_PROCESSES` (default: CPU count, at most four; 0–32) sets the
+processes that evaluate complete built-in and plugin runs in parallel.
 These settings can also be placed in the selected `JOSEPH_MARKET_ENV_FILE`.
 No additional market-data API keys are needed for scripts. They use the existing
 CCXT, Alpaca, Fugle, and Treasury/FRED configuration described in the README.
@@ -98,8 +100,35 @@ raw in-memory pickles of trusted catalog code, capped at 256 entries and
 192 MB, and never leave the process. Sandbox snapshots stay text that only
 a sandbox decodes. Every built-in indicator opts in. A live chart refresh
 whose history is unchanged therefore replays only the provisional bar and
-any newly closed bars. When a new bar shifts the start of a full-length
-run window, the next run is complete again.
+any newly closed bars.
+
+Live indicator runs (provisional bar, no explicit `from_ms`/`to_ms`) keep
+their first bar while new bars arrive, so earlier history stays a prefix of
+the next run. The engine fetches up to 250 bars more than `limit` and
+evaluates from the bar the previous refresh started at. The window holds at
+least `limit` bars, or at least 4,750 when `limit` is close to the
+5,000-bar market limit. It grows by one bar per new bar and moves, with one
+complete run, once per 250 new bars. `bars_count` can therefore exceed
+`limit`.
+
+Complete runs of built-in and plugin scripts use `JOSEPH_SCRIPT_PROCESSES`
+spawned worker processes, so the studies of a newly opened chart evaluate
+in parallel instead of sharing one interpreter lock. The workers start with
+the engine and preload the catalog modules. Resumed runs replay a few bars
+and stay on threads. Classes that a fresh interpreter cannot import by
+module and name also stay on threads.
+
+Batch entries carry an `etag` naming their result. A client that still
+holds a study's result sends it as `base_etag` on that study's run. The
+entry then may carry a `patch` against that result instead of `result`:
+`{}` for unchanged, otherwise nodes `{"$v": value}` (replace),
+`{"$o": {key: node}, "$d": [key]}` (object) or
+`{"$l": length, "$p": {"index": node}}` (list). The engine remembers the
+last results it sent per tenant (128 MB) and sends the whole result when
+the base is unknown or a patch would be at least half its size.
+`PythonClient.runBatch` sends etags and applies patches itself, so callers
+always receive whole results; a live refresh then transfers kilobytes
+instead of megabytes.
 
 The instrument metadata's read time (`instrument.as_of_ms`) is not part of
 any cache key, because it changes on every request; scripts still receive it.

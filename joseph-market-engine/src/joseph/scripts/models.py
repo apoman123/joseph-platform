@@ -392,12 +392,17 @@ class ScriptBatchItem(pydantic.BaseModel):
         script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.
         version: Pinned tenant version, or latest when omitted.
         inputs: Input overrides of this study.
+        base_etag: Etag of this study's result the client still holds; the
+            entry may then carry a patch against it instead of the result.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
     script_id: ScriptRef
     version: Annotated[int, pydantic.Field(ge=1)] | None = None
     inputs: JsonInputs = pydantic.Field(default_factory=dict)
+    base_etag: (
+        Annotated[str, pydantic.Field(pattern=r"^[0-9a-f]{32}$")] | None
+    ) = None
 
 
 class ScriptBatchRun(ScriptRun):
@@ -969,14 +974,23 @@ class ScriptBatchEntry(pydantic.BaseModel):
 
     Attributes:
         script_id: Requested script id.
-        result: Validated result, or None when the study failed.
+        result: Validated result, or None when the study failed or the
+            entry carries a patch.
         error: Why the study failed, otherwise None.
+        etag: Content tag of the study's result; None on failure.
+        patch: Structural patch turning the result named by the request's
+            base_etag into this result, sent instead of ``result``; an
+            empty object means unchanged. Nodes are ``{"$v": value}``,
+            ``{"$o": {key: node}, "$d": [key]}`` or
+            ``{"$l": length, "$p": {"index": node}}``.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid")
     script_id: str
     result: ScriptResult | None = None
     error: str | None = None
+    etag: str | None = None
+    patch: dict[str, pydantic.JsonValue] | None = None
 
 
 class ScriptBatchFrame(pydantic.BaseModel):

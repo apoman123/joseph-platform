@@ -7,6 +7,7 @@
 /** @fileoverview Typed managed Python scripts, scans, alerts and heatmaps. */
 
 import type {
+  ScriptBatchEntry,
   ScriptBatchFrame,
   ScriptBatchResult,
   ScriptBatchRun,
@@ -26,6 +27,7 @@ import type {
   CatalogList,
   CatalogScript,
 } from '../generated/contracts';
+import {applyResultPatch} from './delta';
 import {HttpTransport, type HttpClientOptions} from './http';
 import type {
   PythonCatalog,
@@ -44,9 +46,17 @@ export interface HeatmapQuery {
   limit?: number;
 }
 
+/** Most study results a client keeps to apply the engine's patches to. */
+const HELD_RESULTS = 64;
+
 /** Authenticated managed-code workflows; never sends broker credentials. */
 export class PythonClient implements ScriptsClient, StudyClient {
   private readonly http: HttpTransport;
+  /** Last result per study (run settings), oldest first, for patches. */
+  private readonly held = new Map<
+    string,
+    {readonly etag: string; readonly result: ScriptResult}
+  >();
 
   /**
    * Creates the client with the existing application's user credential.
@@ -292,45 +302,100 @@ export class PythonClient implements ScriptsClient, StudyClient {
 
   /**
    * Runs several studies over one fetch of the same chart candles.
+   *
+   * The client remembers each study's last result and sends its etag, so
+   * the engine may answer with a small patch; entries handed to callers
+   * always carry the whole result.
    * @param body Shared candle range plus one entry per study.
    * @param onResult Optional callback delivered as each study completes.
    * @return One result or error per study, in request order.
-   * @throws Error For duplicate, mismatched, missing or invalid stream entries.
+   * @throws Error For duplicate, mismatched, missing or invalid stream
+   *     entries. A patch that does not fit the held result becomes that
+   *     study's error, and its next run returns the whole result.
    */
   async runBatch(
     body: ScriptBatchRun,
     onResult?: StudyProgress
   ): Promise<ScriptBatchResult> {
+    const {runs, ...shared} = body;
+    const keys = runs.map(run =>
+      JSON.stringify([
+        shared,
+        run.script_id,
+        run.version ?? null,
+        run.inputs ?? {},
+      ])
+    );
+    const bases = keys.map(key => this.held.get(key));
+    // Mapping keeps the request's one-to-sixteen length.
+    const sentRuns = runs.map((run, index) => {
+      const base = bases[index];
+      return base ? {...run, base_etag: base.etag} : run;
+    }) as ScriptBatchRun['runs'];
+    const sent: ScriptBatchRun = {...body, runs: sentRuns};
+    const complete = (entry: ScriptBatchEntry, index: number) => {
+      const key = keys[index] ?? '';
+      let whole = entry;
+      this.held.delete(key);
+      if (entry.patch !== undefined && entry.patch !== null) {
+        const base = bases[index];
+        try {
+          if (!base || !entry.etag) throw new Error('missing base');
+          whole = {
+            script_id: entry.script_id,
+            result: applyResultPatch(base.result, entry.patch) as ScriptResult,
+            etag: entry.etag,
+          };
+        } catch {
+          // Nothing is held now, so the next refresh gets the whole result.
+          return {
+            script_id: entry.script_id,
+            error: 'Study update did not fit the shown result; refreshing',
+          };
+        }
+      }
+      if (whole.result && whole.etag) {
+        this.held.set(key, {etag: whole.etag, result: whole.result});
+        while (this.held.size > HELD_RESULTS) {
+          const oldest = this.held.keys().next().value;
+          if (oldest === undefined) break;
+          this.held.delete(oldest);
+        }
+      }
+      return whole;
+    };
     if (!onResult) {
-      return this.http.request(
+      const answer = await this.http.request<ScriptBatchResult>(
         'POST',
         '/v1/scripts/run-batch',
         undefined,
-        body
+        sent
       );
+      return {results: answer.results.map(complete)};
     }
     const results: ScriptBatchResult['results'] = [];
     const received = new Set<number>();
     await this.http.stream<ScriptBatchFrame>(
       '/v1/scripts/run-batch/stream',
-      body,
+      sent,
       frame => {
         if (
           !Number.isInteger(frame.index) ||
           frame.index < 0 ||
-          frame.index >= body.runs.length ||
+          frame.index >= runs.length ||
           received.has(frame.index) ||
           !frame.entry ||
-          frame.entry.script_id !== body.runs[frame.index]?.script_id
+          frame.entry.script_id !== runs[frame.index]?.script_id
         ) {
           throw new Error('Invalid or duplicate study stream entry');
         }
         received.add(frame.index);
-        results[frame.index] = frame.entry;
-        onResult(frame.entry, frame.index);
+        const entry = complete(frame.entry, frame.index);
+        results[frame.index] = entry;
+        onResult(entry, frame.index);
       }
     );
-    if (received.size !== body.runs.length) {
+    if (received.size !== runs.length) {
       throw new Error('Study stream ended before every result arrived');
     }
     return {results};

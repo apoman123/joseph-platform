@@ -74,6 +74,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 
 | Variable | Default | Notes |
 |---|---|---|
+| `JOSEPH_SCRIPT_PROCESSES` | CPU count, at most `4` | 0–32 worker processes evaluating complete built-in and plugin study runs in parallel; `0` keeps them on threads. Each process holds its own interpreter and imported plugins |
 | `JOSEPH_SCRIPT_WORKERS` | `2` | 1–16 prewarmed disposable Docker workers; enabled by the scripts Compose overlay. Each worker permits one concurrent job with 256 MiB memory and one CPU |
 | `JOSEPH_ENABLED_VENUES` | `binance,hyperliquid,lighter,bitget,mexc,twse,tpex,nasdaq,nyse,cboe,treasury` | Disabled venues return `NOT_FOUND`; `mock` is used only in DEMO mode |
 | `JOSEPH_DEMO_ONLY` | `false` | Only `mock` |

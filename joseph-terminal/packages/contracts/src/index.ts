@@ -14,6 +14,7 @@ export * from './identity';
 export * from './sessions';
 export * from './session-cache';
 export type * from './client/ports';
+export * from './client/delta';
 export * from './client/http';
 export * from './client/stream';
 export * from './client/python';

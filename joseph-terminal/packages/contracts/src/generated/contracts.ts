@@ -610,6 +610,10 @@ export type Name3 = string;
 export type Severity = 'INFO' | 'WARNING' | 'ENTRY' | 'CRITICAL';
 export type TimeMs1 = number;
 export type Error3 = string | null;
+export type Etag = string | null;
+export type Patch = {
+  [k: string]: JsonValue | undefined;
+} | null;
 /**
  * @maxItems 2000
  */
@@ -696,6 +700,7 @@ export type Version8 = number;
 export type Visuals = ScriptVisual[];
 export type ScriptId9 = string;
 export type Index = number;
+export type BaseEtag = string | null;
 export type ScriptId10 = string;
 export type Version9 = number | null;
 export type Results = ScriptBatchEntry[];
@@ -3010,14 +3015,23 @@ export interface ScriptAlertEvent {
  *
  * Attributes:
  *     script_id: Requested script id.
- *     result: Validated result, or None when the study failed.
+ *     result: Validated result, or None when the study failed or the
+ *         entry carries a patch.
  *     error: Why the study failed, otherwise None.
+ *     etag: Content tag of the study's result; None on failure.
+ *     patch: Structural patch turning the result named by the request's
+ *         base_etag into this result, sent instead of ``result``; an
+ *         empty object means unchanged. Nodes are ``{"$v": value}``,
+ *         ``{"$o": {key: node}, "$d": [key]}`` or
+ *         ``{"$l": length, "$p": {"index": node}}``.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptBatchEntry".
  */
 export interface ScriptBatchEntry {
   error?: Error3;
+  etag?: Etag;
+  patch?: Patch;
   result?: ScriptResult | null;
   script_id: ScriptId9;
 }
@@ -3221,11 +3235,14 @@ export interface ScriptBatchFrame {
  *     script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.
  *     version: Pinned tenant version, or latest when omitted.
  *     inputs: Input overrides of this study.
+ *     base_etag: Etag of this study's result the client still holds; the
+ *         entry may then carry a patch against it instead of the result.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptBatchItem".
  */
 export interface ScriptBatchItem {
+  base_etag?: BaseEtag;
   inputs?: Inputs6;
   script_id: ScriptId10;
   version?: Version9;

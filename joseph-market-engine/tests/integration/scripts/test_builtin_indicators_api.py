@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import time
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi import testclient
@@ -15,6 +16,7 @@ from fastapi import testclient
 from joseph import bootstrap
 from joseph.domain import clock
 from joseph.platform import config
+from joseph.scripts import delta
 
 HEADERS = {"Authorization": "Bearer study-a"}
 """Ordinary authenticated user."""
@@ -193,3 +195,71 @@ def test_batch_isolates_failing_studies(client: testclient.TestClient) -> None:
     assert first["error"] is None
     assert second["result"] is None
     assert "shorter than the 1d period" in second["error"]
+
+
+def test_live_refreshes_keep_their_window_and_send_patches() -> None:
+    """Live refreshes keep the first bar and patch the held results."""
+    manual = clock.ManualClock(1_795_277_530_000)
+    settings = dataclasses.replace(
+        config.Settings(),
+        demo_only=True,
+        database_url="sqlite://",
+        strategy_activations_enabled=False,
+        script_runtime="disabled",
+        dev_tokens=config.parse_dev_tokens("study-a:tenant-a:user-a"),
+    )
+    container = bootstrap.build_container(settings, clock=manual)
+    request = {
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "5m",
+        "limit": 600,
+        "include_open": True,
+        "runs": [{"script_id": "builtin:ema"}],
+    }
+    with testclient.TestClient(
+        bootstrap.create_application(container)
+    ) as connection:
+
+        def post(body: dict[str, Any]) -> dict[str, Any]:
+            """Runs one batch.
+
+            Args:
+                body: Batch request.
+
+            Returns:
+                The only entry.
+            """
+            response = connection.post(
+                "/v1/scripts/run-batch", headers=HEADERS, json=body
+            )
+            assert response.status_code == 200, response.text
+            entry: dict[str, Any] = response.json()["results"][0]
+            assert entry["error"] is None, entry
+            return entry
+
+        first = post(request)
+        assert first["result"]["bars_count"] == 600
+        held = {
+            **request,
+            "runs": [{"script_id": "builtin:ema", "base_etag": first["etag"]}],
+        }
+        unchanged = post(held)
+        assert unchanged["patch"] == {}
+        assert unchanged["etag"] == first["etag"]
+        manual.advance(600_000)
+        patched = post(held)
+        full = post(request)
+        assert patched["result"] is None
+        assert patched["etag"] == full["etag"]
+        assert delta.apply(first["result"], patched["patch"]) == full["result"]
+        # Two new bars grow the anchored window instead of moving it.
+        assert full["result"]["bars_count"] == 602
+        first_bar = min(full["result"]["bar_closes"], key=int)
+        assert first_bar == min(first["result"]["bar_closes"], key=int)
+        other = post(
+            {
+                **request,
+                "runs": [{"script_id": "builtin:ema", "base_etag": "0" * 32}],
+            }
+        )
+        assert other["result"] == full["result"]

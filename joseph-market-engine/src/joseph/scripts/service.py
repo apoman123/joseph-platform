@@ -9,8 +9,10 @@ Authoring, library pin resolution and closed-candle Python script execution.
 from __future__ import annotations
 
 import asyncio
+import bisect
 import collections
 import dataclasses
+import json
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
@@ -27,12 +29,23 @@ from joseph.market_data.adapters import http
 from joseph.market_data.app import service as market_service
 from joseph.scripts import accounting
 from joseph.scripts import catalog as catalog_lib
+from joseph.scripts import delta
 from joseph.scripts import execution_cache
 from joseph.scripts import importer
 from joseph.scripts import models
+from joseph.scripts import processes as process_pool
 from joseph.scripts import repository
 from joseph.scripts import runner
 from joseph.scripts import worker
+
+ANCHOR_SLACK = 250
+"""Extra bars a live indicator window may grow by before it moves.
+
+Live indicator runs keep their first bar fixed while new bars arrive, so
+the evaluated history stays a prefix of the next run's and incremental
+indicators resume instead of recomputing. The window moves, with one
+complete run, once per this many new bars.
+"""
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -341,6 +354,8 @@ class ScriptService:
         market_data: Authoritative backend candle service, including provenance.
         catalog: Built-in and installed plugin scripts, run in process.
         execution_cache: Tenant-isolated exact results and opaque snapshots.
+        processes: Worker processes for complete catalog evaluations.
+        delivered: Results recently sent per tenant, for batch patches.
         catalog_cache: Exact catalog results and in-process snapshots of
             INCREMENTAL catalog indicators, keyed by script and source hash.
     """
@@ -351,6 +366,8 @@ class ScriptService:
         runtime: runner.DockerRunner,
         market_data: market_service.MarketDataService,
         catalog: catalog_lib.ScriptCatalog | None = None,
+        *,
+        processes: int = 0,
     ) -> None:
         """Connects authoring, data and execution.
 
@@ -363,6 +380,8 @@ class ScriptService:
             market_data: Backend data source used to fetch real closed bars.
             catalog: Built-in and plugin scripts; the built-ins only when
                 omitted.
+            processes: Worker processes for complete catalog runs, zero
+                through thirty-two; zero (the default) runs them on threads.
         """
         self.repository = store
         self.runner = runtime
@@ -379,11 +398,34 @@ class ScriptService:
             checkpoint_bytes=192_000_000,
             max_checkpoints=256,
         )
-        self._slots = asyncio.Semaphore(4)
+        self.processes = process_pool.CatalogProcesses(processes)
+        self.delivered = delta.Delivered()
+        self._slots = asyncio.Semaphore(max(4, processes))
+        self._anchors: collections.OrderedDict[tuple[str, str, int], int] = (
+            collections.OrderedDict()
+        )
         self._converted: collections.OrderedDict[
             tuple[int, bool, int | None],
             tuple[market_service.CandleBatchResult, SourceBars],
         ] = collections.OrderedDict()
+
+    def start(self) -> None:
+        """Starts the catalog worker processes in the background.
+
+        Returns:
+            None at once; each worker preloads the catalog's modules.
+        """
+        self.processes.start(
+            tuple(entry.cls for entry in self.catalog.entries())
+        )
+
+    async def close(self) -> None:
+        """Stops the catalog worker processes.
+
+        Returns:
+            None; later catalog runs use threads.
+        """
+        await asyncio.to_thread(self.processes.close)
 
     def resolve(
         self, tenant_id: str, script_id: str, version: int | None = None
@@ -529,7 +571,12 @@ class ScriptService:
     async def _run_class(
         self, script: ResolvedScript, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        """Runs a catalog class on a worker thread within the slot bound.
+        """Runs a catalog class within the slot bound.
+
+        Complete evaluations of importable classes run in a worker process
+        when the pool is enabled, so studies of a cold chart evaluate in
+        parallel; resumed evaluations replay a few bars and stay on a
+        thread, where they skip pickling the bars and snapshot.
 
         Args:
             script: Resolved catalog script.
@@ -543,11 +590,14 @@ class ScriptService:
         """
         if script.entry is None:
             raise errors.ValidationFailedError("script is not in the catalog")
+        cls = script.entry.cls
         async with self._slots:
             try:
-                return await asyncio.to_thread(
-                    worker.run_class, script.entry.cls, payload
-                )
+                if "_checkpoint" not in payload and self.processes.accepts(cls):
+                    result = await self.processes.run(cls, payload)
+                    if result is not None:
+                        return result
+                return await asyncio.to_thread(worker.run_class, cls, payload)
             except Exception as exc:  # noqa: BLE001 - Script failures become bounded validation errors.
                 raise errors.ValidationFailedError(
                     f"{script.script_id} failed: {type(exc).__name__}: "
@@ -994,6 +1044,10 @@ class ScriptService:
     ) -> market_service.CandleBatchResult:
         """Fetches the chart candles of a run request.
 
+        Live indicator requests (provisional bar, no explicit range) fetch
+        up to ANCHOR_SLACK more bars and start at the previous refresh's
+        first bar, so they may hold more than ``limit`` bars.
+
         Args:
             request: Instrument, resolution and range.
 
@@ -1001,14 +1055,71 @@ class ScriptService:
             The candle batch. Venue requests it causes yield the rate limit
             to waiting chart batches.
         """
+        live = (
+            request.include_open
+            and request.from_ms is None
+            and request.to_ms is None
+        )
+        fetched = min(market_service.MAX_LIMIT, request.limit + ANCHOR_SLACK)
         with http.background():
-            return await self.market_data.get_batch(
+            batch = await self.market_data.get_batch(
                 request.instrument_id,
                 request.tf,
                 from_ms=request.from_ms,
                 to_ms=request.to_ms,
-                limit=request.limit,
+                limit=fetched if live else request.limit,
             )
+        if not live:
+            return batch
+        return self._anchor(batch, request, fetched)
+
+    def _anchor(
+        self,
+        batch: market_service.CandleBatchResult,
+        request: models.ScriptRun,
+        fetched: int,
+    ) -> market_service.CandleBatchResult:
+        """Starts a live window at the bar earlier refreshes started at.
+
+        The window keeps at least ``request.limit`` bars while the fetch
+        leaves room (at most five thousand), else at least the fetch minus
+        ANCHOR_SLACK. It keeps its first bar until fewer bars than that
+        follow it, then restarts that many bars from the newest.
+
+        Args:
+            batch: Up to ``fetched`` newest candles.
+            request: Live run settings; the key is instrument, resolution
+                and limit.
+            fetched: Bars requested from the market data service.
+
+        Returns:
+            The batch from the anchored first bar, without earlier gaps.
+        """
+        candles = batch.candles
+        if not candles:
+            return batch
+        minimum = min(request.limit, fetched - ANCHOR_SLACK)
+        key = (request.instrument_id, request.tf.value, request.limit)
+        anchor = self._anchors.get(key)
+        starts = [candle.start_ms for candle in candles]
+        index = bisect.bisect_left(starts, anchor) if anchor is not None else 0
+        if (
+            anchor is None
+            or index >= len(candles)
+            or starts[index] != anchor
+            or len(candles) - index < minimum
+        ):
+            index = max(0, len(candles) - minimum)
+        self._anchors[key] = starts[index]
+        self._anchors.move_to_end(key)
+        while len(self._anchors) > 1024:
+            self._anchors.popitem(last=False)
+        first = starts[index]
+        return dataclasses.replace(
+            batch,
+            candles=candles[index:],
+            gaps=tuple(gap for gap in batch.gaps if gap[1] > first),
+        )
 
     async def run_batch(
         self, principal: identity.Principal, request: models.ScriptBatchRun
@@ -1070,8 +1181,50 @@ class ScriptService:
             return index, models.ScriptBatchEntry(
                 script_id=item.script_id, error=str(exc)[:500]
             )
-        return index, models.ScriptBatchEntry(
-            script_id=item.script_id, result=result
+        return index, self._delivery(
+            principal.tenant_id, item.script_id, item.base_etag, result
+        )
+
+    def _delivery(
+        self,
+        tenant_id: str,
+        script_id: str,
+        base_etag: str | None,
+        result: models.ScriptResult,
+    ) -> models.ScriptBatchEntry:
+        """Sends a result whole, or as a patch against one the client holds.
+
+        Args:
+            tenant_id: Owner; patches use only results sent to this tenant.
+            script_id: Requested script id.
+            base_etag: Etag of the client's copy, if any.
+            result: Validated new result.
+
+        Returns:
+            Entry with the etag and either the result or, when the client's
+            copy is known and the patch is under half the result's size,
+            the patch.
+        """
+        encoded = result.model_dump_json().encode()
+        tag = delta.etag(encoded)
+        held = (
+            self.delivered.get(tenant_id, base_etag)
+            if base_etag is not None
+            else None
+        )
+        self.delivered.put(tenant_id, tag, encoded)
+        if base_etag == tag:
+            return models.ScriptBatchEntry(
+                script_id=script_id, etag=tag, patch={}
+            )
+        if held is not None:
+            patch = delta.diff(json.loads(held), json.loads(encoded))
+            if len(json.dumps(patch, separators=(",", ":"))) * 2 < len(encoded):
+                return models.ScriptBatchEntry(
+                    script_id=script_id, etag=tag, patch=patch
+                )
+        return models.ScriptBatchEntry(
+            script_id=script_id, result=result, etag=tag
         )
 
     async def batch_entries(

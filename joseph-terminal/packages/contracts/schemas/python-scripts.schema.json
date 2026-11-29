@@ -1564,7 +1564,7 @@
     },
     "ScriptBatchEntry": {
       "additionalProperties": false,
-      "description": "The outcome of one study of a batched run.\n\nAttributes:\n    script_id: Requested script id.\n    result: Validated result, or None when the study failed.\n    error: Why the study failed, otherwise None.",
+      "description": "The outcome of one study of a batched run.\n\nAttributes:\n    script_id: Requested script id.\n    result: Validated result, or None when the study failed or the\n        entry carries a patch.\n    error: Why the study failed, otherwise None.\n    etag: Content tag of the study's result; None on failure.\n    patch: Structural patch turning the result named by the request's\n        base_etag into this result, sent instead of ``result``; an\n        empty object means unchanged. Nodes are ``{\"$v\": value}``,\n        ``{\"$o\": {key: node}, \"$d\": [key]}`` or\n        ``{\"$l\": length, \"$p\": {\"index\": node}}``.",
       "properties": {
         "error": {
           "anyOf": [
@@ -1577,6 +1577,33 @@
           ],
           "default": null,
           "title": "Error"
+        },
+        "etag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Etag"
+        },
+        "patch": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Patch"
         },
         "result": {
           "anyOf": [
@@ -1623,8 +1650,21 @@
     },
     "ScriptBatchItem": {
       "additionalProperties": false,
-      "description": "One study of a batched run.\n\nAttributes:\n    script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.\n    version: Pinned tenant version, or latest when omitted.\n    inputs: Input overrides of this study.",
+      "description": "One study of a batched run.\n\nAttributes:\n    script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.\n    version: Pinned tenant version, or latest when omitted.\n    inputs: Input overrides of this study.\n    base_etag: Etag of this study's result the client still holds; the\n        entry may then carry a patch against it instead of the result.",
       "properties": {
+        "base_etag": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Etag"
+        },
         "inputs": {
           "additionalProperties": {
             "$ref": "#/$defs/JsonValue"

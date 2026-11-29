@@ -75,6 +75,7 @@ _ALERT_ENV_NAMES = frozenset(
         "JOSEPH_SCRIPT_RUNNER_IMAGE",
         "JOSEPH_SCRIPT_TIMEOUT_S",
         "JOSEPH_SCRIPT_WORKERS",
+        "JOSEPH_SCRIPT_PROCESSES",
         "JOSEPH_MCP_PUBLIC_URL",
         "JOSEPH_MCP_SIGNING_KEY",
     }
@@ -405,6 +406,10 @@ class Settings:
             JOSEPH_SCRIPT_TIMEOUT_S, default ten seconds.
         script_workers: Parallel prewarmed containers, one through sixteen;
             JOSEPH_SCRIPT_WORKERS, default two. Each lease is single-use.
+        script_processes: Worker processes evaluating complete built-in and
+            plugin runs in parallel, zero (threads only) through thirty-two;
+            JOSEPH_SCRIPT_PROCESSES, default the CPU count up to four. Zero
+            when Settings is constructed directly.
         mcp_public_url: Canonical audience and public MCP URL,
             JOSEPH_MCP_PUBLIC_URL, default http://localhost:8000/mcp.
         mcp_signing_key: Optional operator-managed secret signing key;
@@ -522,6 +527,7 @@ class Settings:
     script_runner_image: str = "joseph-python-runner:1"
     script_timeout_s: float = 10.0
     script_workers: int = 2
+    script_processes: int = 0
     mcp_public_url: str = "http://localhost:8000/mcp"
     mcp_signing_key: str | None = None
     whatsapp_access_token: str | None = None
@@ -634,6 +640,13 @@ class Settings:
         script_workers = int(source.get("JOSEPH_SCRIPT_WORKERS", "2"))
         if not 1 <= script_workers <= 16:
             raise ValueError("JOSEPH_SCRIPT_WORKERS must be between 1 and 16")
+        script_processes = int(
+            source.get(
+                "JOSEPH_SCRIPT_PROCESSES", str(min(4, os.cpu_count() or 1))
+            )
+        )
+        if not 0 <= script_processes <= 32:
+            raise ValueError("JOSEPH_SCRIPT_PROCESSES must be between 0 and 32")
         if (phone_id and not phone_id.isascii()) or (
             phone_id and not phone_id.isdigit()
         ):
@@ -709,6 +722,7 @@ class Settings:
             ),
             script_timeout_s=float(source.get("JOSEPH_SCRIPT_TIMEOUT_S", "10")),
             script_workers=script_workers,
+            script_processes=script_processes,
             mcp_public_url=source.get(
                 "JOSEPH_MCP_PUBLIC_URL", "http://localhost:8000/mcp"
             ),
