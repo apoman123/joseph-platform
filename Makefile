@@ -146,8 +146,10 @@ MARKET_BUILD_ARGS = \
 	$(if $(and $(PLUGIN_REQUIREMENTS),$(SSH_AUTH_SOCK)),--ssh default) \
 	$(if $(IMAGE_LICENSES),--build-arg IMAGE_LICENSES='$(IMAGE_LICENSES)')
 
+SCRIPT_RUNNER_IMAGE ?= joseph-python-runner:1
+
 script-runner: ## Build the isolated Python script executor (requires Docker)
-	docker build -f $(ME)/script-runner/Dockerfile -t joseph-python-runner:1 $(ME)
+	docker build -f $(ME)/script-runner/Dockerfile -t $(SCRIPT_RUNNER_IMAGE) $(ME)
 
 images: ## Build the three production container images (PLUGIN_REQUIREMENTS for the market image)
 	docker build $(strip $(MARKET_BUILD_ARGS) -t joseph-market-engine:local $(ME))
@@ -155,7 +157,30 @@ images: ## Build the three production container images (PLUGIN_REQUIREMENTS for 
 	docker build -t joseph-terminal:local $(TERM_DIR)
 
 compose-up: ## Build and run the full stack in containers (needs deploy/.env)
-	docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build --wait
+	@set -euo pipefail; \
+	compose=(docker compose -f deploy/docker-compose.yml --env-file deploy/.env); \
+	settings="$$("$${compose[@]}" config --environment | \
+	  sed -n -e '/^JOSEPH_SCRIPT_RUNTIME=/p' -e '/^JOSEPH_DOCKER_SOCKET=/p' \
+	  -e '/^DOCKER_GID=/p' -e '/^JOSEPH_SCRIPT_RUNNER_IMAGE=/p')"; \
+	runtime=disabled; socket=/var/run/docker.sock; group=; image=joseph-python-runner:1; \
+	while IFS='=' read -r key value; do \
+	  case "$$key" in \
+	    JOSEPH_SCRIPT_RUNTIME) runtime="$${value:-disabled}" ;; \
+	    JOSEPH_DOCKER_SOCKET) socket="$${value:-/var/run/docker.sock}" ;; \
+	    DOCKER_GID) group="$$value" ;; \
+	    JOSEPH_SCRIPT_RUNNER_IMAGE) image="$${value:-joseph-python-runner:1}" ;; \
+	  esac; \
+	done <<< "$$settings"; \
+	case "$$runtime" in \
+	  docker) \
+	    if [ -z "$$group" ]; then group="$$(stat -c '%g' "$$socket")"; fi; \
+	    export DOCKER_GID="$$group"; \
+	    $(MAKE) --no-print-directory script-runner SCRIPT_RUNNER_IMAGE="$$image"; \
+	    compose+=(-f deploy/docker-compose.scripts.yml) ;; \
+	  disabled) ;; \
+	  *) echo 'JOSEPH_SCRIPT_RUNTIME must be disabled or docker' >&2; exit 2 ;; \
+	esac; \
+	"$${compose[@]}" up -d --build --wait
 
 compose-down: ## Stop the container stack (volumes kept)
 	docker compose -f deploy/docker-compose.yml --env-file deploy/.env down

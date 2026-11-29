@@ -37,9 +37,10 @@ The market engine always loads its built-in scripts, among them nine indicators:
 
 ### Containers
 
-1. Copy `deploy/.env.example` to `deploy/.env` and replace every `change-me`.
-2. Put secret files in `deploy/secrets/`, mounted at `/run/joseph-secrets` for the `*_FILE` variables.
-3. Run `make compose-up`.
+1. For a new installation, use the [README configuration step](../README.md#containers-including-python-script-import-and-execution) to create `deploy/.env` with generated keys. For an existing installation, retain its vault key and working credentials.
+2. Set `JOSEPH_SCRIPT_RUNTIME=docker` to enable script import and execution. `make compose-up` builds the runner, loads the script overlay, and detects the Docker socket group. Set `DOCKER_GID` to override detection or `JOSEPH_DOCKER_SOCKET` to select another daemon.
+3. Set `JOSEPH_LIVE_TRADING_ENABLED=false` for paper trading. Put broker secret files in `deploy/secrets/`, mounted at `/run/joseph-secrets` for the `*_FILE` variables.
+4. Run `make compose-up`, then confirm market, execution, and web report `healthy` with `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps`.
 
 CI deploys the same `deploy/docker-compose.yml` ([CI/CD](CI_CD.md#servers)). It enables every venue, turns the global LIVE gate on and passes the [settings](#settings) not marked †; add others to its `environment:`. Compose-only: `JOSEPH_{MARKET,EXECUTION}_DATABASE_URL`, build args `EXECUTION_UV_EXTRAS="--extra ibkr --extra sinopac"` (broker SDKs), `MARKET_PLUGIN_REQUIREMENTS` and `MARKET_IMAGE_LICENSES` with the build secret `PLUGIN_GIT_TOKEN` ([plugins](#script-plugins)), `PUBLIC_*` terminal URLs, image and port variables, and `IBKR_*` ([BROKERS](BROKERS.md#interactive-brokers)).
 
@@ -51,10 +52,10 @@ CI deploys the same `deploy/docker-compose.yml` ([CI/CD](CI_CD.md#servers)). It 
 
 ### Market data setup
 
-Crypto, TWSE/TPEx official data and Treasury yields need no keys.
+The selected public crypto feeds and official Treasury yields need no keys.
 
 - **US stocks and ETFs:** a free Alpaca market-data key (`JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY`); without it US data calls fail with "configure Alpaca keys". Only the free `iex` feed is selectable. It covers IEX trades, not consolidated volume or the official closing print.
-- **Taiwan stocks and ETFs:** official TWSE/TPEx data is the default and only selectable market-data source. SinoPac's trading adapter remains available in the execution engine.
+- **Taiwan stocks and ETFs:** the Compose configuration selects Fugle, which requires `JOSEPH_FUGLE_API_KEY`. Set it in `deploy/.env`; without it this feed remains unavailable. SinoPac's trading adapter remains separate in the execution engine.
 
 ## Settings
 

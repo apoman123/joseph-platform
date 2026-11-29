@@ -525,8 +525,9 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
         Settings.
 
     Raises:
-        ValueError: For invalid values, or a missing
-            ``JOSEPH_VAULT_MASTER_KEY`` outside development.
+        ValueError: For invalid values, a vault key that is not Base64 of
+            exactly 32 bytes, or a missing ``JOSEPH_VAULT_MASTER_KEY``
+            outside development. Error messages omit key material.
     """
     source = os.environ if env is None else env
     environment = source.get("JOSEPH_ENV", "development")
@@ -540,7 +541,16 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
     )
     master_raw = source.get("JOSEPH_VAULT_MASTER_KEY")
     if master_raw:
-        master = base64.b64decode(master_raw)
+        key_error = (
+            "JOSEPH_VAULT_MASTER_KEY must be Base64 encoding of exactly "
+            "32 bytes; replace the placeholder in deploy/.env"
+        )
+        try:
+            master = base64.b64decode(master_raw, validate=True)
+        except ValueError:
+            raise ValueError(key_error) from None
+        if len(master) != 32:
+            raise ValueError(key_error)
     elif dev:
         _LOG.warning(
             "JOSEPH_VAULT_MASTER_KEY unset: using an ephemeral dev "

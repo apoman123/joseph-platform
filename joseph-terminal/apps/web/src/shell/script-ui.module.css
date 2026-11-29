@@ -61,7 +61,8 @@
   max-height: 35%;
   max-width: calc(100% - 85px);
   overflow: auto;
-  pointer-events: none;
+  overscroll-behavior: contain;
+  pointer-events: auto;
   position: absolute;
   top: 26px;
   z-index: 5;
@@ -80,6 +81,7 @@
 }
 
 /* Armed drawing gestures reach the canvas even beneath indicator names. */
+.legend[data-drawing-active='true'],
 .legend[data-drawing-active='true'] .legendRow {
   pointer-events: none;
 }

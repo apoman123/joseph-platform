@@ -100,14 +100,91 @@ timeframe and provenance details.
 
 **Indicators.** Every indicator is a Python `joseph_script.Indicator` class ([ADR 0011](docs/adr/0011-indicators-are-joseph-script-classes.md)). The market engine ships nine built-ins (moving averages, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta, pivot points); plugin packages add more through the `joseph.scripts` entry points, installed with `make plugins PLUGIN_REQUIREMENTS="..."` and loaded at startup ([script plugins](docs/OPERATIONS.md#script-plugins)); users write their own in the Python editor. The terminal runs and draws all of them the same way.
 
-**Containers.** Build and start the whole stack:
+### Containers, including Python script import and execution
+
+Needs Docker Engine, Docker Compose v2, GNU Make, and Python 3 for the
+one-time configuration step. Do not run `make dev` on the same ports.
+The stack runs market :8000, execution :8100, and web :3000. Python runner
+containers start for individual script requests and are removed afterward;
+they are not a fourth persistent service.
+
+For a **new installation**, create `deploy/.env` with generated authentication
+and encryption keys. If the file already exists, this command keeps it and
+prints a message; continue with the existing-installation steps below.
 
 ```bash
-cp deploy/.env.example deploy/.env   # replace every change-me value
-make compose-up                      # build and start the stack
+python3 - <<'PY'
+import base64
+import pathlib
+import secrets
+import sys
+
+token = secrets.token_urlsafe(32)
+settings = {
+    "JOSEPH_DEV_TOKENS": f"{token}:tenant-01:user-01",
+    "PUBLIC_DEV_TOKEN": token,
+    "JOSEPH_SERVICE_TOKEN": secrets.token_urlsafe(32),
+    "JOSEPH_VAULT_MASTER_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
+    "JOSEPH_PREVIEW_SECRET": secrets.token_urlsafe(32),
+    "JOSEPH_SCRIPT_RUNTIME": "docker",
+    "JOSEPH_LIVE_TRADING_ENABLED": "false",
+}
+lines = pathlib.Path("deploy/.env.example").read_text().splitlines()
+for index, line in enumerate(lines):
+    name, separator, value = line.partition("=")
+    if separator and name in settings:
+        lines[index] = f"{name}={settings[name]}"
+destination = pathlib.Path("deploy/.env")
+try:
+    destination.touch(mode=0o600, exist_ok=False)
+except FileExistsError:
+    print("deploy/.env already exists; kept all existing keys and settings.")
+    print("Check JOSEPH_SCRIPT_RUNTIME=docker, then run make compose-up.")
+    sys.exit(0)
+destination.write_text("\n".join(lines) + "\n")
+print("Created deploy/.env. Continue with make compose-up.")
+PY
 ```
 
-`deploy/docker-compose.yml` enables the selected real market-data venues and turns the global LIVE gate on; accounts still trade live only after verification and arming. The synthetic `mock` venue is used only with `JOSEPH_DEMO_ONLY=true`. Broker SDKs and indicator plugins are build args in `deploy/.env`: `EXECUTION_UV_EXTRAS="--extra ibkr --extra sinopac"` (brokers) and `MARKET_PLUGIN_REQUIREMENTS` (indicator plugin packages; empty: built-ins only).
+For an **existing installation**, keep its vault key and other working
+credentials. Set `JOSEPH_SCRIPT_RUNTIME=docker` in `deploy/.env` to enable
+Indicators → Import and user Python execution. Set
+`JOSEPH_LIVE_TRADING_ENABLED=false` for paper trading. Add Alpaca/Fugle/FRED
+data keys there as needed; missing optional data keys do not prevent startup.
+
+Build and start the stack:
+
+```bash
+make compose-up
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
+```
+
+All three persistent services should report `healthy`. Open
+<http://localhost:3000>, refresh after rebuilding, and use **Indicators →
+Import → Choose files… / Choose folder…**. Imported files must define the
+supported [Python script classes](docs/scripting/README.md).
+
+When `JOSEPH_SCRIPT_RUNTIME=docker`, `make compose-up` also builds the trusted
+runner image, loads `deploy/docker-compose.scripts.yml`, and grants the market
+container access to the selected Docker socket's group. Set
+`JOSEPH_DOCKER_SOCKET` and, if needed, `DOCKER_GID` for a non-default daemon.
+The market service controls that daemon; use a dedicated/rootless daemon for
+untrusted authors. Setting the runtime to `disabled` omits this access.
+
+Stop the stack with `make compose-down`; the data volumes are retained.
+Restart or update with `make compose-up`. Keep the vault key stable so stored
+broker credentials remain decryptable.
+
+For a remote server, set `PUBLIC_*` engine URLs and `JOSEPH_CORS_ORIGINS` to
+the browser-accessible HTTPS/WSS origins **before building**; `localhost`
+refers to the browser's own machine. Public deployment also needs TLS and an
+identity layer; see the [production checklist](docs/OPERATIONS.md#production-checklist).
+
+IB Gateway is optional and needed only for Interactive Brokers; follow
+[broker setup](docs/BROKERS.md). Broker SDKs and indicator plugins are build
+args in `deploy/.env`: `EXECUTION_UV_EXTRAS="--extra ibkr --extra sinopac"`
+and `MARKET_PLUGIN_REQUIREMENTS`. The synthetic `mock` venue requires
+`JOSEPH_DEMO_ONLY=true`.
 
 ## Configuration and operations
 

@@ -256,6 +256,35 @@ def test_config_parsing_and_production_requirements() -> None:
         config.from_env({"JOSEPH_MARKET_GATEWAY": "magic"})
 
 
+@pytest.mark.parametrize("environment", ["development", "production"])
+@pytest.mark.parametrize(
+    "raw_key",
+    [
+        "change-me-base64-32-bytes",
+        "invalid-\N{GREEK SMALL LETTER PI}-key-material",
+        "!!!" + base64.b64encode(b"k" * 32).decode(),
+        base64.b64encode(b"k" * 16).decode(),
+        base64.b64encode(b"k" * 24).decode(),
+        base64.b64encode(b"k" * 31).decode(),
+        base64.b64encode(b"k" * 33).decode(),
+    ],
+)
+def test_invalid_vault_key_names_setting_without_exposing_secret(
+    environment: str, raw_key: str
+) -> None:
+    """Invalid vault keys fail early with an actionable, secret-free error."""
+    with pytest.raises(
+        ValueError, match=r"JOSEPH_VAULT_MASTER_KEY.*exactly 32 bytes"
+    ) as failure:
+        config.from_env(
+            {
+                "JOSEPH_ENV": environment,
+                "JOSEPH_VAULT_MASTER_KEY": raw_key,
+            }
+        )
+    assert raw_key not in str(failure.value)
+
+
 def test_log_redaction(caplog: pytest.LogCaptureFixture) -> None:
     """Registered secrets and secret-like patterns never reach logs."""
     registry = log_lib.SecretRegistry()

@@ -584,18 +584,22 @@ export class LwcChartPort implements ChartPort {
     this.refreshMarkers();
   }
 
-  /** Removes the volume and study series and their now-empty panes. */
-  private removeAuxSeries(): void {
+  /**
+   * Removes auxiliary series and their empty panes, optionally keeping volume.
+   * @param keepVolume Whether to retain the volume series and its scale;
+   *     defaults to false for instrument, timeframe or main-series changes.
+   */
+  private removeAuxSeries(keepVolume = false): void {
     const chart = this.chart;
     if (!chart) return;
-    if (this.volume) {
+    if (this.volume && !keepVolume) {
       if (this.volumePrimitive) {
         this.volume.detachPrimitive(this.volumePrimitive);
       }
       chart.removeSeries(this.volume);
+      this.volume = null;
+      this.volumePrimitive = null;
     }
-    this.volume = null;
-    this.volumePrimitive = null;
     for (const study of this.studies.values()) {
       if (study.series) {
         if (study.primitive) study.series.detachPrimitive(study.primitive);
@@ -624,7 +628,7 @@ export class LwcChartPort implements ChartPort {
     const config = this.config;
     if (!chart || !config) return;
     let pane = 1;
-    if (config.showVolume) {
+    if (config.showVolume && !this.volume) {
       this.volume = chart.addSeries(
         HistogramSeries,
         {
@@ -642,8 +646,8 @@ export class LwcChartPort implements ChartPort {
         ctx => void this.paintPaneTitle(ctx, 'Volume', undefined)
       );
       this.volume.attachPrimitive(this.volumePrimitive);
-      pane += 1;
     }
+    if (this.volume) pane += 1;
     for (const study of this.studies.values()) {
       this.createStudySeries(study, pane);
       pane += 1;
@@ -730,7 +734,7 @@ export class LwcChartPort implements ChartPort {
     study.style = study.spec.style;
   }
 
-  /** Gives each auxiliary pane its share of the height. */
+  /** Reserves volume height and fits studies around the minimum price share. */
   private applyPaneSizes(): void {
     const panes = this.chart?.panes() ?? [];
     if (panes.length <= 1) return;
@@ -739,17 +743,20 @@ export class LwcChartPort implements ChartPort {
       .map((_, i) =>
         i === 0 && this.volume ? VOLUME_PANE_SHARE : STUDY_PANE_SHARE
       );
-    // Stretch factors are relative weights. When the auxiliary panes would
-    // leave the price pane less than MIN_PRICE_PANE_SHARE, shrink them all
-    // by the same factor so together they take exactly the rest.
+    // Volume keeps its own share as studies accumulate. Only study panes
+    // shrink, so adding indicators cannot squeeze the histogram away.
     const auxTotal = shares.reduce((sum, share) => sum + share, 0);
+    const volumeShare = this.volume ? VOLUME_PANE_SHARE : 0;
+    const studyTotal = auxTotal - volumeShare;
     const scale =
       1 - auxTotal < MIN_PRICE_PANE_SHARE
-        ? (1 - MIN_PRICE_PANE_SHARE) / auxTotal
+        ? (1 - MIN_PRICE_PANE_SHARE - volumeShare) / studyTotal
         : 1;
-    panes[0]?.setStretchFactor(1 - auxTotal * scale);
+    panes[0]?.setStretchFactor(1 - volumeShare - studyTotal * scale);
     shares.forEach((share, i) => {
-      panes[i + 1]?.setStretchFactor(share * scale);
+      panes[i + 1]?.setStretchFactor(
+        i === 0 && this.volume ? share : share * scale
+      );
     });
   }
 
@@ -814,7 +821,7 @@ export class LwcChartPort implements ChartPort {
   }
 
   /**
-   * Adds or replaces a study pane.
+   * Adds or replaces a study pane while retaining volume and its scale.
    * @param spec Study spec.
    */
   setStudyPane(spec: StudyPaneSpec): void {
@@ -835,23 +842,28 @@ export class LwcChartPort implements ChartPort {
       existing.primitive?.update();
       return;
     }
-    this.studies.set(spec.id, {
-      spec,
-      series: null,
-      primitive: null,
-      style: null,
-    });
+    if (existing) {
+      // Keep the old native handles until rebuildAux removes them. Losing
+      // them here leaves an orphan series sharing the new volume pane.
+      existing.spec = spec;
+    } else {
+      this.studies.set(spec.id, {
+        spec,
+        series: null,
+        primitive: null,
+        style: null,
+      });
+    }
     this.rebuildAux();
   }
 
   /**
-   * Removes a study pane and rebuilds the auxiliary panes, whose indices
-   * shift.
+   * Removes a study pane and rebuilds studies while retaining volume.
    * @param id Study id.
    */
   removeStudyPane(id: string): void {
     if (!this.studies.has(id)) return;
-    this.removeAuxSeries();
+    this.removeAuxSeries(true);
     this.studies.delete(id);
     this.buildAuxSeries();
     this.renderAuxData();
@@ -879,10 +891,10 @@ export class LwcChartPort implements ChartPort {
     this.renderCompare();
   }
 
-  /** Rebuilds the volume and study panes (structure changed). */
+  /** Rebuilds study panes, preserving an enabled volume series and its scale. */
   private rebuildAux(): void {
     if (!this.chart || !this.series) return;
-    this.removeAuxSeries();
+    this.removeAuxSeries(this.config?.showVolume === true);
     this.buildAuxSeries();
     this.renderAuxData();
   }

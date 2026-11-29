@@ -227,7 +227,9 @@ function renderStudy(
  * Runs and draws the visible studies of a chart. Runs start once the chart
  * has its first closed bar, are batched per role and re-run when a bar
  * closes, the studies change and, for indicators, every few seconds while
- * live. A study keeps its last drawing until its next result arrives.
+ * live. Refreshes wait for the previous run to finish, including after
+ * changes to the study list. A study keeps its last drawing until its next
+ * result arrives; drawing failures are reported only for that study.
  * @param port Mounted chart renderer, or null before mount.
  * @param chart Chart state (instrument, timeframe and studies).
  * @param runtime Terminal runtime.
@@ -248,6 +250,7 @@ export function useStudyRuns(
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [liveTick, setLiveTick] = useState(0);
   const drawn = useRef(new Map<string, () => void>());
+  const pending = useRef<Promise<void[]> | null>(null);
   const rows = chart.studies.filter(study => study.visible);
   const fingerprint = JSON.stringify(rows);
   const live = atMs === null && rows.some(row => row.kind === 'indicator');
@@ -268,14 +271,6 @@ export function useStudyRuns(
       });
     }
   }, [catalog, chart.studies, chartId, runtime]);
-  useEffect(() => {
-    if (!live || !port) return;
-    const timer = setInterval(
-      () => void setLiveTick(value => value + 1),
-      LIVE_REFRESH_MS
-    );
-    return () => void clearInterval(timer);
-  }, [live, port]);
   // Drawings of studies that are gone or hidden are removed at once.
   useEffect(() => {
     const wanted = new Set(
@@ -312,6 +307,7 @@ export function useStudyRuns(
       return;
     }
     let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const windowFrom = port.serialize().visibleRange?.fromMs;
     const groups: StudyState[][] = [];
     for (const includeOpen of [true, false]) {
@@ -359,8 +355,13 @@ export function useStudyRuns(
         answer.results.forEach((entry, index) => {
           const row = group[index];
           if (!row) return;
-          if (entry.result) apply(row, entry.result);
-          else failures[row.study_id] = entry.error ?? 'Study failed';
+          try {
+            if (entry.result) apply(row, entry.result);
+            else failures[row.study_id] = entry.error ?? 'Study failed';
+          } catch (failure) {
+            failures[row.study_id] =
+              failure instanceof Error ? failure.message : 'Study failed';
+          }
         });
       } catch (failure) {
         if (disposed) return;
@@ -370,13 +371,27 @@ export function useStudyRuns(
         }
       }
     };
-    void Promise.all(groups.map(run)).then(() => {
+    // Changes supersede queued work; an in-flight request finishes before
+    // the newest selection runs, so slow Docker batches cannot pile up.
+    const refresh = async () => {
+      await pending.current;
+      if (disposed) return;
+      pending.current = Promise.all(groups.map(run));
+      await pending.current;
       if (disposed) return;
       setErrors({...failures});
       port.invalidate();
-    });
+      if (live) {
+        timer = setTimeout(
+          () => void setLiveTick(value => value + 1),
+          LIVE_REFRESH_MS
+        );
+      }
+    };
+    void refresh();
     return () => {
       disposed = true;
+      clearTimeout(timer);
     };
   }, [
     port,
@@ -388,6 +403,7 @@ export function useStudyRuns(
     fingerprint,
     closedBarMs,
     liveTick,
+    live,
     atMs,
     limit,
   ]);
@@ -470,6 +486,8 @@ export function StudyLegend({
     <>
       <div
         className={styles.legend}
+        role="region"
+        tabIndex={0}
         aria-label="Active indicators"
         data-drawing-active={drawingTool !== null}
       >

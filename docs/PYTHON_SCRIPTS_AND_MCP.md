@@ -23,8 +23,12 @@ No additional market-data API keys are needed for scripts. They use the existing
 CCXT, Alpaca, Fugle, and Treasury/FRED configuration described in the README.
 
 For a containerized market engine, build the runner on the same Docker daemon
-and add `deploy/docker-compose.scripts.yml` to the normal Compose command. Set
-`DOCKER_GID` to the socket's numeric group. `JOSEPH_DOCKER_SOCKET` can select a
+by setting `JOSEPH_SCRIPT_RUNTIME=docker` in `deploy/.env` and running
+`make compose-up`. This target builds the configured runner image, adds
+`deploy/docker-compose.scripts.yml`, and detects the socket's numeric group.
+An explicit `DOCKER_GID` overrides that detection. Direct Docker Compose
+commands must add the overlay and set `DOCKER_GID` themselves.
+`JOSEPH_DOCKER_SOCKET` can select a
 dedicated daemon socket. The market service's Docker access is privileged; use a
 dedicated/rootless daemon for untrusted authors. User containers receive no
 socket, host directories, credentials, or external network access. They run as
