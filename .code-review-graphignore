@@ -1,0 +1,5 @@
+# Agent worktrees are copies of this repository.
+.claude/worktrees/
+# Build output.
+target/
+joseph-terminal/node_modules/
