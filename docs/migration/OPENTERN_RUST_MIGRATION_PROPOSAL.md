@@ -34,11 +34,15 @@ Heikin-Ashi 的 Rust 投影。兩個瀏覽器熱圖測試組均在 Chromium、Fi
 `joseph-indicators` 已以 Rust 實作全部 102 個基準指標，registry 測試鎖定 ID 集合，
 並驗證逐根與批次輸出一致。階段 3 的 `joseph-terminal-keymap` 已定義 73 個可設定
 action、預設按鍵、覆寫、衝突與焦點情境，尚未接入 Terminal。階段 2 已移除
-TradeX 上游快照，衍生檔仍待權利審查或替換；Rust 行情已透過 venue router
+TradeX 上游快照；Rust 行情已透過 venue router
 接上 Bybit、OKX、Coinbase、Kraken 的現貨與 Bybit、OKX 的 USDT 永續。
-[本機與部署設定](RUST_WORKSPACE.md)
+階段 0 的逐檔權利審查已完成：`public_sources.py`、`deriv.py` 已由
+clean-room 重寫的 `bybit.py`、`okx.py`、`coinbase.py`、`kraken.py`、
+`deriv_ws.py` 取代，衍生 fixtures 改為依官方文件撰寫的合成資料，
+改授權仍待維護者核可。
+[本機與部署設定](RUST_WORKSPACE.md) · [權利審查](RIGHTS_REVIEW.md)
 
-階段 0 尚需逐檔權利審查、功能與測試對照、遷移 fixture 和效能基準。
+階段 0 尚需功能與測試對照、遷移 fixture 和效能基準。
 階段 1 尚需三個正式授權板的驗收、同資料的 Opentern 視覺對照及各板開圖。
 階段 2–6 的交付條件與兩個發布里程碑仍待達成。
 目前 Rust 服務沿用 AGPL-3.0-only 授權。

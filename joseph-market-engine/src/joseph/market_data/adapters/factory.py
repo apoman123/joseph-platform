@@ -15,16 +15,20 @@ from joseph.domain import instruments
 from joseph.market_data.adapters import alpaca
 from joseph.market_data.adapters import binance
 from joseph.market_data.adapters import bitget
+from joseph.market_data.adapters import bybit
 from joseph.market_data.adapters import ccxt
-from joseph.market_data.adapters import deriv
+from joseph.market_data.adapters import coinbase
+from joseph.market_data.adapters import deriv_ws
 from joseph.market_data.adapters import fred
 from joseph.market_data.adapters import fugle
 from joseph.market_data.adapters import http
 from joseph.market_data.adapters import hyperliquid
+from joseph.market_data.adapters import kraken
 from joseph.market_data.adapters import lighter
 from joseph.market_data.adapters import mexc
 from joseph.market_data.adapters import mock
-from joseph.market_data.adapters import public_sources
+from joseph.market_data.adapters import okx
+from joseph.market_data.adapters import public_venue
 from joseph.market_data.adapters import rust_binance
 from joseph.market_data.adapters import tpex
 from joseph.market_data.adapters import treasury
@@ -83,6 +87,18 @@ _FUGLE_RATE = (1.0, 1)
 """Fugle free tier allows 60 stock REST requests per minute, shared here."""
 _FRED_RATE = (1.0, 1)
 """Conservative pace for free FRED observations."""
+_PUBLIC_RATE = (3.0, 5)
+"""Pace of the keyless public crypto sources (Bybit, OKX, Coinbase, Kraken)."""
+
+PUBLIC_VENUES: dict[
+    instruments.Venue, tuple[type[public_venue.PublicVenueAdapter], str]
+] = {
+    instruments.Venue.BYBIT: (bybit.BybitAdapter, bybit.REST_URL),
+    instruments.Venue.OKX: (okx.OkxAdapter, okx.REST_URL),
+    instruments.Venue.COINBASE: (coinbase.CoinbaseAdapter, coinbase.REST_URL),
+    instruments.Venue.KRAKEN: (kraken.KrakenAdapter, kraken.REST_URL),
+}
+"""Keyless public crypto sources: adapter class and REST origin per venue."""
 
 
 def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
@@ -238,11 +254,10 @@ def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
         if venue is instruments.Venue.MOCK:
             adapters[venue] = mock.MockAdapter(clock)
         elif venue is instruments.Venue.DERIV:
-            adapters[venue] = deriv.DerivAdapter(clock, connect)
-        elif venue in public_sources.URLS:
-            adapters[venue] = public_sources.PublicSourceAdapter(
-                venue,
-                venue_http(venue, public_sources.URLS[venue], (3.0, 5)),
+            adapters[venue] = deriv_ws.DerivAdapter(clock, connect)
+        elif venue in PUBLIC_VENUES:
+            adapters[venue] = PUBLIC_VENUES[venue][0](
+                venue_http(venue, PUBLIC_VENUES[venue][1], _PUBLIC_RATE),
                 clock,
                 connect,
             )

@@ -5,7 +5,8 @@
  */
 
 /**
- * @fileoverview Renderer-neutral bridge to the 86 drawing tools used by TradeX.
+ * @fileoverview Renderer-neutral bridge to the 86 drawing tools of the MIT
+ * `lightweight-charts-drawing` package ("upstream" below means that package).
  * Only the library's core scene, placement and hit-test APIs are used. Joseph
  * retains its controller, canonical documents, persistence, permissions and
  * command history; no second chart, event controller or data feed is created.
