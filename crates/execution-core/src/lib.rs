@@ -8,6 +8,7 @@
 //! venue simulator.
 
 pub mod decimals;
+pub mod demo_market;
 pub mod domain;
 pub mod enums;
 pub mod error;
@@ -16,6 +17,7 @@ pub mod memory;
 pub mod oms;
 pub mod paper;
 pub mod ports;
+pub mod reconciliation;
 pub mod risk;
 
 pub use error::{ErrorCode, ErrorKind, ExecutionError};

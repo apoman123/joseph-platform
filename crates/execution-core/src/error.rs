@@ -53,6 +53,7 @@ macro_rules! wire_enum {
         }
 
         impl ::std::str::FromStr for $name {
+            /// Parse failures are `VALIDATION_FAILED` errors.
             type Err = $crate::error::ExecutionError;
 
             /// Parses the contract wire value; anything else is
@@ -315,6 +316,24 @@ impl ExecutionError {
     /// Whether the venue outcome is unknown (`AdapterTimeoutError`).
     pub fn is_timeout(&self) -> bool {
         self.kind == ErrorKind::AdapterTimeout
+    }
+
+    /// Returns the name of the Python exception class this error
+    /// corresponds to (used in reasons such as `submit raised ...`).
+    pub fn class_name(&self) -> &'static str {
+        match &self.kind {
+            ErrorKind::General => "ExecutionError",
+            ErrorKind::InvalidTransition { .. } => "InvalidTransitionError",
+            ErrorKind::AdapterTimeout => "AdapterTimeoutError",
+            ErrorKind::AdapterUnavailable => "AdapterUnavailableError",
+            ErrorKind::RateLimited { .. } => "RateLimitedError",
+            ErrorKind::MarketDataUnavailable => "MarketDataUnavailableError",
+            ErrorKind::VenueRejected { .. } => match self.code {
+                ErrorCode::InsufficientMargin => "InsufficientMarginError",
+                ErrorCode::AuthScopeMissing => "VenuePermissionError",
+                _ => "OrderRejectedError",
+            },
+        }
     }
 }
 

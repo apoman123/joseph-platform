@@ -1,0 +1,128 @@
+{
+  "arming_scope_hash": "sha256:60b9ac72dc213c162538a31fe52dee9548bc3805a8da6f2fee79729c2d702b55",
+  "audit_chain": [
+    {
+      "action": "intent.created",
+      "actor": "user:user-a",
+      "entity_id": "ord-0",
+      "entity_type": "order",
+      "event_id": "0193f0a0-0000-7000-8000-000000000000",
+      "hash": "65e2aee635b01c6383acbaa006887cd2a56ececd13386feed420bce0d8ad3f55",
+      "payload": {
+        "decision": "ALLOW",
+        "failed_checks": [],
+        "request": {
+          "quantity_base": "0.010",
+          "side": "buy"
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tenant_id": "tenant-a",
+      "ts_ms": 1795482000000
+    },
+    {
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "ord-1",
+      "entity_type": "order",
+      "event_id": "0193f0a0-0000-7000-8000-000000000001",
+      "hash": "e2b7e614a29cbeb987cd541efc162cf1760f073466124cdb91197882f7954eb2",
+      "payload": {
+        "nested": {
+          "a": [
+            1,
+            true,
+            false,
+            "x"
+          ],
+          "z": null
+        },
+        "reason": "台積電 2330 é\n\t\"quoted\" \\ back"
+      },
+      "prev_hash": "65e2aee635b01c6383acbaa006887cd2a56ececd13386feed420bce0d8ad3f55",
+      "tenant_id": "tenant-a",
+      "ts_ms": 1795482000001
+    },
+    {
+      "action": "order.submitted",
+      "actor": "user:user-a",
+      "entity_id": "ord-2",
+      "entity_type": "order",
+      "event_id": "0193f0a0-0000-7000-8000-000000000002",
+      "hash": "7656c3ac71bfecece1d4633e2df3a69b358cb7a7a5fbaba2bd668dd46146a5ee",
+      "payload": {
+        "client_order_id": "j0193",
+        "filled_base": "1.5",
+        "mode": "PAPER",
+        "n": 12345678901234,
+        "new_fills": [
+          "paper-fill-1"
+        ]
+      },
+      "prev_hash": "e2b7e614a29cbeb987cd541efc162cf1760f073466124cdb91197882f7954eb2",
+      "tenant_id": "tenant-a",
+      "ts_ms": 1795482000002
+    },
+    {
+      "action": "kill_switch.engaged",
+      "actor": "system:oms",
+      "entity_id": "ord-3",
+      "entity_type": "order",
+      "event_id": "0193f0a0-0000-7000-8000-000000000003",
+      "hash": "f8306601c07d13dfcb99aeacd2e3f76d65b6b2bfcf01c96d1b01c8e965511525",
+      "payload": {},
+      "prev_hash": "7656c3ac71bfecece1d4633e2df3a69b358cb7a7a5fbaba2bd668dd46146a5ee",
+      "tenant_id": "tenant-a",
+      "ts_ms": 1795482000003
+    }
+  ],
+  "client_order_id": "j0193f0a012347abc8def0123456789",
+  "consent_scope_hash": "sha256:c855ddc9a6ee29cd06a1c9ab0fb472fd4f54c4542e98401bea22ec8407224953",
+  "fmt": {
+    "-0.000": "0",
+    "0.00010": "0.0001",
+    "1.50": "1.5",
+    "123456789.123456789000": "123456789.123456789",
+    "1E+3": "1000"
+  },
+  "position_id": "pos_1f5ec34565d1840f",
+  "preview_expires_at_ms": 1795482030000,
+  "preview_now_ms": 1795482000000,
+  "preview_secret": "preview-secret-for-tests",
+  "preview_tenant": "tenant-a",
+  "preview_token": "1795482030000.2a637dc810945b4860526c50d6dda374586af80116f18336ae808e1fc1e020b9",
+  "request_body_hash": "6645750ba4c10771ea690ba4c7615fb3b042863cb7de8ce1e61fc60b9e7fa91e",
+  "request_contract": {
+    "account_id": "acct-paper-tenant-a",
+    "bracket": {
+      "stop_loss": {
+        "basis": "mark",
+        "trigger": "90000"
+      },
+      "take_profit": [
+        {
+          "fraction": "0.5",
+          "trigger": "99000"
+        }
+      ]
+    },
+    "expires_at_ms": null,
+    "instrument_id": "mock:perp:BTCUSD",
+    "leverage": "2",
+    "limit_price": "95000",
+    "margin_mode": "isolated",
+    "mode": "LIVE",
+    "order_type": "limit",
+    "position_effect": "open",
+    "preview_token": null,
+    "quantity_base": "0.01",
+    "reduce_only": false,
+    "side": "buy",
+    "signal_id": null,
+    "source": "MANUAL_TICKET",
+    "strategy_version_id": null,
+    "time_in_force": "GTC",
+    "trigger_basis": null,
+    "trigger_price": null
+  }
+}

@@ -156,6 +156,8 @@ struct SimAccount {
     cash_delta: Decimal,
     /// Securities cash flows awaiting settlement.
     pending: Vec<Pending>,
+    /// Extra holdings appended to `list_positions` (test hook).
+    extra_positions: Vec<VenuePosition>,
 }
 
 impl SimAccount {
@@ -365,6 +367,41 @@ impl PaperVenue {
             .iter()
             .map(|(id, _)| id.clone())
             .collect()
+    }
+
+    /// Returns the simulated signed quantity and entry price of
+    /// `instrument_id` on `account_id`.
+    pub fn position(
+        &self,
+        account_id: &str,
+        instrument_id: &str,
+    ) -> Option<(Decimal, Option<Decimal>)> {
+        lock(&self.inner)
+            .acct(account_id)
+            .positions
+            .get(instrument_id)
+            .copied()
+    }
+
+    /// Overwrites the simulated position of `instrument_id` on `account_id`
+    /// with `signed_qty` at `entry_price` (chaos hook: venue drift).
+    pub fn set_position(
+        &self,
+        account_id: &str,
+        instrument_id: &str,
+        signed_qty: Decimal,
+        entry_price: Option<Decimal>,
+    ) {
+        lock(&self.inner)
+            .acct(account_id)
+            .positions
+            .insert(instrument_id.to_owned(), (signed_qty, entry_price));
+    }
+
+    /// Sets holdings appended to the positions listed for `account_id`
+    /// (test hook: e.g. unmanaged broker holdings).
+    pub fn set_extra_positions(&self, account_id: &str, extra: Vec<VenuePosition>) {
+        lock(&self.inner).acct(account_id).extra_positions = extra;
     }
 
     /// Evaluates every open order against current quotes; returns the
@@ -921,8 +958,8 @@ impl TradingAdapter for PaperVenue {
     /// Lists non-flat positions.
     fn list_positions(&self, account_id: &str) -> PortResult<Vec<VenuePosition>> {
         let mut inner = lock(&self.inner);
-        Ok(inner
-            .acct(account_id)
+        let acct = inner.acct(account_id);
+        let mut positions: Vec<VenuePosition> = acct
             .positions
             .iter()
             .filter(|(_, (q, _))| !q.is_zero())
@@ -932,7 +969,9 @@ impl TradingAdapter for PaperVenue {
                 entry_price: *e,
                 unmanaged_note: None,
             })
-            .collect())
+            .collect();
+        positions.extend(acct.extra_positions.iter().cloned());
+        Ok(positions)
     }
 
     /// Lists fills at or after `since_ms`, in time order.
