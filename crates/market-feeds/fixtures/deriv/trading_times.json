@@ -1,0 +1,117 @@
+{
+  "echo_req": {
+    "req_id": 4,
+    "trading_times": "2026-12-04"
+  },
+  "msg_type": "trading_times",
+  "req_id": 4,
+  "trading_times": {
+    "markets": [
+      {
+        "name": "Forex",
+        "submarkets": [
+          {
+            "name": "Major Pairs",
+            "symbols": [
+              {
+                "name": "EUR/GBP",
+                "underlying_symbol": "frxEURGBP",
+                "times": {
+                  "open": ["00:00:00"],
+                  "close": ["21:00:00"],
+                  "settlement": "23:59:59"
+                },
+                "trading_days": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri"],
+                "events": [
+                  {
+                    "dates": "Fridays",
+                    "descrip": "Closes early (at 21:00)"
+                  }
+                ]
+              },
+              {
+                "name": "Broken pair",
+                "underlying_symbol": "frxBROKEN",
+                "times": {
+                  "open": ["09:00"],
+                  "close": ["17:00:00"]
+                }
+              },
+              {
+                "name": "Unpaired pair",
+                "underlying_symbol": "frxUNPAIRED",
+                "times": {
+                  "open": ["01:00:00", "13:00:00"],
+                  "close": ["12:00:00"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Commodities",
+        "submarkets": [
+          {
+            "name": "Metals",
+            "symbols": [
+              {
+                "name": "Gold/USD",
+                "underlying_symbol": "frxXAUUSD",
+                "times": {
+                  "open": ["--"],
+                  "close": ["--"],
+                  "settlement": "--"
+                },
+                "trading_days": ["Mon", "Tue", "Wed", "Thu"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Stock Indices",
+        "submarkets": [
+          {
+            "name": "American indices",
+            "symbols": [
+              {
+                "name": "Wall Street Index",
+                "underlying_symbol": "OTC_DJI",
+                "times": {
+                  "open": ["00:30:00", "13:00:00"],
+                  "close": ["12:00:00", "20:00:00"],
+                  "settlement": "23:59:59"
+                },
+                "trading_days": ["Mon", "Tue", "Wed", "Thu", "Fri"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Derived",
+        "submarkets": [
+          {
+            "name": "Continuous Indices",
+            "symbols": [
+              {
+                "name": "Volatility 100 Index",
+                "underlying_symbol": "R_100",
+                "times": {
+                  "open": ["00:00:00"],
+                  "close": ["23:59:59"],
+                  "settlement": "23:59:59"
+                },
+                "trading_days": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Baskets"
+      }
+    ]
+  }
+}
