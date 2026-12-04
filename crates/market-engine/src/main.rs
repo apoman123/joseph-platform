@@ -8,8 +8,16 @@ use joseph_market_engine::{
 };
 use joseph_market_feeds::{
     Binance, BinanceEndpoints, Bybit, BybitEndpoints, Coinbase, CoinbaseEndpoints, Kraken,
-    KrakenEndpoints, Okx, OkxEndpoints, coinbase::DEFAULT_POLL_INTERVAL,
-    overview::BinanceSpotOverview, upstox::NiftyOverview,
+    KrakenEndpoints, Okx, OkxEndpoints,
+    alpaca::{Alpaca, AlpacaConfig, AlpacaEndpoints},
+    coinbase::DEFAULT_POLL_INTERVAL,
+    credentials::Secret,
+    fred::{Fred, FredEndpoints},
+    fugle::{self, Fugle, FugleEndpoints},
+    overview::BinanceSpotOverview,
+    treasury::{Treasury, TreasuryEndpoints},
+    twse::{TaiwanEndpoints, TaiwanExchange},
+    upstox::NiftyOverview,
 };
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
 
@@ -94,6 +102,7 @@ fn live_router(
     clock: Arc<dyn Clock>,
 ) -> Result<MarketRouter, Box<dyn Error>> {
     let mut router = MarketRouter::new();
+    let mut shared = SharedSources::default();
     let mut seen = Vec::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
@@ -128,6 +137,21 @@ fn live_router(
                 MarketType::Spot,
                 Arc::new(Kraken::new(KrakenEndpoints::default(), clock.clone())?),
             )],
+            Venue::Twse | Venue::Tpex => {
+                let taiwan = shared.taiwan(&clock)?;
+                vec![
+                    (MarketType::Stock, taiwan.clone()),
+                    (MarketType::Etf, taiwan),
+                ]
+            }
+            Venue::Nasdaq | Venue::Nyse | Venue::Cboe => {
+                let alpaca = shared.alpaca(&clock)?;
+                vec![
+                    (MarketType::Stock, alpaca.clone()),
+                    (MarketType::Etf, alpaca),
+                ]
+            }
+            Venue::Treasury => vec![(MarketType::Rate, shared.treasury(&clock)?)],
             _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
         };
         for (market_type, provider) in routes {
@@ -135,6 +159,90 @@ fn live_router(
         }
     }
     Ok(router)
+}
+
+/// Equity and rate providers that serve several venues, built on first use.
+/// Credentials are optional: a provider without them is routed and reports
+/// its venue unavailable instead of failing startup.
+#[derive(Default)]
+struct SharedSources {
+    /// Fugle or the official TWSE/TPEx reports, for both Taiwan venues.
+    taiwan: Option<Arc<dyn MarketDataPort>>,
+    /// Alpaca, for the Nasdaq, NYSE and Cboe BZX listings.
+    alpaca: Option<Arc<dyn MarketDataPort>>,
+    /// Treasury yield curves with the optional FRED series.
+    treasury: Option<Arc<dyn MarketDataPort>>,
+}
+
+impl SharedSources {
+    /// Returns the Taiwan provider chosen by `JOSEPH_TW_DATA_SOURCE` (`twse`
+    /// by default or `fugle`), timestamping data with `clock`.
+    fn taiwan(
+        &mut self,
+        clock: &Arc<dyn Clock>,
+    ) -> Result<Arc<dyn MarketDataPort>, Box<dyn Error>> {
+        if let Some(taiwan) = &self.taiwan {
+            return Ok(taiwan.clone());
+        }
+        let choice = env::var("JOSEPH_TW_DATA_SOURCE").unwrap_or_default();
+        let taiwan: Arc<dyn MarketDataPort> = match choice.trim().to_ascii_lowercase().as_str() {
+            "" | "twse" => Arc::new(TaiwanExchange::new(
+                TaiwanEndpoints::default(),
+                clock.clone(),
+            )?),
+            "fugle" => Arc::new(Fugle::new(
+                FugleEndpoints::default(),
+                Secret::from_env("JOSEPH_FUGLE_API_KEY"),
+                fugle::adjusted_daily_setting(
+                    env::var("JOSEPH_FUGLE_ADJUSTED_DAILY").ok().as_deref(),
+                ),
+                clock.clone(),
+            )?),
+            _ => return Err("JOSEPH_TW_DATA_SOURCE must be twse or fugle".into()),
+        };
+        self.taiwan = Some(taiwan.clone());
+        Ok(taiwan)
+    }
+
+    /// Returns the Alpaca provider configured by `JOSEPH_ALPACA_*`.
+    fn alpaca(
+        &mut self,
+        clock: &Arc<dyn Clock>,
+    ) -> Result<Arc<dyn MarketDataPort>, Box<dyn Error>> {
+        if let Some(alpaca) = &self.alpaca {
+            return Ok(alpaca.clone());
+        }
+        let config = AlpacaConfig::from_lookup(|name| env::var(name).ok())?;
+        let alpaca: Arc<dyn MarketDataPort> = Arc::new(Alpaca::new(
+            AlpacaEndpoints::default(),
+            config,
+            clock.clone(),
+        )?);
+        self.alpaca = Some(alpaca.clone());
+        Ok(alpaca)
+    }
+
+    /// Returns the Treasury provider, serving FRED series with `JOSEPH_FRED_API_KEY`.
+    fn treasury(
+        &mut self,
+        clock: &Arc<dyn Clock>,
+    ) -> Result<Arc<dyn MarketDataPort>, Box<dyn Error>> {
+        if let Some(treasury) = &self.treasury {
+            return Ok(treasury.clone());
+        }
+        let fred = Fred::new(
+            FredEndpoints::default(),
+            Secret::from_env("JOSEPH_FRED_API_KEY"),
+            clock.clone(),
+        )?;
+        let treasury: Arc<dyn MarketDataPort> = Arc::new(Treasury::new(
+            TreasuryEndpoints::default(),
+            Some(fred),
+            clock.clone(),
+        )?);
+        self.treasury = Some(treasury.clone());
+        Ok(treasury)
+    }
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.
