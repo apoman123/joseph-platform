@@ -1,0 +1,19 @@
+{
+  "candles": [
+    {"close": 0.86537, "epoch": 1699999980, "high": 0.86540, "low": 0.86525, "open": 0.86530},
+    {"close": 0.86549, "epoch": 1700000040, "high": 0.86552, "low": 0.86533, "open": 0.86537},
+    {"close": 0.86558, "epoch": 1700000100, "high": 0.86561, "low": 0.86546, "open": 0.86549}
+  ],
+  "echo_req": {
+    "count": 3,
+    "end": "1700000159",
+    "granularity": 60,
+    "req_id": 4,
+    "start": 1699999980,
+    "style": "candles",
+    "ticks_history": "frxEURGBP"
+  },
+  "msg_type": "candles",
+  "pip_size": 5,
+  "req_id": 4
+}

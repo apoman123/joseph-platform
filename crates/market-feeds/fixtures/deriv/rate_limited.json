@@ -1,0 +1,17 @@
+{
+  "echo_req": {
+    "count": 5000,
+    "end": "1700000159",
+    "granularity": 60,
+    "req_id": 7,
+    "start": 1699700040,
+    "style": "candles",
+    "ticks_history": "frxEURGBP"
+  },
+  "error": {
+    "code": "RateLimit",
+    "message": "You have reached the rate limit for ticks_history."
+  },
+  "msg_type": "ticks_history",
+  "req_id": 7
+}

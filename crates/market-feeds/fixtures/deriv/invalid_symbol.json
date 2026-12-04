@@ -1,0 +1,14 @@
+{
+  "echo_req": {
+    "end": "latest",
+    "req_id": 8,
+    "style": "candles",
+    "ticks_history": "frxNOPE"
+  },
+  "error": {
+    "code": "InputValidationFailed",
+    "message": "Input validation failed: ticks_history"
+  },
+  "msg_type": "ticks_history",
+  "req_id": 8
+}

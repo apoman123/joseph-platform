@@ -1,2 +1,930 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Placeholder for the deriv candle adapter.
+//! Deriv public reference-quote candles, written from Deriv's API reference.
+//!
+//! Joseph IDs are `deriv:spot:{underlying_symbol}`, such as
+//! `deriv:spot:frxEURGBP` or `deriv:spot:R_100`. Deriv publishes indicative
+//! reference quotes for FX, commodities, indices and synthetic indices. They
+//! are not exchange trades and Deriv reports no traded volume, so every
+//! candle carries a zero `base_volume`, no turnover and no trade count, and
+//! the adapter reports [`Volume::Missing`]. Each Deriv symbol is its own
+//! instrument and never stands in for another venue's market.
+//!
+//! The public WebSocket needs no authentication. History is a
+//! request/response `ticks_history` call with `style: "candles"` sent over a
+//! small pool of reused connections and labelled `deriv.rest`, because the
+//! v1 source labels name only REST and pushed streams. Live bars come from a
+//! separate `ticks_history` subscription whose `ohlc` pushes are labelled
+//! `deriv.ws`. Pushes carry no closed-bar flag: a bar becomes final when the
+//! first update of a later bar arrives or its end has passed at receipt.
+//! Quiet and closed intervals have no candle; none is synthesized.
+//! [Ticks history](https://developers.deriv.com/docs/data/ticks-history/)
+//! · [Public WebSocket](https://developers.deriv.com/docs/options/ws-public/)
+//! · [Errors](https://developers.deriv.com/llms/errors.md)
+//! · [Limits](https://developers.deriv.com/docs/limits/)
+
+use crate::{
+    http::{MAX_RESPONSE_BYTES, REQUEST_TIMEOUT},
+    normalize::{
+        Ohlcv, Receipt, candle, exact_decimal, number_decimal, page_backward, rest_final,
+        seconds_to_ms,
+    },
+    ws,
+};
+use futures_util::{SinkExt, StreamExt, future::BoxFuture};
+use joseph_contracts::{
+    Candle, FeedState, Instrument, MarketType, Source, Timeframe, Transport, Venue,
+};
+use joseph_market_core::{
+    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError,
+    Series, Volume,
+};
+use rust_decimal::Decimal;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    net::TcpStream,
+    sync::Semaphore,
+    time::{Instant, timeout},
+};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async_with_config,
+    tungstenite::{Error as WsError, Message, protocol::WebSocketConfig},
+};
+
+/// Largest number of candles requested in one `ticks_history` call.
+const PAGE: u64 = 5_000;
+/// Most history connections open at once, which also bounds concurrent requests.
+const MAX_CONNECTIONS: usize = 3;
+/// Longest time an idle history connection is kept for reuse.
+const IDLE_REUSE: Duration = Duration::from_secs(30);
+/// Application heartbeat documented by Deriv's `ping` call.
+const PING: &str = r#"{"ping":1}"#;
+/// Period between heartbeats on the live subscription.
+const PING_EVERY: Duration = Duration::from_secs(30);
+/// Longest silence tolerated on the live subscription, heartbeat replies included.
+const IDLE: Duration = Duration::from_secs(75);
+/// History provenance label.
+const REST: Source = Source::new(Venue::Deriv, Transport::Rest);
+/// Stream provenance label.
+const WS: Source = Source::new(Venue::Deriv, Transport::WebSocket);
+/// Candle granularities that fall on the shared UTC grid. Deriv's 120 and
+/// 600 second candles have no v1 timeframe.
+const TIMEFRAMES: &[Timeframe] = &[
+    Timeframe::Minute,
+    Timeframe::ThreeMinutes,
+    Timeframe::FiveMinutes,
+    Timeframe::FifteenMinutes,
+    Timeframe::ThirtyMinutes,
+    Timeframe::Hour,
+    Timeframe::TwoHours,
+    Timeframe::FourHours,
+    Timeframe::EightHours,
+    Timeframe::Day,
+];
+
+/// Deriv public WebSocket endpoint.
+pub struct DerivEndpoints {
+    /// Public `ws://` or `wss://` URL serving unauthenticated market data.
+    pub ws: String,
+}
+
+impl Default for DerivEndpoints {
+    /// Uses the public endpoint, which requires no credentials or app ID.
+    fn default() -> Self {
+        Self {
+            ws: "wss://api.derivws.com/trading/v1/options/ws/public".into(),
+        }
+    }
+}
+
+/// Converts Deriv candle history and `ohlc` pushes to Joseph candles.
+pub struct Deriv {
+    /// Reused request/response connections for history.
+    pool: Pool,
+    /// Configured endpoint.
+    endpoints: DerivEndpoints,
+    /// UTC receipt clock.
+    clock: Arc<dyn Clock>,
+}
+
+/// Returns the Deriv underlying symbol of `instrument`. Returns
+/// InvalidRequest for other venues, market types or symbol syntax.
+fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
+    let invalid = MarketError::InvalidRequest("invalid Deriv market ID");
+    if instrument.venue() != Venue::Deriv || instrument.market_type() != MarketType::Spot {
+        return Err(invalid);
+    }
+    let symbol = instrument.venue_market_id();
+    // Deriv documents the symbol pattern `^\w{2,30}$`.
+    if !(2..=30).contains(&symbol.len())
+        || !symbol
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        return Err(invalid);
+    }
+    Ok(symbol)
+}
+
+/// Returns Deriv's candle granularity in seconds for `timeframe`, if any.
+fn granularity(timeframe: Timeframe) -> Option<u64> {
+    Some(match timeframe {
+        Timeframe::Minute => 60,
+        Timeframe::ThreeMinutes => 180,
+        Timeframe::FiveMinutes => 300,
+        Timeframe::FifteenMinutes => 900,
+        Timeframe::ThirtyMinutes => 1_800,
+        Timeframe::Hour => 3_600,
+        Timeframe::TwoHours => 7_200,
+        Timeframe::FourHours => 14_400,
+        Timeframe::EightHours => 28_800,
+        Timeframe::Day => 86_400,
+        Timeframe::SixHours | Timeframe::TwelveHours | Timeframe::Week | Timeframe::Month => {
+            return None;
+        }
+    })
+}
+
+/// Returns the granularity for a validated `series`.
+fn series_granularity(series: &Series) -> Result<u64, MarketError> {
+    granularity(series.timeframe).ok_or(MarketError::InvalidRequest(
+        "timeframe is not offered by the venue",
+    ))
+}
+
+impl Deriv {
+    /// Builds an adapter for `endpoints` that timestamps data using `clock`.
+    /// Connections open lazily, so construction never fails today; the
+    /// Result matches the other venue constructors.
+    pub fn new(endpoints: DerivEndpoints, clock: Arc<dyn Clock>) -> Result<Self, MarketError> {
+        Ok(Self {
+            pool: Pool::new(endpoints.ws.clone()),
+            endpoints,
+            clock,
+        })
+    }
+
+    /// Requests up to `bars` candles of `series` opening in `[start, end)`.
+    async fn page(
+        &self,
+        series: &Series,
+        start: u64,
+        end: u64,
+        bars: u64,
+    ) -> Result<Vec<Candle>, MarketError> {
+        let request = json!({
+            "ticks_history": symbol(&series.instrument)?,
+            "style": "candles",
+            "granularity": series_granularity(series)?,
+            "start": start / 1_000,
+            // `end` is an inclusive epoch-second boundary sent as a string.
+            "end": ((end - 1) / 1_000).to_string(),
+            "count": bars,
+        });
+        let reply = self.pool.request(request).await?;
+        let mut candles = parse_history(&reply, series, self.clock.now_ms())?;
+        candles.retain(|bar| (start..end).contains(&bar.start_ms));
+        let excess = candles.len().saturating_sub(bars as usize);
+        candles.drain(..excess);
+        Ok(candles)
+    }
+
+    /// Pages `window` backwards in requests of at most 5,000 candles.
+    async fn fetch(&self, window: HistoryWindow) -> Result<Vec<Candle>, MarketError> {
+        let series = &window.series;
+        page_backward(&window, PAGE, |start, end, bars| {
+            self.page(series, start, end, bars)
+        })
+        .await
+    }
+
+    /// Subscribes to the candle stream of `series` on its own connection.
+    async fn open(&self, series: Series) -> Result<CandleStream, MarketError> {
+        let subscribe = json!({
+            "ticks_history": symbol(&series.instrument)?,
+            "style": "candles",
+            "granularity": series_granularity(&series)?,
+            "end": "latest",
+            "count": 1,
+            "subscribe": 1,
+        })
+        .to_string();
+        let mut frames = ws::open(ws::Channel {
+            url: self.endpoints.ws.clone(),
+            subscribe: Some(subscribe),
+            keepalive: Some((PING, PING_EVERY)),
+            idle: IDLE,
+        })
+        .await?;
+        let clock = self.clock.clone();
+        Ok(Box::pin(async_stream::try_stream! {
+            let mut closer = Closer::default();
+            while let Some(frame) = frames.next().await {
+                let now = clock.now_ms();
+                for candle in closer.apply(parse_frame(&frame?, &series, now)?, now) {
+                    yield candle;
+                }
+            }
+        }))
+    }
+}
+
+impl MarketDataPort for Deriv {
+    /// Serves Deriv underlying symbols at grid-aligned granularities.
+    fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
+        symbol(instrument)?;
+        Ok(Capabilities {
+            timeframes: TIMEFRAMES,
+            history_page: PAGE,
+            live: LiveMode::NativeWebSocket,
+        })
+    }
+
+    /// Reports that Deriv reference quotes carry no exchange volume.
+    fn volume(&self, instrument: &Instrument) -> Result<Volume, MarketError> {
+        symbol(instrument)?;
+        Ok(Volume::Missing)
+    }
+
+    /// Reports live request/response provenance for Deriv history.
+    fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+        (FeedState::Live, REST)
+    }
+
+    /// Returns candle history for `window`, with upstream errors propagated.
+    fn history(&self, window: HistoryWindow) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+        Box::pin(self.fetch(window))
+    }
+
+    /// Opens and returns the `ohlc` subscription for `series`.
+    fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+        Box::pin(self.open(series))
+    }
+}
+
+/// One WebSocket connection to the public endpoint.
+type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// A pooled connection waiting for its next request.
+struct IdleSocket {
+    /// Open connection.
+    socket: Socket,
+    /// When the connection finished its last request.
+    since: Instant,
+}
+
+/// Why one request on a connection failed.
+enum Failure {
+    /// The connection broke before a reply; a reused one may be stale.
+    Transport,
+    /// The venue answered, or the request timed out, with this error.
+    Market(MarketError),
+}
+
+/// Bounded pool of reusable request/response connections. At most
+/// `MAX_CONNECTIONS` requests run at once, each on its own connection;
+/// a connection returns to the pool after a complete reply and is dropped
+/// after a transport error, a timeout or `IDLE_REUSE` of inactivity.
+struct Pool {
+    /// Public WebSocket URL.
+    url: String,
+    /// Connections free for reuse, most recently used last.
+    idle: Mutex<Vec<IdleSocket>>,
+    /// Permits bounding concurrent requests and therefore open connections.
+    permits: Semaphore,
+    /// Next `req_id`, unique for the pool's lifetime.
+    next_id: AtomicU64,
+}
+
+impl Pool {
+    /// Creates an empty pool for `url`.
+    fn new(url: String) -> Self {
+        Self {
+            url,
+            idle: Mutex::new(Vec::new()),
+            permits: Semaphore::new(MAX_CONNECTIONS),
+            next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// Sends the JSON object `request` with a fresh `req_id` and returns the
+    /// raw reply text carrying that ID. A reused connection that turns out
+    /// to be closed is replaced once by a new connection. Returns
+    /// RateLimited for a throttled handshake and Unavailable for transport
+    /// failures or a timeout.
+    async fn request(&self, mut request: Value) -> Result<String, MarketError> {
+        let _permit = self
+            .permits
+            .acquire()
+            .await
+            .map_err(|_| MarketError::Unavailable)?;
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        request["req_id"] = id.into();
+        let text = request.to_string();
+        if let Some(socket) = self.take_idle() {
+            match self.exchange(socket, &text, id).await {
+                Ok(reply) => return Ok(reply),
+                Err(Failure::Market(err)) => return Err(err),
+                Err(Failure::Transport) => {}
+            }
+        }
+        let socket = connect(&self.url).await?;
+        self.exchange(socket, &text, id)
+            .await
+            .map_err(|failure| match failure {
+                Failure::Market(err) => err,
+                Failure::Transport => MarketError::Unavailable,
+            })
+    }
+
+    /// Returns the most recently used idle connection that is still fresh,
+    /// dropping expired ones.
+    fn take_idle(&self) -> Option<Socket> {
+        let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+        idle.retain(|entry| entry.since.elapsed() < IDLE_REUSE);
+        idle.pop().map(|entry| entry.socket)
+    }
+
+    /// Sends `text` on `socket` and waits up to the request timeout for the
+    /// text reply with `req_id` `id`, then returns the socket to the pool.
+    async fn exchange(&self, mut socket: Socket, text: &str, id: u64) -> Result<String, Failure> {
+        let reply = timeout(REQUEST_TIMEOUT, async {
+            socket
+                .send(Message::text(text))
+                .await
+                .map_err(|_| Failure::Transport)?;
+            loop {
+                match socket.next().await {
+                    Some(Ok(Message::Text(raw))) => {
+                        if reply_id(raw.as_str()) == Some(id) {
+                            return Ok(raw.as_str().to_owned());
+                        }
+                    }
+                    Some(Ok(Message::Ping(_))) => {
+                        // Tungstenite queued the pong; flush it while waiting.
+                        socket.flush().await.map_err(|_| Failure::Transport)?;
+                    }
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
+                        return Err(Failure::Transport);
+                    }
+                    Some(Ok(_)) => {}
+                }
+            }
+        })
+        .await
+        .map_err(|_| Failure::Market(MarketError::Unavailable))??;
+        let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+        if idle.len() < MAX_CONNECTIONS {
+            idle.push(IdleSocket {
+                socket,
+                since: Instant::now(),
+            });
+        }
+        Ok(reply)
+    }
+}
+
+/// Opens a history connection to `url` with a reply-sized message limit.
+/// A throttled handshake (HTTP 429 or 418) returns RateLimited and other
+/// failures return Unavailable.
+async fn connect(url: &str) -> Result<Socket, MarketError> {
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_RESPONSE_BYTES))
+        .max_frame_size(Some(MAX_RESPONSE_BYTES));
+    let (socket, _) = timeout(
+        REQUEST_TIMEOUT,
+        connect_async_with_config(url, Some(config), false),
+    )
+    .await
+    .map_err(|_| MarketError::Unavailable)?
+    .map_err(|err| {
+        if let WsError::Http(ref response) = err
+            && matches!(response.status().as_u16(), 418 | 429)
+        {
+            return MarketError::RateLimited;
+        }
+        MarketError::Unavailable
+    })?;
+    Ok(socket)
+}
+
+/// Returns the `req_id` of the JSON reply `raw`, if it has one.
+fn reply_id(raw: &str) -> Option<u64> {
+    /// Correlation field of a reply.
+    #[derive(Deserialize)]
+    struct Correlated {
+        /// Request ID echoed by Deriv.
+        req_id: Option<u64>,
+    }
+    serde_json::from_str::<Correlated>(raw).ok()?.req_id
+}
+
+/// Deriv response envelope for history, pushes and errors.
+#[derive(Deserialize)]
+struct Reply {
+    /// `candles`, `ohlc`, `ping` or the type of the failed call.
+    msg_type: Option<String>,
+    /// Error object of a rejected call.
+    error: Option<ApiError>,
+    /// Candles of a history reply or the subscription's first reply.
+    candles: Option<Vec<Row>>,
+    /// One pushed candle update.
+    ohlc: Option<Ohlc>,
+}
+
+/// Deriv WebSocket error object.
+#[derive(Deserialize)]
+struct ApiError {
+    /// Machine-readable error code, such as `RateLimit`.
+    code: String,
+}
+
+/// One history candle. Prices are JSON numbers.
+#[derive(Deserialize)]
+struct Row {
+    /// Opening time in UTC epoch seconds.
+    epoch: u64,
+    /// Opening price.
+    open: Value,
+    /// Highest price.
+    high: Value,
+    /// Lowest price.
+    low: Value,
+    /// Closing or latest price.
+    close: Value,
+}
+
+/// One `ohlc` push. Prices arrive as decimal strings or JSON numbers.
+#[derive(Deserialize)]
+struct Ohlc {
+    /// Bar opening time in UTC epoch seconds.
+    open_time: u64,
+    /// Time of the latest quote in UTC epoch seconds.
+    epoch: u64,
+    /// Bar width in seconds.
+    granularity: u64,
+    /// Underlying symbol.
+    symbol: String,
+    /// Opening price.
+    open: Value,
+    /// Highest price.
+    high: Value,
+    /// Lowest price.
+    low: Value,
+    /// Latest price.
+    close: Value,
+}
+
+/// Maps a Deriv error `code`: throttles return RateLimited, rejected
+/// symbols or parameters return InvalidRequest and anything else returns
+/// Unavailable.
+fn venue_error(code: &str) -> MarketError {
+    match code {
+        "RateLimit" => MarketError::RateLimited,
+        "InvalidSymbol" | "InputValidationFailed" | "ValidationError" | "NotFound" => {
+            MarketError::InvalidRequest("instrument is not listed by the venue")
+        }
+        _ => MarketError::Unavailable,
+    }
+}
+
+/// Parses a Deriv price written as a decimal string or a JSON number.
+fn price(raw: &Value) -> Result<Decimal, MarketError> {
+    match raw {
+        Value::String(text) => exact_decimal(text),
+        Value::Number(number) => number_decimal(number),
+        _ => Err(MarketError::Unavailable),
+    }
+}
+
+/// Converts the OHLC quotes of one bar opening at `start_s` UTC seconds to
+/// a `series` candle with zero volume and `receipt` metadata.
+fn quote_candle(
+    series: &Series,
+    start_s: u64,
+    prices: [&Value; 4],
+    receipt: Receipt,
+) -> Result<Candle, MarketError> {
+    let [open, high, low, close] = prices;
+    candle(
+        series,
+        Ohlcv {
+            start_ms: seconds_to_ms(start_s)?,
+            end_ms: None,
+            open: price(open)?,
+            high: price(high)?,
+            low: price(low)?,
+            close: price(close)?,
+            base_volume: Decimal::ZERO,
+            quote_turnover: None,
+            trade_count: None,
+        },
+        receipt,
+    )
+}
+
+/// Parses a `ticks_history` candles reply `raw` for `series` at receipt
+/// time `now_ms` into ascending candles. `RateLimit` returns RateLimited,
+/// a rejected symbol returns InvalidRequest, `MarketIsClosed` returns no
+/// candles and malformed data return Unavailable.
+pub(crate) fn parse_history(
+    raw: &str,
+    series: &Series,
+    now_ms: u64,
+) -> Result<Vec<Candle>, MarketError> {
+    let reply: Reply = serde_json::from_str(raw).map_err(|_| MarketError::Unavailable)?;
+    if let Some(error) = reply.error {
+        if error.code == "MarketIsClosed" {
+            return Ok(Vec::new());
+        }
+        return Err(venue_error(&error.code));
+    }
+    if reply.msg_type.as_deref() != Some("candles") {
+        return Err(MarketError::Unavailable);
+    }
+    let mut candles = rows(
+        reply.candles.unwrap_or_default(),
+        series,
+        REST,
+        |end_ms| rest_final(end_ms, now_ms),
+        now_ms,
+    )?;
+    candles.sort_by_key(|bar| bar.start_ms);
+    if candles
+        .windows(2)
+        .any(|pair| pair[0].start_ms == pair[1].start_ms)
+    {
+        return Err(MarketError::Unavailable);
+    }
+    Ok(candles)
+}
+
+/// Converts history `rows` of `series` with provenance `source`, receipt
+/// time `now_ms` and a finality rule `is_final` applied to each bar's end.
+fn rows(
+    rows: Vec<Row>,
+    series: &Series,
+    source: Source,
+    is_final: impl Fn(u64) -> bool,
+    now_ms: u64,
+) -> Result<Vec<Candle>, MarketError> {
+    rows.into_iter()
+        .map(|row| {
+            let start_ms = seconds_to_ms(row.epoch)?;
+            let end_ms = series
+                .timeframe
+                .end_of(start_ms)
+                .ok_or(MarketError::Unavailable)?;
+            quote_candle(
+                series,
+                row.epoch,
+                [&row.open, &row.high, &row.low, &row.close],
+                Receipt {
+                    source,
+                    feed_state: FeedState::Live,
+                    received_at_ms: now_ms,
+                    event_ts_ms: None,
+                    is_final: is_final(end_ms),
+                },
+            )
+        })
+        .collect()
+}
+
+/// Parses a subscription frame `raw` for `series` at receipt time `now_ms`.
+/// The first `candles` reply and each `ohlc` push yield forming candles;
+/// heartbeats and other messages yield none. An error object maps as in
+/// history, with `MarketIsClosed` returning Unavailable so the feed retries.
+pub(crate) fn parse_frame(
+    raw: &str,
+    series: &Series,
+    now_ms: u64,
+) -> Result<Vec<Candle>, MarketError> {
+    let reply: Reply = serde_json::from_str(raw).map_err(|_| MarketError::Unavailable)?;
+    if let Some(error) = reply.error {
+        return Err(venue_error(&error.code));
+    }
+    match reply.msg_type.as_deref() {
+        Some("candles") => rows(
+            reply.candles.unwrap_or_default(),
+            series,
+            WS,
+            |_| false,
+            now_ms,
+        ),
+        Some("ohlc") => {
+            let bar = reply.ohlc.ok_or(MarketError::Unavailable)?;
+            if bar.symbol != symbol(&series.instrument)?
+                || bar.granularity != series_granularity(series)?
+            {
+                return Ok(Vec::new());
+            }
+            Ok(vec![quote_candle(
+                series,
+                bar.open_time,
+                [&bar.open, &bar.high, &bar.low, &bar.close],
+                Receipt {
+                    source: WS,
+                    feed_state: FeedState::Live,
+                    received_at_ms: now_ms,
+                    event_ts_ms: Some(seconds_to_ms(bar.epoch)?),
+                    is_final: false,
+                },
+            )?])
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Infers closure for pushes without a closed-bar flag.
+#[derive(Default)]
+struct Closer {
+    /// Latest bar forwarded, kept until a later bar starts.
+    last: Option<Candle>,
+}
+
+impl Closer {
+    /// Returns `incoming` candles with closure applied at receipt time
+    /// `now_ms`. A bar whose end has passed is final, the previous bar is
+    /// re-emitted as final when a later bar starts, and updates older than
+    /// the latest bar are dropped.
+    fn apply(&mut self, incoming: Vec<Candle>, now_ms: u64) -> Vec<Candle> {
+        let mut out = Vec::new();
+        for mut candle in incoming {
+            if let Some(last) = self.last.take() {
+                if candle.start_ms < last.start_ms {
+                    self.last = Some(last);
+                    continue;
+                }
+                if candle.start_ms > last.start_ms && !last.is_final {
+                    out.push(Candle {
+                        is_final: true,
+                        ..last
+                    });
+                }
+            }
+            candle.is_final = candle.end_ms <= now_ms;
+            self.last = Some(candle.clone());
+            out.push(candle);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        Router,
+        extract::{
+            State, WebSocketUpgrade,
+            ws::{Message as ServerMessage, WebSocket},
+        },
+        response::Response,
+        routing::get,
+    };
+    use std::sync::atomic::AtomicUsize;
+
+    /// Builds the series `id` at `timeframe`.
+    fn series(id: &str, timeframe: Timeframe) -> Series {
+        Series {
+            instrument: id.parse().unwrap(),
+            timeframe,
+        }
+    }
+
+    /// Accepts Deriv underlying symbols as spot IDs and rejects other forms.
+    #[test]
+    fn resolves_symbols_and_granularities() {
+        for accepted in [
+            "deriv:spot:frxEURGBP",
+            "deriv:spot:R_100",
+            "deriv:spot:1HZ100V",
+        ] {
+            let instrument: Instrument = accepted.parse().unwrap();
+            assert_eq!(
+                symbol(&instrument).unwrap(),
+                instrument.venue_market_id(),
+                "{accepted}"
+            );
+        }
+        for rejected in [
+            "deriv:perp:frxEURGBP",
+            "deriv:future:R_100",
+            "deriv:spot:EUR/GBP",
+            "deriv:spot:frx-EURGBP",
+            "deriv:spot:R",
+            "bybit:spot:frxEURGBP",
+        ] {
+            let instrument: Instrument = rejected.parse().unwrap();
+            assert!(
+                matches!(symbol(&instrument), Err(MarketError::InvalidRequest(_))),
+                "{rejected}"
+            );
+        }
+        let long: Instrument = format!("deriv:spot:{}", "A".repeat(31)).parse().unwrap();
+        assert!(symbol(&long).is_err());
+        assert_eq!(granularity(Timeframe::EightHours), Some(28_800));
+        assert!(granularity(Timeframe::Week).is_none());
+        for timeframe in TIMEFRAMES {
+            assert!(granularity(*timeframe).is_some());
+        }
+    }
+
+    /// Reports zero volume as missing rather than measured.
+    #[test]
+    fn discloses_missing_volume() {
+        /// Clock fixed at the Unix epoch.
+        struct Fixed;
+        impl Clock for Fixed {
+            /// Returns the epoch.
+            fn now_ms(&self) -> u64 {
+                0
+            }
+        }
+        let deriv = Deriv::new(DerivEndpoints::default(), Arc::new(Fixed)).unwrap();
+        let instrument: Instrument = "deriv:spot:frxEURGBP".parse().unwrap();
+        assert_eq!(deriv.volume(&instrument).unwrap(), Volume::Missing);
+        assert_eq!(
+            deriv.capabilities(&instrument).unwrap().live,
+            LiveMode::NativeWebSocket
+        );
+        let other: Instrument = "deriv:perp:frxEURGBP".parse().unwrap();
+        assert!(deriv.volume(&other).is_err());
+    }
+
+    /// Parses documented number prices exactly with zero volume and closure by time.
+    #[test]
+    fn parses_history_fixture() {
+        let raw = include_str!("../fixtures/deriv/candles_1m.json");
+        let series = series("deriv:spot:frxEURGBP", Timeframe::Minute);
+        let candles = parse_history(raw, &series, 1_700_000_150_000).unwrap();
+        assert_eq!(candles.len(), 3);
+        assert_eq!(candles[0].start_ms, 1_699_999_980_000);
+        assert_eq!(candles[0].open.to_string(), "0.8653");
+        assert_eq!(candles[0].close.to_string(), "0.86537");
+        assert_eq!(candles[2].high.to_string(), "0.86561");
+        assert!(candles.iter().all(|bar| bar.base_volume.is_zero()
+            && bar.quote_turnover.is_none()
+            && bar.trade_count.is_none()));
+        assert!(candles[1].is_final);
+        assert!(!candles[2].is_final);
+        assert_eq!(candles[2].source.to_string(), "deriv.rest");
+        assert_eq!(candles[2].instrument_id.to_string(), "deriv:spot:frxEURGBP");
+    }
+
+    /// Maps throttles, rejected symbols, closed markets and malformed data.
+    #[test]
+    fn maps_history_failures() {
+        let series = series("deriv:spot:frxEURGBP", Timeframe::Minute);
+        let throttled = include_str!("../fixtures/deriv/rate_limited.json");
+        assert!(matches!(
+            parse_history(throttled, &series, 0),
+            Err(MarketError::RateLimited)
+        ));
+        let invalid = include_str!("../fixtures/deriv/invalid_symbol.json");
+        assert!(matches!(
+            parse_history(invalid, &series, 0),
+            Err(MarketError::InvalidRequest(_))
+        ));
+        let closed =
+            r#"{"error":{"code":"MarketIsClosed","message":"closed"},"msg_type":"ticks_history"}"#;
+        assert!(parse_history(closed, &series, 0).unwrap().is_empty());
+        let empty = r#"{"candles":[],"msg_type":"candles","echo_req":{}}"#;
+        assert!(parse_history(empty, &series, 0).unwrap().is_empty());
+        for malformed in [
+            r#"{"error":{"code":"InternalError","message":"x"},"msg_type":"ticks_history"}"#,
+            r#"{"candles":[{"epoch":1700000010,"open":1,"high":1,"low":1,"close":1}],"msg_type":"candles"}"#,
+            r#"{"candles":[{"epoch":1700000040,"open":"x","high":1,"low":1,"close":1}],"msg_type":"candles"}"#,
+            r#"{"candles":[{"epoch":1700000040,"open":1,"high":1,"low":1}],"msg_type":"candles"}"#,
+            r#"{"history":{"prices":[1],"times":[1700000040]},"msg_type":"history"}"#,
+            r#"{"candles":[{"epoch":1700000040,"open":1,"high":1,"low":1,"close":1},{"epoch":1700000040,"open":1,"high":1,"low":1,"close":1}],"msg_type":"candles"}"#,
+            "<html>",
+        ] {
+            assert!(
+                matches!(
+                    parse_history(malformed, &series, 0),
+                    Err(MarketError::Unavailable)
+                ),
+                "{malformed}"
+            );
+        }
+        assert!(matches!(
+            parse_frame(throttled, &series, 0),
+            Err(MarketError::RateLimited)
+        ));
+        assert!(matches!(
+            parse_frame(closed, &series, 0),
+            Err(MarketError::Unavailable)
+        ));
+    }
+
+    /// Parses the subscription snapshot and pushes and closes each bar when the next begins.
+    #[test]
+    fn parses_stream_fixture_and_infers_closure() {
+        let fixture: Vec<String> =
+            serde_json::from_str(include_str!("../fixtures/deriv/ws_ohlc_1m.json")).unwrap();
+        let series = series("deriv:spot:frxEURGBP", Timeframe::Minute);
+        let mut closer = Closer::default();
+        let mut run = |raw: &str, now| closer.apply(parse_frame(raw, &series, now).unwrap(), now);
+        let snapshot = run(&fixture[0], 1_700_000_045_000);
+        assert_eq!(snapshot.len(), 1);
+        assert_eq!(snapshot[0].start_ms, 1_700_000_040_000);
+        assert!(!snapshot[0].is_final);
+        assert_eq!(snapshot[0].source.to_string(), "deriv.ws");
+        let update = run(&fixture[1], 1_700_000_052_000);
+        assert_eq!(update.len(), 1);
+        assert_eq!(update[0].close.to_string(), "0.8654");
+        assert_eq!(update[0].event_ts_ms, Some(1_700_000_052_000));
+        assert!(update[0].base_volume.is_zero());
+        let rollover = run(&fixture[2], 1_700_000_101_000);
+        assert_eq!(rollover.len(), 2);
+        assert_eq!(rollover[0].start_ms, 1_700_000_040_000);
+        assert!(rollover[0].is_final);
+        assert_eq!(rollover[0].close.to_string(), "0.8654");
+        assert_eq!(rollover[1].start_ms, 1_700_000_100_000);
+        assert!(!rollover[1].is_final);
+        assert!(run(&fixture[3], 1_700_000_102_000).is_empty());
+        assert!(run(&fixture[4], 1_700_000_102_000).is_empty());
+        let mut stale = Closer {
+            last: rollover.last().cloned(),
+        };
+        assert!(
+            stale
+                .apply(parse_frame(&fixture[1], &series, 0).unwrap(), 0)
+                .is_empty()
+        );
+        assert!(parse_frame("[]", &series, 0).is_err());
+    }
+
+    /// Mock endpoint state counting connections and requests.
+    #[derive(Default)]
+    struct Mock {
+        /// WebSocket connections accepted.
+        connections: AtomicUsize,
+        /// History requests answered.
+        requests: AtomicUsize,
+    }
+
+    /// Upgrades a mock public connection.
+    async fn upgrade(State(mock): State<Arc<Mock>>, upgrade: WebSocketUpgrade) -> Response {
+        mock.connections.fetch_add(1, Ordering::SeqCst);
+        upgrade.on_upgrade(move |socket| session(socket, mock))
+    }
+
+    /// Answers each request with an empty candles reply echoing its `req_id`,
+    /// after an unrelated message, and closes after the third request.
+    async fn session(mut socket: WebSocket, mock: Arc<Mock>) {
+        while let Some(Ok(ServerMessage::Text(raw))) = socket.recv().await {
+            let request: Value = serde_json::from_str(raw.as_str()).unwrap();
+            assert_eq!(request["style"], "candles");
+            let served = mock.requests.fetch_add(1, Ordering::SeqCst) + 1;
+            let noise = json!({"msg_type": "ping", "ping": "pong", "req_id": 0});
+            let reply = json!({"msg_type": "candles", "candles": [], "req_id": request["req_id"], "echo_req": request});
+            for frame in [noise, reply] {
+                socket
+                    .send(ServerMessage::Text(frame.to_string().into()))
+                    .await
+                    .unwrap();
+            }
+            if served == 3 {
+                break;
+            }
+        }
+    }
+
+    /// Reuses one connection for sequential requests and replaces it once closed.
+    #[tokio::test]
+    async fn pool_reuses_connections_and_replaces_closed_ones() {
+        let mock = Arc::new(Mock::default());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new()
+            .route("/ws", get(upgrade))
+            .with_state(mock.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let pool = Pool::new(format!("ws://{addr}/ws"));
+        for _ in 0..5 {
+            let reply = pool
+                .request(json!({"ticks_history": "R_100", "style": "candles", "end": "latest"}))
+                .await
+                .unwrap();
+            assert!(reply_id(&reply).is_some());
+        }
+        assert_eq!(mock.requests.load(Ordering::SeqCst), 5);
+        assert_eq!(mock.connections.load(Ordering::SeqCst), 2);
+        server.abort();
+        let closed = Pool::new(format!("ws://{addr}/ws"));
+        assert!(matches!(
+            closed.request(json!({"style": "candles"})).await,
+            Err(MarketError::Unavailable)
+        ));
+    }
+}
