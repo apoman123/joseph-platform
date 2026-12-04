@@ -1,0 +1,9 @@
+[package]
+name = "joseph-terminal-keymap"
+version = "0.1.0"
+description = "Terminal keyboard actions, default bindings and user overrides."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

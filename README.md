@@ -27,8 +27,10 @@ Futures and options are not supported.
 | `joseph-execution-engine/` | 8100 | FastAPI service: accounts and an encrypted credential vault, risk gateway, order management system (OMS), reconciliation, audit log, kill switch. The only holder of trading credentials |
 | `system-tests/` | | Cross-service tests that boot both engines |
 | `joseph-candles/` | | Standalone NumPy client of `GET /v1/candles` for machine-learning code; not part of the services |
+| `crates/` | 8040 | Cargo workspace for the Rust migration: contracts, market core and feeds, the opt-in Rust market helper, chart and terminal Wasm, indicators and keymap ([run guide](docs/migration/RUST_WORKSPACE.md)) |
 | `deploy/` | | Docker Compose stack for the three services (plus optional IB Gateway) |
-| `docs/` | | Manual, runbook, architecture, ADRs, reports |
+| `tools/` | | Repository scripts outside the service builds (Wasm build, source inventory) |
+| `docs/` | | Manual, runbook, architecture, ADRs, reports, Rust migration (`docs/migration/`) |
 
 **Trust boundary.** The browser never sees venue credentials or signing code; it sends order *intents*. Every order (manual, chart, emergency or strategy) takes one path inside the execution engine: intent → risk gateway (deny by default) → OMS → venue or broker adapter. The market engine forwards strategy signals with a separate service token. Details: [architecture index](docs/architecture/INDEX.md).
 
@@ -285,7 +287,7 @@ These come from venues, data plans or law; code cannot remove them.
 - **Users:** [User manual](docs/USER_MANUAL.md) · [Heatmaps](docs/HEATMAPS.md)
 - **Operators:** [Operations runbook](docs/OPERATIONS.md) · [Brokers](docs/BROKERS.md) · [CI/CD](docs/CI_CD.md)
 - **Script developers:** [Script development guides](docs/scripting/README.md): [indicators](docs/scripting/INDICATORS.md) · [strategies](docs/scripting/STRATEGIES.md) · [alerts](docs/scripting/ALERTS.md) · [filters](docs/scripting/FILTERS.md) · [plugin packages](docs/scripting/PLUGIN_PACKAGES.md)
-- **Contributors:** [Architecture](docs/architecture/INDEX.md) · [ADRs](docs/adr/) · [Extending](docs/EXTENDING.md) · [Coding standards](docs/standards/CODING_STANDARDS.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Feature status](docs/FEATURE_STATUS.md)
+- **Contributors:** [Architecture](docs/architecture/INDEX.md) · [ADRs](docs/adr/) · [Extending](docs/EXTENDING.md) · [Coding standards](docs/standards/CODING_STANDARDS.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Feature status](docs/FEATURE_STATUS.md) · [Rust migration proposal](docs/migration/OPENTERN_RUST_MIGRATION_PROPOSAL.md) and [baseline](docs/migration/OPENTERN_RUST_BASELINE.md)
 - **Components:** [Market engine](joseph-market-engine/README.md) · [Execution engine](joseph-execution-engine/README.md) · [Terminal](joseph-terminal/README.md) · [NumPy candle client](joseph-candles/README.md)
 - **Reports:** [Threat model](docs/reports/THREAT_MODEL.md) · [Licensing](docs/reports/LICENSING_REPORT.md) · [TradingView use-case audit](docs/reports/TRADINGVIEW_USE_CASE_AUDIT.md) · [Tests](docs/reports/TEST_REPORT.md)
 - **API contracts:** `joseph-terminal/packages/contracts/` (`schemas/`, `openapi/`, `asyncapi/`)

@@ -1156,6 +1156,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-indicators"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+]
+
+[[package]]
 name = "joseph-market-core"
 version = "0.1.0"
 dependencies = [
@@ -1204,6 +1211,10 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
 ]
+
+[[package]]
+name = "joseph-terminal-keymap"
+version = "0.1.0"
 
 [[package]]
 name = "joseph-terminal-web"

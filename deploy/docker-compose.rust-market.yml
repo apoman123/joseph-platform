@@ -22,7 +22,7 @@ services:
   binance-rust-feed:
     build:
       context: ..
-      dockerfile: rust/Dockerfile
+      dockerfile: crates/market-engine/Dockerfile
     network_mode: service:market
     depends_on:
       market:

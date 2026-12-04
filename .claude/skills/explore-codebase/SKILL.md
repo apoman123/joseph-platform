@@ -1,6 +1,6 @@
 ---
 name: explore-codebase
-description: Navigate and understand codebase structure using the knowledge graph
+description: Navigates this repository's structure with the Code Review Graph knowledge graph. Use when you need to find where something lives, how modules connect or how an execution flow runs before reading files.
 ---
 
 ## Explore Codebase
@@ -15,6 +15,10 @@ Use the code-review-graph MCP tools to find your way around the codebase.
 4. Call `list_flows_tool`, then `get_flow_tool` for one flow, to follow an execution path.
 5. Call `find_large_functions_tool` to find oversized functions.
 6. Call `list_graph_stats_tool` only when you need node, edge and language counts.
+
+## Without the MCP server
+
+If the graph MCP tools are not loaded, run the CLI from the repository root: `code-review-graph architecture`, `code-review-graph search <term>`, `code-review-graph query callers_of <name>`, `code-review-graph flows`. Run `code-review-graph update` first if the graph is stale.
 
 ## Token Efficiency Rules
 - Call `get_minimal_context_tool(task="<your task>")` before any other graph tool.

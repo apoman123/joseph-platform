@@ -1,0 +1,10 @@
+[package]
+name = "joseph-indicators"
+version = "0.1.0"
+description = "Built-in technical indicators for Joseph, computed bar by bar."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+jiff.workspace = true

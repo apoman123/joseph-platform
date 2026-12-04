@@ -22,7 +22,7 @@ _RUST_URL = "http://rust-binance.test"
 _SERIES = "binance:perp:BTCUSDT"
 _GOLDEN = (
     Path(__file__).resolve().parents[4]
-    / "rust/market-engine/fixtures/perpetual-5m-v1.json"
+    / "crates/market-engine/fixtures/perpetual-5m-v1.json"
 )
 
 

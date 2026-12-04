@@ -1,12 +1,14 @@
 [workspace]
 members = [
-    "rust/candles-client",
-    "rust/chart-core",
-    "rust/contracts",
-    "rust/market-core",
-    "rust/market-feeds",
-    "rust/market-engine",
-    "rust/terminal-web",
+    "crates/candles-client",
+    "crates/chart-core",
+    "crates/contracts",
+    "crates/indicators",
+    "crates/market-core",
+    "crates/market-feeds",
+    "crates/market-engine",
+    "crates/terminal-keymap",
+    "crates/terminal-web",
 ]
 resolver = "2"
 

@@ -77,6 +77,28 @@ The rules every contribution follows: the [Google Python Style Guide](https://go
 | Shorthand where it sets every sub-property; no redundant shorthand values; no unit after `0` (custom properties excepted); 3-digit hex; no quotes in `url()`; HTTPS URLs; no `@charset` | stylelint `declaration-block-no-redundant-longhand-properties`, `shorthand-property-no-redundant-values`, `length-zero-no-unit`, `color-hex-length`, `function-url-quotes`, `function-url-scheme-allowed-list`, `at-rule-disallowed-list` |
 | Meaningful, short class names; no browser hacks; comments explain why | review |
 
+## Rust (crates)
+
+Google publishes no Rust style guide. Crates follow `rustfmt` defaults, the
+[Rust API Guidelines](https://rust-lang.github.io/api-guidelines/) and the
+same documentation discipline as the Google guides above. CI pins the
+toolchain in `.github/workflows/rust-migration.yml`; run the checks with the
+newest stable toolchain too, because new Clippy lints fail `-D warnings`.
+
+| Rule | Enforced by |
+|---|---|
+| `// SPDX-License-Identifier: <id>` first, then a `//!` module doc on every file | review |
+| `rustfmt` default style | `cargo fmt --all -- --check` |
+| No Clippy warnings in any target, tests included | `cargo clippy --locked --workspace --all-targets -- -D warnings` |
+| A `///` doc on every item, public or private, including fields, variants, trait methods and tests; one-sentence summary in the third person ("Returns ...") that names the arguments it uses | review |
+| Naming per [RFC 430](https://rust-lang.github.io/api-guidelines/naming.html): `snake_case` items, `UpperCamelCase` types, `SCREAMING_SNAKE_CASE` constants; conversions `as_`/`to_`/`into_`; no `get_` prefix | rustc lints, Clippy |
+| Errors are typed enums deriving `thiserror::Error`; no `unwrap`/`expect` on fallible input outside tests, an `expect` message states the violated invariant | Clippy, review |
+| Money, prices and quantities are `rust_decimal::Decimal` and decimal strings on the wire; `f64` only in analysis and display code | contract tests, review |
+| Time is UTC epoch milliseconds in `_ms` integer fields; bars are `[start_ms, end_ms)` | contract tests |
+| Domain crates (`*-core`, `contracts`, `indicators`, `terminal-keymap`) depend on no HTTP, WebSocket, async runtime or adapter crate; adapters are wired in a binary's composition root | dependency check in the Rust CI job |
+| Every crate inherits `edition`, `rust-version` and `license` from the workspace; shared dependency versions live in `[workspace.dependencies]` | review |
+| Unit tests in a `#[cfg(test)] mod tests` next to the code; cross-crate and network behavior in `tests/` against local mocks, never live venues | review |
+
 ## Contracts
 
 `joseph-terminal/packages/contracts/schemas/*.schema.json` (JSON Schema 2020-12) is the single source of truth. TypeScript types are generated; Python models are contract-tested against the same files; `packages/contracts/fixtures/*.fixture.json` holds valid and invalid examples both stacks must agree on.

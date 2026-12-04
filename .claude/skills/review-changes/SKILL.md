@@ -1,6 +1,6 @@
 ---
 name: review-changes
-description: Perform a structured code review using change detection and impact
+description: Reviews a change set with Code Review Graph risk scores, test gaps and blast radius. Use when asked to review a diff, branch, commit or pull request in this repository.
 ---
 
 ## Review Changes
@@ -18,6 +18,10 @@ Review a change set with risk scores and blast radius from the knowledge graph.
 ### Output Format
 
 Group findings by risk level (high, medium, low). For each finding give what changed and why it matters, its test coverage, and the suggested fix. End with a merge recommendation.
+
+## Without the MCP server
+
+If the graph MCP tools are not loaded, run the CLI from the repository root: `code-review-graph detect-changes --base <ref> --details risk,gaps`, `code-review-graph query tests_for <name>`, `code-review-graph impact`. Run `code-review-graph update` first if the graph is stale.
 
 ## Token Efficiency Rules
 - Call `get_minimal_context_tool(task="<your task>")` before any other graph tool.

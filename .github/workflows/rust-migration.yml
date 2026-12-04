@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - 'Cargo.*'
-      - 'rust/**'
+      - 'crates/**'
+      - 'tools/build-terminal-web.sh'
       - 'joseph-terminal/apps/web/e2e-rust/**'
       - 'joseph-terminal/apps/web/playwright.rust.config.ts'
       - 'joseph-terminal/apps/web/playwright.config.ts'
@@ -21,7 +22,8 @@ on:
     branches: [main]
     paths:
       - 'Cargo.*'
-      - 'rust/**'
+      - 'crates/**'
+      - 'tools/build-terminal-web.sh'
       - 'joseph-terminal/apps/web/e2e-rust/**'
       - 'joseph-terminal/apps/web/playwright.rust.config.ts'
       - 'joseph-terminal/apps/web/playwright.config.ts'
@@ -61,7 +63,7 @@ jobs:
           import json
           import sys
 
-          pure = {"joseph-chart-core", "joseph-market-core", "joseph-terminal-web"}
+          pure = {"joseph-chart-core", "joseph-indicators", "joseph-market-core", "joseph-terminal-keymap", "joseph-terminal-web"}
           forbidden = {"axum", "reqwest", "tokio-tungstenite", "joseph-market-feeds", "joseph-market-engine"}
           for package in json.load(sys.stdin)["packages"]:
               name = package["name"]
@@ -83,7 +85,7 @@ jobs:
       - run: pnpm --dir joseph-terminal install --frozen-lockfile
       - run: pnpm --dir joseph-terminal --filter @joseph/web exec playwright install --with-deps "$E2E_BROWSER"
       - name: Build local fixture image
-        run: docker build -f rust/Dockerfile -t joseph-rust-slice:test .
+        run: docker build -f crates/market-engine/Dockerfile -t joseph-rust-slice:test .
       - name: Start the fixture server
         run: |
           docker run -d --rm --name joseph-rust-slice -p 127.0.0.1:8040:8040 joseph-rust-slice:test

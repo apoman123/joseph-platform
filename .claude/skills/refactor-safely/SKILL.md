@@ -1,6 +1,6 @@
 ---
 name: refactor-safely
-description: Plan and execute safe refactoring using dependency analysis
+description: Plans renames, dead-code removal and function splits from Code Review Graph dependency analysis. Use before a refactor that moves, renames or deletes code in this repository.
 ---
 
 ## Refactor Safely
@@ -15,6 +15,10 @@ Plan a refactor from the dependency graph and apply renames from a preview.
 4. Before a large refactor, call `get_impact_radius_tool` and `get_affected_flows_tool` to see the dependents and critical paths involved.
 5. Call `find_large_functions_tool` to find functions worth splitting.
 6. After the change, call `detect_changes_tool` to confirm the impact matches the plan.
+
+## Without the MCP server
+
+If the graph MCP tools are not loaded, run the CLI from the repository root: `code-review-graph refactor`, `code-review-graph dead-code`, `code-review-graph impact`, `code-review-graph large-functions`. Run `code-review-graph update` first if the graph is stale.
 
 ## Token Efficiency Rules
 - Call `get_minimal_context_tool(task="<your task>")` before any other graph tool.

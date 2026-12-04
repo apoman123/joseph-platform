@@ -1,13 +1,9 @@
 {
   "mcpServers": {
     "code-review-graph": {
+      "type": "stdio",
       "command": "uvx",
-      "args": [
-        "code-review-graph",
-        "serve"
-      ],
-      "cwd": "/home/apoman123/joseph-platform",
-      "type": "stdio"
+      "args": ["code-review-graph", "serve"]
     }
   }
 }
