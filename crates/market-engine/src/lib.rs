@@ -124,6 +124,56 @@ pub fn router_with(
         .with_state(app)
 }
 
+/// Generated files of the Rust Terminal app and their media types.
+const TERMINAL_ASSETS: [(&str, &str); 4] = [
+    ("index.html", "text/html; charset=utf-8"),
+    ("app.css", "text/css"),
+    ("terminal_app.js", "text/javascript"),
+    ("terminal_app_bg.wasm", "application/wasm"),
+];
+
+/// Serves the Rust/Wasm Terminal built into `dir` (see
+/// `tools/build-terminal-app.sh`) under `/terminal/`. Only the app's
+/// allowlisted files are served; it talks to the same origin's v1 API.
+pub fn with_rust_terminal(app: Router, dir: PathBuf) -> Router {
+    let index_dir = dir.clone();
+    app.route(
+        "/terminal",
+        get(|| async { axum::response::Redirect::permanent("/terminal/") }),
+    )
+    .route(
+        "/terminal/",
+        get(move || terminal_asset(index_dir.clone(), "index.html".into())),
+    )
+    .route(
+        "/terminal/{file}",
+        get(move |Path(file): Path<String>| terminal_asset(dir.clone(), file)),
+    )
+}
+
+/// Returns the allowlisted Terminal `file` from `dir`, or 404 when it is
+/// unknown or has yet to be built.
+async fn terminal_asset(dir: PathBuf, file: String) -> Response {
+    let Some((name, content_type)) = TERMINAL_ASSETS.iter().find(|(name, _)| *name == file) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(dir.join(name)).await {
+        Ok(content) => (
+            [
+                (header::CONTENT_TYPE, *content_type),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            content,
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::NOT_FOUND,
+            "Build the Rust Terminal first: tools/build-terminal-app.sh",
+        )
+            .into_response(),
+    }
+}
+
 /// Adds the Binance board to an internal Market helper router. The caller
 /// binds this router to loopback and enforces tenant entitlements in Market.
 pub fn with_binance_spot_overview(app: Router, overview: Arc<BinanceSpotOverview>) -> Router {

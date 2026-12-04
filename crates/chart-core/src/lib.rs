@@ -17,7 +17,7 @@ pub struct Bar {
 }
 
 /// Supported candlestick price transformations.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PriceStyle {
     /// Display observed OHLC.
     Candles,
@@ -81,18 +81,7 @@ pub fn layout(
         return None;
     }
 
-    let mut previous = None;
-    let prices: Vec<_> = bars
-        .iter()
-        .map(|&bar| match style {
-            PriceStyle::Candles => bar,
-            PriceStyle::HeikinAshi => {
-                let transformed = heikin_ashi(bar, previous);
-                previous = Some(transformed);
-                transformed
-            }
-        })
-        .collect();
+    let prices = transform(bars, style);
     let min = prices
         .iter()
         .map(|bar| bar.low)
@@ -126,6 +115,24 @@ pub fn layout(
         body_width: (width * (interval_ms / span) * 0.66).clamp(1.0, 24.0),
         candles,
     })
+}
+
+/// Returns `bars` in the price `style`, in the same order and with the same
+/// times. Heikin-Ashi smoothing starts from the first bar, so a renderer that
+/// shows a window of a longer history transforms the whole history and lays
+/// out the visible slice with [`PriceStyle::Candles`].
+pub fn transform(bars: &[Bar], style: PriceStyle) -> Vec<Bar> {
+    let mut previous = None;
+    bars.iter()
+        .map(|&bar| match style {
+            PriceStyle::Candles => bar,
+            PriceStyle::HeikinAshi => {
+                let transformed = heikin_ashi(bar, previous);
+                previous = Some(transformed);
+                transformed
+            }
+        })
+        .collect()
 }
 
 /// Transforms `bar` using the prior smoothed bar, or the observed open and
@@ -164,6 +171,34 @@ mod tests {
         let layout = layout(&[first, last], PriceStyle::Candles, 60_000.0, 300.0, 200.0).unwrap();
         assert_eq!(layout.candles[0].x, 50.0);
         assert_eq!(layout.candles[1].x, 250.0);
+    }
+
+    /// Transforming a whole series matches the layout of that series.
+    #[test]
+    fn transform_matches_layout_prices() {
+        let bars = [
+            Bar {
+                start_ms: 0.0,
+                open: 10.0,
+                high: 18.0,
+                low: 8.0,
+                close: 14.0,
+            },
+            Bar {
+                start_ms: 60_000.0,
+                open: 24.0,
+                high: 30.0,
+                low: 20.0,
+                close: 26.0,
+            },
+        ];
+        let smoothed = transform(&bars, PriceStyle::HeikinAshi);
+        assert_eq!((smoothed[1].open, smoothed[1].close), (12.25, 25.0));
+        assert_eq!(transform(&bars, PriceStyle::Candles), bars);
+        let direct = layout(&bars, PriceStyle::HeikinAshi, 60_000.0, 200.0, 100.0).unwrap();
+        let staged = layout(&smoothed, PriceStyle::Candles, 60_000.0, 200.0, 100.0).unwrap();
+        assert_eq!(direct.min_price, staged.min_price);
+        assert_eq!(direct.candles[1].open_y, staged.candles[1].open_y);
     }
 
     /// A gap-up smoothed candle can open below the new bar's observed low.
