@@ -58,7 +58,8 @@ import {
 import {HeatmapToolbar} from './toolbar';
 import {HeatmapTooltip} from './tooltip';
 import {DEFAULT_LAYOUT, layoutHeatmap} from './treemap';
-import {HeatmapTileLayer, type TilePresentation} from './tile-layer';
+import {HeatmapTileLayer} from './tile-layer';
+import type {TilePresentation} from './tile-types';
 import {useHeatmapWasm} from './wasm-layout';
 
 /** Command id of the watchlist's "add instrument" command. */
@@ -136,7 +137,9 @@ export function Heatmap({
   onDismiss?: () => void;
 }): ReactElement {
   const workspace = useStore(runtime.workspace);
-  const panelKey = onDismiss ? 'heatmap.overview' : `heatmap.${chart.chart_id}`;
+  // A boolean, so a new `onDismiss` identity does not rebuild the layout.
+  const overview = onDismiss !== undefined;
+  const panelKey = overview ? 'heatmap.overview' : `heatmap.${chart.chart_id}`;
   const saved = (workspace.panels as Record<string, unknown> | undefined)?.[
     panelKey
   ];
@@ -215,11 +218,11 @@ export function Heatmap({
         colorMetric?.scale === 'sequential' ? 'sequential' : 'diverging',
         colors,
         colorMetric?.format === 'percent',
-        onDismiss && colorMetric
+        overview && colorMetric
           ? OVERVIEW_SATURATION[colorMetric.id]
           : undefined
       ),
-    [view, colorMetric, colors, onDismiss]
+    [view, colorMetric, colors, overview]
   );
   const layout = useMemo(
     () =>
@@ -227,11 +230,11 @@ export function Heatmap({
         ? layoutHeatmap(
             view.groups,
             {x: 0, y: 0, w: size.w, h: size.h},
-            onDismiss ? {...DEFAULT_LAYOUT, overflowGroups: true} : undefined,
+            overview ? {...DEFAULT_LAYOUT, overflowGroups: true} : undefined,
             geometry
           )
         : {groups: [], tiles: []},
-    [view, size.w, size.h, geometry, onDismiss]
+    [view, size.w, size.h, geometry, overview]
   );
   const contentHeight = layout.groups.reduce(
     (height, group) => Math.max(height, group.box.y + group.box.h),
@@ -239,7 +242,7 @@ export function Heatmap({
   );
   const groupReturns = useMemo(() => {
     const results = new Map<string, {sum: number; weight: number}>();
-    if (!onDismiss || colorMetric?.format !== 'percent') return results;
+    if (!overview || colorMetric?.format !== 'percent') return results;
     for (const row of view?.tiles ?? []) {
       if (row.group === null || row.color === null) continue;
       const group = results.get(row.group) ?? {sum: 0, weight: 0};
@@ -248,7 +251,7 @@ export function Heatmap({
       results.set(row.group, group);
     }
     return results;
-  }, [colorMetric, onDismiss, view]);
+  }, [colorMetric, overview, view]);
   const currency = snapshot?.currency ?? '';
   const fillOf = useCallback(
     (row: PreparedTile) => {
@@ -466,8 +469,8 @@ export function Heatmap({
   const menuRow = menu ? view?.tiles[menu.index] : undefined;
 
   useEffect(() => {
-    if (onDismiss && tilesRef.current) tilesRef.current.scrollTop = 0;
-  }, [onDismiss, settings.zoom, snapshot?.dataset]);
+    if (overview && tilesRef.current) tilesRef.current.scrollTop = 0;
+  }, [overview, settings.zoom, snapshot?.dataset]);
 
   useEffect(() => {
     const onChange = () =>
@@ -511,7 +514,10 @@ export function Heatmap({
       ) {
         return;
       }
+      // The overview owns this Escape: the terminal's hotkeys (such as
+      // cancelling a drawing) must not also handle it.
       event.preventDefault();
+      event.stopPropagation();
       if (settings.zoom !== null) save({zoom: null});
       else onDismiss();
     };
@@ -694,7 +700,7 @@ export function Heatmap({
         <div
           ref={attachMap}
           className={styles.map}
-          data-scrollable={onDismiss ? 'true' : undefined}
+          data-scrollable={overview ? 'true' : undefined}
           role="group"
           aria-label={`${snapshot?.dataset_label ?? 'Heatmap'} tiles`}
           onPointerMove={onPointerMove}
@@ -743,8 +749,7 @@ export function Heatmap({
                 key={`h-${group.name}`}
                 type="button"
                 className={styles.groupHeader}
-                aria-label={group.name}
-                aria-description={change ?? undefined}
+                aria-label={change ? `${group.name} ${change}` : group.name}
                 style={{
                   left: group.header.x,
                   top: group.header.y,

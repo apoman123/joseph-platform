@@ -90,7 +90,7 @@ export const priceRangeTool: ToolPlugin = {
     group: 'measure',
     icon: 'ruler',
     anchorCount: 2,
-    hotkey: 'alt+m',
+    hotkey: 'alt+shift+m',
   },
   defaultStyle: palette => ({
     color: palette.user,

@@ -143,6 +143,90 @@ describe('metrics and grouping', () => {
   });
 });
 
+describe('supplied layout weights', () => {
+  const stocks = demoHeatmapSnapshot({type: 'stocks'}, NOW);
+  const [first, ...rest] = stocks.tiles;
+  if (!first) throw new Error('DEMO snapshot has no tiles');
+  /**
+   * Prepares a view in which the first tile lacks its size metric.
+   * @param layoutWeight Weight the engine supplies for the first tile.
+   * @param size Size metric in effect.
+   * @return Prepared view.
+   */
+  const viewWith = (layoutWeight: string | undefined, size = 'market_cap') =>
+    prepareView(
+      {
+        ...stocks,
+        tiles: [
+          {
+            ...first,
+            key: 'weighted',
+            metrics: {...first.metrics, market_cap: undefined},
+            layout_weight: layoutWeight,
+          },
+          ...rest,
+        ],
+      },
+      {
+        size,
+        defaultSize: 'market_cap',
+        color: 'change_1d',
+        grouping: 'sector',
+        zoom: null,
+      }
+    );
+  const weightOf = (view: ReturnType<typeof prepareView>) =>
+    view.tiles.find(row => row.tile.key === 'weighted')?.weight;
+
+  it('sizes a tile without the default metric by its layout weight', () => {
+    const view = viewWith('1250.5');
+    expect(weightOf(view)).toBe(1250.5);
+    expect(view.withoutSize).toBe(0);
+  });
+
+  it('ignores missing, non-positive and non-finite layout weights', () => {
+    for (const weight of [undefined, '0', '-5', 'NaN', 'Infinity', 'abc']) {
+      const view = viewWith(weight);
+      expect(weightOf(view)).toBeUndefined();
+      expect(view.withoutSize).toBe(1);
+    }
+  });
+
+  it('uses layout weights only for the default size metric', () => {
+    const view = prepareView(
+      {
+        ...stocks,
+        tiles: [
+          {...first, key: 'weighted', metrics: {}, layout_weight: '10'},
+          ...rest,
+        ],
+      },
+      {
+        size: 'volume',
+        defaultSize: 'market_cap',
+        color: 'change_1d',
+        grouping: 'sector',
+        zoom: null,
+      }
+    );
+    expect(weightOf(view)).toBeUndefined();
+  });
+
+  it('prefers a measured size over the layout weight', () => {
+    const view = prepareView(
+      {...stocks, tiles: [{...first, key: 'weighted', layout_weight: '1'}]},
+      {
+        size: 'market_cap',
+        defaultSize: 'market_cap',
+        color: 'change_1d',
+        grouping: 'sector',
+        zoom: null,
+      }
+    );
+    expect(weightOf(view)).toBe(Number(first.metrics?.market_cap));
+  });
+});
+
 describe('formatting', () => {
   it('formats percentages, amounts and ratios', () => {
     expect(formatMetric({format: 'percent'}, 1.234, 'USD')).toBe('+1.23%');

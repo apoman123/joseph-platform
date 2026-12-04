@@ -316,7 +316,8 @@ export function prepareView(
       !mono && options.size === options.defaultSize && tile.layout_weight
         ? Number(tile.layout_weight)
         : 0;
-    const sizeValue = measured ?? (supplied > 0 && Number.isFinite(supplied) ? supplied : null);
+    const sizeValue =
+      measured ?? (supplied > 0 && Number.isFinite(supplied) ? supplied : null);
     if (!mono && (sizeValue === null || sizeValue <= 0)) {
       withoutSize += 1;
       return;

@@ -26,7 +26,7 @@ export const DEFAULT_HOTKEYS: Readonly<Record<string, string>> = {
   'alt+r': 'drawing.tool.rectangle',
   'alt+f': 'drawing.tool.fib-retracement',
   'alt+m': 'market.overview.toggle',
-  'shift+alt+q': 'drawing.tool.price-range',
+  'shift+alt+m': 'drawing.tool.price-range',
   'alt+1': 'layout.1',
   'alt+2': 'layout.2h',
   'alt+4': 'layout.4',

@@ -9,6 +9,7 @@ on:
       - 'joseph-terminal/apps/web/e2e-rust/**'
       - 'joseph-terminal/apps/web/playwright.rust.config.ts'
       - 'joseph-terminal/apps/web/playwright.config.ts'
+      - 'joseph-terminal/apps/web/playwright.browser.ts'
       - 'joseph-terminal/apps/web/e2e/heatmap.spec.ts'
       - 'joseph-terminal/apps/web/src/shell/**'
       - 'joseph-terminal/Dockerfile'
@@ -27,6 +28,7 @@ on:
       - 'joseph-terminal/apps/web/e2e-rust/**'
       - 'joseph-terminal/apps/web/playwright.rust.config.ts'
       - 'joseph-terminal/apps/web/playwright.config.ts'
+      - 'joseph-terminal/apps/web/playwright.browser.ts'
       - 'joseph-terminal/apps/web/e2e/heatmap.spec.ts'
       - 'joseph-terminal/apps/web/src/shell/**'
       - 'joseph-terminal/Dockerfile'
@@ -104,6 +106,6 @@ jobs:
         with:
           name: rust-migration-${{ matrix.browser }}-results
           path: |
-            target/playwright-rust
+            joseph-terminal/apps/web/test-results-rust
             joseph-terminal/apps/web/test-results
           if-no-files-found: ignore

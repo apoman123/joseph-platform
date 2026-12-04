@@ -247,7 +247,9 @@ Nothing in the browser enables live trading. The engine checks every order again
 | ⌘Z; ⇧⌘Z or ⌘Y | Undo; redo |
 | Delete, Backspace | Delete the selected drawing |
 | Esc | Cancel a drawing or clear the selection |
-| Alt T / H / R / F / M | Trendline / horizontal line / rectangle / Fib / measure |
+| Alt T / H / R / F | Trendline / horizontal line / rectangle / Fib |
+| Alt ⇧ M | Measure |
+| Alt M | Market overview (Esc zooms out, then closes it) |
 | Alt 1 / 2 / 4 / 8 | One / two side by side / four / eight charts |
 | Alt B / Alt S | Buy / sell ticket |
 | Alt 0 | Fit all bars |

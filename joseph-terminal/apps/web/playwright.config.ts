@@ -10,6 +10,7 @@
  */
 
 import {defineConfig, devices} from '@playwright/test';
+import {desktopProfile} from './playwright.browser';
 
 /** Port used by the test server. */
 const PORT = Number(process.env.E2E_PORT ?? 3157);
@@ -18,12 +19,7 @@ const PORT = Number(process.env.E2E_PORT ?? 3157);
 const DIST_DIR = process.env.E2E_DIST_DIR ?? '.next/e2e';
 
 /** Desktop browser profile, defaulting to Chromium for the main suite. */
-const profile =
-  process.env.E2E_BROWSER === 'firefox'
-    ? 'Desktop Firefox'
-    : process.env.E2E_BROWSER === 'webkit'
-      ? 'Desktop Safari'
-      : 'Desktop Chrome';
+const profile = desktopProfile();
 
 export default defineConfig({
   testDir: './e2e',

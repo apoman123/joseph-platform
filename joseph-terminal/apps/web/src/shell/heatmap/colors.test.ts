@@ -75,6 +75,31 @@ describe('legend segmentation', () => {
     expect(legend.step).toBeLessThanOrEqual(1);
   });
 
+  it('splits a fixed overview saturation into three steps per side', () => {
+    const values = [-0.4, 0.1, 0.3, 0.2];
+    const day = buildLegend(values, 'diverging', scheme('classic'), true, 3);
+    expect(day.step).toBe(1);
+    expect(day.segments[6]?.label).toBe('+3%');
+    expect(segmentOf(day, 2.6)).toBe(6);
+    const year = buildLegend(values, 'diverging', scheme('classic'), true, 30);
+    expect(year.step).toBe(10);
+    expect(year.segments[0]?.label).toBe('−30%');
+    // Without a positive saturation the data's spread decides.
+    for (const saturation of [undefined, 0, -3]) {
+      expect(
+        buildLegend(values, 'diverging', scheme('classic'), true, saturation)
+          .step
+      ).toBe(buildLegend(values, 'diverging', scheme('classic'), true).step);
+    }
+  });
+
+  it('keeps sequential legends on the data spread with a saturation', () => {
+    const values = [0.4, 0.9, 1.1, 2.5, 3];
+    expect(
+      buildLegend(values, 'sequential', scheme('classic'), false, 30).step
+    ).toBe(0.5);
+  });
+
   it('starts one-directional metrics at zero', () => {
     const legend = buildLegend(
       [0.4, 0.9, 1.1, 2.5, 3],

@@ -123,6 +123,11 @@ kbd {
   z-index: 1;
 }
 
+/* Focus moves to the region itself when it opens; its controls keep rings. */
+.terminal__overview:focus {
+  outline: none;
+}
+
 .terminal__body[data-market-overview='true'] > .terminal__charts,
 .terminal__body[data-market-overview='true'] > .drawbar,
 .terminal__body[data-market-overview='true'] > .panel--bottom {
