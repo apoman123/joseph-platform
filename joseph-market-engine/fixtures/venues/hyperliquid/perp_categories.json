@@ -1,0 +1,18 @@
+[
+ [
+  "flx:GOLD",
+  "commodities"
+ ],
+ [
+  "xyz:NVDA",
+  "stocks"
+ ],
+ [
+  "xyz:TSLA",
+  "stocks"
+ ],
+ [
+  "xyz:XYZ100",
+  "indices"
+ ]
+]

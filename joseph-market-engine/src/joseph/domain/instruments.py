@@ -192,6 +192,38 @@ class InstrumentId:
         )
 
 
+_HYPERLIQUID_DEX_ALIAS = re.compile(
+    r"^HYPERLIQUID:([A-Za-z0-9]{1,16}):([A-Za-z0-9]{1,32})$", re.IGNORECASE
+)
+"""OpenTern-style ``HYPERLIQUID:{dex}:{COIN}`` symbol of a HIP-3 perp."""
+
+
+def resolve_alias(text: str) -> InstrumentId | None:
+    """Resolves a catalog alias to the canonical instrument id it names.
+
+    Hyperliquid builder-deployed (HIP-3) perpetuals trade as ``{dex}:{COIN}``
+    (``xyz:TSLA``); their canonical id is ``hyperliquid:perp:{dex}/{COIN}``
+    and the OpenTern-style alias is ``HYPERLIQUID:{dex}:{COIN}``. Dex names
+    are lowercase at the venue, so the dex part is lowercased; the coin keeps
+    its case. A market type in the dex position (``hyperliquid:perp:BTC``)
+    is a canonical id, not an alias.
+
+    Args:
+        text: Search text such as ``HYPERLIQUID:xyz:TSLA``.
+
+    Returns:
+        The canonical id, or ``None`` when the text is not an alias.
+    """
+    match = _HYPERLIQUID_DEX_ALIAS.match(text.strip())
+    if match is None or match.group(1).lower() in set(MarketType):
+        return None
+    return InstrumentId(
+        Venue.HYPERLIQUID,
+        MarketType.PERP,
+        f"{match.group(1).lower()}/{match.group(2)}",
+    )
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class InstrumentKey:
     """Full structured identity of a contract (contract ``InstrumentKey``).

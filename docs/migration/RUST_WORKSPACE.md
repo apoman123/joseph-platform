@@ -90,11 +90,17 @@ their adapters close a bar when the first update of a later bar arrives.
 Hyperliquid and MEXC have none either; when a later bar starts, their
 adapters fetch the closed bar over REST and emit it as final, as the Python
 adapters do. Hyperliquid's `1w` opens on Thursday and its `1M` is a 30-day
-epoch bucket, so neither is offered. Builder-deployed (HIP-3) dexes, which
-list the stock, index, FX and commodity perpetuals, are not served: the
-Python adapter lists only the main dex and their `dex:COIN` names do not fit
-the v1 instrument ID. The Hyperliquid adapter also parses the hourly
-predicted funding from `metaAndAssetCtxs`. MEXC pushes are Protobuf binary
+epoch bucket, so neither is offered. Builder-deployed (HIP-3) dex coins,
+which include the stock, index, FX and commodity perpetuals, use the Market
+service ID `hyperliquid:perp:{dex}/{COIN}` (`hyperliquid:perp:xyz/TSLA`).
+The adapter translates the ID to the native `{dex}:{COIN}` name for
+`candleSnapshot`, `l2Book` and the WebSocket `candle` and `l2Book`
+subscriptions, with the same capabilities as main-dex coins; main-dex IDs
+such as `hyperliquid:perp:BTC` are unchanged. The Hyperliquid adapter also
+parses the hourly predicted funding from `metaAndAssetCtxs`, sending the
+`dex` parameter for a HIP-3 coin. The v1 instrument search resolves the
+OpenTern-style alias `HYPERLIQUID:{dex}:{COIN}` to that ID, as the Python
+catalog does. MEXC pushes are Protobuf binary
 frames since MEXC retired its JSON stream on 2026-12-01. The adapter decodes
 them using the official `.proto` definitions vendored with their license in
 [`crates/market-feeds/proto/mexc`](../../crates/market-feeds/proto/mexc/NOTICE).

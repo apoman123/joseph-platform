@@ -311,6 +311,48 @@ def test_search_never_merges_same_symbol_across_venues(
     assert len(ids) == len(set(ids))
 
 
+def test_hyperliquid_hip3_perps_are_served_by_dex_and_coin(
+    venue_client: tuple[testclient.TestClient, respx.Router],
+    contract_validate: Validate,
+) -> None:
+    """``xyz:TSLA`` is ``hyperliquid:perp:xyz/TSLA`` and its alias resolves."""
+    client, router = venue_client
+    instrument_id = "hyperliquid:perp:xyz/TSLA"
+    found = client.get(
+        "/v1/instruments", params={"q": "HYPERLIQUID:xyz:TSLA"}
+    ).json()
+    contract_validate("market.schema.json", "InstrumentList", found)
+    (tsla,) = found["instruments"]
+    assert tsla["instrument_id"] == instrument_id
+    assert tsla["asset_class"] == "EQUITY"
+    assert tsla["key"]["venue_market_id"] == "xyz/TSLA"
+    assert tsla["key"]["canonical_base"] == "TSLA"
+    listed = client.get(
+        "/v1/instruments", params={"venue": "hyperliquid", "q": "BTC"}
+    ).json()["instruments"]
+    assert listed[0]["instrument_id"] == "hyperliquid:perp:BTC"
+    assert listed[0]["asset_class"] == "CRYPTO"
+    batch = client.get(
+        "/v1/candles",
+        params={"instrument_id": instrument_id, "tf": "5m", "limit": 3},
+    )
+    assert batch.status_code == 200, batch.text
+    contract_validate("market.schema.json", "CandleBatch", batch.json())
+    assert batch.json()["instrument_id"] == instrument_id
+    coins = [
+        json.loads(call.request.content)["req"]["coin"]
+        for call in router.calls
+        if b"candleSnapshot" in call.request.content
+    ]
+    assert coins == ["xyz:TSLA"]
+    snapshot = client.get(
+        "/v1/market/snapshot", params={"instrument_id": instrument_id}
+    )
+    assert snapshot.status_code == 200, snapshot.text
+    contract_validate("market.schema.json", "MarketSnapshot", snapshot.json())
+    assert snapshot.json()["funding"]["rate"] == "0.0000125"
+
+
 def test_weekly_bars_are_aggregated_not_relabelled(
     venue_client: tuple[testclient.TestClient, respx.Router],
 ) -> None:

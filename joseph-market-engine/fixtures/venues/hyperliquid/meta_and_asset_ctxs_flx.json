@@ -1,0 +1,50 @@
+[
+ {
+  "collateralToken": 360,
+  "marginTables": [],
+  "universe": [
+   {
+    "marginMode": "strictIsolated",
+    "marginTableId": 10,
+    "maxLeverage": 10,
+    "name": "flx:GOLD",
+    "onlyIsolated": true,
+    "szDecimals": 4
+   },
+   {
+    "marginMode": "strictIsolated",
+    "marginTableId": 3,
+    "maxLeverage": 3,
+    "name": "flx:NEWCOIN",
+    "onlyIsolated": true,
+    "szDecimals": 0
+   }
+  ]
+ },
+ [
+  {
+   "dayBaseVlm": "120.5",
+   "dayNtlVlm": "502210.1",
+   "funding": "-0.0000031",
+   "impactPxs": null,
+   "markPx": "4168.1",
+   "midPx": null,
+   "openInterest": "310.25",
+   "oraclePx": "4167.9",
+   "premium": null,
+   "prevDayPx": "4150.2"
+  },
+  {
+   "dayBaseVlm": "0.0",
+   "dayNtlVlm": "0.0",
+   "funding": "0.0",
+   "impactPxs": null,
+   "markPx": "0.5123",
+   "midPx": null,
+   "openInterest": "0.0",
+   "oraclePx": "0.5123",
+   "premium": null,
+   "prevDayPx": "0.5123"
+  }
+ ]
+]

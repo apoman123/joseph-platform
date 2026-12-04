@@ -94,7 +94,7 @@ export type CalendarId = '24x7' | 'XTAI' | 'XNYS' | 'USBOND';
  */
 export type MarketType = 'perp' | 'spot' | 'future' | 'stock' | 'etf' | 'rate';
 /**
- * Canonical venue-scoped instrument id `{venue}:{market_type}:{venue_market_id}`, e.g. `binance:perp:BTCUSDT`, `hyperliquid:perp:BTC`, `twse:stock:2330`, `tpex:etf:00679B`, `nasdaq:etf:TLT`, `cboe:etf:GOVT` or `treasury:rate:UST10Y`. The same base asset on two venues is two instruments.
+ * Canonical venue-scoped instrument id `{venue}:{market_type}:{venue_market_id}`, e.g. `binance:perp:BTCUSDT`, `hyperliquid:perp:BTC`, `hyperliquid:perp:xyz/TSLA`, `twse:stock:2330`, `tpex:etf:00679B`, `nasdaq:etf:TLT`, `cboe:etf:GOVT` or `treasury:rate:UST10Y`. A Hyperliquid builder-deployed (HIP-3) dex coin, native `{dex}:{COIN}` such as `xyz:TSLA`, uses `hyperliquid:perp:{dex}/{COIN}`; main-dex IDs never contain `/`. The same base asset on two venues is two instruments.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "InstrumentId".

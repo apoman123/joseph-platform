@@ -246,13 +246,18 @@ class InstrumentRegistry:
         Returns:
             Exact-venue instruments, best matches first: an exact base or
             native id match, then a base prefix match, then by status,
-            venue order and native id.
+            venue order and native id. An alias such as
+            ``HYPERLIQUID:xyz:TSLA`` (``instruments.resolve_alias``) matches
+            only the instrument it names.
 
         Raises:
             domain_errors.NotFoundError: If ``venue`` is not configured.
             domain_errors.JosephError: If ``venue`` is given and its adapter
                 fails.
         """
+        alias = instruments.resolve_alias(query or "")
+        if alias is not None:
+            return await self._search_alias(alias, venue, market_type)
         needle = (query or "").strip().upper()
         venue_rank = {v: i for i, v in enumerate(self._adapters)}
         matches = []
@@ -296,3 +301,47 @@ class InstrumentRegistry:
             )
         matches.sort(key=lambda item: item[0])
         return [row for _, row in matches[:limit]]
+
+    async def _search_alias(
+        self,
+        alias: instruments.InstrumentId,
+        venue: instruments.Venue | None,
+        market_type: instruments.MarketType | None,
+    ) -> list[instruments.Instrument]:
+        """Finds the instrument a catalog alias names.
+
+        Args:
+            alias: Canonical id the alias resolves to.
+            venue: Optional venue filter.
+            market_type: Optional market-type filter.
+
+        Returns:
+            The named instrument (compared without case), or nothing when
+            the filters exclude it, its venue is not configured or, without
+            a venue filter, the venue cannot be reached.
+
+        Raises:
+            domain_errors.NotFoundError: If ``venue`` is not configured.
+            domain_errors.JosephError: If ``venue`` is given and its adapter
+                fails.
+        """
+        if venue is not None and venue not in self._adapters:
+            raise domain_errors.NotFoundError(
+                f"venue {venue.value} is not enabled"
+            )
+        if (
+            (venue is not None and venue is not alias.venue)
+            or (
+                market_type is not None and market_type is not alias.market_type
+            )
+            or alias.venue not in self._adapters
+        ):
+            return []
+        try:
+            rows = await self.all_instruments(alias.venue)
+        except domain_errors.JosephError:
+            if venue is not None:
+                raise
+            return []
+        wanted = str(alias).upper()
+        return [row for row in rows if str(row.instrument_id).upper() == wanted]

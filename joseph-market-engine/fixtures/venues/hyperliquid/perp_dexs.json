@@ -1,0 +1,44 @@
+[
+ null,
+ {
+  "assetToFundingMultiplier": [
+   [
+    "xyz:TSLA",
+    "1.0"
+   ]
+  ],
+  "assetToStreamingOiCap": [
+   [
+    "xyz:NVDA",
+    "50000000.0"
+   ],
+   [
+    "xyz:TSLA",
+    "50000000.0"
+   ],
+   [
+    "xyz:XYZ100",
+    "150000000.0"
+   ]
+  ],
+  "deployer": "0x88806a71d74ad0a510b350545c9ae490912f0888",
+  "feeRecipient": "0x97f46f90c04efb91d0d740bd263e76683ca6f904",
+  "fullName": "XYZ",
+  "name": "xyz",
+  "oracleUpdater": null
+ },
+ {
+  "assetToFundingMultiplier": [],
+  "assetToStreamingOiCap": [
+   [
+    "flx:GOLD",
+    "10000000.0"
+   ]
+  ],
+  "deployer": "0x5e89b26d8d66da9888c835c9bfcc2aa51813e152",
+  "feeRecipient": null,
+  "fullName": "test dex",
+  "name": "flx",
+  "oracleUpdater": null
+ }
+]
