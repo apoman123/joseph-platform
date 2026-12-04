@@ -28,10 +28,12 @@ axum = { version = "0.8", features = ["ws"] }
 csv = "1"
 futures-util = "0.3"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
+jsonschema = { version = "0.64", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision"] }
+sqlx = { version = "0.8.6", default-features = false, features = ["any", "postgres", "runtime-tokio", "sqlite", "tls-rustls-ring-webpki"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
