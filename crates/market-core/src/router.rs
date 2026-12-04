@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Market data port that dispatches each series to its venue and market-type provider.
 
-use crate::{CandleStream, Capabilities, HistoryWindow, MarketDataPort, MarketError, Series};
+use crate::{
+    CandleStream, Capabilities, HistoryWindow, MarketDataPort, MarketError, Series, Volume,
+};
 use futures_util::future::{BoxFuture, ready};
 use joseph_contracts::{Candle, FeedState, Instrument, MarketType, Source, Transport, Venue};
 use std::{collections::HashMap, sync::Arc};
@@ -53,6 +55,11 @@ impl MarketDataPort for MarketRouter {
     /// Returns the routed provider's capabilities for `instrument`.
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         self.provider(instrument)?.capabilities(instrument)
+    }
+
+    /// Returns the routed provider's volume disclosure for `instrument`.
+    fn volume(&self, instrument: &Instrument) -> Result<Volume, MarketError> {
+        self.provider(instrument)?.volume(instrument)
     }
 
     /// Returns the routed provider's validation of `series`.
@@ -191,6 +198,10 @@ mod tests {
             router.validate(&coinbase).unwrap().live,
             LiveMode::Polling { .. }
         ));
+        assert_eq!(
+            router.volume(&coinbase.instrument).unwrap(),
+            Volume::Reported
+        );
         for rejected in [
             series("bybit:spot:S_BTCUSDT", Timeframe::Minute),
             series("kraken:spot:XBTUSD", Timeframe::Minute),
@@ -201,6 +212,9 @@ mod tests {
                 router.validate(&rejected),
                 Err(MarketError::InvalidRequest(_))
             ));
+            if rejected.instrument.venue() == Venue::Kraken {
+                assert!(router.volume(&rejected.instrument).is_err());
+            }
             let window = HistoryWindow {
                 series: rejected.clone(),
                 from_ms: 0,

@@ -6,10 +6,14 @@
 //! decimal parsing and paging shared by the adapters.
 
 pub mod binance;
+pub mod bitget;
 pub mod bybit;
 pub mod coinbase;
+pub mod deriv;
 mod http;
 pub mod kraken;
+pub mod lighter;
+pub mod mexc;
 mod normalize;
 pub mod okx;
 pub mod overview;

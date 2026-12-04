@@ -99,6 +99,16 @@ pub enum LiveMode {
     },
 }
 
+/// Whether a provider's candles carry venue-reported traded volume.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Volume {
+    /// The venue reports traded base volume for each bar.
+    Reported,
+    /// The venue publishes reference quotes without exchange volume, so
+    /// candles carry a zero `base_volume` that is not a measurement.
+    Missing,
+}
+
 /// What a provider offers for one instrument.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Capabilities {
@@ -126,6 +136,12 @@ pub trait MarketDataPort: Send + Sync {
             ));
         }
         Ok(capabilities)
+    }
+
+    /// Returns whether candles of `instrument` carry venue-reported volume,
+    /// or InvalidRequest as `capabilities` does. Defaults to Reported.
+    fn volume(&self, instrument: &Instrument) -> Result<Volume, MarketError> {
+        self.capabilities(instrument).map(|_| Volume::Reported)
     }
 
     /// Returns history provenance for `series`, including for an empty
@@ -249,6 +265,13 @@ impl Market {
     /// no provider serves its instrument or timeframe.
     pub fn capabilities(&self, series: &Series) -> Result<Capabilities, MarketError> {
         self.provider.validate(series)
+    }
+
+    /// Returns whether candles of `series` carry venue-reported volume, or
+    /// InvalidRequest when no provider serves its instrument or timeframe.
+    pub fn volume(&self, series: &Series) -> Result<Volume, MarketError> {
+        self.provider.validate(series)?;
+        self.provider.volume(&series.instrument)
     }
 
     /// Subscribes to the shared feed for `series` from within the Tokio runtime.
