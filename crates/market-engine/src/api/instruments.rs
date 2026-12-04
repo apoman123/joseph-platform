@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! `GET /v1/instruments`: exact-venue instrument search with the Python
+//! registry's filters, ranking, limits and errors.
+//!
+//! Instruments come from an [`InstrumentDirectory`] port. The Rust helper
+//! has no venue metadata adapters yet, so the directory is the market-store
+//! catalog cache or a contract `InstrumentList` loaded at startup.
+
+use super::{
+    V1,
+    error::{Params, V1Error, py_repr},
+};
+use axum::{
+    Json,
+    extract::{Query, State},
+};
+use futures_util::future::BoxFuture;
+use joseph_contracts::{Instrument, MarketType, Venue};
+use joseph_market_core::MarketError;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+/// Default number of results, as in the Python route.
+const DEFAULT_LIMIT: i64 = 500;
+/// Largest number of results, as in the Python route.
+const MAX_LIMIT: i64 = 5_000;
+
+/// One catalog row: the contract `Instrument` body and its search columns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listing {
+    /// Canonical instrument ID.
+    pub instrument: Instrument,
+    /// Base asset, such as `BTC`.
+    pub canonical_base: String,
+    /// Human-facing symbol.
+    pub display_symbol: String,
+    /// Optional English issuer or series name.
+    pub name: Option<String>,
+    /// Optional name in the listing market's language.
+    pub local_name: Option<String>,
+    /// Contract `InstrumentStatus`, such as `TRADING`.
+    pub status: String,
+    /// The contract `Instrument` object, served verbatim.
+    pub body: Value,
+}
+
+/// Reason a value is not a contract `Instrument` or `InstrumentList`.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("invalid contract instrument: {0}")]
+pub struct ListingError(pub String);
+
+impl Listing {
+    /// Builds a listing from the contract `Instrument` object `body`.
+    /// Returns an error when an identity or search field is missing.
+    pub fn from_contract(body: Value) -> Result<Self, ListingError> {
+        let text = |field: &str| {
+            body.get(field)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| ListingError(format!("missing {field}")))
+        };
+        let optional = |field: &str| body.get(field).and_then(Value::as_str).map(str::to_owned);
+        let instrument = text("instrument_id")?
+            .parse()
+            .map_err(|_| ListingError("bad instrument_id".into()))?;
+        let canonical_base = body
+            .pointer("/key/canonical_base")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| ListingError("missing key.canonical_base".into()))?;
+        Ok(Self {
+            instrument,
+            canonical_base,
+            display_symbol: text("display_symbol")?,
+            name: optional("name"),
+            local_name: optional("local_name"),
+            status: text("status")?,
+            body,
+        })
+    }
+
+    /// Parses a contract `InstrumentList` document in `text`.
+    pub fn parse_list(text: &str) -> Result<Vec<Self>, ListingError> {
+        let document: Value =
+            serde_json::from_str(text).map_err(|err| ListingError(err.to_string()))?;
+        document
+            .get("instruments")
+            .and_then(Value::as_array)
+            .ok_or_else(|| ListingError("missing instruments".into()))?
+            .iter()
+            .cloned()
+            .map(Self::from_contract)
+            .collect()
+    }
+}
+
+/// Port listing the instruments of the enabled venues.
+pub trait InstrumentDirectory: Send + Sync {
+    /// Returns the listings of `venue`, or of every venue when `None`.
+    fn listings(&self, venue: Option<Venue>) -> BoxFuture<'_, Result<Vec<Listing>, MarketError>>;
+}
+
+/// In-memory directory, used for fixtures and when no store is configured.
+#[derive(Clone, Debug, Default)]
+pub struct StaticDirectory {
+    /// Every listing, in load order.
+    listings: Vec<Listing>,
+}
+
+impl StaticDirectory {
+    /// Creates a directory serving `listings`.
+    pub fn new(listings: Vec<Listing>) -> Self {
+        Self { listings }
+    }
+}
+
+impl InstrumentDirectory for StaticDirectory {
+    /// Returns the listings matching `venue`.
+    fn listings(&self, venue: Option<Venue>) -> BoxFuture<'_, Result<Vec<Listing>, MarketError>> {
+        let rows = self
+            .listings
+            .iter()
+            .filter(|row| venue.is_none_or(|venue| row.instrument.venue() == venue))
+            .cloned()
+            .collect();
+        Box::pin(async move { Ok(rows) })
+    }
+}
+
+/// Directory backed by the market-store instrument catalog cache.
+pub struct CatalogDirectory {
+    /// Catalog repository.
+    catalog: Arc<dyn joseph_market_store::InstrumentCatalog>,
+}
+
+impl CatalogDirectory {
+    /// Creates a directory reading `catalog`.
+    pub fn new(catalog: Arc<dyn joseph_market_store::InstrumentCatalog>) -> Self {
+        Self { catalog }
+    }
+}
+
+impl InstrumentDirectory for CatalogDirectory {
+    /// Returns the cached listings of `venue`; a store failure is reported
+    /// as an unavailable source and a corrupt row is skipped.
+    fn listings(&self, venue: Option<Venue>) -> BoxFuture<'_, Result<Vec<Listing>, MarketError>> {
+        Box::pin(async move {
+            let entries = self.catalog.list(venue, None).await.map_err(|err| {
+                eprintln!("instrument catalog read failed: {err}");
+                MarketError::Unavailable
+            })?;
+            Ok(entries
+                .into_iter()
+                .filter_map(|entry| Listing::from_contract(entry.body).ok())
+                .collect())
+        })
+    }
+}
+
+/// Returns the search rank of a contract status: tradable first, delisted last.
+fn status_rank(status: &str) -> u8 {
+    match status {
+        "TRADING" => 0,
+        "PRE_LAUNCH" => 1,
+        "HALTED" => 2,
+        "DELISTED" => 4,
+        _ => 3,
+    }
+}
+
+/// Sort key of a match: exact match, base prefix, status, venue order and
+/// native ID, each ascending.
+type RankKey = (u8, u8, u8, usize, String);
+
+/// Filters `rows` by `market_type` and the case-insensitive `query`, ranks
+/// them like the Python registry and keeps the first `limit`. `venues`
+/// gives the configured venue order used as a tie breaker.
+pub fn search(
+    rows: Vec<Listing>,
+    query: Option<&str>,
+    market_type: Option<MarketType>,
+    venues: &[Venue],
+    limit: usize,
+) -> Vec<Listing> {
+    let needle = query.unwrap_or_default().trim().to_uppercase();
+    let venue_rank = |venue: Venue| {
+        venues
+            .iter()
+            .position(|item| *item == venue)
+            .or_else(|| Venue::ALL.iter().position(|item| *item == venue))
+            .unwrap_or(usize::MAX)
+    };
+    let mut matches: Vec<(RankKey, Listing)> = rows
+        .into_iter()
+        .filter(|row| market_type.is_none_or(|kind| row.instrument.market_type() == kind))
+        .filter_map(|row| {
+            let base = row.canonical_base.to_uppercase();
+            let native = row.instrument.venue_market_id().to_uppercase();
+            let names = [
+                row.display_symbol.as_str(),
+                row.name.as_deref().unwrap_or_default(),
+                row.local_name.as_deref().unwrap_or_default(),
+            ];
+            if !needle.is_empty()
+                && !base.contains(&needle)
+                && !native.contains(&needle)
+                && !names
+                    .iter()
+                    .any(|text| text.to_uppercase().contains(&needle))
+            {
+                return None;
+            }
+            let exact = u8::from(needle != base && needle != native);
+            let prefix = u8::from(!base.starts_with(&needle));
+            let key = (
+                exact,
+                prefix,
+                status_rank(&row.status),
+                venue_rank(row.instrument.venue()),
+                native,
+            );
+            Some((key, row))
+        })
+        .collect();
+    matches.sort_by(|left, right| left.0.cmp(&right.0));
+    matches
+        .into_iter()
+        .take(limit)
+        .map(|(_, row)| row)
+        .collect()
+}
+
+/// Parses optional enum query value `value` of parameter `field` with
+/// `parse`; an empty value is absent and an unknown one is a 422 error.
+fn parse_enum<T>(
+    value: Option<String>,
+    field: &str,
+    parse: impl Fn(&str) -> Option<T>,
+) -> Result<Option<T>, V1Error> {
+    match value.as_deref() {
+        None | Some("") => Ok(None),
+        Some(raw) => parse(raw).map(Some).ok_or_else(|| {
+            V1Error::validation(format!("{field} has an unsupported value {}", py_repr(raw)))
+        }),
+    }
+}
+
+/// Searches exact-venue instruments by `venue`, `market_type`, `q` and
+/// `limit` (1..5000, default 500) and returns a contract `InstrumentList`.
+pub async fn list(
+    State(v1): State<Arc<V1>>,
+    Query(pairs): Query<Vec<(String, String)>>,
+) -> Result<Json<Value>, V1Error> {
+    let mut params = Params::new(pairs);
+    let limit = params
+        .integer("limit", Some(1), Some(MAX_LIMIT))
+        .unwrap_or(DEFAULT_LIMIT);
+    let venue_text = params.text("venue");
+    let market_text = params.text("market_type");
+    let query = params.text("q");
+    params.finish()?;
+    let venue = parse_enum(venue_text, "venue", |raw| raw.parse::<Venue>().ok())?;
+    let market_type = parse_enum(market_text, "market_type", |raw| {
+        raw.parse::<MarketType>().ok()
+    })?;
+    if let Some(venue) = venue {
+        v1.check_venue(venue)?;
+    }
+    let rows = v1.instruments.listings(venue).await?;
+    let rows = rows
+        .into_iter()
+        .filter(|row| v1.venue_enabled(row.instrument.venue()))
+        .collect();
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let found = search(rows, query.as_deref(), market_type, &v1.venues, limit);
+    Ok(Json(json!({
+        "instruments": found.into_iter().map(|row| row.body).collect::<Vec<_>>(),
+        "as_of_ms": v1.clock.now_ms(),
+    })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Builds a contract instrument body for `id` with `base` and `status`.
+    fn listing(id: &str, base: &str, status: &str) -> Listing {
+        Listing::from_contract(json!({
+            "instrument_id": id,
+            "key": {"canonical_base": base},
+            "display_symbol": id.rsplit(':').next().unwrap(),
+            "status": status,
+            "name": null,
+        }))
+        .unwrap()
+    }
+
+    /// Ranks exact, prefix and status matches like the Python registry.
+    #[test]
+    fn ranks_like_the_python_registry() {
+        let rows = vec![
+            listing("binance:perp:WBTCUSDT", "WBTC", "TRADING"),
+            listing("binance:perp:BTCDOMUSDT", "BTCDOM", "TRADING"),
+            listing("okx:spot:BTC-USDT", "BTC", "TRADING"),
+            listing("binance:perp:BTCUSDT", "BTC", "TRADING"),
+            listing("binance:spot:BTCUSDT", "BTC", "DELISTED"),
+            listing("binance:perp:ETHUSDT", "ETH", "TRADING"),
+        ];
+        let venues = [Venue::Binance, Venue::Okx];
+        let ids = |found: Vec<Listing>| {
+            found
+                .into_iter()
+                .map(|row| row.instrument.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(search(rows.clone(), Some(" btc "), None, &venues, 10)),
+            [
+                "binance:perp:BTCUSDT",
+                "okx:spot:BTC-USDT",
+                "binance:spot:BTCUSDT",
+                "binance:perp:BTCDOMUSDT",
+                "binance:perp:WBTCUSDT",
+            ]
+        );
+        assert_eq!(
+            ids(search(
+                rows.clone(),
+                None,
+                Some(MarketType::Spot),
+                &venues,
+                1
+            )),
+            ["okx:spot:BTC-USDT"]
+        );
+        assert_eq!(search(rows, Some("doge"), None, &venues, 10), []);
+    }
+
+    /// Rejects bodies without identity fields and lists without instruments.
+    #[test]
+    fn validates_contract_bodies() {
+        assert!(Listing::from_contract(json!({"instrument_id": "binance:perp:X"})).is_err());
+        assert!(Listing::parse_list("{}").is_err());
+        assert_eq!(
+            Listing::parse_list("{\"instruments\": [], \"as_of_ms\": 0}").unwrap(),
+            []
+        );
+    }
+}

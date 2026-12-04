@@ -1,0 +1,176 @@
+[
+  {
+    "query": {
+      "tf": "5m"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.instrument_id",
+          "message": "Field required"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.tf",
+          "message": "Field required"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "BTCUSDT",
+      "tf": "5m"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "invalid instrument id: 'BTCUSDT'",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "7m"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "unsupported timeframe: '7m'",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "5m",
+      "limit": "0"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "limit must be between 1 and 5000",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "5m",
+      "limit": "5001"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "limit must be between 1 and 5000",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "5m",
+      "from_ms": "x"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.from_ms",
+          "message": "Input should be a valid integer, unable to parse string as an integer"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "5m",
+      "from_ms": "1795277100000",
+      "to_ms": "1795277100000"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "to_ms must be after from_ms",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "5m",
+      "feed_mode": "FAST"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "feed_mode has an unsupported value 'FAST'",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "5m",
+      "feed_mode": "REPLAY"
+    },
+    "status": 422,
+    "body": {
+      "code": "MISSING_DATA",
+      "message": "no replay source configured",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "okx:spot:BTC-USDT",
+      "tf": "5m"
+    },
+    "status": 404,
+    "body": {
+      "code": "NOT_FOUND",
+      "message": "venue okx is not enabled",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  }
+]

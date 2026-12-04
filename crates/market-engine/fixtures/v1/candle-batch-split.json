@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "instrument_id": "binance:spot:BTCUSDT",
+  "timeframe": "1h",
+  "candles": [
+    {
+      "instrument_id": "binance:spot:BTCUSDT",
+      "timeframe": "1h",
+      "start_ms": 1795266000000,
+      "end_ms": 1795269600000,
+      "open": "190.1",
+      "high": "191",
+      "low": "189.5",
+      "close": "190.75",
+      "base_volume": "12000",
+      "quote_turnover": "2281200.5",
+      "trade_count": 321,
+      "taker_buy_base_volume": null,
+      "taker_buy_method": null,
+      "is_final": true,
+      "revision": 1,
+      "source": "binance.rest",
+      "feed_state": "LIVE",
+      "received_at_ms": 1795277530000,
+      "event_ts_ms": 1795269599999
+    },
+    {
+      "instrument_id": "binance:spot:BTCUSDT",
+      "timeframe": "1h",
+      "start_ms": 1795273200000,
+      "end_ms": 1795276800000,
+      "open": "190.1",
+      "high": "191",
+      "low": "189.5",
+      "close": "190.8",
+      "base_volume": "12000",
+      "quote_turnover": "2281200.5",
+      "trade_count": 321,
+      "taker_buy_base_volume": null,
+      "taker_buy_method": null,
+      "is_final": false,
+      "revision": 0,
+      "source": "binance.rest",
+      "feed_state": "LIVE",
+      "received_at_ms": 1795277530000,
+      "event_ts_ms": null
+    }
+  ],
+  "feed_state": "LIVE",
+  "source": "binance.rest",
+  "as_of_ms": 1795277530000,
+  "complete": false,
+  "gaps": [
+    {
+      "from_ms": 1795269600000,
+      "to_ms": 1795273200000
+    }
+  ],
+  "price_adjustment": "SPLIT",
+  "price_adjustment_epoch_ms": 1795276800000,
+  "price_adjustment_refresh_after_ms": 1795277700000
+}

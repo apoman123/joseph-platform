@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Versioned v1 REST and WebSocket adapters with the Python Market
+//! service's contracts: instruments, candles, snapshots, the market stream,
+//! the error envelope and bearer-token authentication.
+
+pub mod auth;
+pub mod candles;
+pub mod error;
+pub mod ids;
+pub mod instruments;
+pub mod snapshot;
+pub mod stream;
+
+use error::V1Error;
+use joseph_contracts::Venue;
+use joseph_market_core::{Clock, Market};
+use std::sync::Arc;
+
+/// Default age at which a snapshot is flagged stale, as in the Python service.
+pub const DEFAULT_STALE_AFTER_MS: u64 = 30_000;
+
+/// Configuration of the v1 adapters beyond the candle market.
+#[derive(Clone)]
+pub struct V1Options {
+    /// Enabled venues in search-rank order. When empty, every venue the
+    /// market routes is served and venue checks fall to the market.
+    pub venues: Vec<Venue>,
+    /// Bearer-token policy; off by default.
+    pub auth: auth::AuthPolicy,
+    /// Instrument catalog searched by `/v1/instruments`.
+    pub instruments: Arc<dyn instruments::InstrumentDirectory>,
+    /// Snapshot source, or `None` to derive snapshots from candles.
+    pub snapshots: Option<Arc<dyn snapshot::SnapshotPort>>,
+    /// Age at which a snapshot is flagged stale, in milliseconds.
+    pub stale_after_ms: u64,
+    /// Stream retention and per-client queue bounds.
+    pub stream: stream::HubLimits,
+}
+
+impl Default for V1Options {
+    /// Returns options with no venue list, no authentication, an empty
+    /// catalog and candle-derived snapshots.
+    fn default() -> Self {
+        Self {
+            venues: Vec::new(),
+            auth: auth::AuthPolicy::default(),
+            instruments: Arc::new(instruments::StaticDirectory::default()),
+            snapshots: None,
+            stale_after_ms: DEFAULT_STALE_AFTER_MS,
+            stream: stream::HubLimits::default(),
+        }
+    }
+}
+
+/// Services shared by the v1 handlers.
+pub struct V1 {
+    /// Read-only candle market.
+    pub market: Market,
+    /// Clock for `as_of_ms` and envelope times.
+    pub clock: Arc<dyn Clock>,
+    /// Enabled venues in search-rank order, or empty for no venue check.
+    pub venues: Vec<Venue>,
+    /// Bearer-token policy.
+    pub auth: auth::AuthPolicy,
+    /// Instrument catalog.
+    pub instruments: Arc<dyn instruments::InstrumentDirectory>,
+    /// Snapshot source.
+    pub snapshots: Arc<dyn snapshot::SnapshotPort>,
+    /// Age at which a snapshot is flagged stale, in milliseconds.
+    pub stale_after_ms: u64,
+    /// Market stream hub.
+    pub hub: Arc<stream::StreamHub>,
+}
+
+impl V1 {
+    /// Assembles the handlers' services from `market`, `clock` and `options`.
+    pub fn new(market: Market, clock: Arc<dyn Clock>, options: V1Options) -> Arc<Self> {
+        let snapshots = options.snapshots.unwrap_or_else(|| {
+            Arc::new(snapshot::CandleSnapshots::new(
+                market.clone(),
+                clock.clone(),
+            ))
+        });
+        let hub = stream::StreamHub::new(market.clone(), clock.clone(), options.stream);
+        Arc::new(Self {
+            market,
+            clock,
+            venues: options.venues,
+            auth: options.auth,
+            instruments: options.instruments,
+            snapshots,
+            stale_after_ms: options.stale_after_ms,
+            hub,
+        })
+    }
+
+    /// Returns whether `venue` is enabled; every venue is when no list is set.
+    pub fn venue_enabled(&self, venue: Venue) -> bool {
+        self.venues.is_empty() || self.venues.contains(&venue)
+    }
+
+    /// Returns the Python service's 404 for a `venue` that is not enabled.
+    pub fn check_venue(&self, venue: Venue) -> Result<(), V1Error> {
+        if self.venue_enabled(venue) {
+            Ok(())
+        } else {
+            Err(V1Error::not_found(format!("venue {venue} is not enabled")))
+        }
+    }
+}

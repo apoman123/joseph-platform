@@ -1470,11 +1470,13 @@ dependencies = [
  "joseph-contracts",
  "joseph-market-core",
  "joseph-market-feeds",
+ "joseph-market-store",
  "jsonschema",
  "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
 ]

@@ -1,0 +1,86 @@
+[
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT"
+    },
+    "status": 200,
+    "body": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "last": "59783.1",
+      "mark": "59793.17086207",
+      "index": "59821.19043478",
+      "best_bid": "59786",
+      "best_ask": "59786.1",
+      "spread_pct": "0.000167",
+      "turnover_24h_quote": "28547019435.87",
+      "volume_24h_base": "490380.968",
+      "change_24h_pct": "0.575",
+      "funding": {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "rate": "0.00000983",
+        "interval_hours": 8.0,
+        "normalized_8h_pct": "0.000983",
+        "kind": "PREDICTED",
+        "effective_time_ms": 1795305600000,
+        "next_funding_ms": 1795305600000,
+        "source": "binance.rest",
+        "as_of_ms": 1795277529000
+      },
+      "open_interest": {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "base_quantity": "92807.97",
+        "notional_usd": "5549282807.5718666979",
+        "mark_price": "59793.17086207",
+        "source": "binance.rest",
+        "as_of_ms": 1795277527755
+      },
+      "feed_state": "LIVE",
+      "source": "binance.rest",
+      "as_of_ms": 1795277530000,
+      "data_age_ms": 0,
+      "stale": false
+    }
+  },
+  {
+    "query": {},
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.instrument_id",
+          "message": "Field required"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "BTCUSDT"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "invalid instrument id: 'BTCUSDT'",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "okx:spot:BTC-USDT"
+    },
+    "status": 404,
+    "body": {
+      "code": "NOT_FOUND",
+      "message": "venue okx is not enabled",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  }
+]
