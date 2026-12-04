@@ -14,6 +14,7 @@ members = [
     "crates/market-store",
     "crates/script-runner",
     "crates/script-sdk",
+    "crates/system-tests",
     "crates/terminal-keymap",
     "crates/terminal-web",
 ]
