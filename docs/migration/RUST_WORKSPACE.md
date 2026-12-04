@@ -5,9 +5,10 @@ crypto spot and perpetual markets on Binance, Bybit, OKX, Coinbase, Kraken,
 Hyperliquid, Bitget, MEXC and Lighter, for Deriv reference quotes, and for
 Taiwan and US stocks and ETFs and US Treasury rates on their exchange session
 calendars, plus live L2 order books for Binance, Bybit and Hyperliquid. It
-preserves price and volume as decimal strings and shares one upstream
-subscription per series. The
-standalone browser page uses synthetic US, India and crypto overview boards
+serves the Market service's instrument search, candle, snapshot, order-book
+and market stream contracts, and can cache candle history in SQLite or
+PostgreSQL. It preserves price and volume as decimal strings and shares one
+upstream subscription per series. The standalone browser page uses synthetic US, India and crypto overview boards
 and Rust/Wasm for treemap, candlestick and Heikin-Ashi geometry.
 
 The existing Terminal can use the Rust treemap and existing Market can route
@@ -36,13 +37,18 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
 | `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
-| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates. Other venues return `VALIDATION_FAILED`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
 | `JOSEPH_TW_DATA_SOURCE` | `twse` | `twse` reads the official TWSE and TPEx daily reports. `fugle` reads Fugle for every Taiwan timeframe. |
 | `JOSEPH_FUGLE_API_KEY` | Unset | Fugle market-data key, or `JOSEPH_FUGLE_API_KEY_FILE` naming a file that holds it. |
 | `JOSEPH_FUGLE_ADJUSTED_DAILY` | `true` | `1`, `true`, `yes` or `on` serves Fugle history on its confirmed corporate-action basis (`ALL`) at every timeframe. Any other value serves raw prices (`RAW`). Live quotes and volume stay native. |
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | Unset | Alpaca market-data credentials, or the `_FILE` variants naming files that hold them. |
 | `JOSEPH_ALPACA_FEED` | `iex` | `iex`, `sip` or `delayed_sip`. Only `sip` and `delayed_sip` carry the closing cross. |
 | `JOSEPH_FRED_API_KEY` | Unset | FRED key for the `treasury:rate:FRED_*` series, or `JOSEPH_FRED_API_KEY_FILE`. |
+| `JOSEPH_RUST_DATABASE_URL` | Unset | Market store for the candle cache and the instrument catalog. Unset keeps history in memory. See [Storage](#storage). |
+| `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. The fixture source embeds a Binance catalog. |
+| `JOSEPH_RUST_DEV_TOKENS` | Unset | Comma-separated `token:tenant:user` bearer tokens, in the format of the Market service's `JOSEPH_DEV_TOKENS`. |
+| `JOSEPH_RUST_REQUIRE_AUTH` | Off | Set to `true` to require a bearer token on every `/v1/` and `/internal/` route and the market stream. Requires `JOSEPH_RUST_DEV_TOKENS`. |
+| `JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS` | `30000` | Age at which `/v1/market/snapshot` reports `stale`. |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
 | `JOSEPH_RUST_SPOT_OVERVIEW` | Off | Set to `true` in `live` mode on a loopback listener to enable the private Binance spot board. |
 | `JOSEPH_NIFTY500_MEMBERS` | Unset | Absolute path to the entitled constituent CSV. Set with `JOSEPH_UPSTOX_TOKEN_FILE` in `live` mode on loopback. |
@@ -155,10 +161,73 @@ provenance, and its requests return `VENUE_UNAVAILABLE` naming the missing
 setting. Secret files are read again on every use.
 
 A channel's `feed_mode` may be `AUTO`, `NATIVE_WS` for a pushing venue or
-`REST_POLL` for Coinbase and Lighter. The spike accepts one candle or order-book channel per WebSocket connection. When a client
-requests replay on a new socket, the server responds with
-`snapshot_required`; the client refetches REST history. The migration server
-can run independently as a local process or as the private Market helper.
+`REST_POLL` for Coinbase and Lighter. The migration server can run independently as a
+local process or as the private Market helper.
+
+## v1 endpoints
+
+The routes take the Market service's parameters and return its JSON shapes,
+status codes, error codes and messages. Every error uses the contract
+`ErrorResponse`, including unknown routes, with its trace ID repeated in
+`x-trace-id`. The [contracts](../../joseph-terminal/packages/contracts/schemas)
+and the [Market OpenAPI](../../joseph-terminal/packages/contracts/openapi/market-engine.openapi.json)
+define the shapes.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/instruments` | Searches the catalog by `venue`, `market_type`, `q` and `limit` (1–5,000, default 500). Exact base or native ID matches rank first, then base prefixes, status and venue order. The catalog comes from the market store or `JOSEPH_RUST_INSTRUMENTS_FILE`, because the Rust venues do not download instrument metadata yet. |
+| `GET /v1/candles` | Returns a `CandleBatch` with gaps and the price basis. `REPLAY` returns `MISSING_DATA`. A venue that is not enabled returns `NOT_FOUND`. |
+| `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. The last price and rolling 24-hour change, volume and turnover come from the newest 288 five-minute bars of the series. Book, mark, index, funding and open interest stay `null` until the venues have ticker adapters. |
+| `GET /v1/stream/market` | Serves the resumable market stream described below. |
+
+A socket can hold several channels. Each unusable channel spec gets its own
+`error` envelope and the rest are subscribed; `subscribed` then lists every
+channel of the socket. Candle updates carry one sequence that increases
+across all channels and sockets of the server, and the server retains the
+newest 2,000 updates. A client resumes with `last_sequence` and receives the
+retained updates of its channels. It receives `snapshot_required` instead
+when the gap is older than the retained updates, when `last_sequence` is
+newer than the newest sequence because the server restarted, or when the
+client falls 1,000 updates behind. After `snapshot_required`, the client
+refetches REST history and subscribes again. Control envelopes
+(`subscribed`, `heartbeat`, `error`, `snapshot_required`) carry sequence 0,
+and `heartbeat` reports the newest sequence. The `signals` channel requires a
+`?token=` and delivers only the token's tenant. An invalid token receives an
+`UNAUTHENTICATED` error, and the server closes the socket with code 1008.
+The Rust service does not publish `feed_health` yet and answers it with
+`UNSUPPORTED`.
+
+## Storage
+
+Set `JOSEPH_RUST_DATABASE_URL` to cache candle history. The service creates
+missing tables at startup and keeps existing tables. It accepts SQLx URLs such
+as `sqlite://var/rust-market.db` and `postgres://user@host/db`. It also
+accepts the Market service's SQLAlchemy forms, such as
+`sqlite:///./var/market.db` and `postgresql+psycopg://user@host/db`. SQLite
+files use write-ahead logging and a 10-second busy timeout, like the Market
+service.
+
+History is read from the cache first. Closed bars are served from the
+store wherever its coverage proves them complete. The service fetches only the
+uncovered spans and the open bar from the venue and saves the final bars it
+receives. Final bars from the live stream are queued for saving, so a slow
+database never delays updates. A store failure falls back to the venue.
+Cached series are separated by venue, timeframe, price adjustment and
+adjustment epoch. When a series moves to a new adjustment epoch, the service
+deletes its cached bars from earlier epochs before reading. Synthetic fixture
+bars are stored under the `mock` provider and never mix with venue bars.
+
+| Table | Owner | Contents |
+| --- | --- | --- |
+| `candle_cache`, `candle_cache_coverage` | Rust | Candles with revisions and the spans they prove, by provider, timeframe and price basis. |
+| `instrument_catalog` | Rust | Contract `Instrument` objects with search columns. |
+| `sparse_bars`, `sparse_bar_coverage` | Shared | The Market service's recorded one-minute bars and their coverage. |
+| `alert_outbox`, `alert_subscriptions`, `signals` | Shared | Alert deliveries with deduplication and retry state, subscriptions, and deduplicated signals. |
+
+Shared tables use the names, columns, constraints and indexes that the Market
+service creates, so each service can read a database that the other wrote.
+The [store fixtures](../../crates/market-store/fixtures/README.md) describe
+the compatibility tests.
 
 ## Connect the existing services
 
@@ -196,6 +265,10 @@ the token file when it refreshes quotes. Price and history requests use the
 Upstox market-data endpoints. [NIFTY 500 index](https://www.niftyindices.com/indices/equity/broad-based-indices/NIFTY-500)
 · [Upstox quotes](https://upstox.com/developer/api-documentation/get-full-market-quote/)
 · [Upstox historical candles](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/)
+
+The helper serves its routes without authentication by default. Set
+`JOSEPH_RUST_DEV_TOKENS` and `JOSEPH_RUST_REQUIRE_AUTH=true` before you expose
+it beyond loopback.
 
 Return to the base deployment by stopping the `binance-rust-feed` service
 with the overlay, then running `up -d --build market web` using only the base
@@ -267,6 +340,20 @@ another shell.
 pnpm --dir joseph-terminal install --frozen-lockfile
 pnpm --dir joseph-terminal --filter @joseph/web exec playwright install chromium
 pnpm --dir joseph-terminal --filter @joseph/web exec playwright test --config playwright.rust.config.ts
+```
+
+Contract tests check the Rust v1 responses and stream envelopes against
+the JSON Schemas. They also compare responses with goldens recorded from the
+Market service for the same Binance fixtures. After a Market contract changes,
+regenerate the goldens and rerun the tests. Store tests always run on SQLite.
+They read a database written by the Market service. When `uv` or a synced
+`joseph-market-engine/.venv` is available, they also write a database for the
+Market service to read. Set
+`JOSEPH_TEST_POSTGRES_URL` to run them against PostgreSQL.
+
+```sh
+uv run --project joseph-market-engine python tools/market_v1_goldens.py
+uv run --project joseph-market-engine python tools/market_v1_goldens.py --check
 ```
 
 Set `JOSEPH_RUST_URL` to test a different address. The Rust integration tests

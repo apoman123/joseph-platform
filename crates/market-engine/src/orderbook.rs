@@ -40,7 +40,7 @@ pub(crate) async fn orderbook(
         query.map_err(|_| MarketError::InvalidRequest("invalid order book query"))?;
     let depth = query.depth.unwrap_or(DEFAULT_DEPTH);
     Ok(Json(
-        books_of(&app.market)?
+        books_of(&app.v1.market)?
             .snapshot(query.instrument_id, depth)
             .await?,
     ))

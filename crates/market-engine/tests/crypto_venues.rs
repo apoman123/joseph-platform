@@ -644,7 +644,13 @@ async fn subscribe(socket: &mut ClientSocket, instrument: &str, mode: &str) -> V
         ))
         .await
         .unwrap();
-    next_event(socket).await
+    let event = next_event(socket).await;
+    if event["type"] == "error" {
+        // Every subscribe request ends with an acknowledgement of the
+        // socket's channels, after the errors of the rejected specs.
+        assert_eq!(next_event(socket).await["type"], "subscribed");
+    }
+    event
 }
 
 /// Streams `instrument`, drops the first venue connection and checks that

@@ -255,7 +255,13 @@ async fn subscribe(socket: &mut ClientSocket, mode: &str) -> Value {
         ))
         .await
         .unwrap();
-    next_event(socket).await
+    let event = next_event(socket).await;
+    if event["type"] == "error" {
+        // Every subscribe request ends with an acknowledgement of the
+        // socket's channels, after the errors of the rejected specs.
+        assert_eq!(next_event(socket).await["type"], "subscribed");
+    }
+    event
 }
 
 /// Polls live bars, closes the forming bar on time and rejects a native stream.

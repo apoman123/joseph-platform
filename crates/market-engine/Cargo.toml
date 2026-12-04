@@ -13,11 +13,14 @@ futures-util.workspace = true
 joseph-contracts = { path = "../contracts" }
 joseph-market-core = { path = "../market-core" }
 joseph-market-feeds = { path = "../market-feeds" }
+joseph-market-store = { path = "../market-store" }
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 jiff.workspace = true
+jsonschema.workspace = true
 reqwest.workspace = true
 tokio-tungstenite.workspace = true

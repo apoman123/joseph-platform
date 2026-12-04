@@ -1,0 +1,523 @@
+[
+  {
+    "query": {},
+    "status": 200,
+    "body": {
+      "instruments": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "BTCUSDT",
+            "canonical_base": "BTC",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "BTCUSDT",
+          "tick_size": "0.1",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "1000",
+          "min_notional": "50",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:ETHUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "ETHUSDT",
+            "canonical_base": "ETH",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "ETHUSDT",
+          "tick_size": "0.01",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "10000",
+          "min_notional": "20",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:TSLAUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "TSLAUSDT",
+            "canonical_base": "TSLA",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "TSLAUSDT",
+          "tick_size": "0.01",
+          "lot_size": "0.01",
+          "min_qty": "0.01",
+          "max_qty": "20000",
+          "min_notional": "5",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "EQUITY",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:XAUUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "XAUUSDT",
+            "canonical_base": "XAU",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "XAUUSDT",
+          "tick_size": "0.01",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "10000",
+          "min_notional": "5",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "RWA",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:OMGUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "OMGUSDT",
+            "canonical_base": "OMG",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "OMGUSDT",
+          "tick_size": "0.0001",
+          "lot_size": "0.1",
+          "min_qty": "0.1",
+          "max_qty": "1000000",
+          "min_notional": "5",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "DELISTED",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        }
+      ],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "q": "btc"
+    },
+    "status": 200,
+    "body": {
+      "instruments": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "BTCUSDT",
+            "canonical_base": "BTC",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "BTCUSDT",
+          "tick_size": "0.1",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "1000",
+          "min_notional": "50",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        }
+      ],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "q": " Usd ",
+      "limit": "2"
+    },
+    "status": 200,
+    "body": {
+      "instruments": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "BTCUSDT",
+            "canonical_base": "BTC",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "BTCUSDT",
+          "tick_size": "0.1",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "1000",
+          "min_notional": "50",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:ETHUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "ETHUSDT",
+            "canonical_base": "ETH",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "ETHUSDT",
+          "tick_size": "0.01",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "10000",
+          "min_notional": "20",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        }
+      ],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "venue": "binance",
+      "market_type": "perp",
+      "limit": "3"
+    },
+    "status": 200,
+    "body": {
+      "instruments": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "BTCUSDT",
+            "canonical_base": "BTC",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "BTCUSDT",
+          "tick_size": "0.1",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "1000",
+          "min_notional": "50",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:ETHUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "ETHUSDT",
+            "canonical_base": "ETH",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "ETHUSDT",
+          "tick_size": "0.01",
+          "lot_size": "0.001",
+          "min_qty": "0.001",
+          "max_qty": "10000",
+          "min_notional": "20",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "CRYPTO",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        },
+        {
+          "instrument_id": "binance:perp:TSLAUSDT",
+          "key": {
+            "venue": "binance",
+            "market_type": "perp",
+            "venue_market_id": "TSLAUSDT",
+            "canonical_base": "TSLA",
+            "quote": "USDT",
+            "settlement": "USDT",
+            "instrument_version": 1
+          },
+          "display_symbol": "TSLAUSDT",
+          "tick_size": "0.01",
+          "lot_size": "0.01",
+          "min_qty": "0.01",
+          "max_qty": "20000",
+          "min_notional": "5",
+          "contract_multiplier": "1",
+          "linear": true,
+          "status": "TRADING",
+          "funding_interval_hours": 8.0,
+          "max_leverage": null,
+          "asset_class": "EQUITY",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "calendar": "24x7",
+          "listing_exchange": null,
+          "tick_ladder": [],
+          "price_limit_pct": null,
+          "board_lot": null,
+          "name": null,
+          "local_name": null
+        }
+      ],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "market_type": "spot"
+    },
+    "status": 200,
+    "body": {
+      "instruments": [],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "q": "tesla"
+    },
+    "status": 200,
+    "body": {
+      "instruments": [],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "limit": "0"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.limit",
+          "message": "Input should be greater than or equal to 1"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "limit": "5001"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.limit",
+          "message": "Input should be less than or equal to 5000"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "limit": "many"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.limit",
+          "message": "Input should be a valid integer, unable to parse string as an integer"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "venue": "nowhere"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "venue has an unsupported value 'nowhere'",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "market_type": "swap"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "market_type has an unsupported value 'swap'",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "venue": "okx"
+    },
+    "status": 404,
+    "body": {
+      "code": "NOT_FOUND",
+      "message": "venue okx is not enabled",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  }
+]
