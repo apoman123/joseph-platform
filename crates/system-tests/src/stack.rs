@@ -1,0 +1,479 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! The system-test topology: market engine, execution engine and the
+//! execution engines started on first use.
+//!
+//! Mirrors the `services`, `clocked`, `clocked_queue` and `live` fixtures of
+//! `system-tests/tests/conftest.py`, including every environment variable.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+use data_encoding::BASE64;
+use reqwest::blocking::Client;
+
+use crate::clock::now_ms;
+use crate::config::{ExternalUrls, SpawnConfig, Target};
+use crate::engine::{EngineProcess, EngineSpec, free_port, wait_for_health};
+use crate::error::HarnessError;
+use crate::{
+    MAX_ANCHORED_BARS, PROBE_SOURCE, SERVICE_TOKEN, STEP_UP_SECRET, TENANT_A, TENANT_B, TOKEN_A,
+    TOKEN_B,
+};
+
+/// Market engine project directory.
+pub const MARKET: &str = "joseph-market-engine";
+/// Execution engine project directory.
+pub const EXECUTION: &str = "joseph-execution-engine";
+/// Uvicorn factory of the market engine.
+pub const MARKET_APP: &str = "joseph.bootstrap:create_application";
+/// Uvicorn factory of the execution engine.
+pub const EXECUTION_APP: &str = "joseph_execution.bootstrap:create_application";
+/// Uvicorn factory of the clocked execution engine (in the launchers dir).
+pub const CLOCKED_APP: &str = "clocked_execution:create_application";
+
+/// Execution engines that start on first use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extra {
+    /// Settable clock; closed markets `reject`.
+    Clocked,
+    /// Settable clock; closed markets `queue`.
+    ClockedQueue,
+    /// Stock entry point with the LIVE gate open and a step-up secret.
+    Live,
+}
+
+impl Extra {
+    /// Returns the instance name (log file stem) of the extra engine.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Clocked => "execution-clocked",
+            Self::ClockedQueue => "execution-queue",
+            Self::Live => "execution-live",
+        }
+    }
+
+    /// Returns the variable that names a running instance in URL mode.
+    pub fn url_variable(self) -> &'static str {
+        match self {
+            Self::Clocked => crate::config::CLOCKED_URL,
+            Self::ClockedQueue => crate::config::CLOCKED_QUEUE_URL,
+            Self::Live => crate::config::LIVE_URL,
+        }
+    }
+}
+
+/// A running system-test stack.
+#[derive(Debug)]
+pub struct Stack {
+    /// Market engine base URL.
+    market_url: String,
+    /// Main execution engine base URL.
+    execution_url: String,
+    /// How the stack was obtained.
+    target: Target,
+    /// Connection pool shared by every client.
+    http: Client,
+    /// Processes this harness started, in start order.
+    processes: Mutex<Vec<EngineProcess>>,
+    /// The clocked (`reject`) engine, once requested.
+    clocked: OnceLock<Result<Option<String>, String>>,
+    /// The clocked (`queue`) engine, once requested.
+    clocked_queue: OnceLock<Result<Option<String>, String>>,
+    /// The LIVE-gate-open engine, once requested.
+    live: OnceLock<Result<Option<String>, String>>,
+}
+
+/// Returns `count` random bytes, base64-encoded.
+fn random_key(count: usize) -> Result<String, HarnessError> {
+    let mut bytes = vec![0_u8; count];
+    getrandom::fill(&mut bytes).map_err(|err| {
+        HarnessError::Config(format!(
+            "no operating-system randomness for test keys: {err}"
+        ))
+    })?;
+    Ok(BASE64.encode(&bytes))
+}
+
+/// Returns the variables every engine instance shares.
+fn common_env() -> Vec<(String, String)> {
+    vec![
+        (
+            "JOSEPH_DEV_TOKENS".into(),
+            format!("{TOKEN_A}:{TENANT_A}:user-a,{TOKEN_B}:{TENANT_B}:user-b"),
+        ),
+        ("JOSEPH_SERVICE_TOKEN".into(), SERVICE_TOKEN.into()),
+        ("JOSEPH_LIVE_TRADING_ENABLED".into(), "false".into()),
+        ("JOSEPH_CORS_ORIGINS".into(), "http://localhost:3000".into()),
+    ]
+}
+
+/// Returns the environment of an execution engine with its database at
+/// `database`, against `market_url`, with `extra` variables last.
+fn execution_env(
+    database: &Path,
+    market_url: &str,
+    extra: &[(&str, String)],
+) -> Result<Vec<(String, String)>, HarnessError> {
+    let mut env = common_env();
+    env.extend([
+        (
+            "JOSEPH_DATABASE_URL".into(),
+            format!("sqlite:///{}", database.display()),
+        ),
+        ("JOSEPH_MARKET_URL".into(), market_url.into()),
+        ("JOSEPH_VAULT_MASTER_KEY".into(), random_key(32)?),
+        ("JOSEPH_PREVIEW_SECRET".into(), random_key(32)?),
+        ("JOSEPH_MARKET_GATEWAY".into(), "http".into()),
+        ("JOSEPH_BACKGROUND_TASKS".into(), "true".into()),
+        ("JOSEPH_TICK_INTERVAL_MS".into(), "500".into()),
+    ]);
+    for (key, value) in extra {
+        env.retain(|(existing, _)| existing != key);
+        env.push(((*key).to_owned(), value.clone()));
+    }
+    Ok(env)
+}
+
+/// Writes the probe plugin module and its distribution metadata to `dir`.
+///
+/// `importlib.metadata` finds the `.dist-info` on `PYTHONPATH` like an
+/// installed package's, so the market engine loads the probe through the
+/// `joseph.scripts` entry-point group.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Io`] when a file cannot be written.
+pub fn install_probe(dir: &Path) -> Result<(), HarnessError> {
+    let info = dir.join("joseph_system_probe-1.0.dist-info");
+    let write = |path: PathBuf, contents: &str| {
+        fs::write(&path, contents)
+            .map_err(|err| HarnessError::io(format!("writing {}", path.display()), err))
+    };
+    fs::create_dir_all(&info)
+        .map_err(|err| HarnessError::io(format!("creating {}", info.display()), err))?;
+    write(dir.join("joseph_system_probe.py"), PROBE_SOURCE)?;
+    write(
+        info.join("METADATA"),
+        "Metadata-Version: 2.1\nName: joseph-system-probe\nVersion: 1.0\n",
+    )?;
+    write(
+        info.join("entry_points.txt"),
+        "[joseph.scripts]\nsystem-probe = joseph_system_probe:ProbeLong\n",
+    )
+}
+
+/// Joins `first` with the inherited `PYTHONPATH`, if any.
+fn pythonpath_with(first: &Path) -> String {
+    let mut entries = vec![first.to_path_buf()];
+    if let Some(existing) = std::env::var_os("PYTHONPATH") {
+        entries.extend(std::env::split_paths(&existing));
+    }
+    std::env::join_paths(entries).map_or_else(
+        |_| first.display().to_string(),
+        |joined| joined.to_string_lossy().into_owned(),
+    )
+}
+
+impl Stack {
+    /// Starts or connects to the stack described by `target`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError`] when an engine cannot start or is unhealthy.
+    pub fn start(target: Target) -> Result<Self, HarnessError> {
+        let http = Client::builder().build()?;
+        match &target {
+            Target::External(urls) => {
+                for url in [&urls.market, &urls.execution] {
+                    wait_for_health(
+                        &http,
+                        &format!("{url}/health"),
+                        urls.startup_timeout,
+                        &mut || None,
+                    )?;
+                }
+                Ok(Self::assemble(
+                    urls.market.clone(),
+                    urls.execution.clone(),
+                    target.clone(),
+                    http,
+                    Vec::new(),
+                ))
+            }
+            Target::Spawn(spawn) => Self::spawn(spawn, target.clone(), http),
+        }
+    }
+
+    /// Builds a stack value from its parts.
+    fn assemble(
+        market_url: String,
+        execution_url: String,
+        target: Target,
+        http: Client,
+        processes: Vec<EngineProcess>,
+    ) -> Self {
+        Self {
+            market_url,
+            execution_url,
+            target,
+            http,
+            processes: Mutex::new(processes),
+            clocked: OnceLock::new(),
+            clocked_queue: OnceLock::new(),
+            live: OnceLock::new(),
+        }
+    }
+
+    /// Starts the market and the main execution engine as `services` does.
+    fn spawn(spawn: &SpawnConfig, target: Target, http: Client) -> Result<Self, HarnessError> {
+        let work = &spawn.work_dir;
+        let probe = work.join("probe-plugin");
+        fs::create_dir_all(&probe)
+            .map_err(|err| HarnessError::io(format!("creating {}", probe.display()), err))?;
+        install_probe(&probe)?;
+        let (market_port, exec_port) = (free_port()?, free_port()?);
+        let market_url = format!("http://127.0.0.1:{market_port}");
+        let exec_url = format!("http://127.0.0.1:{exec_port}");
+        let mut market_env = common_env();
+        market_env.extend([
+            ("PYTHONPATH".into(), pythonpath_with(&probe)),
+            (
+                "JOSEPH_DATABASE_URL".into(),
+                format!("sqlite:///{}", work.join("market.db").display()),
+            ),
+            ("JOSEPH_EXECUTION_URL".into(), exec_url.clone()),
+            ("JOSEPH_ENABLED_VENUES".into(), "mock".into()),
+            ("JOSEPH_DEMO_ONLY".into(), "true".into()),
+            ("JOSEPH_STRATEGY_INTERVAL_S".into(), "2".into()),
+            (
+                "JOSEPH_MAX_ANCHORED_BARS".into(),
+                MAX_ANCHORED_BARS.to_string(),
+            ),
+        ]);
+        let market = EngineSpec {
+            name: MARKET.into(),
+            project: MARKET.into(),
+            app: MARKET_APP.into(),
+            app_dir: None,
+            port: market_port,
+            env: market_env,
+        };
+        let execution = EngineSpec {
+            name: EXECUTION.into(),
+            project: EXECUTION.into(),
+            app: EXECUTION_APP.into(),
+            app_dir: None,
+            port: exec_port,
+            env: execution_env(&work.join("execution.db"), &market_url, &[])?,
+        };
+        let mut processes = Vec::new();
+        for spec in [market, execution] {
+            let mut process =
+                EngineProcess::start(&spec, &spawn.root, spawn.engine_venvs.as_deref(), work)?;
+            // On failure `processes` drops, which stops what already runs.
+            process.wait_healthy(&http, spawn.startup_timeout)?;
+            processes.push(process);
+        }
+        Ok(Self::assemble(
+            market_url, exec_url, target, http, processes,
+        ))
+    }
+
+    /// Returns the market engine base URL.
+    pub fn market_url(&self) -> &str {
+        &self.market_url
+    }
+
+    /// Returns the main execution engine base URL.
+    pub fn execution_url(&self) -> &str {
+        &self.execution_url
+    }
+
+    /// Returns the shared HTTP connection pool.
+    pub fn http(&self) -> &Client {
+        &self.http
+    }
+
+    /// Returns the work directory with the databases and server logs, when
+    /// this harness started the engines.
+    pub fn work_dir(&self) -> Option<&Path> {
+        match &self.target {
+            Target::Spawn(spawn) => Some(&spawn.work_dir),
+            Target::External(_) => None,
+        }
+    }
+
+    /// Returns the server logs of the engines this harness started.
+    pub fn logs(&self) -> Vec<(String, PathBuf)> {
+        self.processes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|process| (process.name().to_owned(), process.log_path().to_path_buf()))
+            .collect()
+    }
+
+    /// Returns the base URL of `extra`, starting it on first use.
+    ///
+    /// `Ok(None)` means the extra engine is not available: a running stack
+    /// was targeted without its URL variable.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the engine could not start (the same message on every
+    /// call).
+    pub fn extra(&self, extra: Extra) -> Result<Option<&str>, &str> {
+        let cell = match extra {
+            Extra::Clocked => &self.clocked,
+            Extra::ClockedQueue => &self.clocked_queue,
+            Extra::Live => &self.live,
+        };
+        cell.get_or_init(|| self.start_extra(extra).map_err(|err| err.to_string()))
+            .as_ref()
+            .map(Option::as_deref)
+            .map_err(String::as_str)
+    }
+
+    /// Starts (or looks up) the extra engine `extra`.
+    fn start_extra(&self, extra: Extra) -> Result<Option<String>, HarnessError> {
+        let spawn = match &self.target {
+            Target::External(urls) => return self.external_extra(urls, extra),
+            Target::Spawn(spawn) => spawn,
+        };
+        let work = spawn.work_dir.join(extra.name());
+        fs::create_dir_all(&work)
+            .map_err(|err| HarnessError::io(format!("creating {}", work.display()), err))?;
+        let database = work.join("execution.db");
+        let (app, app_dir, overrides): (&str, Option<PathBuf>, Vec<(&str, String)>) = match extra {
+            Extra::Clocked => (
+                CLOCKED_APP,
+                Some(spawn.root.join("system-tests").join("launchers")),
+                vec![("JOSEPH_SYSTEM_TEST_CLOCK_MS", now_ms().to_string())],
+            ),
+            Extra::ClockedQueue => (
+                CLOCKED_APP,
+                Some(spawn.root.join("system-tests").join("launchers")),
+                vec![
+                    ("JOSEPH_SYSTEM_TEST_CLOCK_MS", now_ms().to_string()),
+                    ("JOSEPH_EQUITY_CLOSED_MARKET_ORDERS", "queue".into()),
+                ],
+            ),
+            Extra::Live => (
+                EXECUTION_APP,
+                None,
+                vec![
+                    ("JOSEPH_LIVE_TRADING_ENABLED", "true".into()),
+                    ("JOSEPH_STEP_UP_TOTP_SECRET", STEP_UP_SECRET.into()),
+                    ("JOSEPH_LIVE_STREAMS", "false".into()),
+                ],
+            ),
+        };
+        let spec = EngineSpec {
+            name: extra.name().into(),
+            project: EXECUTION.into(),
+            app: app.into(),
+            app_dir,
+            port: free_port()?,
+            env: execution_env(&database, &self.market_url, &overrides)?,
+        };
+        let mut process =
+            EngineProcess::start(&spec, &spawn.root, spawn.engine_venvs.as_deref(), &work)?;
+        process.wait_healthy(&self.http, spawn.startup_timeout)?;
+        let url = process.url().to_owned();
+        self.processes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(process);
+        Ok(Some(url))
+    }
+
+    /// Returns the configured URL of `extra` in URL mode, after a health check.
+    fn external_extra(
+        &self,
+        urls: &ExternalUrls,
+        extra: Extra,
+    ) -> Result<Option<String>, HarnessError> {
+        let url = match extra {
+            Extra::Clocked => &urls.clocked,
+            Extra::ClockedQueue => &urls.clocked_queue,
+            Extra::Live => &urls.live,
+        };
+        let Some(url) = url else {
+            return Ok(None);
+        };
+        wait_for_health(
+            &self.http,
+            &format!("{url}/health"),
+            urls.startup_timeout,
+            &mut || None,
+        )?;
+        Ok(Some(url.clone()))
+    }
+
+    /// Stops every engine this harness started, newest first.
+    pub fn shutdown(&self) {
+        let mut processes = self
+            .processes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        while let Some(mut process) = processes.pop() {
+            process.stop();
+        }
+    }
+}
+
+impl Drop for Stack {
+    /// Stops the engines in reverse start order, as the Python `ExitStack`.
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Checks that the probe plugin files match the Python fixture's layout.
+    #[test]
+    fn installs_the_probe_plugin() {
+        let dir = std::env::temp_dir().join(format!("joseph-probe-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("temp dir");
+        install_probe(&dir).expect("probe installs");
+        let module = fs::read_to_string(dir.join("joseph_system_probe.py")).expect("module");
+        assert!(module.contains("class ProbeLong(joseph_script.Strategy):"));
+        let entry =
+            fs::read_to_string(dir.join("joseph_system_probe-1.0.dist-info/entry_points.txt"))
+                .expect("entry points");
+        assert_eq!(
+            entry,
+            "[joseph.scripts]\nsystem-probe = joseph_system_probe:ProbeLong\n"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Checks that overrides replace the defaults of the execution engine.
+    #[test]
+    fn execution_env_applies_overrides() {
+        let env = execution_env(
+            Path::new("/tmp/x.db"),
+            "http://127.0.0.1:1",
+            &[("JOSEPH_LIVE_TRADING_ENABLED", "true".into())],
+        )
+        .expect("env builds");
+        let live: Vec<_> = env
+            .iter()
+            .filter(|(key, _)| key == "JOSEPH_LIVE_TRADING_ENABLED")
+            .collect();
+        assert_eq!(
+            live,
+            [&("JOSEPH_LIVE_TRADING_ENABLED".to_owned(), "true".to_owned())]
+        );
+        let key = &env
+            .iter()
+            .find(|(key, _)| key == "JOSEPH_VAULT_MASTER_KEY")
+            .expect("vault key")
+            .1;
+        assert_eq!(BASE64.decode(key.as_bytes()).expect("base64").len(), 32);
+    }
+}
