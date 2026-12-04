@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Registry-wide acceptance checks for the 102 built-in indicators.
+//! Registry-wide acceptance checks for the 102 built-in indicators and the
+//! extra built-ins registered beside them.
 //!
 //! The expected IDs are the OpenTern v0.3.15 native registry listed in the
-//! migration proposal, section "102 個 Rust 內建指標".
+//! migration proposal, section "102 個 Rust 內建指標", which also requires
+//! the script-provided Correlation Coefficient as a separate Rust built-in.
 
-use joseph_indicators::{Bar, Context, FillSpec, InputKind, Params, registry, run_batch};
+use joseph_indicators::{
+    Bar, Context, FillSpec, InputKind, Params, align, by_id, registry, run_batch, run_batch_aligned,
+};
 use std::collections::BTreeSet;
 
 /// Every registry ID the migration must deliver, grouped by source module.
@@ -121,6 +125,9 @@ const EXPECTED: [&str; 102] = [
     "vpvr",
 ];
 
+/// Built-ins registered beyond the 102 baseline IDs.
+const EXTRA: [&str; 1] = ["correlation"];
+
 /// One hour in milliseconds, the width of the generated bars.
 const HOUR_MS: i64 = 3_600_000;
 
@@ -156,20 +163,99 @@ fn context() -> Context {
     }
 }
 
-/// Checks that the registry holds exactly the 102 expected IDs, once each.
-#[test]
-fn registry_holds_exactly_the_expected_ids() {
-    let expected: BTreeSet<&str> = EXPECTED.into_iter().collect();
-    assert_eq!(expected.len(), EXPECTED.len(), "duplicate expected ID");
+/// Returns the registered IDs, checking that none repeats.
+fn registered_ids() -> BTreeSet<&'static str> {
     let ids: Vec<&str> = registry().iter().map(|builtin| builtin.spec.id).collect();
     let actual: BTreeSet<&str> = ids.iter().copied().collect();
     assert_eq!(actual.len(), ids.len(), "duplicate registered ID");
+    actual
+}
+
+/// Checks that every one of the 102 baseline IDs is registered, once each.
+#[test]
+fn registry_holds_the_102_baseline_ids() {
+    let expected: BTreeSet<&str> = EXPECTED.into_iter().collect();
+    assert_eq!(expected.len(), 102, "duplicate expected ID");
+    let actual = registered_ids();
+    let missing: Vec<_> = expected.difference(&actual).collect();
+    assert!(missing.is_empty(), "missing {missing:?}");
+}
+
+/// Checks that the registry holds exactly the baseline plus the extra IDs.
+#[test]
+fn registry_holds_exactly_the_expected_ids() {
+    let expected: BTreeSet<&str> = EXPECTED.into_iter().chain(EXTRA).collect();
+    assert_eq!(
+        expected.len(),
+        EXPECTED.len() + EXTRA.len(),
+        "duplicate expected ID"
+    );
+    let actual = registered_ids();
     let missing: Vec<_> = expected.difference(&actual).collect();
     let extra: Vec<_> = actual.difference(&expected).collect();
     assert!(
         missing.is_empty() && extra.is_empty(),
         "missing {missing:?}, extra {extra:?}"
     );
+}
+
+/// Checks that only the extra correlation reads a second symbol, so every
+/// baseline study keeps its chart-only contract.
+#[test]
+fn only_correlation_declares_a_secondary_series() {
+    for builtin in registry() {
+        let symbols = builtin.spec.symbol_inputs().count();
+        let expected = usize::from(builtin.spec.id == "correlation");
+        assert_eq!(symbols, expected, "{}: symbol inputs", builtin.spec.id);
+    }
+}
+
+/// Checks the cross-symbol path end to end through the public API: a second
+/// series with a gap and an extra bar is aligned to the chart, evaluated in
+/// batch and streamed with provisional updates, with the same result.
+#[test]
+fn correlation_streams_an_aligned_second_symbol_like_its_batch() {
+    let chart = sample_bars();
+    let mut other: Vec<Bar> = chart
+        .iter()
+        .map(|bar| Bar {
+            close: 200.0 - bar.close + (bar.time_ms / HOUR_MS % 7) as f64,
+            ..*bar
+        })
+        .collect();
+    // The second symbol has no bar at index 100 and an off-grid bar instead.
+    other[100].time_ms += HOUR_MS / 2;
+    let aligned = align(&chart, &other);
+    assert!(aligned[100].is_none() && aligned[99].is_some());
+    let builtin = by_id("correlation").expect("correlation is registered");
+    let batch = run_batch_aligned(builtin, &[], &context(), &chart, &[&aligned])
+        .expect("defaults resolve")
+        .plots
+        .remove(0);
+    let length = 20;
+    assert!(batch[..length - 1].iter().all(|value| value.is_nan()));
+    assert!(batch[100..100 + length].iter().all(|value| value.is_nan()));
+    assert!(
+        batch[length - 1..100]
+            .iter()
+            .chain(&batch[100 + length..])
+            .all(|value| (-1.0..=1.0).contains(value))
+    );
+    let mut study = builtin
+        .instantiate(&[], &context())
+        .expect("defaults resolve");
+    for (index, bar) in chart.iter().enumerate() {
+        let mut provisional = study.checkpoint();
+        let mut forming = *bar;
+        forming.close = (forming.close + forming.high) / 2.0;
+        provisional.update_with(&forming, &[aligned[index]]);
+        let value = study.update_with(bar, &[aligned[index]]).values[0];
+        let expected = batch[index];
+        assert!(
+            (value.is_nan() && expected.is_nan()) || value == expected,
+            "bar {index}: {value} vs {expected}"
+        );
+    }
 }
 
 /// Checks each declaration: unique plot and input IDs, valid fills, offsets

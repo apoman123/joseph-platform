@@ -95,6 +95,11 @@ pub enum InputKind {
     Source,
     /// Free text, such as a session string.
     Text,
+    /// Another instrument's symbol, such as `NASDAQ:GOOG`. Each symbol input
+    /// requests one secondary series that the caller aligns to the chart's
+    /// bars and passes to [`crate::Study::update_with`], in the order the
+    /// symbol inputs are declared; see [`crate::align`].
+    Symbol,
     /// A color.
     Color,
 }
@@ -282,6 +287,15 @@ impl Spec {
     pub fn input(&self, id: &str) -> Option<&InputSpec> {
         self.inputs.iter().find(|input| input.id == id)
     }
+
+    /// Returns the symbol inputs in declaration order. The secondary series
+    /// passed to [`crate::Study::update_with`] follow this order; a spec
+    /// without symbol inputs reads the chart series only.
+    pub fn symbol_inputs(&self) -> impl Iterator<Item = &InputSpec> {
+        self.inputs
+            .iter()
+            .filter(|input| input.kind == InputKind::Symbol)
+    }
 }
 
 /// Returns an integer input `id` labelled `title` with `default` in `[min, max]`.
@@ -324,6 +338,17 @@ pub fn source(default: &'static str) -> InputSpec {
         id: "source",
         title: "Source",
         kind: InputKind::Source,
+        default: Value::Text(default.into()),
+        group: None,
+    }
+}
+
+/// Returns a symbol input `id` labelled `title` defaulting to `default`.
+pub fn symbol(id: &'static str, title: &'static str, default: &'static str) -> InputSpec {
+    InputSpec {
+        id,
+        title,
+        kind: InputKind::Symbol,
         default: Value::Text(default.into()),
         group: None,
     }

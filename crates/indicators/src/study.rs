@@ -193,9 +193,41 @@ pub enum Drawing {
 /// Feed closed bars in time order. To evaluate a still-forming bar, call
 /// [`Study::checkpoint`] first and update the copy; restore it on each new
 /// tick of the same bar, so provisional values never leak into closed state.
+///
+/// # Secondary series
+///
+/// A study whose [`Spec`] declares symbol inputs (see
+/// [`Spec::symbol_inputs`]) also reads one bar of each of those symbols per
+/// chart bar, passed to [`Study::update_with`]. The caller, normally the
+/// Market service feeding the Terminal, owns the alignment and must keep
+/// this contract:
+///
+/// - Both series use the chart's timeframe. `secondary[i]` belongs to the
+///   `i`-th symbol input and is that symbol's bar whose `time_ms` equals the
+///   chart bar's `time_ms` (the same `[start_ms, end_ms)` bar), or `None`
+///   when that symbol has no bar starting then.
+/// - A missing secondary bar is `None`, never the previous bar carried
+///   forward. Studies turn `None` into a missing value; a value is
+///   forward-filled only when the upstream source itself publishes a bar
+///   for that start, which the study cannot tell apart.
+/// - A still-forming chart bar is paired with the other symbol's forming bar
+///   of the same start, under the same checkpoint discipline.
+///
+/// [`align`] pairs two bar series by this contract. Calling
+/// [`Study::update`] is the same as passing no secondary bars, so every
+/// secondary value is missing.
 pub trait Study: Send {
     /// Consumes the next `bar` and returns its output.
     fn update(&mut self, bar: &Bar) -> Step;
+
+    /// Consumes the next `bar` together with the `secondary` bars aligned to
+    /// it, one per declared symbol input, and returns its output. An entry
+    /// past the end of `secondary` counts as `None`. Studies that read only
+    /// the chart series keep the default, which ignores `secondary`.
+    fn update_with(&mut self, bar: &Bar, secondary: &[Option<Bar>]) -> Step {
+        let _ = secondary;
+        self.update(bar)
+    }
 
     /// Returns an independent copy of the current state.
     fn checkpoint(&self) -> Box<dyn Study>;
@@ -251,12 +283,49 @@ pub struct Output {
     pub drawings: Vec<Drawing>,
 }
 
-/// Evaluates `builtin` over `bars` with `overrides` in `context`.
+/// Returns `other` aligned to `chart` under the [`Study`] secondary-series
+/// contract: one entry per chart bar, holding the bar of `other` that starts
+/// at the same `time_ms`, or `None` when `other` has none. Nothing is carried
+/// forward. Both slices must be in ascending time order; a bar of `other`
+/// with no chart bar at its start is dropped.
+pub fn align(chart: &[Bar], other: &[Bar]) -> Vec<Option<Bar>> {
+    let mut rest = other.iter().peekable();
+    chart
+        .iter()
+        .map(|bar| {
+            while rest
+                .next_if(|candidate| candidate.time_ms < bar.time_ms)
+                .is_some()
+            {}
+            rest.next_if(|candidate| candidate.time_ms == bar.time_ms)
+                .copied()
+        })
+        .collect()
+}
+
+/// Evaluates `builtin` over `bars` with `overrides` in `context`, reading
+/// chart bars only; every secondary series is missing.
 pub fn run_batch(
     builtin: &Builtin,
     overrides: &[(&str, Value)],
     context: &Context,
     bars: &[Bar],
+) -> Result<Output, IndicatorError> {
+    run_batch_aligned(builtin, overrides, context, bars, &[])
+}
+
+/// Evaluates `builtin` over `bars` with `overrides` in `context`, passing
+/// `secondaries[i][bar]` as the `i`-th secondary bar of each chart bar.
+///
+/// Each secondary series is aligned index by index to `bars`, as [`align`]
+/// returns it; a series shorter than `bars`, or a series that is absent,
+/// counts as missing for the remaining bars.
+pub fn run_batch_aligned(
+    builtin: &Builtin,
+    overrides: &[(&str, Value)],
+    context: &Context,
+    bars: &[Bar],
+    secondaries: &[&[Option<Bar>]],
 ) -> Result<Output, IndicatorError> {
     let mut study = builtin.instantiate(overrides, context)?;
     let plot_count = builtin.spec.plots.len();
@@ -267,8 +336,19 @@ pub fn run_batch(
         fill_colors: vec![Vec::with_capacity(bars.len()); fill_count],
         drawings: Vec::new(),
     };
-    for bar in bars {
-        let step = study.update(bar);
+    let mut secondary = Vec::with_capacity(secondaries.len());
+    for (index, bar) in bars.iter().enumerate() {
+        let step = if secondaries.is_empty() {
+            study.update(bar)
+        } else {
+            secondary.clear();
+            secondary.extend(
+                secondaries
+                    .iter()
+                    .map(|series| series.get(index).copied().flatten()),
+            );
+            study.update_with(bar, &secondary)
+        };
         debug_assert_eq!(
             step.values.len(),
             plot_count,
@@ -285,4 +365,27 @@ pub fn run_batch(
     }
     output.drawings = study.drawings();
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns a bar starting at `time_ms` that closes at `close`.
+    fn bar(time_ms: i64, close: f64) -> Bar {
+        Bar::new(time_ms, close, close, close, close, 1.0)
+    }
+
+    /// Checks that alignment matches equal starts only, drops bars the chart
+    /// lacks and leaves gaps missing instead of carrying a bar forward.
+    #[test]
+    fn align_matches_equal_starts_without_filling() {
+        let chart = [bar(0, 1.0), bar(60, 2.0), bar(120, 3.0), bar(180, 4.0)];
+        let other = [bar(0, 10.0), bar(30, 15.0), bar(120, 30.0), bar(240, 50.0)];
+        let aligned = align(&chart, &other);
+        let closes: Vec<Option<f64>> = aligned.iter().map(|b| b.map(|b| b.close)).collect();
+        assert_eq!(closes, [Some(10.0), None, Some(30.0), None]);
+        assert_eq!(align(&chart, &[]), [None; 4]);
+        assert!(align(&[], &other).is_empty());
+    }
 }

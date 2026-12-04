@@ -26,7 +26,9 @@ pub use spec::{
     Category, FillSpec, Format, InputKind, InputSpec, LevelSpec, LineStyle, Placement, PlotOffset,
     PlotSpec, PlotStyle, Rgba, Spec, palette,
 };
-pub use study::{Builtin, Context, Drawing, Output, ProfileRow, Step, Study, run_batch};
+pub use study::{
+    Builtin, Context, Drawing, Output, ProfileRow, Step, Study, align, run_batch, run_batch_aligned,
+};
 
 use std::sync::OnceLock;
 
