@@ -1,0 +1,29 @@
+[package]
+name = "joseph-market-mcp"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "joseph-market-mcp"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+base64 = "0.22"
+clap = { version = "4.5.50", features = ["derive", "env"] }
+jsonschema = { version = "0.64", default-features = false, features = ["arbitrary-precision"] }
+rand = "0.9"
+reqwest.workspace = true
+rmcp = { version = "3.12", default-features = false, features = ["elicitation", "server", "transport-io", "transport-streamable-http-server"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-std", "signal"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+rmcp = { version = "3.12", default-features = false, features = ["client", "transport-async-rw"] }
+tokio = { workspace = true, features = ["io-util", "process"] }

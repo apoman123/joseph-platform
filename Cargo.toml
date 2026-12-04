@@ -9,6 +9,7 @@ members = [
     "crates/market-core",
     "crates/market-engine",
     "crates/market-feeds",
+    "crates/market-mcp",
     "crates/market-store",
     "crates/script-runner",
     "crates/script-sdk",
