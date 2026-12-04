@@ -1,9 +1,12 @@
-# Synthetic venue fixtures
+# Venue fixtures
 
-These files are synthetic. Joseph has no captured responses for Bybit, OKX,
-Coinbase Exchange or Kraken. Each file follows the response format that the
-venue documents publicly, with made-up prices, volumes and times. Use them only
-for parser tests; they are not recordings of real market data.
+The Bybit, OKX, Coinbase Exchange and Kraken files are synthetic. Joseph has
+no captured responses for those venues. Each file follows the response format
+that the venue documents publicly, with made-up prices, volumes and times.
+The MEXC and Lighter directories mostly hold responses that Joseph captured
+from the public venue APIs, copied from
+`joseph-market-engine/fixtures/venues/`; the table marks the synthetic
+exceptions. Use all of them only for parser tests.
 
 | Directory | Venue interface | Format reference |
 | --- | --- | --- |
@@ -11,5 +14,9 @@ for parser tests; they are not recordings of real market data.
 | `okx/` | v5 `GET /api/v5/market/candles` and the business `candle{bar}` channel | [OKX candlesticks](https://www.okx.com/docs-v5/en/#public-data-rest-api-get-candlesticks), [OKX candlestick channel](https://www.okx.com/docs-v5/en/#public-data-websocket-candlesticks-channel), [OKX error codes](https://www.okx.com/docs-v5/en/#error-code) |
 | `coinbase/` | Exchange `GET /products/{product_id}/candles` | [Coinbase product candles](https://docs.cdp.coinbase.com/exchange/reference/exchangerestapi_getproductcandles) |
 | `kraken/` | `GET /0/public/OHLC`, `GET /0/public/AssetPairs` and the WebSocket v2 `ohlc` channel | [Kraken OHLC](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data), [Kraken asset pairs](https://docs.kraken.com/api/docs/rest-api/get-tradable-asset-pairs), [Kraken WebSocket v2 OHLC](https://docs.kraken.com/api/docs/websocket-v2/ohlc) |
+| `mexc/` | Futures `GET /api/v1/contract/kline/{symbol}`, `GET /api/v1/contract/detail` and the Protobuf `sub.kline` push. `kline_min5.json`, `kline_month1.json` and `ws_kline_1m.json` (legacy JSON stream) are Joseph captures; `ws_kline_1m_push{1,2}.bin` are the base64-decoded binary frames of Joseph's `ws_kline_1m_protobuf.json` capture; `detail_btc_usdt.json` is the BTC_USDT row of Joseph's `detail.json` capture in the single-symbol envelope | [MEXC candlesticks](https://www.mexc.com/api-docs/futures/market-endpoints/get-candlestick-data), [MEXC contract info](https://www.mexc.com/api-docs/futures/market-endpoints/get-contract-info), [MEXC Protobuf integration](https://www.mexc.com/api-docs/futures/websocket-api/protocol-buffers-integration), [MEXC error codes](https://www.mexc.com/api-docs/futures/error-code), official `.proto` files vendored in [`../proto/mexc`](../proto/mexc/NOTICE) |
+| `lighter/` | `GET /api/v1/orderBooks` and `GET /api/v1/candles`. `order_books`, `candles_5m` and `candles_1d` are Joseph captures; `invalid_param.json` is synthetic | [Lighter candles](https://docs.lighter.xyz/api/candlesticks/candles.md), [Lighter rate limits](https://docs.lighter.xyz/developers/reference/rate-limits.md) |
 
-WebSocket fixtures are JSON arrays of raw text frames in arrival order.
+Synthetic WebSocket fixtures are JSON arrays of raw text frames in arrival order.
+Captured ones keep Joseph's capture envelope, whose `frames` list is in arrival
+order, and binary frames are stored as `.bin` files.

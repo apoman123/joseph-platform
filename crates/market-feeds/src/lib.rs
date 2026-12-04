@@ -24,5 +24,7 @@ pub use binance::{Binance, BinanceEndpoints};
 pub use bybit::{Bybit, BybitEndpoints};
 pub use coinbase::{Coinbase, CoinbaseEndpoints};
 pub use kraken::{Kraken, KrakenEndpoints};
+pub use lighter::{Lighter, LighterEndpoints};
+pub use mexc::{Mexc, MexcEndpoints};
 pub(crate) use normalize::exact_decimal;
 pub use okx::{Okx, OkxEndpoints};
