@@ -17,9 +17,15 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import {activeChart} from '@joseph/terminal-shell';
 import {describe, expect, it} from 'vitest';
 import {composeFeatures} from '../composition/features';
 import {createRuntime, type TerminalRuntime} from '../composition/runtime';
+import {
+  MARKET_OVERVIEW_FEATURE,
+  marketOverviewOpen,
+  setMarketOverview,
+} from '../features/shell/market-overview';
 import {CommandPalette, StatusBar, Toasts} from './chrome';
 import {DrawingToolbar} from './drawing-toolbar';
 import {DrawingFavorites, DRAWING_FAVORITES} from './drawing-favorites';
@@ -131,6 +137,80 @@ describe('TopBar', () => {
         .charts[0]?.studies.find(study => study.study_id === 'builtin:rsi')
         ?.visible
     ).toBe(false);
+  });
+
+  it('shows the market overview trigger only while its feature is on', async () => {
+    const runtime = await demoRuntime();
+    const {unmount} = render(
+      <RuntimeProvider runtime={runtime}>
+        <TopBar />
+      </RuntimeProvider>
+    );
+    const trigger = screen.getByRole('button', {name: 'Market overview'});
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('Chart style')).toBeNull();
+    unmount();
+
+    // A saved open overview neither renders nor hides the chart controls
+    // while the feature is missing.
+    const without = createRuntime(
+      rt =>
+        composeFeatures(rt).filter(
+          feature => feature.manifest.id !== MARKET_OVERVIEW_FEATURE
+        ),
+      DEMO
+    );
+    await without.registry.activateAll();
+    setMarketOverview(without, true);
+    render(
+      <RuntimeProvider runtime={without}>
+        <TopBar />
+      </RuntimeProvider>
+    );
+    expect(screen.queryByRole('button', {name: 'Market overview'})).toBeNull();
+    expect(screen.getByLabelText('Chart style')).toBeInTheDocument();
+  });
+
+  it('opens a chart for a symbol picked over the market overview', async () => {
+    const runtime = await demoRuntime();
+    render(
+      <RuntimeProvider runtime={runtime}>
+        <TopBar />
+      </RuntimeProvider>
+    );
+    const before = runtime.workspace.get();
+    const previous = activeChart(before);
+    fireEvent.click(screen.getByRole('button', {name: 'Market overview'}));
+    fireEvent.click(screen.getByTestId('instrument-selector'));
+    const listbox = await screen.findByRole('listbox', {name: 'Instruments'});
+    const option = await waitFor(() => {
+      const found = within(listbox)
+        .getAllByRole('option')
+        .find(
+          item =>
+            item.dataset.testid !==
+            `instrument-option-${previous.instrument_id}`
+        );
+      if (!found) throw new Error('no other instrument listed');
+      return found;
+    });
+    const picked = option.dataset.testid?.replace('instrument-option-', '');
+    fireEvent.click(option);
+    const after = runtime.workspace.get();
+    expect(after.charts).toHaveLength(before.charts.length + 1);
+    expect(activeChart(after)).toMatchObject({
+      instrument_id: picked,
+      view_type: 'candles',
+    });
+    // The chart behind the overview keeps its instrument.
+    expect(
+      after.charts.find(chart => chart.chart_id === previous.chart_id)
+        ?.instrument_id
+    ).toBe(previous.instrument_id);
+    await waitFor(
+      () => void expect(marketOverviewOpen(runtime.workspace.get())).toBe(false)
+    );
   });
 });
 

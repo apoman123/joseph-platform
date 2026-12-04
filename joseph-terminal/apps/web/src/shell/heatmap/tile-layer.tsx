@@ -9,45 +9,11 @@
 'use client';
 import {useLayoutEffect, useRef, useState, type ReactElement} from 'react';
 import styles from './heatmap.module.css';
-import type {TerminalWasmModule, WasmTileLayer} from './wasm-layout';
-
-/** Layout and accessibility data shared by the two tile renderers. */
-export interface TilePresentation {
-  /** Stable tile key for retaining existing DOM nodes. */
-  key: string;
-  /** Index used for delegated chart and pointer events. */
-  position: number;
-  /** Left edge in CSS pixels. */
-  x: number;
-  /** Top edge in CSS pixels. */
-  y: number;
-  /** Rectangle width in CSS pixels. */
-  width: number;
-  /** Rectangle height in CSS pixels. */
-  height: number;
-  /** Background color. */
-  fill: string;
-  /** Text foreground color. */
-  ink: string;
-  /** Accessible name, or null for a hidden tile. */
-  label: string | null;
-  /** Whether the instrument opens a chart. */
-  chartable: boolean;
-  /** Whether the tile is the first available keyboard entry point. */
-  tabbable: boolean;
-  /** Display title, or null when omitted. */
-  title: string | null;
-  /** Title font size in CSS pixels. */
-  titleSize: number;
-  /** Display value, or null when omitted. */
-  value: string | null;
-  /** Value font size in CSS pixels. */
-  valueSize: number;
-  /** Letter to display when the badge is visible. */
-  letter: string;
-  /** Badge diameter in CSS pixels. Zero hides the badge. */
-  badge: number;
-}
+import type {
+  TerminalWasmModule,
+  TilePresentation,
+  WasmTileLayer,
+} from './tile-types';
 
 /** Props for the map's tile layer. */
 interface TileLayerProps {
@@ -89,9 +55,14 @@ export function HeatmapTileLayer({tiles, wasm}: TileLayerProps): ReactElement {
       layer.current.update(tiles);
       setMounted(true);
     } catch {
-      layer.current.free();
+      const failed = layer.current;
       layer.current = undefined;
       setMounted(false);
+      try {
+        failed.free();
+      } catch {
+        // The legacy tiles render regardless of a failed cleanup.
+      }
     }
   }, [tiles, wasm]);
 

@@ -41,9 +41,11 @@ import {useStore, type WebFeatureContext, type WebView} from './react-bindings';
 import {useRuntime} from './runtime-context';
 
 /**
- * Catches render errors in one contribution so others keep working.
+ * Catches render errors in one contribution (or another self-contained
+ * view, such as the market overview) so the rest of the terminal keeps
+ * working.
  */
-class SlotBoundary extends Component<
+export class SlotBoundary extends Component<
   {name: string; children: ReactNode},
   {error: string | null}
 > {
@@ -54,7 +56,7 @@ class SlotBoundary extends Component<
    * @param error Value the contribution threw.
    * @return State update with the message.
    */
-  static getDerivedStateFromError(error: unknown) {
+  static getDerivedStateFromError(error: unknown): {error: string} {
     return {error: error instanceof Error ? error.message : 'Unknown error'};
   }
 
@@ -75,7 +77,7 @@ class SlotBoundary extends Component<
    * Renders the children, or an alert notice after an error.
    * @return Content.
    */
-  override render() {
+  override render(): ReactNode {
     if (this.state.error) {
       return (
         <div className="j-notice j-notice--danger" role="alert">

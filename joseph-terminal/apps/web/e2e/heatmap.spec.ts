@@ -164,7 +164,7 @@ test('market overview uses its own workspace state and exits to the active chart
 }) => {
   await openTerminal(page);
   const trigger = page.getByRole('button', {name: 'Market overview'});
-  const overview = page.getByRole('main', {name: 'Market overview'});
+  const overview = page.getByRole('region', {name: 'Market overview'});
   await page.keyboard.press('Alt+m');
   await expect(trigger).toHaveAttribute('aria-pressed', 'true');
   await expect(overview).toBeVisible();
@@ -172,10 +172,8 @@ test('market overview uses its own workspace state and exits to the active chart
   await expect(page.getByRole('region', {name: 'Bottom panel'})).toBeHidden();
 
   const heatmap = overview.getByRole('region', {name: 'Heatmap'});
-  const technology = heatmap.getByRole('button', {
-    name: 'Technology',
-    exact: true,
-  });
+  // The header's name is the sector, then its weighted return.
+  const technology = heatmap.getByRole('button', {name: /^Technology\b/});
   await technology.click();
   await expect(
     heatmap.getByRole('navigation', {name: 'Heatmap zoom'})

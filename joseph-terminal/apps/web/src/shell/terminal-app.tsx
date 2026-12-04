@@ -20,11 +20,19 @@ import {
   broadcastChannelPort,
   decodeShareLink,
 } from '@joseph/terminal-shell';
-import {useEffect, useState, type ReactElement} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
 import {startMainDetach} from '../composition/detach';
 import {composeFeatures} from '../composition/features';
 import {createRuntime, type TerminalRuntime} from '../composition/runtime';
 import {
+  MARKET_OVERVIEW_TRIGGER,
+  marketOverviewAvailable,
   marketOverviewOpen,
   setMarketOverview,
 } from '../features/shell/market-overview';
@@ -38,7 +46,7 @@ import {IndicatorSettingsDialog} from './indicator-settings-dialog';
 import {ids} from './ids';
 import {useStore} from './react-bindings';
 import {RuntimeProvider} from './runtime-context';
-import {SlotTabs} from './slot-host';
+import {SlotBoundary, SlotTabs} from './slot-host';
 import {TopBar} from './top-bar';
 
 /**
@@ -80,8 +88,22 @@ export function TerminalApp(): ReactElement {
   const [runtime] = useState(() => createRuntime(composeFeatures));
   const theme = useStore(runtime.theme);
   const workspace = useStore(runtime.workspace);
-  const overview = marketOverviewOpen(workspace);
+  const statuses = useStore(runtime.registry.status);
+  // A saved open overview stays hidden while its feature is turned off.
+  const overview =
+    marketOverviewAvailable(statuses) && marketOverviewOpen(workspace);
+  const overviewRegion = useRef<HTMLElement>(null);
   const [ready, setReady] = useState(false);
+  // Stable, so workspace updates do not rebuild the overview's layout.
+  const dismissOverview = useCallback(() => {
+    setMarketOverview(runtime, false);
+    document.getElementById(MARKET_OVERVIEW_TRIGGER)?.focus();
+  }, [runtime]);
+
+  // Opening the overview moves focus into it; the charts behind are inert.
+  useEffect(() => {
+    if (overview) overviewRegion.current?.focus();
+  }, [overview]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +123,7 @@ export function TerminalApp(): ReactElement {
   useEffect(() => {
     importShareLink(runtime);
     const onKey = (event: KeyboardEvent) => {
-      if (!event.defaultPrevented && runtime.hotkeys.handle(event)) {
+      if (runtime.hotkeys.handle(event)) {
         event.preventDefault();
       }
     };
@@ -161,17 +183,21 @@ export function TerminalApp(): ReactElement {
             <ChartGrid />
           </main>
           {overview && (
-            <main className="terminal__overview" aria-label="Market overview">
-              <Heatmap
-                chart={activeChart(workspace)}
-                active
-                runtime={runtime}
-                onDismiss={() => {
-                  setMarketOverview(runtime, false);
-                  document.getElementById('market-overview-trigger')?.focus();
-                }}
-              />
-            </main>
+            <section
+              ref={overviewRegion}
+              className="terminal__overview"
+              aria-label="Market overview"
+              tabIndex={-1}
+            >
+              <SlotBoundary name="Market overview">
+                <Heatmap
+                  chart={activeChart(workspace)}
+                  active
+                  runtime={runtime}
+                  onDismiss={dismissOverview}
+                />
+              </SlotBoundary>
+            </section>
           )}
           <SlotTabs slot="side-panel" label="Side panel" orientation="side" />
           <SlotTabs

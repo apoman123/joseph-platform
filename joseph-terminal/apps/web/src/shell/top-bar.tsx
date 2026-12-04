@@ -39,10 +39,13 @@ import {
   Sun,
 } from 'lucide-react';
 import {
+  MARKET_OVERVIEW_TRIGGER,
+  marketOverviewAvailable,
   marketOverviewOpen,
   TOGGLE_MARKET_OVERVIEW,
 } from '../features/shell/market-overview';
 import {CompareMenu} from './compare-menu';
+import {ids} from './ids';
 import {InstrumentSelector} from './instrument-selector';
 import {IndicatorsButton} from './indicator-library';
 import {Popover} from './popover';
@@ -121,7 +124,10 @@ export function TopBar(): ReactElement {
   const replaying = replayStates[chart.chart_id] !== undefined;
   const chartId = chart.chart_id;
   const heatmap = chart.view_type === 'heatmap';
-  const overview = marketOverviewOpen(workspace);
+  // The overview's trigger and state exist only while its feature is on.
+  const statuses = useStore(runtime.registry.status);
+  const overviewAvailable = marketOverviewAvailable(statuses);
+  const overview = overviewAvailable && marketOverviewOpen(workspace);
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
   return (
@@ -138,11 +144,18 @@ export function TopBar(): ReactElement {
         <InstrumentSelector
           instrumentId={chart.instrument_id}
           onSelect={instrumentId =>
-            void runtime.dispatch({
-              type: 'setInstrument',
-              chartId,
-              instrumentId,
-            })
+            // Over the overview the active tab may be a heatmap, so open a
+            // chart of the symbol (as a heatmap tile does) instead.
+            void runtime.dispatch(
+              overview
+                ? {
+                    type: 'addChart',
+                    chartId: `chart-${ids.next()}`,
+                    instrumentId,
+                    viewType: 'candles',
+                  }
+                : {type: 'setInstrument', chartId, instrumentId}
+            )
           }
         />
       )}
@@ -197,18 +210,20 @@ export function TopBar(): ReactElement {
           <IndicatorsButton chart={chart} />
         </>
       )}
-      <button
-        id="market-overview-trigger"
-        type="button"
-        className="j-btn j-btn--ghost j-btn--icon"
-        aria-label="Market overview"
-        aria-keyshortcuts="Alt+M"
-        aria-pressed={overview}
-        title="Market overview (Alt + M)"
-        onClick={() => void run(TOGGLE_MARKET_OVERVIEW)}
-      >
-        <Grid3x3 size={16} aria-hidden="true" />
-      </button>
+      {overviewAvailable && (
+        <button
+          id={MARKET_OVERVIEW_TRIGGER}
+          type="button"
+          className="j-btn j-btn--ghost j-btn--icon"
+          aria-label="Market overview"
+          aria-keyshortcuts="Alt+M"
+          aria-pressed={overview}
+          title="Market overview (Alt + M)"
+          onClick={() => void run(TOGGLE_MARKET_OVERVIEW)}
+        >
+          <Grid3x3 size={16} aria-hidden="true" />
+        </button>
+      )}
       <Popover
         ariaLabel="Chart layout"
         testId="layout-menu"

@@ -6,6 +6,7 @@ coverage/
 playwright-report/
 test-results/
 test-results-fullstack/
+test-results-rust/
 *.tsbuildinfo
 .env
 .env.local

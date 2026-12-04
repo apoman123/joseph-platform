@@ -79,12 +79,53 @@ function worst(areas: readonly number[], side: number): number {
 }
 
 /**
+ * Places items with the optional Rust/Wasm geometry. Any failure (a thrown
+ * error, a result of the wrong length or a non-finite or negative value)
+ * returns null, so the caller falls back to the TypeScript layout.
+ * @param kept Items with positive finite weights, in layout order.
+ * @param box Available rectangle with a positive size.
+ * @param geometry Rust/Wasm rectangle layout.
+ * @return One rectangle per item, or null when the result is unusable.
+ */
+function placeWithGeometry<T>(
+  kept: ReadonlyArray<Weighted<T>>,
+  box: Box,
+  geometry: TreemapGeometry
+): Array<Placed<T>> | null {
+  let values: number[];
+  try {
+    values = Array.from(
+      geometry(
+        Float64Array.from(kept, row => row.weight),
+        box.w,
+        box.h
+      )
+    );
+  } catch {
+    return null;
+  }
+  // Every value must be finite, and widths and heights (the third and
+  // fourth value of each tile) must not be negative.
+  const valid =
+    values.length === kept.length * 4 &&
+    values.every(
+      (value, i) => Number.isFinite(value) && (i % 4 < 2 || value >= 0)
+    );
+  if (!valid) return null;
+  return kept.map(({item}, i) => {
+    const [x = 0, y = 0, w = 0, h = 0] = values.slice(i * 4, i * 4 + 4);
+    return {item, box: {x: box.x + x, y: box.y + y, w, h}};
+  });
+}
+
+/**
  * Squarifies weighted items into a box. Items with a non-positive or
  * non-finite weight are omitted; the rest are sorted by weight, largest
  * first (ties keep their input order).
  * @param rows Items and weights; the array is not mutated.
  * @param box Available rectangle.
- * @param geometry Optional Rust/Wasm renderer for the packed rectangles.
+ * @param geometry Optional Rust/Wasm renderer for the packed rectangles;
+ *     when it throws or returns unusable values the TypeScript layout runs.
  * @return One rectangle per kept item, in layout (descending) order.
  */
 export function squarify<T>(
@@ -102,25 +143,8 @@ export function squarify<T>(
     return kept.map(row => ({item: row.item, box: {...box, w: 0, h: 0}}));
   }
   if (geometry) {
-    const packed = geometry(
-      Float64Array.from(kept, row => row.weight),
-      box.w,
-      box.h
-    );
-    if (packed.length === kept.length * 4) {
-      return kept.map(({item}, i) => {
-        const offset = i * 4;
-        return {
-          item,
-          box: {
-            x: box.x + (packed[offset] ?? 0),
-            y: box.y + (packed[offset + 1] ?? 0),
-            w: packed[offset + 2] ?? 0,
-            h: packed[offset + 3] ?? 0,
-          },
-        };
-      });
-    }
+    const placed = placeWithGeometry(kept, box, geometry);
+    if (placed) return placed;
   }
   const scale = (box.w * box.h) / total;
   const areas = kept.map(row => row.weight * scale);
@@ -287,11 +311,11 @@ function total(tiles: readonly TileWeight[]): number {
  * @return Group rectangles in their visual order across both areas.
  */
 function placeGroups(
-  rows: readonly Weighted<GroupInput>[],
+  rows: ReadonlyArray<Weighted<GroupInput>>,
   box: Box,
   options: LayoutOptions,
   geometry?: TreemapGeometry
-): Placed<GroupInput>[] {
+): Array<Placed<GroupInput>> {
   const main = squarify(rows, box, geometry);
   const minWidth = 64 + options.groupGap;
   const minHeight = options.headerHeight * 3 + options.groupGap;

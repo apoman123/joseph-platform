@@ -11,7 +11,13 @@
  */
 
 import {describe, expect, it} from 'vitest';
-import {DEFAULT_LAYOUT, layoutHeatmap, squarify, type Box} from './treemap';
+import {
+  DEFAULT_LAYOUT,
+  layoutHeatmap,
+  squarify,
+  type Box,
+  type TreemapGeometry,
+} from './treemap';
 
 const EPS = 1e-6;
 
@@ -102,6 +108,76 @@ describe('squarify', () => {
     );
     expect(out.map(cell => cell.item)).toEqual(['a', 'd']);
     expect(squarify([], box)).toEqual([]);
+  });
+});
+
+describe('squarify with the Rust/Wasm geometry', () => {
+  const box = {x: 10, y: 20, w: 300, h: 200};
+  const rows = [
+    {item: 'small', weight: 1},
+    {item: 'large', weight: 3},
+  ];
+  const fallback = squarify(rows, box);
+
+  /**
+   * Wraps packed values in a geometry function.
+   * @param values Packed values the fake renderer returns.
+   * @return Geometry function.
+   */
+  const returning =
+    (values: readonly number[]): TreemapGeometry =>
+    () =>
+      Float64Array.from(values);
+
+  it('offsets the packed rectangles by the box origin, in layout order', () => {
+    const calls: Array<[number[], number, number]> = [];
+    const geometry: TreemapGeometry = (weights, width, height) => {
+      calls.push([Array.from(weights), width, height]);
+      return Float64Array.from([0, 0, 225, 200, 225, 0, 75, 200]);
+    };
+    expect(squarify(rows, box, geometry)).toEqual([
+      {item: 'large', box: {x: 10, y: 20, w: 225, h: 200}},
+      {item: 'small', box: {x: 235, y: 20, w: 75, h: 200}},
+    ]);
+    expect(calls).toEqual([[[3, 1], 300, 200]]);
+  });
+
+  it('falls back to the TypeScript layout on a result of the wrong length', () => {
+    expect(squarify(rows, box, returning([0, 0, 225, 200]))).toEqual(fallback);
+    expect(
+      squarify(rows, box, returning([0, 0, 225, 200, 225, 0, 75, 200, 1]))
+    ).toEqual(fallback);
+  });
+
+  it('falls back on non-finite or negative values', () => {
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      expect(
+        squarify(rows, box, returning([0, 0, 225, 200, 225, bad, 75, 200]))
+      ).toEqual(fallback);
+    }
+    expect(
+      squarify(rows, box, returning([0, 0, 225, 200, 225, 0, -75, 200]))
+    ).toEqual(fallback);
+  });
+
+  it('falls back when the geometry throws or returns nothing', () => {
+    const throwing: TreemapGeometry = () => {
+      throw new Error('unreachable');
+    };
+    expect(squarify(rows, box, throwing)).toEqual(fallback);
+    const empty = (() => undefined) as unknown as TreemapGeometry;
+    expect(squarify(rows, box, empty)).toEqual(fallback);
+  });
+
+  it('lays out a whole heatmap with a failing geometry', () => {
+    const groups = [
+      {name: 'A', industries: [{name: null, tiles: [{index: 0, weight: 2}]}]},
+      {name: 'B', industries: [{name: null, tiles: [{index: 1, weight: 1}]}]},
+    ];
+    const frame = {x: 0, y: 0, w: 400, h: 300};
+    expect(
+      layoutHeatmap(groups, frame, DEFAULT_LAYOUT, returning([NaN]))
+    ).toEqual(layoutHeatmap(groups, frame, DEFAULT_LAYOUT));
   });
 });
 

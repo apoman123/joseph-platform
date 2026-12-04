@@ -18,6 +18,7 @@
     "e2e-fullstack/**/*.ts",
     "e2e-rust/**/*.ts",
     "next-env.d.ts",
+    "playwright.browser.ts",
     "playwright.config.ts",
     "playwright.fullstack.config.ts",
     "playwright.rust.config.ts",

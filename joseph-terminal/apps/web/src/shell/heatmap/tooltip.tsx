@@ -54,9 +54,13 @@ const CARD_W = 280;
 /**
  * Draws completed daily closing prices in equal trading-day steps.
  * @param props Closing prices as decimal strings in chronological order.
- * @return A compact chart with an accessible label.
+ * @return A compact chart labelled with its closing prices.
  */
-function ClosingSparkline({values}: {values: readonly string[]}): ReactElement {
+export function ClosingSparkline({
+  values,
+}: {
+  values: readonly string[];
+}): ReactElement {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -93,7 +97,7 @@ function ClosingSparkline({values}: {values: readonly string[]}): ReactElement {
       width={480}
       height={64}
       role="img"
-      aria-label="Recent daily closes"
+      aria-label={`Recent daily closes, oldest first: ${values.join(', ')}`}
     />
   );
 }

@@ -224,3 +224,117 @@ describe('DEMO heatmap', () => {
     runtime.flush();
   });
 });
+
+describe('market overview heatmap', () => {
+  /**
+   * Renders the heatmap as the market overview.
+   * @return Runtime and the dismiss callback.
+   */
+  function setupOverview() {
+    const runtime = createRuntime(() => [], DEMO);
+    const onDismiss = vi.fn();
+    render(
+      <Heatmap
+        chart={activeChart(runtime.workspace.get())}
+        active
+        runtime={runtime}
+        onDismiss={onDismiss}
+      />
+    );
+    return {runtime, onDismiss};
+  }
+
+  /**
+   * Presses Escape on an element, as the browser dispatches it.
+   * @param target Focused element.
+   * @return The dispatched event.
+   */
+  function escape(target: Element = document.body): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => void target.dispatchEvent(event));
+    return event;
+  }
+
+  it('zooms out on the first Escape and closes on the next', async () => {
+    const {runtime, onDismiss} = setupOverview();
+    // The header names the sector, then its weighted return.
+    fireEvent.click(await screen.findByRole('button', {name: /^Energy [+-]/}));
+    expect(
+      screen.getByRole('navigation', {name: 'Heatmap zoom'})
+    ).toBeVisible();
+    const terminalHotkeys = vi.fn();
+    window.addEventListener('keydown', terminalHotkeys);
+    expect(escape().defaultPrevented).toBe(true);
+    expect(screen.queryByRole('navigation', {name: 'Heatmap zoom'})).toBeNull();
+    expect(onDismiss).not.toHaveBeenCalled();
+    escape();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    // The overview keeps its Escape from the terminal's hotkeys.
+    expect(terminalHotkeys).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', terminalHotkeys);
+    const panels = runtime.workspace.get().panels as Record<string, unknown>;
+    expect(panels['heatmap.overview']).toMatchObject({zoom: null});
+    runtime.flush();
+  });
+
+  it('leaves Escape to text fields, open dialogs and menus', async () => {
+    const {runtime, onDismiss} = setupOverview();
+    const acme = await screen.findByRole('button', {name: /^ACME\b/});
+    const terminalHotkeys = vi.fn();
+    window.addEventListener('keydown', terminalHotkeys);
+
+    const input = document.createElement('input');
+    document.body.append(input);
+    escape(input);
+    input.remove();
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    escape();
+    dialog.remove();
+
+    fireEvent.contextMenu(acme);
+    expect(screen.getByRole('menu', {name: 'ACME actions'})).toBeVisible();
+    escape();
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(terminalHotkeys).toHaveBeenCalledTimes(3);
+    window.removeEventListener('keydown', terminalHotkeys);
+    escape();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    runtime.flush();
+  });
+
+  it('names sector headers with their weighted return', async () => {
+    const {runtime} = setupOverview();
+    const header = await screen.findByRole('button', {name: /^Technology /});
+    expect(header.getAttribute('aria-label')).toMatch(
+      /^Technology [+-]\d+\.\d{2}%$/
+    );
+    expect(header).not.toHaveAttribute('aria-description');
+    runtime.flush();
+  });
+
+  it('keeps its scroll position when the dismiss callback changes', async () => {
+    const runtime = createRuntime(() => [], DEMO);
+    const chart = activeChart(runtime.workspace.get());
+    const {rerender} = render(
+      <Heatmap chart={chart} active runtime={runtime} onDismiss={() => {}} />
+    );
+    await screen.findByRole('button', {name: /^ACME\b/});
+    const map = screen.getByRole('group', {name: /tiles$/});
+    // Resetting the scroll position writes `scrollTop`.
+    const scrolled = vi.spyOn(map, 'scrollTop', 'set');
+    rerender(
+      <Heatmap chart={chart} active runtime={runtime} onDismiss={() => {}} />
+    );
+    expect(scrolled).not.toHaveBeenCalled();
+    runtime.flush();
+  });
+});

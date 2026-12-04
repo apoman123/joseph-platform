@@ -219,7 +219,8 @@ export function buildLegend(
       finite.map(Math.abs).sort((a, b) => a - b),
       0.95
     );
-    const step = saturation && saturation > 0 ? saturation / 3 : niceStep(spread / 3);
+    const step =
+      saturation && saturation > 0 ? saturation / 3 : niceStep(spread / 3);
     // Centre segment: exactly zero. Its neighbours reach zero from either
     // side, so a small rise is green and a small fall red, never neutral.
     const segments = palette.map((color, index) => {
