@@ -156,7 +156,7 @@ mod tests {
     fn treemap_preserves_areas_and_does_not_overlap() {
         let weights = [1.0, 10.0, 4.0, 3.0, 2.0];
         let result = treemap_layout(&weights, 300.0, 200.0);
-        let rectangles: Vec<_> = result.chunks_exact(4).collect();
+        let rectangles: Vec<_> = result.as_chunks::<4>().0.iter().collect();
         for (index, rect) in rectangles.iter().enumerate() {
             assert!((rect[2] * rect[3] - weights[index] * 3000.0).abs() < 0.000_1);
             assert!(rect[0] >= 0.0 && rect[1] >= 0.0);

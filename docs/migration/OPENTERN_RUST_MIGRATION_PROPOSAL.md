@@ -31,6 +31,11 @@ Heikin-Ashi 的 Rust 投影。兩個瀏覽器熱圖測試組均在 Chromium、Fi
 與 WebKit 跑過。Terminal、Market、Execution 的本機 DEMO 回歸通過 12 個案例。
 隔離的 Compose 已驗證 Rust feed、Wasm 打包與 Python feed 回滾。
 階段 4 的 Rust K 線 client 和 CLI 已接上既有 API，支援批次、分頁和 JSON／CSV。
+`joseph-indicators` 已以 Rust 實作全部 102 個基準指標，registry 測試鎖定 ID 集合，
+並驗證逐根與批次輸出一致。階段 3 的 `joseph-terminal-keymap` 已定義 73 個可設定
+action、預設按鍵、覆寫、衝突與焦點情境，尚未接入 Terminal。階段 2 已移除
+TradeX 上游快照，衍生檔仍待權利審查或替換；Rust 行情已透過 venue router
+接上 Bybit、OKX、Coinbase、Kraken 的現貨與 Bybit、OKX 的 USDT 永續。
 [本機與部署設定](RUST_WORKSPACE.md)
 
 階段 0 尚需逐檔權利審查、功能與測試對照、遷移 fixture 和效能基準。
@@ -81,7 +86,7 @@ Rust 或 Python 開發。Rust 核心可以獨立部署，需要執行 Python 腳
 例如舊的 licensing report 仍稱 root 為 MIT，應以現行
 [根授權](../../LICENSE)、[NOTICE](../../NOTICE) 與發行設定為準。
 [Joseph 架構](../architecture/INDEX.md) · [TradeX 整合紀錄](../TRADEX_INTEGRATION.md) ·
-[TradeX 快照清單](../../joseph-terminal/third_party/tradex/UPSTREAM.json) ·
+TradeX 快照清單（`528c9ca:joseph-terminal/third_party/tradex/UPSTREAM.json`）·
 [TradeX 固定原始碼](https://github.com/saifullahshafin/open-source-tradingview/tree/f8532c31af5060ee4dbafcce11fef0ea8f984aeb) ·
 [Opentern 網站][ot-site] · [Opentern 固定原始碼][ot-src]
 
