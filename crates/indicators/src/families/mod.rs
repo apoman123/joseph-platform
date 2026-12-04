@@ -7,6 +7,7 @@
 
 mod bands;
 mod charted;
+mod cross;
 mod drawn;
 mod ma;
 mod osc;
@@ -30,6 +31,7 @@ pub(crate) fn all() -> Vec<Builtin> {
         wave2::builtins(),
         drawn::builtins(),
         charted::builtins(),
+        cross::builtins(),
     ]
     .into_iter()
     .flatten()

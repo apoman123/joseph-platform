@@ -98,6 +98,12 @@ impl Params {
                     value.clone()
                 }
                 (InputKind::Text, Value::Text(_)) => value.clone(),
+                (InputKind::Symbol, Value::Text(text)) => {
+                    if text.trim().is_empty() {
+                        return Err(invalid("must name a symbol"));
+                    }
+                    value.clone()
+                }
                 (InputKind::Choice(options), Value::Text(text)) => {
                     if !options.contains(&text.as_str()) {
                         return Err(invalid("is not one of the listed options"));
@@ -175,7 +181,7 @@ impl Params {
         }
     }
 
-    /// Returns text, choice or source input `id`.
+    /// Returns text, choice, source or symbol input `id`.
     ///
     /// # Panics
     ///
@@ -250,7 +256,7 @@ impl From<&str> for Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spec::{Category, Format, Placement, choice, float, length, source};
+    use crate::spec::{Category, Format, Placement, choice, float, length, source, symbol};
 
     /// Returns a small spec exercising each validated input kind.
     fn spec() -> Spec {
@@ -266,6 +272,7 @@ mod tests {
                 source("close"),
                 float("mult", "Multiplier", 2.0, 0.1, 10.0, 0.1),
                 choice("mode", "Mode", "a", &["a", "b"]),
+                symbol("symbol", "Symbol", "NASDAQ:GOOG"),
             ],
             plots: Vec::new(),
             levels: Vec::new(),
@@ -287,12 +294,22 @@ mod tests {
         .unwrap();
         assert_eq!(params.float("mult"), 3.0);
         assert_eq!(params.text("mode"), "b");
+        let params = Params::resolve(&spec, &[("symbol", Value::from("NYSE:IBM"))]).unwrap();
+        assert_eq!(params.text("symbol"), "NYSE:IBM");
+        assert_eq!(
+            spec.symbol_inputs()
+                .map(|input| input.id)
+                .collect::<Vec<_>>(),
+            ["symbol"]
+        );
         for (id, value) in [
             ("length", Value::Int(0)),
             ("mult", Value::Float(f64::NAN)),
             ("mode", Value::Text("c".into())),
             ("source", Value::Text("vwap".into())),
             ("length", Value::Bool(true)),
+            ("symbol", Value::Text(" ".into())),
+            ("symbol", Value::Int(1)),
         ] {
             assert!(matches!(
                 Params::resolve(&spec, &[(id, value)]),
