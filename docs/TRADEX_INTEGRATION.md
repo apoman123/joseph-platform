@@ -14,6 +14,19 @@ from Joseph's ports and tests and the venues' official documentation. What ships
 today is Joseph's own code, the MIT `lightweight-charts-drawing` package and the
 preserved upstream notices described under [License and source](#license-and-source).
 
+**Credit and notices removed (2026-12-05).** After the rights review, the
+maintainer decided to drop the TradeX credit. The "Based on TradeX by Saifullah
+Shafin" credit was removed from the terminal status bar and `/notices`, together
+with the TradeX notices in the root `NOTICE`, `joseph-terminal/NOTICE`,
+`joseph-market-engine/NOTICE` and `joseph-terminal/docs/THIRD_PARTY_NOTICES.md`,
+the preserved upstream texts in `joseph-terminal/licenses/tradex/` and the
+`pnpm licenses:check` rules that required them. The MIT licence text of
+`lightweight-charts-drawing` moved to
+`joseph-terminal/licenses/MIT-lightweight-charts-drawing.txt`. Earlier releases
+keep their original notices and source. This document is kept as a historical
+record; the sections below describe the integration as it stood before that
+decision, and the provider and drawing descriptions still apply.
+
 ## Architecture
 
 - Next.js remains the terminal. `ChartPort` remains the chart boundary.
@@ -133,6 +146,9 @@ URLs and file paths. Geometry and content changes use the same canonical undo
 history as every other drawing operation.
 
 ## License and source
+
+*Historical: this section describes the notices before 2026-12-05; see the
+note at the top.*
 
 The integrated application is AGPL-3.0-only, as approved for this integration;
 that stays so until the maintainer approves the MIT relicensing prepared in the

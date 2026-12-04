@@ -88,7 +88,7 @@ function placed(id: string): DrawingDocument {
   };
 }
 
-describe('TradeX drawing core through canonical Joseph documents', () => {
+describe('Reference drawing core through canonical Joseph documents', () => {
   it('distinguishes geometry icons and retains the native highlighter width', () => {
     const icons = new Map(
       REFERENCE_TOOLS.map(tool => [tool.manifest.id, tool.manifest.icon])

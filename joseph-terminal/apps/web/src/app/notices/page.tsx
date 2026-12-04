@@ -6,7 +6,7 @@
 
 /**
  * @fileoverview Third-party notices page (Apache-2.0 attribution for
- * Lightweight Charts, TradeX and the integrated AGPL license).
+ * Lightweight Charts, the MIT drawing package and the AGPL license).
  */
 
 import type {ReactElement} from 'react';
@@ -41,17 +41,7 @@ export default function NoticesPage(): ReactElement {
         (MIT, version 0.6.2). No TradingView Advanced Charts or Trading Platform
         code or assets are included.
       </p>
-      <h2>TradeX integration</h2>
-      <p>
-        Based on TradeX by Saifullah Shafin -{' '}
-        <a href="https://github.com/saifullahshafin/open-source-tradingview">
-          https://github.com/saifullahshafin/open-source-tradingview
-        </a>
-      </p>
-      <p>
-        Modified from TradeX. Joseph retains its own architecture and Python
-        script runtime.
-      </p>
+      <h2>Source</h2>
       <p>
         <a href="https://github.com/apoman123/joseph-platform">
           Corresponding source and build instructions (AGPL)

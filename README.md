@@ -380,5 +380,6 @@ Set `JOSEPH_MCP_PUBLIC_URL` for deployments. See
 [Python scripts and MCP](docs/PYTHON_SCRIPTS_AND_MCP.md) for setup, all context
 methods, notification routing, permissions, and test commands.
 
-See [TradeX integration](docs/TRADEX_INTEGRATION.md) for the pinned upstream
-revision, Python-only script policy, drawing bridge and provider migration.
+Market data sources, their transports and key setup are described in
+[Market data scope](docs/MARKET_DATA_SCOPE.md) and
+[Operations](docs/OPERATIONS.md#market-data-setup).

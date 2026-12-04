@@ -14,16 +14,5 @@ TradingView Advanced Charts or Trading Platform code or assets are included.
 Integrated application: AGPL-3.0-only. Original Joseph MIT notices remain valid for
 those files; see licenses/MIT-joseph-original.txt.
 
-Based on TradeX by Saifullah Shafin - https://github.com/saifullahshafin/open-source-tradingview
-Joseph is not an official TradeX release. Releases from commit f446765 on
-integrated TradeX drawing and data-source work; the 2026-12-04 file review
-(docs/migration/RIGHTS_REVIEW.md in the Joseph repository) found no remaining
-TradeX source text in the terminal, and the market adapters that carried TradeX
-attribution were replaced by independent implementations. The upstream
-licenses/tradex/NOTICE, LICENSE, TRADEMARK.md and THIRD_PARTY_NOTICES.md are kept
-unchanged until the maintainer approves the rights review. The full upstream
-source snapshot is not shipped; earlier releases, which shipped it, keep their
-own notices.
-
 Drawing geometry: lightweight-charts-drawing 0.6.2, MIT, copyright its contributors;
-license text in licenses/tradex/licenses/MIT-lightweight-charts-drawing.txt.
+license text in licenses/MIT-lightweight-charts-drawing.txt.

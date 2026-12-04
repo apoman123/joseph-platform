@@ -29,9 +29,8 @@ Script plugin packages (`joseph.scripts` entry points) install into this environ
 ## Venues
 
 `GET /v1/venues` lists configured data sources and their actual transport health.
-Native public sources follow the reviewed TradeX implementation: Binance, Bybit and
-Deriv have WebSocket subscriptions; OKX, Coinbase Exchange and Kraken use explicit
-REST polling. Source metadata loads independently in the background, refreshes on
+Among the native public sources, Binance, Bybit and Deriv have WebSocket
+subscriptions; OKX, Coinbase Exchange and Kraken use explicit REST polling. Source metadata loads independently in the background, refreshes on
 expiry and retries failures. An unfiltered interactive symbol search returns ready
 sources within one second instead of waiting for a blocked exchange. An authoritative
 filter scan still awaits its requested universe.
@@ -48,7 +47,7 @@ use matched Fugle daily adjusted/raw close ratios before aggregation. Current
 quotes and order prices stay native. Missing factor evidence causes a data error.
 The chart labels the price basis. See [adjustment limits](../docs/MARKET_DATA_SCOPE.md#corporate-action-price-basis).
 
-Default native feeds and key setup: [integration guide](../docs/TRADEX_INTEGRATION.md).
+Default native feeds and key setup: [operations guide](../docs/OPERATIONS.md#market-data-setup).
 
 ### Other native adapters retained for explicit configurations and regression tests
 

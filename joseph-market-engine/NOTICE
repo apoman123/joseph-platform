@@ -2,8 +2,8 @@ Joseph Market Engine
 Copyright (c) 2026 apoman123
 
 Distributed under AGPL-3.0-only (LICENSE), the licence of the integrated Joseph
-application. Files written for Joseph before the TradeX integration keep their
-original MIT notice; the original licence text is in COPYING-MIT.
+application. Files that carry an MIT notice keep it; the original licence text
+is in COPYING-MIT.
 
 Third-party material shipped with this engine:
 
@@ -13,13 +13,3 @@ Third-party material shipped with this engine:
 
 Python dependencies keep their own licences; list them with
 `uv run pip-licenses`.
-
-TradeX: releases from commit f446765 up to 6440237 shipped the Bybit, OKX,
-Coinbase, Kraken and Deriv adapters in public_sources.py and deriv.py, which
-carried TradeX attribution, together with the upstream TradeX NOTICE in this
-file. Those adapters were replaced by independently written modules
-(bybit.py, okx.py, coinbase.py, kraken.py, deriv_ws.py; procedure in
-docs/migration/RIGHTS_REVIEW.md), so this engine no longer contains TradeX
-material. The upstream TradeX notices remain in the terminal's
-licenses/tradex/ directory and in git history; earlier releases keep their
-own notices.
