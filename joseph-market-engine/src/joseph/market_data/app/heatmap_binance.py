@@ -6,10 +6,14 @@
 from joseph.domain import clock as clock_lib
 from joseph.domain import instruments
 from joseph.market_data.app import heatmap_cache
+from joseph.market_data.app import heatmap_catalog
 from joseph.market_data.app import heatmap_models as models
 from joseph.market_data.app import heatmap_parts as parts
 from joseph.market_data.domain import heatmap_metrics
 from joseph.market_data.domain import spot_overview
+
+_RETURN_IDS = frozenset(spec.id for spec in heatmap_catalog.BINANCE_SPOT_COLORS)
+"""Provider return keys shown; others could shadow the size metric."""
 
 
 class BinanceSpotBoard:
@@ -68,7 +72,10 @@ class BinanceSpotBoard:
                 price=heatmap_metrics.to_text(row.price),
                 spark=[heatmap_metrics.to_text(price) for price in row.spark],
                 metrics=parts.texts(
-                    {"quote_volume_24h": row.quote_volume_24h, **row.returns}
+                    {
+                        **parts.select(row.returns, _RETURN_IDS),
+                        heatmap_catalog.BINANCE_SPOT_SIZE: row.quote_volume_24h,
+                    }
                 ),
                 instrument_id=chart_ids.get(row.symbol),
                 chart_unavailable_reason=(

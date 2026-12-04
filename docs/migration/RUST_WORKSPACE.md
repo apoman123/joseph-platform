@@ -53,7 +53,11 @@ docker compose -f deploy/docker-compose.yml \
 ```
 
 The helper shares Market's network namespace and listens on loopback port
-8040. Market connects using `JOSEPH_RUST_MARKET_URL`. The candle route serves
+8040. Market connects using `JOSEPH_RUST_MARKET_URL`, a bare HTTP(S) origin
+without credentials or a path. Keep the helper on loopback, because it serves
+the private boards without access checks and Market enforces the tenant
+entitlements. Market refuses to start when a tenant list is set without
+its source. The candle route serves
 BTCUSDT perpetual at 1m and 5m through the existing authenticated Market API.
 The Terminal build obtains its generated Wasm assets from the helper's build
 context when the Wasm flag is enabled. [Compose additional build contexts](https://docs.docker.com/reference/compose-file/build/#additional_contexts)

@@ -3,34 +3,32 @@
 
 """Reads the Rust feed helper's private Indian equity board."""
 
-import httpx
 import pydantic
 
 from joseph.domain import errors
+from joseph.market_data.adapters import http
+from joseph.market_data.adapters import rust_helper
 from joseph.market_data.domain import nifty_overview
 
 _BOARD = pydantic.TypeAdapter(nifty_overview.NiftyOverviewBoard)
+_MAX_MEMBERS = 550
+"""Most constituents accepted from the helper (NIFTY 500 plus changes)."""
 
 
 class RustNiftyOverview:
     """Fetches NIFTY 500 observations from the private Market helper."""
 
-    def __init__(
-        self,
-        origin: str,
-        timeout_s: float,
-        client: httpx.AsyncClient | None = None,
-    ) -> None:
-        """Initializes the authenticated application's private helper transport.
+    def __init__(self, client: http.VenueHttp) -> None:
+        """Keeps the provided HTTP client until the service closes.
 
         Args:
-            origin: Private Rust HTTP origin.
-            timeout_s: Timeout in seconds for an owned client.
-            client: Optional shared HTTP client for tests.
+            client: Rate-limited HTTP client for the Rust Market helper.
+
+        Raises:
+            ValueError: If the client does not target an HTTP(S) origin.
         """
-        self._url = origin.rstrip("/") + "/internal/v1/overview/nifty500"
-        self._owned = client is None
-        self._client = client or httpx.AsyncClient(timeout=timeout_s)
+        rust_helper.origin(client)
+        self._client = client
 
     async def snapshot(self) -> nifty_overview.NiftyOverviewBoard:
         """Fetches and checks the NIFTY 500 board for the Market cache.
@@ -43,18 +41,15 @@ class RustNiftyOverview:
                 valid, bounded board with unique symbols.
             errors.RateLimitedError: If the source requests a pause.
         """
+        response = await self._client.get("/internal/v1/overview/nifty500")
         try:
-            response = await self._client.get(self._url)
-            if response.status_code in (418, 429):
-                raise errors.RateLimitedError("NIFTY 500 overview rate limited")
-            response.raise_for_status()
-            board = _BOARD.validate_json(response.content)
-        except (httpx.HTTPError, pydantic.ValidationError) as err:
+            board = _BOARD.validate_python(response)
+        except pydantic.ValidationError as err:
             raise errors.VenueUnavailableError(
                 "invalid Rust NIFTY 500 board payload"
             ) from err
         if (
-            not 1 <= len(board.rows) <= 550
+            not 1 <= len(board.rows) <= _MAX_MEMBERS
             or len(board.rows) != board.universe_count
             or len({row.symbol for row in board.rows}) != len(board.rows)
             or board.as_of_ms < 0
@@ -69,10 +64,9 @@ class RustNiftyOverview:
         return board
 
     async def close(self) -> None:
-        """Closes the transport's owned HTTP client.
+        """Closes the owned adapter HTTP resources.
 
         Returns:
             None.
         """
-        if self._owned:
-            await self._client.aclose()
+        await self._client.close()

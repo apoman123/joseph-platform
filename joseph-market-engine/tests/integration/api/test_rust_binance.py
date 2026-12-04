@@ -4,8 +4,8 @@
 """Checks the Rust candle transport through the existing Market API."""
 
 import json
+import pathlib
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 from typing import cast
 
@@ -21,7 +21,7 @@ from joseph.platform import config
 _RUST_URL = "http://rust-binance.test"
 _SERIES = "binance:perp:BTCUSDT"
 _GOLDEN = (
-    Path(__file__).resolve().parents[4]
+    pathlib.Path(__file__).resolve().parents[4]
     / "crates/market-engine/fixtures/perpetual-5m-v1.json"
 )
 

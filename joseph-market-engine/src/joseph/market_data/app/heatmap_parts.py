@@ -127,6 +127,21 @@ def texts(values: Mapping[str, decimal.Decimal | None]) -> dict[str, str]:
     }
 
 
+def select(
+    values: Mapping[str, decimal.Decimal], keys: frozenset[str]
+) -> dict[str, decimal.Decimal]:
+    """Keeps the provider metrics whose ids the board displays.
+
+    Args:
+        values: Provider metric values by id.
+        keys: Metric ids the board accepts.
+
+    Returns:
+        The accepted values, so a provider key never replaces another metric.
+    """
+    return {key: value for key, value in values.items() if key in keys}
+
+
 def capitalization_floor(
     caps: Sequence[decimal.Decimal | None],
 ) -> tuple[bool, decimal.Decimal | None]:

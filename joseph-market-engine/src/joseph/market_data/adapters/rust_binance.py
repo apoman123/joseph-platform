@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import urllib.parse
 from collections.abc import AsyncGenerator
 from collections.abc import Mapping
 
@@ -19,6 +18,7 @@ from joseph.domain import quality
 from joseph.domain import sessions
 from joseph.domain import timeframes
 from joseph.market_data.adapters import http
+from joseph.market_data.adapters import rust_helper
 from joseph.market_data.adapters import ws
 from joseph.market_data.domain import codec
 from joseph.market_data.domain import health
@@ -32,6 +32,32 @@ _TIMEFRAMES = frozenset(
     for tf in timeframes.MINUTE_AND_ABOVE
     if tf not in (timeframes.Timeframe.M10, timeframes.Timeframe.M45)
 )
+
+
+def supports(
+    instrument: instruments.InstrumentId, timeframe: timeframes.Timeframe
+) -> bool:
+    """Checks whether the Rust service handles this candle series.
+
+    Args:
+        instrument: Canonical instrument identifier.
+        timeframe: UTC candle interval.
+
+    Returns:
+        True for a Binance BTCUSDT native UTC candle interval supported
+        by both the relay and the selected product.
+    """
+    return (
+        instrument.venue is instruments.Venue.BINANCE
+        and instrument.market_type
+        in (instruments.MarketType.PERP, instruments.MarketType.SPOT)
+        and instrument.venue_market_id == "BTCUSDT"
+        and timeframe in _TIMEFRAMES
+        and (
+            instrument.market_type is instruments.MarketType.SPOT
+            or timeframe is not timeframes.Timeframe.H8
+        )
+    )
 
 
 class RustBinanceCandles:
@@ -53,19 +79,7 @@ class RustBinanceCandles:
         Raises:
             ValueError: If the client does not target an HTTP(S) origin.
         """
-        url = urllib.parse.urlsplit(client.base_url)
-        if (
-            url.scheme not in ("http", "https")
-            or not url.hostname
-            or url.username is not None
-            or url.password is not None
-            or url.path
-            or url.query
-            or url.fragment
-        ):
-            raise ValueError(
-                "JOSEPH_RUST_MARKET_URL must be an HTTP(S) origin"
-            )
+        url = rust_helper.origin(client)
         self._http = client
         self._clock = clock
         self._connect = connect
@@ -73,32 +87,6 @@ class RustBinanceCandles:
             scheme="wss" if url.scheme == "https" else "ws",
             path="/v1/stream/market",
         ).geturl()
-
-    @staticmethod
-    def supports(
-        instrument: instruments.InstrumentId, timeframe: timeframes.Timeframe
-    ) -> bool:
-        """Checks whether the Rust service handles this candle series.
-
-        Args:
-            instrument: Canonical instrument identifier.
-            timeframe: UTC candle interval.
-
-        Returns:
-            True for a Binance BTCUSDT native UTC candle interval supported
-            by both the relay and the selected product.
-        """
-        return (
-            instrument.venue is instruments.Venue.BINANCE
-            and instrument.market_type
-            in (instruments.MarketType.PERP, instruments.MarketType.SPOT)
-            and instrument.venue_market_id == "BTCUSDT"
-            and timeframe in _TIMEFRAMES
-            and (
-                instrument.market_type is instruments.MarketType.SPOT
-                or timeframe is not timeframes.Timeframe.H8
-            )
-        )
 
     async def fetch_candles(
         self,
@@ -127,7 +115,7 @@ class RustBinanceCandles:
                 mismatched, invalid, or non-live data.
             errors.RateLimitedError: If the service is rate limited.
         """
-        if not self.supports(instrument, timeframe):
+        if not supports(instrument, timeframe):
             raise errors.UnsupportedError(
                 "series outside the Rust Binance feed"
             )
@@ -154,7 +142,12 @@ class RustBinanceCandles:
                 },
             )
             for row in _candle_rows(payload, instrument, timeframe):
-                candle = _decode(row, instrument, timeframe, (_REST,))
+                try:
+                    candle = _decode(row, instrument, timeframe, (_REST,))
+                except ValueError as err:
+                    raise errors.VenueUnavailableError(
+                        "invalid live Rust Binance candle"
+                    ) from err
                 if not start <= candle.start_ms < end or (
                     candles and candle.start_ms <= candles[-1].start_ms
                 ):
@@ -183,13 +176,13 @@ class RustBinanceCandles:
 
         Raises:
             errors.UnsupportedError: If the Rust service lacks the series.
-            errors.VenueUnavailableError: If the stream cannot recover or sends
-                invalid market data.
+            errors.VenueUnavailableError: If the stream cannot recover.
         """
-        if not self.supports(instrument, timeframe):
+        if not supports(instrument, timeframe):
             raise errors.UnsupportedError(
                 "series outside the Rust Binance feed"
             )
+        expected = f"candles:{instrument}:{timeframe.value}:NATIVE_WS"
         channel = {
             "channel": "candles",
             "instrument_id": str(instrument),
@@ -208,9 +201,10 @@ class RustBinanceCandles:
                 A candle update, or an empty list for control messages.
 
             Raises:
-                OSError: If a fresh subscription and snapshot are needed.
-                errors.VenueUnavailableError: If a candle payload is invalid.
-                ValueError: If the envelope is not a v1 event.
+                OSError: If a fresh subscription and snapshot are needed:
+                    the service asked for one or sent another channel.
+                ValueError: If the frame is not a v1 event or its candle is
+                    malformed, synthetic or mismatched; the stream skips it.
             """
             event = json.loads(raw)
             if not isinstance(event, dict) or event.get("schema_version") != 1:
@@ -218,13 +212,16 @@ class RustBinanceCandles:
             kind = event.get("type")
             if kind == "snapshot_required":
                 raise OSError("Rust Binance snapshot required")
-            if kind == "error" and tracker is not None:
-                tracker.record_reconnect(now_ms, "Rust Binance is recovering")
+            if kind == "error":
+                # The service keeps the connection open after an error
+                # frame, so the frame is an error, not a reconnect.
+                if tracker is not None:
+                    tracker.record_error(now_ms, _stream_error(event))
+                return []
             if kind != "candle.updated":
                 return []
-            expected = f"candles:{instrument}:{timeframe.value}:NATIVE_WS"
             if event.get("channel") != expected:
-                raise errors.VenueUnavailableError(
+                raise OSError(
                     "Rust Binance returned a different candle channel"
                 )
             return [
@@ -330,8 +327,7 @@ def _decode(
         A live candle with explicit finality and intact source metadata.
 
     Raises:
-        errors.VenueUnavailableError: On malformed, synthetic, or mismatched
-            data.
+        ValueError: On malformed, synthetic, or mismatched data.
     """
     if (
         not isinstance(payload, Mapping)
@@ -341,10 +337,22 @@ def _decode(
         or payload.get("feed_state") != quality.FeedState.LIVE.value
         or not isinstance(payload.get("is_final"), bool)
     ):
-        raise errors.VenueUnavailableError("invalid live Rust Binance candle")
+        raise ValueError("invalid live Rust Binance candle")
     try:
         return codec.candle_from_contract(payload)
     except (ValueError, TypeError) as err:
-        raise errors.VenueUnavailableError(
-            "invalid Rust Binance candle fields"
-        ) from err
+        raise ValueError("invalid Rust Binance candle fields") from err
+
+
+def _stream_error(event: Mapping[str, object]) -> str:
+    """Summarizes a v1 ``error`` frame for the feed health tracker.
+
+    Args:
+        event: Decoded ``error`` envelope.
+
+    Returns:
+        The error code when the payload carries one.
+    """
+    payload = event.get("payload")
+    code = payload.get("code") if isinstance(payload, Mapping) else None
+    return f"Rust Binance stream error: {code or 'unknown'}"

@@ -427,9 +427,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
                 instrument, timeframe, start_ms, end_ms, limit
             )
         await self._require(instrument)
-        if self._rust_candles and self._rust_candles.supports(
-            instrument, timeframe
-        ):
+        if self._rust_candles and rust_binance.supports(instrument, timeframe):
             return await self._rust_candles.fetch_candles(
                 instrument, timeframe, start_ms, end_ms, limit
             )
@@ -814,9 +812,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
                     yield bar
             return
         await self._require(instrument)
-        if self._rust_candles and self._rust_candles.supports(
-            instrument, timeframe
-        ):
+        if self._rust_candles and rust_binance.supports(instrument, timeframe):
             updates = self._rust_candles.stream_candles(
                 instrument, timeframe, tracker
             )
