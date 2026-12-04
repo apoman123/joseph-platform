@@ -53,12 +53,9 @@ test('shows volume, Delta % and study panes and the data window', async ({
   await expect
     .poll(() => canvasCount(page), {timeout: 30_000})
     .toBeGreaterThanOrEqual(9);
-  const credit = page.getByRole('link', {name: 'TradeX · Saifullah Shafin'});
-  await expect(credit).toBeVisible();
-  await expect(credit).toHaveAttribute(
-    'href',
-    'https://github.com/saifullahshafin/open-source-tradingview'
-  );
+  const licenses = page.getByRole('link', {name: 'Licenses'});
+  await expect(licenses).toBeVisible();
+  await expect(licenses).toHaveAttribute('href', '/notices');
   const withPanes = await canvasCount(page);
   await openLayers(page);
   const volume = page.getByRole('checkbox', {name: 'Volume', exact: true});

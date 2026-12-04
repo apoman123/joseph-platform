@@ -12,8 +12,8 @@
  * on `ALLOWED` or match a reviewed entry in `EXCEPTIONS`, and both
  * docs/THIRD_PARTY_NOTICES.md and NOTICE must carry the TradingView
  * Lightweight Charts attribution that its Apache-2.0 license requires. The
- * preserved upstream TradeX notices must remain in licenses/tradex/. Exits
- * with status 1 and lists each problem otherwise.
+ * MIT license text of lightweight-charts-drawing must ship in licenses/.
+ * Exits with status 1 and lists each problem otherwise.
  */
 
 import {execFileSync} from 'node:child_process';
@@ -106,23 +106,14 @@ for (const [license, packages] of Object.entries(byLicense)) {
 const aggregateLicense = readFileSync(join(ROOT, 'LICENSE'), 'utf8');
 if (!aggregateLicense.includes('GNU AFFERO GENERAL PUBLIC LICENSE')) {
   problems.push(
-    'The TradeX integration requires the approved AGPL-3.0 license'
+    'LICENSE must be the AGPL-3.0 license of the integrated application'
   );
 }
-if (
-  !readFileSync(join(ROOT, 'NOTICE'), 'utf8').includes(
-    'Based on TradeX by Saifullah Shafin'
-  )
-) {
-  problems.push('NOTICE must preserve the upstream TradeX attribution');
-}
-// The upstream AGPL section 7 terms require keeping its NOTICE file.
-for (const name of ['NOTICE', 'TRADEMARK.md', 'LICENSE']) {
-  if (!existsSync(join(ROOT, 'licenses', 'tradex', name))) {
-    problems.push(
-      `licenses/tradex/${name} (upstream TradeX notice) is missing`
-    );
-  }
+// The MIT license of lightweight-charts-drawing requires shipping its text.
+if (!existsSync(join(ROOT, 'licenses', 'MIT-lightweight-charts-drawing.txt'))) {
+  problems.push(
+    'licenses/MIT-lightweight-charts-drawing.txt (MIT license text) is missing'
+  );
 }
 
 const notices = join(ROOT, 'docs', 'THIRD_PARTY_NOTICES.md');

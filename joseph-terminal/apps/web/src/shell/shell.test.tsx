@@ -385,11 +385,9 @@ describe('chrome', () => {
     expect(
       screen.getByRole('link', {name: /Lightweight Charts/})
     ).toHaveAttribute('href', expect.stringContaining('tradingview'));
-    expect(
-      screen.getByRole('link', {name: 'TradeX · Saifullah Shafin'})
-    ).toHaveAttribute(
+    expect(screen.getByRole('link', {name: 'Licenses'})).toHaveAttribute(
       'href',
-      'https://github.com/saifullahshafin/open-source-tradingview'
+      '/notices'
     );
     act(() => void runtime.notifier.notify('Saved', 'success'));
     expect(screen.getByText('Saved')).toBeInTheDocument();

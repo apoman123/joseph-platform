@@ -871,10 +871,6 @@ kbd {
   gap: var(--space-3);
 }
 
-.statusbar__credit {
-  flex-shrink: 0;
-}
-
 .statusbar [aria-label='Venue feeds'] {
   flex-shrink: 1;
   min-width: 0;

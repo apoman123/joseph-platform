@@ -10,6 +10,19 @@ metadata, SPDX headers, OCI labels and report contradictions.
 This is evidence for a decision, not legal advice. The maintainer gives the final rights
 approval. Until then the repository stays AGPL-3.0-only and no licence or SPDX header is changed.
 
+**Note (2026-12-05): TradeX credit and notices removed.** After this review, the maintainer
+decided to drop the TradeX credit. The "Based on TradeX by Saifullah Shafin" credit was removed
+from the terminal status bar and `/notices`; the TradeX notices were removed from the root
+`NOTICE`, `joseph-terminal/NOTICE`, `joseph-market-engine/NOTICE` and
+`joseph-terminal/docs/THIRD_PARTY_NOTICES.md`; `joseph-terminal/licenses/tradex/` was deleted
+after its `MIT-lightweight-charts-drawing.txt` moved to `joseph-terminal/licenses/`; and
+`scripts/license-check.mjs` no longer requires them (it now requires the moved MIT text). The
+licence stays AGPL-3.0-only and no SPDX header changed. The gitleaks history allowlists stay,
+because the full-history scan still reads the retired snapshot. Earlier releases keep their
+original notices and source. The rest of this review is kept unchanged as the record of the state
+it examined; the [MIT release checklist](#mit-release-checklist) marks the items this decision
+completed.
+
 - [Summary](#summary)
 - [Method](#method)
 - [Clean-room replacement of the market adapters](#clean-room-replacement-of-the-market-adapters)
@@ -360,12 +373,12 @@ exact edit to make once the maintainer approves this review.
 | Root [`LICENSE`](../../LICENSE) | GNU AGPL-3.0 (since `f446765`) | Replace with the [proposed MIT text](#proposed-mit-licence-text) |
 | [`joseph-market-engine/LICENSE`](../../joseph-market-engine/LICENSE), [`joseph-terminal/LICENSE`](../../joseph-terminal/LICENSE) | GNU AGPL-3.0 copies | Same MIT text. `joseph-market-engine/COPYING-MIT` then duplicates `LICENSE` and can be removed with its `COPY` lines in `joseph-market-engine/Dockerfile` |
 | [`joseph-execution-engine/LICENSE`](../../joseph-execution-engine/LICENSE) | MIT | None |
-| Root [`NOTICE`](../../NOTICE) | AGPL statement; TradeX credit and review status (updated on this branch) | State MIT; keep the TradeX line only if the maintainer decides to keep crediting the project's history |
-| [`joseph-terminal/NOTICE`](../../joseph-terminal/NOTICE) | AGPL statement, TradingView, TradeX credit, `lightweight-charts-drawing` (updated) | State MIT; keep TradingView and `lightweight-charts-drawing` |
+| Root [`NOTICE`](../../NOTICE) | AGPL statement; **Done 2026-12-05:** TradeX credit and review status removed | State MIT; keep the TradeX line only if the maintainer decides to keep crediting the project's history |
+| [`joseph-terminal/NOTICE`](../../joseph-terminal/NOTICE) | AGPL statement, TradingView, `lightweight-charts-drawing`; **Done 2026-12-05:** TradeX credit removed | State MIT; keep TradingView and `lightweight-charts-drawing` |
 | [`joseph-market-engine/NOTICE`](../../joseph-market-engine/NOTICE) | Engine notice; TradeX `NOTICE` copy removed on this branch | State MIT |
-| `joseph-terminal/licenses/tradex/` | Upstream `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_NOTICES.md`; `licenses/Apache-2.0.txt`, `NOTICE-klinecharts.txt`, `NOTICE-vela.txt`, `MIT-lightweight-charts-drawing.txt` | Move `MIT-lightweight-charts-drawing.txt` to `joseph-terminal/licenses/`; remove the rest (they describe material that no longer ships). Update `joseph-terminal/Dockerfile` if the path changes |
-| Terminal UI credit | Status bar (`apps/web/src/shell/chrome.tsx`) and `/notices` (`apps/web/src/app/notices/page.tsx`) show "Based on TradeX by Saifullah Shafin", the AGPL text and a corresponding-source link | `/notices`: MIT text, TradingView and `lightweight-charts-drawing` credits. Remove or keep the TradeX credit as decided; then update `shell.test.tsx` and e2e `charting.spec.ts`, which assert the credit link |
-| `joseph-terminal/scripts/license-check.mjs` | Requires an AGPL `LICENSE`, the TradeX line in `NOTICE` and the three `licenses/tradex/` files | Require the MIT `LICENSE`; drop the TradeX checks; remove `AGPL-3.0-only` from `ALLOWED` |
+| `joseph-terminal/licenses/tradex/` | **Done 2026-12-05:** `MIT-lightweight-charts-drawing.txt` moved to `joseph-terminal/licenses/` (the terminal `Dockerfile` copies the whole `licenses/` directory, so it needed no change); the rest removed | Move `MIT-lightweight-charts-drawing.txt` to `joseph-terminal/licenses/`; remove the rest (they describe material that no longer ships). Update `joseph-terminal/Dockerfile` if the path changes |
+| Terminal UI credit | **Done 2026-12-05:** TradeX credit removed from the status bar (`apps/web/src/shell/chrome.tsx`) and `/notices` (`apps/web/src/app/notices/page.tsx`); `/notices` keeps the AGPL text and corresponding-source link; `shell.test.tsx` and e2e `charting.spec.ts` now assert the `Licenses` link | `/notices`: MIT text, TradingView and `lightweight-charts-drawing` credits. Remove or keep the TradeX credit as decided; then update `shell.test.tsx` and e2e `charting.spec.ts`, which assert the credit link |
+| `joseph-terminal/scripts/license-check.mjs` | Requires an AGPL `LICENSE` and `licenses/MIT-lightweight-charts-drawing.txt`; **Done 2026-12-05:** TradeX checks dropped | Require the MIT `LICENSE`; drop the TradeX checks; remove `AGPL-3.0-only` from `ALLOWED` |
 | Package metadata | `AGPL-3.0-only`: [`Cargo.toml`](../../Cargo.toml) workspace (all crates use `license.workspace`), [`joseph-market-engine/pyproject.toml`](../../joseph-market-engine/pyproject.toml), [`joseph-terminal/package.json`](../../joseph-terminal/package.json), [`joseph-terminal/apps/web/package.json`](../../joseph-terminal/apps/web/package.json). `MIT`: execution engine, `joseph-candles`, terminal `packages/*` | Set the four `AGPL-3.0-only` values to `MIT` |
 | OCI labels | `AGPL-3.0-only`: `joseph-terminal/Dockerfile`, `ARG IMAGE_LICENSES` in `joseph-market-engine/Dockerfile`, `crates/market-engine/Dockerfile`, and the `org.opencontainers.image.licenses` expression in `.github/workflows/ci-cd.yml` (market: `AGPL-3.0-only AND (MARKET_IMAGE_LICENSES or MIT)`, terminal: `AGPL-3.0-only`). Execution engine: `MIT` | `MIT` for terminal and Rust images; market `MIT` combined with `MARKET_IMAGE_LICENSES` when plugins add licences |
 | CI licence gates | `security.yml` dependency review accepts AGPL ("integrated application"); `ci-cd.yml` excludes `joseph-market-engine` from `pip-licenses --fail-on="GPL;AGPL"` | Deny AGPL in dependency review; drop the `--ignore-packages` exemption |
