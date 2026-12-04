@@ -1,0 +1,32 @@
+# Example Rust guest scripts, one per role, plus a probe for runner limits.
+# This is its own workspace: it builds only for wasm32-unknown-unknown with
+#   cargo build --release --target wasm32-unknown-unknown --locked --offline
+# (see joseph_script_runner::guest_build and docs/scripting/RUST_SCRIPTS.md).
+[workspace]
+members = [
+    "alert-cross",
+    "filter-trend",
+    "indicator-ema",
+    "limits-probe",
+    "strategy-cross",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+joseph-script-sdk = { path = ".." }
+
+# Small, deterministic modules: one codegen unit, LTO and abort on panic.
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+panic = "abort"
+debug = false
+strip = "debuginfo"

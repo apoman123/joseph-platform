@@ -7,3 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+joseph-script-sdk = { path = "../script-sdk" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+joseph-indicators = { path = "../indicators" }

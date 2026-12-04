@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+"""Writes the Python side of the Rust/Python language-matrix test.
+
+Runs the four Python twins of the Rust example guests through the Python
+runner's own worker (``joseph.scripts.worker.evaluate``, the code the
+isolated container executes) in process, on fixed synthetic bars, and
+writes ``expected.json`` next to this file. The Rust test
+``crates/script-runner/tests/guests.rs`` runs the Rust guests in the Wasm
+runner on the same bars and compares the outputs.
+
+Regenerate after changing a ``.py`` twin, from ``joseph-market-engine``::
+
+    uv run python ../crates/script-runner/tests/parity/generate.py
+"""
+
+import hashlib
+import json
+import math
+import pathlib
+import sys
+
+from joseph.scripts import worker
+
+HERE = pathlib.Path(__file__).resolve().parent
+START_MS = 1_767_225_600_000
+HOUR_MS = 3_600_000
+
+
+def make_bars(count, start, drift):
+    """Builds deterministic oscillating hourly bars.
+
+    Args:
+        count: Number of bars.
+        start: First close.
+        drift: Close change per bar before the oscillation.
+
+    Returns:
+        Bar dictionaries in time order, rounded to fixed decimals.
+    """
+    bars = []
+    previous = start
+    for index in range(count):
+        close = round(
+            start
+            + drift * index
+            + 6 * math.sin(index / 7)
+            + 2.5 * math.sin(index / 2.3),
+            4,
+        )
+        bars.append(
+            {
+                "time_ms": START_MS + index * HOUR_MS,
+                "open": previous,
+                "high": round(
+                    max(previous, close) + 0.6 + 0.4 * abs(math.sin(index)), 4
+                ),
+                "low": round(
+                    min(previous, close) - 0.6 - 0.4 * abs(math.cos(index)), 4
+                ),
+                "close": close,
+                "volume": round(1000 + 400 * math.sin(index / 5), 3),
+                "is_final": True,
+            }
+        )
+        previous = close
+    return bars
+
+
+SERIES = {
+    "main": make_bars(240, 100.0, 0.05),
+    "rising": make_bars(60, 50.0, 0.8),
+    "falling": make_bars(60, 80.0, -0.8),
+    "short": make_bars(8, 20.0, 0.0),
+}
+
+CASES = [
+    {
+        "name": "indicator-ema-close",
+        "role": "indicator",
+        "script": "indicator_ema.py",
+        "guest": "guest_indicator_ema",
+        "params": {"length": 9, "source": "close", "color": "#2962ff"},
+        "series": ["main"],
+    },
+    {
+        "name": "indicator-ema-hl2",
+        "role": "indicator",
+        "script": "indicator_ema.py",
+        "guest": "guest_indicator_ema",
+        "params": {"length": 21, "source": "hl2", "color": "#ff9800"},
+        "series": ["main"],
+    },
+    {
+        "name": "alert-cross",
+        "role": "alert",
+        "script": "alert_cross.py",
+        "guest": "guest_alert_cross",
+        "params": {"length": 10},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-cross",
+        "role": "strategy",
+        "script": "strategy_cross.py",
+        "guest": "guest_strategy_cross",
+        "params": {"fast": 5, "slow": 20, "quantity": 2.0, "stop_pct": 1.5},
+        "simulation": {
+            "initial_equity": 10000.0,
+            "commission_bps": 5.0,
+            "slippage_bps": 2.0,
+        },
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-cross-sized",
+        "role": "strategy",
+        "script": "strategy_cross.py",
+        "guest": "guest_strategy_cross",
+        "params": {"fast": 3, "slow": 12, "quantity": 96.0, "stop_pct": 3.0},
+        "simulation": {
+            "initial_equity": 10000.0,
+            "commission_bps": 0.0,
+            "slippage_bps": 0.0,
+        },
+        "series": ["main"],
+    },
+    {
+        "name": "filter-trend",
+        "role": "filter",
+        "script": "filter_trend.py",
+        "guest": "guest_filter_trend",
+        "params": {"length": 20, "min_gap_pct": 0.5},
+        "series": ["rising", "falling", "short"],
+    },
+]
+
+
+def normalize(result, role):
+    """Keeps the worker result fields the Rust runner also reports.
+
+    Args:
+        result: ``worker.evaluate`` result mapping.
+        role: Script role.
+
+    Returns:
+        Mapping in the shape of ``joseph_script_sdk::wire::RunResult``.
+    """
+    return {
+        "plots": result["plots"],
+        "plot_styles": result["plot_styles"],
+        "alerts": result["alerts"],
+        "orders": result["orders"],
+        "fills": result["fills"],
+        "position_size": result["position_size"],
+        "equity_curve": result["equity_curve"],
+        "metrics": result["metrics"],
+        "matched": result["matched"] if role == "filter" else None,
+        "unavailable": None,
+    }
+
+
+def run_case(case):
+    """Runs one case through the Python worker.
+
+    Args:
+        case: Entry of CASES.
+
+    Returns:
+        The case with its source digest and per-series expected outputs.
+    """
+    source = (HERE / case["script"]).read_text(encoding="utf-8")
+    simulation = case.get("simulation", {})
+    bundle = {
+        "kind": case["role"],
+        "script_id": case["name"],
+        "source": source,
+        "source_hash": hashlib.sha256(source.encode()).hexdigest(),
+        "inputs": case["params"],
+        "timeframe": "1h",
+        **simulation,
+    }
+    expected = {}
+    if case["role"] == "filter":
+        bundle["symbols"] = [
+            {"instrument_id": f"parity:spot:{name}", "bars": SERIES[name]}
+            for name in case["series"]
+        ]
+        for name, outcome in zip(
+            case["series"], worker.evaluate(bundle)["results"], strict=True
+        ):
+            if outcome["error"] and not outcome.get("unavailable"):
+                raise RuntimeError(f"{case['name']}/{name}: {outcome['error']}")
+            expected[name] = {
+                "matched": outcome["matched"],
+                "unavailable": outcome["error"]
+                if outcome.get("unavailable")
+                else None,
+            }
+    else:
+        for name in case["series"]:
+            result = worker.evaluate(
+                {
+                    **bundle,
+                    "instrument_id": f"parity:spot:{name}",
+                    "bars": SERIES[name],
+                }
+            )
+            expected[name] = normalize(result, case["role"])
+    return {
+        **{key: value for key, value in case.items() if key != "series"},
+        "script_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "expected": expected,
+    }
+
+
+def main():
+    """Writes expected.json.
+
+    Returns:
+        Process exit status.
+    """
+    document = {
+        "generated_by": "crates/script-runner/tests/parity/generate.py",
+        "runner": "joseph.scripts.worker.evaluate (in process)",
+        "series": SERIES,
+        "cases": [run_case(case) for case in CASES],
+    }
+    (HERE / "expected.json").write_text(
+        json.dumps(document, indent=1, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

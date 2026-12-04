@@ -5,5 +5,11 @@ description = "Rust SDK for the Indicator, Alert, Strategy and Filter script rol
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+# Example guest scripts form their own workspace, built for wasm32-unknown-unknown.
+exclude = ["guests/"]
 
 [dependencies]
+joseph-indicators = { path = "../indicators" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

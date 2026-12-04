@@ -1,0 +1,14 @@
+[package]
+name = "guest-limits-probe"
+description = "Test guest that breaks runner limits on request."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+joseph-script-sdk.workspace = true
