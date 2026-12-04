@@ -1,0 +1,9 @@
+[package]
+name = "joseph-script-runner"
+version = "0.1.0"
+description = "Isolated runtime that executes versioned script jobs for Market."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

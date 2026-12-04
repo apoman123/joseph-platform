@@ -1,0 +1,9 @@
+[package]
+name = "joseph-market-store"
+version = "0.1.0"
+description = "Market persistence for candles, coverage and the alert outbox."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

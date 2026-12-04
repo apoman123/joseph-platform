@@ -1157,11 +1157,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-execution-core"
+version = "0.1.0"
+
+[[package]]
 name = "joseph-indicators"
 version = "0.1.0"
 dependencies = [
  "jiff",
 ]
+
+[[package]]
+name = "joseph-indicators-py"
+version = "0.1.0"
 
 [[package]]
 name = "joseph-market-core"
@@ -1213,6 +1221,18 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
 ]
+
+[[package]]
+name = "joseph-market-store"
+version = "0.1.0"
+
+[[package]]
+name = "joseph-script-runner"
+version = "0.1.0"
+
+[[package]]
+name = "joseph-script-sdk"
+version = "0.1.0"
 
 [[package]]
 name = "joseph-terminal-keymap"

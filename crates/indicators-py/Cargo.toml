@@ -1,0 +1,9 @@
+[package]
+name = "joseph-indicators-py"
+version = "0.1.0"
+description = "Python bindings that expose the Rust built-in indicators to joseph_script."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
