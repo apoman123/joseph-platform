@@ -1115,6 +1115,11 @@ wheels = [
 ]
 
 [[package]]
+name = "joseph-indicators"
+version = "0.1.0"
+source = { directory = "../crates/indicators-py" }
+
+[[package]]
 name = "joseph-market-engine"
 version = "0.6.0"
 source = { editable = "." }
@@ -1136,6 +1141,11 @@ dependencies = [
     { name = "tzdata" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "websockets" },
+]
+
+[package.optional-dependencies]
+rust = [
+    { name = "joseph-indicators" },
 ]
 
 [package.dev-dependencies]
@@ -1163,6 +1173,7 @@ requires-dist = [
     { name = "docker", specifier = ">=7,<9" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "joseph-indicators", marker = "extra == 'rust'", directory = "../crates/indicators-py" },
     { name = "mcp", specifier = ">=2,<3" },
     { name = "protobuf", specifier = ">=6.31.1,<8" },
     { name = "py-vapid", specifier = ">=1.9,<2" },
@@ -1176,6 +1187,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32,<1" },
     { name = "websockets", specifier = ">=13,<18" },
 ]
+provides-extras = ["rust"]
 
 [package.metadata.requires-dev]
 dev = [

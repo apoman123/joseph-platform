@@ -15,6 +15,7 @@ and the full `ctx` reference.
 - [Higher timeframes and other symbols](#higher-timeframes-and-other-symbols)
 - [Provisional bars](#provisional-bars)
 - [Alert conditions from an indicator](#alert-conditions-from-an-indicator)
+- [Rust built-ins from Python](#rust-built-ins-from-python)
 - [Using it on a chart](#using-it-on-a-chart)
 - [Checklist](#checklist)
 
@@ -204,6 +205,51 @@ ctx.alertcondition(
 ```
 
 See [Alerts](ALERTS.md) for how conditions become notifications.
+
+## Rust built-ins from Python
+
+The 102 Rust built-in indicators (`crates/indicators`) are callable by
+registry ID from any Indicator, Alert, Strategy or Filter through
+`joseph_script.ta`. They need the `joseph_indicators` extension, which the
+market engine installs with its `rust` extra (`uv sync --extra rust`; uv
+builds it from `crates/indicators-py` with maturin and a Rust toolchain).
+Without it, calls raise `ta.RustUnavailableError`. The isolated runner for
+saved user scripts does not ship the extension yet, so today only built-in
+and plugin scripts can use it.
+
+```python
+from joseph_script import ta
+
+
+class RsiCross(joseph_script.Alert):
+    def on_bar(self, ctx):
+        rsi = ta.step(ctx, "rsi", length=14).values["rsi"]  # None in warm-up
+        if rsi is not None and rsi > 70:
+            ctx.alert(f"{ctx.instrument_id} RSI {rsi:.1f}")
+```
+
+- `ta.step(ctx, id, **inputs)` feeds the current bar to a stream kept in
+  `ctx.state` and returns its values by plot ID. Unconfirmed bars are
+  evaluated and rolled back.
+- `ta.run(id, bars, inputs)` evaluates a whole series (`ctx.history`, tuples
+  or columns) and returns every plot, color override and drawing.
+- `ta.Stream(id, inputs)` updates bar by bar; `checkpoint()`/`restore()`
+  replay a forming bar, or pass `confirmed=False` to `update`.
+- `ta.ids()`, `ta.spec(id)` and `ta.validate(id, inputs)` list the
+  registry and describe inputs, plots, levels, fills and offsets as plain
+  dicts. Bad IDs, inputs, bars or time zones raise `ValueError` subclasses
+  from `joseph_indicators` that name the problem.
+
+Missing values are None, and the inputs and plot IDs are the Rust spec's
+(EMA's plot is `ma`, for example). Conventions can differ from the Python
+built-ins. The Rust EMA, for example, seeds with the simple average of the
+first `length` values and stays empty until then, while `builtin:ema` seeds
+with the first close.
+
+Operators can also list the Rust built-ins in the indicator picker as
+`builtin:rust-<id>` (for example `builtin:rust-supertrend`) by setting
+`JOSEPH_SCRIPT_RUST_BUILTINS=true` ([settings](../OPERATIONS.md#market-engine)).
+The existing `builtin:<id>` ids are unchanged.
 
 ## Using it on a chart
 

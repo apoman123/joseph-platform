@@ -6,4 +6,23 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[lib]
+# The Python module is `joseph_indicators`; the Rust library keeps another
+# name so it can depend on the `joseph-indicators` crate.
+name = "joseph_indicators_py"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The PyO3 glue. Off by default, so `cargo test --workspace` builds and tests
+# the conversions without a Python interpreter or libpython.
+python = ["dep:pyo3"]
+# Enabled only by maturin (pyproject.toml): links the extension module
+# against the importing interpreter instead of libpython.
+extension-module = ["python", "pyo3/extension-module"]
+
 [dependencies]
+jiff.workspace = true
+joseph-indicators = { path = "../indicators" }
+pyo3 = { workspace = true, optional = true }
+serde_json.workspace = true
+thiserror.workspace = true

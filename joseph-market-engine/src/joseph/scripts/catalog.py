@@ -22,7 +22,10 @@ runner.
 Each entry point is an isolation point: a failure to import it, call its
 factory or validate one of its classes is logged, recorded in the
 ``LoadReport`` and skipped. ``CatalogConfig`` selects the entry points,
-disables ids and names ids that must load. Check an installation with::
+disables ids and names ids that must load. With ``rust_builtins`` on, the
+Rust built-in indicators join the built-ins as ``builtin:rust-<id>``
+(``joseph.scripts.builtin.rust_indicators``); a missing ``rust`` extra is
+recorded as a failure of the "rust" entry. Check an installation with::
 
     python -m joseph.scripts.catalog --check
 """
@@ -66,6 +69,12 @@ DISABLED_ENV = "JOSEPH_SCRIPT_PLUGINS_DISABLED"
 
 REQUIRED_ENV = "JOSEPH_SCRIPT_PLUGINS_REQUIRED"
 """Environment variable of ``CatalogConfig.required`` (comma list)."""
+
+RUST_BUILTINS_ENV = "JOSEPH_SCRIPT_RUST_BUILTINS"
+"""Environment variable of ``CatalogConfig.rust_builtins`` (1/true/yes/on)."""
+
+RUST_ENTRY = "rust"
+"""``LoadFailure.entry_point`` of the Rust built-ins."""
 
 CATALOG_ID = re.compile(
     r"^(?:builtin|plugin:[a-z0-9_.-]{1,64}):[a-z][a-z0-9_-]{0,63}$"
@@ -116,15 +125,18 @@ class CatalogConfig:
         disabled: Catalog ids listed but not runnable; built-ins too.
         required: Catalog ids that must end up enabled, else ``build``
             raises ``errors.ValidationFailedError``.
+        rust_builtins: Whether the Rust built-in indicators load as
+            ``builtin:rust-<id>``; off by default.
     """
 
     packages: str = ALL_PACKAGES
     disabled: tuple[str, ...] = ()
     required: tuple[str, ...] = ()
+    rust_builtins: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> CatalogConfig:
-        """Reads the configuration from the three environment variables.
+        """Reads the configuration from the four environment variables.
 
         Args:
             env: Mapping to read; defaults to ``os.environ``.
@@ -137,6 +149,8 @@ class CatalogConfig:
             packages=(source.get(PACKAGES_ENV) or "").strip() or ALL_PACKAGES,
             disabled=split_list(source.get(DISABLED_ENV)),
             required=split_list(source.get(REQUIRED_ENV)),
+            rust_builtins=(source.get(RUST_BUILTINS_ENV) or "").strip().lower()
+            in {"1", "true", "yes", "on"},
         )
 
 
@@ -429,7 +443,10 @@ def make_entry(
         script_id = f"builtin:{slug}"
         text = _module_source(cls)
         source: str | None = text
-        digest = hashlib.sha256(text.encode()).hexdigest()
+        # Generated wrappers share one module; their build identity (the
+        # Rust extension version and spec) tells their versions apart.
+        identity = str(getattr(cls, "BUILD_IDENTITY", "") or "")
+        digest = hashlib.sha256(f"{text}{identity}".encode()).hexdigest()
     else:
         if entry_point is None or not _ENTRY.fullmatch(entry_point):
             raise errors.ValidationFailedError(
@@ -588,6 +605,27 @@ class ScriptCatalog:
         return script_id in self._entries
 
 
+def _rust_entries(failures: list[LoadFailure]) -> list[CatalogEntry]:
+    """Generates the entries of the Rust built-in indicators.
+
+    Args:
+        failures: Receives a "rust" failure when the extension is missing.
+
+    Returns:
+        One ``builtin:rust-<id>`` entry per Rust built-in, or none.
+    """
+    from joseph.scripts.builtin import rust_indicators  # noqa: PLC0415 - Defer the extension import until the setting asks for it.
+
+    try:
+        classes = rust_indicators.classes()
+    except ImportError as exc:
+        reason = f"{type(exc).__name__}: {str(exc)[:300]}"
+        _LOG.warning("Rust built-in indicators skipped: %s", reason)
+        failures.append(LoadFailure(RUST_ENTRY, "joseph-indicators", reason))
+        return []
+    return [make_entry(cls, origin="builtin") for cls in classes]
+
+
 def build(
     config: CatalogConfig | None = None,
     *,
@@ -616,8 +654,10 @@ def build(
     entries: list[CatalogEntry] = [
         make_entry(cls, origin="builtin") for cls in builtins
     ]
-    taken = {entry.script_id for entry in entries}
     failures: list[LoadFailure] = []
+    if settings.rust_builtins:
+        entries.extend(_rust_entries(failures))
+    taken = {entry.script_id for entry in entries}
     for point in entry_points(settings.packages) if points is None else points:
         distribution = point.dist.name if point.dist is not None else None
         version = point.dist.version if point.dist is not None else None

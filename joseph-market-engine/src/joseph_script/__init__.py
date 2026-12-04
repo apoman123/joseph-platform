@@ -18,6 +18,9 @@ attributes; the host reads them without running ``on_bar``::
 
         def on_bar(self, ctx):
             ctx.plot("Average", ctx.sma(length=int(ctx.input("length"))))
+
+Scripts of every role can call the Rust built-in indicators by ID through
+``joseph_script.ta`` when the ``rust`` extra is installed.
 """
 
 from __future__ import annotations

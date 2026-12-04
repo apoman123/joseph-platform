@@ -836,6 +836,7 @@ def create_application(
                 packages=built.settings.script_plugin_packages,
                 disabled=built.settings.script_plugins_disabled,
                 required=built.settings.script_plugins_required,
+                rust_builtins=built.settings.script_rust_builtins,
             )
         ),
         processes=built.settings.script_processes,
