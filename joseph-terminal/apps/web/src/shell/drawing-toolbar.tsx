@@ -11,7 +11,7 @@
  * state through `aria-pressed`. Pressing a group icon with several tools
  * (`aria-haspopup="menu"`, `aria-expanded`) opens a `role="menu"` of
  * `menuitemradio` entries; Escape or a press outside closes it. Tooltips
- * name a tool's hotkey when it has one.
+ * name a tool's shortcut from the keymap when it has one.
  */
 
 'use client';
@@ -33,6 +33,7 @@ import {Icon} from './icons';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {DRAWING_FAVORITES, favoriteDrawings} from './drawing-favorites';
+import {useShortcutLabels, withShortcut} from './shortcuts';
 
 /**
  * Subscribes the component to the tool registry.
@@ -82,17 +83,12 @@ export function groupTools(
 }
 
 /**
- * Formats a hotkey hint for a tooltip, the way the top bar shows its
- * shortcuts: modifiers capitalized, the key in upper case, parts joined by
- * ` + `.
- * @param hotkey Combo such as `alt+t` or `alt+shift+r`.
- * @return Text such as `Alt + T` or `Alt + Shift + R`.
+ * Returns the command that arms a tool.
+ * @param tool Tool plugin.
+ * @return Command id, `drawing.tool.<tool id>`.
  */
-export function hotkeyHint(hotkey: string): string {
-  const parts = hotkey.split('+').map(part => part.trim().toLowerCase());
-  const key = (parts.pop() ?? '').toUpperCase();
-  const modifiers = parts.map(m => m.charAt(0).toUpperCase() + m.slice(1));
-  return [...modifiers, key].join(' + ');
+function toolCommand(tool: ToolPlugin): string {
+  return `drawing.tool.${tool.manifest.id}`;
 }
 
 /** Flyout of one tool group. */
@@ -127,6 +123,7 @@ function GroupFlyout({
   onFavorite,
   onPick,
 }: FlyoutProps): ReactElement {
+  const shortcut = useShortcutLabels();
   const [position, setPosition] = useState<{left: number; top: number} | null>(
     null
   );
@@ -203,8 +200,8 @@ function GroupFlyout({
               >
                 <Icon name={tool.manifest.icon} size={16} />
                 <span>{tool.manifest.displayName}</span>
-                {tool.manifest.hotkey && (
-                  <kbd>{hotkeyHint(tool.manifest.hotkey)}</kbd>
+                {shortcut(toolCommand(tool)) && (
+                  <kbd>{shortcut(toolCommand(tool))}</kbd>
                 )}
               </button>
               <button
@@ -239,6 +236,7 @@ function GroupFlyout({
  */
 export function DrawingToolbar(): ReactElement {
   const runtime = useRuntime();
+  const shortcut = useShortcutLabels();
   const registered = useTools();
   const tools = registered.some(tool =>
     tool.manifest.id.startsWith('reference.')
@@ -374,11 +372,10 @@ export function DrawingToolbar(): ReactElement {
                     type="button"
                     className="drawbar__btn"
                     aria-label={tool.manifest.displayName}
-                    title={
-                      tool.manifest.hotkey
-                        ? `${tool.manifest.displayName} (${hotkeyHint(tool.manifest.hotkey)})`
-                        : tool.manifest.displayName
-                    }
+                    title={withShortcut(
+                      tool.manifest.displayName,
+                      shortcut(toolCommand(tool))
+                    )}
                     aria-pressed={activeTool === tool.manifest.id}
                     data-testid={`tool-${tool.manifest.id}`}
                     onClick={() => void pick(tool)}

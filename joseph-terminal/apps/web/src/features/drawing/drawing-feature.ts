@@ -28,8 +28,9 @@ function activeController(runtime: TerminalRuntime) {
 }
 
 /**
- * Creates the core drawing feature: undo/redo, cancel, delete, magnet and
- * pointer commands with their default hotkeys, and the Objects side panel.
+ * Creates the core drawing feature: undo/redo, cancel, delete, hide-all,
+ * magnet and pointer commands with their fixed hotkeys (configurable ones
+ * come from the keymap), and the Objects side panel.
  * @param runtime Runtime.
  * @return Feature.
  */
@@ -93,6 +94,26 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
           },
         },
         {
+          id: 'drawing.hide-all.toggle',
+          title: 'Hide or show all drawings',
+          run: () => {
+            const drawings = store();
+            const all = drawings?.get().drawings ?? [];
+            if (!drawings || all.length === 0) return;
+            // Like the toolbar's eye button: show all when every drawing is
+            // hidden, else hide all.
+            const visible = all.every(d => !d.visible);
+            for (const doc of all) {
+              drawings.update(
+                doc.drawing_id,
+                d => ({...d, visible, updated_at_ms: Date.now()}),
+                'Show drawings'
+              );
+            }
+            bump();
+          },
+        },
+        {
           id: 'drawing.pointer',
           title: 'Use the pointer',
           run: () => {
@@ -130,7 +151,8 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
 
 /**
  * Creates a removable feature for one drawing tool: it registers the tool
- * and its command and hotkey, and disarms the tool when removed.
+ * and its command (the keymap gives the command its shortcut), and disarms
+ * the tool when removed.
  * @param runtime Runtime.
  * @param tool Tool plugin.
  * @return Feature.
@@ -163,10 +185,6 @@ export function toolFeature(
           activeController(runtime)?.setTool(tool.manifest.id);
         },
       });
-      bindDefaultHotkeys(
-        (combo, commandId) => ctx.hotkeys.bind(combo, commandId),
-        [id]
-      );
       return () => {
         if (runtime.drawing.activeTool.get() === tool.manifest.id) {
           runtime.drawing.activeTool.set(null);

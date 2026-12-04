@@ -10,6 +10,7 @@
 
 export * from './commands';
 export * from './detach';
+export * from './keymap';
 export * from './layout-sizes';
 export * from './persistence';
 export * from './replay';

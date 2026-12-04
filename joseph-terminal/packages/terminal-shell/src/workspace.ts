@@ -25,6 +25,7 @@ import type {
   Timeframe,
   WorkspaceDocument,
 } from '@joseph/contracts';
+import {LAYOUT_TRACKS} from './layout-sizes';
 
 /** Number of chart panes each layout shows. */
 export const LAYOUT_PANES: Readonly<Record<LayoutId, number>> = {
@@ -650,4 +651,48 @@ export function activeChart(doc: WorkspaceDocument): ChartState {
     doc.charts.find(c => c.chart_id === doc.active_chart_id) ?? doc.charts[0];
   if (!chart) throw new Error('Workspace has no charts');
   return chart;
+}
+
+/** Grid layouts in menu order; the next/previous layout commands cycle it. */
+export const LAYOUT_ORDER: readonly LayoutId[] = ['1', '2h', '2v', '4', '8'];
+
+/**
+ * Returns the layout before or after another in `LAYOUT_ORDER`, wrapping
+ * at both ends.
+ * @param layout Current layout.
+ * @param step 1 for the next layout, -1 for the previous one.
+ * @return Neighboring layout.
+ */
+export function cycleLayout(layout: LayoutId, step: 1 | -1): LayoutId {
+  const count = LAYOUT_ORDER.length;
+  const index = Math.max(0, LAYOUT_ORDER.indexOf(layout));
+  return LAYOUT_ORDER[(index + step + count) % count] ?? layout;
+}
+
+/** A direction in the chart grid. */
+export type ChartDirection = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * Returns the visible chart next to the active one in the layout's grid
+ * (panes fill rows left to right, top to bottom).
+ * @param doc Workspace.
+ * @param direction Where to look from the active chart.
+ * @return Chart id, or null at the grid's edge or on an empty pane.
+ */
+export function neighborChartId(
+  doc: WorkspaceDocument,
+  direction: ChartDirection
+): string | null {
+  const charts = visibleCharts(doc);
+  const {cols, rows} = LAYOUT_TRACKS[doc.layout];
+  const index = charts.findIndex(c => c.chart_id === doc.active_chart_id);
+  if (index < 0) return null;
+  let col = index % cols;
+  let row = Math.floor(index / cols);
+  if (direction === 'left') col -= 1;
+  else if (direction === 'right') col += 1;
+  else if (direction === 'up') row -= 1;
+  else row += 1;
+  if (col < 0 || col >= cols || row < 0 || row >= rows) return null;
+  return charts[row * cols + col]?.chart_id ?? null;
 }

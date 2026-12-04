@@ -1,0 +1,65 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Wider than the default dialog: titles, keys and buttons share a row. */
+.dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.help {
+  color: var(--haze);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
+.category {
+  font-size: var(--text-md);
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.table {
+  table-layout: fixed;
+}
+
+.title {
+  font-weight: 400;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  white-space: normal;
+}
+
+.title :global(.j-badge) {
+  margin-left: var(--space-2);
+}
+
+.keys {
+  width: 220px;
+}
+
+.buttons {
+  text-align: right;
+  width: 150px;
+}
+
+.recorder {
+  border-color: var(--course);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.warning,
+.note {
+  font-size: var(--text-xs);
+  margin: var(--space-1) 0 0;
+}
+
+.warning {
+  color: var(--sodium);
+}
+
+.note {
+  color: var(--haze);
+}

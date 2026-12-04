@@ -54,10 +54,12 @@ import {CommandPalette, StatusBar, Toasts} from './chrome';
 import {DrawingToolbar} from './drawing-toolbar';
 import {ids} from './ids';
 import {IndicatorSettingsDialog} from './indicator-settings-dialog';
+import {KeyboardShortcutsDialog} from './keyboard-shortcuts';
 import {InstrumentSelector} from './instrument-selector';
 import {ProvenanceBadge} from './provenance';
 import {useStore} from './react-bindings';
 import {RuntimeProvider, useRuntime} from './runtime-context';
+import {useShortcutLabels, withShortcut} from './shortcuts';
 import {SlotPanelView, SlotTabs} from './slot-host';
 import {TimeframeControl} from './timeframe-menu';
 
@@ -251,6 +253,7 @@ function PopoutWindow({target}: {target: PopoutTarget}): ReactElement {
         <StatusBar />
         <CommandPalette />
         <IndicatorSettingsDialog />
+        <KeyboardShortcutsDialog />
         <Toasts />
       </div>
     </RuntimeProvider>
@@ -348,6 +351,7 @@ function PopoutBar({
   const chart = target.ref.kind === 'chart' ? activeChart(workspace) : null;
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
+  const shortcut = useShortcutLabels();
   return (
     <header className="topbar popout__bar">
       <div className="brand" aria-label="Joseph Terminal">
@@ -383,7 +387,7 @@ function PopoutBar({
             className="j-btn j-btn--ghost j-btn--icon"
             aria-label="Bar replay"
             aria-pressed={replayStates[chart.chart_id] !== undefined}
-            title="Bar replay (Alt + Shift + R)"
+            title={withShortcut('Bar replay', shortcut('chart.replay.toggle'))}
             onClick={() => void run('chart.replay.toggle')}
           >
             <History size={16} aria-hidden="true" />

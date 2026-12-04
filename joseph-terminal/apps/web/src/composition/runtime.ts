@@ -35,6 +35,7 @@ import {
   createCommandRegistry,
   createEventBus,
   createHotkeyRegistry,
+  createSettingsStore,
   createSlotRegistry,
   createStore,
   type CapabilitySet,
@@ -57,9 +58,13 @@ import {
   activeChart,
   createAutosaver,
   createDefaultWorkspace,
+  keymapCommandBindings,
+  resolveKeymap,
+  sanitizeKeymapOverrides,
   workspaceReducer,
   type DetachState,
   type DetachedPaneRef,
+  type KeymapOverrides,
   type PaletteState,
   type ReplayState,
   type WorkspaceAction,
@@ -70,6 +75,12 @@ import {readConfig, type TerminalConfig} from './env';
 
 /** Contract major version shipped by this build. */
 export const CONTRACT_VERSION = 1;
+
+/** Settings id of the keyboard shortcut overrides. */
+export const KEYMAP_SETTINGS_ID = 'shell.keyboard';
+
+/** Settings version of the keyboard shortcut overrides. */
+export const KEYMAP_SETTINGS_VERSION = 1;
 
 /** Toast message. */
 export interface Toast {
@@ -287,6 +298,14 @@ export interface TerminalRuntime {
   indicatorSettings: WritableStore<IndicatorSettingsRequest | null>;
   /** Saved chart templates. */
   templates: TemplateRepository;
+  /**
+   * Keyboard shortcut overrides by stable action id (saved per browser
+   * profile under `joseph.settings.shell.keyboard`); the hotkey dispatcher
+   * follows every change.
+   */
+  keymap: WritableStore<KeymapOverrides>;
+  /** Whether the keyboard shortcut settings are open. */
+  keyboardSettings: WritableStore<boolean>;
   /** Panes living in other windows (main window view). */
   detached: WritableStore<DetachState>;
   /** Pop-out window actions; null until linked (and in pop-outs). */
@@ -423,6 +442,21 @@ export function createRuntime(
   };
   const commands = createCommandRegistry();
   const hotkeys = createHotkeyRegistry(commands);
+  const keymapSettings = createSettingsStore(
+    storage,
+    KEYMAP_SETTINGS_ID,
+    KEYMAP_SETTINGS_VERSION
+  );
+  const keymap = createStore<KeymapOverrides>(
+    sanitizeKeymapOverrides(keymapSettings.read<unknown>({}))
+  );
+  const applyKeymap = (overrides: KeymapOverrides) =>
+    void hotkeys.setKeymap(keymapCommandBindings(resolveKeymap(overrides)));
+  applyKeymap(keymap.get());
+  keymap.subscribe(overrides => {
+    applyKeymap(overrides);
+    keymapSettings.write(overrides);
+  });
   const slots = createSlotRegistry<WebView>();
   const chartLayers = createChartLayerRegistry();
   const events = createEventBus();
@@ -487,6 +521,8 @@ export function createRuntime(
     dataWindow: createStore(storage.getItem('joseph.dataWindow') === 'on'),
     indicatorSettings: createStore<IndicatorSettingsRequest | null>(null),
     templates: new TemplateRepository(storage),
+    keymap,
+    keyboardSettings: createStore(false),
     detached: createStore<DetachState>(EMPTY_DETACH_STATE),
     windows: createStore<WindowActions | null>(null),
     adoptWorkspace: doc => void workspace.set(pin(doc)),

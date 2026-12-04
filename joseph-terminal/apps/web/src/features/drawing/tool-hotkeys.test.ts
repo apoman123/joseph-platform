@@ -5,15 +5,20 @@
  */
 
 /**
- * @fileoverview Keeps the hotkeys drawing tools advertise in their manifests
- * (and the toolbar prints) in agreement with the keys the terminal binds.
+ * @fileoverview Keeps the keymap's drawing tool actions pointed at tool
+ * commands the Terminal registers, so every tool shortcut (and the toolbar
+ * hint naming it) reaches its tool.
  */
 
-import {normalizeCombo} from '@joseph/feature-registry';
-import {DEFAULT_HOTKEYS} from '@joseph/terminal-shell';
+import {
+  ACTION_COMMANDS,
+  DEFAULT_HOTKEYS,
+  DEFAULT_KEYMAP,
+} from '@joseph/terminal-shell';
 import {describe, expect, it} from 'vitest';
 import {composeFeatures} from '../../composition/features';
 import {createRuntime} from '../../composition/runtime';
+import {commandShortcutLabels} from '../../shell/shortcuts';
 
 /** DEMO configuration (no backend). */
 const DEMO = {
@@ -25,41 +30,41 @@ const DEMO = {
   demo: true,
 };
 
-/** Command-id prefix of the drawing tool commands. */
-const TOOL_COMMAND = 'drawing.tool.';
-
 describe('drawing tool hotkeys', () => {
-  it('match the default key bindings in both directions', async () => {
+  it('map every available keymap action to a registered command', async () => {
     const runtime = createRuntime(composeFeatures, DEMO);
     await runtime.registry.activateAll();
-    const tools = runtime.tools.list();
-    const advertised = Object.fromEntries(
-      tools
-        .filter(tool => tool.manifest.hotkey)
-        .map(tool => [
-          normalizeCombo(tool.manifest.hotkey ?? ''),
-          `${TOOL_COMMAND}${tool.manifest.id}`,
-        ])
+    const registered = new Set(runtime.commands.list().map(c => c.id));
+    for (const [actionId, commandId] of Object.entries(ACTION_COMMANDS)) {
+      expect(registered.has(commandId), `${actionId} -> ${commandId}`).toBe(
+        true
+      );
+    }
+    // Every tool action the Terminal can run arms a registered tool.
+    const tools = new Set(
+      runtime.tools.list().map(tool => `drawing.tool.${tool.manifest.id}`)
     );
-    const bound = Object.fromEntries(
-      Object.entries(DEFAULT_HOTKEYS).filter(([, command]) =>
-        command.startsWith(TOOL_COMMAND)
-      )
-    );
-    expect(advertised).toEqual(bound);
-    // Every advertised combo reaches its tool, not another command.
-    for (const [combo, command] of Object.entries(advertised)) {
-      expect(DEFAULT_HOTKEYS[combo]).toBe(command);
+    for (const action of DEFAULT_KEYMAP.actions) {
+      const command = ACTION_COMMANDS[action.id];
+      if (action.category === 'drawing-tools' && command) {
+        expect(tools.has(command), action.id).toBe(true);
+      }
     }
     runtime.registry.deactivateAll();
   });
 
-  it('keeps upstream parity: Alt+M overview, Alt+Shift+M measure', () => {
-    expect(DEFAULT_HOTKEYS[normalizeCombo('alt+m')]).toBe(
-      'market.overview.toggle'
+  it('keeps upstream parity: Alt+M overview, Alt+Shift+Q price range', () => {
+    expect(DEFAULT_HOTKEYS['alt+m']).toBe('market.overview.toggle');
+    expect(DEFAULT_HOTKEYS['shift+alt+q']).toBe('drawing.tool.price-range');
+    const labels = commandShortcutLabels({}, false);
+    expect(labels.get('drawing.tool.trendline')).toBe('Alt+T');
+    expect(labels.get('drawing.tool.rectangle')).toBe('Alt+Shift+R');
+    expect(labels.get('drawing.tool.price-range')).toBe('Alt+Shift+Q');
+    // A user override moves the hint with the key.
+    const moved = commandShortcutLabels(
+      {'drawing.tool.trendline': 'Alt F2'},
+      true
     );
-    expect(DEFAULT_HOTKEYS[normalizeCombo('alt+shift+m')]).toBe(
-      `${TOOL_COMMAND}price-range`
-    );
+    expect(moved.get('drawing.tool.trendline')).toBe('Option+F2');
   });
 });

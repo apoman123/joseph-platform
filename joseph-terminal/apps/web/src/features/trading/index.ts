@@ -19,6 +19,7 @@ import {
 } from '@joseph/chart-trading';
 import type {OverlayLayer} from '@joseph/chart-core';
 import type {Disposer} from '@joseph/feature-registry';
+import {terminalHotkeysFor} from '@joseph/terminal-shell';
 import {createElement} from 'react';
 import type {
   WebFeature,
@@ -222,8 +223,9 @@ export const TRADING_FEATURE: WebFeature = {
         title: 'New sell order',
         run: () => void runtime.controller.edit({side: 'sell'}),
       }),
-      ctx.hotkeys.bind('alt+b', 'trading.buy'),
-      ctx.hotkeys.bind('alt+s', 'trading.sell')
+      ...terminalHotkeysFor(['trading.buy', 'trading.sell']).map(
+        ([combo, id]) => ctx.hotkeys.bind(combo, id)
+      )
     );
     // Undo in reverse order of setup; `splice` empties the list so a second
     // call does nothing.

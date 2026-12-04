@@ -49,27 +49,33 @@
 //!
 //! # How the Terminal consumes it
 //!
-//! Today the Terminal is TypeScript. Its command IDs and normalized combos
-//! (`shift+alt+mod+key`, see `normalizeCombo` in the feature registry) are
-//! the same strings this crate uses: [`ActionId::id`] and
-//! [`ContextCommand::id`] are command IDs, and [`Chord::to_combo`] /
-//! [`Chord::parse`] convert to and from combos. The Terminal can therefore
-//! adopt the action list, defaults and override format before any Rust runs
-//! in the browser, with this crate's tests as the specification. When the
-//! Terminal moves to Rust compiled to WebAssembly (`crates/terminal-web`), it
-//! links this crate directly and calls [`Keymap::resolve`] from its key
-//! handler, so desktop and Web share one implementation.
+//! Today the Terminal is TypeScript. It reads [`default_keymap_json`], checked
+//! in at [`CONTRACT_PATH`] and written by the `export-keymap` binary: the
+//! actions with their stable IDs, titles, categories, default chords and
+//! normalized combos (`shift+alt+mod+key`, see `normalizeCombo` in the
+//! feature registry), the browser-reserved flag and the
+//! [`ActionId::web_alternative`] the Web build binds instead, plus the key
+//! table. A test fails when the checked-in file is stale. The Terminal maps
+//! each action ID to one of its commands (most IDs are its command IDs
+//! already), stores overrides in this crate's format and follows
+//! [`Keymap::resolve`]'s order, with this crate's tests as the
+//! specification. When the Terminal moves to Rust compiled to WebAssembly
+//! (`crates/terminal-web`), it links this crate directly and calls
+//! [`Keymap::resolve`] from its key handler, so desktop and Web share one
+//! implementation.
 
 #![deny(missing_docs)]
 
 mod action;
 mod chord;
 mod context;
+mod contract;
 mod key;
 mod keymap;
 
 pub use action::{ActionId, Category, DrawingTool};
 pub use chord::{Chord, ChordParseError, Modifiers, Platform};
 pub use context::{ContextBinding, ContextCommand, FocusContext, KeyPattern, Precedence, Target};
+pub use contract::{CONTRACT_PATH, CONTRACT_VERSION, default_keymap_json};
 pub use key::Key;
 pub use keymap::{BindError, Conflict, Keymap, LoadedKeymap, OverrideError, Resolution};

@@ -10,8 +10,8 @@
  * command palette.
  *
  * Selects have visually hidden labels; icon-only buttons carry an
- * `aria-label` (replay and screenshot also name their hotkey in the
- * tooltip); toggles report their state through `aria-pressed`. Menus open
+ * `aria-label` (overview, replay and screenshot also name their shortcut
+ * from the keymap in the tooltip); toggles report their state through `aria-pressed`. Menus open
  * in popovers (see `Popover`).
  */
 
@@ -31,6 +31,7 @@ import {
   Grid2x2,
   Grid3x3,
   History,
+  Keyboard,
   LayoutTemplate,
   LayoutGrid,
   Moon,
@@ -44,6 +45,7 @@ import {
   marketOverviewOpen,
   TOGGLE_MARKET_OVERVIEW,
 } from '../features/shell/market-overview';
+import {KEYBOARD_SETTINGS_COMMAND} from '../features/shell/shell-features';
 import {CompareMenu} from './compare-menu';
 import {ids} from './ids';
 import {InstrumentSelector} from './instrument-selector';
@@ -53,6 +55,7 @@ import type {ChartFeedState} from './feed-status';
 import {ProvenanceBadge} from './provenance';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
+import {useShortcutLabels, withShortcut} from './shortcuts';
 import {SlotInline} from './slot-host';
 import {TemplatesMenu} from './templates-menu';
 import {TimeframeControl} from './timeframe-menu';
@@ -130,6 +133,7 @@ export function TopBar(): ReactElement {
   const overview = overviewAvailable && marketOverviewOpen(workspace);
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
+  const shortcut = useShortcutLabels();
   return (
     <header className="topbar">
       <div className="brand" aria-label="Joseph Terminal">
@@ -216,9 +220,12 @@ export function TopBar(): ReactElement {
           type="button"
           className="j-btn j-btn--ghost j-btn--icon"
           aria-label="Market overview"
-          aria-keyshortcuts="Alt+M"
+          aria-keyshortcuts={shortcut(TOGGLE_MARKET_OVERVIEW)}
           aria-pressed={overview}
-          title="Market overview (Alt + M)"
+          title={withShortcut(
+            'Market overview',
+            shortcut(TOGGLE_MARKET_OVERVIEW)
+          )}
           onClick={() => void run(TOGGLE_MARKET_OVERVIEW)}
         >
           <Grid3x3 size={16} aria-hidden="true" />
@@ -307,7 +314,7 @@ export function TopBar(): ReactElement {
             className="j-btn j-btn--ghost j-btn--icon"
             aria-label="Bar replay"
             aria-pressed={replaying}
-            title="Bar replay (Alt + Shift + R)"
+            title={withShortcut('Bar replay', shortcut('chart.replay.toggle'))}
             data-testid="replay-toggle"
             onClick={() => void run('chart.replay.toggle')}
           >
@@ -317,7 +324,7 @@ export function TopBar(): ReactElement {
             type="button"
             className="j-btn j-btn--ghost j-btn--icon"
             aria-label="Download chart screenshot"
-            title="Screenshot (Alt + Shift + S)"
+            title={withShortcut('Screenshot', shortcut('chart.screenshot'))}
             data-testid="screenshot"
             onClick={() => void run('chart.screenshot')}
           >
@@ -358,6 +365,16 @@ export function TopBar(): ReactElement {
         ) : (
           <Moon size={16} aria-hidden="true" />
         )}
+      </button>
+      <button
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon"
+        aria-label="Keyboard shortcuts"
+        title="Keyboard shortcuts"
+        data-testid="keyboard-shortcuts-trigger"
+        onClick={() => void run(KEYBOARD_SETTINGS_COMMAND)}
+      >
+        <Keyboard size={16} aria-hidden="true" />
       </button>
       <button
         type="button"

@@ -43,6 +43,7 @@ import {DetachedBanner} from './detached';
 import {DrawingToolbar} from './drawing-toolbar';
 import {Heatmap} from './heatmap/heatmap-view';
 import {IndicatorSettingsDialog} from './indicator-settings-dialog';
+import {KeyboardShortcutsDialog} from './keyboard-shortcuts';
 import {ids} from './ids';
 import {useStore} from './react-bindings';
 import {RuntimeProvider} from './runtime-context';
@@ -209,6 +210,7 @@ export function TerminalApp(): ReactElement {
         <StatusBar />
         <CommandPalette />
         <IndicatorSettingsDialog />
+        <KeyboardShortcutsDialog />
         <Toasts />
       </div>
     </RuntimeProvider>
