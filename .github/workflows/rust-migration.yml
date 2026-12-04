@@ -6,6 +6,10 @@ on:
       - 'Cargo.*'
       - 'crates/**'
       - 'tools/build-terminal-web.sh'
+      - 'tools/drawing_reference_kinds.mjs'
+      - 'joseph-terminal/packages/drawing-tools/package.json'
+      - 'joseph-terminal/packages/drawing-tools/src/**'
+      - 'joseph-terminal/packages/terminal-shell/src/keymap.ts'
       - 'joseph-terminal/apps/web/e2e-rust/**'
       - 'joseph-terminal/apps/web/playwright.rust.config.ts'
       - 'joseph-terminal/apps/web/playwright.config.ts'
@@ -25,6 +29,10 @@ on:
       - 'Cargo.*'
       - 'crates/**'
       - 'tools/build-terminal-web.sh'
+      - 'tools/drawing_reference_kinds.mjs'
+      - 'joseph-terminal/packages/drawing-tools/package.json'
+      - 'joseph-terminal/packages/drawing-tools/src/**'
+      - 'joseph-terminal/packages/terminal-shell/src/keymap.ts'
       - 'joseph-terminal/apps/web/e2e-rust/**'
       - 'joseph-terminal/apps/web/playwright.rust.config.ts'
       - 'joseph-terminal/apps/web/playwright.config.ts'
@@ -65,7 +73,7 @@ jobs:
           import json
           import sys
 
-          pure = {"joseph-chart-core", "joseph-execution-core", "joseph-indicators", "joseph-market-core", "joseph-script-sdk", "joseph-terminal-keymap", "joseph-terminal-web"}
+          pure = {"joseph-chart-core", "joseph-drawing-core","joseph-execution-core", "joseph-indicators", "joseph-market-core", "joseph-script-sdk", "joseph-terminal-keymap", "joseph-terminal-web"}
           forbidden = {"axum", "reqwest", "tokio-tungstenite", "joseph-market-feeds", "joseph-market-engine"}
           for package in json.load(sys.stdin)["packages"]:
               name = package["name"]

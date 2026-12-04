@@ -1157,6 +1157,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-drawing-core"
+version = "0.1.0"
+dependencies = [
+ "joseph-chart-core",
+ "joseph-terminal-keymap",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "joseph-execution-core"
 version = "0.1.0"
 

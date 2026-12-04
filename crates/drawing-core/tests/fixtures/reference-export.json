@@ -1,0 +1,5381 @@
+{
+  "format": "joseph.workspace-export",
+  "schema_version": 2,
+  "exported_at_ms": 1795000100000,
+  "workspace": {
+    "schema_version": 2,
+    "workspace_id": "fixture",
+    "name": "Drawing migration fixture",
+    "layout": "1",
+    "sync": {
+      "crosshair": true,
+      "instrument": false,
+      "timeframe": false,
+      "viewport": false
+    },
+    "active_chart_id": "chart-1",
+    "charts": [
+      {
+        "chart_id": "chart-1",
+        "instrument_id": "binance:perp:BTCUSDT",
+        "timeframe": "1m",
+        "chart_type": "candles",
+        "price_scale": "linear",
+        "show_volume": true,
+        "link_group": null,
+        "feed_mode": "AUTO",
+        "visible_range": null,
+        "studies": []
+      }
+    ],
+    "favorites": {
+      "timeframes": [
+        "1m",
+        "1h"
+      ],
+      "instruments": []
+    },
+    "panels": {},
+    "updated_at_ms": 1795000000000
+  },
+  "drawings": [
+    {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "drawings": [
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-horizontal-line",
+          "tool_id": "reference.horizontal-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "showPriceLabels": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 0,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-horizontal-ray",
+          "tool_id": "reference.horizontal-ray",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "showPriceLabels": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 1,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-vertical-line",
+          "tool_id": "reference.vertical-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "showTime": true,
+              "extendLine": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 2,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-cross-line",
+          "tool_id": "reference.cross-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "showPriceLabels": true,
+              "showTime": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 3,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-arrow-marker",
+          "tool_id": "reference.arrow-marker",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#1e53e5",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#1e53e5",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#1e53e5",
+              "fontSize": 16,
+              "bold": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 4,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-arrow-mark-up",
+          "tool_id": "reference.arrow-mark-up",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#089981",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#089981",
+              "width": 1,
+              "lineStyle": "solid",
+              "fontSize": 14
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 5,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-arrow-mark-down",
+          "tool_id": "reference.arrow-mark-down",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#cc2f3c",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#cc2f3c",
+              "width": 1,
+              "lineStyle": "solid",
+              "fontSize": 14
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 6,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-price-label",
+          "tool_id": "reference.price-label",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 14,
+              "backgroundColor": "#2962ff",
+              "borderColor": "#2962ff",
+              "transparency": 0
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 7,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-flag-mark",
+          "tool_id": "reference.flag-mark",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 8,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-trend-line",
+          "tool_id": "reference.trend-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "center",
+              "vertLabelsAlign": "bottom"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 9,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-ray",
+          "tool_id": "reference.ray",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "center",
+              "vertLabelsAlign": "bottom",
+              "extendRight": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 10,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-extended-line",
+          "tool_id": "reference.extended-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "center",
+              "vertLabelsAlign": "bottom",
+              "extendLeft": true,
+              "extendRight": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 11,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-info-line",
+          "tool_id": "reference.info-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "center",
+              "vertLabelsAlign": "bottom",
+              "showStats": true,
+              "showPriceRange": true,
+              "showPercentPriceRange": true,
+              "showPipsPriceRange": true,
+              "showBarsRange": true,
+              "showDateTimeRange": true,
+              "showDistance": true,
+              "showAngle": true
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 12,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-trend-angle",
+          "tool_id": "reference.trend-angle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "fontSize": 12,
+              "angle": 16.69924423399362
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 13,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-long-position",
+          "tool_id": "reference.long-position",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#808080",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#808080",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "stopColor": "#f23645",
+              "stopTransparency": 80,
+              "targetColor": "#089981",
+              "targetTransparency": 80,
+              "showPriceLabels": true,
+              "accountSize": 1000,
+              "riskPercent": 25,
+              "lotSize": 1,
+              "riskDisplayMode": "percents",
+              "leverage": 10000,
+              "qtyPrecision": "default",
+              "stopLevel": 20,
+              "profitLevel": 20
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 14,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-short-position",
+          "tool_id": "reference.short-position",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#808080",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#808080",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "stopColor": "#f23645",
+              "stopTransparency": 80,
+              "targetColor": "#089981",
+              "targetTransparency": 80,
+              "showPriceLabels": true,
+              "accountSize": 1000,
+              "riskPercent": 25,
+              "lotSize": 1,
+              "riskDisplayMode": "percents",
+              "leverage": 10000,
+              "qtyPrecision": "default",
+              "stopLevel": 20,
+              "profitLevel": 20
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 15,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-gann-fan",
+          "tool_id": "reference.gann-fan",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.125,
+                  "color": "#ff9800",
+                  "visible": true,
+                  "label": "1/8"
+                },
+                {
+                  "coeff": 0.25,
+                  "color": "#089981",
+                  "visible": true,
+                  "label": "1/4"
+                },
+                {
+                  "coeff": 0.3333333333333333,
+                  "color": "#4caf50",
+                  "visible": true,
+                  "label": "1/3"
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true,
+                  "label": "1/2"
+                },
+                {
+                  "coeff": 1,
+                  "color": "#00bcd4",
+                  "visible": true,
+                  "label": "1/1"
+                },
+                {
+                  "coeff": 2,
+                  "color": "#2962ff",
+                  "visible": true,
+                  "label": "2/1"
+                },
+                {
+                  "coeff": 3,
+                  "color": "#9c27b0",
+                  "visible": true,
+                  "label": "3/1"
+                },
+                {
+                  "coeff": 4,
+                  "color": "#e91e63",
+                  "visible": true,
+                  "label": "4/1"
+                },
+                {
+                  "coeff": 8,
+                  "color": "#f23645",
+                  "visible": true,
+                  "label": "8/1"
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 16,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-gann-box",
+          "tool_id": "reference.gann-box",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "rgba(21, 56, 153, 0.8)",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "rgba(21, 56, 153, 0.8)",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.25,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                }
+              ],
+              "vLevels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.25,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                }
+              ],
+              "showLeftLabels": true,
+              "showRightLabels": true,
+              "showTopLabels": true,
+              "showBottomLabels": true,
+              "fillBackground": true,
+              "transparency": 80,
+              "fillVertBackground": true,
+              "vertTransparency": 80,
+              "fans": {
+                "visible": false,
+                "color": "#9C9C9C"
+              },
+              "reverse": false
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 17,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-time-zone",
+          "tool_id": "reference.fib-time-zone",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 2,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 3,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 5,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 8,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 13,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 21,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 34,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 55,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 89,
+                  "color": "#2962ff",
+                  "visible": true
+                }
+              ],
+              "fillBackground": false,
+              "transparency": 80,
+              "showLabels": true,
+              "horzLabelsAlign": "right",
+              "vertLabelsAlign": "bottom"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 18,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-circles",
+          "tool_id": "reference.fib-circles",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#808080",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#808080",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.236,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.786,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 3.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.236,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.618,
+                  "color": "#f23645",
+                  "visible": true
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {
+              "fmt": 2
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 19,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-speed-resistance-fan",
+          "tool_id": "reference.fib-speed-resistance-fan",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.25,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                }
+              ],
+              "vLevels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.25,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80,
+              "showLeftLabels": true,
+              "showRightLabels": true,
+              "showTopLabels": true,
+              "showBottomLabels": true,
+              "reverse": false,
+              "fanGrid": {
+                "visible": true,
+                "color": "rgba(21, 56, 153, 0.8)",
+                "width": 1,
+                "style": "solid"
+              }
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 20,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-speed-resistance-arcs",
+          "tool_id": "reference.fib-speed-resistance-arcs",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.236,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.786,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 3.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.236,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.618,
+                  "color": "#f23645",
+                  "visible": true
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 21,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-spiral",
+          "tool_id": "reference.fib-spiral",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#00bcd4",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#00bcd4",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 22,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-trend-based-fib-time",
+          "tool_id": "reference.trend-based-fib-time",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#f23645",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#81c784",
+                  "visible": false,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#4caf50",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 1,
+                  "color": "#089981",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 1.382,
+                  "color": "#00bcd4",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#808080",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 2,
+                  "color": "#2962ff",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 2.382,
+                  "color": "#e91e63",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#9c27b0",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 3,
+                  "color": "#673ab7",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                }
+              ],
+              "fibTrendLine": {
+                "visible": true,
+                "color": "#808080",
+                "width": 2,
+                "style": "dashed"
+              },
+              "fillBackground": true,
+              "transparency": 80,
+              "showLabels": true,
+              "horzLabelsAlign": "right",
+              "vertLabelsAlign": "bottom"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 23,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-gann-square-fixed",
+          "tool_id": "reference.gann-square-fixed",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "gannLevels": [
+                {
+                  "color": "#808080",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#808080",
+                  "width": 2,
+                  "visible": true
+                }
+              ],
+              "gannFans": [
+                {
+                  "color": "#b39ddb",
+                  "width": 2,
+                  "visible": false,
+                  "x": 8,
+                  "y": 1
+                },
+                {
+                  "color": "#f23645",
+                  "width": 2,
+                  "visible": false,
+                  "x": 5,
+                  "y": 1
+                },
+                {
+                  "color": "#808080",
+                  "width": 2,
+                  "visible": false,
+                  "x": 4,
+                  "y": 1
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": false,
+                  "x": 3,
+                  "y": 1
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true,
+                  "x": 2,
+                  "y": 1
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 1
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 2
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 3
+                },
+                {
+                  "color": "#2962ff",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 4
+                },
+                {
+                  "color": "#9575cd",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 5
+                },
+                {
+                  "color": "#b39ddb",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 8
+                }
+              ],
+              "gannArcs": [
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 0
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 1
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1.5,
+                  "y": 0
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true,
+                  "x": 2,
+                  "y": 0
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true,
+                  "x": 2,
+                  "y": 1
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true,
+                  "x": 3,
+                  "y": 0
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true,
+                  "x": 3,
+                  "y": 1
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true,
+                  "x": 4,
+                  "y": 0
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true,
+                  "x": 4,
+                  "y": 1
+                },
+                {
+                  "color": "#2962ff",
+                  "width": 2,
+                  "visible": true,
+                  "x": 5,
+                  "y": 0
+                },
+                {
+                  "color": "#2962ff",
+                  "width": 2,
+                  "visible": true,
+                  "x": 5,
+                  "y": 1
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80,
+              "reverse": false
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 24,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-gann-square",
+          "tool_id": "reference.gann-square",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "135"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "gannLevels": [
+                {
+                  "color": "#808080",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true
+                },
+                {
+                  "color": "#808080",
+                  "width": 2,
+                  "visible": true
+                }
+              ],
+              "gannFans": [
+                {
+                  "color": "#b39ddb",
+                  "width": 2,
+                  "visible": false,
+                  "x": 8,
+                  "y": 1
+                },
+                {
+                  "color": "#f23645",
+                  "width": 2,
+                  "visible": false,
+                  "x": 5,
+                  "y": 1
+                },
+                {
+                  "color": "#808080",
+                  "width": 2,
+                  "visible": false,
+                  "x": 4,
+                  "y": 1
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": false,
+                  "x": 3,
+                  "y": 1
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true,
+                  "x": 2,
+                  "y": 1
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 1
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 2
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 3
+                },
+                {
+                  "color": "#2962ff",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 4
+                },
+                {
+                  "color": "#9575cd",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 5
+                },
+                {
+                  "color": "#b39ddb",
+                  "width": 2,
+                  "visible": false,
+                  "x": 1,
+                  "y": 8
+                }
+              ],
+              "gannArcs": [
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 0
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1,
+                  "y": 1
+                },
+                {
+                  "color": "#ff9800",
+                  "width": 2,
+                  "visible": true,
+                  "x": 1.5,
+                  "y": 0
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true,
+                  "x": 2,
+                  "y": 0
+                },
+                {
+                  "color": "#00bcd4",
+                  "width": 2,
+                  "visible": true,
+                  "x": 2,
+                  "y": 1
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true,
+                  "x": 3,
+                  "y": 0
+                },
+                {
+                  "color": "#4caf50",
+                  "width": 2,
+                  "visible": true,
+                  "x": 3,
+                  "y": 1
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true,
+                  "x": 4,
+                  "y": 0
+                },
+                {
+                  "color": "#089981",
+                  "width": 2,
+                  "visible": true,
+                  "x": 4,
+                  "y": 1
+                },
+                {
+                  "color": "#2962ff",
+                  "width": 2,
+                  "visible": true,
+                  "x": 5,
+                  "y": 0
+                },
+                {
+                  "color": "#2962ff",
+                  "width": 2,
+                  "visible": true,
+                  "x": 5,
+                  "y": 1
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80,
+              "reverse": false,
+              "showLabels": true,
+              "labelFontSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 25,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-sector",
+          "tool_id": "reference.sector",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#9c9c9c",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#9c9c9c",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "transparency": 80,
+              "sectorColor1": "#2962ff",
+              "sectorColor2": "#9c27b0"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 26,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-wedge",
+          "tool_id": "reference.fib-wedge",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.236,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.786,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#2962ff",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.618,
+                  "color": "#673ab7",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.236,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.618,
+                  "color": "#e91e63",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 27,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-pitchfan",
+          "tool_id": "reference.pitchfan",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.25,
+                  "color": "#ffb74d",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#81c784",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.5,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.75,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#f77c80",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 28,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-cyclic-lines",
+          "tool_id": "reference.cyclic-lines",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#80ccdb",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#80ccdb",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 29,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-sine-line",
+          "tool_id": "reference.sine-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#159980",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#159980",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 30,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-time-cycles",
+          "tool_id": "reference.time-cycles",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#159980",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#159980",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#6aa84f",
+              "transparency": 50
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 31,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-retracement",
+          "tool_id": "reference.fib-retracement",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.236,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.786,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 3.618,
+                  "color": "#9c27b0",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.236,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.272,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.414,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.272,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.414,
+                  "color": "#4caf50",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 3,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.272,
+                  "color": "#808080",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.414,
+                  "color": "#2962ff",
+                  "visible": false
+                },
+                {
+                  "coeff": 4,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.272,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.414,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.618,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.764,
+                  "color": "#089981",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 32,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-arrow",
+          "tool_id": "reference.arrow",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "center",
+              "vertLabelsAlign": "bottom",
+              "leftEnd": 0,
+              "rightEnd": 1
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 33,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-rectangle",
+          "tool_id": "reference.rectangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#9c27b0",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#9c27b0",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#9c27b0",
+              "transparency": 50,
+              "rectMiddleLine": {
+                "visible": false,
+                "color": "#9c27b0",
+                "width": 1,
+                "style": "dashed"
+              }
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 34,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-circle",
+          "tool_id": "reference.circle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#ff9800",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#ff9800",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#ff9800",
+              "transparency": 80
+            },
+            "reference_data": {
+              "fmt": 2
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 35,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-ellipse",
+          "tool_id": "reference.ellipse",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#f23645",
+              "transparency": 50
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 36,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-price-range",
+          "tool_id": "reference.price-range",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#2962ff",
+              "transparency": 85,
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "customTextColor": "#2962ff",
+              "customTextSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 37,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-date-range",
+          "tool_id": "reference.date-range",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#2962ff",
+              "transparency": 85,
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "customTextColor": "#2962ff",
+              "customTextSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 38,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-date-and-price-range",
+          "tool_id": "reference.date-and-price-range",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#2962ff",
+              "transparency": 85,
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "customTextColor": "#2962ff",
+              "customTextSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 39,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-position-forecast",
+          "tool_id": "reference.position-forecast",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962FF",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962FF",
+              "width": 2,
+              "lineStyle": "solid",
+              "transparency": 10,
+              "sourceTextColor": "#ffffff",
+              "sourceBackColor": "#2962FF",
+              "sourceStrokeColor": "#2962FF",
+              "targetTextColor": "#ffffff",
+              "targetBackColor": "#2962FF",
+              "targetStrokeColor": "#2962FF",
+              "successTextColor": "#ffffff",
+              "successBackground": "#4caf50",
+              "failureTextColor": "#ffffff",
+              "failureBackground": "#F23645"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 40,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-bar-pattern",
+          "tool_id": "reference.bar-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "121.5"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid"
+            },
+            "reference_data": {
+              "pattern": {
+                "base": 121,
+                "bars": [
+                  [
+                    121,
+                    126,
+                    116,
+                    123
+                  ],
+                  [
+                    121.1,
+                    126.1,
+                    116.1,
+                    123.1
+                  ],
+                  [
+                    121.2,
+                    126.2,
+                    116.2,
+                    123.2
+                  ],
+                  [
+                    121.3,
+                    126.3,
+                    116.3,
+                    123.3
+                  ],
+                  [
+                    121.4,
+                    126.4,
+                    116.4,
+                    123.4
+                  ],
+                  [
+                    121.5,
+                    126.5,
+                    116.5,
+                    123.5
+                  ]
+                ]
+              }
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 41,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-ghost-feed",
+          "tool_id": "reference.ghost-feed",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "variance": 50,
+              "transparency": 50
+            },
+            "reference_data": {
+              "ghost": {
+                "seed": 1346631032,
+                "amplitude": 10
+              }
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 42,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-triangle",
+          "tool_id": "reference.triangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#089981",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#089981",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#089981",
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 43,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-parallel-channel",
+          "tool_id": "reference.parallel-channel",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": -0.25,
+                  "color": "#2962ff",
+                  "visible": false,
+                  "width": 1,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 0,
+                  "color": "#2962ff",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 0.25,
+                  "color": "#2962ff",
+                  "visible": false,
+                  "width": 1,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#2962ff",
+                  "visible": true,
+                  "width": 1,
+                  "style": "dashed"
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#2962ff",
+                  "visible": false,
+                  "width": 1,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true,
+                  "width": 2,
+                  "style": "solid"
+                },
+                {
+                  "coeff": 1.25,
+                  "color": "#2962ff",
+                  "visible": false,
+                  "width": 1,
+                  "style": "solid"
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80,
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "left",
+              "vertLabelsAlign": "bottom"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 44,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-pitchfork",
+          "tool_id": "reference.pitchfork",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.25,
+                  "color": "#ffb74d",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#81c784",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.5,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.75,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#f77c80",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 45,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-trend-based-fib-extension",
+          "tool_id": "reference.trend-based-fib-extension",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.236,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.786,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 3.618,
+                  "color": "#9c27b0",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.236,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.272,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.414,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.272,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.414,
+                  "color": "#4caf50",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 3,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.272,
+                  "color": "#808080",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.414,
+                  "color": "#2962ff",
+                  "visible": false
+                },
+                {
+                  "coeff": 4,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.272,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.414,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.618,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.764,
+                  "color": "#089981",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 46,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-disjoint-channel",
+          "tool_id": "reference.disjoint-channel",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#089981",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#089981",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#089981",
+              "transparency": 80,
+              "textColor": "#089981",
+              "fontSize": 14,
+              "horzLabelsAlign": "left",
+              "vertLabelsAlign": "bottom",
+              "showPrices": false,
+              "priceLabelTextColor": "#089981",
+              "priceLabelFontSize": 12,
+              "leftEnd": 0,
+              "rightEnd": 0
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 47,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-flat-top-bottom",
+          "tool_id": "reference.flat-top-bottom",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#ff9800",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#ff9800",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#ff9800",
+              "transparency": 80,
+              "textColor": "#ff9800",
+              "fontSize": 14,
+              "horzLabelsAlign": "left",
+              "vertLabelsAlign": "bottom",
+              "showPrices": false,
+              "priceLabelTextColor": "#ff9800",
+              "priceLabelFontSize": 12,
+              "leftEnd": 0,
+              "rightEnd": 0
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 48,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-schiff-pitchfork",
+          "tool_id": "reference.schiff-pitchfork",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.25,
+                  "color": "#ffb74d",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#81c784",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.5,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.75,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#f77c80",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 49,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-modified-schiff-pitchfork",
+          "tool_id": "reference.modified-schiff-pitchfork",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.25,
+                  "color": "#ffb74d",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#81c784",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.5,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.75,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#f77c80",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 50,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-inside-pitchfork",
+          "tool_id": "reference.inside-pitchfork",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0.25,
+                  "color": "#ffb74d",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#81c784",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 0.75,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 1,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.5,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.75,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#f77c80",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 51,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fib-channel",
+          "tool_id": "reference.fib-channel",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "levels": [
+                {
+                  "coeff": 0,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.236,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.382,
+                  "color": "#ff9800",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.5,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.618,
+                  "color": "#089981",
+                  "visible": true
+                },
+                {
+                  "coeff": 0.786,
+                  "color": "#00bcd4",
+                  "visible": true
+                },
+                {
+                  "coeff": 1,
+                  "color": "#808080",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.618,
+                  "color": "#2962ff",
+                  "visible": true
+                },
+                {
+                  "coeff": 2.618,
+                  "color": "#f23645",
+                  "visible": true
+                },
+                {
+                  "coeff": 3.618,
+                  "color": "#9c27b0",
+                  "visible": true
+                },
+                {
+                  "coeff": 4.236,
+                  "color": "#e91e63",
+                  "visible": true
+                },
+                {
+                  "coeff": 1.272,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 1.414,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.272,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 2.414,
+                  "color": "#4caf50",
+                  "visible": false
+                },
+                {
+                  "coeff": 2,
+                  "color": "#089981",
+                  "visible": false
+                },
+                {
+                  "coeff": 3,
+                  "color": "#00bcd4",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.272,
+                  "color": "#808080",
+                  "visible": false
+                },
+                {
+                  "coeff": 3.414,
+                  "color": "#2962ff",
+                  "visible": false
+                },
+                {
+                  "coeff": 4,
+                  "color": "#f23645",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.272,
+                  "color": "#9c27b0",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.414,
+                  "color": "#e91e63",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.618,
+                  "color": "#ff9800",
+                  "visible": false
+                },
+                {
+                  "coeff": 4.764,
+                  "color": "#089981",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "transparency": 80,
+              "showPrices": true,
+              "showCoeffs": true,
+              "fibLevelsAsPercents": false,
+              "labelFontSize": 12,
+              "horzLabelsAlign": "left",
+              "vertLabelsAlign": "middle"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 52,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-rotated-rectangle",
+          "tool_id": "reference.rotated-rectangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#4caf50",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#4caf50",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#4caf50",
+              "transparency": 50
+            },
+            "reference_data": {
+              "fmt": 2
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 53,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-curve",
+          "tool_id": "reference.curve",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000783500,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": false,
+              "backgroundColor": "#2962ff",
+              "transparency": 50
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 54,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-arc",
+          "tool_id": "reference.arc",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e91e63",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#e91e63",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "backgroundColor": "#e91e63",
+              "transparency": 80
+            },
+            "reference_data": {
+              "fmt": 2
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 55,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-double-curve",
+          "tool_id": "reference.double-curve",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000733500,
+              "price": "124.5"
+            },
+            {
+              "time_ms": 1795000833500,
+              "price": "125.5"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#673ab7",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#673ab7",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": false,
+              "backgroundColor": "#673ab7",
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 56,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-abcd-pattern",
+          "tool_id": "reference.abcd-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            }
+          ],
+          "style": {
+            "color": "#089981",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#089981",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 57,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-xabcd-pattern",
+          "tool_id": "reference.xabcd-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "backgroundColor": "#2962ff",
+              "fillBackground": true,
+              "transparency": 85,
+              "fontSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 58,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-cypher-pattern",
+          "tool_id": "reference.cypher-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "backgroundColor": "#2962ff",
+              "fillBackground": true,
+              "transparency": 85,
+              "fontSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 59,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-head-and-shoulders",
+          "tool_id": "reference.head-and-shoulders",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "140"
+            },
+            {
+              "time_ms": 1795002420000,
+              "price": "143"
+            }
+          ],
+          "style": {
+            "color": "#089981",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#089981",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "fillBackground": true,
+              "backgroundColor": "#089981",
+              "transparency": 85
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 60,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-triangle-pattern",
+          "tool_id": "reference.triangle-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            }
+          ],
+          "style": {
+            "color": "#673ab7",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#673ab7",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 12,
+              "fillBackground": true,
+              "backgroundColor": "#673ab7",
+              "transparency": 85
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 61,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-three-drives-pattern",
+          "tool_id": "reference.three-drives-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "140"
+            },
+            {
+              "time_ms": 1795002420000,
+              "price": "143"
+            }
+          ],
+          "style": {
+            "color": "#673ab7",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#673ab7",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 12
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 62,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-elliott-impulse",
+          "tool_id": "reference.elliott-impulse",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "140"
+            }
+          ],
+          "style": {
+            "color": "#3d85c6",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#3d85c6",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 63,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-elliott-correction",
+          "tool_id": "reference.elliott-correction",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            }
+          ],
+          "style": {
+            "color": "#3d85c6",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#3d85c6",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 64,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-elliott-triangle",
+          "tool_id": "reference.elliott-triangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "140"
+            }
+          ],
+          "style": {
+            "color": "#ff9800",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#ff9800",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 65,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-elliott-double-combo",
+          "tool_id": "reference.elliott-double-combo",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            }
+          ],
+          "style": {
+            "color": "#6aa84f",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#6aa84f",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 66,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-elliott-triple-combo",
+          "tool_id": "reference.elliott-triple-combo",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "134"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "137"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "140"
+            }
+          ],
+          "style": {
+            "color": "#6aa84f",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#6aa84f",
+              "width": 2,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 67,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-polyline",
+          "tool_id": "reference.polyline",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#00bcd4",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#00bcd4",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": true,
+              "transparency": 80
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 68,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-path",
+          "tool_id": "reference.path",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 2,
+              "lineStyle": "solid",
+              "leftEnd": 0,
+              "rightEnd": 1
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 69,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-brush",
+          "tool_id": "reference.brush",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#00bcd4",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#00bcd4",
+              "width": 2,
+              "lineStyle": "solid",
+              "fillBackground": false,
+              "backgroundColor": "#00bcd4",
+              "transparency": 80,
+              "leftEnd": 0,
+              "rightEnd": 0
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 70,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-highlighter",
+          "tool_id": "reference.highlighter",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#f23645",
+            "line_width": 20,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#f23645",
+              "width": 20,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 71,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-text",
+          "tool_id": "reference.text",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": "text note",
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "fontSize": 14,
+              "fillBackground": false,
+              "backgroundColor": "#2962ff",
+              "transparency": 75,
+              "drawBorder": false,
+              "borderColor": "#707070",
+              "wordWrap": false,
+              "wordWrapWidth": 200
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 72,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-note",
+          "tool_id": "reference.note",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#dbdbdb",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": "note note",
+          "props": {
+            "reference_style": {
+              "color": "#dbdbdb",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#dbdbdb",
+              "backgroundColor": "#2e2e2e",
+              "fillBackground": true,
+              "fontSize": 14
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 73,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-pin",
+          "tool_id": "reference.pin",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": "pin note",
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#dbdbdb",
+              "fontSize": 14,
+              "fillBackground": true,
+              "backgroundColor": "#2e2e2e",
+              "transparency": 0,
+              "drawBorder": false,
+              "borderColor": "#4a4a4a"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 74,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-comment",
+          "tool_id": "reference.comment",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": "comment note",
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 16,
+              "backgroundColor": "#2962ff",
+              "borderColor": "#2962ff",
+              "transparency": 0
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 75,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-price-note",
+          "tool_id": "reference.price-note",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": "price-note note",
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "textColor": "#2962ff",
+              "fontSize": 14,
+              "horzLabelsAlign": "center",
+              "vertLabelsAlign": "bottom",
+              "priceLabelTextColor": "#ffffff",
+              "priceLabelFontSize": 12,
+              "priceLabelBackgroundColor": "#2962ff",
+              "priceLabelBorderColor": "#2962ff"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 76,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-signpost",
+          "tool_id": "reference.signpost",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": "signpost note",
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "fontSize": 12,
+              "showImage": false,
+              "plateColor": "#2962ff",
+              "signpostPosition": 50
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 77,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-callout",
+          "tool_id": "reference.callout",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#0097a7",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": "callout note",
+          "props": {
+            "reference_style": {
+              "color": "#0097a7",
+              "width": 2,
+              "lineStyle": "solid",
+              "textColor": "#ffffff",
+              "fontSize": 14,
+              "backgroundColor": "#0097a7",
+              "transparency": 50,
+              "wordWrap": false,
+              "wordWrapWidth": 200
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 78,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-font-icon",
+          "tool_id": "reference.font-icon",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "fontSize": 72
+            },
+            "reference_data": {
+              "glyph": "★"
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 79,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-table",
+          "tool_id": "reference.table",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#575757",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#575757",
+              "width": 1,
+              "lineStyle": "solid",
+              "backgroundColor": "#0f0f0f",
+              "textColor": "#dbdbdb",
+              "fontSize": 14,
+              "horzLabelsAlign": "left"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 80,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-image",
+          "tool_id": "reference.image",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "transparency": 0
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 81,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-regression-trend",
+          "tool_id": "reference.regression-trend",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid",
+              "upperDeviation": 2,
+              "lowerDeviation": -2,
+              "useUpperDeviation": true,
+              "useLowerDeviation": true,
+              "regressionSource": "close",
+              "showPearsons": true,
+              "fillBackground": true,
+              "transparency": 70,
+              "regressionLines": {
+                "base": {
+                  "visible": true,
+                  "color": "#f23645",
+                  "width": 1,
+                  "style": "dashed"
+                },
+                "up": {
+                  "visible": true,
+                  "color": "#2962ff",
+                  "width": 2,
+                  "style": "solid"
+                },
+                "down": {
+                  "visible": true,
+                  "color": "#2962ff",
+                  "width": 2,
+                  "style": "solid"
+                }
+              }
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 82,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-anchored-vwap",
+          "tool_id": "reference.anchored-vwap",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#1e88e5",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#1e88e5",
+              "width": 1,
+              "lineStyle": "solid",
+              "vwapSource": "hlc3",
+              "levels": [
+                {
+                  "coeff": 1,
+                  "color": "#4caf50",
+                  "visible": true
+                },
+                {
+                  "coeff": 2,
+                  "color": "#808000",
+                  "visible": false
+                },
+                {
+                  "coeff": 3,
+                  "color": "#00897b",
+                  "visible": false
+                }
+              ],
+              "fillBackground": true,
+              "backgroundColor": "#4caf50",
+              "transparency": 95
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 83,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-fixed-range-volume-profile",
+          "tool_id": "reference.fixed-range-volume-profile",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 84,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "ref-anchored-volume-profile",
+          "tool_id": "reference.anchored-volume-profile",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#2962ff",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "reference_style": {
+              "color": "#2962ff",
+              "width": 1,
+              "lineStyle": "solid"
+            },
+            "reference_data": {}
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 85,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        }
+      ]
+    }
+  ]
+}

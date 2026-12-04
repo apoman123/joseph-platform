@@ -1,0 +1,886 @@
+{
+  "generated_by": "tools/drawing_reference_kinds.mjs",
+  "reference_source": {
+    "package": "lightweight-charts-drawing",
+    "version": "0.6.2",
+    "bridge": "joseph-terminal/packages/drawing-tools/src/reference/index.ts"
+  },
+  "first_party_source": "joseph-terminal/packages/drawing-tools/src/*/index.ts",
+  "first_party": [
+    {
+      "tool_id": "abcd-pattern",
+      "anchor_count": 4,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "anchored-vwap",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "arc",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "arrow",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "brush",
+      "anchor_count": 2,
+      "creation": "freehand"
+    },
+    {
+      "tool_id": "circle",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "curve",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "elliott-correction",
+      "anchor_count": 4,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "elliott-impulse",
+      "anchor_count": 6,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "ellipse",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "extended-line",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "fib-circles",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "fib-extension",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "fib-retracement",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "fib-time-zones",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "gann-box",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "gann-fan",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "head-and-shoulders",
+      "anchor_count": 7,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "horizontal-line",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "horizontal-ray",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "long-position",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "parallel-channel",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "pitchfork",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "polyline",
+      "anchor_count": 2,
+      "creation": "multi-click"
+    },
+    {
+      "tool_id": "price-range",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "ray",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "rectangle",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "regression-channel",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "rotated-rectangle",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "short-position",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "text",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "trendline",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "triangle",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "triangle-pattern",
+      "anchor_count": 4,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "vertical-line",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "xabcd-pattern",
+      "anchor_count": 5,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "zone-box",
+      "anchor_count": 2,
+      "creation": "clicks"
+    }
+  ],
+  "reference": [
+    {
+      "tool_id": "reference.horizontal-line",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.horizontal-ray",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.vertical-line",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.cross-line",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.arrow-marker",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.arrow-mark-up",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.arrow-mark-down",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.price-label",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.flag-mark",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.trend-line",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.ray",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.extended-line",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.info-line",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.trend-angle",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.long-position",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.short-position",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.gann-fan",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.gann-box",
+      "point_count": 2,
+      "is_bbox": true,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-time-zone",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-circles",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-speed-resistance-fan",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-speed-resistance-arcs",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-spiral",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.trend-based-fib-time",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.gann-square-fixed",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.gann-square",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.sector",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-wedge",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.pitchfan",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.cyclic-lines",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.sine-line",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.time-cycles",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-retracement",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.arrow",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.rectangle",
+      "point_count": 2,
+      "is_bbox": true,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.circle",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.ellipse",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.price-range",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.date-range",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.date-and-price-range",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.position-forecast",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.bar-pattern",
+      "point_count": 2,
+      "is_bbox": true,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.ghost-feed",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": true,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.triangle",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.parallel-channel",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.pitchfork",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.trend-based-fib-extension",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.disjoint-channel",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.flat-top-bottom",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.schiff-pitchfork",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.modified-schiff-pitchfork",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.inside-pitchfork",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fib-channel",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.rotated-rectangle",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.curve",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.arc",
+      "point_count": 3,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.double-curve",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.abcd-pattern",
+      "point_count": 4,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.xabcd-pattern",
+      "point_count": 5,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.cypher-pattern",
+      "point_count": 5,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.head-and-shoulders",
+      "point_count": 7,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.triangle-pattern",
+      "point_count": 4,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.three-drives-pattern",
+      "point_count": 7,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.elliott-impulse",
+      "point_count": 6,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.elliott-correction",
+      "point_count": 4,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.elliott-triangle",
+      "point_count": 6,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.elliott-double-combo",
+      "point_count": 4,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.elliott-triple-combo",
+      "point_count": 6,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.polyline",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": true,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.path",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": true,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.brush",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": true,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.highlighter",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": true,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.text",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.note",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.pin",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.comment",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.price-note",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.signpost",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.callout",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": true
+    },
+    {
+      "tool_id": "reference.font-icon",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.table",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.image",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.regression-trend",
+      "point_count": 2,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.anchored-vwap",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.fixed-range-volume-profile",
+      "point_count": 2,
+      "is_bbox": true,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    },
+    {
+      "tool_id": "reference.anchored-volume-profile",
+      "point_count": 1,
+      "is_bbox": false,
+      "variable_length": false,
+      "freehand": false,
+      "text_editable": false
+    }
+  ]
+}

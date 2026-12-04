@@ -1,0 +1,1408 @@
+{
+  "format": "joseph.workspace-export",
+  "schema_version": 2,
+  "exported_at_ms": 1795000100000,
+  "workspace": {
+    "schema_version": 1,
+    "workspace_id": "fixture",
+    "name": "Drawing migration fixture",
+    "layout": "1",
+    "sync": {
+      "crosshair": true,
+      "instrument": false,
+      "timeframe": false,
+      "viewport": false
+    },
+    "active_chart_id": "chart-1",
+    "charts": [
+      {
+        "chart_id": "chart-1",
+        "instrument_id": "binance:perp:BTCUSDT",
+        "timeframe": "1m",
+        "chart_type": "candles",
+        "price_scale": "linear",
+        "show_volume": true,
+        "link_group": null,
+        "feed_mode": "AUTO",
+        "visible_range": null,
+        "indicator_layers": [
+          {
+            "plugin_id": "ema",
+            "visible": true
+          }
+        ]
+      }
+    ],
+    "favorites": {
+      "timeframes": [
+        "1m",
+        "1h"
+      ],
+      "instruments": []
+    },
+    "panels": {},
+    "updated_at_ms": 1795000000000
+  },
+  "drawings": [
+    {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "drawings": [
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-abcd-pattern",
+          "tool_id": "abcd-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 0,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-anchored-vwap",
+          "tool_id": "anchored-vwap",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 1,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-arc",
+          "tool_id": "arc",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 2,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-arrow",
+          "tool_id": "arrow",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 3,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-brush",
+          "tool_id": "brush",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "129.5"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 4,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-circle",
+          "tool_id": "circle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 5,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-curve",
+          "tool_id": "curve",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 6,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-elliott-correction",
+          "tool_id": "elliott-correction",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 7,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-elliott-impulse",
+          "tool_id": "elliott-impulse",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "129.5"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 8,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-ellipse",
+          "tool_id": "ellipse",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 9,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-extended-line",
+          "tool_id": "extended-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 10,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-fib-circles",
+          "tool_id": "fib-circles",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "levels": [
+              "0",
+              "0.236",
+              "0.382",
+              "0.5",
+              "0.618",
+              "0.786",
+              "1"
+            ]
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 11,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-fib-extension",
+          "tool_id": "fib-extension",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "levels": [
+              "0",
+              "0.236",
+              "0.382",
+              "0.5",
+              "0.618",
+              "0.786",
+              "1"
+            ]
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 12,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-fib-retracement",
+          "tool_id": "fib-retracement",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "levels": [
+              "0",
+              "0.236",
+              "0.382",
+              "0.5",
+              "0.618",
+              "0.786",
+              "1"
+            ]
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 13,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-fib-time-zones",
+          "tool_id": "fib-time-zones",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "levels": [
+              "0",
+              "0.236",
+              "0.382",
+              "0.5",
+              "0.618",
+              "0.786",
+              "1"
+            ]
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 14,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-gann-box",
+          "tool_id": "gann-box",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 15,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-gann-fan",
+          "tool_id": "gann-fan",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 16,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-head-and-shoulders",
+          "tool_id": "head-and-shoulders",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "129.5"
+            },
+            {
+              "time_ms": 1795002120000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795002420000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 17,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-horizontal-line",
+          "tool_id": "horizontal-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 18,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-horizontal-ray",
+          "tool_id": "horizontal-ray",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 19,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-long-position",
+          "tool_id": "long-position",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795002060000,
+              "price": "127.5"
+            },
+            {
+              "time_ms": 1795002060000,
+              "price": "123.75"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 20,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-parallel-channel",
+          "tool_id": "parallel-channel",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 21,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-pitchfork",
+          "tool_id": "pitchfork",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 22,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-polyline",
+          "tool_id": "polyline",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "129.5"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 23,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-price-range",
+          "tool_id": "price-range",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 24,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-ray",
+          "tool_id": "ray",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 25,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-rectangle",
+          "tool_id": "rectangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 26,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-regression-channel",
+          "tool_id": "regression-channel",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 27,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-rotated-rectangle",
+          "tool_id": "rotated-rectangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 28,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-short-position",
+          "tool_id": "short-position",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795002060000,
+              "price": "122.5"
+            },
+            {
+              "time_ms": 1795002060000,
+              "price": "126.25"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 29,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-text",
+          "tool_id": "text",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": "Breakout\nretest",
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 30,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-trendline",
+          "tool_id": "trendline",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 31,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-triangle",
+          "tool_id": "triangle",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 32,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-triangle-pattern",
+          "tool_id": "triangle-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 33,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-vertical-line",
+          "tool_id": "vertical-line",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 34,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-xabcd-pattern",
+          "tool_id": "xabcd-pattern",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            },
+            {
+              "time_ms": 1795001220000,
+              "price": "131"
+            },
+            {
+              "time_ms": 1795001520000,
+              "price": "126.5"
+            },
+            {
+              "time_ms": 1795001820000,
+              "price": "129.5"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 35,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "fp-zone-box",
+          "tool_id": "zone-box",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000620000,
+              "price": "125"
+            },
+            {
+              "time_ms": 1795000920000,
+              "price": "128"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 2,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 36,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        },
+        {
+          "id": "legacy-v0",
+          "tool": "trendline",
+          "instrument": "binance:perp:BTCUSDT",
+          "points": [
+            {
+              "t": 1795000020000,
+              "p": 120.5
+            },
+            {
+              "t": 1795000140000,
+              "p": 121
+            }
+          ],
+          "color": "#00ff00"
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "unknown-tool",
+          "tool_id": "removed-tool",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000020000,
+              "price": "120"
+            }
+          ],
+          "style": {
+            "color": "#e66fd2",
+            "line_width": 1,
+            "line_style": "solid"
+          },
+          "text": null,
+          "props": {
+            "kept": {
+              "nested": [
+                1,
+                2.5,
+                "x"
+              ]
+            }
+          },
+          "locked": false,
+          "visible": true,
+          "z_index": 90,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000,
+          "added_by_a_newer_build": true
+        },
+        {
+          "schema_version": 3,
+          "drawing_id": "future",
+          "shape": "from a newer build"
+        },
+        {
+          "schema_version": 1,
+          "drawing_id": "bad-style",
+          "tool_id": "trendline",
+          "tool_version": 1,
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": null,
+          "anchors": [
+            {
+              "time_ms": 1795000020000,
+              "price": "not a price"
+            }
+          ],
+          "style": {
+            "color": "magenta",
+            "line_width": 0,
+            "line_style": "wavy"
+          },
+          "text": null,
+          "props": {},
+          "locked": false,
+          "visible": true,
+          "z_index": 91,
+          "created_at_ms": 1795000000000,
+          "updated_at_ms": 1795000000000
+        }
+      ],
+      "opaque": [
+        {
+          "schema_version": 4,
+          "drawing_id": "from-the-future",
+          "z": {
+            "keep": [
+              true
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
