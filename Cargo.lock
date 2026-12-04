@@ -1945,6 +1945,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-terminal-app"
+version = "0.1.0"
+dependencies = [
+ "joseph-chart-core",
+ "joseph-drawing-core",
+ "joseph-indicators",
+ "joseph-terminal-keymap",
+ "joseph-terminal-web",
+ "js-sys",
+ "leptos",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "joseph-terminal-keymap"
 version = "0.1.0"
 dependencies = [

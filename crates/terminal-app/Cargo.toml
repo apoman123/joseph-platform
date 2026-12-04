@@ -1,0 +1,51 @@
+[package]
+name = "joseph-terminal-app"
+version = "0.1.0"
+description = "The Rust/Wasm Terminal shell: Leptos layout, Canvas 2D chart, drawings, keymap and market overview."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+joseph-chart-core = { path = "../chart-core" }
+joseph-drawing-core = { path = "../drawing-core" }
+joseph-indicators = { path = "../indicators" }
+joseph-terminal-keymap = { path = "../terminal-keymap" }
+joseph-terminal-web = { path = "../terminal-web" }
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+leptos = { version = "=0.8.23", default-features = false, features = ["csr"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "CanvasRenderingContext2d",
+    "CssStyleDeclaration",
+    "Document",
+    "DomRect",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "KeyboardEvent",
+    "Location",
+    "MessageEvent",
+    "MouseEvent",
+    "Navigator",
+    "Performance",
+    "PointerEvent",
+    "ResizeObserver",
+    "Response",
+    "TextMetrics",
+    "WebSocket",
+    "WheelEvent",
+    "Window",
+] }

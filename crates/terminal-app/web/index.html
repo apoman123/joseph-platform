@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Joseph Terminal (Rust)</title>
+    <link rel="stylesheet" href="app.css">
+  </head>
+  <body>
+    <noscript>The Joseph Terminal needs JavaScript and WebAssembly.</noscript>
+    <script type="module">
+      import init from './terminal_app.js';
+
+      init().catch((error) => {
+        const message = document.createElement('p');
+        message.className = 'startup-error';
+        message.textContent = `The Terminal could not start. ${error.message}`;
+        document.body.append(message);
+      });
+    </script>
+  </body>
+</html>

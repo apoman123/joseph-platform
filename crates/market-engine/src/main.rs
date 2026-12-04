@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Composition root for the local, read-only Rust migration server.
+//!
+//! `JOSEPH_RUST_TERMINAL_DIR` names the build of the Rust/Wasm Terminal
+//! (`tools/build-terminal-app.sh`); when set, it is served under `/terminal/`.
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
@@ -14,7 +17,7 @@ use joseph_market_engine::{
     },
     cache::{CachedMarketData, RawBasis},
     fixture::FixtureFeed,
-    router_with, with_binance_spot_overview, with_nifty_overview,
+    router_with, with_binance_spot_overview, with_nifty_overview, with_rust_terminal,
 };
 use joseph_market_feeds::{
     Binance, BinanceBook, BinanceBookEndpoints, BinanceEndpoints, Bitget, BitgetEndpoints, Bybit,
@@ -134,6 +137,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut app = router_with(market, clock.clone(), wasm_dir, fixture, options);
     if let Some(overview) = overview {
         app = with_binance_spot_overview(app, overview);
+    }
+    if let Some(dir) = nonempty_path("JOSEPH_RUST_TERMINAL_DIR") {
+        app = with_rust_terminal(app, dir);
     }
     if let Some((members, token)) = nifty {
         app = with_nifty_overview(app, Arc::new(NiftyOverview::new(members, token, clock)?));

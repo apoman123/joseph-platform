@@ -7,7 +7,11 @@ COPY crates/ crates/
 RUN cargo build --locked --release -p joseph-market-engine \
     && cargo build --locked --release -p joseph-terminal-web --target wasm32-unknown-unknown \
     && wasm-bindgen --target web --out-dir /terminal-web --out-name terminal_web \
-        target/wasm32-unknown-unknown/release/joseph_terminal_web.wasm
+        target/wasm32-unknown-unknown/release/joseph_terminal_web.wasm \
+    && cargo build --locked --release -p joseph-terminal-app --target wasm32-unknown-unknown \
+    && wasm-bindgen --target web --out-dir /terminal-app --out-name terminal_app \
+        target/wasm32-unknown-unknown/release/joseph_terminal_app.wasm \
+    && cp crates/terminal-app/web/index.html crates/terminal-app/web/app.css /terminal-app/
 
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
@@ -16,9 +20,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /source/target/release/joseph-market-engine /usr/local/bin/
 COPY --from=build /terminal-web /terminal-web
+COPY --from=build /terminal-app /terminal-app
 ENV JOSEPH_RUST_BIND=0.0.0.0:8040 \
     JOSEPH_RUST_SOURCE=fixture \
-    JOSEPH_RUST_WASM_DIR=/terminal-web
+    JOSEPH_RUST_WASM_DIR=/terminal-web \
+    JOSEPH_RUST_TERMINAL_DIR=/terminal-app
 USER 65534:65534
 EXPOSE 8040
 ENTRYPOINT ["joseph-market-engine"]
