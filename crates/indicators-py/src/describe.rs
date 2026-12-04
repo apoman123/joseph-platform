@@ -97,6 +97,7 @@ fn input(input: &InputSpec) -> Json {
             ),
         ),
         InputKind::Text => ("text", Json::Null, Json::Null, Json::Null, Json::Null),
+        InputKind::Symbol => ("symbol", Json::Null, Json::Null, Json::Null, Json::Null),
         InputKind::Color => ("color", Json::Null, Json::Null, Json::Null, Json::Null),
     };
     json!({

@@ -155,7 +155,8 @@ def test_provisional_updates_roll_back(parity: dict[str, Any]) -> None:
 
 def test_specs_and_validation_are_plain_data() -> None:
     """Specs, offsets and resolved inputs come back as plain dicts."""
-    assert len(ta.ids()) == 102
+    # The 102 baseline built-ins plus the cross-symbol correlation.
+    assert len(ta.ids()) == 103
     spec = ta.spec("bb")
     assert spec["placement"] == "overlay"
     assert [plot["id"] for plot in spec["plots"]] == ["basis", "upper", "lower"]

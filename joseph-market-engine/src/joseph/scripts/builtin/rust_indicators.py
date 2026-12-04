@@ -392,6 +392,18 @@ class RustIndicator(joseph_script.Indicator):
             )
 
 
+def needs_second_symbol(spec: Mapping[str, Any]) -> bool:
+    """Returns whether a built-in reads an aligned second symbol.
+
+    Script contexts carry one symbol, so these built-ins are callable through
+    `joseph_script.ta` with explicit bars but get no catalog wrapper.
+
+    Args:
+        spec: Built-in description from `joseph_script.ta.specs()`.
+    """
+    return any(item["kind"] == "symbol" for item in spec["inputs"])
+
+
 def class_name(indicator_id: str) -> str:
     """Builds a wrapper class name from a registry ID.
 
@@ -452,4 +464,8 @@ def classes() -> list[type]:
             installed.
     """
     identity = ta.version()
-    return [wrapper(spec, identity) for spec in ta.specs()]
+    return [
+        wrapper(spec, identity)
+        for spec in ta.specs()
+        if not needs_second_symbol(spec)
+    ]

@@ -2,14 +2,14 @@
 //! Golden outputs of every built-in that the Python bindings must reproduce.
 //!
 //! This test evaluates [`joseph_indicators::run_batch`] for each of the 102
-//! built-ins, plus a few non-default inputs, on deterministic bars and
+//! single-symbol built-ins, plus a few non-default inputs, on deterministic bars and
 //! compares the result with `tests/fixtures/parity.json`. The market engine's
 //! pytest suite (`tests/unit/scripts/test_rust_builtins.py`) runs the same
 //! cases through the `joseph_indicators` extension and requires identical
 //! values. Regenerate the fixture after an intended change with
 //! `JOSEPH_UPDATE_FIXTURES=1 cargo test -p joseph-indicators-py --test parity`.
 
-use joseph_indicators::{Bar, Context, Value, registry, run_batch};
+use joseph_indicators::{Bar, Context, InputKind, Value, registry, run_batch};
 use joseph_indicators_py::{convert, describe};
 use serde_json::{Value as Json, json};
 use std::path::PathBuf;
@@ -129,8 +129,17 @@ fn case(id: &str, overrides: &[(&str, Value)], bars: &[Bar]) -> Json {
 /// Returns the whole fixture: bars, context and every case.
 fn fixture() -> Json {
     let bars = bars();
+    // Built-ins that read a second symbol need an aligned series the
+    // single-symbol script context cannot supply, so they have no case.
     let mut cases: Vec<Json> = registry()
         .iter()
+        .filter(|builtin| {
+            !builtin
+                .spec
+                .inputs
+                .iter()
+                .any(|input| matches!(input.kind, InputKind::Symbol))
+        })
         .map(|builtin| case(builtin.spec.id, &[], &bars))
         .collect();
     cases.extend(
