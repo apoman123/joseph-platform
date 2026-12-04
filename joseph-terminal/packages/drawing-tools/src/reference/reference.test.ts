@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 
-/** @fileoverview Placement, identity, editing and persistence of upstream tools. */
+/**
+ * @fileoverview Placement, identity, editing and persistence of the
+ * `lightweight-charts-drawing` tools.
+ */
 
 import {describe, expect, it} from 'vitest';
 import {

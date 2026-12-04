@@ -18,6 +18,8 @@ from collections.abc import Iterator
 _ROOT = pathlib.Path(__file__).resolve().parents[1]
 _TRADEX_CHANGE = "f446765f48aa30cf739be96344022085e63011de"
 _TRADEX_DIR = "joseph-terminal/third_party/tradex/"
+_SNAPSHOT_BASELINE = "528c9ca2944ad93af50dccd249ec689f00fc328c"
+"""Last commit holding the TradeX snapshot and its ``UPSTREAM.json``."""
 _SPDX = re.compile(
     r"^(?:#|//|\*|<!--|/\*)[ \t]*SPDX-License-Identifier:[ \t]*([^\r\n]+)",
     re.MULTILINE,
@@ -69,6 +71,31 @@ def _tree(ref: str) -> dict[str, tuple[str, str, str]]:
     return objects
 
 
+def _manifest(ref: str) -> dict[str, dict[str, str]]:
+    """Reads the TradeX SHA-256 inventory that applies to a commit.
+
+    The snapshot was retired after the migration baseline, so commits
+    without it are compared against the baseline's inventory.
+
+    Args:
+        ref: Git commit hash at or after the recorded TradeX integration.
+
+    Returns:
+        The decoded ``UPSTREAM.json`` manifest.
+
+    Raises:
+        subprocess.CalledProcessError: If neither commit has the manifest.
+        ValueError: If the manifest is malformed.
+    """
+    path = f"{_TRADEX_DIR}UPSTREAM.json"
+    listed = _git("ls-tree", "--name-only", ref, "--", path).strip()
+    source = ref if listed else _SNAPSHOT_BASELINE
+    manifest: dict[str, dict[str, str]] = json.loads(
+        _git("show", f"{source}:{path}")
+    )
+    return manifest
+
+
 def _inventory(ref: str) -> Iterator[tuple[str, ...]]:
     """Yields one source review row per file in a chosen Joseph commit.
 
@@ -85,7 +112,7 @@ def _inventory(ref: str) -> Iterator[tuple[str, ...]]:
     """
     before = _tree(f"{_TRADEX_CHANGE}^")
     integration = _tree(_TRADEX_CHANGE)
-    manifest = json.loads(_git("show", f"{ref}:{_TRADEX_DIR}UPSTREAM.json"))
+    manifest = _manifest(ref)
     for path, (mode, kind, sha) in _tree(ref).items():
         before_sha = before.get(path, ("", "", ""))[2]
         integration_sha = integration.get(path, ("", "", ""))[2]

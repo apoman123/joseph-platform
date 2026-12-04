@@ -1,10 +1,18 @@
 # TradeX integration
 
-Joseph integrates the public-source and drawing functionality of
+Commit `f446765` brought the public-source and drawing functionality of
 [open-source-tradingview](https://github.com/saifullahshafin/open-source-tradingview)
-without adopting its standalone HTTP server, account system or execution path.
-The reviewed upstream revision is
+("TradeX") into Joseph without adopting its standalone HTTP server, account
+system or execution path. The reviewed upstream revision is
 `f8532c31af5060ee4dbafcce11fef0ea8f984aeb`.
+
+**Status (2026-12-04).** The file-level [rights review](migration/RIGHTS_REVIEW.md)
+found no TradeX source text left in the tree. The market adapters that carried
+TradeX attribution (`public_sources.py`, `deriv.py`) were replaced by clean-room
+modules (`bybit.py`, `okx.py`, `coinbase.py`, `kraken.py`, `deriv_ws.py`) written
+from Joseph's ports and tests and the venues' official documentation. What ships
+today is Joseph's own code, the MIT `lightweight-charts-drawing` package and the
+preserved upstream notices described under [License and source](#license-and-source).
 
 ## Architecture
 
@@ -18,7 +26,7 @@ The reviewed upstream revision is
 - Python remains the only user script language. Indicator, strategy, library,
   filter and alert scripts retain their separate abstract classes and isolated
   server-side runtime. No Pine editor, PineTS engine or script scraping is enabled.
-- Market sources implement the existing `MarketDataPort`. Candle stores, source
+- Market sources are Joseph adapters that implement the existing `MarketDataPort`. Candle stores, source
   provenance, session calendars, aggregation, recovery and the existing market
   WebSocket stay in the market engine. The browser does not connect to exchanges.
 - Trading remains in the execution engine. Adding a data provider does not add
@@ -26,10 +34,10 @@ The reviewed upstream revision is
 
 The upstream's original `LICENSE`, `NOTICE`, `TRADEMARK.md`,
 `THIRD_PARTY_NOTICES.md` and component license texts are kept unchanged in
-`joseph-terminal/licenses/tradex/`, which the terminal image ships. They cover
-the TradeX-derived code that remains in Joseph. Changes belong in Joseph
-adapters and features. Upstream installers, remote restart commands and sign-in
-services are not run by the application.
+`joseph-terminal/licenses/tradex/`, which the terminal image ships, until the
+maintainer approves the rights review. Changes belong in Joseph adapters and
+features. Upstream installers, remote restart commands and sign-in services are
+not part of Joseph.
 
 ### Upstream snapshot retired (2026-12-04)
 
@@ -60,7 +68,7 @@ the snapshot's paths stay because the full-history secret scan still reads them.
 | U.S. Treasury | Published yield curves | Daily publication | Official daily series | None |
 | FRED | Additional rate and spread series | Daily publication | Official daily observations | Optional `JOSEPH_FRED_API_KEY` |
 
-The upstream OKX, Coinbase and Kraken plugins use REST polling; they do not
+The OKX, Coinbase and Kraken adapters use explicit REST polling; they do not
 subscribe to exchange WebSockets. Joseph reports that distinction in Data health.
 An idle source has no active price subscription. Successful discovery alone does
 not prove that live quotes are flowing. Discovery errors appear in Data health,
@@ -126,18 +134,20 @@ history as every other drawing operation.
 
 ## License and source
 
-The integrated application is AGPL-3.0-only, as approved for this integration.
-Original MIT file notices remain intact, and original Joseph license texts are
-preserved. The terminal footer links visibly to TradeX by Saifullah Shafin. The license
-page also credits [lightweight-charts-drawing by deepentropy](https://github.com/deepentropy/lightweight-charts-drawing)
-for drawing geometry and retains the TradingView Lightweight Charts attribution.
-The license page includes:
+The integrated application is AGPL-3.0-only, as approved for this integration;
+that stays so until the maintainer approves the MIT relicensing prepared in the
+[rights review](migration/RIGHTS_REVIEW.md#mit-release-checklist). Original MIT
+file notices remain intact, and original Joseph license texts are preserved.
+The status bar and the license page link visibly to TradeX by Saifullah Shafin.
+The license page also credits [lightweight-charts-drawing by deepentropy](https://github.com/deepentropy/lightweight-charts-drawing)
+(MIT) for drawing geometry and retains the TradingView Lightweight Charts
+attribution. The license page includes:
 
 > Based on TradeX by Saifullah Shafin - https://github.com/saifullahshafin/open-source-tradingview
 
-This is a modified application with Joseph branding. Upstream trademarks and
-logos are not used as Joseph branding. The source and build instructions are
-available in [the Joseph repository](https://github.com/apoman123/joseph-platform).
+Joseph uses its own branding. Upstream trademarks and logos are not used as
+Joseph branding. The source and build instructions are available in
+[the Joseph repository](https://github.com/apoman123/joseph-platform).
 Container images preserve the applicable license and notice files. CI verifies
 the approved aggregate license and notices, including the preserved upstream
 notices in `joseph-terminal/licenses/tradex/`, and rejects Pine runtimes in
@@ -150,9 +160,9 @@ documented in [Market data scope](MARKET_DATA_SCOPE.md#corporate-action-price-ba
 
 The upstream Python server, setup helpers, browser pages and prebuilt
 alternative engines are not part of Joseph; since 2026-12-04 they are not in
-the tree either. Runtime drawing behavior comes through the reviewed Joseph
-adapter and installed drawing-core dependency; provider behavior runs through
-the market engine's ports.
+the tree either. Runtime drawing behavior comes through the Joseph bridge and
+the installed MIT drawing package; provider behavior runs through Joseph's
+market adapters and ports.
 
 CodeQL analyzes every tracked source; no directory is excluded. Secret scanning
 and license checks cover the whole tree. The full-history gitleaks scan keeps
