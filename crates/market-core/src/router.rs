@@ -2,10 +2,13 @@
 //! Market data port that dispatches each series to its venue and market-type provider.
 
 use crate::{
-    CandleStream, Capabilities, HistoryWindow, MarketDataPort, MarketError, Series, Volume,
+    CandleCoverage, CandleStream, Capabilities, HistoryWindow, MarketDataPort, MarketError, Series,
+    Volume, price_basis::Factors,
 };
 use futures_util::future::{BoxFuture, ready};
-use joseph_contracts::{Candle, FeedState, Instrument, MarketType, Source, Transport, Venue};
+use joseph_contracts::{
+    Candle, FeedState, Instrument, MarketType, PriceAdjustment, Source, Transport, Venue,
+};
 use std::{collections::HashMap, sync::Arc};
 
 /// Routes candle requests by venue and market type to registered providers.
@@ -101,6 +104,40 @@ impl MarketDataPort for MarketRouter {
             },
             Err(err) => Box::pin(ready(Err(err))),
         }
+    }
+
+    /// Validates `window.series` and forwards the coverage history request.
+    fn history_coverage(
+        &self,
+        window: HistoryWindow,
+    ) -> BoxFuture<'_, Result<CandleCoverage, MarketError>> {
+        match self.validate(&window.series) {
+            Ok(_) => match self.provider(&window.series.instrument) {
+                Ok(provider) => provider.history_coverage(window),
+                Err(err) => Box::pin(ready(Err(err))),
+            },
+            Err(err) => Box::pin(ready(Err(err))),
+        }
+    }
+
+    /// Returns the routed provider's price basis of `series`, RAW when unrouted.
+    fn price_adjustment(&self, series: &Series) -> PriceAdjustment {
+        self.provider(&series.instrument)
+            .map_or(PriceAdjustment::Raw, |provider| {
+                provider.price_adjustment(series)
+            })
+    }
+
+    /// Forwards the factor read for `instrument` in `[start_ms, end_ms)`.
+    fn price_basis(
+        &self,
+        instrument: &Instrument,
+        start_ms: u64,
+        end_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Factors, MarketError>>> {
+        self.provider(instrument)
+            .ok()?
+            .price_basis(instrument, start_ms, end_ms)
     }
 }
 

@@ -3,16 +3,21 @@
 //!
 //! Each venue module converts its REST history and live updates to Joseph v1
 //! candles. `http`, `ws` and `normalize` hold the bounded transports, exact
-//! decimal parsing and paging shared by the adapters.
+//! decimal parsing and paging shared by the adapters; `credentials` reads
+//! provider keys for the equity and rate sources.
 
+pub mod alpaca;
 pub mod binance;
 pub mod binance_book;
 pub mod bitget;
 pub mod bybit;
 pub mod bybit_book;
 pub mod coinbase;
+pub mod credentials;
 mod depth;
 pub mod deriv;
+pub mod fred;
+pub mod fugle;
 mod http;
 pub mod hyperliquid;
 pub mod kraken;
@@ -21,6 +26,9 @@ pub mod mexc;
 mod normalize;
 pub mod okx;
 pub mod overview;
+pub mod tpex;
+pub mod treasury;
+pub mod twse;
 pub mod upstox;
 mod ws;
 
