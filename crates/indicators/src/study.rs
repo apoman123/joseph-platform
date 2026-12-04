@@ -122,6 +122,66 @@ pub enum Drawing {
         /// Rows of cells, each as long as `header`.
         rows: Vec<Vec<String>>,
     },
+    /// A segment that may extend toward either edge, with a stroke width.
+    Segment {
+        /// Start time in UTC epoch milliseconds.
+        from_ms: i64,
+        /// Start price.
+        from_price: f64,
+        /// End time in UTC epoch milliseconds.
+        to_ms: i64,
+        /// End price.
+        to_price: f64,
+        /// Whether the segment extends past its start to the left edge.
+        extend_left: bool,
+        /// Whether the segment extends past its end to the right edge.
+        extend_right: bool,
+        /// Stroke width in CSS pixels.
+        width: u8,
+        /// Stroke color.
+        color: Rgba,
+        /// Dash pattern.
+        style: LineStyle,
+    },
+    /// Text placed beside its anchor instead of centered on it.
+    SideLabel {
+        /// Anchor time in UTC epoch milliseconds.
+        time_ms: i64,
+        /// Anchor price.
+        price: f64,
+        /// Text shown; lines are separated by `\n`.
+        text: String,
+        /// Text color.
+        color: Rgba,
+        /// Side of the anchor the text sits on horizontally: `-1` left,
+        /// `0` centered, `1` right.
+        side_x: i8,
+        /// Side of the anchor the text sits on vertically: `-1` below,
+        /// `0` centered, `1` above.
+        side_y: i8,
+    },
+    /// A shaded region between an upper and a lower segment spanning the
+    /// same times, such as a sloped channel or a band between two levels.
+    Fill {
+        /// Left time in UTC epoch milliseconds.
+        from_ms: i64,
+        /// Right time in UTC epoch milliseconds.
+        to_ms: i64,
+        /// Upper edge price at `from_ms`.
+        upper_from: f64,
+        /// Upper edge price at `to_ms`.
+        upper_to: f64,
+        /// Lower edge price at `from_ms`.
+        lower_from: f64,
+        /// Lower edge price at `to_ms`.
+        lower_to: f64,
+        /// Whether both edges extend past `from_ms` to the left edge.
+        extend_left: bool,
+        /// Whether both edges extend past `to_ms` to the right edge.
+        extend_right: bool,
+        /// Fill color, usually translucent.
+        color: Rgba,
+    },
 }
 
 /// Bar-by-bar state of one indicator instance.
