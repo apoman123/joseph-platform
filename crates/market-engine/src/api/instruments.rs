@@ -172,9 +172,30 @@ fn status_rank(status: &str) -> u8 {
 /// native ID, each ascending.
 type RankKey = (u8, u8, u8, usize, String);
 
+/// Resolves an OpenTern-style `HYPERLIQUID:{dex}:{COIN}` alias of a HIP-3
+/// perpetual in `query` to its uppercased canonical ID
+/// `HYPERLIQUID:PERP:{DEX}/{COIN}`, as the Python catalog does. Returns None
+/// for any other text, including a canonical ID such as
+/// `hyperliquid:perp:BTC`, whose middle part is a market type.
+fn resolve_alias(query: &str) -> Option<String> {
+    let mut parts = query.trim().splitn(3, ':');
+    let (venue, dex, coin) = (parts.next()?, parts.next()?, parts.next()?);
+    let alphanumeric = |text: &str, max: usize| {
+        !text.is_empty()
+            && text.len() <= max
+            && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    };
+    (venue.eq_ignore_ascii_case("hyperliquid")
+        && alphanumeric(dex, 16)
+        && alphanumeric(coin, 32)
+        && dex.to_ascii_lowercase().parse::<MarketType>().is_err())
+    .then(|| format!("HYPERLIQUID:PERP:{dex}/{coin}").to_uppercase())
+}
+
 /// Filters `rows` by `market_type` and the case-insensitive `query`, ranks
 /// them like the Python registry and keeps the first `limit`. `venues`
-/// gives the configured venue order used as a tie breaker.
+/// gives the configured venue order used as a tie breaker. An alias such as
+/// `HYPERLIQUID:xyz:TSLA` matches only the instrument it names.
 pub fn search(
     rows: Vec<Listing>,
     query: Option<&str>,
@@ -182,6 +203,14 @@ pub fn search(
     venues: &[Venue],
     limit: usize,
 ) -> Vec<Listing> {
+    if let Some(alias) = resolve_alias(query.unwrap_or_default()) {
+        return rows
+            .into_iter()
+            .filter(|row| market_type.is_none_or(|kind| row.instrument.market_type() == kind))
+            .filter(|row| row.instrument.to_string().to_uppercase() == alias)
+            .take(limit)
+            .collect();
+    }
     let needle = query.unwrap_or_default().trim().to_uppercase();
     let venue_rank = |venue: Venue| {
         venues
@@ -334,6 +363,38 @@ mod tests {
             ["okx:spot:BTC-USDT"]
         );
         assert_eq!(search(rows, Some("doge"), None, &venues, 10), []);
+    }
+
+    /// Resolves the `HYPERLIQUID:{dex}:{COIN}` alias of a HIP-3 perpetual to
+    /// its `hyperliquid:perp:{dex}/{COIN}` row only.
+    #[test]
+    fn resolves_hip3_aliases() {
+        let rows = vec![
+            listing("hyperliquid:perp:BTC", "BTC", "TRADING"),
+            listing("hyperliquid:perp:xyz/TSLA", "TSLA", "TRADING"),
+            listing("hyperliquid:perp:xyz/TSLA2", "TSLA2", "TRADING"),
+            listing("binance:perp:TSLAUSDT", "TSLA", "TRADING"),
+        ];
+        let venues = [Venue::Hyperliquid, Venue::Binance];
+        for alias in ["HYPERLIQUID:xyz:TSLA", " hyperliquid:XYZ:tsla "] {
+            let found = search(rows.clone(), Some(alias), None, &venues, 10);
+            assert_eq!(found.len(), 1, "{alias}");
+            assert_eq!(found[0].instrument.to_string(), "hyperliquid:perp:xyz/TSLA");
+        }
+        assert_eq!(
+            search(
+                rows.clone(),
+                Some("HYPERLIQUID:xyz:TSLA"),
+                Some(MarketType::Spot),
+                &venues,
+                10
+            ),
+            []
+        );
+        assert_eq!(resolve_alias("hyperliquid:perp:BTC"), None);
+        assert_eq!(resolve_alias("HYPERLIQUID:BTC"), None);
+        assert_eq!(resolve_alias("HYPERLIQUID:xyz:TS-LA"), None);
+        assert_eq!(search(rows, Some("xyz/TSLA"), None, &venues, 10).len(), 2);
     }
 
     /// Rejects bodies without identity fields and lists without instruments.

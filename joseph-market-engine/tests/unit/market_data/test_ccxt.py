@@ -338,7 +338,7 @@ async def test_rwa_metadata_is_preserved_in_ccxt_instruments() -> None:
         instruments.Venue.HYPERLIQUID, clock.ManualClock(0), exchange
     )
     listed = (await adapter.list_instruments())[0]
-    assert str(listed.instrument_id) == "hyperliquid:perp:XYZ-TSLA"
+    assert str(listed.instrument_id) == "hyperliquid:perp:xyz/TSLA"
     assert listed.asset_class is instruments.AssetClass.EQUITY
 
 

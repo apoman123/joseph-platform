@@ -2,9 +2,12 @@
 //! Hyperliquid perpetual candles, predicted funding and L2 order books.
 //!
 //! Joseph IDs follow the Market service: `hyperliquid:perp:{coin}` with the
-//! main perp dex coin name, such as `BTC` or `kPEPE`. Builder-deployed (HIP-3)
-//! dexes are not served, matching the Python adapter: their `dex:COIN` names
-//! do not fit the v1 instrument ID syntax.
+//! main perp dex coin name, such as `BTC` or `kPEPE`, and
+//! `hyperliquid:perp:{dex}/{COIN}` for a builder-deployed (HIP-3) dex coin,
+//! whose native name is `{dex}:{COIN}` (`xyz/TSLA` trades as `xyz:TSLA`).
+//! Main-dex coins never contain `/`. Every venue request and subscription
+//! uses the native name, and HIP-3 funding is read from the dex's own
+//! `metaAndAssetCtxs`.
 //!
 //! History uses `POST /info` `candleSnapshot` (inclusive `endTime`, at most
 //! 5,000 bars). Live bars use the `candle` subscription, which never flags a
@@ -130,19 +133,52 @@ pub struct Hyperliquid {
     endpoints: HyperliquidEndpoints,
 }
 
-/// Returns the coin of a Hyperliquid perpetual `instrument`. Returns
-/// InvalidRequest for other venues or market types and for names other than
-/// 1–32 ASCII letters and digits.
-fn coin(instrument: &Instrument) -> Result<&str, MarketError> {
-    let coin = instrument.venue_market_id();
+/// Longest coin name accepted, on the main dex or after a HIP-3 dex.
+const MAX_COIN: usize = 32;
+/// Longest HIP-3 dex name accepted.
+const MAX_DEX: usize = 16;
+
+/// Returns the native coin of a Hyperliquid perpetual `instrument`: the
+/// main-dex coin (`BTC`) or `{dex}:{COIN}` for a HIP-3 `{dex}/{COIN}` ID.
+/// Returns InvalidRequest for other venues or market types and for names
+/// other than 1–32 ASCII letters and digits, optionally preceded by a dex of
+/// 1–16 lowercase ASCII letters and digits and a slash.
+fn coin(instrument: &Instrument) -> Result<String, MarketError> {
+    let id = instrument.venue_market_id();
+    let (dex, name) = match id.split_once('/') {
+        Some((dex, name)) => (Some(dex), name),
+        None => (None, id),
+    };
+    let name_ok = !name.is_empty()
+        && name.len() <= MAX_COIN
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    let dex_ok = dex.is_none_or(|dex| {
+        !dex.is_empty()
+            && dex.len() <= MAX_DEX
+            && dex
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    });
     if instrument.venue() != Venue::Hyperliquid
         || instrument.market_type() != MarketType::Perp
-        || coin.len() > 32
-        || !coin.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        || !name_ok
+        || !dex_ok
     {
         return Err(MarketError::InvalidRequest("invalid Hyperliquid market ID"));
     }
-    Ok(coin)
+    Ok(match dex {
+        Some(dex) => format!("{dex}:{name}"),
+        None => name.to_owned(),
+    })
+}
+
+/// Returns the `metaAndAssetCtxs` request of the dex listing `instrument`:
+/// the main dex sends no `dex` parameter, a HIP-3 coin names its dex.
+fn contexts_request(instrument: &Instrument) -> Value {
+    match instrument.venue_market_id().split_once('/') {
+        Some((dex, _)) => json!({"type": "metaAndAssetCtxs", "dex": dex}),
+        None => json!({"type": "metaAndAssetCtxs"}),
+    }
 }
 
 /// Returns Hyperliquid's interval token for `timeframe`, or InvalidRequest.
@@ -187,7 +223,7 @@ impl Hyperliquid {
     /// full hour. Returns InvalidRequest for a coin outside the universe.
     pub async fn funding(&self, instrument: &Instrument) -> Result<Funding, MarketError> {
         coin(instrument)?;
-        let reply = self.info.post(&json!({"type": "metaAndAssetCtxs"})).await?;
+        let reply = self.info.post(&contexts_request(instrument)).await?;
         if reply.status != 200 {
             return Err(MarketError::Unavailable);
         }
@@ -206,7 +242,7 @@ impl Hyperliquid {
     /// Subscribes to the `candle` channel of `series` and confirms each bar
     /// over REST once a later bar starts.
     async fn open(&self, series: Series) -> Result<CandleStream, MarketError> {
-        let coin = coin(&series.instrument)?.to_owned();
+        let coin = coin(&series.instrument)?;
         let subscribe = json!({"method": "subscribe", "subscription": {
             "type": "candle", "coin": coin, "interval": interval(series.timeframe)?,
         }});
@@ -247,9 +283,10 @@ impl Hyperliquid {
         instrument: Instrument,
         depth: usize,
     ) -> Result<OrderBook, MarketError> {
+        let coin = coin(&instrument)?;
         let reply = self
             .info
-            .post(&json!({"type": "l2Book", "coin": coin(&instrument)?}))
+            .post(&json!({"type": "l2Book", "coin": coin}))
             .await?;
         let now_ms = self.info.clock.now_ms();
         match reply.status {
@@ -263,13 +300,13 @@ impl Hyperliquid {
         }
         let book: L2Book =
             serde_json::from_slice(&reply.body).map_err(|_| MarketError::Unavailable)?;
-        let snapshot = book.snapshot(coin(&instrument)?, now_ms)?;
+        let snapshot = book.snapshot(&coin, now_ms)?;
         Ok(rest_book(&instrument, REST, snapshot, depth))
     }
 
     /// Subscribes to the `l2Book` channel of `instrument`.
     async fn open_book(&self, instrument: Instrument) -> Result<BookStream, MarketError> {
-        let coin = coin(&instrument)?.to_owned();
+        let coin = coin(&instrument)?;
         let subscribe =
             json!({"method": "subscribe", "subscription": {"type": "l2Book", "coin": coin}});
         let mut frames = ws::open(ws::Channel {
@@ -291,7 +328,7 @@ impl Hyperliquid {
 }
 
 impl MarketDataPort for Hyperliquid {
-    /// Serves main-dex perpetual IDs at the grid-aligned native intervals.
+    /// Serves main-dex and HIP-3 perpetual IDs at the grid-aligned native intervals.
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         coin(instrument)?;
         Ok(Capabilities {
@@ -318,7 +355,7 @@ impl MarketDataPort for Hyperliquid {
 }
 
 impl BookPort for Hyperliquid {
-    /// Serves 20-level snapshot books of main-dex perpetuals.
+    /// Serves 20-level snapshot books of main-dex and HIP-3 perpetuals.
     fn book_capabilities(&self, instrument: &Instrument) -> Result<BookCapabilities, MarketError> {
         coin(instrument)?;
         Ok(BookCapabilities {
@@ -641,16 +678,29 @@ mod tests {
         }
     }
 
-    /// Keeps the Joseph `hyperliquid:perp:{coin}` IDs and rejects others.
+    /// Keeps main-dex `hyperliquid:perp:{coin}` IDs, maps HIP-3
+    /// `hyperliquid:perp:{dex}/{COIN}` IDs to `{dex}:{COIN}` and rejects others.
     #[test]
-    fn resolves_main_dex_coins() {
-        for id in ["hyperliquid:perp:BTC", "hyperliquid:perp:kPEPE"] {
-            assert!(coin(&id.parse().unwrap()).is_ok());
+    fn resolves_main_dex_and_hip3_coins() {
+        for (id, native) in [
+            ("hyperliquid:perp:BTC", "BTC"),
+            ("hyperliquid:perp:kPEPE", "kPEPE"),
+            ("hyperliquid:perp:xyz/TSLA", "xyz:TSLA"),
+            ("hyperliquid:perp:xyz/XYZ100", "xyz:XYZ100"),
+            ("hyperliquid:perp:km/kTEST", "km:kTEST"),
+        ] {
+            assert_eq!(coin(&id.parse().unwrap()).unwrap(), native);
         }
         for id in [
             "hyperliquid:spot:BTC",
             "hyperliquid:perp:xyz_TSLA",
             "hyperliquid:perp:BTC-USD",
+            "hyperliquid:perp:xyz/",
+            "hyperliquid:perp:/TSLA",
+            "hyperliquid:perp:XYZ/TSLA",
+            "hyperliquid:perp:xyz/TS-LA",
+            "hyperliquid:perp:xyz/TSLA/X",
+            "hyperliquid:perp:abcdefghijklmnopq/TSLA",
             "binance:perp:BTC",
         ] {
             assert!(matches!(
@@ -846,5 +896,61 @@ mod tests {
             Err(MarketError::InvalidRequest(_))
         ));
         assert!(parse_funding(b"[]", &instrument, 0).is_err());
+    }
+
+    /// Reads HIP-3 funding from the dex's own contexts, keyed by `dex:COIN`.
+    #[test]
+    fn parses_hip3_funding_per_dex() {
+        let tsla: Instrument = "hyperliquid:perp:xyz/TSLA".parse().unwrap();
+        assert_eq!(
+            contexts_request(&tsla),
+            json!({"type": "metaAndAssetCtxs", "dex": "xyz"})
+        );
+        assert_eq!(
+            contexts_request(&"hyperliquid:perp:BTC".parse().unwrap()),
+            json!({"type": "metaAndAssetCtxs"})
+        );
+        let body = capture!("meta_and_asset_ctxs_xyz.json").as_bytes();
+        let funding = parse_funding(body, &tsla, 1_795_277_400_000).unwrap();
+        assert_eq!(funding.rate.to_string(), "0.0000125");
+        assert_eq!(funding.instrument_id, tsla);
+        assert_eq!(funding.next_funding_ms, Some(1_795_280_400_000));
+        let main: Instrument = "hyperliquid:perp:TSLA".parse().unwrap();
+        assert!(matches!(
+            parse_funding(body, &main, 0),
+            Err(MarketError::InvalidRequest(_))
+        ));
+    }
+
+    /// Matches HIP-3 candle and book pushes by their native `dex:COIN` name.
+    #[test]
+    fn parses_hip3_frames_by_native_name() {
+        let series = series("hyperliquid:perp:xyz/TSLA", Timeframe::Minute);
+        let row = json!({"t": 60_000, "T": 119_999, "s": "xyz:TSLA", "i": "1m", "o": "431",
+                         "c": "432", "h": "433", "l": "430", "v": "12.5", "n": 4});
+        let push = json!({"channel": "candle", "data": row}).to_string();
+        let bars = parse_candle_frame(&push, &series, "xyz:TSLA", 1).unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].close.to_string(), "432");
+        let rest = parse_candles(
+            200,
+            Value::Array(vec![row]).to_string().as_bytes(),
+            &series,
+            1,
+        )
+        .unwrap();
+        assert_eq!(rest[0].instrument_id, series.instrument);
+        let book = json!({"channel": "l2Book", "data": {"coin": "xyz:TSLA", "time": 5,
+            "levels": [[{"px": "431", "sz": "2", "n": 1}], [{"px": "432", "sz": "3", "n": 1}]]}});
+        assert!(
+            parse_book_frame(&book.to_string(), "xyz:TSLA", 6)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            parse_book_frame(&book.to_string(), "TSLA", 6)
+                .unwrap()
+                .is_none()
+        );
     }
 }

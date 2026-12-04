@@ -28,6 +28,35 @@ by the market engine. The market engine no longer installs its SDK extra or
 reads its data-feed credentials. Its trading adapter remains in the execution
 engine.
 
+## Hyperliquid builder-deployed (HIP-3) perpetuals
+
+Hyperliquid lists perpetuals on its main dex and on builder-deployed (HIP-3)
+dexes, which carry most of its stock, index, FX and commodity contracts. The
+venue names a HIP-3 coin `{dex}:{COIN}`. Joseph keeps the `:`-separated
+instrument ID form and puts a `/` between dex and coin:
+
+| Venue coin | Joseph instrument ID |
+|---|---|
+| `BTC`, `kPEPE` (main dex) | `hyperliquid:perp:BTC`, `hyperliquid:perp:kPEPE` (unchanged) |
+| `xyz:TSLA` (dex `xyz`) | `hyperliquid:perp:xyz/TSLA` |
+
+Main-dex coins never contain `/`, so the two forms cannot collide. The asset
+class is instrument metadata, not part of the ID: the market engine reads the
+venue's `perpCategories` (stocks and pre-IPO as equity; indices, commodities,
+FX and rates as RWA; crypto as crypto) and reports `UNKNOWN` for a coin
+without a recognized category. Settlement is the dex's collateral token, for
+example USDC or USDH. The OpenTern-style alias `HYPERLIQUID:{dex}:{COIN}` (for
+example `HYPERLIQUID:xyz:TSLA`) is accepted as instrument search text and
+returns only the instrument it names.
+
+The market engine discovers dexes with `perpDexs` and loads each one's
+`metaAndAssetCtxs` with the `dex` parameter, so mark price, open interest
+and hourly predicted funding come from the coin's own dex. Candle history,
+order books and WebSocket candle, trade and book subscriptions all use the
+native `{dex}:{COIN}` name. Capabilities, timeframes and seconds-bar rules
+are the same as for main-dex coins. A builder dex that cannot be reached
+keeps its last listing and never hides the main dex.
+
 ## Heatmap data
 
 Heatmaps combine the configured feeds with keyless public lists. US sector,

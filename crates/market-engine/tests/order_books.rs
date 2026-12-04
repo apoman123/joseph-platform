@@ -23,7 +23,7 @@ use std::{
     net::SocketAddr,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -60,6 +60,18 @@ struct MockVenues {
     binance_books: AtomicU64,
     /// Binance depth snapshots served.
     binance_snapshots: AtomicU64,
+    /// Hyperliquid coins named by REST requests and subscriptions.
+    hl_coins: Mutex<Vec<String>>,
+}
+
+impl MockVenues {
+    /// Records a Hyperliquid `coin`, which must be `BTC` or the HIP-3 `xyz:TSLA`.
+    fn hl_coin(&self, coin: &Value) -> String {
+        let coin = coin.as_str().unwrap().to_owned();
+        assert!(["BTC", "xyz:TSLA"].contains(&coin.as_str()), "{coin}");
+        self.hl_coins.lock().unwrap().push(coin.clone());
+        coin
+    }
 }
 
 impl Clock for MockVenues {
@@ -69,9 +81,9 @@ impl Clock for MockVenues {
     }
 }
 
-/// Builds a synthetic Hyperliquid one-minute row starting at `start` with close `close` and volume `volume`.
-fn hl_row(start: u64, close: &str, volume: &str) -> Value {
-    json!({"t": start, "T": start + MINUTE - 1, "s": "BTC", "i": "1m", "o": "100.0",
+/// Builds a synthetic Hyperliquid one-minute row of `coin` starting at `start` with close `close` and volume `volume`.
+fn hl_row(coin: &str, start: u64, close: &str, volume: &str) -> Value {
+    json!({"t": start, "T": start + MINUTE - 1, "s": coin, "i": "1m", "o": "100.0",
            "c": close, "h": "102.0", "l": "99.0", "v": volume, "n": 10})
 }
 
@@ -81,7 +93,7 @@ async fn hl_info(State(venues): State<Arc<MockVenues>>, Json(body): Json<Value>)
         Some("candleSnapshot") => {
             venues.hl_candle_pages.fetch_add(1, Ordering::SeqCst);
             let request = &body["req"];
-            assert_eq!(request["coin"], "BTC");
+            let coin = venues.hl_coin(&request["coin"]);
             assert_eq!(request["interval"], "1m");
             let (start, end) = (
                 request["startTime"].as_u64().unwrap(),
@@ -89,13 +101,14 @@ async fn hl_info(State(venues): State<Arc<MockVenues>>, Json(body): Json<Value>)
             );
             let rows: Vec<Value> = (start.div_ceil(MINUTE) * MINUTE..=end)
                 .step_by(MINUTE as usize)
-                .map(|start| hl_row(start, "101.0", "5.5"))
+                .map(|start| hl_row(&coin, start, "101.0", "5.5"))
                 .collect();
             Json(Value::Array(rows))
         }
         Some("l2Book") => {
-            assert_eq!(body["coin"], "BTC");
-            Json(serde_json::from_str(L2_BOOK).unwrap())
+            let mut book: Value = serde_json::from_str(L2_BOOK).unwrap();
+            book["coin"] = json!(venues.hl_coin(&body["coin"]));
+            Json(book)
         }
         other => panic!("unexpected info request {other:?}"),
     }
@@ -142,7 +155,7 @@ async fn hl_session(mut socket: WebSocket, venues: Arc<MockVenues>) {
     let subscribe = next_text(&mut socket).await;
     assert_eq!(subscribe["method"], "subscribe");
     let subscription = &subscribe["subscription"];
-    assert_eq!(subscription["coin"], "BTC");
+    let coin = venues.hl_coin(&subscription["coin"]);
     push(
         &mut socket,
         &json!({"channel": "subscriptionResponse", "data": subscribe}),
@@ -153,6 +166,7 @@ async fn hl_session(mut socket: WebSocket, venues: Arc<MockVenues>) {
             venues.hl_books.fetch_add(1, Ordering::SeqCst);
             let mut book: Value = serde_json::from_str(L2_BOOK).unwrap();
             book["time"] = json!(1_700_000_000_000_u64);
+            book["coin"] = json!(coin);
             push(&mut socket, &json!({"channel": "l2Book", "data": book})).await;
             hold(socket).await;
             venues.hl_books_closed.fetch_add(1, Ordering::SeqCst);
@@ -161,7 +175,7 @@ async fn hl_session(mut socket: WebSocket, venues: Arc<MockVenues>) {
             assert_eq!(subscription["interval"], "1m");
             push(
                 &mut socket,
-                &json!({"channel": "candle", "data": hl_row(FIRST + MINUTE, "100.5", "2.0")}),
+                &json!({"channel": "candle", "data": hl_row(&coin, FIRST + MINUTE, "100.5", "2.0")}),
             )
             .await;
             // Let the forming bar through before the next bar closes it.
@@ -171,7 +185,7 @@ async fn hl_session(mut socket: WebSocket, venues: Arc<MockVenues>) {
                 .store(FIRST + 2 * MINUTE + 1_000, Ordering::SeqCst);
             push(
                 &mut socket,
-                &json!({"channel": "candle", "data": hl_row(FIRST + 2 * MINUTE, "100.25", "1.0")}),
+                &json!({"channel": "candle", "data": hl_row(&coin, FIRST + 2 * MINUTE, "100.25", "1.0")}),
             )
             .await;
             hold(socket).await;
@@ -646,4 +660,52 @@ async fn streams_hyperliquid_candles_with_rest_confirmation() {
         ]
     );
     assert!(harness.venues.hl_candle_pages.load(Ordering::SeqCst) >= 3);
+}
+
+/// Serves a HIP-3 coin under its `{dex}/{COIN}` ID while asking the venue for `dex:COIN`.
+#[tokio::test]
+async fn serves_a_hip3_coin_by_its_native_name() {
+    let harness = setup(FIRST + MINUTE + 1_000).await;
+    let id = "hyperliquid:perp:xyz/TSLA";
+    let (status, batch) = get_json(
+        harness.api,
+        &format!(
+            "/v1/candles?instrument_id={id}&tf=1m&from_ms={}&to_ms={}",
+            FIRST - 2 * MINUTE,
+            FIRST + MINUTE
+        ),
+    )
+    .await;
+    assert_eq!(status, 200, "{batch}");
+    assert_eq!(batch["instrument_id"], id);
+    assert_eq!(batch["source"], "hyperliquid.rest");
+    assert_eq!(batch["candles"].as_array().unwrap().len(), 3);
+    let (status, book) = get_json(
+        harness.api,
+        &format!("/v1/market/orderbook?instrument_id={id}&depth=5"),
+    )
+    .await;
+    assert_eq!(status, 200, "{book}");
+    assert_eq!(book["instrument_id"], id);
+    assert_eq!(book["depth"], 5);
+    let mut socket = client(harness.api).await;
+    subscribe_book(&mut socket, id).await;
+    let live = books_until(&mut socket, |_| true).await;
+    assert_eq!(live[0]["instrument_id"], id);
+    assert_eq!(live[0]["source"], "hyperliquid.ws");
+    send(
+        &mut socket,
+        json!({"action": "subscribe", "channels": [{"channel": "candles", "instrument_id": id, "timeframe": "1m"}]}),
+    )
+    .await;
+    let candle = loop {
+        let event = envelope(&mut socket).await;
+        if event["type"] == "candle.updated" {
+            break event["payload"].clone();
+        }
+    };
+    assert_eq!(candle["instrument_id"], id);
+    let coins = harness.venues.hl_coins.lock().unwrap().clone();
+    assert!(coins.len() >= 4, "{coins:?}");
+    assert!(coins.iter().all(|coin| coin == "xyz:TSLA"), "{coins:?}");
 }

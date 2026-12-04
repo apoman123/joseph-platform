@@ -523,11 +523,24 @@ def _hyperliquid(request: httpx.Request) -> httpx.Response:
 
     Returns:
         The matching fixture (daily candles for a ``1d`` interval, else 5m
-        candles), or 422 for an unknown request type.
+        candles; the synthetic ``xyz`` and ``flx`` HIP-3 dexes for
+        ``perpDexs`` and a ``dex`` parameter), or 422 for an unknown request
+        type or dex.
     """
     body = json.loads(request.content)
     kind = body.get("type")
-    if kind == "metaAndAssetCtxs":
+    simple = {
+        "perpDexs": "perp_dexs",
+        "perpCategories": "perp_categories",
+        "spotMeta": "spot_meta",
+    }
+    if kind in simple:
+        return _ok(_fixture("hyperliquid", simple[kind]))
+    if kind == "metaAndAssetCtxs" and body.get("dex") in ("xyz", "flx"):
+        return _ok(
+            _fixture("hyperliquid", f"meta_and_asset_ctxs_{body['dex']}")
+        )
+    if kind == "metaAndAssetCtxs" and "dex" not in body:
         return _ok(_fixture("hyperliquid", "meta_and_asset_ctxs"))
     if kind == "candleSnapshot":
         if body["req"].get("interval") == "1d":

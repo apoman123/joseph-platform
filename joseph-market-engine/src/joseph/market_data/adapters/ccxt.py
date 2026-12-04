@@ -24,6 +24,7 @@ from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.adapters import base
 from joseph.market_data.adapters import binance
+from joseph.market_data.adapters import hyperliquid
 from joseph.market_data.adapters import mexc
 from joseph.market_data.domain import capabilities
 from joseph.market_data.domain import health
@@ -53,8 +54,13 @@ def _canonical_market_id(venue: instruments.Venue, item: dict[str, Any]) -> str:
         item: CCXT unified market metadata.
 
     Returns:
-        Canonical market segment for an existing Joseph instrument ID.
+        Canonical market segment for an existing Joseph instrument ID;
+        Hyperliquid HIP-3 markets (native ``xyz:TSLA``) use ``xyz/TSLA``
+        as the native adapter does.
     """
+    info = item.get("info") or {}
+    if venue is instruments.Venue.HYPERLIQUID and info.get("hip3"):
+        return hyperliquid.venue_market_id(str(info.get("name") or ""))
     if venue in (instruments.Venue.HYPERLIQUID, instruments.Venue.LIGHTER):
         return str(item.get("base") or item.get("id") or "")
     return str(item.get("id") or "")
