@@ -312,6 +312,10 @@ impl Market {
                 return;
             };
             let mut repair_start = timeframe.shift(current, -1).unwrap_or(current);
+            // Bars before the subscription window belong to REST history, not
+            // the live stream. Some venues replay a snapshot of older bars on
+            // subscribe; forwarding them would move clients backwards in time.
+            let stream_floor = repair_start;
             loop {
                 let failure = match app.provider.connect(series.clone()).await {
                     Ok(mut upstream) => {
@@ -348,6 +352,9 @@ impl Market {
                                 }
                                 loop {
                                     match upstream.next().await {
+                                        Some(Ok(candle)) if candle.start_ms < stream_floor => {
+                                            retry = FIRST_RETRY;
+                                        }
                                         Some(Ok(candle)) => {
                                             retry = FIRST_RETRY;
                                             if let Some(candle) = record(&mut bars, candle) {
@@ -585,6 +592,84 @@ mod tests {
         assert!(merge(Some(&closed), closed.clone()).is_none());
         let revised = merge(Some(&closed), bar(true, 101, 62_000)).unwrap();
         assert_eq!(revised.revision, 1);
+    }
+
+    /// Clock ten minutes after the epoch plus one millisecond.
+    struct LaterClock;
+
+    impl Clock for LaterClock {
+        /// Returns the UTC milliseconds just after the tenth one-minute bar starts.
+        fn now_ms(&self) -> u64 {
+            600_001
+        }
+    }
+
+    /// Provider whose stream replays an old closed bar before live updates,
+    /// as venues that send a snapshot on subscribe do.
+    struct SnapshotProvider;
+
+    impl MarketDataPort for SnapshotProvider {
+        /// Accepts every instrument at one minute with native updates.
+        fn capabilities(&self, _instrument: &Instrument) -> Result<Capabilities, MarketError> {
+            Ok(Capabilities {
+                timeframes: &[Timeframe::Minute],
+                history_page: 1,
+                live: LiveMode::NativeWebSocket,
+            })
+        }
+
+        /// Reports fixture history as live Binance REST data for the test.
+        fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+            (FeedState::Live, Source::BINANCE_REST)
+        }
+
+        /// Returns the closed bar before the current one.
+        fn history(
+            &self,
+            _window: HistoryWindow,
+        ) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+            let mut repaired = bar(true, 100, 599_000);
+            repaired.start_ms = 540_000;
+            repaired.end_ms = 600_000;
+            Box::pin(async move { Ok(vec![repaired]) })
+        }
+
+        /// Streams a stale bar from the start of the epoch, then the current bar.
+        fn connect(&self, _series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+            Box::pin(async {
+                let stream: CandleStream = Box::pin(async_stream::stream! {
+                    yield Ok(bar(true, 90, 59_000));
+                    let mut live = bar(false, 101, 600_001);
+                    live.start_ms = 600_000;
+                    live.end_ms = 660_000;
+                    yield Ok(live);
+                    pending::<()>().await;
+                });
+                Ok(stream)
+            })
+        }
+    }
+
+    /// Drops stream bars that start before the subscription window.
+    #[tokio::test]
+    async fn ignores_snapshot_bars_older_than_the_subscription() {
+        let market = Market::new(Arc::new(SnapshotProvider), Arc::new(LaterClock));
+        let mut stream = market
+            .subscribe(Series {
+                instrument: "binance:spot:BTCUSDT".parse().unwrap(),
+                timeframe: Timeframe::Minute,
+            })
+            .unwrap();
+        let starts = tokio::time::timeout(Duration::from_secs(2), async {
+            let mut starts = Vec::new();
+            for _ in 0..2 {
+                starts.push(stream.next().await.unwrap().unwrap().start_ms);
+            }
+            starts
+        })
+        .await
+        .unwrap();
+        assert_eq!(starts, [540_000, 600_000]);
     }
 
     /// Shares one upstream connection and cancels it after the last reader drops.
