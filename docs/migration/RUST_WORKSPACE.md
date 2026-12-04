@@ -103,10 +103,21 @@ Deriv publishes indicative reference quotes for FX, commodities and indices,
 not exchange trades. Each Deriv symbol is its own instrument and never stands
 in for another venue's price. Deriv reports no traded volume: candles carry a
 zero `base_volume`, and the port's volume capability reports it as missing.
-Closed or quiet Deriv intervals have no candle and appear as gaps. History
-requests share a pool of at most three reusable sockets. Stream recovery
-needs every closed bar of the repair window, so a Deriv stream opened while
-its market is closed keeps retrying until bars resume.
+Closed or quiet Deriv intervals have no candle and appear as gaps in history
+batches. History requests share a pool of at most three reusable sockets.
+
+Stream recovery on the UTC grid needs every closed bar of the repair window,
+except bars whose whole slot lies in a span the provider declares closed
+(`MarketDataPort::closed_spans`). Deriv declares the hours outside each
+symbol's `trading_times`, read per UTC day for the newest eight days of the
+window and cached, so a repair across an FX weekend succeeds without
+synthesized bars while a bar missing during trading hours is still reported
+and retried. A Deriv subscription rejected with `MarketIsClosed` yields
+nothing: it waits for the next opening in the trading times, or 15 minutes
+when they name none, and subscribes again. A stream opened or reconnected
+while the market is closed therefore repairs, waits quietly and forwards
+live bars when trading resumes. The crypto venues, polling ones included,
+trade around the clock and declare no closed spans.
 
 HTTP 429, HTTP 418, a `Retry-After` header or a venue throttle code returns
 `RATE_LIMITED`. This includes Lighter's HTTP 405, MEXC code 510 and Deriv's
@@ -361,7 +372,8 @@ serve local mock venue endpoints and never contact a live venue. They check
 Binance parity with the Python fixture, history paging and throttling for each
 venue, Coinbase and Lighter polling, and backfill before the Binance, Bybit,
 OKX, Bitget, MEXC and Deriv streams resume. The MEXC mock pushes Protobuf
-frames; the Deriv mock checks socket-pool reuse. Parser tests use the
+frames; the Deriv mock checks socket-pool reuse and streams that open or
+reconnect over a weekend close. Parser tests use the
 [venue fixtures](../../crates/market-feeds/fixtures/README.md).
 Hyperliquid candle, book and funding parsers and the Binance USDⓈ-M depth
 snapshot use Joseph's captures. Order-book tests replay snapshots and

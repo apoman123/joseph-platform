@@ -317,6 +317,17 @@ impl MarketDataPort for CachedMarketData {
         })
     }
 
+    /// Returns the wrapped provider's closed-market spans of `series` in
+    /// `[from_ms, to_ms)`; the store records bars, not closures.
+    fn closed_spans(
+        &self,
+        series: &Series,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Vec<joseph_market_core::Span>, MarketError>>> {
+        self.inner.closed_spans(series, from_ms, to_ms)
+    }
+
     /// Opens the provider stream for `series` and queues its final bars for
     /// the store without delaying the updates.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {

@@ -184,6 +184,20 @@ pub trait MarketDataPort: Send + Sync {
         Box::pin(async move { Ok(CandleCoverage::dense(fetch.await?)) })
     }
 
+    /// Returns the spans of `[from_ms, to_ms)` in which `series` publishes
+    /// no bars because its market is closed, such as an FX weekend, or None
+    /// for a provider that declares no closures. Stream recovery on the UTC
+    /// grid accepts a missing closed bar only when its whole slot lies in
+    /// these spans; any other missing bar stays a gap that is retried.
+    fn closed_spans(
+        &self,
+        _series: &Series,
+        _from_ms: u64,
+        _to_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Vec<Span>, MarketError>>> {
+        None
+    }
+
     /// Returns the corporate-action basis of the historical OHLC of `series`.
     fn price_adjustment(&self, _series: &Series) -> PriceAdjustment {
         PriceAdjustment::Raw
@@ -546,6 +560,42 @@ impl Market {
         }))
     }
 
+    /// Fetches the closed bars of `series` in `[start, end)`, at most
+    /// `limit`, for stream recovery. Returns them when `grid` accepts the
+    /// repair, asking the provider for closed-market spans only when bars
+    /// are missing; returns Unavailable while a missing bar stays unproven.
+    async fn repair(
+        &self,
+        series: &Series,
+        grid: Grid,
+        start: u64,
+        end: u64,
+        limit: u64,
+    ) -> Result<Vec<Candle>, MarketError> {
+        if start >= end {
+            return Ok(Vec::new());
+        }
+        let mut repair = self
+            .provider
+            .history_coverage(HistoryWindow {
+                series: series.clone(),
+                from_ms: start,
+                to_ms: end,
+                limit,
+            })
+            .await?;
+        if !grid.repaired(&repair, start, end)
+            && let Some(closed) = self.provider.closed_spans(series, start, end)
+        {
+            repair.covered.extend(closed.await?);
+        }
+        if grid.repaired(&repair, start, end) {
+            Ok(repair.candles)
+        } else {
+            Err(MarketError::Unavailable)
+        }
+    }
+
     /// Streams live updates for `series` and repairs closed bars before
     /// forwarding new events after reconnect. Emits errors before each retry
     /// and stops after a request the provider rejects as invalid.
@@ -580,18 +630,14 @@ impl Market {
                             yield Err(MarketError::SnapshotRequired);
                             break;
                         }
-                        let repair = if repair_start < end {
-                            app.provider.history_coverage(HistoryWindow {
-                                series: series.clone(), from_ms: repair_start, to_ms: end, limit: elapsed_bars,
-                            }).await
-                        } else {
-                            Ok(CandleCoverage::default())
-                        };
-                        match repair {
-                            Ok(ref recovered) if !grid.repaired(recovered, repair_start, end) => {
-                                MarketError::Unavailable
-                            }
-                            Ok(CandleCoverage { candles: recovered, .. }) => {
+                        match app.repair(&series, grid, repair_start, end, elapsed_bars).await {
+                            Ok(recovered) => {
+                                // Every closed bar before `end` is now present
+                                // or proven absent, so a quiet tail such as a
+                                // weekend is not repaired again.
+                                if let Some(resume) = grid.resume_from(end) {
+                                    repair_start = repair_start.max(resume);
+                                }
                                 for candle in recovered {
                                     if let Some(candle) = record(&mut bars, candle) {
                                         repair_start = repair_start.max(candle.start_ms);
@@ -719,29 +765,48 @@ impl Grid {
     }
 
     /// Returns whether a successful `repair` of `[start, end)` may precede
-    /// the live updates. A dense UTC series needs every closed bar. A
-    /// session series may lack bars: missing ones the source did not prove
-    /// quiet stay gaps that history batches report, so the stream resumes
-    /// instead of retrying a source that cannot serve them.
+    /// the live updates. A UTC series needs every closed bar, except bars
+    /// whose slots lie wholly in the repair's covered spans, such as the
+    /// closed-market spans a provider declares. A session series may lack
+    /// bars: missing ones the source did not prove quiet stay gaps that
+    /// history batches report, so the stream resumes instead of retrying a
+    /// source that cannot serve them.
     fn repaired(self, repair: &CandleCoverage, start: u64, end: u64) -> bool {
         match self {
-            Self::Utc(_) => repair_complete(&repair.candles, start, end),
+            Self::Utc(_) => repair_complete(&repair.candles, &repair.covered, start, end),
             Self::Sessions(..) => true,
+        }
+    }
+
+    /// Returns the start of the next repair after one that `repaired`
+    /// accepted through `end`: the last closed bar on the UTC grid, or None
+    /// on a session grid, whose unproven gaps are fetched again.
+    fn resume_from(self, end: u64) -> Option<u64> {
+        match self {
+            Self::Utc(timeframe) => timeframe.shift(end, -1),
+            Self::Sessions(..) => None,
         }
     }
 }
 
-/// Checks whether ascending `candles` fully cover the closed repair window
-/// starting at `start` and ending at `end`, in UTC milliseconds.
-fn repair_complete(candles: &[Candle], start: u64, end: u64) -> bool {
+/// Checks whether ascending `candles` and the `covered` spans together
+/// account for every bar of the closed repair window starting at `start`
+/// and ending at `end`, in UTC milliseconds. Each candle must be final, and
+/// the time between candles, or before the first or after the last, must
+/// lie in one covered span.
+fn repair_complete(candles: &[Candle], covered: &[Span], start: u64, end: u64) -> bool {
+    let covered = coverage::merge_spans(covered.iter().copied());
+    let accounted = |from: u64, to: u64| {
+        from >= to || covered.iter().any(|&(low, high)| low <= from && to <= high)
+    };
     let mut cursor = start;
     for candle in candles {
-        if !candle.is_final || candle.start_ms != cursor {
+        if !candle.is_final || candle.start_ms < cursor || !accounted(cursor, candle.start_ms) {
             return false;
         }
         cursor = candle.end_ms;
     }
-    cursor >= end
+    accounted(cursor, end)
 }
 
 /// Records `incoming` by its start in a bounded, single-series `bars` map.
@@ -986,6 +1051,137 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(starts, [540_000, 600_000]);
+    }
+
+    /// Builds a final one-minute bar starting at `start_ms`.
+    fn minute(start_ms: u64) -> Candle {
+        let mut candle = bar(true, 100, start_ms + 59_000);
+        candle.start_ms = start_ms;
+        candle.end_ms = start_ms + 60_000;
+        candle
+    }
+
+    /// Accepts missing bars only where a covered span holds their whole slot.
+    #[test]
+    fn repair_accepts_only_covered_missing_bars() {
+        let bars = [minute(0), minute(240_000)];
+        assert!(!repair_complete(&bars, &[], 0, 300_000));
+        assert!(repair_complete(&bars, &[(60_000, 240_000)], 0, 300_000));
+        assert!(repair_complete(
+            &bars,
+            &[(60_000, 120_000), (120_000, 240_000)],
+            0,
+            300_000
+        ));
+        assert!(!repair_complete(&bars, &[(60_000, 200_000)], 0, 300_000));
+        assert!(!repair_complete(&bars, &[(60_000, 240_000)], 0, 360_000));
+        assert!(repair_complete(&[], &[(0, 360_000)], 0, 360_000));
+        let mut open = minute(0);
+        open.is_final = false;
+        assert!(!repair_complete(&[open], &[(0, 360_000)], 0, 60_000));
+    }
+
+    /// Provider without history bars whose venue declares `closed` spans,
+    /// streaming the current bar once.
+    struct ClosingProvider {
+        /// Spans the venue declares closed.
+        closed: Vec<Span>,
+        /// History requests answered.
+        requests: AtomicUsize,
+    }
+
+    impl MarketDataPort for ClosingProvider {
+        /// Accepts every instrument at one minute with native updates.
+        fn capabilities(&self, _instrument: &Instrument) -> Result<Capabilities, MarketError> {
+            Ok(Capabilities {
+                timeframes: &[Timeframe::Minute],
+                history_page: 5_000,
+                live: LiveMode::NativeWebSocket,
+            })
+        }
+
+        /// Reports fixture history as live Binance REST data for the test.
+        fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+            (FeedState::Live, Source::BINANCE_REST)
+        }
+
+        /// Returns no bars, as a venue does while its market is closed.
+        fn history(
+            &self,
+            _window: HistoryWindow,
+        ) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+            self.requests.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
+        /// Streams the bar opening at 540,000 ms, then stays silent.
+        fn connect(&self, _series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+            Box::pin(async {
+                let stream: CandleStream = Box::pin(async_stream::stream! {
+                    let mut live = minute(540_000);
+                    live.is_final = false;
+                    yield Ok(live);
+                    pending::<()>().await;
+                });
+                Ok(stream)
+            })
+        }
+
+        /// Returns the declared closed spans clipped to `[from_ms, to_ms)`.
+        fn closed_spans(
+            &self,
+            _series: &Series,
+            from_ms: u64,
+            to_ms: u64,
+        ) -> Option<BoxFuture<'_, Result<Vec<Span>, MarketError>>> {
+            let spans = coverage::clip_spans(&self.closed, from_ms, to_ms);
+            Some(Box::pin(async move { Ok(spans) }))
+        }
+    }
+
+    /// Clock just after the ninth one-minute bar starts.
+    struct NinthMinute;
+
+    impl Clock for NinthMinute {
+        /// Returns the UTC milliseconds just after 540,000.
+        fn now_ms(&self) -> u64 {
+            540_001
+        }
+    }
+
+    /// Forwards live bars after a repair whose missing bars the venue
+    /// declares closed, and retries one whose missing bars it does not.
+    #[tokio::test]
+    async fn repairs_across_declared_closures_only() {
+        let series = Series {
+            instrument: "binance:spot:BTCUSDT".parse().unwrap(),
+            timeframe: Timeframe::Minute,
+        };
+        let closed = Arc::new(ClosingProvider {
+            closed: vec![(0, 600_000)],
+            requests: AtomicUsize::new(0),
+        });
+        let market = Market::new(closed.clone(), Arc::new(NinthMinute));
+        let mut stream = market.subscribe(series.clone()).unwrap();
+        let live = tokio::time::timeout(Duration::from_secs(2), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(live.start_ms, 540_000);
+        assert_eq!(closed.requests.load(Ordering::SeqCst), 1);
+
+        let open = Arc::new(ClosingProvider {
+            closed: vec![(0, 300_000)],
+            requests: AtomicUsize::new(0),
+        });
+        let market = Market::new(open, Arc::new(NinthMinute));
+        let mut stream = market.subscribe(series).unwrap();
+        let failure = tokio::time::timeout(Duration::from_secs(2), stream.next())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(failure, Err(MarketError::Unavailable)));
     }
 
     /// Shares one upstream connection and cancels it after the last reader drops.

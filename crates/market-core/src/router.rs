@@ -3,7 +3,7 @@
 
 use crate::{
     CandleCoverage, CandleStream, Capabilities, HistoryWindow, MarketDataPort, MarketError, Series,
-    Volume, price_basis::Factors,
+    Span, Volume, price_basis::Factors,
 };
 use futures_util::future::{BoxFuture, ready};
 use joseph_contracts::{
@@ -118,6 +118,19 @@ impl MarketDataPort for MarketRouter {
             },
             Err(err) => Box::pin(ready(Err(err))),
         }
+    }
+
+    /// Returns the routed provider's closed-market spans of `series` in
+    /// `[from_ms, to_ms)`, or None when the series is unrouted.
+    fn closed_spans(
+        &self,
+        series: &Series,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Vec<Span>, MarketError>>> {
+        self.provider(&series.instrument)
+            .ok()?
+            .closed_spans(series, from_ms, to_ms)
     }
 
     /// Returns the routed provider's price basis of `series`, RAW when unrouted.

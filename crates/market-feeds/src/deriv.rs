@@ -17,7 +17,15 @@
 //! `deriv.ws`. Pushes carry no closed-bar flag: a bar becomes final when the
 //! first update of a later bar arrives or its end has passed at receipt.
 //! Quiet and closed intervals have no candle; none is synthesized.
+//!
+//! Deriv's `trading_times` call publishes each symbol's opening hours per UTC
+//! day. The adapter declares the hours outside them as closed spans, so
+//! stream recovery accepts a weekend without bars while a missing bar in
+//! trading hours stays a gap. A subscription the venue rejects with
+//! `MarketIsClosed` waits quietly for the next opening those hours name and
+//! subscribes again, instead of failing and being retried.
 //! [Ticks history](https://developers.deriv.com/docs/data/ticks-history/)
+//! · [Trading times](https://developers.deriv.com/llms/trading-times.md)
 //! · [Public WebSocket](https://developers.deriv.com/docs/options/ws-public/)
 //! · [Errors](https://developers.deriv.com/llms/errors.md)
 //! · [Limits](https://developers.deriv.com/docs/limits/)
@@ -31,17 +39,20 @@ use crate::{
     ws,
 };
 use futures_util::{SinkExt, StreamExt, future::BoxFuture};
+use jiff::{Timestamp, tz::TimeZone};
 use joseph_contracts::{
     Candle, FeedState, Instrument, MarketType, Source, Timeframe, Transport, Venue,
 };
 use joseph_market_core::{
     CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError,
-    Series, Volume,
+    Series, Span, Volume,
+    coverage::{clip_spans, merge_spans, subtract_spans},
 };
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -70,6 +81,24 @@ const PING: &str = r#"{"ping":1}"#;
 const PING_EVERY: Duration = Duration::from_secs(30);
 /// Longest silence tolerated on the live subscription, heartbeat replies included.
 const IDLE: Duration = Duration::from_secs(75);
+/// One UTC day in milliseconds; `trading_times` publishes hours per UTC day.
+const DAY_MS: u64 = 86_400_000;
+/// Newest UTC days of one window whose trading times are read; older
+/// missing bars of a longer window stay gaps.
+const SCHEDULE_DAYS: u64 = 8;
+/// UTC days, from today, searched for the next opening of a closed market.
+const REOPEN_HORIZON_DAYS: u64 = 8;
+/// Most UTC days of trading times kept.
+const SCHEDULE_CACHE: usize = 16;
+/// How long the trading times of a day that has not ended are reused.
+const SCHEDULE_TTL: Duration = Duration::from_secs(15 * 60);
+/// Shortest wait before subscribing again to a market reported closed.
+const MIN_CLOSED_WAIT_MS: u64 = 60_000;
+/// Wait before subscribing again when the trading times name no opening.
+const UNKNOWN_REOPEN_MS: u64 = 15 * 60_000;
+/// Default longest sleep between clock reads while a stream waits for its
+/// market to open.
+const REOPEN_CHECK: Duration = Duration::from_secs(60);
 /// History provenance label.
 const REST: Source = Source::new(Venue::Deriv, Transport::Rest);
 /// Stream provenance label.
@@ -106,12 +135,17 @@ impl Default for DerivEndpoints {
 
 /// Converts Deriv candle history and `ohlc` pushes to Joseph candles.
 pub struct Deriv {
-    /// Reused request/response connections for history.
-    pool: Pool,
+    /// Reused request/response connections for history and trading times.
+    pool: Arc<Pool>,
+    /// Cached opening hours of every symbol, shared with live streams.
+    schedule: Arc<Schedule>,
     /// Configured endpoint.
     endpoints: DerivEndpoints,
     /// UTC receipt clock.
     clock: Arc<dyn Clock>,
+    /// Longest sleep between clock reads while a stream waits for its
+    /// market to open.
+    reopen_check: Duration,
 }
 
 /// Returns the Deriv underlying symbol of `instrument`. Returns
@@ -164,11 +198,22 @@ impl Deriv {
     /// Connections open lazily, so construction never fails today; the
     /// Result matches the other venue constructors.
     pub fn new(endpoints: DerivEndpoints, clock: Arc<dyn Clock>) -> Result<Self, MarketError> {
+        let pool = Arc::new(Pool::new(endpoints.ws.clone()));
         Ok(Self {
-            pool: Pool::new(endpoints.ws.clone()),
+            schedule: Arc::new(Schedule::new(pool.clone())),
+            pool,
             endpoints,
             clock,
+            reopen_check: REOPEN_CHECK,
         })
+    }
+
+    /// Returns the adapter with streams that, while waiting for a closed
+    /// market to open, read the clock at least every `period`. The default
+    /// is one minute; a shorter period suits clocks that jump, as in tests.
+    pub fn with_reopen_check(mut self, period: Duration) -> Self {
+        self.reopen_check = period;
+        self
     }
 
     /// Requests up to `bars` candles of `series` opening in `[start, end)`.
@@ -206,9 +251,13 @@ impl Deriv {
     }
 
     /// Subscribes to the candle stream of `series` on its own connection.
+    /// While the venue reports the market closed, the stream yields nothing:
+    /// it closes the connection, waits for the next opening in the trading
+    /// times, or a quarter hour when they name none, and subscribes again.
     async fn open(&self, series: Series) -> Result<CandleStream, MarketError> {
+        let native = symbol(&series.instrument)?.to_owned();
         let subscribe = json!({
-            "ticks_history": symbol(&series.instrument)?,
+            "ticks_history": native,
             "style": "candles",
             "granularity": series_granularity(&series)?,
             "end": "latest",
@@ -216,23 +265,67 @@ impl Deriv {
             "subscribe": 1,
         })
         .to_string();
-        let mut frames = ws::open(ws::Channel {
-            url: self.endpoints.ws.clone(),
-            subscribe: Some(subscribe),
-            keepalive: Some((PING, PING_EVERY)),
-            idle: IDLE,
-        })
-        .await?;
+        let url = self.endpoints.ws.clone();
+        let mut frames = ws::open(subscription(&url, &subscribe)).await?;
         let clock = self.clock.clone();
+        let schedule = self.schedule.clone();
+        let check = self.reopen_check;
         Ok(Box::pin(async_stream::try_stream! {
             let mut closer = Closer::default();
-            while let Some(frame) = frames.next().await {
-                let now = clock.now_ms();
-                for candle in closer.apply(parse_frame(&frame?, &series, now)?, now) {
-                    yield candle;
+            loop {
+                let mut closed = false;
+                while let Some(frame) = frames.next().await {
+                    let now = clock.now_ms();
+                    match parse_frame(&frame?, &series, now)? {
+                        Push::Candles(candles) => {
+                            for candle in closer.apply(candles, now) {
+                                yield candle;
+                            }
+                        }
+                        Push::MarketClosed => {
+                            closed = true;
+                            break;
+                        }
+                    }
                 }
+                if !closed {
+                    break;
+                }
+                drop(frames);
+                let now = clock.now_ms();
+                let opens = schedule
+                    .next_open(&native, now)
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or(now.saturating_add(UNKNOWN_REOPEN_MS));
+                let deadline = opens.max(now.saturating_add(MIN_CLOSED_WAIT_MS));
+                wait_until(clock.as_ref(), deadline, check).await;
+                frames = ws::open(subscription(&url, &subscribe)).await?;
             }
         }))
+    }
+}
+
+/// Returns the live channel at `url` that sends the `subscribe` request.
+fn subscription(url: &str, subscribe: &str) -> ws::Channel {
+    ws::Channel {
+        url: url.to_owned(),
+        subscribe: Some(subscribe.to_owned()),
+        keepalive: Some((PING, PING_EVERY)),
+        idle: IDLE,
+    }
+}
+
+/// Sleeps until `clock` reads at least `deadline_ms`, reading it again at
+/// least every `check` so a clock that jumps ends the wait promptly.
+async fn wait_until(clock: &dyn Clock, deadline_ms: u64, check: Duration) {
+    loop {
+        let now = clock.now_ms();
+        if now >= deadline_ms {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(deadline_ms - now).min(check)).await;
     }
 }
 
@@ -267,6 +360,140 @@ impl MarketDataPort for Deriv {
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         Box::pin(self.open(series))
     }
+
+    /// Returns the hours of `[from_ms, to_ms)` outside the symbol's trading
+    /// times, read for the newest eight UTC days of the window. A day whose
+    /// trading times omit the symbol declares nothing.
+    fn closed_spans(
+        &self,
+        series: &Series,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Vec<Span>, MarketError>>> {
+        let native = symbol(&series.instrument).map(str::to_owned);
+        Some(Box::pin(async move {
+            self.schedule
+                .closed_spans(&native?, from_ms, to_ms, self.clock.now_ms())
+                .await
+        }))
+    }
+}
+
+/// Opening hours of every symbol on one UTC day.
+struct Day {
+    /// Disjoint ascending open spans by underlying symbol; a symbol closed
+    /// all day maps to none, and one with unreadable hours is absent.
+    hours: Arc<HashMap<String, Vec<Span>>>,
+    /// When the hours were read.
+    fetched: Instant,
+}
+
+/// Cache of Deriv's `trading_times` per UTC day, read over the history pool.
+struct Schedule {
+    /// Connections shared with history requests.
+    pool: Arc<Pool>,
+    /// Hours by UTC day number since the epoch.
+    days: Mutex<HashMap<u64, Day>>,
+}
+
+impl Schedule {
+    /// Creates an empty schedule reading over `pool`.
+    fn new(pool: Arc<Pool>) -> Self {
+        Self {
+            pool,
+            days: Mutex::default(),
+        }
+    }
+
+    /// Returns the opening hours of UTC day number `day` at `now_ms`. An
+    /// ended day is read once; the hours of today or a later day are read
+    /// again after `SCHEDULE_TTL`, since the venue may announce closures.
+    async fn hours(
+        &self,
+        day: u64,
+        now_ms: u64,
+    ) -> Result<Arc<HashMap<String, Vec<Span>>>, MarketError> {
+        let ended = (day + 1).saturating_mul(DAY_MS) <= now_ms;
+        if let Some(cached) = self
+            .days
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&day)
+            .filter(|cached| ended || cached.fetched.elapsed() < SCHEDULE_TTL)
+        {
+            return Ok(cached.hours.clone());
+        }
+        let reply = self
+            .pool
+            .request(json!({"trading_times": utc_date(day)?}))
+            .await?;
+        let hours = Arc::new(parse_trading_times(&reply, day * DAY_MS)?);
+        let mut days = self.days.lock().unwrap_or_else(PoisonError::into_inner);
+        days.insert(
+            day,
+            Day {
+                hours: hours.clone(),
+                fetched: Instant::now(),
+            },
+        );
+        if days.len() > SCHEDULE_CACHE
+            && let Some(oldest) = days
+                .iter()
+                .min_by_key(|(_, cached)| cached.fetched)
+                .map(|(key, _)| *key)
+        {
+            days.remove(&oldest);
+        }
+        Ok(hours)
+    }
+
+    /// Returns the spans of `[from_ms, to_ms)` outside the trading hours of
+    /// `native` at `now_ms`, read for the newest `SCHEDULE_DAYS` UTC days.
+    async fn closed_spans(
+        &self,
+        native: &str,
+        from_ms: u64,
+        to_ms: u64,
+        now_ms: u64,
+    ) -> Result<Vec<Span>, MarketError> {
+        if from_ms >= to_ms {
+            return Ok(Vec::new());
+        }
+        let last = (to_ms - 1) / DAY_MS;
+        let first = (from_ms / DAY_MS).max(last.saturating_sub(SCHEDULE_DAYS - 1));
+        let mut closed = Vec::new();
+        for day in first..=last {
+            if let Some(open) = self.hours(day, now_ms).await?.get(native) {
+                let whole = (day * DAY_MS, (day + 1) * DAY_MS);
+                closed.extend(subtract_spans([whole], open.iter().copied()));
+            }
+        }
+        Ok(clip_spans(&merge_spans(closed), from_ms, to_ms))
+    }
+
+    /// Returns when `native` next trades at or after `now_ms`, searching
+    /// `REOPEN_HORIZON_DAYS` UTC days, or None when the trading times omit
+    /// the symbol or name no opening in that horizon.
+    async fn next_open(&self, native: &str, now_ms: u64) -> Result<Option<u64>, MarketError> {
+        let today = now_ms / DAY_MS;
+        for day in today..today + REOPEN_HORIZON_DAYS {
+            let hours = self.hours(day, now_ms).await?;
+            let Some(open) = hours.get(native) else {
+                return Ok(None);
+            };
+            if let Some(&(from, _)) = open.iter().find(|&&(_, to)| to > now_ms) {
+                return Ok(Some(from.max(now_ms)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Returns the `yyyy-mm-dd` date of UTC day number `day`.
+fn utc_date(day: u64) -> Result<String, MarketError> {
+    let seconds = i64::try_from(day * (DAY_MS / 1_000)).map_err(|_| MarketError::Unavailable)?;
+    let start = Timestamp::from_second(seconds).map_err(|_| MarketError::Unavailable)?;
+    Ok(start.to_zoned(TimeZone::UTC).date().to_string())
 }
 
 /// One WebSocket connection to the public endpoint.
@@ -598,35 +825,173 @@ fn rows(
         .collect()
 }
 
+/// `trading_times` reply: markets, their submarkets and their symbols.
+#[derive(Deserialize)]
+struct TradingTimesReply {
+    /// `trading_times`, or the type of the failed call.
+    msg_type: Option<String>,
+    /// Error object of a rejected call.
+    error: Option<ApiError>,
+    /// Hours of every market on the requested day.
+    trading_times: Option<TradingTimes>,
+}
+
+/// Market hierarchy of one `trading_times` reply.
+#[derive(Deserialize)]
+struct TradingTimes {
+    /// Every market, such as Forex or Derived.
+    markets: Vec<TradingMarket>,
+}
+
+/// One market of a `trading_times` reply.
+#[derive(Deserialize)]
+struct TradingMarket {
+    /// Submarkets of the market; absent when it lists none.
+    #[serde(default)]
+    submarkets: Vec<TradingSubmarket>,
+}
+
+/// One submarket of a `trading_times` reply.
+#[derive(Deserialize)]
+struct TradingSubmarket {
+    /// Symbols of the submarket.
+    symbols: Vec<TradingSymbol>,
+}
+
+/// Trading hours of one symbol on the requested day.
+#[derive(Deserialize)]
+struct TradingSymbol {
+    /// Underlying symbol, such as `frxEURGBP`.
+    underlying_symbol: String,
+    /// Opening and closing times; absent when not published.
+    times: Option<TradingHours>,
+}
+
+/// Opening and closing times of one symbol in UTC `HH:MM:SS`, pairwise, or
+/// `--` when the market is closed all day.
+#[derive(Deserialize)]
+struct TradingHours {
+    /// Opening times.
+    #[serde(default)]
+    open: Vec<String>,
+    /// Closing times; `23:59:59` closes at the end of the day.
+    #[serde(default)]
+    close: Vec<String>,
+}
+
+/// Returns the seconds after midnight of the UTC time `text` in `HH:MM:SS`,
+/// with `23:59:59` as the end of the day, or None for any other text.
+fn day_seconds(text: &str) -> Option<u64> {
+    let mut parts = text.split(':').map(|part| {
+        (part.len() == 2)
+            .then(|| part.parse::<u64>().ok())
+            .flatten()
+    });
+    let (hours, minutes, seconds) = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() || hours > 23 || minutes > 59 || seconds > 59 {
+        return None;
+    }
+    let total = hours * 3_600 + minutes * 60 + seconds;
+    Some(if total == 86_399 { 86_400 } else { total })
+}
+
+/// Converts the `times` of one symbol on the UTC day starting at `day_ms`
+/// to disjoint ascending open spans: none when the day is closed (`--`),
+/// or None when the times are missing, unpaired or unreadable.
+fn open_spans(times: &TradingHours, day_ms: u64) -> Option<Vec<Span>> {
+    let closed = |values: &[String]| values.iter().any(|value| value == "--");
+    if closed(&times.open) || closed(&times.close) {
+        return Some(Vec::new());
+    }
+    if times.open.is_empty() || times.open.len() != times.close.len() {
+        return None;
+    }
+    let mut spans = Vec::with_capacity(times.open.len());
+    for (open, close) in times.open.iter().zip(&times.close) {
+        let (open, close) = (day_seconds(open)?, day_seconds(close)?);
+        if close <= open {
+            return None;
+        }
+        spans.push((day_ms + open * 1_000, day_ms + close * 1_000));
+    }
+    Some(merge_spans(spans))
+}
+
+/// Parses a `trading_times` reply `raw` for the UTC day starting at
+/// `day_ms` into open spans by underlying symbol, skipping symbols with
+/// unreadable hours. `RateLimit` returns RateLimited; any other error or
+/// malformed reply returns Unavailable, so a stream retries rather than
+/// treating the request as invalid.
+pub(crate) fn parse_trading_times(
+    raw: &str,
+    day_ms: u64,
+) -> Result<HashMap<String, Vec<Span>>, MarketError> {
+    let reply: TradingTimesReply =
+        serde_json::from_str(raw).map_err(|_| MarketError::Unavailable)?;
+    if let Some(error) = reply.error {
+        return Err(match error.code.as_str() {
+            "RateLimit" => MarketError::RateLimited,
+            _ => MarketError::Unavailable,
+        });
+    }
+    if reply.msg_type.as_deref() != Some("trading_times") {
+        return Err(MarketError::Unavailable);
+    }
+    let markets = reply.trading_times.ok_or(MarketError::Unavailable)?.markets;
+    let mut hours = HashMap::new();
+    for symbol in markets
+        .into_iter()
+        .flat_map(|market| market.submarkets)
+        .flat_map(|submarket| submarket.symbols)
+    {
+        if let Some(open) = symbol
+            .times
+            .as_ref()
+            .and_then(|times| open_spans(times, day_ms))
+        {
+            hours.insert(symbol.underlying_symbol, open);
+        }
+    }
+    Ok(hours)
+}
+
+/// What one subscription frame carries.
+#[derive(Debug)]
+pub(crate) enum Push {
+    /// Forming candles, possibly none for heartbeats and other messages.
+    Candles(Vec<Candle>),
+    /// The venue reports the market closed and sends no updates.
+    MarketClosed,
+}
+
 /// Parses a subscription frame `raw` for `series` at receipt time `now_ms`.
 /// The first `candles` reply and each `ohlc` push yield forming candles;
-/// heartbeats and other messages yield none. An error object maps as in
-/// history, with `MarketIsClosed` returning Unavailable so the feed retries.
-pub(crate) fn parse_frame(
-    raw: &str,
-    series: &Series,
-    now_ms: u64,
-) -> Result<Vec<Candle>, MarketError> {
+/// heartbeats and other messages yield none. `MarketIsClosed` returns
+/// MarketClosed; other error objects map as in history.
+pub(crate) fn parse_frame(raw: &str, series: &Series, now_ms: u64) -> Result<Push, MarketError> {
     let reply: Reply = serde_json::from_str(raw).map_err(|_| MarketError::Unavailable)?;
     if let Some(error) = reply.error {
+        if error.code == "MarketIsClosed" {
+            return Ok(Push::MarketClosed);
+        }
         return Err(venue_error(&error.code));
     }
-    match reply.msg_type.as_deref() {
+    let candles = match reply.msg_type.as_deref() {
         Some("candles") => rows(
             reply.candles.unwrap_or_default(),
             series,
             WS,
             |_| false,
             now_ms,
-        ),
+        )?,
         Some("ohlc") => {
             let bar = reply.ohlc.ok_or(MarketError::Unavailable)?;
             if bar.symbol != symbol(&series.instrument)?
                 || bar.granularity != series_granularity(series)?
             {
-                return Ok(Vec::new());
+                return Ok(Push::Candles(Vec::new()));
             }
-            Ok(vec![quote_candle(
+            vec![quote_candle(
                 series,
                 bar.open_time,
                 [&bar.open, &bar.high, &bar.low, &bar.close],
@@ -637,10 +1002,11 @@ pub(crate) fn parse_frame(
                     event_ts_ms: Some(seconds_to_ms(bar.epoch)?),
                     is_final: false,
                 },
-            )?])
+            )?]
         }
-        _ => Ok(Vec::new()),
-    }
+        _ => Vec::new(),
+    };
+    Ok(Push::Candles(candles))
 }
 
 /// Infers closure for pushes without a closed-bar flag.
@@ -822,8 +1188,62 @@ mod tests {
         ));
         assert!(matches!(
             parse_frame(closed, &series, 0),
+            Ok(Push::MarketClosed)
+        ));
+    }
+
+    /// Returns the candles of a parsed `push`, failing on a closed market.
+    fn pushed(push: Push) -> Vec<Candle> {
+        match push {
+            Push::Candles(candles) => candles,
+            Push::MarketClosed => panic!("unexpected MarketIsClosed"),
+        }
+    }
+
+    /// Reads every symbol's hours from the fixture: a closed day, sessions
+    /// ending early or at the end of the day, and unreadable times skipped.
+    #[test]
+    fn parses_trading_times_fixture() {
+        // 2026-12-04, a Friday, 00:00 UTC.
+        let day = 1_796_342_400_000;
+        let hours =
+            parse_trading_times(include_str!("../fixtures/deriv/trading_times.json"), day).unwrap();
+        let hour = 3_600_000;
+        assert_eq!(hours["frxEURGBP"], [(day, day + 21 * hour)]);
+        assert_eq!(hours["R_100"], [(day, day + 24 * hour)]);
+        assert_eq!(
+            hours["OTC_DJI"],
+            [
+                (day + 30 * 60_000, day + 12 * hour),
+                (day + 13 * hour, day + 20 * hour)
+            ]
+        );
+        assert!(hours["frxXAUUSD"].is_empty());
+        assert!(!hours.contains_key("frxBROKEN"));
+        assert!(!hours.contains_key("frxUNPAIRED"));
+        for (raw, expected) in [
+            ("00:00:00", Some(0)),
+            ("23:59:59", Some(86_400)),
+            ("20:55:00", Some(75_300)),
+            ("24:00:00", None),
+            ("9:00:00", None),
+            ("09:00", None),
+            ("--", None),
+        ] {
+            assert_eq!(day_seconds(raw), expected, "{raw}");
+        }
+        let throttled = include_str!("../fixtures/deriv/rate_limited.json");
+        assert!(matches!(
+            parse_trading_times(throttled, day),
+            Err(MarketError::RateLimited)
+        ));
+        let invalid = include_str!("../fixtures/deriv/invalid_symbol.json");
+        assert!(matches!(
+            parse_trading_times(invalid, day),
             Err(MarketError::Unavailable)
         ));
+        assert!(parse_trading_times(r#"{"msg_type":"candles"}"#, day).is_err());
+        assert_eq!(utc_date(day / DAY_MS).unwrap(), "2026-12-04");
     }
 
     /// Parses the subscription snapshot and pushes and closes each bar when the next begins.
@@ -833,7 +1253,8 @@ mod tests {
             serde_json::from_str(include_str!("../fixtures/deriv/ws_ohlc_1m.json")).unwrap();
         let series = series("deriv:spot:frxEURGBP", Timeframe::Minute);
         let mut closer = Closer::default();
-        let mut run = |raw: &str, now| closer.apply(parse_frame(raw, &series, now).unwrap(), now);
+        let mut run =
+            |raw: &str, now| closer.apply(pushed(parse_frame(raw, &series, now).unwrap()), now);
         let snapshot = run(&fixture[0], 1_700_000_045_000);
         assert_eq!(snapshot.len(), 1);
         assert_eq!(snapshot[0].start_ms, 1_700_000_040_000);
@@ -858,7 +1279,7 @@ mod tests {
         };
         assert!(
             stale
-                .apply(parse_frame(&fixture[1], &series, 0).unwrap(), 0)
+                .apply(pushed(parse_frame(&fixture[1], &series, 0).unwrap()), 0)
                 .is_empty()
         );
         assert!(parse_frame("[]", &series, 0).is_err());
