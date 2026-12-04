@@ -7,13 +7,17 @@
 
 pub mod binance;
 pub mod binance_book;
+pub mod bitget;
 pub mod bybit;
 pub mod bybit_book;
 pub mod coinbase;
 mod depth;
+pub mod deriv;
 mod http;
 pub mod hyperliquid;
 pub mod kraken;
+pub mod lighter;
+pub mod mexc;
 mod normalize;
 pub mod okx;
 pub mod overview;
@@ -22,10 +26,14 @@ mod ws;
 
 pub use binance::{Binance, BinanceEndpoints};
 pub use binance_book::{BinanceBook, BinanceBookEndpoints};
+pub use bitget::{Bitget, BitgetEndpoints};
 pub use bybit::{Bybit, BybitEndpoints};
 pub use bybit_book::BybitBook;
 pub use coinbase::{Coinbase, CoinbaseEndpoints};
+pub use deriv::{Deriv, DerivEndpoints};
 pub use hyperliquid::{Hyperliquid, HyperliquidEndpoints};
 pub use kraken::{Kraken, KrakenEndpoints};
+pub use lighter::{Lighter, LighterEndpoints};
+pub use mexc::{Mexc, MexcEndpoints};
 pub(crate) use normalize::exact_decimal;
 pub use okx::{Okx, OkxEndpoints};

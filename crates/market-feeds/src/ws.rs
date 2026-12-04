@@ -17,6 +17,17 @@ const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 /// Text frames from one venue connection, ending when the venue closes it.
 pub(crate) type TextFrames = Pin<Box<dyn Stream<Item = Result<String, MarketError>> + Send>>;
 
+/// A data frame received from a venue.
+pub(crate) enum Frame {
+    /// UTF-8 text frame.
+    Text(String),
+    /// Binary frame, such as a Protocol Buffers push.
+    Binary(Vec<u8>),
+}
+
+/// Text and binary frames from one venue connection, ending when the venue closes it.
+pub(crate) type Frames = Pin<Box<dyn Stream<Item = Result<Frame, MarketError>> + Send>>;
+
 /// Connection parameters for one public venue channel.
 pub(crate) struct Channel {
     /// Full `ws://` or `wss://` URL.
@@ -29,12 +40,24 @@ pub(crate) struct Channel {
     pub idle: Duration,
 }
 
-/// Connects to `channel`, sends its subscription and returns its text frames.
-/// Handshake throttles (HTTP 429 or 418) return RateLimited and other
-/// connection failures return Unavailable. The stream answers protocol pings,
-/// sends the keepalive and yields Disconnected on silence or a read error.
-/// Dropping the stream closes the socket.
+/// Connects to `channel` as `open_frames` does and returns only its text frames.
 pub(crate) async fn open(channel: Channel) -> Result<TextFrames, MarketError> {
+    let frames = open_frames(channel).await?;
+    Ok(Box::pin(frames.filter_map(|frame| async move {
+        match frame {
+            Ok(Frame::Text(text)) => Some(Ok(text)),
+            Ok(Frame::Binary(_)) => None,
+            Err(err) => Some(Err(err)),
+        }
+    })))
+}
+
+/// Connects to `channel`, sends its subscription and returns its text and
+/// binary frames. Handshake throttles (HTTP 429 or 418) return RateLimited
+/// and other connection failures return Unavailable. The stream answers
+/// protocol pings, sends the keepalive and yields Disconnected on silence or
+/// a read error. Dropping the stream closes the socket.
+pub(crate) async fn open_frames(channel: Channel) -> Result<Frames, MarketError> {
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
@@ -80,7 +103,8 @@ pub(crate) async fn open(channel: Channel) -> Result<TextFrames, MarketError> {
                 break;
             };
             match frame.map_err(|_| MarketError::Disconnected)? {
-                Message::Text(raw) => yield raw.as_str().to_owned(),
+                Message::Text(raw) => yield Frame::Text(raw.as_str().to_owned()),
+                Message::Binary(raw) => yield Frame::Binary(raw.to_vec()),
                 Message::Ping(_) => {
                     // Tungstenite already queued the pong; flush it even if data are idle.
                     timeout(REQUEST_TIMEOUT, socket.flush()).await

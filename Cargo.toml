@@ -29,6 +29,7 @@ csv = "1"
 futures-util = "0.3"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
+prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 serde = { version = "1", features = ["derive"] }

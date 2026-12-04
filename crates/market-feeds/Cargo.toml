@@ -12,6 +12,7 @@ futures-util.workspace = true
 jiff.workspace = true
 joseph-contracts = { path = "../contracts" }
 joseph-market-core = { path = "../market-core" }
+prost.workspace = true
 reqwest.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
