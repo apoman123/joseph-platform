@@ -10,16 +10,23 @@
  * command palette.
  */
 
-import type {LayoutId} from '@joseph/contracts';
+import type {LayoutId, PriceScaleMode} from '@joseph/contracts';
 import {DrawingRepository} from '@joseph/drawing-core';
 import {
-  DEFAULT_HOTKEYS,
+  activeChart,
+  cycleLayout,
   encodeShareLink,
   exportWorkspaceFile,
+  neighborChartId,
+  terminalHotkeysFor,
+  type ChartDirection,
 } from '@joseph/terminal-shell';
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
 import {shellManifest} from './manifest';
+
+/** Command that opens the keyboard shortcut settings. */
+export const KEYBOARD_SETTINGS_COMMAND = 'shell.keyboard.open';
 
 /** Chart grid layouts with their labels, in menu order. */
 export const LAYOUT_LABELS: Readonly<Record<LayoutId, string>> = {
@@ -31,7 +38,9 @@ export const LAYOUT_LABELS: Readonly<Record<LayoutId, string>> = {
 };
 
 /**
- * Binds every default hotkey that targets one of the given command ids.
+ * Binds every fixed Terminal key (`TERMINAL_HOTKEYS`) that targets one of
+ * the given command ids. Configurable shortcuts come from the keymap, which
+ * the runtime applies to the hotkey dispatcher.
  * @param bind Binds one key combination to a command id.
  * @param ids Command ids owned by the feature.
  */
@@ -39,10 +48,24 @@ export function bindDefaultHotkeys(
   bind: (combo: string, commandId: string) => void,
   ids: readonly string[]
 ): void {
-  for (const [combo, commandId] of Object.entries(DEFAULT_HOTKEYS)) {
-    if (ids.includes(commandId)) bind(combo, commandId);
+  for (const [combo, commandId] of terminalHotkeysFor(ids)) {
+    bind(combo, commandId);
   }
 }
+
+/** Chart focus commands by direction. */
+const FOCUS_COMMANDS: ReadonlyArray<[ChartDirection, string]> = [
+  ['left', 'Focus the chart to the left'],
+  ['right', 'Focus the chart to the right'],
+  ['up', 'Focus the chart above'],
+  ['down', 'Focus the chart below'],
+];
+
+/** Price scale toggles: mode and command title. */
+const SCALE_COMMANDS: ReadonlyArray<[PriceScaleMode, string]> = [
+  ['log', 'Toggle logarithmic price scale'],
+  ['percent', 'Toggle percent price scale'],
+];
 
 /**
  * Creates the workspace feature: layout and sync commands, workspace export
@@ -106,6 +129,44 @@ export function workspaceFeature(runtime: TerminalRuntime): WebFeature {
               key,
               value: !runtime.workspace.get().sync[key],
             }),
+        });
+      }
+      for (const [step, id, title] of [
+        [1, 'layout.next', 'Show the next chart layout'],
+        [-1, 'layout.previous', 'Show the previous chart layout'],
+      ] as const) {
+        ctx.commands.register({
+          id,
+          title,
+          run: () =>
+            void runtime.dispatch({
+              type: 'setLayout',
+              layout: cycleLayout(runtime.workspace.get().layout, step),
+            }),
+        });
+      }
+      for (const [direction, title] of FOCUS_COMMANDS) {
+        ctx.commands.register({
+          id: `chart.focus.${direction}`,
+          title,
+          run: () => {
+            const chartId = neighborChartId(runtime.workspace.get(), direction);
+            if (chartId) runtime.dispatch({type: 'setActiveChart', chartId});
+          },
+        });
+      }
+      for (const [mode, title] of SCALE_COMMANDS) {
+        ctx.commands.register({
+          id: `chart.scale.${mode}`,
+          title,
+          run: () => {
+            const chart = activeChart(runtime.workspace.get());
+            runtime.dispatch({
+              type: 'setPriceScale',
+              chartId: chart.chart_id,
+              priceScale: chart.price_scale === mode ? 'linear' : mode,
+            });
+          },
         });
       }
       ctx.commands.register({
@@ -195,7 +256,8 @@ export function themeFeature(runtime: TerminalRuntime): WebFeature {
 
 /**
  * Creates the command palette feature: the command (and default hotkey)
- * that opens the palette.
+ * that opens the palette, and the one that opens the keyboard shortcut
+ * settings.
  * @param runtime Terminal runtime.
  * @return Feature.
  */
@@ -211,6 +273,11 @@ export function paletteFeature(runtime: TerminalRuntime): WebFeature {
         id: 'palette.open',
         title: 'Open command palette',
         run: () => void runtime.palette.set({open: true, query: '', index: 0}),
+      });
+      ctx.commands.register({
+        id: KEYBOARD_SETTINGS_COMMAND,
+        title: 'Keyboard shortcuts',
+        run: () => void runtime.keyboardSettings.set(true),
       });
       bindDefaultHotkeys(
         (combo, id) => ctx.hotkeys.bind(combo, id),

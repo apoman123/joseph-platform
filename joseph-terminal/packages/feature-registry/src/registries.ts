@@ -93,6 +93,11 @@ export function normalizeCombo(combo: string): string {
 export interface KeyEventLike {
   /** Key value. */
   key: string;
+  /**
+   * Physical key (`KeyA`, `Digit7`, ...), when known; read for Alt combos,
+   * whose `key` is a symbol on macOS.
+   */
+  code?: string;
   /** Shift pressed. */
   shiftKey: boolean;
   /** Alt pressed. */
@@ -101,12 +106,31 @@ export interface KeyEventLike {
   ctrlKey: boolean;
   /** Meta pressed. */
   metaKey: boolean;
+  /** Whether an input method editor is composing text. */
+  isComposing?: boolean;
+  /** Legacy key code; 229 while an input method editor handles the key. */
+  keyCode?: number;
   /** Event target. */
   target: EventTarget | null;
 }
 
 /**
+ * Returns the key name a physical letter or digit key stands for.
+ * @param code DOM `KeyboardEvent.code`, such as `KeyT` or `Digit7`.
+ * @return Lowercase letter or digit, or null for any other code.
+ */
+function codeKey(code: string | undefined): string | null {
+  const match = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code ?? '');
+  if (!match) return null;
+  return (match[1] ?? match[2] ?? '').toLowerCase() || null;
+}
+
+/**
  * Converts a keyboard event to a normalized combo.
+ *
+ * With Alt held, a letter or digit key is read from `code`: on macOS
+ * Option turns `t` into `†`, and Shift turns digits into symbols. The `+`
+ * key is spelled `plus`, since `+` joins the parts of a combo.
  * @param event Keyboard event; Ctrl and Meta both count as `mod`.
  * @return Canonical combo, with the space bar as `space`.
  */
@@ -115,9 +139,9 @@ export function comboFromEvent(event: KeyEventLike): string {
   if (event.shiftKey) parts.push('shift');
   if (event.altKey) parts.push('alt');
   if (event.ctrlKey || event.metaKey) parts.push('mod');
-  parts.push(
-    event.key.toLowerCase() === ' ' ? 'space' : event.key.toLowerCase()
-  );
+  const key = event.key.toLowerCase();
+  const physical = event.altKey ? codeKey(event.code) : null;
+  parts.push(physical ?? (key === ' ' ? 'space' : key === '+' ? 'plus' : key));
   return normalizeCombo(parts.join('+'));
 }
 
@@ -143,55 +167,144 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/**
+ * Where keyboard focus is, for hotkey dispatch:
+ *
+ * - `composition`: an input method editor is composing text; every key
+ *   belongs to it.
+ * - `recording`: a shortcut recorder (`[data-shortcut-recorder]`) waits for
+ *   keys; it handles them itself.
+ * - `text`: a text field; keys type, only Esc reaches the Terminal.
+ * - `dialog`: a modal dialog; only Esc reaches the Terminal.
+ * - `global`: anything else; every binding applies.
+ */
+export type FocusScope =
+  'composition' | 'recording' | 'text' | 'dialog' | 'global';
+
+/**
+ * Returns whether `target` sits inside an element matching `selector`.
+ * @param target Event target.
+ * @param selector CSS selector.
+ * @return False for targets that are not elements.
+ */
+function within(target: EventTarget | null, selector: string): boolean {
+  // Duck-typed like `isTypingTarget`.
+  const element = target as {closest?: (query: string) => unknown} | null;
+  return typeof element?.closest === 'function'
+    ? element.closest(selector) != null
+    : false;
+}
+
+/**
+ * Returns the focus scope a keyboard event happens in.
+ * @param event Keyboard event.
+ * @return Innermost scope: composition, then recording, text, dialog and
+ *     global.
+ */
+export function focusScopeOf(event: KeyEventLike): FocusScope {
+  if (
+    event.isComposing === true ||
+    event.key === 'Process' ||
+    event.keyCode === 229
+  ) {
+    return 'composition';
+  }
+  if (within(event.target, '[data-shortcut-recorder]')) return 'recording';
+  if (isTypingTarget(event.target)) return 'text';
+  if (within(event.target, '[role="dialog"][aria-modal="true"]')) {
+    return 'dialog';
+  }
+  return 'global';
+}
+
 /** Hotkey registry that can be driven by DOM keydown events. */
 export interface HotkeyHost extends HotkeyRegistry {
   /**
-   * Handles a keydown event.
+   * Handles a keydown event; at most one command runs.
    * @param event Keyboard event.
    * @return True when a binding started its command (callers should then
    *     call `preventDefault`).
    */
   handle(event: KeyEventLike): boolean;
   /**
-   * Lists current bindings.
-   * @return Live read-only map from normalized combo to command id.
+   * Replaces the configurable keymap layer, which takes precedence over
+   * the fixed bindings made with `bind`.
+   * @param bindings Map from normalized combo to command id.
+   */
+  setKeymap(bindings: ReadonlyMap<string, string>): void;
+  /**
+   * Lists the bindings in effect: the keymap layer, then the fixed
+   * bindings whose combo the keymap does not take.
+   * @return Map from normalized combo to command id.
    */
   bindings(): ReadonlyMap<string, string>;
+  /**
+   * Lists the fixed bindings made with `bind`.
+   * @return Live read-only map from normalized combo to command id.
+   */
+  fixed(): ReadonlyMap<string, string>;
 }
 
 /**
  * Creates a hotkey registry bound to a command registry.
  *
- * Combos are ignored while the user types into a field, except `escape`.
+ * A key runs at most one command. During IME composition and while a
+ * shortcut is recorded nothing runs; in text fields and modal dialogs only
+ * a fixed `escape` binding runs. Elsewhere the keymap layer wins over the
+ * fixed bindings, and a binding whose command is not registered (its
+ * feature is off) lets the next one have the key.
  * @param commands Command registry used to execute bindings.
  * @return Hotkey host.
  */
 export function createHotkeyRegistry(commands: CommandRegistry): HotkeyHost {
-  const bindings = new Map<string, string>();
+  const fixed = new Map<string, string>();
+  let keymap: ReadonlyMap<string, string> = new Map();
+  /**
+   * Starts a registered command.
+   * @param commandId Command id, if any.
+   * @return True when the command exists and was started.
+   */
+  function run(commandId: string | undefined): boolean {
+    if (!commandId || !commands.list().some(c => c.id === commandId)) {
+      return false;
+    }
+    // Keydown handling is synchronous and has no one to report to; a
+    // failing command must not become an unhandled rejection.
+    void commands.execute(commandId).catch(() => undefined);
+    return true;
+  }
   return {
     bind(combo, commandId) {
       const normalized = normalizeCombo(combo);
-      if (bindings.has(normalized)) {
+      if (fixed.has(normalized)) {
         throw new Error(`Hotkey already bound: ${normalized}`);
       }
-      bindings.set(normalized, commandId);
+      fixed.set(normalized, commandId);
       return () => {
-        if (bindings.get(normalized) === commandId) bindings.delete(normalized);
+        if (fixed.get(normalized) === commandId) fixed.delete(normalized);
       };
     },
     handle(event) {
+      const scope = focusScopeOf(event);
+      if (scope === 'composition' || scope === 'recording') return false;
       const combo = comboFromEvent(event);
-      if (isTypingTarget(event.target) && combo !== 'escape') return false;
-      const commandId = bindings.get(combo);
-      if (!commandId) return false;
-      // Keydown handling is synchronous and has no one to report to; a
-      // failing or since-removed command must not become an unhandled
-      // rejection.
-      void commands.execute(commandId).catch(() => undefined);
-      return true;
+      if (scope !== 'global') {
+        return combo === 'escape' && run(fixed.get(combo));
+      }
+      return run(keymap.get(combo)) || run(fixed.get(combo));
+    },
+    setKeymap(bindings) {
+      keymap = new Map(bindings);
     },
     bindings() {
-      return bindings;
+      const merged = new Map(keymap);
+      for (const [combo, commandId] of fixed) {
+        if (!merged.has(combo)) merged.set(combo, commandId);
+      }
+      return merged;
+    },
+    fixed() {
+      return fixed;
     },
   };
 }

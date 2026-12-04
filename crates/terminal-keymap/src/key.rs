@@ -40,7 +40,8 @@ macro_rules! keys {
 
             /// Returns the lowercase spelling of `self` used by the TypeScript
             /// Terminal's normalized combos (the DOM `KeyboardEvent.key`
-            /// value, lowercased).
+            /// value, lowercased, except `plus` for `+`, which joins the
+            /// parts of a combo).
             pub const fn combo_name(self) -> &'static str {
                 match self {
                     $(Key::$variant => $combo,)*
@@ -116,7 +117,7 @@ keys! {
     PageDown => "PageDown", "Page Down", "pagedown";
     Minus => "Minus", "-", "-";
     Equals => "Equals", "=", "=";
-    Plus => "Plus", "+", "+";
+    Plus => "Plus", "+", "plus";
     Comma => "Comma", ",", ",";
     Period => "Period", ".", ".";
     Slash => "Slash", "/", "/";
@@ -147,6 +148,7 @@ const ALIASES: &[(&str, Key)] = &[
     ("backquote", Key::Backtick),
     ("bracketleft", Key::OpenBracket),
     ("bracketright", Key::CloseBracket),
+    ("+", Key::Plus),
 ];
 
 impl Key {
@@ -248,6 +250,8 @@ mod tests {
         assert_eq!(Key::from_name("Digit7"), Some(Key::Digit7));
         assert_eq!(Key::from_name("t"), Some(Key::T));
         assert_eq!(Key::from_name("/"), Some(Key::Slash));
+        assert_eq!(Key::from_name("+"), Some(Key::Plus));
+        assert_eq!(Key::from_name("plus"), Some(Key::Plus));
         assert_eq!(Key::from_name("pagedown"), Some(Key::PageDown));
         assert_eq!(Key::from_name("Keyboard"), None);
         assert_eq!(Key::from_name("Nope"), None);

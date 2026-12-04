@@ -21,6 +21,7 @@ import {
   paneKey,
   parseWorkspaceFile,
   startReplay,
+  terminalHotkeysFor,
   type WorkspaceFileParseResult,
 } from '@joseph/terminal-shell';
 import type {ChartFeedState} from '../../shell/feed-status';
@@ -330,9 +331,11 @@ export function chartToolsFeature(runtime: TerminalRuntime): WebFeature {
             input.click();
           },
         }),
-        ctx.hotkeys.bind('alt+shift+r', 'chart.replay.toggle'),
-        ctx.hotkeys.bind('alt+shift+s', 'chart.screenshot'),
-        ctx.hotkeys.bind('alt+0', 'chart.fit'),
+        // Screenshot and fit also have keymap shortcuts (chart snapshot and
+        // reset view); these are the fixed Terminal keys.
+        ...terminalHotkeysFor(['chart.replay.toggle', 'chart.fit']).map(
+          ([combo, id]) => ctx.hotkeys.bind(combo, id)
+        ),
       ];
       return () => {
         for (const dispose of disposers.splice(0).reverse()) {

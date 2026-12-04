@@ -56,7 +56,11 @@ export interface ToolManifest {
    * tools this is the minimum.
    */
   anchorCount: number;
-  /** Optional hotkey hint, e.g. `alt+t`. */
+  /**
+   * Optional hotkey hint, e.g. `alt+t`. The Terminal ignores it: tool
+   * shortcuts come from its keymap (`@joseph/contracts/default-keymap.json`
+   * and the user's overrides).
+   */
   hotkey?: string;
   /**
    * How the drawing is created: fixed anchors (default), one anchor per

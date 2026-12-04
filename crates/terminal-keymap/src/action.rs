@@ -885,7 +885,9 @@ impl ActionId {
     }
 
     /// Returns the stable string ID of `self`, used as the key of saved
-    /// overrides and as the Terminal command ID.
+    /// overrides. It is also the Terminal command ID where the Terminal had
+    /// that command first; the Terminal maps the other IDs to its own
+    /// commands.
     pub const fn id(self) -> &'static str {
         match (self, self.meta()) {
             (ActionId::Tool(tool), _) => tool.meta().id,
@@ -928,6 +930,28 @@ impl ActionId {
             (ActionId::Tool(tool), _) => tool.meta().default,
             (_, Some(meta)) => meta.default,
             (_, None) => None,
+        }
+    }
+
+    /// Returns the chord the Web build binds to `self` by default instead of
+    /// a default chord that browsers keep for their own tabs and windows
+    /// (see [`Chord::is_browser_reserved`]), or `None` when the default
+    /// reaches the page. The desktop app keeps the default.
+    pub const fn web_alternative(self) -> Option<Chord> {
+        use ActionId::*;
+        /// Holds the primary modifier, Alt and Shift together.
+        const PRIMARY_ALT_SHIFT: Modifiers = Modifiers {
+            primary: true,
+            alt: true,
+            shift: true,
+        };
+        match self {
+            NextWorkspace => Some(Chord::new(Modifiers::ALT_SHIFT, Key::PageDown)),
+            PrevWorkspace => Some(Chord::new(Modifiers::ALT_SHIFT, Key::PageUp)),
+            NewWorkspace => Some(Chord::new(Modifiers::PRIMARY_ALT, Key::N)),
+            CloseWorkspace => Some(Chord::new(Modifiers::PRIMARY_ALT, Key::X)),
+            ReopenWorkspace => Some(Chord::new(PRIMARY_ALT_SHIFT, Key::T)),
+            _ => None,
         }
     }
 
@@ -1194,6 +1218,33 @@ mod tests {
                 Some(combo)
             );
         }
+    }
+
+    /// Checks that exactly the browser-reserved defaults have a Web
+    /// alternative, and that each alternative reaches the page, may be
+    /// assigned and takes no other action's default or another alternative.
+    #[test]
+    fn web_alternatives() {
+        let defaults: BTreeSet<Chord> = ActionId::ALL
+            .into_iter()
+            .filter_map(ActionId::default_chord)
+            .collect();
+        let mut seen = BTreeSet::new();
+        for action in ActionId::ALL {
+            let reserved = action
+                .default_chord()
+                .is_some_and(Chord::is_browser_reserved);
+            let Some(alternative) = action.web_alternative() else {
+                assert!(!reserved, "{action:?} needs a Web alternative");
+                continue;
+            };
+            assert!(reserved, "{action:?} has a default the page receives");
+            assert!(!alternative.is_browser_reserved(), "{action:?}");
+            assert!(alternative.is_assignable(), "{action:?}");
+            assert!(!defaults.contains(&alternative), "{action:?}");
+            assert!(seen.insert(alternative), "{action:?}");
+        }
+        assert_eq!(seen.len(), 5);
     }
 
     /// Checks categories and workspace numbering.

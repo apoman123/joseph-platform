@@ -28,7 +28,6 @@ export const horizontalLineTool: ToolPlugin = {
     group: 'lines',
     icon: 'minus',
     anchorCount: 1,
-    hotkey: 'alt+h',
   },
   defaultStyle: palette => ({
     color: palette.user,

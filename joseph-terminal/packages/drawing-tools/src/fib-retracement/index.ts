@@ -85,7 +85,6 @@ export const fibRetracementTool: ToolPlugin = {
     group: 'fibonacci',
     icon: 'align-justify',
     anchorCount: 2,
-    hotkey: 'alt+f',
   },
   defaultStyle: palette => ({
     color: palette.user,

@@ -5,33 +5,9 @@
  */
 
 /**
- * @fileoverview Default hotkeys and the command-palette model.
+ * @fileoverview The command-palette model (default hotkeys live in
+ * `keymap.ts`).
  */
-
-/**
- * Default key bindings: normalized combos (modifiers in `shift`, `alt`,
- * `mod` order, where `mod` is Ctrl or Cmd, then the lowercase key) mapped to
- * command ids.
- */
-export const DEFAULT_HOTKEYS: Readonly<Record<string, string>> = {
-  'mod+k': 'palette.open',
-  'mod+z': 'drawing.undo',
-  'shift+mod+z': 'drawing.redo',
-  'mod+y': 'drawing.redo',
-  'escape': 'drawing.cancel',
-  'delete': 'drawing.delete',
-  'backspace': 'drawing.delete',
-  'alt+t': 'drawing.tool.trendline',
-  'alt+h': 'drawing.tool.horizontal-line',
-  'alt+r': 'drawing.tool.rectangle',
-  'alt+f': 'drawing.tool.fib-retracement',
-  'alt+m': 'market.overview.toggle',
-  'shift+alt+m': 'drawing.tool.price-range',
-  'alt+1': 'layout.1',
-  'alt+2': 'layout.2h',
-  'alt+4': 'layout.4',
-  'alt+8': 'layout.8',
-};
 
 /** One command listed in the command palette. */
 export interface PaletteEntry {

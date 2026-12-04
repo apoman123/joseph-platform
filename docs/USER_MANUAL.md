@@ -241,19 +241,28 @@ Nothing in the browser enables live trading. The engine checks every order again
 
 ⌘ is Ctrl on Windows and Linux.
 
+**Settings:** the keyboard button in the top bar (or ⌘K → *Keyboard shortcuts*) lists every configurable action by category with its key. *Change*, then press the new keys: Esc cancels, Delete leaves the action without a key. A warning names any other action on the same keys (the one you set runs). *Reset* restores one default, *Reset all* every one. Changes save at once in this browser and survive updates. Actions marked *Unavailable* have no Terminal feature yet. Browsers keep some keys (⌘T, ⌘W, ⌘Tab, …); the Terminal then uses the alternative shown in the list. Shortcuts never fire while you type in a field, an input method is composing, or a dialog has focus.
+
+Default keys (the settings list all of them):
+
 | Keys | Action |
 |---|---|
 | ⌘K | Command palette |
-| ⌘Z; ⇧⌘Z or ⌘Y | Undo; redo |
+| ⌘Z; ⌘Y or ⇧⌘Z | Undo; redo |
 | Delete, Backspace | Delete the selected drawing |
 | Esc | Cancel a drawing or clear the selection |
-| Alt T / H / R / F | Trendline / horizontal line / rectangle / Fib |
-| Alt ⇧ M | Measure |
+| Alt T / H / F, Alt ⇧ R | Trendline / horizontal line / Fib / rectangle |
+| Alt ⇧ Q | Measure (price range) |
 | Alt M | Market overview (Esc zooms out, then closes it) |
-| Alt 1 / 2 / 4 / 8 | One / two side by side / four / eight charts |
-| Alt B / Alt S | Buy / sell ticket |
-| Alt 0 | Fit all bars |
-| Alt ⇧ R / Alt ⇧ S | Replay / screenshot |
+| Alt R / Alt S | Fit all bars / screenshot |
+| Alt L / Alt P | Log / percent price scale |
+| Alt PgDn / Alt PgUp | Next / previous chart layout |
+| Alt ← → ↑ ↓ | Focus the chart in that direction |
+| ⌘ Alt H | Hide or show all drawings |
+| Alt W | Add the chart's symbol to the watchlist |
+| Alt 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed) |
+| Alt B / Alt N | Buy / sell ticket (fixed) |
+| Alt 0 / Alt K | Fit all bars / replay (fixed) |
 
 ## Troubleshooting
 

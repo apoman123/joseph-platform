@@ -34,7 +34,7 @@ import {
 } from '../features/shell/chart-tools-feature';
 import {DataWindow} from './data-window';
 import {DrawingStyleBar} from './drawing-style-bar';
-import {groupTools, hotkeyHint} from './drawing-toolbar';
+import {groupTools} from './drawing-toolbar';
 import {
   IndicatorSettingsDialog,
   collectInputs,
@@ -43,6 +43,7 @@ import {
 import {useStudyRuns} from './python-studies';
 import {useStore} from './react-bindings';
 import {RuntimeProvider} from './runtime-context';
+import {commandShortcutLabels, withShortcut} from './shortcuts';
 import {savedDockSize} from './slot-host';
 import {TopBar} from './top-bar';
 
@@ -448,9 +449,16 @@ describe('drawing editing UI', () => {
     expect(savedDockSize('abc', 'bottom')).toBeNull();
   });
 
-  it('shows tool hotkeys with capitalized modifiers like the top bar', () => {
-    expect(hotkeyHint('alt+t')).toBe('Alt + T');
-    expect(hotkeyHint('alt+shift+r')).toBe('Alt + Shift + R');
+  it('shows tool shortcuts from the keymap like the top bar', () => {
+    const labels = commandShortcutLabels({}, false);
+    expect(labels.get('drawing.tool.trendline')).toBe('Alt+T');
+    expect(labels.get('drawing.tool.rectangle')).toBe('Alt+Shift+R');
+    expect(
+      withShortcut('Trendline', labels.get('drawing.tool.trendline'))
+    ).toBe('Trendline (Alt+T)');
+    expect(withShortcut('Curve', labels.get('drawing.tool.curve'))).toBe(
+      'Curve'
+    );
   });
 });
 

@@ -29,7 +29,6 @@ export const trendlineTool: ToolPlugin = {
     group: 'lines',
     icon: 'trending-up',
     anchorCount: 2,
-    hotkey: 'alt+t',
   },
   defaultStyle: palette => ({
     color: palette.user,

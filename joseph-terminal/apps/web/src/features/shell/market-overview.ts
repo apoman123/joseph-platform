@@ -11,7 +11,6 @@ import type {FeatureStatus} from '@joseph/feature-registry';
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
 import {shellManifest} from './manifest';
-import {bindDefaultHotkeys} from './shell-features';
 
 /** Feature and workspace-state key for the market overview. */
 export const MARKET_OVERVIEW_FEATURE = 'shell.marketOverview';
@@ -93,10 +92,6 @@ export function marketOverviewFeature(runtime: TerminalRuntime): WebFeature {
           );
         },
       });
-      bindDefaultHotkeys(
-        (combo, id) => ctx.hotkeys.bind(combo, id),
-        [TOGGLE_MARKET_OVERVIEW]
-      );
       let previous = ctx.selection.get();
       let active = true;
       const unsubscribe = ctx.selection.subscribe(next => {

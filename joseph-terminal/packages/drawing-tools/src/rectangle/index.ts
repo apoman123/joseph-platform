@@ -32,7 +32,6 @@ export const rectangleTool: ToolPlugin = {
     group: 'shapes',
     icon: 'square',
     anchorCount: 2,
-    hotkey: 'alt+r',
   },
   defaultStyle: palette => ({
     color: palette.user,

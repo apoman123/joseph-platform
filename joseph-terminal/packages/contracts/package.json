@@ -7,7 +7,8 @@
   "description": "Versioned JSON Schemas, generated TypeScript types and API client ports shared by the terminal and the Python engines.",
   "exports": {
     ".": "./src/index.ts",
-    "./builtin-scripts.json": "./openapi/builtin-scripts.json"
+    "./builtin-scripts.json": "./openapi/builtin-scripts.json",
+    "./default-keymap.json": "./keymap/default-keymap.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

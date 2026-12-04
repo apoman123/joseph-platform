@@ -14,11 +14,12 @@
  */
 
 'use client';
-import {filterPalette} from '@joseph/terminal-shell';
+import {comboLabel, filterPalette} from '@joseph/terminal-shell';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 import {formatUtcTime} from './format';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
+import {isMacPlatform} from './shortcuts';
 import {SlotInline} from './slot-host';
 
 /**
@@ -109,8 +110,9 @@ export function CommandPalette(): ReactElement | null {
   // palette re-read bindings and commands each time it opens.
   const hotkeyHints = useMemo(() => {
     const hints = new Map<string, string>();
+    const mac = isMacPlatform();
     for (const [combo, id] of runtime.hotkeys.bindings()) {
-      hints.set(id, combo);
+      if (!hints.has(id)) hints.set(id, comboLabel(combo, mac));
     }
     return hints;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `state.open` re-reads the mutable registries each time the palette opens
