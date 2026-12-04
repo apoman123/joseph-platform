@@ -11,7 +11,8 @@
  * Every package that `pnpm licenses list --prod` reports must have a license
  * on `ALLOWED` or match a reviewed entry in `EXCEPTIONS`, and both
  * docs/THIRD_PARTY_NOTICES.md and NOTICE must carry the TradingView
- * Lightweight Charts attribution that its Apache-2.0 license requires. Exits
+ * Lightweight Charts attribution that its Apache-2.0 license requires. The
+ * preserved upstream TradeX notices must remain in licenses/tradex/. Exits
  * with status 1 and lists each problem otherwise.
  */
 
@@ -114,6 +115,14 @@ if (
   )
 ) {
   problems.push('NOTICE must preserve the upstream TradeX attribution');
+}
+// The upstream AGPL section 7 terms require keeping its NOTICE file.
+for (const name of ['NOTICE', 'TRADEMARK.md', 'LICENSE']) {
+  if (!existsSync(join(ROOT, 'licenses', 'tradex', name))) {
+    problems.push(
+      `licenses/tradex/${name} (upstream TradeX notice) is missing`
+    );
+  }
 }
 
 const notices = join(ROOT, 'docs', 'THIRD_PARTY_NOTICES.md');

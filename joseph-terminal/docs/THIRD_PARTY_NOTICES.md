@@ -19,17 +19,28 @@ Not included, by policy: TradingView Advanced Charts / Trading Platform code or 
 
 Modified from [TradeX by Saifullah Shafin](https://github.com/saifullahshafin/open-source-tradingview),
 commit `f8532c31af5060ee4dbafcce11fef0ea8f984aeb` (AGPL-3.0-only with the additional
-attribution terms in `third_party/tradex/NOTICE`). The upstream snapshot, original
-notices, license texts and SHA-256 inventory are in `third_party/tradex/`.
+attribution terms in `licenses/tradex/NOTICE`). The upstream's original `NOTICE`,
+`LICENSE`, `TRADEMARK.md`, `THIRD_PARTY_NOTICES.md` and `licenses/` texts are kept
+unchanged in `licenses/tradex/`; they apply to the TradeX-derived code that remains
+(the drawing bridge in `packages/drawing-tools/src/reference/`, parts of the shell,
+and the market engine's public-source and Deriv adapters).
 The modified application uses Joseph branding; upstream trademarks are not granted.
 
-The drawing bridge uses `lightweight-charts-drawing@0.6.2` (MIT), the same version
-pinned by that upstream snapshot. Its renderer-neutral scene, placement, drag and
+The full upstream source snapshot (`third_party/tradex/`) was retired from the tree
+on 2026-12-04. It was never imported, served or executed. Its file list and SHA-256
+inventory (`UPSTREAM.json`) remain in git history, last at commit
+`528c9ca2944ad93af50dccd249ec689f00fc328c`. Earlier releases, which shipped the
+snapshot, keep their own source and notices. The upstream `THIRD_PARTY_NOTICES.md`
+lists bundles (Vela, PineTS, KLineChart and others) that were only in that snapshot
+and are not part of this release.
+
+The drawing bridge uses `lightweight-charts-drawing@0.6.2` (MIT, license text in
+`licenses/tradex/licenses/MIT-lightweight-charts-drawing.txt`), the same version
+pinned by the upstream release. Its renderer-neutral scene, placement, drag and
 hit-test core supplies 86 tools. Joseph owns documents, command history, locking,
 visibility, persistence, permissions and the Python-authoritative trading pipeline.
 
-The reference snapshot contains upstream Pine source and bundles for provenance.
-They are not imported, served or executed by Joseph. No Pine editor, PineTS runtime,
+No upstream Pine source or bundles ship with Joseph. No Pine editor, PineTS runtime,
 TradingView script scraping, Supabase account service, upstream installer or SSH
 restart endpoint is enabled. Python remains the only user script language.
 

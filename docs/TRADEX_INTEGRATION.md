@@ -24,13 +24,26 @@ The reviewed upstream revision is
 - Trading remains in the execution engine. Adding a data provider does not add
   a trading account, broker mapping or permission to place orders there.
 
-The complete reference snapshot is preserved under
-`joseph-terminal/third_party/tradex/`, including its original license and notices.
-Its files are reference material, not a second application served by Joseph.
-`pnpm upstream:check` verifies every preserved file against the pinned SHA-256
-inventory. Changes belong in Joseph adapters and features rather than in that
-snapshot. Upstream installers, remote restart commands and sign-in services are
-not run by the application.
+The upstream's original `LICENSE`, `NOTICE`, `TRADEMARK.md`,
+`THIRD_PARTY_NOTICES.md` and component license texts are kept unchanged in
+`joseph-terminal/licenses/tradex/`, which the terminal image ships. They cover
+the TradeX-derived code that remains in Joseph. Changes belong in Joseph
+adapters and features. Upstream installers, remote restart commands and sign-in
+services are not run by the application.
+
+### Upstream snapshot retired (2026-12-04)
+
+Until 2026-12-04 the complete upstream source tree was kept, byte for byte, as an
+unserved reference under `joseph-terminal/third_party/tradex/`, checked against
+the SHA-256 inventory in its `UPSTREAM.json` by `pnpm upstream:check`. Nothing
+imported, served or executed it, so it was removed together with that check and
+the scanner exceptions that only existed for it. Provenance now lives in git
+history: the last tree with the snapshot and its `UPSTREAM.json` is the
+migration baseline commit `528c9ca2944ad93af50dccd249ec689f00fc328c`
+(`git show 528c9ca:joseph-terminal/third_party/tradex/UPSTREAM.json`), and
+`tools/source_inventory.py --ref 528c9ca` still compares the tree against it.
+Earlier releases keep their own source and notices. The gitleaks allowlists for
+the snapshot's paths stay because the full-history secret scan still reads them.
 
 ## Native data providers
 
@@ -126,24 +139,23 @@ This is a modified application with Joseph branding. Upstream trademarks and
 logos are not used as Joseph branding. The source and build instructions are
 available in [the Joseph repository](https://github.com/apoman123/joseph-platform).
 Container images preserve the applicable license and notice files. CI verifies
-the approved aggregate license, notices and pinned upstream inventory, and
-rejects Pine runtimes in production dependencies.
+the approved aggregate license and notices, including the preserved upstream
+notices in `joseph-terminal/licenses/tradex/`, and rejects Pine runtimes in
+production dependencies.
 
 Historical Taiwan price adjustment, intraday limits and cache behavior are
 documented in [Market data scope](MARKET_DATA_SCOPE.md#corporate-action-price-basis).
 
 ## Security analysis boundary
 
-The immutable `third_party/tradex` snapshot is an unserved source reference. Its
-Python server, setup helpers, browser pages and prebuilt alternative engines are
-not imported by Joseph, mounted as static files, or copied into the isolated
-script runner. Runtime drawing behavior comes through the reviewed Joseph
+The upstream Python server, setup helpers, browser pages and prebuilt
+alternative engines are not part of Joseph; since 2026-12-04 they are not in
+the tree either. Runtime drawing behavior comes through the reviewed Joseph
 adapter and installed drawing-core dependency; provider behavior runs through
 the market engine's ports.
 
-CodeQL analyzes Joseph's active adapters, application and engines. It excludes
-only that pinned reference tree, whose original server/setup/browser flows
-otherwise produce findings unrelated to Joseph's deployed attack surface.
-The dependency boundary check forbids runtime imports from the reference tree.
-Secret scanning, source checksum validation and license checks still include
-the snapshot; no active application directory is exempted.
+CodeQL analyzes every tracked source; no directory is excluded. Secret scanning
+and license checks cover the whole tree. The full-history gitleaks scan keeps
+exact-path allowlists for the retired snapshot's published values (checksums,
+public symbols and an upstream anon key) because older commits still contain
+them.

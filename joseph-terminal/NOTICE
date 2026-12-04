@@ -16,6 +16,8 @@ those files; see licenses/MIT-joseph-original.txt.
 
 Based on TradeX by Saifullah Shafin - https://github.com/saifullahshafin/open-source-tradingview
 Modified from TradeX; Joseph is not an official TradeX release. See the preserved
-third_party/tradex/NOTICE, LICENSE, TRADEMARK.md and THIRD_PARTY_NOTICES.md.
+licenses/tradex/NOTICE, LICENSE, TRADEMARK.md and THIRD_PARTY_NOTICES.md. Earlier
+releases, which also shipped the upstream source snapshot, keep their own notices.
 
-Drawing geometry: lightweight-charts-drawing 0.6.2, MIT, copyright its contributors.
+Drawing geometry: lightweight-charts-drawing 0.6.2, MIT, copyright its contributors;
+license text in licenses/tradex/licenses/MIT-lightweight-charts-drawing.txt.

@@ -54,7 +54,6 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 COPY --from=build --chown=node:node /repo/LICENSE /repo/NOTICE ./
 COPY --from=build --chown=node:node /repo/licenses ./licenses
-COPY --from=build --chown=node:node /repo/third_party/tradex ./third_party/tradex
 # The node image's built-in non-root user.
 USER node
 EXPOSE 3000

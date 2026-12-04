@@ -1,7 +1,2 @@
-# Analyze deployed Joseph code. The byte-preserved TradeX snapshot is an
-# unserved reference archive, not a Python module or browser asset of the app.
-# Its checksums, licenses and secrets remain checked by dedicated CI steps.
+# Analyze deployed Joseph code. Every tracked source file is in scope.
 name: Joseph application sources
-
-paths-ignore:
-  - joseph-terminal/third_party/tradex/**

@@ -28,11 +28,16 @@ regexes = [
   '''^QUFQTHwyMDI2LTExLTE5$''',
 ]
 
+# The rule allowlists below cover the TradeX upstream snapshot that was
+# retired from the tree on 2026-12-04. The files no longer exist, but the
+# full-history scan in security.yml still reads them from older commits, so
+# these exact-path exceptions must stay.
+
 [[rules]]
 id = "generic-api-key"
 
   [[rules.allowlists]]
-  description = "Pinned source SHA-256 checksums, validated by upstream:check"
+  description = "Pinned source SHA-256 checksums of the retired upstream snapshot"
   condition = "AND"
   paths = ['''^joseph\-terminal/third_party/tradex/UPSTREAM\.json$''']
   regexes = ['''^[0-9a-f]{64}$''']
@@ -53,7 +58,7 @@ id = "generic-api-key"
 id = "coinbase-access-token"
 
   [[rules.allowlists]]
-  description = "Pinned source SHA-256 checksums, validated by upstream:check"
+  description = "Pinned source SHA-256 checksums of the retired upstream snapshot"
   condition = "AND"
   paths = ['''^joseph\-terminal/third_party/tradex/UPSTREAM\.json$''']
   regexes = ['''^[0-9a-f]{64}$''']

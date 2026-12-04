@@ -4,7 +4,9 @@ Original license: licenses/MIT-joseph-original.txt.
 
 Based on TradeX by Saifullah Shafin - https://github.com/saifullahshafin/open-source-tradingview
 Modified from TradeX. Upstream copyright, license, additional terms and component
-notices are preserved in joseph-terminal/third_party/tradex/.
+notices are preserved in joseph-terminal/licenses/tradex/. The full upstream source
+snapshot was retired from the tree on 2026-12-04; earlier releases keep their own
+source and notices.
 Joseph is not an official TradeX release and does not use its name or logo as branding.
 
 Terminal component attribution: joseph-terminal/NOTICE and

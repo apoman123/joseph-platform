@@ -15,7 +15,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 
-_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_ROOT = pathlib.Path(__file__).resolve().parents[1]
 _TRADEX_CHANGE = "f446765f48aa30cf739be96344022085e63011de"
 _TRADEX_DIR = "joseph-terminal/third_party/tradex/"
 _SPDX = re.compile(
