@@ -17,3 +17,7 @@ deploy/secrets/
 # Licensed overview data and market-data access tokens
 /deploy/overview-data/
 /deploy/sp500-data/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
