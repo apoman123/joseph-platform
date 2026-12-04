@@ -1,0 +1,17 @@
+{
+  "error": [],
+  "result": {
+    "XXBTZUSD": {
+      "altname": "XBTUSD",
+      "wsname": "XBT/USD",
+      "aclass_base": "currency",
+      "base": "XXBT",
+      "aclass_quote": "currency",
+      "quote": "ZUSD",
+      "pair_decimals": 1,
+      "cost_decimals": 5,
+      "lot_decimals": 8,
+      "status": "online"
+    }
+  }
+}

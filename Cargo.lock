@@ -1153,6 +1153,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1182,6 +1183,7 @@ dependencies = [
  "async-stream",
  "axum",
  "futures-util",
+ "jiff",
  "joseph-contracts",
  "joseph-market-core",
  "joseph-market-feeds",

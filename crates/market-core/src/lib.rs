@@ -2,6 +2,9 @@
 //! Read-only market application and its provider and clock ports.
 
 pub mod overview;
+mod router;
+
+pub use router::MarketRouter;
 
 use futures_util::{Stream, StreamExt, future::BoxFuture};
 use joseph_contracts::{
@@ -32,23 +35,23 @@ pub enum MarketError {
     #[error("{0}")]
     InvalidRequest(&'static str),
     /// The upstream response failed or contained invalid market data.
-    #[error("Binance data unavailable")]
+    #[error("venue data unavailable")]
     Unavailable,
     /// The upstream venue asked clients to slow down.
-    #[error("Binance rate limit reached")]
+    #[error("venue rate limit reached")]
     RateLimited,
     /// The upstream closed its stream.
-    #[error("Binance stream disconnected; reconnecting")]
+    #[error("venue stream disconnected; reconnecting")]
     Disconnected,
     /// A lagging subscriber or a deep outage requires a new history snapshot.
     #[error("candle history snapshot required")]
     SnapshotRequired,
 }
 
-/// Binance candle series identity within the migration slice.
+/// Candle series identity within the migration slice.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Series {
-    /// Canonical Binance market and exchange symbol.
+    /// Canonical venue, market type and native market ID.
     pub instrument: Instrument,
     /// UTC timeframe asked of the provider.
     pub timeframe: Timeframe,
@@ -84,10 +87,50 @@ pub trait Clock: Send + Sync {
     fn now_ms(&self) -> u64;
 }
 
-/// Read-only port for dense Binance candle history and native updates.
+/// How a provider delivers live updates for a series.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LiveMode {
+    /// The venue pushes candle updates over a native WebSocket channel.
+    NativeWebSocket,
+    /// The venue publishes no candle stream; the adapter polls REST history.
+    Polling {
+        /// Delay between successive REST requests.
+        interval: Duration,
+    },
+}
+
+/// What a provider offers for one instrument.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Capabilities {
+    /// Venue-native timeframes on the shared UTC grid.
+    pub timeframes: &'static [Timeframe],
+    /// Largest number of bars one history request returns.
+    pub history_page: u64,
+    /// Live update transport.
+    pub live: LiveMode,
+}
+
+/// Read-only port for dense candle history and live updates.
 pub trait MarketDataPort: Send + Sync {
-    /// Returns history provenance, including for an empty provider response.
-    fn history_provenance(&self) -> (FeedState, Source);
+    /// Returns the capabilities for `instrument`, or InvalidRequest when the
+    /// provider does not serve its venue, market type or native ID syntax.
+    fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError>;
+
+    /// Checks that the provider serves `series` and returns its capabilities.
+    /// Returns InvalidRequest for an unsupported instrument or timeframe.
+    fn validate(&self, series: &Series) -> Result<Capabilities, MarketError> {
+        let capabilities = self.capabilities(&series.instrument)?;
+        if !capabilities.timeframes.contains(&series.timeframe) {
+            return Err(MarketError::InvalidRequest(
+                "timeframe is not offered by the venue",
+            ));
+        }
+        Ok(capabilities)
+    }
+
+    /// Returns history provenance for `series`, including for an empty
+    /// provider response.
+    fn history_provenance(&self, series: &Series) -> (FeedState, Source);
 
     /// Fetches ascending candles for `window`, reporting transport or data failures.
     fn history(&self, window: HistoryWindow) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>>;
@@ -140,6 +183,7 @@ impl Market {
         series: Series,
         query: HistoryQuery,
     ) -> Result<CandleBatch, MarketError> {
+        self.provider.validate(&series)?;
         let as_of_ms = self.clock.now_ms();
         let timeframe = series.timeframe;
         let current = timeframe.floor(as_of_ms).ok_or(MarketError::Unavailable)?;
@@ -184,7 +228,7 @@ impl Market {
             first
         };
         let gaps = closed_gaps(&candles, coverage_start, end.min(current));
-        let (feed_state, source) = self.provider.history_provenance();
+        let (feed_state, source) = self.provider.history_provenance(&series);
         Ok(CandleBatch {
             schema_version: 1,
             instrument_id: series.instrument,
@@ -201,10 +245,18 @@ impl Market {
         })
     }
 
+    /// Returns the provider capabilities for `series`, or InvalidRequest when
+    /// no provider serves its instrument or timeframe.
+    pub fn capabilities(&self, series: &Series) -> Result<Capabilities, MarketError> {
+        self.provider.validate(series)
+    }
+
     /// Subscribes to the shared feed for `series` from within the Tokio runtime.
     /// Dropping the last returned stream cancels its provider connection. A
     /// subscriber that overruns its bounded queue must refresh its snapshot.
-    pub fn subscribe(&self, series: Series) -> CandleStream {
+    /// Returns InvalidRequest for a series that no provider serves.
+    pub fn subscribe(&self, series: Series) -> Result<CandleStream, MarketError> {
+        self.provider.validate(&series)?;
         let (feed, mut events) = {
             let mut feeds = self.feeds.lock().expect("market feed registry lock");
             let active = feeds.get(&series).and_then(Weak::upgrade).and_then(|feed| {
@@ -231,7 +283,7 @@ impl Market {
                 (feed, receiver)
             })
         };
-        Box::pin(async_stream::stream! {
+        Ok(Box::pin(async_stream::stream! {
             loop {
                 match events.recv().await {
                     Ok(event) => yield event,
@@ -243,11 +295,12 @@ impl Market {
                 }
             }
             drop(feed);
-        })
+        }))
     }
 
     /// Streams live updates for `series` and repairs closed bars before
-    /// forwarding new events after reconnect. Emits errors before each retry.
+    /// forwarding new events after reconnect. Emits errors before each retry
+    /// and stops after a request the provider rejects as invalid.
     fn run_series(&self, series: Series) -> CandleStream {
         let app = self.clone();
         Box::pin(async_stream::stream! {
@@ -312,6 +365,10 @@ impl Market {
                     }
                     Err(err) => err,
                 };
+                if matches!(&failure, MarketError::InvalidRequest(_)) {
+                    yield Err(failure);
+                    break;
+                }
                 let delay = if matches!(&failure, MarketError::RateLimited) {
                     Duration::from_secs(60)
                 } else {
@@ -451,9 +508,18 @@ mod tests {
     }
 
     impl MarketDataPort for TrackingProvider {
+        /// Accepts every instrument at one minute with native updates.
+        fn capabilities(&self, _instrument: &Instrument) -> Result<Capabilities, MarketError> {
+            Ok(Capabilities {
+                timeframes: &[Timeframe::Minute],
+                history_page: 1,
+                live: LiveMode::NativeWebSocket,
+            })
+        }
+
         /// Reports fixture history as live Binance REST data for the test.
-        fn history_provenance(&self) -> (FeedState, Source) {
-            (FeedState::Live, Source::Rest)
+        fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+            (FeedState::Live, Source::BINANCE_REST)
         }
 
         /// Returns the one confirmed bar in the test recovery window.
@@ -500,7 +566,7 @@ mod tests {
             taker_buy_method: None,
             is_final,
             revision: 0,
-            source: Source::WebSocket,
+            source: Source::BINANCE_WS,
             feed_state: FeedState::Live,
             received_at_ms: event_ts_ms + 50,
             event_ts_ms: Some(event_ts_ms),
@@ -530,8 +596,8 @@ mod tests {
             instrument: "binance:spot:BTCUSDT".parse().unwrap(),
             timeframe: Timeframe::Minute,
         };
-        let mut first = market.subscribe(series.clone());
-        let mut second = market.subscribe(series);
+        let mut first = market.subscribe(series.clone()).unwrap();
+        let mut second = market.subscribe(series).unwrap();
         tokio::time::timeout(Duration::from_secs(2), async {
             for expected_start in [0, 60_000] {
                 let first_candle = first.next().await.unwrap().unwrap();
