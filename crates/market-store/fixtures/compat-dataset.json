@@ -1,0 +1,87 @@
+{
+  "sparse": {
+    "instrument_id": "lighter:perp:ETH",
+    "provider": "lighter",
+    "bars": [
+      {
+        "start_ms": 1795000020000,
+        "open": "3120.5",
+        "high": "3121.25",
+        "low": "3119",
+        "close": "3120.75",
+        "base_volume": "12.345",
+        "quote_turnover": "38521.7",
+        "taker_buy_base_volume": "6.1",
+        "taker_buy_method": "classified",
+        "trade_count": 42,
+        "event_ts_ms": 1795000079900,
+        "source": "lighter.ws",
+        "received_at_ms": 1795000080015
+      },
+      {
+        "start_ms": 1795000080000,
+        "open": "3120.75",
+        "high": "3120.75",
+        "low": "3120.75",
+        "close": "3120.75",
+        "base_volume": "0",
+        "quote_turnover": null,
+        "taker_buy_base_volume": null,
+        "taker_buy_method": null,
+        "trade_count": null,
+        "event_ts_ms": null,
+        "source": "lighter.trades",
+        "received_at_ms": 1795000140002
+      }
+    ],
+    "coverage": [
+      [1795000020000, 1795000200000],
+      [1795000600000, 1795000660000]
+    ]
+  },
+  "outbox": [
+    {
+      "delivery_id": "dlv-0001",
+      "idempotency_key": "sig-5c1d0b0f6a3e4d2c9b8a7f6e5d4c3b2a:WEBHOOK:https://hooks.example.test/joseph",
+      "tenant_id": "tenant-01",
+      "channel": "WEBHOOK",
+      "target": "https://hooks.example.test/joseph",
+      "signal_index": 0,
+      "status": "PENDING",
+      "attempts": 2,
+      "next_attempt_ms": 1795253460000,
+      "last_error": "HTTP 503 from webhook",
+      "created_at_ms": 1795253400200,
+      "delivered_at_ms": null
+    },
+    {
+      "delivery_id": "dlv-0002",
+      "idempotency_key": "sig-5c1d0b0f6a3e4d2c9b8a7f6e5d4c3b2a:UI:tenant-01",
+      "tenant_id": "tenant-01",
+      "channel": "UI",
+      "target": "tenant-01",
+      "signal_index": 0,
+      "status": "DELIVERED",
+      "attempts": 1,
+      "next_attempt_ms": 1795253400200,
+      "last_error": null,
+      "created_at_ms": 1795253400200,
+      "delivered_at_ms": 1795253400300
+    },
+    {
+      "delivery_id": "dlv-0003",
+      "idempotency_key": "sig-7e3f2d2b8c5a6f4e1d0c9b8a7f6e5d4c:TELEGRAM:12345",
+      "tenant_id": "tenant-01",
+      "channel": "TELEGRAM",
+      "target": "12345",
+      "signal_index": 2,
+      "status": "DEAD",
+      "attempts": 8,
+      "next_attempt_ms": 1795260000000,
+      "last_error": "chat not found",
+      "created_at_ms": 1795253400250,
+      "delivered_at_ms": null
+    }
+  ],
+  "signal_indexes": [0, 1, 2]
+}

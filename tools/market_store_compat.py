@@ -1,0 +1,328 @@
+# Copyright 2026 Joseph Platform contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
+"""Writes and checks market databases through the Python Market adapters.
+
+The Rust ``joseph-market-store`` crate shares tables with the Python Market
+service. This script drives the Python side of the compatibility tests:
+
+* ``write PATH`` creates a SQLite database at ``PATH`` with the Python
+  adapters and stores the shared dataset;
+* ``verify PATH`` reads a database (written by Rust) with the Python
+  adapters and exits nonzero unless it holds exactly the shared dataset;
+* ``dump PATH`` writes the dataset with Python into a temporary database and
+  saves its SQL dump at ``PATH``.
+
+Run it from the repository root, for example::
+
+    uv run --project joseph-market-engine python tools/market_store_compat.py \
+        dump crates/market-store/fixtures/python-market.sql
+
+The dataset lives in ``crates/market-store/fixtures/compat-dataset.json``;
+signal bodies come from the contract fixture ``signal.fixture.json``.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import pathlib
+import sqlite3
+import sys
+import tempfile
+from collections.abc import Mapping
+from typing import Any
+
+import sqlalchemy as sa
+
+from joseph.alerts.adapters import sql as alert_sql
+from joseph.alerts.domain import model
+from joseph.domain import decimals
+from joseph.domain import instruments
+from joseph.domain import market
+from joseph.domain import quality
+from joseph.domain import timeframes
+from joseph.market_data.adapters import bar_archive_sql
+from joseph.platform import db
+from joseph.signals.adapters import sql as signal_sql
+from joseph.signals.app import ports as signal_ports
+from joseph.signals.domain import signal as signal_domain
+
+_ROOT = pathlib.Path(__file__).resolve().parents[1]
+_DATASET = _ROOT / "crates/market-store/fixtures/compat-dataset.json"
+_SIGNALS = (
+    _ROOT / "joseph-terminal/packages/contracts/fixtures/signal.fixture.json"
+)
+_MINUTE_MS = 60_000
+
+
+def _dataset() -> dict[str, Any]:
+    """Loads the shared dataset.
+
+    Returns:
+        The parsed dataset JSON.
+    """
+    return dict(json.loads(_DATASET.read_text()))
+
+
+def _signal_bodies(dataset: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Returns the contract signal bodies the dataset selects.
+
+    Each body is round-tripped through the Python signal model, so it is the
+    exact contract the Python repository stores (decimals such as ``rr``
+    lose trailing zeros).
+
+    Args:
+        dataset: Shared dataset.
+
+    Returns:
+        Signal contract objects in dataset order.
+    """
+    valid = json.loads(_SIGNALS.read_text())["valid"]
+    return [
+        signal_domain.Signal.from_contract(dict(valid[index])).to_contract()
+        for index in dataset["signal_indexes"]
+    ]
+
+
+def _optional(value: str | None) -> Any:
+    """Parses an optional decimal string.
+
+    Args:
+        value: Decimal text or ``None``.
+
+    Returns:
+        Decimal or ``None``.
+    """
+    return None if value is None else decimals.to_decimal(value)
+
+
+def _bars(dataset: Mapping[str, Any]) -> list[market.Candle]:
+    """Builds the dataset's sparse bars as final one-minute candles.
+
+    Args:
+        dataset: Shared dataset.
+
+    Returns:
+        Candles in dataset order.
+    """
+    sparse = dataset["sparse"]
+    instrument = instruments.InstrumentId.parse(sparse["instrument_id"])
+    rows = []
+    for bar in sparse["bars"]:
+        method = bar["taker_buy_method"]
+        rows.append(
+            market.Candle(
+                instrument_id=instrument,
+                timeframe=timeframes.Timeframe.M1,
+                start_ms=bar["start_ms"],
+                end_ms=bar["start_ms"] + _MINUTE_MS,
+                open=decimals.to_decimal(bar["open"]),
+                high=decimals.to_decimal(bar["high"]),
+                low=decimals.to_decimal(bar["low"]),
+                close=decimals.to_decimal(bar["close"]),
+                base_volume=decimals.to_decimal(bar["base_volume"]),
+                is_final=True,
+                source=bar["source"],
+                feed_state=quality.FeedState.LIVE,
+                received_at_ms=bar["received_at_ms"],
+                quote_turnover=_optional(bar["quote_turnover"]),
+                trade_count=bar["trade_count"],
+                event_ts_ms=bar["event_ts_ms"],
+                taker_buy_base_volume=_optional(bar["taker_buy_base_volume"]),
+                taker_buy_method=(
+                    None if method is None else market.BuyVolumeMethod(method)
+                ),
+            )
+        )
+    return rows
+
+
+def _deliveries(dataset: Mapping[str, Any]) -> list[model.DeliveryRecord]:
+    """Builds the dataset's outbox records.
+
+    Args:
+        dataset: Shared dataset.
+
+    Returns:
+        Delivery records in dataset order.
+    """
+    valid = json.loads(_SIGNALS.read_text())["valid"]
+    return [
+        model.DeliveryRecord(
+            delivery_id=row["delivery_id"],
+            idempotency_key=row["idempotency_key"],
+            tenant_id=row["tenant_id"],
+            channel=model.Channel(row["channel"]),
+            target=row["target"],
+            payload=dict(valid[row["signal_index"]]),
+            created_at_ms=row["created_at_ms"],
+            status=model.DeliveryStatus(row["status"]),
+            attempts=row["attempts"],
+            next_attempt_ms=row["next_attempt_ms"],
+            last_error=row["last_error"],
+            delivered_at_ms=row["delivered_at_ms"],
+        )
+        for row in dataset["outbox"]
+    ]
+
+
+def _engine(path: pathlib.Path) -> sa.Engine:
+    """Opens a SQLite database the way the Python service does.
+
+    Args:
+        path: Database file.
+
+    Returns:
+        Engine with the platform tables.
+    """
+    return db.create_engine(f"sqlite:///{path.resolve()}")
+
+
+def write(path: pathlib.Path) -> None:
+    """Creates the Python schema at ``path`` and stores the dataset.
+
+    Args:
+        path: New database file.
+
+    Raises:
+        SystemExit: If a row is rejected as a duplicate.
+    """
+    dataset = _dataset()
+    engine = _engine(path)
+    archive = bar_archive_sql.SqlBarArchive(engine)
+    alert_sql.create_schema(engine)
+    signal_sql.create_schema(engine)
+    sparse = dataset["sparse"]
+    archive.put(
+        instruments.InstrumentId.parse(sparse["instrument_id"]),
+        sparse["provider"],
+        _bars(dataset),
+        [tuple(span) for span in sparse["coverage"]],
+    )
+    outbox = alert_sql.SqlOutbox(engine)
+    for record in _deliveries(dataset):
+        if not outbox.enqueue(record):
+            sys.exit(f"duplicate delivery {record.delivery_id}")
+    signals = signal_sql.SqlSignalRepository(engine)
+    for body in _signal_bodies(dataset):
+        if not signals.add(signal_domain.Signal.from_contract(body)):
+            sys.exit(f"duplicate signal {body['signal_id']}")
+    engine.dispose()
+
+
+def _expect(label: str, actual: object, expected: object) -> list[str]:
+    """Compares two values.
+
+    Args:
+        label: What is compared.
+        actual: Value read.
+        expected: Value expected.
+
+    Returns:
+        A one-item list describing a mismatch, else an empty list.
+    """
+    if actual == expected:
+        return []
+    return [f"{label}: expected {expected!r}, got {actual!r}"]
+
+
+def verify(path: pathlib.Path) -> None:
+    """Reads ``path`` with the Python adapters and checks the dataset.
+
+    Args:
+        path: Database file written by the Rust store.
+
+    Raises:
+        SystemExit: On any mismatch, listing every difference.
+    """
+    dataset = _dataset()
+    engine = _engine(path)
+    archive = bar_archive_sql.SqlBarArchive(engine)
+    alert_sql.create_schema(engine)
+    signal_sql.create_schema(engine)
+    problems: list[str] = []
+    sparse = dataset["sparse"]
+    instrument = instruments.InstrumentId.parse(sparse["instrument_id"])
+    expected_bars = _bars(dataset)
+    first = expected_bars[0].start_ms
+    last = expected_bars[-1].end_ms
+    stored = archive.minutes(instrument, sparse["provider"], first, last)
+    problems += _expect("sparse bar count", len(stored), len(expected_bars))
+    for got, want in zip(stored, expected_bars, strict=False):
+        # A recorded bar without taker volume reads back without its method.
+        if want.taker_buy_base_volume is None:
+            want = dataclasses.replace(want, taker_buy_method=None)
+        problems += _expect(f"sparse bar {want.start_ms}", got, want)
+    spans = [tuple(span) for span in sparse["coverage"]]
+    problems += _expect(
+        "sparse coverage",
+        archive.coverage(instrument, sparse["provider"], 0, 2**62),
+        spans,
+    )
+    outbox = alert_sql.SqlOutbox(engine)
+    for record in _deliveries(dataset):
+        problems += _expect(
+            f"delivery {record.delivery_id}",
+            outbox.get(record.delivery_id),
+            record,
+        )
+    signals = signal_sql.SqlSignalRepository(engine)
+    bodies = _signal_bodies(dataset)
+    for body in bodies:
+        got = signals.get(body["tenant_id"], body["signal_id"])
+        problems += _expect(
+            f"signal {body['signal_id']}",
+            None if got is None else got.to_contract(),
+            body,
+        )
+    listed = signals.query("tenant-01", signal_ports.SignalFilter(limit=10))
+    problems += _expect(
+        "signal order",
+        [item.signal_id for item in listed],
+        [
+            body["signal_id"]
+            for body in sorted(
+                bodies, key=lambda b: (-b["bar_close_ms"], b["signal_id"])
+            )
+        ],
+    )
+    engine.dispose()
+    if problems:
+        sys.exit("\n".join(problems))
+
+
+def dump(path: pathlib.Path) -> None:
+    """Writes the dataset with Python and saves the database's SQL dump.
+
+    Args:
+        path: Output ``.sql`` file.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        database = pathlib.Path(tmp) / "python-market.db"
+        write(database)
+        connection = sqlite3.connect(database)
+        try:
+            text = "\n".join(connection.iterdump()) + "\n"
+        finally:
+            connection.close()
+    path.write_text(text)
+
+
+def main(argv: list[str]) -> None:
+    """Runs one command.
+
+    Args:
+        argv: ``[command, path]``.
+
+    Raises:
+        SystemExit: On bad usage or a failed check.
+    """
+    commands = {"write": write, "verify": verify, "dump": dump}
+    if len(argv) != 2 or argv[0] not in commands:
+        sys.exit("usage: market_store_compat.py {write|verify|dump} PATH")
+    commands[argv[0]](pathlib.Path(argv[1]))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
