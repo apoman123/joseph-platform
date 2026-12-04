@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Fault injection at the domain level; port of Python
+//! `tests/chaos/test_fault_injection.py`.
+//!
+//! The invariant under test: an uncertain submit is never sent a second
+//! time unless the venue confirms that it does not have the order.
+
+mod harness;
+
+use harness::{BTC, PAPER_A, build, build_with, d, limit, req, sized, tenant_a};
+use joseph_execution_core::ErrorCode;
+use joseph_execution_core::enums::{Decision, OrderState};
+use joseph_execution_core::oms::service::OmsSettings;
+use joseph_execution_core::paper::FaultPlan;
+use joseph_execution_core::ports::{Clock, Store};
+use rust_decimal::Decimal;
+use serde_json::Value;
+
+/// Returns the number of fills recorded for tenant A in `h`.
+fn fill_count(h: &harness::Harness) -> usize {
+    h.with_uow(|uow| uow.fills().list("tenant-a", None, None, 500).len())
+}
+
+/// Reconciles a lost ACK by client id without sending twice.
+#[test]
+fn ack_loss_reconciles_without_duplicate_submit() {
+    let h = build();
+    h.paper.faults(|f| f.drop_ack_next = 1);
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    assert_eq!(order.state, OrderState::UnknownReconciling);
+    let blocked = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k2", None, None)
+        .unwrap();
+    assert_eq!(blocked.decision.primary_code(), ErrorCode::PositionUnknown);
+    h.clock.advance(5_000);
+    h.oms.dispatch_pending(50).unwrap();
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Filled
+    );
+    assert_eq!(h.paper.submit_calls(), 1);
+    assert_eq!(fill_count(&h), 1);
+    assert_eq!(h.metrics.count("order_unknown_total"), 1);
+}
+
+/// Resubmits once when the venue confirms it never received the order.
+#[test]
+fn timeout_before_acceptance_resubmits_once() {
+    let h = build();
+    h.paper.faults(|f| f.timeout_before_next = 1);
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    assert_eq!(order.state, OrderState::UnknownReconciling);
+    h.clock.advance(5_000);
+    h.oms.dispatch_pending(50).unwrap();
+    let last = h.oms.get_order(&tenant_a(), &order.order_id).unwrap();
+    assert_eq!(last.state, OrderState::Filled);
+    assert_eq!(last.submit_attempts, 2);
+    assert_eq!(h.paper.submit_calls(), 2);
+    assert_eq!(fill_count(&h), 1);
+}
+
+/// Flags manual intervention when the venue cannot be queried by id.
+#[test]
+fn no_query_capability_requires_manual_intervention() {
+    let h = build();
+    h.paper.faults(|f| {
+        f.drop_ack_next = 1;
+        f.query_by_client_id = false;
+    });
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    for _ in 0..3 {
+        h.clock.advance(60_000);
+        h.oms.dispatch_pending(50).unwrap();
+    }
+    let last = h.oms.get_order(&tenant_a(), &order.order_id).unwrap();
+    assert_eq!(last.state, OrderState::UnknownReconciling);
+    assert!(last.manual_intervention);
+    assert_eq!(h.paper.submit_calls(), 1);
+}
+
+/// Backs off failing venue queries, then escalates to manual handling.
+#[test]
+fn failing_queries_back_off_then_escalate() {
+    let h = build();
+    h.paper.faults(|f| {
+        f.drop_ack_next = 1;
+        f.query_fails_next = 100;
+    });
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    for _ in 0..12 {
+        h.clock.advance(600_000);
+        h.oms.dispatch_pending(50).unwrap();
+    }
+    let last = h.oms.get_order(&tenant_a(), &order.order_id).unwrap();
+    assert!(last.manual_intervention);
+    assert_eq!(h.paper.submit_calls(), 1);
+}
+
+/// Recovers an order a crashed worker left SUBMITTING.
+#[test]
+fn worker_crash_after_marking_submitting_is_recovered() {
+    let settings = OmsSettings {
+        inline_dispatch: false,
+        ..OmsSettings::default()
+    };
+    let h = build_with(settings, d("100000"));
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    assert_eq!(order.state, OrderState::Reserved);
+    let now = h.clock.now_ms();
+    h.store
+        .transact(|uow| {
+            let mut stored = uow.orders().get(&order.order_id).expect("order exists");
+            let version = stored.version;
+            stored.transition(OrderState::Submitting, now, None)?;
+            uow.orders().save(&stored, version)
+        })
+        .unwrap();
+    h.oms.dispatch_pending(50).unwrap();
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::UnknownReconciling
+    );
+    h.clock.advance(5_000);
+    h.oms.dispatch_pending(50).unwrap();
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Filled
+    );
+    assert_eq!(h.paper.submit_calls(), 1);
+}
+
+/// Applies duplicated and reversed stream events exactly once.
+#[test]
+fn duplicate_and_reordered_events_apply_once() {
+    let h = build();
+    h.paper.faults(|f| {
+        *f = FaultPlan {
+            duplicate_events: true,
+            reverse_events: true,
+            ..FaultPlan::default()
+        }
+    });
+    let resting = h
+        .oms
+        .submit_intent(
+            &tenant_a(),
+            &sized(limit("94000"), "0.020"),
+            "k",
+            None,
+            None,
+        )
+        .unwrap();
+    for _ in 0..3 {
+        h.set_mark(BTC, "93500");
+        h.pump();
+    }
+    let order = h
+        .oms
+        .get_order(&tenant_a(), &resting.orders[0].order_id)
+        .unwrap();
+    assert_eq!(order.state, OrderState::Filled);
+    assert_eq!(order.filled_base, d("0.02"));
+    let total: Decimal = h.with_uow(|uow| {
+        uow.fills()
+            .list("tenant-a", None, None, 500)
+            .iter()
+            .map(|f| f.quantity_base)
+            .sum()
+    });
+    assert_eq!(total, d("0.02"));
+    let positions = h.oms.list_positions(&tenant_a(), None).unwrap();
+    assert_eq!(positions[0]["quantity_base"], Value::from("0.02"));
+}
+
+/// Recovers fills from status reports when fill events are dropped.
+#[test]
+fn dropped_fill_events_are_recovered_from_status() {
+    let h = build();
+    h.paper.faults(|f| f.drop_fill_events = true);
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &limit("94000"), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    h.set_mark(BTC, "93000");
+    h.pump();
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Filled
+    );
+}
+
+/// Applies missed fills, flags position drift and clears it once fixed.
+#[test]
+fn reconciler_applies_missed_fills_and_flags_mismatch() {
+    let h = build();
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &limit("94000"), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    h.set_mark(BTC, "93000");
+    h.paper.tick();
+    h.paper.drain_events(PAPER_A);
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Acknowledged
+    );
+    let report = h.reconciler.run_once().unwrap();
+    assert_eq!(report.fills_applied, 1);
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Filled
+    );
+    let (qty, entry) = h.paper.position(PAPER_A, BTC).expect("simulated position");
+    h.paper
+        .set_position(PAPER_A, BTC, qty * Decimal::TWO, entry);
+    let report = h.reconciler.run_once().unwrap();
+    assert_eq!(report.mismatches, 1);
+    let blocked = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "after-mismatch", None, None)
+        .unwrap();
+    assert_eq!(blocked.decision.primary_code(), ErrorCode::PositionUnknown);
+    h.paper.set_position(PAPER_A, BTC, qty, entry);
+    let report = h.reconciler.run_once().unwrap();
+    assert_eq!(report.cleared, 1);
+    let allowed = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "after-fix", None, None)
+        .unwrap();
+    assert!(allowed.decision.allowed());
+}
+
+/// Resolves a lost cancel response through reconciliation.
+#[test]
+fn cancel_timeout_is_resolved_by_reconciliation() {
+    let h = build();
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &limit("94000"), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    h.paper.faults(|f| f.cancel_timeout_next = 1);
+    let pending = h.oms.cancel_order(&tenant_a(), &order.order_id).unwrap();
+    assert_eq!(pending.state, OrderState::CancelPending);
+    h.clock.advance(1_000);
+    h.oms.dispatch_pending(50).unwrap();
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Canceled
+    );
+    assert_eq!(
+        h.with_uow(|uow| uow.reservations().active_total(PAPER_A, None)),
+        Decimal::ZERO
+    );
+}
+
+/// Blocks during an outage, then pauses trading after a reject spike.
+#[test]
+fn venue_outage_fails_cleanly_and_rejects_count() {
+    let h = build();
+    h.paper.faults(|f| f.unavailable = true);
+    let blocked = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "down", None, None)
+        .unwrap();
+    assert_eq!(blocked.decision.primary_code(), ErrorCode::VenueUnavailable);
+    h.paper.faults(|f| {
+        f.unavailable = false;
+        f.reject_next = 5;
+    });
+    for n in 0..5 {
+        let result = h
+            .oms
+            .submit_intent(&tenant_a(), &req(), &format!("r{n}"), None, None)
+            .unwrap();
+        assert_eq!(result.orders[0].state, OrderState::Rejected);
+    }
+    let paused = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "after-rejects", None, None)
+        .unwrap();
+    assert_eq!(paused.decision.decision, Decision::Pause);
+}
+
+/// Fails an order the venue refused before sending and releases margin.
+#[test]
+fn adapter_unavailable_at_send_fails_the_order() {
+    let settings = OmsSettings {
+        inline_dispatch: false,
+        ..OmsSettings::default()
+    };
+    let h = build_with(settings, d("100000"));
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    h.paper.faults(|f| f.unavailable = true);
+    h.oms.dispatch_pending(50).unwrap();
+    let last = h.oms.get_order(&tenant_a(), &order.order_id).unwrap();
+    assert_eq!(last.state, OrderState::Failed);
+    assert_eq!(
+        h.with_uow(|uow| uow.reservations().active_total(PAPER_A, None)),
+        Decimal::ZERO
+    );
+    assert_eq!(h.paper.submit_calls(), 1);
+}
+
+/// Refuses to cancel while the submit outcome is unknown.
+#[test]
+fn cancel_while_unknown_is_refused() {
+    let h = build();
+    h.paper.faults(|f| f.drop_ack_next = 1);
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &limit("94000"), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    assert_eq!(order.state, OrderState::UnknownReconciling);
+    let err = h
+        .oms
+        .cancel_order(&tenant_a(), &order.order_id)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::OrderUnknown);
+    assert!(err.retryable);
+}
+
+/// Exhausts the resubmit budget when the venue keeps losing the order.
+#[test]
+fn resubmit_budget_is_bounded() {
+    let h = build();
+    h.paper.faults(|f| f.timeout_before_next = 10);
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    for _ in 0..10 {
+        h.clock.advance(60_000);
+        h.oms.dispatch_pending(50).unwrap();
+    }
+    let last = h.oms.get_order(&tenant_a(), &order.order_id).unwrap();
+    assert_eq!(last.state, OrderState::Failed);
+    assert_eq!(last.submit_attempts, 3);
+    assert_eq!(h.paper.submit_calls(), 3);
+}
