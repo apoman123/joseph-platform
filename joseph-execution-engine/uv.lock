@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -2970,18 +2970,18 @@ wheels = [
 
 [[package]]
 name = "shioaji"
-version = "1.7.11"
+version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/0d/4ad54336a18f990d98d1df7f23a7c3ff81449020b8dd9e6dd3f87e9923c0/shioaji-1.7.11-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:764654e79dfa4c835b976f8ebe69565cc4a0d4f2d997fde7968ea93fe462d29f", size = 14434080, upload-time = "2026-11-05T08:06:14.516Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/75/ff9015c08ae5d48a904574b57fdb3434c2f702a27d102134cafa47a1973c/shioaji-1.7.11-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:8b61542e32c6d3287ab9deb08427a293f47109cc50f7e8a451c705bd337c910d", size = 13383510, upload-time = "2026-11-05T08:05:13.342Z" },
-    { url = "https://files.pythonhosted.org/packages/c0/c5/980dd3f52b1123fccea3626b009e258d68f44320adf9e997eb96d64e542a/shioaji-1.7.11-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:0f184888bb4296393b8b6fd680e95ec53de51d0585eba88b41200e998ce4ea09", size = 15108081, upload-time = "2026-11-05T08:05:45.424Z" },
-    { url = "https://files.pythonhosted.org/packages/94/b4/2c81d4bfe700ae9ffb35588fbc5b850943ce7a0c954a10cc0bec4544e07e/shioaji-1.7.11-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:f2243af0901ae842c42be0d90a5a68783ce64affed641a3771e6a877d5bbff51", size = 14341439, upload-time = "2026-11-05T08:05:52.69Z" },
-    { url = "https://files.pythonhosted.org/packages/68/57/d3139b553b32776fba727ebfde250b42415285ebb554ab8c903adac373f9/shioaji-1.7.11-cp37-abi3-macosx_10_15_x86_64.whl", hash = "sha256:a6fb7a7b2a3feb3bc50e9ffc9481256e9a2ea9974c426295a9773dfd8cade6ad", size = 34822372, upload-time = "2026-11-05T08:06:58.575Z" },
-    { url = "https://files.pythonhosted.org/packages/20/ae/080cd617375c57ea30075e33c5810d32a4fbfc491b9cd0b565d999fc9c33/shioaji-1.7.11-cp37-abi3-macosx_11_0_arm64.whl", hash = "sha256:cf12629c9f007e23c2b522b91f26d26914dc05e3f848c9668bb996271382f458", size = 32304185, upload-time = "2026-11-05T08:06:08.006Z" },
-    { url = "https://files.pythonhosted.org/packages/ae/6c/73d00645b738da9fdb019713e1d4a314a445697b64bd9f1881b60ec2957a/shioaji-1.7.11-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:738050eab923ef970d63fc03c1265c49a6e92ad4e4f1be05a1ff0baec11c9062", size = 36369270, upload-time = "2026-11-05T08:04:56.911Z" },
-    { url = "https://files.pythonhosted.org/packages/2e/0d/ddf0598d00e99329c65d3b21a2c2b5fb74e82bb91a9bdfb1a61d6f13b90b/shioaji-1.7.11-cp37-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:83aa0ef32f718ef69215419d6af2b8d357e08f8fc96a1e3719ee153533a51727", size = 34308578, upload-time = "2026-11-05T08:05:34.2Z" },
-    { url = "https://files.pythonhosted.org/packages/0a/ae/080344c6676b00dd20f855ff02ae95a3394120d4c27555b4a31046516fa5/shioaji-1.7.11-cp37-abi3-win_amd64.whl", hash = "sha256:c08f3e5d6ea0683a23c4de486181566de020c82044f350850210d50f2230092b", size = 37995738, upload-time = "2026-11-05T08:06:39.854Z" },
+    { url = "https://files.pythonhosted.org/packages/58/6a/101cf93717fc26335a37bc21935e10af3154298d83403b65ff3fff2c9079/shioaji-1.8.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:348a7f1cfbd185f885134c0d9c7407178000bc1f880b9f2ac2b2c7148a7354ac", size = 15061049, upload-time = "2026-11-26T07:24:45.381Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/49/b8f19ef4fa5ffc14b30e168fb963d91fc2a54345d0d7e5e13999b04b4960/shioaji-1.8.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:63b70dadd9763b44f069633d5ad12f4e2298f591de6b7b34348c5486147655a9", size = 13975235, upload-time = "2026-11-26T07:25:49.397Z" },
+    { url = "https://files.pythonhosted.org/packages/37/70/9435f6e0341c02bbb82f3d405709b3a36ca474e45c97c0d65beae7faf44e/shioaji-1.8.0-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:fc9fdd13da8de060edecca94fa4be4595ec6e116fbbf82494b559d74a9c7ff44", size = 15755344, upload-time = "2026-11-26T07:24:59.826Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/1f/a91e90628dcee980a8aad17a955a6cd859e62e698ebc00a6fa9328f13596/shioaji-1.8.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:73d4535f032592515c5ee65fc74f0e229f49a2f3d693bd908790a7769424885a", size = 14934082, upload-time = "2026-11-26T07:24:52.996Z" },
+    { url = "https://files.pythonhosted.org/packages/b0/0e/8149d644f1902dc230e1d2fdfc9a34072ab2a288e780f5de33590e55c9cd/shioaji-1.8.0-cp37-abi3-macosx_10_15_x86_64.whl", hash = "sha256:0dfaceea0379ecdce297af3cff8dd6bf0ded17d965c736831adcb0aeaad7d71e", size = 36239174, upload-time = "2026-11-26T07:23:53.935Z" },
+    { url = "https://files.pythonhosted.org/packages/88/37/fcb963318cbfb2222d7119fdab41a6a1667b681913b5b536fde7dc03d07e/shioaji-1.8.0-cp37-abi3-macosx_11_0_arm64.whl", hash = "sha256:49c121ba03e4b738c50df38f65ab396f79e9a2c897f79e165ba47dee8b60d264", size = 33599650, upload-time = "2026-11-26T07:25:41.711Z" },
+    { url = "https://files.pythonhosted.org/packages/45/d7/a36c48eaf7ecc7a1782ca61b21a362804981602c197fa2d85d0e31c8a105/shioaji-1.8.0-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:eab4435d3c536cf5145081ae08001ac7eeb8fe6f7dc73a386704131e97e4c1e4", size = 37804241, upload-time = "2026-11-26T07:24:38.198Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/8e/258abe0332fc39ab43e48b50c70a808e439c530e1aaeb6be4351a0961fbf/shioaji-1.8.0-cp37-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:ca456560ea27e2d515a8f40d8227cbd0e1bc853af3478eccf725c654e515f093", size = 35620022, upload-time = "2026-11-26T07:24:23.057Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/70/8c5116adbb706ab1fa5da6a3bcbaf4a67fa90863404269224ae57c291dd8/shioaji-1.8.0-cp37-abi3-win_amd64.whl", hash = "sha256:5ac8490e839a367d4f7ece48b895c8a449caf8231e83fc6dd152d4f4421bbaf7", size = 39586237, upload-time = "2026-11-26T07:25:25.708Z" },
 ]
 
 [[package]]
