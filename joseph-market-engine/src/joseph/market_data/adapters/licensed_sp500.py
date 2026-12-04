@@ -56,27 +56,7 @@ class LicensedSp500:
         """
         try:
             with self._path.open("rb") as source:
-                data = source.read(_MAX_BYTES + 1)
-            if len(data) > _MAX_BYTES:
-                raise ValueError("file exceeds size limit")
-            reader = csv.DictReader(
-                io.StringIO(data.decode("utf-8-sig"), newline=""),
-                strict=True,
-            )
-            if reader.fieldnames is None or not _FIELDS.issubset(
-                reader.fieldnames
-            ):
-                raise ValueError("required membership columns are missing")
-            if len(set(reader.fieldnames)) != len(reader.fieldnames):
-                raise ValueError("duplicate membership columns")
-            rows: dict[str, us_equities.ScreenerRow] = {}
-            for record in reader:
-                row = _member(record)
-                if row.symbol in rows or len(rows) >= _MAX_MEMBERS:
-                    raise ValueError("duplicate symbols or too many members")
-                rows[row.symbol] = row
-            if not rows:
-                raise ValueError("empty membership")
+                return _parse(source.read(_MAX_BYTES + 1))
         except (
             OSError,
             ValueError,
@@ -86,7 +66,43 @@ class LicensedSp500:
             raise errors.VenueUnavailableError(
                 "licensed S&P 500 membership file is unavailable or invalid"
             ) from err
-        return list(rows.values())
+
+
+def _parse(data: bytes) -> list[us_equities.ScreenerRow]:
+    """Parses a constituent CSV read up to one byte past the size limit.
+
+    Args:
+        data: File prefix of at most ``_MAX_BYTES + 1`` bytes.
+
+    Returns:
+        Unique constituents in file order.
+
+    Raises:
+        ValueError: If the file exceeds the size limit, is not UTF-8, lacks
+            or repeats a column, repeats a symbol, lists no members or more
+            than ``_MAX_MEMBERS``, or has an invalid member.
+        csv.Error: If the CSV is malformed.
+        decimal.InvalidOperation: If a capitalization is not decimal text.
+    """
+    if len(data) > _MAX_BYTES:
+        raise ValueError("file exceeds size limit")
+    reader = csv.DictReader(
+        io.StringIO(data.decode("utf-8-sig"), newline=""),
+        strict=True,
+    )
+    if reader.fieldnames is None or not _FIELDS.issubset(reader.fieldnames):
+        raise ValueError("required membership columns are missing")
+    if len(set(reader.fieldnames)) != len(reader.fieldnames):
+        raise ValueError("duplicate membership columns")
+    rows: dict[str, us_equities.ScreenerRow] = {}
+    for record in reader:
+        row = _member(record)
+        if row.symbol in rows or len(rows) >= _MAX_MEMBERS:
+            raise ValueError("duplicate symbols or too many members")
+        rows[row.symbol] = row
+    if not rows:
+        raise ValueError("empty membership")
+    return list(rows.values())
 
 
 def _member(record: dict[str, str | None]) -> us_equities.ScreenerRow:

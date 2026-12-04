@@ -11,6 +11,9 @@ from joseph.market_data.app import heatmap_parts as parts
 from joseph.market_data.domain import heatmap_metrics
 from joseph.market_data.domain import nifty_overview
 
+_RETURN_IDS = frozenset(spec.id for spec in heatmap_catalog.STOCK_COLORS)
+"""Provider return keys shown; others could shadow the size metric."""
+
 
 class Nifty500Board:
     """Assembles a stock overview with explicit capitalization coverage."""
@@ -67,7 +70,10 @@ class Nifty500Board:
                     else None
                 ),
                 metrics=parts.texts(
-                    {"market_cap": row.market_cap, **row.returns}
+                    {
+                        **parts.select(row.returns, _RETURN_IDS),
+                        "market_cap": row.market_cap,
+                    }
                 ),
                 spark=[heatmap_metrics.to_text(price) for price in row.spark],
                 layout_weight=(

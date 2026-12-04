@@ -20,6 +20,7 @@ from joseph import bootstrap
 from joseph.domain import clock as clock_lib
 from joseph.domain import instruments
 from joseph.market_data.adapters import http
+from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import rust_nifty_overview
 from joseph.market_data.adapters import rust_spot_overview
 from joseph.market_data.app import heatmap
@@ -179,7 +180,12 @@ def test_binance_spot_board_uses_tenant_entitlements(
                 "price": "300.5",
                 "quote_volume_24h": "123456.78",
                 "as_of_ms": now,
-                "returns": {"change_1d": "2.4", "perf_1w": "5.1"},
+                "returns": {
+                    "change_1d": "2.4",
+                    "perf_1w": "5.1",
+                    "quote_volume_24h": "1",
+                    "unknown_metric": "9",
+                },
                 "spark": ["286", "290.11", "294"],
                 "history_error": None,
             },
@@ -238,7 +244,11 @@ def test_binance_spot_board_uses_tenant_entitlements(
             assert payload["currency"] == "USDT"
             assert payload["universe_count"] == 160
             assert payload["default_size"] == "quote_volume_24h"
-            assert payload["tiles"][0]["metrics"]["change_1d"] == "2.4"
+            assert payload["tiles"][0]["metrics"] == {
+                "change_1d": "2.4",
+                "perf_1w": "5.1",
+                "quote_volume_24h": "123456.78",
+            }
             assert payload["tiles"][0]["spark"] == ["286", "290.11", "294"]
             assert payload["tiles"][0]["instrument_id"] is None
             assert payload["tiles"][1]["symbol"] == "牛来"
@@ -283,7 +293,7 @@ def test_nifty_board_keeps_sizing_fallback_out_of_reported_caps(
                 "price": "100.5",
                 "market_cap": cap,
                 "as_of_ms": now,
-                "returns": {"change_1d": "0.5"},
+                "returns": {"change_1d": "0.5", "market_cap": "1"},
                 "spark": ["99", "100"],
                 "source_error": None,
             }
@@ -310,7 +320,9 @@ def test_nifty_board_keeps_sizing_fallback_out_of_reported_caps(
             settings, clock=clock_lib.ManualClock(now)
         )
         container.heatmap_sources = heatmap.HeatmapSources(
-            nifty=rust_nifty_overview.RustNiftyOverview(origin, 5)
+            nifty=rust_nifty_overview.RustNiftyOverview(
+                http.VenueHttp(instruments.Venue.BINANCE, origin)
+            )
         )
         with testclient.TestClient(
             bootstrap.create_application(container)
@@ -330,7 +342,106 @@ def test_nifty_board_keeps_sizing_fallback_out_of_reported_caps(
             )
             assert "market_cap" not in missing["metrics"]
             assert missing["layout_weight"] == expected_weight
-            assert missing["metrics"]["change_1d"] == "0.5"
+            assert missing["metrics"] == {"change_1d": "0.5"}
             assert missing["spark"] == ["99", "100"]
             assert client.get(url, headers=denied).status_code == 403
             assert source.call_count == 1
+
+
+def test_licensed_sp500_board_uses_tenant_entitlements(
+    tokens: tuple[str, str], tmp_path: pathlib.Path
+) -> None:
+    """Serves the licensed S&P 500 file only to the configured tenant.
+
+    Args:
+        tokens: Tokens for the two isolated test tenants.
+        tmp_path: Directory of the licensed membership file.
+    """
+    members = tmp_path / "sp500.csv"
+    members.write_text(
+        "Symbol,Name,Exchange,Sector,Industry,Market Cap USD\n"
+        "AAPL,Apple,nasdaq,Information Technology,,3000000000000\n"
+        "BRK.B,Berkshire Hathaway,nyse,Financials,Insurance,\n",
+        encoding="utf-8",
+    )
+    settings = dataclasses.replace(
+        config.Settings(),
+        dev_tokens=config.parse_dev_tokens(
+            f"{tokens[0]}:tenant-01:user-01,{tokens[1]}:tenant-02:user-02"
+        ),
+        database_url="sqlite://",
+        demo_only=True,
+        sp500_overview_tenants=("tenant-01",),
+        sp500_members_file=str(members),
+    )
+    container = bootstrap.build_container(settings)
+    container.heatmap_sources = heatmap.HeatmapSources(
+        sp500=licensed_sp500.LicensedSp500(members)
+    )
+    allowed = {"Authorization": f"Bearer {tokens[0]}"}
+    denied = {"Authorization": f"Bearer {tokens[1]}"}
+    url = "/v1/heatmap?type=stocks&dataset=us_sp500"
+    with testclient.TestClient(
+        bootstrap.create_application(container)
+    ) as client:
+        hidden = client.get("/v1/heatmap/catalog", headers=denied).json()
+        row = next(row for row in hidden["datasets"] if row["id"] == "us_sp500")
+        assert not row["available"]
+        assert (
+            row["reason"] == "S&P 500 overview is unavailable for this tenant"
+        )
+        assert hidden["defaults"]["stocks"] != "us_sp500"
+        refused = client.get(url, headers=denied)
+        assert refused.status_code == 403
+        assert refused.json()["code"] == "FORBIDDEN"
+        fallback = client.get("/v1/heatmap?type=stocks", headers=denied)
+        assert fallback.status_code == 200
+        assert fallback.json()["dataset"] != "us_sp500"
+
+        visible = client.get("/v1/heatmap/catalog", headers=allowed).json()
+        assert next(
+            row["available"]
+            for row in visible["datasets"]
+            if row["id"] == "us_sp500"
+        )
+        assert visible["defaults"]["stocks"] == "us_sp500"
+        response = client.get(url, headers=allowed)
+        assert response.status_code == 200
+        board = response.json()
+        _validate("HeatmapSnapshot", board)
+        assert board["universe_count"] == 2
+        assert [tile["symbol"] for tile in board["tiles"]] == ["AAPL", "BRK.B"]
+        assert board["tiles"][0]["metrics"]["market_cap"] == "3000000000000"
+        assert any(
+            row["source"] == "Licensed S&P 500 constituent file"
+            for row in board["provenance"]
+        )
+
+
+def test_sp500_tenants_without_the_file_leave_the_public_board_open(
+    tokens: tuple[str, str],
+) -> None:
+    """Without the licensed source the S&P 500 board is not gated.
+
+    Args:
+        tokens: Tokens for the two isolated test tenants.
+    """
+    settings = dataclasses.replace(
+        config.Settings(),
+        dev_tokens=config.parse_dev_tokens(
+            f"{tokens[0]}:tenant-01:user-01,{tokens[1]}:tenant-02:user-02"
+        ),
+        database_url="sqlite://",
+        demo_only=True,
+        sp500_overview_tenants=("tenant-01",),
+    )
+    container = bootstrap.build_container(settings)
+    with testclient.TestClient(
+        bootstrap.create_application(container)
+    ) as client:
+        response = client.get(
+            "/v1/heatmap?type=stocks&dataset=us_sp500",
+            headers={"Authorization": f"Bearer {tokens[1]}"},
+        )
+    assert response.status_code == 200
+    assert response.json()["dataset"] == "us_sp500"

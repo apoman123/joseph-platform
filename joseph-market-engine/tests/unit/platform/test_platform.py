@@ -49,6 +49,74 @@ def test_settings_from_env_parses_every_field() -> None:
     assert settings.poll_interval_s == 1.0
 
 
+def test_overview_settings_parse_tenant_lists_with_their_sources() -> None:
+    """Overview tenant lists split like other name lists; unset means off."""
+    defaults = config.Settings.from_env({})
+    assert defaults.rust_market_url is None
+    assert defaults.binance_overview_tenants == ()
+    assert defaults.nifty_overview_tenants == ()
+    assert defaults.sp500_overview_tenants == ()
+    assert defaults.sp500_members_file is None
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_RUST_MARKET_URL": "http://127.0.0.1:8040",
+            "JOSEPH_BINANCE_OVERVIEW_TENANTS": " tenant-01, ,tenant-02 ",
+            "JOSEPH_NIFTY_OVERVIEW_TENANTS": "tenant-03",
+            "JOSEPH_SP500_OVERVIEW_TENANTS": "tenant-04,",
+            "JOSEPH_SP500_MEMBERS_FILE": "/run/joseph-sp500/members.csv",
+        }
+    )
+    assert settings.rust_market_url == "http://127.0.0.1:8040"
+    assert settings.binance_overview_tenants == ("tenant-01", "tenant-02")
+    assert settings.nifty_overview_tenants == ("tenant-03",)
+    assert settings.sp500_overview_tenants == ("tenant-04",)
+    assert settings.sp500_members_file == "/run/joseph-sp500/members.csv"
+    blank = config.Settings.from_env(
+        {
+            "JOSEPH_RUST_MARKET_URL": "",
+            "JOSEPH_BINANCE_OVERVIEW_TENANTS": "",
+            "JOSEPH_SP500_OVERVIEW_TENANTS": " , ",
+            "JOSEPH_SP500_MEMBERS_FILE": "",
+        }
+    )
+    assert blank.rust_market_url is None
+    assert blank.sp500_overview_tenants == ()
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        (
+            {"JOSEPH_BINANCE_OVERVIEW_TENANTS": "tenant-01"},
+            "JOSEPH_BINANCE_OVERVIEW_TENANTS requires JOSEPH_RUST_MARKET_URL",
+        ),
+        (
+            {"JOSEPH_NIFTY_OVERVIEW_TENANTS": "tenant-01"},
+            "JOSEPH_NIFTY_OVERVIEW_TENANTS requires JOSEPH_RUST_MARKET_URL",
+        ),
+        (
+            {"JOSEPH_SP500_OVERVIEW_TENANTS": "tenant-01"},
+            "JOSEPH_SP500_OVERVIEW_TENANTS requires JOSEPH_SP500_MEMBERS_FILE",
+        ),
+        (
+            {"JOSEPH_SP500_MEMBERS_FILE": "/run/joseph-sp500/members.csv"},
+            "JOSEPH_SP500_MEMBERS_FILE requires JOSEPH_SP500_OVERVIEW_TENANTS",
+        ),
+    ],
+)
+def test_overview_settings_reject_a_half_configured_board(
+    env: dict[str, str], message: str
+) -> None:
+    """A tenant list without its source, or the reverse, fails at startup.
+
+    Args:
+        env: Environment with one half of an overview configuration.
+        message: Expected configuration error.
+    """
+    with pytest.raises(ValueError, match=message):
+        config.Settings.from_env(env)
+
+
 def test_trade_recording_settings_parse_with_bounds() -> None:
     """Trade recording, retention and archive variables are honored."""
     defaults = config.Settings.from_env({})

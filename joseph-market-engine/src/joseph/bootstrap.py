@@ -98,6 +98,19 @@ from joseph.scripts import service as script_service
 from joseph.signals.adapters import sql as signals_sql
 from joseph.signals.app import service as signal_service
 
+RUST_SPOT_OVERVIEW_TIMEOUT_S = 60.0
+"""Least request timeout of the Rust Binance spot board, in seconds.
+
+The helper ranks every USDT pair and loads their daily history on a cold
+start, which takes far longer than a single venue request.
+"""
+RUST_NIFTY_OVERVIEW_TIMEOUT_S = 90.0
+"""Least request timeout of the Rust NIFTY 500 board, in seconds.
+
+The helper quotes 500 constituents and their history from Upstox under its
+rate limit on a cold start.
+"""
+
 
 @dataclasses.dataclass
 class SignalStack:
@@ -436,7 +449,7 @@ def heatmap_sources(
     nifty_rust_url: str | None = None,
     sp500_members_file: str | None = None,
 ) -> heatmap_service.HeatmapSources:
-    """Builds the keyless public heatmap sources.
+    """Builds the public heatmap sources and the configured licensed ones.
 
     Args:
         clock: Time source of the CoinGecko back-off.
@@ -476,35 +489,55 @@ def heatmap_sources(
             name=name,
         )
 
+    def rust_client(
+        origin: str, name: str, least_timeout_s: float
+    ) -> venue_http.VenueHttp:
+        """Creates a serial client for one board of the Rust Market helper.
+
+        Args:
+            origin: Helper origin from ``JOSEPH_RUST_MARKET_URL``.
+            name: Source name in error messages.
+            least_timeout_s: Lower bound of the owned client's timeout.
+
+        Returns:
+            Client allowing one request at a time.
+        """
+        return venue_http.VenueHttp(
+            instruments.Venue.BINANCE,
+            origin,
+            client=client,
+            timeout_s=max(timeout_s, least_timeout_s),
+            rate_per_s=1,
+            burst=1,
+            max_concurrency=1,
+            name=name,
+        )
+
+    sp500: licensed_sp500.LicensedSp500 | None = None
+    if sp500_members_file is not None:
+        sp500 = licensed_sp500.LicensedSp500(pathlib.Path(sp500_members_file))
+    nifty: rust_nifty_overview.RustNiftyOverview | None = None
+    if nifty_rust_url is not None:
+        nifty = rust_nifty_overview.RustNiftyOverview(
+            rust_client(
+                nifty_rust_url,
+                "NIFTY 500 overview",
+                RUST_NIFTY_OVERVIEW_TIMEOUT_S,
+            )
+        )
+    binance_spot: rust_spot_overview.RustSpotOverview | None = None
+    if binance_rust_url is not None:
+        binance_spot = rust_spot_overview.RustSpotOverview(
+            rust_client(
+                binance_rust_url,
+                "Binance spot overview",
+                RUST_SPOT_OVERVIEW_TIMEOUT_S,
+            )
+        )
     return heatmap_service.HeatmapSources(
-        sp500=(
-            licensed_sp500.LicensedSp500(pathlib.Path(sp500_members_file))
-            if sp500_members_file is not None
-            else None
-        ),
-        nifty=(
-            rust_nifty_overview.RustNiftyOverview(
-                nifty_rust_url, max(timeout_s, 90), client
-            )
-            if nifty_rust_url is not None
-            else None
-        ),
-        binance_spot=(
-            rust_spot_overview.RustSpotOverview(
-                venue_http.VenueHttp(
-                    instruments.Venue.BINANCE,
-                    binance_rust_url,
-                    client=client,
-                    timeout_s=max(timeout_s, 60),
-                    rate_per_s=1,
-                    burst=1,
-                    max_concurrency=1,
-                    name="Binance spot overview",
-                )
-            )
-            if binance_rust_url is not None
-            else None
-        ),
+        sp500=sp500,
+        nifty=nifty,
+        binance_spot=binance_spot,
         us=us_equities.UsEquitySource(
             client_for(
                 instruments.Venue.NASDAQ,

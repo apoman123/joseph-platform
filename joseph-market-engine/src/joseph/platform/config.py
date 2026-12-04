@@ -484,14 +484,18 @@ class Settings:
             its supported live candle series to that origin.
         binance_overview_tenants: Comma-separated tenant IDs allowed to
             display the licensed spot board, from
-            ``JOSEPH_BINANCE_OVERVIEW_TENANTS``. Default empty.
+            ``JOSEPH_BINANCE_OVERVIEW_TENANTS``. Default empty. Requires
+            ``rust_market_url``.
         nifty_overview_tenants: Comma-separated tenant IDs allowed to
             display the licensed NIFTY 500 board, from
-            ``JOSEPH_NIFTY_OVERVIEW_TENANTS``. Default empty.
+            ``JOSEPH_NIFTY_OVERVIEW_TENANTS``. Default empty. Requires
+            ``rust_market_url``.
         sp500_overview_tenants: Tenant IDs authorized for the licensed S&P 500
             board, from ``JOSEPH_SP500_OVERVIEW_TENANTS``. Default empty.
+            Set together with ``sp500_members_file``.
         sp500_members_file: Optional licensed S&P 500 membership CSV path,
-            from ``JOSEPH_SP500_MEMBERS_FILE``.
+            from ``JOSEPH_SP500_MEMBERS_FILE``. Set together with
+            ``sp500_overview_tenants``.
         bitget_archive: Whether Bitget seconds history is imported from
             its public trade archive (verified against 1D klines),
             ``JOSEPH_BITGET_ARCHIVE``. Default true.
@@ -649,7 +653,9 @@ class Settings:
         Raises:
             ValueError: If a value is malformed: an unknown venue or
                 choice, a number that does not parse, a bad dev token
-                entry or an unreadable secret or market environment file.
+                entry or an unreadable secret or market environment file;
+                or if an overview tenant list is set without its source, or
+                the S&P 500 members file without its tenant list.
         """
         source = data_feed_environment(
             os.environ if env is None else env, include_alerts=True
@@ -680,6 +686,40 @@ class Settings:
             raise ValueError("invalid JOSEPH_WHATSAPP_API_VERSION")
         if template and not re.fullmatch(r"[a-z][a-z0-9_]{0,511}", template):
             raise ValueError("invalid JOSEPH_WHATSAPP_TEMPLATE")
+        rust_market_url = source.get("JOSEPH_RUST_MARKET_URL") or None
+        binance_tenants = _names(
+            source.get("JOSEPH_BINANCE_OVERVIEW_TENANTS", "")
+        )
+        nifty_tenants = _names(source.get("JOSEPH_NIFTY_OVERVIEW_TENANTS", ""))
+        sp500_tenants = _names(source.get("JOSEPH_SP500_OVERVIEW_TENANTS", ""))
+        sp500_members_file = source.get("JOSEPH_SP500_MEMBERS_FILE") or None
+        for setting, tenants, needed, value in (
+            (
+                "JOSEPH_BINANCE_OVERVIEW_TENANTS",
+                binance_tenants,
+                "JOSEPH_RUST_MARKET_URL",
+                rust_market_url,
+            ),
+            (
+                "JOSEPH_NIFTY_OVERVIEW_TENANTS",
+                nifty_tenants,
+                "JOSEPH_RUST_MARKET_URL",
+                rust_market_url,
+            ),
+            (
+                "JOSEPH_SP500_OVERVIEW_TENANTS",
+                sp500_tenants,
+                "JOSEPH_SP500_MEMBERS_FILE",
+                sp500_members_file,
+            ),
+        ):
+            if tenants and value is None:
+                raise ValueError(f"{setting} requires {needed}")
+        if sp500_members_file is not None and not sp500_tenants:
+            raise ValueError(
+                "JOSEPH_SP500_MEMBERS_FILE requires "
+                "JOSEPH_SP500_OVERVIEW_TENANTS"
+            )
         venues = tuple(
             instruments.Venue(name.strip().lower())
             for name in source.get(
@@ -801,29 +841,11 @@ class Settings:
             binance_archive_dir=source.get(
                 "JOSEPH_BINANCE_ARCHIVE_DIR", "./var/binance-vision"
             ),
-            rust_market_url=source.get("JOSEPH_RUST_MARKET_URL") or None,
-            binance_overview_tenants=tuple(
-                value.strip()
-                for value in source.get(
-                    "JOSEPH_BINANCE_OVERVIEW_TENANTS", ""
-                ).split(",")
-                if value.strip()
-            ),
-            nifty_overview_tenants=tuple(
-                value.strip()
-                for value in source.get(
-                    "JOSEPH_NIFTY_OVERVIEW_TENANTS", ""
-                ).split(",")
-                if value.strip()
-            ),
-            sp500_overview_tenants=tuple(
-                value.strip()
-                for value in source.get(
-                    "JOSEPH_SP500_OVERVIEW_TENANTS", ""
-                ).split(",")
-                if value.strip()
-            ),
-            sp500_members_file=source.get("JOSEPH_SP500_MEMBERS_FILE") or None,
+            rust_market_url=rust_market_url,
+            binance_overview_tenants=binance_tenants,
+            nifty_overview_tenants=nifty_tenants,
+            sp500_overview_tenants=sp500_tenants,
+            sp500_members_file=sp500_members_file,
             bitget_archive=_bool(source.get("JOSEPH_BITGET_ARCHIVE"), True),
             bitget_archive_dir=source.get(
                 "JOSEPH_BITGET_ARCHIVE_DIR", "./var/bitget-archive"

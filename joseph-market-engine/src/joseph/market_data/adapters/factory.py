@@ -249,22 +249,19 @@ def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
         elif venue in ccxt.EXCHANGES and crypto_source == "ccxt":
             adapters[venue] = ccxt.CcxtAdapter(venue, clock)
         elif venue is instruments.Venue.BINANCE:
+            rust_candles: rust_binance.RustBinanceCandles | None = None
+            if binance_rust_url:
+                rust_candles = rust_binance.RustBinanceCandles(
+                    venue_http(venue, binance_rust_url, name="Binance Rust"),
+                    clock,
+                    connect,
+                )
             adapters[venue] = binance.BinanceAdapter(
                 venue_http(venue, binance.REST_URL),
                 clock,
                 connect,
                 VERIFIED_AT_MS,
-                rust_candles=(
-                    rust_binance.RustBinanceCandles(
-                        venue_http(
-                            venue, binance_rust_url, name="Binance Rust"
-                        ),
-                        clock,
-                        connect,
-                    )
-                    if binance_rust_url
-                    else None
-                ),
+                rust_candles=rust_candles,
             )
         elif venue is instruments.Venue.HYPERLIQUID:
             adapters[venue] = hyperliquid.HyperliquidAdapter(

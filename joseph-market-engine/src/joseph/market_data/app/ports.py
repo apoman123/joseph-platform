@@ -10,6 +10,8 @@ implemented raises ``errors.UnsupportedError``; nothing is ever fabricated.
 Seconds candles are built from public trades (``stream_trades`` and
 ``fetch_trades``) because no perpetual venue publishes them as klines.
 ``CandleSource`` is the narrow read port consumed by the indicator engine.
+``MembershipPort`` supplies operator-licensed index constituents to the
+heatmaps.
 
 Venues with *sparse bars* (stock exchanges: an interval without trades has
 no bar) declare ``SPARSE_BARS = True`` and implement ``SparseBarsPort``,
@@ -426,5 +428,21 @@ class CandleSource(Protocol):
 
         Returns:
             Ascending final candles.
+        """
+        ...
+
+
+class MembershipPort[MemberT](Protocol):
+    """Read port for an operator-supplied index membership."""
+
+    async def members(self) -> list[MemberT]:
+        """Loads the current constituents with their metadata.
+
+        Returns:
+            Unique constituents in source order.
+
+        Raises:
+            errors.JosephError: If the membership cannot be read or is
+                invalid.
         """
         ...

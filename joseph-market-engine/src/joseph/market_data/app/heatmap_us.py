@@ -27,7 +27,6 @@ from joseph.domain import clock as clock_lib
 from joseph.domain import decimals
 from joseph.domain import errors
 from joseph.domain import instruments
-from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import us_equities
 from joseph.market_data.app import heatmap_cache
 from joseph.market_data.app import heatmap_catalog as catalog
@@ -114,7 +113,7 @@ class UsEquities:
         market_data: service.MarketDataService,
         index: parts.InstrumentIndex,
         clock: clock_lib.Clock,
-        sp500: licensed_sp500.LicensedSp500 | None = None,
+        sp500: ports.MembershipPort[us_equities.ScreenerRow] | None = None,
     ) -> None:
         """Creates empty caches.
 

@@ -7,6 +7,7 @@ import pydantic
 
 from joseph.domain import errors
 from joseph.market_data.adapters import http
+from joseph.market_data.adapters import rust_helper
 from joseph.market_data.domain import spot_overview
 
 _BOARD = pydantic.TypeAdapter(spot_overview.SpotOverviewBoard)
@@ -20,7 +21,11 @@ class RustSpotOverview:
 
         Args:
             client: Rate-limited HTTP client for the Rust Market helper.
+
+        Raises:
+            ValueError: If the client does not target an HTTP(S) origin.
         """
+        rust_helper.origin(client)
         self._client = client
 
     async def snapshot(self) -> spot_overview.SpotOverviewBoard:
