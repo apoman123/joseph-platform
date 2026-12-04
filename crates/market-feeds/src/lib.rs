@@ -21,8 +21,10 @@ pub mod upstox;
 mod ws;
 
 pub use binance::{Binance, BinanceEndpoints};
+pub use bitget::{Bitget, BitgetEndpoints};
 pub use bybit::{Bybit, BybitEndpoints};
 pub use coinbase::{Coinbase, CoinbaseEndpoints};
+pub use deriv::{Deriv, DerivEndpoints};
 pub use kraken::{Kraken, KrakenEndpoints};
 pub use lighter::{Lighter, LighterEndpoints};
 pub use mexc::{Mexc, MexcEndpoints};

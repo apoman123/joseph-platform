@@ -1,10 +1,10 @@
 # Venue fixtures
 
-The Bybit, OKX, Coinbase Exchange and Kraken files are synthetic. Joseph has
-no captured responses for those venues. Each file follows the response format
-that the venue documents publicly, with made-up prices, volumes and times.
-The MEXC and Lighter directories mostly hold responses that Joseph captured
-from the public venue APIs, copied from
+The Bybit, OKX, Coinbase Exchange, Kraken and Deriv files are synthetic.
+Joseph has no captured responses for those venues. Each file follows the
+response format that the venue documents publicly, with made-up prices,
+volumes and times. The MEXC, Lighter and Bitget directories mostly hold
+responses that Joseph captured from the public venue APIs, copied from
 `joseph-market-engine/fixtures/venues/`; the table marks the synthetic
 exceptions. Use all of them only for parser tests.
 
@@ -16,6 +16,8 @@ exceptions. Use all of them only for parser tests.
 | `kraken/` | `GET /0/public/OHLC`, `GET /0/public/AssetPairs` and the WebSocket v2 `ohlc` channel | [Kraken OHLC](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data), [Kraken asset pairs](https://docs.kraken.com/api/docs/rest-api/get-tradable-asset-pairs), [Kraken WebSocket v2 OHLC](https://docs.kraken.com/api/docs/websocket-v2/ohlc) |
 | `mexc/` | Futures `GET /api/v1/contract/kline/{symbol}`, `GET /api/v1/contract/detail` and the Protobuf `sub.kline` push. `kline_min5.json`, `kline_month1.json` and `ws_kline_1m.json` (legacy JSON stream) are Joseph captures; `ws_kline_1m_push{1,2}.bin` are the base64-decoded binary frames of Joseph's `ws_kline_1m_protobuf.json` capture; `detail_btc_usdt.json` is the BTC_USDT row of Joseph's `detail.json` capture in the single-symbol envelope | [MEXC candlesticks](https://www.mexc.com/api-docs/futures/market-endpoints/get-candlestick-data), [MEXC contract info](https://www.mexc.com/api-docs/futures/market-endpoints/get-contract-info), [MEXC Protobuf integration](https://www.mexc.com/api-docs/futures/websocket-api/protocol-buffers-integration), [MEXC error codes](https://www.mexc.com/api-docs/futures/error-code), official `.proto` files vendored in [`../proto/mexc`](../proto/mexc/NOTICE) |
 | `lighter/` | `GET /api/v1/orderBooks` and `GET /api/v1/candles`. `order_books`, `candles_5m` and `candles_1d` are Joseph captures; `invalid_param.json` is synthetic | [Lighter candles](https://docs.lighter.xyz/api/candlesticks/candles.md), [Lighter rate limits](https://docs.lighter.xyz/developers/reference/rate-limits.md) |
+| `bitget/` | v2 `GET /api/v2/{mix,spot}/market/candles`, `history-candles` and the public `candle{granularity}` channel. `candles_5m`, `history_candles_1Mutc` and `ws_kline_1m` are Joseph captures; spot and error files are synthetic ([details](bitget/README.md)) | [Bitget API](https://www.bitget.com/api-doc/common/intro) |
+| `deriv/` | `ticks_history` candle replies, error objects and `ohlc` subscription frames, all synthetic and written from Deriv's reference without Joseph captures ([details](deriv/README.md)) | [Ticks history](https://developers.deriv.com/docs/data/ticks-history/), [Errors](https://developers.deriv.com/llms/errors.md) |
 
 Synthetic WebSocket fixtures are JSON arrays of raw text frames in arrival order.
 Captured ones keep Joseph's capture envelope, whose `frames` list is in arrival

@@ -7,8 +7,9 @@ use joseph_market_engine::{
     SystemClock, fixture::FixtureFeed, router, with_binance_spot_overview, with_nifty_overview,
 };
 use joseph_market_feeds::{
-    Binance, BinanceEndpoints, Bybit, BybitEndpoints, Coinbase, CoinbaseEndpoints, Kraken,
-    KrakenEndpoints, Okx, OkxEndpoints, coinbase::DEFAULT_POLL_INTERVAL,
+    Binance, BinanceEndpoints, Bitget, BitgetEndpoints, Bybit, BybitEndpoints, Coinbase,
+    CoinbaseEndpoints, Deriv, DerivEndpoints, Kraken, KrakenEndpoints, Lighter, LighterEndpoints,
+    Mexc, MexcEndpoints, Okx, OkxEndpoints, coinbase::DEFAULT_POLL_INTERVAL, lighter,
     overview::BinanceSpotOverview, upstox::NiftyOverview,
 };
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
@@ -127,6 +128,29 @@ fn live_router(
             Venue::Kraken => vec![(
                 MarketType::Spot,
                 Arc::new(Kraken::new(KrakenEndpoints::default(), clock.clone())?),
+            )],
+            Venue::Bitget => {
+                let bitget = Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?);
+                vec![
+                    (MarketType::Spot, bitget.clone()),
+                    (MarketType::Perp, bitget),
+                ]
+            }
+            Venue::Deriv => vec![(
+                MarketType::Spot,
+                Arc::new(Deriv::new(DerivEndpoints::default(), clock.clone())?),
+            )],
+            Venue::Mexc => vec![(
+                MarketType::Perp,
+                Arc::new(Mexc::new(MexcEndpoints::default(), clock.clone())?),
+            )],
+            Venue::Lighter => vec![(
+                MarketType::Perp,
+                Arc::new(Lighter::new(
+                    LighterEndpoints::default(),
+                    clock.clone(),
+                    lighter::DEFAULT_POLL_INTERVAL,
+                )?),
             )],
             _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
         };
