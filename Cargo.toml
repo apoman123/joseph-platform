@@ -3,6 +3,7 @@ members = [
     "crates/candles-client",
     "crates/chart-core",
     "crates/contracts",
+    "crates/drawing-core",
     "crates/execution-core",
     "crates/indicators",
     "crates/indicators-py",
