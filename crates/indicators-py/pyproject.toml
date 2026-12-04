@@ -1,0 +1,20 @@
+[project]
+name = "joseph-indicators"
+version = "0.1.0"
+description = "Python bindings of Joseph's Rust built-in indicators."
+requires-python = ">=3.12"
+license = { text = "AGPL-3.0-only" }
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+# Builds `joseph_indicators`, a stable-ABI (abi3, Python 3.12+) extension;
+# joseph_indicators.pyi next to this file ships as its type stub.
+module-name = "joseph_indicators"
+features = ["extension-module"]

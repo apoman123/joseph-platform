@@ -14,7 +14,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && install -m 700 -d /root/.ssh \
  && echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > /root/.ssh/known_hosts
-# Optional market-data extras; the free-first build uses none.
+# Optional market-data extras; the free-first build uses none. The `rust`
+# extra (Rust built-in indicators) builds from ../crates, outside this
+# build context, so this image leaves it out and joseph_script.ta raises
+# RustUnavailableError.
 ARG UV_EXTRAS=""
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE NOTICE COPYING-MIT ./

@@ -401,6 +401,10 @@ class Settings:
         script_plugins_required: Catalog script ids that must load and stay
             enabled, else startup fails, ``JOSEPH_SCRIPT_PLUGINS_REQUIRED``.
             Default none.
+        script_rust_builtins: Whether the 102 Rust built-in indicators
+            join the catalog as ``builtin:rust-<id>`` (needs the ``rust``
+            extra), ``JOSEPH_SCRIPT_RUST_BUILTINS``. Default false; the
+            existing built-in ids are unchanged either way.
         telegram_bot_token: Telegram bot token (secret),
             ``JOSEPH_TELEGRAM_BOT_TOKEN``. Default none (channel off).
         script_runtime: User Python execution mode, disabled or docker;
@@ -544,6 +548,7 @@ class Settings:
     script_plugin_packages: str = "*"
     script_plugins_disabled: tuple[str, ...] = ()
     script_plugins_required: tuple[str, ...] = ()
+    script_rust_builtins: bool = False
     telegram_bot_token: str | None = None
     script_runtime: str = "disabled"
     script_runner_image: str = "joseph-python-runner:1"
@@ -775,6 +780,9 @@ class Settings:
             ),
             script_plugins_required=_names(
                 source.get("JOSEPH_SCRIPT_PLUGINS_REQUIRED", "")
+            ),
+            script_rust_builtins=_bool(
+                source.get("JOSEPH_SCRIPT_RUST_BUILTINS"), False
             ),
             telegram_bot_token=secret_value(
                 source, "JOSEPH_TELEGRAM_BOT_TOKEN"
