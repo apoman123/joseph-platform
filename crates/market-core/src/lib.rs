@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Read-only market application and its provider and clock ports.
 
+pub mod calendar;
+pub mod coverage;
 pub mod overview;
+pub mod price_basis;
 mod router;
+pub mod session_bars;
 
+pub use coverage::{CandleCoverage, Span};
 pub use router::MarketRouter;
 
+use calendar::ExchangeCalendar;
 use futures_util::{Stream, StreamExt, future::BoxFuture};
 use joseph_contracts::{
     Candle, CandleBatch, FeedState, Gap, Instrument, PriceAdjustment, Source, Timeframe,
 };
+use price_basis::{BasisRead, BasisTracker, Factors, REFRESH_MS};
 use std::{
     collections::{BTreeMap, HashMap},
     pin::Pin,
@@ -23,6 +30,8 @@ const DEFAULT_BARS: u64 = 500;
 const FIRST_RETRY: Duration = Duration::from_millis(250);
 const MAX_RETRY: Duration = Duration::from_secs(8);
 const SUBSCRIBER_BUFFER: usize = 256;
+/// History calls one session-calendar batch may make while each makes progress.
+const MAX_REFRESH_ROUNDS: usize = 64;
 
 /// A stream of validated candles or recoverable feed errors.
 pub type CandleStream = Pin<Box<dyn Stream<Item = Result<Candle, MarketError>> + Send>>;
@@ -46,6 +55,13 @@ pub enum MarketError {
     /// A lagging subscriber or a deep outage requires a new history snapshot.
     #[error("candle history snapshot required")]
     SnapshotRequired,
+    /// The source's data or its price-adjustment evidence is missing,
+    /// mismatched or unconfirmed; raw and adjusted prices are never mixed.
+    #[error("{0}")]
+    DataError(&'static str),
+    /// The source needs credentials or settings that are not configured.
+    #[error("{0}")]
+    NotConfigured(&'static str),
 }
 
 /// Candle series identity within the migration slice.
@@ -138,6 +154,50 @@ pub trait MarketDataPort: Send + Sync {
     /// Opens a live connection for `series` and returns updates until disconnection.
     /// Dropping the stream releases the underlying connection.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>>;
+
+    /// Fetches ascending candles for `window` with the spans the fetch proved
+    /// complete. Dense providers keep this default, which proves nothing.
+    fn history_coverage(
+        &self,
+        window: HistoryWindow,
+    ) -> BoxFuture<'_, Result<CandleCoverage, MarketError>> {
+        let fetch = self.history(window);
+        Box::pin(async move { Ok(CandleCoverage::dense(fetch.await?)) })
+    }
+
+    /// Returns the corporate-action basis of the historical OHLC of `series`.
+    fn price_adjustment(&self, _series: &Series) -> PriceAdjustment {
+        PriceAdjustment::Raw
+    }
+
+    /// Reads the current daily factors of `instrument` for the sessions in
+    /// `[start_ms, end_ms)`, or returns None when the provider reports no
+    /// factors; adjusted history then rebases once per epoch.
+    fn price_basis(
+        &self,
+        _instrument: &Instrument,
+        _start_ms: u64,
+        _end_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Factors, MarketError>>> {
+        None
+    }
+}
+
+/// Price basis reported with a history batch.
+struct Basis {
+    /// Corporate-action basis of the historical OHLC.
+    adjustment: PriceAdjustment,
+    /// Epoch in which adjusted history's basis was established.
+    epoch_ms: Option<u64>,
+}
+
+impl Basis {
+    /// Returns the deadline after which adjusted history requested at
+    /// `as_of_ms` should be refreshed, or None for raw history.
+    fn refresh_after(&self, as_of_ms: u64) -> Option<u64> {
+        self.epoch_ms
+            .map(|_| (as_of_ms / REFRESH_MS + 1) * REFRESH_MS)
+    }
 }
 
 /// Owns candle query validation and stream recovery over injected ports.
@@ -149,6 +209,8 @@ pub struct Market {
     clock: Arc<dyn Clock>,
     /// One recovery task per series, leased by its active subscribers.
     feeds: Arc<Mutex<HashMap<Series, Weak<SharedFeed>>>>,
+    /// Corporate-action basis of each instrument's adjusted history.
+    bases: Arc<BasisTracker>,
 }
 
 /// A lease on a running series publisher. Only the publisher owns the sender.
@@ -173,6 +235,7 @@ impl Market {
             provider,
             clock,
             feeds: Arc::default(),
+            bases: Arc::default(),
         }
     }
 
@@ -184,6 +247,10 @@ impl Market {
         query: HistoryQuery,
     ) -> Result<CandleBatch, MarketError> {
         self.provider.validate(&series)?;
+        if let Some(calendar) = calendar::for_instrument(&series.instrument) {
+            return self.session_history(calendar, series, query).await;
+        }
+        let basis = self.price_basis(&series, None).await;
         let as_of_ms = self.clock.now_ms();
         let timeframe = series.timeframe;
         let current = timeframe.floor(as_of_ms).ok_or(MarketError::Unavailable)?;
@@ -239,9 +306,150 @@ impl Market {
             as_of_ms,
             complete: gaps.is_empty(),
             gaps,
-            price_adjustment: PriceAdjustment::Raw,
-            price_adjustment_epoch_ms: None,
-            price_adjustment_refresh_after_ms: None,
+            price_adjustment: basis.adjustment,
+            price_adjustment_epoch_ms: basis.epoch_ms,
+            price_adjustment_refresh_after_ms: basis.refresh_after(as_of_ms),
+        })
+    }
+
+    /// Returns the price basis of `series` on the optional `calendar` and,
+    /// for adjusted history, the epoch in which the source's current factors
+    /// were established, checked once per fifteen-minute epoch.
+    async fn price_basis(&self, series: &Series, calendar: Option<&ExchangeCalendar>) -> Basis {
+        let adjustment = self.provider.price_adjustment(series);
+        if adjustment == PriceAdjustment::Raw {
+            return Basis {
+                adjustment,
+                epoch_ms: None,
+            };
+        }
+        let provider = self.provider.clone();
+        let instrument = series.instrument.clone();
+        let read: BasisRead = Arc::new(move |start, end| {
+            let provider = provider.clone();
+            let instrument = instrument.clone();
+            Box::pin(async move { provider.price_basis(&instrument, start, end)?.await.ok() })
+        });
+        let check = self
+            .bases
+            .check(&series.instrument, calendar, self.clock.now_ms(), read)
+            .await;
+        Basis {
+            adjustment,
+            epoch_ms: Some(check.since_ms),
+        }
+    }
+
+    /// Returns the v1 batch of a `series` traded in the sessions of
+    /// `calendar`, bounded by `query`. Bars follow the session grid, the
+    /// time between sessions is never a gap, and a missing bar inside a span
+    /// the source proved complete had no trades. Uncovered missing bars stay
+    /// reported gaps; nothing is synthesized. Repair continues in bounded
+    /// rounds while each round makes progress.
+    async fn session_history(
+        &self,
+        calendar: &ExchangeCalendar,
+        series: Series,
+        query: HistoryQuery,
+    ) -> Result<CandleBatch, MarketError> {
+        let limit = query.limit.unwrap_or(DEFAULT_BARS);
+        if !(1..=MAX_BARS).contains(&limit) {
+            return Err(MarketError::InvalidRequest(
+                "limit must be between 1 and 5000",
+            ));
+        }
+        let timeframe = series.timeframe;
+        let as_of_ms = self.clock.now_ms();
+        let outside = || MarketError::InvalidRequest("time is outside the instrument's calendar");
+        let end = match query.to_ms {
+            Some(end) => end,
+            None => calendar
+                .floor(timeframe, as_of_ms)
+                .and_then(|current| calendar.end_of(timeframe, current))
+                .ok_or_else(outside)?,
+        };
+        let start = match query.from_ms {
+            Some(start) => start,
+            None => calendar
+                .lookback_start(timeframe, end, limit)
+                .ok_or_else(outside)?,
+        };
+        if start >= end || end > i64::MAX as u64 {
+            return Err(MarketError::InvalidRequest("invalid candle time range"));
+        }
+        let basis = self.price_basis(&series, Some(calendar)).await;
+        let closed_end = end.min(calendar.closed_through(timeframe, as_of_ms).0);
+        let mut candles: Vec<Candle> = Vec::new();
+        let mut covered = Vec::new();
+        let mut cursor = start;
+        for _ in 0..MAX_REFRESH_ROUNDS {
+            let fetched = self
+                .provider
+                .history_coverage(HistoryWindow {
+                    series: series.clone(),
+                    from_ms: cursor,
+                    to_ms: end,
+                    limit,
+                })
+                .await?;
+            let reached = fetched
+                .candles
+                .iter()
+                .map(|candle| candle.end_ms)
+                .max()
+                .unwrap_or(cursor);
+            candles.extend(fetched.candles);
+            covered.extend(fetched.covered);
+            let finals = candles
+                .iter()
+                .filter(|candle| candle.is_final)
+                .map(|candle| candle.start_ms);
+            let remaining =
+                coverage::find_gaps(finals, timeframe, cursor, closed_end, calendar, &covered);
+            if fetched.complete
+                || remaining.is_empty()
+                || reached <= cursor
+                || candles.len() as u64 >= limit
+            {
+                break;
+            }
+            cursor = reached;
+        }
+        let rows = coverage::clip_range(coverage::sort_unique(candles), start, end, Some(limit));
+        let window_start = match (query.from_ms, rows.first()) {
+            (None, Some(first)) => first.start_ms,
+            _ => start,
+        };
+        let spans = coverage::clip_spans(&coverage::merge_spans(covered), window_start, closed_end);
+        let finals = rows
+            .iter()
+            .filter(|candle| candle.is_final)
+            .map(|candle| candle.start_ms);
+        let gaps: Vec<Gap> = coverage::find_gaps(
+            finals,
+            timeframe,
+            window_start,
+            closed_end,
+            calendar,
+            &spans,
+        )
+        .into_iter()
+        .map(|(from_ms, to_ms)| Gap { from_ms, to_ms })
+        .collect();
+        let (feed_state, source) = self.provider.history_provenance(&series);
+        Ok(CandleBatch {
+            schema_version: 1,
+            instrument_id: series.instrument,
+            timeframe,
+            candles: rows,
+            feed_state,
+            source,
+            as_of_ms,
+            complete: gaps.is_empty(),
+            gaps,
+            price_adjustment: basis.adjustment,
+            price_adjustment_epoch_ms: basis.epoch_ms,
+            price_adjustment_refresh_after_ms: basis.refresh_after(as_of_ms),
         })
     }
 
@@ -306,20 +514,20 @@ impl Market {
         Box::pin(async_stream::stream! {
             let mut bars = BTreeMap::new();
             let mut retry = FIRST_RETRY;
-            let timeframe = series.timeframe;
-            let Some(current) = timeframe.floor(app.clock.now_ms()) else {
+            let grid = Grid::of(&series);
+            let Some(current) = grid.floor(app.clock.now_ms()) else {
                 yield Err(MarketError::Unavailable);
                 return;
             };
-            let mut repair_start = timeframe.shift(current, -1).unwrap_or(current);
+            let mut repair_start = grid.shift(current, -1).unwrap_or(current);
             loop {
                 let failure = match app.provider.connect(series.clone()).await {
                     Ok(mut upstream) => {
-                        let Some(end) = timeframe.floor(app.clock.now_ms()) else {
+                        let Some(end) = grid.closed_end(app.clock.now_ms()) else {
                             yield Err(MarketError::Unavailable);
                             break;
                         };
-                        let Some(elapsed_bars) = timeframe.count(repair_start, end) else {
+                        let Some(elapsed_bars) = grid.count(repair_start, end) else {
                             yield Err(MarketError::SnapshotRequired);
                             break;
                         };
@@ -329,17 +537,17 @@ impl Market {
                             break;
                         }
                         let repair = if repair_start < end {
-                            app.provider.history(HistoryWindow {
+                            app.provider.history_coverage(HistoryWindow {
                                 series: series.clone(), from_ms: repair_start, to_ms: end, limit: elapsed_bars,
                             }).await
                         } else {
-                            Ok(Vec::new())
+                            Ok(CandleCoverage::default())
                         };
                         match repair {
-                            Ok(ref recovered) if !repair_complete(recovered, repair_start, end) => {
+                            Ok(ref recovered) if !grid.repaired(recovered, repair_start, end) => {
                                 MarketError::Unavailable
                             }
-                            Ok(recovered) => {
+                            Ok(CandleCoverage { candles: recovered, .. }) => {
                                 for candle in recovered {
                                     if let Some(candle) = record(&mut bars, candle) {
                                         repair_start = repair_start.max(candle.start_ms);
@@ -365,7 +573,7 @@ impl Market {
                     }
                     Err(err) => err,
                 };
-                if matches!(&failure, MarketError::InvalidRequest(_)) {
+                if matches!(&failure, MarketError::InvalidRequest(_) | MarketError::NotConfigured(_)) {
                     yield Err(failure);
                     break;
                 }
@@ -408,6 +616,74 @@ fn closed_gaps(candles: &[Candle], start: u64, end: u64) -> Vec<Gap> {
     gaps
 }
 
+/// Bar arithmetic of one series: the UTC grid of a continuous market or the
+/// session grid of an exchange calendar.
+#[derive(Clone, Copy)]
+enum Grid {
+    /// Continuous market on the UTC grid of the timeframe.
+    Utc(Timeframe),
+    /// Exchange-listed instrument on its session calendar.
+    Sessions(&'static ExchangeCalendar, Timeframe),
+}
+
+impl Grid {
+    /// Returns the grid of `series`.
+    fn of(series: &Series) -> Self {
+        match calendar::for_instrument(&series.instrument) {
+            Some(calendar) => Self::Sessions(calendar, series.timeframe),
+            None => Self::Utc(series.timeframe),
+        }
+    }
+
+    /// Returns the start of the bar at or before `ts_ms`.
+    fn floor(self, ts_ms: u64) -> Option<u64> {
+        match self {
+            Self::Utc(timeframe) => timeframe.floor(ts_ms),
+            Self::Sessions(calendar, timeframe) => calendar.floor(timeframe, ts_ms),
+        }
+    }
+
+    /// Moves the bar start `start_ms` by `bars` bars.
+    fn shift(self, start_ms: u64, bars: i64) -> Option<u64> {
+        match self {
+            Self::Utc(timeframe) => timeframe.shift(start_ms, bars),
+            Self::Sessions(calendar, timeframe) => calendar.shift(timeframe, start_ms, bars),
+        }
+    }
+
+    /// Returns the exclusive end of the newest bar closed at `now_ms`.
+    fn closed_end(self, now_ms: u64) -> Option<u64> {
+        match self {
+            Self::Utc(timeframe) => timeframe.floor(now_ms),
+            Self::Sessions(calendar, timeframe) => {
+                Some(calendar.closed_through(timeframe, now_ms).0)
+            }
+        }
+    }
+
+    /// Counts the bars opening in `[start_ms, end_ms)`.
+    fn count(self, start_ms: u64, end_ms: u64) -> Option<u64> {
+        match self {
+            Self::Utc(timeframe) => timeframe.count(start_ms, end_ms),
+            Self::Sessions(calendar, timeframe) => {
+                Some(calendar.bars_between(timeframe, start_ms, end_ms))
+            }
+        }
+    }
+
+    /// Returns whether a successful `repair` of `[start, end)` may precede
+    /// the live updates. A dense UTC series needs every closed bar. A
+    /// session series may lack bars: missing ones the source did not prove
+    /// quiet stay gaps that history batches report, so the stream resumes
+    /// instead of retrying a source that cannot serve them.
+    fn repaired(self, repair: &CandleCoverage, start: u64, end: u64) -> bool {
+        match self {
+            Self::Utc(_) => repair_complete(&repair.candles, start, end),
+            Self::Sessions(..) => true,
+        }
+    }
+}
+
 /// Checks whether ascending `candles` fully cover the closed repair window
 /// starting at `start` and ending at `end`, in UTC milliseconds.
 fn repair_complete(candles: &[Candle], start: u64, end: u64) -> bool {
@@ -435,7 +711,7 @@ fn record(bars: &mut BTreeMap<u64, Candle>, incoming: Candle) -> Option<Candle> 
 
 /// Merges `incoming` with the optional `previous` observation of the same bar.
 /// Returns a changed candle or None for an identical or superseded update.
-fn merge(previous: Option<&Candle>, mut incoming: Candle) -> Option<Candle> {
+pub(crate) fn merge(previous: Option<&Candle>, mut incoming: Candle) -> Option<Candle> {
     let Some(old) = previous else {
         return Some(incoming);
     };

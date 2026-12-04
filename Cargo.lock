@@ -1180,6 +1180,8 @@ dependencies = [
  "jiff",
  "joseph-contracts",
  "rust_decimal",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
 ]

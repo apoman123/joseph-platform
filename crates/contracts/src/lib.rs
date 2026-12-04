@@ -9,7 +9,7 @@ mod instrument;
 mod source;
 mod timeframe;
 pub use instrument::{Instrument, InstrumentIdError, MarketType, Venue};
-pub use source::{Source, SourceError, Transport};
+pub use source::{Origin, Provider, Source, SourceError, Transport};
 pub use timeframe::Timeframe;
 
 /// Observation of one half-open UTC bar. Decimal fields use the v1 string encoding.

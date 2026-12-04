@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Validated `{venue}.{transport}` provenance labels for market observations.
+//! Validated `{origin}.{transport}[.adjusted]` provenance labels for market
+//! observations.
+//!
+//! The origin is the listing venue for venue-published data, or the data
+//! provider (Alpaca, Fugle, FRED) that delivered an exchange's data. The
+//! optional `.adjusted` suffix marks historical OHLC normalized for corporate
+//! actions, as the Python service labels it.
 
 use crate::instrument::Venue;
 use serde::{Deserialize, Serialize, Serializer};
 use std::fmt::{self, Display};
 use std::str::FromStr;
+
+/// Suffix of a label whose historical prices were normalized.
+const ADJUSTED: &str = "adjusted";
 
 /// Venue interface that delivered an observation.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -13,31 +22,84 @@ pub enum Transport {
     Rest,
     /// A pushed WebSocket stream.
     WebSocket,
+    /// A published CSV download, such as the US Treasury yield curves.
+    Csv,
 }
 
 impl Transport {
+    /// Every transport in label order.
+    const ALL: [Self; 3] = [Self::Rest, Self::WebSocket, Self::Csv];
+
     /// Returns the label suffix for this transport.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Rest => "rest",
             Self::WebSocket => "ws",
+            Self::Csv => "csv",
+        }
+    }
+}
+
+/// Data provider that redistributes exchange data under its own label.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Provider {
+    /// Alpaca market data for US stocks and ETFs.
+    Alpaca,
+    /// Fugle market data for Taiwan stocks and ETFs.
+    Fugle,
+    /// Federal Reserve Economic Data observations.
+    Fred,
+}
+
+impl Provider {
+    /// Every provider in label order.
+    const ALL: [Self; 3] = [Self::Alpaca, Self::Fugle, Self::Fred];
+
+    /// Returns the lowercase label token for this provider.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Alpaca => "alpaca",
+            Self::Fugle => "fugle",
+            Self::Fred => "fred",
+        }
+    }
+}
+
+/// Venue or data provider whose interface supplied an observation.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Origin {
+    /// The listing venue's own interface.
+    Venue(Venue),
+    /// A data provider redistributing the venue's data.
+    Provider(Provider),
+}
+
+impl Origin {
+    /// Returns the lowercase label token for this origin.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Venue(venue) => venue.as_str(),
+            Self::Provider(provider) => provider.as_str(),
         }
     }
 }
 
 /// Reason a string is not a supported provenance label.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("expected a {{venue}}.rest or {{venue}}.ws source label")]
+#[error("expected a {{origin}}.rest, {{origin}}.ws or {{origin}}.csv source label")]
 pub struct SourceError;
 
-/// Venue and transport that produced a candle or batch, such as `binance.rest`.
+/// Origin and transport that produced a candle or batch, such as
+/// `binance.rest` or `fugle.rest.adjusted`.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
 #[serde(try_from = "String")]
 pub struct Source {
-    /// Venue whose interface supplied the data.
-    venue: Venue,
-    /// Interface kind at the venue.
+    /// Venue or provider whose interface supplied the data.
+    origin: Origin,
+    /// Interface kind at the origin.
     transport: Transport,
+    /// Whether historical prices were normalized for corporate actions.
+    adjusted: bool,
 }
 
 impl Source {
@@ -52,35 +114,89 @@ impl Source {
 
     /// Builds the label for data from `venue` over `transport`.
     pub const fn new(venue: Venue, transport: Transport) -> Self {
-        Self { venue, transport }
+        Self {
+            origin: Origin::Venue(venue),
+            transport,
+            adjusted: false,
+        }
     }
 
-    /// Returns the venue whose interface supplied the data.
-    pub const fn venue(self) -> Venue {
-        self.venue
+    /// Builds the label for data that `provider` delivered over `transport`.
+    pub const fn provider(provider: Provider, transport: Transport) -> Self {
+        Self {
+            origin: Origin::Provider(provider),
+            transport,
+            adjusted: false,
+        }
+    }
+
+    /// Returns this label marked as corporate-action normalized history.
+    #[must_use]
+    pub const fn adjusted(self) -> Self {
+        Self {
+            adjusted: true,
+            ..self
+        }
+    }
+
+    /// Returns the venue whose interface supplied the data, or None when a
+    /// data provider delivered it.
+    pub const fn venue(self) -> Option<Venue> {
+        match self.origin {
+            Origin::Venue(venue) => Some(venue),
+            Origin::Provider(_) => None,
+        }
+    }
+
+    /// Returns the venue or provider that supplied the data.
+    pub const fn origin(self) -> Origin {
+        self.origin
     }
 
     /// Returns the interface kind that supplied the data.
     pub const fn transport(self) -> Transport {
         self.transport
     }
+
+    /// Returns whether historical prices were normalized for corporate actions.
+    pub const fn is_adjusted(self) -> bool {
+        self.adjusted
+    }
 }
 
 impl FromStr for Source {
     type Err = SourceError;
 
-    /// Parses `value` as `{venue}.rest` or `{venue}.ws` with a v1 venue token.
+    /// Parses `value` as `{origin}.{transport}` with an optional `.adjusted`
+    /// suffix, where the origin is a v1 venue or a known data provider.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        let (venue, transport) = value.split_once('.').ok_or(SourceError)?;
-        let transport = match transport {
-            "rest" => Transport::Rest,
-            "ws" => Transport::WebSocket,
+        let mut parts = value.split('.');
+        let (Some(origin), Some(transport)) = (parts.next(), parts.next()) else {
+            return Err(SourceError);
+        };
+        let adjusted = match (parts.next(), parts.next()) {
+            (None, _) => false,
+            (Some(ADJUSTED), None) => true,
             _ => return Err(SourceError),
         };
-        Ok(Self::new(
-            venue.parse().map_err(|_| SourceError)?,
+        let transport = Transport::ALL
+            .into_iter()
+            .find(|candidate| candidate.as_str() == transport)
+            .ok_or(SourceError)?;
+        let origin = match origin.parse::<Venue>() {
+            Ok(venue) => Origin::Venue(venue),
+            Err(_) => Origin::Provider(
+                Provider::ALL
+                    .into_iter()
+                    .find(|provider| provider.as_str() == origin)
+                    .ok_or(SourceError)?,
+            ),
+        };
+        Ok(Self {
+            origin,
             transport,
-        ))
+            adjusted,
+        })
     }
 }
 
@@ -96,7 +212,16 @@ impl TryFrom<String> for Source {
 impl Display for Source {
     /// Writes the dotted label to `formatter`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}.{}", self.venue, self.transport.as_str())
+        write!(
+            formatter,
+            "{}.{}",
+            self.origin.as_str(),
+            self.transport.as_str()
+        )?;
+        if self.adjusted {
+            write!(formatter, ".{ADJUSTED}")?;
+        }
+        Ok(())
     }
 }
 
@@ -111,7 +236,7 @@ impl Serialize for Source {
 mod tests {
     use super::*;
 
-    /// Keeps the v1 strings and accepts the Python adapters' venue labels.
+    /// Keeps the v1 strings and accepts the Python adapters' labels.
     #[test]
     fn round_trips_wire_labels() {
         for (text, source) in [
@@ -129,6 +254,20 @@ mod tests {
                 "kraken.ws",
                 Source::new(Venue::Kraken, Transport::WebSocket),
             ),
+            (
+                "fugle.rest.adjusted",
+                Source::provider(Provider::Fugle, Transport::Rest).adjusted(),
+            ),
+            (
+                "alpaca.ws",
+                Source::provider(Provider::Alpaca, Transport::WebSocket),
+            ),
+            (
+                "fred.rest",
+                Source::provider(Provider::Fred, Transport::Rest),
+            ),
+            ("treasury.csv", Source::new(Venue::Treasury, Transport::Csv)),
+            ("twse.rest", Source::new(Venue::Twse, Transport::Rest)),
         ] {
             assert_eq!(text.parse::<Source>(), Ok(source));
             assert_eq!(
@@ -140,9 +279,13 @@ mod tests {
                 source
             );
         }
+        let fugle = Source::provider(Provider::Fugle, Transport::Rest);
+        assert_eq!(fugle.venue(), None);
+        assert!(!fugle.is_adjusted() && fugle.adjusted().is_adjusted());
+        assert_eq!(Source::BINANCE_REST.venue(), Some(Venue::Binance));
     }
 
-    /// Rejects labels with unknown venues or transports.
+    /// Rejects labels with unknown origins, transports or suffixes.
     #[test]
     fn rejects_unknown_labels() {
         for text in [
@@ -152,6 +295,9 @@ mod tests {
             "BINANCE.rest",
             "replay",
             ".ws",
+            "fugle.rest.raw",
+            "fugle.rest.adjusted.adjusted",
+            "fugle.adjusted",
         ] {
             assert_eq!(text.parse::<Source>(), Err(SourceError), "{text}");
         }
