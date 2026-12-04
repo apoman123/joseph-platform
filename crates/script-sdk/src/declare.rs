@@ -1,0 +1,771 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Script declarations and the typed inputs resolved from them.
+//!
+//! A [`Declaration`] is the Rust counterpart of the Python class attributes
+//! (`ID`, `TITLE`, `INPUTS`, ...). It serializes to the same JSON object as
+//! Python's `joseph_script.declarations`, so the host validates both languages
+//! with one catalog schema and builds one settings dialog.
+
+use crate::ScriptError;
+use serde::de::{self, MapAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// Longest input or plot name, in characters.
+pub const MAX_NAME_CHARS: usize = 64;
+
+/// Most inputs one script may declare.
+pub const MAX_INPUTS: usize = 64;
+
+/// A typed default or option value of a declared input.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InputValue {
+    /// A checkbox.
+    Bool(bool),
+    /// A whole number.
+    Int(i64),
+    /// A real number.
+    Float(f64),
+    /// Text, a choice option or a `#rrggbb` color.
+    Text(String),
+}
+
+impl InputValue {
+    /// Returns this value as JSON.
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Bool(value) => Value::Bool(*value),
+            Self::Int(value) => Value::from(*value),
+            Self::Float(value) => serde_json::Number::from_f64(*value)
+                .map(Value::Number)
+                .unwrap_or(Value::Null),
+            Self::Text(value) => Value::String(value.clone()),
+        }
+    }
+
+    /// Converts the JSON `value` of an input, or returns `None` for arrays,
+    /// objects, null and non-finite numbers.
+    pub fn from_json(value: &Value) -> Option<Self> {
+        match value {
+            Value::Bool(value) => Some(Self::Bool(*value)),
+            Value::Number(number) => match number.as_i64() {
+                Some(value) => Some(Self::Int(value)),
+                None => number
+                    .as_f64()
+                    .filter(|value| value.is_finite())
+                    .map(Self::Float),
+            },
+            Value::String(value) => Some(Self::Text(value.clone())),
+            _ => None,
+        }
+    }
+
+    /// Returns the numeric value of an `Int` or `Float`.
+    fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Int(value) => Some(*value as f64),
+            Self::Float(value) => Some(*value),
+            _ => None,
+        }
+    }
+
+    /// Returns whether `other` holds the same value, comparing numbers by
+    /// magnitude so `20` equals `20.0`.
+    fn same_as(&self, other: &Self) -> bool {
+        match (self.as_f64(), other.as_f64()) {
+            (Some(left), Some(right)) => left == right,
+            _ => self == other,
+        }
+    }
+}
+
+impl From<bool> for InputValue {
+    /// Returns a boolean input value from `value`.
+    fn from(value: bool) -> Self {
+        Self::Bool(value)
+    }
+}
+
+impl From<i64> for InputValue {
+    /// Returns an integer input value from `value`.
+    fn from(value: i64) -> Self {
+        Self::Int(value)
+    }
+}
+
+impl From<i32> for InputValue {
+    /// Returns an integer input value from `value`.
+    fn from(value: i32) -> Self {
+        Self::Int(i64::from(value))
+    }
+}
+
+impl From<f64> for InputValue {
+    /// Returns a real input value from `value`.
+    fn from(value: f64) -> Self {
+        Self::Float(value)
+    }
+}
+
+impl From<&str> for InputValue {
+    /// Returns a text input value copied from `value`.
+    fn from(value: &str) -> Self {
+        Self::Text(value.to_owned())
+    }
+}
+
+impl From<String> for InputValue {
+    /// Returns a text input value holding `value`.
+    fn from(value: String) -> Self {
+        Self::Text(value)
+    }
+}
+
+/// A declared, user-configurable input, like Python's `joseph_script.Input`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Input {
+    /// Value used when a run does not set the input.
+    pub default: InputValue,
+    /// Settings-dialog label; the input name when empty.
+    pub title: String,
+    /// Inclusive numeric lower bound.
+    pub minimum: Option<f64>,
+    /// Inclusive numeric upper bound.
+    pub maximum: Option<f64>,
+    /// Accepted values, shown as a choice list.
+    pub options: Option<Vec<InputValue>>,
+    /// Numeric spinner step.
+    pub step: Option<f64>,
+    /// Settings-dialog section, such as "Style".
+    pub group: String,
+    /// Help text shown next to the input.
+    pub tooltip: String,
+}
+
+impl Input {
+    /// Returns an input whose default is `default`, with no bounds.
+    pub fn new(default: impl Into<InputValue>) -> Self {
+        Self {
+            default: default.into(),
+            title: String::new(),
+            minimum: None,
+            maximum: None,
+            options: None,
+            step: None,
+            group: String::new(),
+            tooltip: String::new(),
+        }
+    }
+
+    /// Returns this input labelled `title`.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Returns this input with the inclusive lower bound `minimum`.
+    pub fn minimum(mut self, minimum: f64) -> Self {
+        self.minimum = Some(minimum);
+        self
+    }
+
+    /// Returns this input with the inclusive upper bound `maximum`.
+    pub fn maximum(mut self, maximum: f64) -> Self {
+        self.maximum = Some(maximum);
+        self
+    }
+
+    /// Returns this input restricted to `options`.
+    pub fn options<I, V>(mut self, options: I) -> Self
+    where
+        I: IntoIterator<Item = V>,
+        V: Into<InputValue>,
+    {
+        self.options = Some(options.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Returns this input with the spinner `step`.
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = Some(step);
+        self
+    }
+
+    /// Returns this input placed in the settings section `group`.
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = group.into();
+        self
+    }
+
+    /// Returns this input with the help text `tooltip`.
+    pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self {
+        self.tooltip = tooltip.into();
+        self
+    }
+
+    /// Checks `value` for the input `name` against this declaration.
+    fn check(&self, name: &str, value: &InputValue) -> Result<(), ScriptError> {
+        let invalid = |reason: String| ScriptError::InvalidInput {
+            name: name.to_owned(),
+            reason,
+        };
+        let same_type = matches!(
+            (&self.default, value),
+            (InputValue::Bool(_), InputValue::Bool(_))
+                | (InputValue::Text(_), InputValue::Text(_))
+                | (InputValue::Int(_), InputValue::Int(_))
+                | (
+                    InputValue::Float(_),
+                    InputValue::Int(_) | InputValue::Float(_)
+                )
+        ) || matches!((&self.default, value), (InputValue::Int(_), InputValue::Float(number)) if number.fract() == 0.0);
+        if !same_type {
+            return Err(invalid(format!(
+                "expected {}, got {}",
+                kind_name(&self.default),
+                kind_name(value)
+            )));
+        }
+        if let Some(number) = value.as_f64() {
+            if let Some(minimum) = self.minimum.filter(|minimum| number < *minimum) {
+                return Err(invalid(format!("{number} is below the minimum {minimum}")));
+            }
+            if let Some(maximum) = self.maximum.filter(|maximum| number > *maximum) {
+                return Err(invalid(format!("{number} is above the maximum {maximum}")));
+            }
+        }
+        let accepted =
+            |options: &Vec<InputValue>| options.iter().any(|option| option.same_as(value));
+        if self
+            .options
+            .as_ref()
+            .is_some_and(|options| !accepted(options))
+        {
+            return Err(invalid("is not one of the accepted options".to_owned()));
+        }
+        Ok(())
+    }
+}
+
+impl Serialize for Input {
+    /// Writes the Python `Input.to_json` object, in its key order, to
+    /// `serializer`.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let options = self
+            .options
+            .as_ref()
+            .map(|options| options.iter().map(InputValue::to_json).collect::<Vec<_>>());
+        let mut map = serializer.serialize_map(Some(8))?;
+        map.serialize_entry("default", &self.default.to_json())?;
+        map.serialize_entry("title", &self.title)?;
+        map.serialize_entry("minimum", &self.minimum)?;
+        map.serialize_entry("maximum", &self.maximum)?;
+        map.serialize_entry("options", &options)?;
+        map.serialize_entry("step", &self.step)?;
+        map.serialize_entry("group", &self.group)?;
+        map.serialize_entry("tooltip", &self.tooltip)?;
+        map.end()
+    }
+}
+
+/// Returns a short type name of `value` for error messages.
+fn kind_name(value: &InputValue) -> &'static str {
+    match value {
+        InputValue::Bool(_) => "a boolean",
+        InputValue::Int(_) => "an integer",
+        InputValue::Float(_) => "a number",
+        InputValue::Text(_) => "text",
+    }
+}
+
+/// Market data beyond the snapshot that a filter asks the scanner to load.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilterMetric {
+    /// Up to one hundred order-book levels per side.
+    OrderBook,
+    /// Derivatives open interest.
+    OpenInterest,
+    /// Derivatives funding rate.
+    Funding,
+}
+
+/// What a script declares about itself without running.
+///
+/// Serializes to the object Python's `joseph_script.declarations` returns:
+/// `id`, `title`, `short_title`, `description`, `category`, `overlay`,
+/// `inputs` (keyed by name, in declaration order), `requests`, `periods` and
+/// `metrics`. Rust scripts do not declare requests or periods yet; both stay
+/// empty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Declaration {
+    /// Catalog slug: lowercase letters, digits, `-` and `_`, starting with a
+    /// letter; empty for tenant scripts that use their saved id.
+    pub id: String,
+    /// Display name.
+    pub title: String,
+    /// Compact legend name; the title when empty.
+    pub short_title: String,
+    /// One or two plain-text sentences for catalogs.
+    pub description: String,
+    /// Catalog section, such as "Trend".
+    pub category: String,
+    /// Whether plots share the price pane.
+    pub overlay: bool,
+    /// Declared inputs in display order.
+    pub inputs: Vec<(String, Input)>,
+    /// Filters only: data the scanner loads before `matches`.
+    pub metrics: Vec<FilterMetric>,
+}
+
+impl Declaration {
+    /// Returns an overlay declaration with catalog slug `id` and no inputs.
+    pub fn new(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: String::new(),
+            short_title: String::new(),
+            description: String::new(),
+            category: String::new(),
+            overlay: true,
+            inputs: Vec::new(),
+            metrics: Vec::new(),
+        }
+    }
+
+    /// Returns this declaration with the display name `title`.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Returns this declaration with the legend name `short_title`.
+    pub fn short_title(mut self, short_title: impl Into<String>) -> Self {
+        self.short_title = short_title.into();
+        self
+    }
+
+    /// Returns this declaration with the catalog text `description`.
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = description.into();
+        self
+    }
+
+    /// Returns this declaration in the catalog section `category`.
+    pub fn category(mut self, category: impl Into<String>) -> Self {
+        self.category = category.into();
+        self
+    }
+
+    /// Returns this declaration drawn on the price pane when `overlay` is
+    /// true and in its own pane otherwise.
+    pub fn overlay(mut self, overlay: bool) -> Self {
+        self.overlay = overlay;
+        self
+    }
+
+    /// Returns this declaration with the input `name` declared as `input`.
+    pub fn input(mut self, name: impl Into<String>, input: Input) -> Self {
+        self.inputs.push((name.into(), input));
+        self
+    }
+
+    /// Returns this filter declaration asking the scanner for `metric`.
+    pub fn metric(mut self, metric: FilterMetric) -> Self {
+        self.metrics.push(metric);
+        self
+    }
+
+    /// Checks the slug, input names and defaults of this declaration.
+    pub fn validate(&self) -> Result<(), ScriptError> {
+        let invalid = |reason: String| Err(ScriptError::InvalidDeclaration(reason));
+        if !self.id.is_empty() {
+            let mut characters = self.id.chars();
+            let valid = characters
+                .next()
+                .is_some_and(|first| first.is_ascii_lowercase())
+                && characters.all(|character| {
+                    character.is_ascii_lowercase()
+                        || character.is_ascii_digit()
+                        || character == '-'
+                        || character == '_'
+                });
+            if !valid || self.id.len() > MAX_NAME_CHARS {
+                return invalid(format!(
+                    "id `{}` must start with a lowercase letter and use only \
+                     lowercase letters, digits, `-` and `_`",
+                    self.id
+                ));
+            }
+        }
+        if self.inputs.len() > MAX_INPUTS {
+            return invalid(format!("at most {MAX_INPUTS} inputs may be declared"));
+        }
+        for (index, (name, input)) in self.inputs.iter().enumerate() {
+            if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+                return invalid(format!("input names need 1 to {MAX_NAME_CHARS} characters"));
+            }
+            if self.inputs[..index].iter().any(|(other, _)| other == name) {
+                return invalid(format!("input `{name}` is declared twice"));
+            }
+            if matches!(input.default, InputValue::Float(value) if !value.is_finite()) {
+                return invalid(format!("input `{name}` needs a finite default"));
+            }
+            input
+                .check(name, &input.default)
+                .map_err(|error| ScriptError::InvalidDeclaration(format!("default {error}")))?;
+        }
+        Ok(())
+    }
+}
+
+impl Serialize for Declaration {
+    /// Writes the Python-compatible declaration object to `serializer`.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        /// Declared inputs written as a JSON object in declaration order.
+        struct OrderedInputs<'a>(&'a [(String, Input)]);
+
+        impl Serialize for OrderedInputs<'_> {
+            /// Writes each input under its name to `serializer`.
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let mut map = serializer.serialize_map(Some(self.0.len()))?;
+                for (name, input) in self.0 {
+                    map.serialize_entry(name, input)?;
+                }
+                map.end()
+            }
+        }
+
+        let mut map = serializer.serialize_map(Some(10))?;
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("title", &self.title)?;
+        map.serialize_entry("short_title", &self.short_title)?;
+        map.serialize_entry("description", &self.description)?;
+        map.serialize_entry("category", &self.category)?;
+        map.serialize_entry("overlay", &self.overlay)?;
+        map.serialize_entry("inputs", &OrderedInputs(&self.inputs))?;
+        map.serialize_entry("requests", &Map::new())?;
+        map.serialize_entry("periods", &Vec::<String>::new())?;
+        map.serialize_entry("metrics", &self.metrics)?;
+        map.end()
+    }
+}
+
+/// One input as it appears on the wire.
+#[derive(Deserialize)]
+struct InputWire {
+    /// JSON default value.
+    default: Value,
+    /// Settings-dialog label.
+    #[serde(default)]
+    title: String,
+    /// Inclusive numeric lower bound.
+    #[serde(default)]
+    minimum: Option<f64>,
+    /// Inclusive numeric upper bound.
+    #[serde(default)]
+    maximum: Option<f64>,
+    /// Accepted values.
+    #[serde(default)]
+    options: Option<Vec<Value>>,
+    /// Numeric spinner step.
+    #[serde(default)]
+    step: Option<f64>,
+    /// Settings-dialog section.
+    #[serde(default)]
+    group: String,
+    /// Help text.
+    #[serde(default)]
+    tooltip: String,
+}
+
+/// A declaration as it appears on the wire.
+#[derive(Deserialize)]
+struct DeclarationWire {
+    /// Catalog slug.
+    #[serde(default)]
+    id: String,
+    /// Display name.
+    #[serde(default)]
+    title: String,
+    /// Legend name.
+    #[serde(default)]
+    short_title: String,
+    /// Catalog description.
+    #[serde(default)]
+    description: String,
+    /// Catalog section.
+    #[serde(default)]
+    category: String,
+    /// Whether plots share the price pane.
+    #[serde(default = "default_overlay")]
+    overlay: bool,
+    /// Inputs in declaration order.
+    #[serde(default, deserialize_with = "ordered_inputs")]
+    inputs: Vec<(String, InputWire)>,
+    /// Filter metrics.
+    #[serde(default)]
+    metrics: Vec<FilterMetric>,
+}
+
+/// Returns the default overlay flag, true.
+fn default_overlay() -> bool {
+    true
+}
+
+/// Reads a JSON object of inputs from `deserializer`, keeping key order.
+fn ordered_inputs<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<(String, InputWire)>, D::Error> {
+    /// Visitor collecting map entries in order.
+    struct Entries;
+
+    impl<'de> Visitor<'de> for Entries {
+        type Value = Vec<(String, InputWire)>;
+
+        /// Describes the expected object to `formatter`.
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("an object of inputs keyed by name")
+        }
+
+        /// Collects every entry of `map` in order.
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut entries = Vec::new();
+            while let Some(entry) = map.next_entry()? {
+                entries.push(entry);
+            }
+            Ok(entries)
+        }
+    }
+
+    deserializer.deserialize_map(Entries)
+}
+
+impl<'de> Deserialize<'de> for Declaration {
+    /// Reads a Python-compatible declaration object from `deserializer`.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = DeclarationWire::deserialize(deserializer)?;
+        let value = |json: &Value| {
+            InputValue::from_json(json)
+                .ok_or_else(|| de::Error::custom("input values are booleans, numbers or text"))
+        };
+        let mut inputs = Vec::with_capacity(wire.inputs.len());
+        for (name, input) in wire.inputs {
+            let options = match input.options {
+                Some(options) => Some(options.iter().map(value).collect::<Result<_, _>>()?),
+                None => None,
+            };
+            inputs.push((
+                name,
+                Input {
+                    default: value(&input.default)?,
+                    title: input.title,
+                    minimum: input.minimum,
+                    maximum: input.maximum,
+                    options,
+                    step: input.step,
+                    group: input.group,
+                    tooltip: input.tooltip,
+                },
+            ));
+        }
+        Ok(Self {
+            id: wire.id,
+            title: wire.title,
+            short_title: wire.short_title,
+            description: wire.description,
+            category: wire.category,
+            overlay: wire.overlay,
+            inputs,
+            metrics: wire.metrics,
+        })
+    }
+}
+
+/// Input values of one run: declared defaults merged with the job's params.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Inputs {
+    /// Value of every declared input and every extra param, by name.
+    values: BTreeMap<String, Value>,
+}
+
+impl Inputs {
+    /// Merges `params` over the defaults of `declaration` and checks every
+    /// declared input against its type, bounds and options. Params the
+    /// declaration does not name are kept unchecked, as in Python.
+    pub fn resolve(
+        declaration: &Declaration,
+        params: &Map<String, Value>,
+    ) -> Result<Self, ScriptError> {
+        let mut values: BTreeMap<String, Value> = params
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        for (name, input) in &declaration.inputs {
+            let value = match params.get(name) {
+                Some(json) => {
+                    let value =
+                        InputValue::from_json(json).ok_or_else(|| ScriptError::InvalidInput {
+                            name: name.clone(),
+                            reason: "must be a boolean, finite number or text".to_owned(),
+                        })?;
+                    input.check(name, &value)?;
+                    json.clone()
+                }
+                None => input.default.to_json(),
+            };
+            values.insert(name.clone(), value);
+        }
+        Ok(Self { values })
+    }
+
+    /// Returns the JSON value of input `name`, if the run has one.
+    pub fn value(&self, name: &str) -> Option<&Value> {
+        self.values.get(name)
+    }
+
+    /// Returns input `name` as a number.
+    pub fn f64(&self, name: &str) -> Result<f64, ScriptError> {
+        self.value(name)
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| self.wrong(name, "a number"))
+    }
+
+    /// Returns input `name` as a whole number; integral reals are accepted.
+    pub fn i64(&self, name: &str) -> Result<i64, ScriptError> {
+        let value = self
+            .value(name)
+            .ok_or_else(|| self.wrong(name, "an integer"))?;
+        if let Some(integer) = value.as_i64() {
+            return Ok(integer);
+        }
+        match value.as_f64() {
+            Some(real) if real.fract() == 0.0 && real.abs() < 9.0e15 => Ok(real as i64),
+            _ => Err(self.wrong(name, "an integer")),
+        }
+    }
+
+    /// Returns input `name` as a positive length, such as a lookback.
+    pub fn length(&self, name: &str) -> Result<usize, ScriptError> {
+        let value = self.i64(name)?;
+        usize::try_from(value)
+            .ok()
+            .filter(|length| *length > 0)
+            .ok_or_else(|| self.wrong(name, "a positive integer"))
+    }
+
+    /// Returns input `name` as a boolean.
+    pub fn bool(&self, name: &str) -> Result<bool, ScriptError> {
+        self.value(name)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| self.wrong(name, "a boolean"))
+    }
+
+    /// Returns input `name` as text.
+    pub fn text(&self, name: &str) -> Result<&str, ScriptError> {
+        self.value(name)
+            .and_then(Value::as_str)
+            .ok_or_else(|| self.wrong(name, "text"))
+    }
+
+    /// Returns the error for reading input `name` as `expected`.
+    fn wrong(&self, name: &str, expected: &str) -> ScriptError {
+        let reason = if self.values.contains_key(name) {
+            format!("is not {expected}")
+        } else {
+            "is neither declared nor set by the run".to_owned()
+        };
+        ScriptError::InvalidInput {
+            name: name.to_owned(),
+            reason,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns a declaration with one bounded length and one choice input.
+    fn sample() -> Declaration {
+        Declaration::new("sample")
+            .title("Sample")
+            .input(
+                "length",
+                Input::new(20).title("Length").minimum(1.0).maximum(500.0),
+            )
+            .input("source", Input::new("close").options(["open", "close"]))
+    }
+
+    /// Checks that a declaration serializes like Python's `declarations`
+    /// and reads back with its input order intact.
+    #[test]
+    fn declarations_round_trip_in_python_shape() {
+        let declaration = sample().input("alpha", Input::new(0.5));
+        let json = serde_json::to_string(&declaration).expect("serializes");
+        assert!(json.starts_with(r#"{"id":"sample","title":"Sample","short_title":"""#));
+        assert!(json.contains(
+            r#""length":{"default":20,"title":"Length","minimum":1.0,"maximum":500.0,"options":null"#
+        ));
+        assert!(json.contains(r#""requests":{},"periods":[],"metrics":[]"#));
+        let back: Declaration = serde_json::from_str(&json).expect("parses");
+        assert_eq!(back, declaration);
+        let names: Vec<_> = back.inputs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["length", "source", "alpha"]);
+    }
+
+    /// Checks that defaults fill missing params and declared bounds,
+    /// options and types reject bad values.
+    #[test]
+    fn inputs_merge_defaults_and_check_declarations() {
+        let declaration = sample();
+        let inputs = Inputs::resolve(&declaration, &Map::new()).expect("defaults are valid");
+        assert_eq!(inputs.length("length"), Ok(20));
+        assert_eq!(inputs.text("source"), Ok("close"));
+        let params = |json: &str| serde_json::from_str::<Map<String, Value>>(json).expect("json");
+        let overridden =
+            Inputs::resolve(&declaration, &params(r#"{"length": 7.0, "extra": true}"#))
+                .expect("integral real is an integer");
+        assert_eq!(overridden.i64("length"), Ok(7));
+        assert_eq!(overridden.bool("extra"), Ok(true));
+        for bad in [
+            r#"{"length": 0}"#,
+            r#"{"length": 2.5}"#,
+            r#"{"length": "x"}"#,
+            r#"{"source": "hl2"}"#,
+        ] {
+            assert!(
+                matches!(
+                    Inputs::resolve(&declaration, &params(bad)),
+                    Err(ScriptError::InvalidInput { .. })
+                ),
+                "{bad} must be rejected"
+            );
+        }
+        assert!(inputs.f64("missing").is_err());
+    }
+
+    /// Checks slug, duplicate-name and default validation.
+    #[test]
+    fn declarations_validate_slugs_names_and_defaults() {
+        assert_eq!(sample().validate(), Ok(()));
+        assert!(Declaration::new("Bad Id").validate().is_err());
+        assert!(
+            Declaration::new("dup")
+                .input("a", Input::new(1))
+                .input("a", Input::new(2))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            Declaration::new("bounds")
+                .input("a", Input::new(0).minimum(1.0))
+                .validate()
+                .is_err()
+        );
+    }
+}

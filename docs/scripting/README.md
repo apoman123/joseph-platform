@@ -13,6 +13,7 @@ plugin packages. There is no other way to define these four things.
 | [Alerts](ALERTS.md) | `joseph_script.Alert` | `on_bar(self, ctx)`: `ctx.alert` / `ctx.alertcondition` |
 | [Filters](FILTERS.md) | `joseph_script.Filter` | `matches(self, ctx) -> bool` |
 | [Plugin packages](PLUGIN_PACKAGES.md) | any of the above | ship scripts as an installable package |
+| [Rust scripts](RUST_SCRIPTS.md) | `joseph_script_sdk` traits | the same four roles in Rust, run as sandboxed Wasm (SDK and runner crates; not yet in the API) |
 
 A fifth base class, `joseph_script.Library`, shares code between your own
 scripts (see [Libraries](#libraries)).
