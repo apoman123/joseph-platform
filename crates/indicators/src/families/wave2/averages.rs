@@ -167,8 +167,10 @@ impl Study for Median {
         let median = nearest_rank_median(&self.window, self.len);
         let width = self.multiplier * self.atr.update(bar.high, bar.low, bar.close);
         let ema = self.ema.update(median);
-        let color = Some(if median > ema { MEDIAN_UP } else { MEDIAN_DOWN });
+        let trend = if median > ema { MEDIAN_UP } else { MEDIAN_DOWN };
+        let color = Some(trend);
         Step {
+            fill_colors: vec![Some(transparent(trend, 90))],
             values: vec![median + width, median, median - width, ema],
             colors: vec![color, color, color, None],
         }
@@ -218,8 +220,7 @@ pub(super) fn builtins() -> Vec<Builtin> {
             create: create_ma_ribbon,
         },
         Builtin {
-            // The specification also switches the band fill between up and
-            // down colors; a fill here has one color, the up one.
+            // The default fill color is the up color; each bar overrides it.
             spec: Spec {
                 fills: vec![FillSpec::Plots {
                     upper: 0,

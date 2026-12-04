@@ -451,6 +451,7 @@ impl Study for Woodies {
             CCI_NEGATIVE
         };
         Step {
+            fill_colors: Vec::new(),
             values: vec![cci, self.turbo.update(typical), cci],
             colors: vec![Some(color), None, None],
         }

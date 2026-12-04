@@ -1,5 +1,5 @@
-# Copyright 2026 Joseph Platform contributors
-# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 apoman123
+# SPDX-License-Identifier: MIT
 
 """Reads an operator-supplied S&P 500 membership and classification file."""
 

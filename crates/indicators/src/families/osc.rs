@@ -303,6 +303,7 @@ impl Study for Macd {
         };
         self.previous_histogram = histogram;
         Step {
+            fill_colors: Vec::new(),
             values: vec![histogram, macd, signal],
             colors: vec![Some(color), None, None],
         }
@@ -522,6 +523,7 @@ impl Study for Awesome {
             palette::GREEN
         };
         Step {
+            fill_colors: Vec::new(),
             values: vec![ao],
             colors: vec![Some(color)],
         }

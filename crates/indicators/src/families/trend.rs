@@ -34,6 +34,8 @@ const MAGENTA: Rgba = Rgba::rgb(0xf5, 0x00, 0x57);
 const SPAN_A: Rgba = Rgba::rgb(0xa5, 0xd6, 0xa7);
 /// Light red of Ichimoku Leading Span B.
 const SPAN_B: Rgba = Rgba::rgb(0xef, 0x9a, 0x9a);
+/// Cloud color while Leading Span A is at or below Leading Span B.
+const CLOUD_DOWN: Rgba = Rgba::rgb(0xf4, 0x43, 0x36);
 /// Green of the Alligator lips.
 const LIPS: Rgba = Rgba::rgb(0x66, 0xbb, 0x6a);
 /// Green of the first VWAP band pair.
@@ -89,12 +91,9 @@ fn styled(plot: PlotSpec, style: PlotStyle) -> PlotSpec {
     PlotSpec { style, ..plot }
 }
 
-/// Returns `plot` drawn shifted by a fixed `bars`.
-fn shifted(plot: PlotSpec, bars: i64) -> PlotSpec {
-    PlotSpec {
-        offset: PlotOffset::Fixed(bars),
-        ..plot
-    }
+/// Returns `plot` drawn shifted by `offset`.
+fn offset_by(plot: PlotSpec, offset: PlotOffset) -> PlotSpec {
+    PlotSpec { offset, ..plot }
 }
 
 /// True range that is missing on the first bar, as the plain `tr` series of
@@ -469,13 +468,14 @@ impl Study for Ichimoku {
         let conversion = self.conversion.update(bar.high, bar.low);
         let base = self.base.update(bar.high, bar.low);
         let span_b = self.span_b.update(bar.high, bar.low);
-        Step::of(vec![
-            conversion,
-            base,
-            bar.close,
-            (conversion + base) / 2.0,
-            span_b,
-        ])
+        let span_a = (conversion + base) / 2.0;
+        // The cloud is green while Leading Span A is above B and red otherwise.
+        let cloud = if span_a > span_b { LEAF } else { CLOUD_DOWN };
+        Step {
+            values: vec![conversion, base, bar.close, span_a, span_b],
+            colors: Vec::new(),
+            fill_colors: vec![Some(cloud.with_alpha(ALPHA_90))],
+        }
     }
 
     clone_checkpoint!();
@@ -996,12 +996,19 @@ fn directional_inputs() -> Vec<InputSpec> {
 
 /// Returns the Ichimoku Cloud declaration.
 ///
-/// The registry draws the lagging span `1 - displacement` bars and the
-/// leading spans `displacement - 1` bars from their bar. [`PlotOffset`]
-/// cannot yet scale an input, so the shifts are fixed at the default
-/// displacement of 26; the `displacement` input is kept for compatibility.
+/// The lagging span is drawn `1 - displacement` bars and the leading spans
+/// `displacement - 1` bars from the bar that computed them.
 fn ichimoku_spec() -> Spec {
-    let lead = ICHIMOKU_DISPLACEMENT - 1;
+    let lagging = PlotOffset::Linear {
+        input: "displacement",
+        factor: -1,
+        add: 1,
+    };
+    let leading = PlotOffset::Linear {
+        input: "displacement",
+        factor: 1,
+        add: -1,
+    };
     Spec {
         fills: vec![FillSpec::Plots {
             upper: 3,
@@ -1029,9 +1036,9 @@ fn ichimoku_spec() -> Spec {
             vec![
                 line("conversion", "Conversion Line", palette::BLUE),
                 line("base", "Base Line", DARK_RED),
-                shifted(line("lagging", "Lagging Span", LEAF), -lead),
-                shifted(line("span_a", "Leading Span A", SPAN_A), lead),
-                shifted(line("span_b", "Leading Span B", SPAN_B), lead),
+                offset_by(line("lagging", "Lagging Span", LEAF), lagging),
+                offset_by(line("span_a", "Leading Span A", SPAN_A), leading),
+                offset_by(line("span_b", "Leading Span B", SPAN_B), leading),
             ],
         )
     }
@@ -1551,8 +1558,14 @@ mod tests {
         assert_close(&output.plots[3], &[N, N, 4.0, 3.25, 4.0]);
         assert_close(&output.plots[4], &[N, N, N, 3.5, 4.0]);
         let spec = &crate::by_id("ichimoku").expect("registered").spec;
-        assert_eq!(spec.plots[2].offset, crate::PlotOffset::Fixed(-25));
-        assert_eq!(spec.plots[3].offset, crate::PlotOffset::Fixed(25));
+        let params = crate::Params::resolve(spec, &[("displacement", 10.into())]).unwrap();
+        assert_eq!(spec.plots[2].offset.resolve(&params), -9);
+        assert_eq!(spec.plots[3].offset.resolve(&params), 9);
+        let defaults = crate::Params::resolve(spec, &[]).unwrap();
+        assert_eq!(spec.plots[4].offset.resolve(&defaults), 25);
+        // The cloud is green over rising spans and red once Span A drops below B.
+        assert_eq!(output.fill_colors[0].len(), 5);
+        assert!(output.fill_colors[0].iter().all(Option::is_some));
         let flat = run("ichimoku", &[], &flat(60, 4.0));
         assert!(flat.plots[4][50].is_nan());
         assert!(flat.plots.iter().all(|plot| plot[51] == 4.0));

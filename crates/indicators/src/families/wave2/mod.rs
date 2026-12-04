@@ -241,7 +241,6 @@ mod test_support {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spec::PlotOffset;
 
     /// Checks that the family registers exactly its 28 IDs, each once.
     #[test]
@@ -301,7 +300,7 @@ mod tests {
             plot_ids.dedup();
             assert_eq!(plot_ids.len(), spec.plots.len(), "{}: plot IDs", spec.id);
             for plot in &spec.plots {
-                if let PlotOffset::Input(id) = plot.offset {
+                if let Some(id) = plot.offset.input() {
                     assert!(spec.input(id).is_some(), "{}: offset {id}", spec.id);
                 }
             }

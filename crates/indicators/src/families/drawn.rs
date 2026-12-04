@@ -494,7 +494,7 @@ fn create_zigzag(params: &Params, _context: &Context) -> Box<dyn Study> {
             params.len("depth"),
             ZIGZAG_MAX_LEGS + 1,
         ),
-        color: ZIGZAG_COLOR,
+        color: params.color("color"),
         extend_to_last: params.bool("extend"),
         show_price: params.bool("show_price"),
         show_volume: params.bool("show_vol"),
@@ -1141,7 +1141,7 @@ fn create_pivots_std(params: &Params, context: &Context) -> Box<dyn Study> {
         show_prices: params.bool("prices"),
         labels_left: params.text("labels_pos") == "Left",
         width: u8::try_from(params.int("width")).unwrap_or(1),
-        color: PIVOT_COLOR,
+        color: params.color("color"),
         current: None,
         periods: VecDeque::new(),
     })
@@ -1374,8 +1374,8 @@ fn create_linreg_channel(params: &Params, _context: &Context) -> Box<dyn Study> 
         show_pearson: params.bool("pearson"),
         extend_left: params.bool("extend_left"),
         extend_right: params.bool("extend_right"),
-        upper_color: translucent(CHANNEL_UPPER),
-        lower_color: translucent(CHANNEL_LOWER),
+        upper_color: params.color("upper"),
+        lower_color: params.color("lower"),
         window: VecDeque::with_capacity(length),
     })
 }

@@ -33,6 +33,9 @@ pub struct Step {
     /// Optional per-plot color override for this bar, in plot order. Empty
     /// when no plot changes color.
     pub colors: Vec<Option<Rgba>>,
+    /// Optional per-fill color override for this bar, in [`Spec::fills`]
+    /// order. Empty when no fill changes color.
+    pub fill_colors: Vec<Option<Rgba>>,
 }
 
 impl Step {
@@ -41,6 +44,7 @@ impl Step {
         Self {
             values,
             colors: Vec::new(),
+            fill_colors: Vec::new(),
         }
     }
 }
@@ -241,6 +245,8 @@ pub struct Output {
     pub plots: Vec<Vec<f64>>,
     /// Per-bar color overrides, one series per plot; `None` keeps the default.
     pub colors: Vec<Vec<Option<Rgba>>>,
+    /// Per-bar color overrides, one series per fill; `None` keeps the default.
+    pub fill_colors: Vec<Vec<Option<Rgba>>>,
     /// Objects drawn after the last bar.
     pub drawings: Vec<Drawing>,
 }
@@ -254,9 +260,11 @@ pub fn run_batch(
 ) -> Result<Output, IndicatorError> {
     let mut study = builtin.instantiate(overrides, context)?;
     let plot_count = builtin.spec.plots.len();
+    let fill_count = builtin.spec.fills.len();
     let mut output = Output {
         plots: vec![Vec::with_capacity(bars.len()); plot_count],
         colors: vec![Vec::with_capacity(bars.len()); plot_count],
+        fill_colors: vec![Vec::with_capacity(bars.len()); fill_count],
         drawings: Vec::new(),
     };
     for bar in bars {
@@ -270,6 +278,9 @@ pub fn run_batch(
         for plot in 0..plot_count {
             output.plots[plot].push(step.values.get(plot).copied().unwrap_or(f64::NAN));
             output.colors[plot].push(step.colors.get(plot).copied().flatten());
+        }
+        for fill in 0..fill_count {
+            output.fill_colors[fill].push(step.fill_colors.get(fill).copied().flatten());
         }
     }
     output.drawings = study.drawings();

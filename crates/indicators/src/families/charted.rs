@@ -413,6 +413,8 @@ struct VisibleAverage {
     sum: f64,
     /// Number of finite closes.
     count: usize,
+    /// Line and label color.
+    color: Rgba,
 }
 
 impl Study for VisibleAverage {
@@ -449,23 +451,24 @@ impl Study for VisibleAverage {
                 to_ms,
                 to_price: average,
                 extend_right: false,
-                color: VAP_COLOR,
+                color: self.color,
                 style: LineStyle::Solid,
             },
             Drawing::Label {
                 time_ms: to_ms,
                 price: average,
                 text: "VAP".into(),
-                color: VAP_COLOR,
+                color: self.color,
             },
         ]
     }
 }
 
-/// Creates the Visible Average Price from `context`; its inputs only style
-/// the drawing.
-fn create_vap(_params: &Params, context: &Context) -> Box<dyn Study> {
+/// Creates the Visible Average Price from `params`, which style the drawing,
+/// and the bar width in `context`.
+fn create_vap(params: &Params, context: &Context) -> Box<dyn Study> {
     Box::new(VisibleAverage {
+        color: params.color("color"),
         interval_ms: context.interval_ms,
         first_ms: None,
         last_ms: 0,

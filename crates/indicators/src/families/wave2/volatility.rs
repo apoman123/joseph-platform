@@ -315,6 +315,7 @@ impl Study for VolatilityStop {
             };
         }
         Step {
+            fill_colors: Vec::new(),
             values: vec![self.stop],
             colors: vec![Some(if self.uptrend { STOP_UP } else { STOP_DOWN })],
         }

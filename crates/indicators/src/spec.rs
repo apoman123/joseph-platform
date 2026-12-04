@@ -4,7 +4,7 @@
 //! The UI forms, the CLI, HTTP and MCP validate inputs against the same spec,
 //! and renderers draw outputs from its plot, level and fill declarations.
 
-use crate::params::Value;
+use crate::params::{Params, Value};
 
 /// A straight sRGB color with alpha, written `0xRRGGBBAA`.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -158,6 +158,43 @@ pub enum PlotOffset {
     Fixed(i64),
     /// The shift held by the integer input with this ID.
     Input(&'static str),
+    /// The shift `factor * value + add`, where `value` is the integer input
+    /// `input`; for example the negated confirmation length of a pivot.
+    Linear {
+        /// ID of the integer input that drives the shift.
+        input: &'static str,
+        /// Multiplier applied to the input value.
+        factor: i64,
+        /// Constant added after scaling.
+        add: i64,
+    },
+}
+
+impl PlotOffset {
+    /// Returns the shift in bars under `params`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the offset names an input `params` does not hold, which the
+    /// registry tests rule out for every built-in.
+    pub fn resolve(self, params: &Params) -> i64 {
+        match self {
+            Self::None => 0,
+            Self::Fixed(bars) => bars,
+            Self::Input(id) => params.int(id),
+            Self::Linear { input, factor, add } => {
+                params.int(input).saturating_mul(factor).saturating_add(add)
+            }
+        }
+    }
+
+    /// Returns the ID of the input this offset reads, if any.
+    pub fn input(self) -> Option<&'static str> {
+        match self {
+            Self::None | Self::Fixed(_) => None,
+            Self::Input(id) | Self::Linear { input: id, .. } => Some(id),
+        }
+    }
 }
 
 /// One output series and its default appearance.
@@ -304,6 +341,17 @@ pub fn choice(
         title,
         kind: InputKind::Choice(options),
         default: Value::Text(default.into()),
+        group: None,
+    }
+}
+
+/// Returns a color input `id` labelled `title` defaulting to `default`.
+pub fn color(id: &'static str, title: &'static str, default: Rgba) -> InputSpec {
+    InputSpec {
+        id,
+        title,
+        kind: InputKind::Color,
+        default: Value::Color(default.0),
         group: None,
     }
 }

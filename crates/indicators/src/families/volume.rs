@@ -112,6 +112,7 @@ impl Study for VolumeColumns {
         };
         self.last_close = bar.close;
         Step {
+            fill_colors: Vec::new(),
             values: vec![bar.volume, self.average.update(bar.volume)],
             colors: vec![Some(if falling { FALLING } else { GROWING }), None],
         }

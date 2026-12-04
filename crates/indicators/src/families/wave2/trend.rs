@@ -129,6 +129,7 @@ impl Study for ChopZone {
         let angle = ema_angle(self.previous_ema, ema, typical, highest, lowest);
         self.previous_ema = ema;
         Step {
+            fill_colors: Vec::new(),
             values: vec![1.0],
             colors: vec![Some(CHOP_COLORS[chop_color_index(angle)])],
         }
@@ -340,16 +341,16 @@ fn create_twap(params: &Params, context: &Context) -> Box<dyn Study> {
     })
 }
 
-/// Returns a marker plot `id` titled `title` in `color`, drawn `shift`
-/// bars to the right (negative to the left).
-///
-/// The specification shifts confirmed pivots and fractals left by the
-/// confirmation input (`-right`, `-n`). [`PlotOffset`] can only follow an
-/// input with a positive sign, so the default input's shift is declared;
-/// a negated-input offset would track non-default values.
-fn marker(id: &'static str, title: &'static str, color: Rgba, shift: i64) -> PlotSpec {
+/// Returns a marker plot `id` titled `title` in `color`, drawn back by the
+/// confirmation length held in integer input `input`, so a confirmed pivot or
+/// fractal appears on the bar where it formed.
+fn marker(id: &'static str, title: &'static str, color: Rgba, input: &'static str) -> PlotSpec {
     PlotSpec {
-        offset: PlotOffset::Fixed(shift),
+        offset: PlotOffset::Linear {
+            input,
+            factor: -1,
+            add: 0,
+        },
         ..styled(line(id, title, color), PlotStyle::Shape)
     }
 }
@@ -405,8 +406,8 @@ pub(super) fn builtins() -> Vec<Builtin> {
                 Placement::Overlay,
                 vec![int("n", "Periods", FRACTAL_BARS, 2, 100)],
                 vec![
-                    marker("down", "Down", palette::RED, -FRACTAL_BARS),
-                    marker("up", "Up", TEAL, -FRACTAL_BARS),
+                    marker("down", "Down", palette::RED, "n"),
+                    marker("up", "Up", TEAL, "n"),
                 ],
             ),
             create: create_fractals,
@@ -425,8 +426,8 @@ pub(super) fn builtins() -> Vec<Builtin> {
                         int("right", "Right Bars", PIVOT_BARS, 1, 500),
                     ],
                     vec![
-                        marker("pivot_high", "Pivot High", palette::BLUE, -PIVOT_BARS),
-                        marker("pivot_low", "Pivot Low", palette::RED, -PIVOT_BARS),
+                        marker("pivot_high", "Pivot High", palette::BLUE, "right"),
+                        marker("pivot_low", "Pivot Low", palette::RED, "right"),
                     ],
                 )
             },

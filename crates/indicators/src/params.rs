@@ -2,7 +2,7 @@
 //! Input values validated against an indicator spec.
 
 use crate::bar::PriceSource;
-use crate::spec::{InputKind, Spec};
+use crate::spec::{InputKind, Rgba, Spec};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -184,6 +184,18 @@ impl Params {
         match self.value(id) {
             Value::Text(text) => text,
             other => panic!("input `{id}` is {other:?}, not text"),
+        }
+    }
+
+    /// Returns color input `id`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `id` is undeclared or not a color input.
+    pub fn color(&self, id: &str) -> Rgba {
+        match self.value(id) {
+            Value::Color(rgba) => Rgba(*rgba),
+            other => panic!("input `{id}` is {other:?}, not a color"),
         }
     }
 
