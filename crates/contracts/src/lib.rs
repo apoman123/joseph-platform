@@ -1,102 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Joseph v1 wire types for the Binance candle migration slice.
+//! Joseph v1 wire types for the Rust market migration slice.
 
 use rust_decimal::Decimal;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::fmt::{self, Display};
-use std::str::FromStr;
 
-/// Binance product family encoded in a canonical v1 instrument ID.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum BinanceMarket {
-    /// Cash market.
-    Spot,
-    /// USDⓈ-M perpetual market.
-    Perpetual,
-}
-
-/// A Binance instrument distinguished by product family and exchange symbol.
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
-#[serde(try_from = "String")]
-pub struct Instrument {
-    /// REST and WebSocket product family.
-    market: BinanceMarket,
-    /// Case-sensitive native symbol accepted in endpoint paths and queries.
-    symbol: String,
-}
-
-impl Instrument {
-    /// Returns the product family used to route this instrument.
-    pub const fn market(&self) -> BinanceMarket {
-        self.market
-    }
-
-    /// Returns the exact, case-sensitive symbol used by the exchange.
-    pub fn symbol(&self) -> &str {
-        &self.symbol
-    }
-}
-
-impl FromStr for Instrument {
-    type Err = &'static str;
-
-    /// Parses `value` as a canonical Binance v1 ID. Rejects unknown product
-    /// families and symbols outside 1–32 characters of ASCII letters, digits
-    /// and underscores, with uppercase letters required.
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        let (family, symbol) = value
-            .strip_prefix("binance:")
-            .and_then(|suffix| suffix.split_once(':'))
-            .ok_or("expected a canonical Binance instrument ID")?;
-        let market = match family {
-            "spot" => BinanceMarket::Spot,
-            "perp" => BinanceMarket::Perpetual,
-            _ => return Err("unsupported Binance product family"),
-        };
-        if symbol.is_empty()
-            || symbol.len() > 32
-            || !symbol
-                .bytes()
-                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
-        {
-            return Err("invalid Binance symbol");
-        }
-        Ok(Self {
-            market,
-            symbol: symbol.into(),
-        })
-    }
-}
-
-impl TryFrom<String> for Instrument {
-    type Error = &'static str;
-
-    /// Validates the owned canonical ID `value`, returning a syntax error.
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        value.parse()
-    }
-}
-
-impl Display for Instrument {
-    /// Writes the canonical Joseph instrument ID to `formatter`.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let family = match self.market {
-            BinanceMarket::Spot => "spot",
-            BinanceMarket::Perpetual => "perp",
-        };
-        write!(formatter, "binance:{family}:{}", self.symbol)
-    }
-}
-
-impl Serialize for Instrument {
-    /// Writes the canonical ID as a string through `serializer`.
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
-    }
-}
-
+mod instrument;
+mod source;
 mod timeframe;
+pub use instrument::{Instrument, InstrumentIdError, MarketType, Venue};
+pub use source::{Source, SourceError, Transport};
 pub use timeframe::Timeframe;
 
 /// Observation of one half-open UTC bar. Decimal fields use the v1 string encoding.
@@ -158,23 +71,6 @@ pub enum BuyVolumeMethod {
     /// Joseph inferred the aggressor against prevailing quotes.
     #[serde(rename = "classified")]
     Classified,
-}
-
-/// Provenance reported for Binance candles in the migration slice.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-pub enum Source {
-    /// REST klines endpoint.
-    #[serde(rename = "binance.rest")]
-    Rest,
-    /// Native candle stream.
-    #[serde(rename = "binance.ws")]
-    WebSocket,
-    /// Synthetic bars using history semantics.
-    #[serde(rename = "mock.rest")]
-    FixtureRest,
-    /// Synthetic bars using native stream semantics.
-    #[serde(rename = "mock.ws")]
-    FixtureWebSocket,
 }
 
 /// Provenance of a Joseph v1 market observation.

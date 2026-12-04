@@ -2,8 +2,10 @@
 //! Synthetic clock and feed for local browser testing.
 
 use futures_util::future::BoxFuture;
-use joseph_contracts::{BinanceMarket, Candle, FeedState, Source};
-use joseph_market_core::{CandleStream, Clock, HistoryWindow, MarketDataPort, MarketError, Series};
+use joseph_contracts::{Candle, FeedState, Instrument, MarketType, Source, Timeframe, Venue};
+use joseph_market_core::{
+    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError, Series,
+};
 use rust_decimal::Decimal;
 use std::{
     sync::{
@@ -56,9 +58,28 @@ impl Clock for FixtureFeed {
 }
 
 impl MarketDataPort for FixtureFeed {
+    /// Serves synthetic Binance spot and perpetual series at every interval.
+    fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
+        if instrument.venue() != Venue::Binance
+            || !matches!(
+                instrument.market_type(),
+                MarketType::Spot | MarketType::Perp
+            )
+        {
+            return Err(MarketError::InvalidRequest(
+                "the fixture serves Binance spot and perpetual series",
+            ));
+        }
+        Ok(Capabilities {
+            timeframes: &Timeframe::ALL,
+            history_page: 5_000,
+            live: LiveMode::NativeWebSocket,
+        })
+    }
+
     /// Reports synthetic feed provenance for history requests.
-    fn history_provenance(&self) -> (FeedState, Source) {
-        (FeedState::Demo, Source::FixtureRest)
+    fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+        (FeedState::Demo, Source::MOCK_REST)
     }
 
     /// Builds the synthetic candles requested in the bounded `window`.
@@ -69,7 +90,7 @@ impl MarketDataPort for FixtureFeed {
             std::iter::successors(Some(window.from_ms), |start| timeframe.end_of(*start))
                 .take_while(|start| *start < window.to_ms && *start <= now)
                 .take(window.limit as usize)
-                .map(|start| fixture_bar(&window.series, start, now, Source::FixtureRest))
+                .map(|start| fixture_bar(&window.series, start, now, Source::MOCK_REST))
                 .collect()
         })
     }
@@ -77,9 +98,10 @@ impl MarketDataPort for FixtureFeed {
     /// Opens a synthetic progression of the requested `series`.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         Box::pin(async move {
-            let first = match series.instrument.market() {
-                BinanceMarket::Spot => &self.spot_interrupted,
-                BinanceMarket::Perpetual => &self.perp_interrupted,
+            let first = if series.instrument.market_type() == MarketType::Perp {
+                &self.perp_interrupted
+            } else {
+                &self.spot_interrupted
             };
             let interrupt = !first.swap(true, Ordering::Relaxed);
             let start = self.start;
@@ -95,9 +117,9 @@ impl MarketDataPort for FixtureFeed {
                         break;
                     };
                     if let Some(previous) = prior.filter(|&previous| previous < cursor) {
-                        yield fixture_bar(&series, previous, now, Source::FixtureWebSocket);
+                        yield fixture_bar(&series, previous, now, Source::MOCK_WS);
                     }
-                    yield fixture_bar(&series, cursor, now, Source::FixtureWebSocket);
+                    yield fixture_bar(&series, cursor, now, Source::MOCK_WS);
                     prior = Some(cursor);
                     ticks += 1;
                     if interrupt && ticks == 3 {
@@ -135,7 +157,7 @@ fn fixture_bar(
         .ok_or(MarketError::Unavailable)?;
     let span = end - start;
     let position = (start / span % 100) as i64;
-    let offset = i64::from(series.instrument.market() == BinanceMarket::Perpetual) * 45;
+    let offset = i64::from(series.instrument.market_type() == MarketType::Perp) * 45;
     let open = Decimal::from(60_000 + offset + position * 12 + (position * 7 % 29) * 15);
     let variation = Decimal::from((position * 13 % 29 - 14) * 8);
     let progress = Decimal::from(now.saturating_sub(start).min(span)) / Decimal::from(span);
@@ -161,6 +183,6 @@ fn fixture_bar(
         source,
         feed_state: FeedState::Demo,
         received_at_ms: now,
-        event_ts_ms: (source == Source::FixtureWebSocket).then_some(now),
+        event_ts_ms: (source == Source::MOCK_WS).then_some(now),
     })
 }

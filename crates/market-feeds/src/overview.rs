@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Binance spot overview using eligible USDT pairs and UTC daily candle history.
 
-use crate::{Binance, RestRow, exact_decimal};
+pub(crate) use crate::http::fetch_json;
+use crate::{Binance, binance::RestRow, exact_decimal};
 use futures_util::{StreamExt, stream};
 use jiff::{Span, Timestamp, civil::Date, tz::TimeZone};
 use joseph_market_core::{
@@ -276,33 +277,6 @@ impl Binance {
         let url = format!("{}{path}", self.endpoints.spot_rest.trim_end_matches('/'));
         fetch_json(self.http.get(url).query(params), MAX_BOARD_RESPONSE).await
     }
-}
-
-/// Sends a provider `request` and decodes at most `max_bytes` of JSON.
-/// Maps transport, status and schema failures to market errors.
-pub(crate) async fn fetch_json<T: DeserializeOwned>(
-    request: reqwest::RequestBuilder,
-    max_bytes: usize,
-) -> Result<T, MarketError> {
-    let mut response = request.send().await.map_err(|_| MarketError::Unavailable)?;
-    if matches!(response.status().as_u16(), 418 | 429) {
-        return Err(MarketError::RateLimited);
-    }
-    if !response.status().is_success() {
-        return Err(MarketError::Unavailable);
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| MarketError::Unavailable)?
-    {
-        if body.len() + chunk.len() > max_bytes {
-            return Err(MarketError::Unavailable);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    serde_json::from_slice(&body).map_err(|_| MarketError::Unavailable)
 }
 
 /// Cached board state and per-symbol daily data.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! UTC candle grid for Binance native intervals.
+//! UTC candle grid shared by the venue-native intervals.
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
@@ -8,7 +8,7 @@ use std::fmt::{self, Display};
 const DAY_MS: i64 = 86_400_000;
 const MONDAY_MS: i64 = 4 * DAY_MS;
 
-/// Native candle intervals shared by the Binance spot and USDⓈ-M routes.
+/// UTC-aligned candle intervals of the v1 contract served by the Rust slice.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub enum Timeframe {
     /// A one-minute bar.
@@ -56,6 +56,24 @@ pub enum Timeframe {
 }
 
 impl Timeframe {
+    /// Every interval, shortest first.
+    pub const ALL: [Self; 14] = [
+        Self::Minute,
+        Self::ThreeMinutes,
+        Self::FiveMinutes,
+        Self::FifteenMinutes,
+        Self::ThirtyMinutes,
+        Self::Hour,
+        Self::TwoHours,
+        Self::FourHours,
+        Self::SixHours,
+        Self::EightHours,
+        Self::TwelveHours,
+        Self::Day,
+        Self::Week,
+        Self::Month,
+    ];
+
     /// Returns the duration in milliseconds for a fixed interval.
     /// Month boundaries depend on the calendar and return None.
     const fn fixed_ms(self) -> Option<i64> {

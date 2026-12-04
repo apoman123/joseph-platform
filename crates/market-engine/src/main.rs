@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Composition root for the local, read-only Rust migration server.
 
-use joseph_market_core::{Clock, Market, MarketDataPort};
+use joseph_contracts::{MarketType, Venue};
+use joseph_market_core::{Clock, Market, MarketDataPort, MarketRouter};
 use joseph_market_engine::{
     SystemClock, fixture::FixtureFeed, router, with_binance_spot_overview, with_nifty_overview,
 };
 use joseph_market_feeds::{
-    Binance, BinanceEndpoints, overview::BinanceSpotOverview, upstox::NiftyOverview,
+    Binance, BinanceEndpoints, Bybit, BybitEndpoints, Coinbase, CoinbaseEndpoints, Kraken,
+    KrakenEndpoints, Okx, OkxEndpoints, coinbase::DEFAULT_POLL_INTERVAL,
+    overview::BinanceSpotOverview, upstox::NiftyOverview,
 };
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
+
+/// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
+const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken";
 
 /// Runs the migration server with the configured bind address, data source and Wasm paths.
 /// Invalid configuration, setup and listener errors cause a nonzero exit.
@@ -48,15 +54,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 let fixtures = Arc::new(FixtureFeed::new());
                 (fixtures.clone(), fixtures, true)
             }
-            "binance" => {
-                let clock = Arc::new(SystemClock);
+            // `binance` predates the other venues and remains an alias of `live`.
+            "binance" | "live" => {
+                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
                 let binance = Arc::new(Binance::new(BinanceEndpoints::default(), clock.clone())?);
                 if enable_overview {
                     overview = Some(Arc::new(BinanceSpotOverview::new(binance.clone())));
                 }
-                (clock, binance, false)
+                let venues =
+                    env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
+                let router = live_router(&venues, binance, clock.clone())?;
+                (clock, Arc::new(router), false)
             }
-            _ => return Err("JOSEPH_RUST_SOURCE must be fixture or binance".into()),
+            _ => return Err("JOSEPH_RUST_SOURCE must be fixture, binance or live".into()),
         };
     let market = Market::new(provider, clock.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
@@ -73,6 +83,58 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Routes each venue in the comma-separated `venues` list to its public
+/// adapter, reusing `binance` and timestamping data with `clock`. Returns an
+/// error for an unknown, duplicate or empty list entry.
+fn live_router(
+    venues: &str,
+    binance: Arc<Binance>,
+    clock: Arc<dyn Clock>,
+) -> Result<MarketRouter, Box<dyn Error>> {
+    let mut router = MarketRouter::new();
+    let mut seen = Vec::new();
+    for name in venues.split(',').map(str::trim) {
+        let venue: Venue = name
+            .parse()
+            .map_err(|_| format!("JOSEPH_RUST_VENUES lists unknown venue {name:?}"))?;
+        if seen.contains(&venue) {
+            return Err(format!("JOSEPH_RUST_VENUES lists {name} twice").into());
+        }
+        seen.push(venue);
+        let routes: Vec<(MarketType, Arc<dyn MarketDataPort>)> = match venue {
+            Venue::Binance => vec![
+                (MarketType::Spot, binance.clone()),
+                (MarketType::Perp, binance.clone()),
+            ],
+            Venue::Bybit => {
+                let bybit = Arc::new(Bybit::new(BybitEndpoints::default(), clock.clone())?);
+                vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
+            }
+            Venue::Okx => {
+                let okx = Arc::new(Okx::new(OkxEndpoints::default(), clock.clone())?);
+                vec![(MarketType::Spot, okx.clone()), (MarketType::Perp, okx)]
+            }
+            Venue::Coinbase => vec![(
+                MarketType::Spot,
+                Arc::new(Coinbase::new(
+                    CoinbaseEndpoints::default(),
+                    clock.clone(),
+                    DEFAULT_POLL_INTERVAL,
+                )?),
+            )],
+            Venue::Kraken => vec![(
+                MarketType::Spot,
+                Arc::new(Kraken::new(KrakenEndpoints::default(), clock.clone())?),
+            )],
+            _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
+        };
+        for (market_type, provider) in routes {
+            router = router.route(venue, market_type, provider);
+        }
+    }
+    Ok(router)
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.

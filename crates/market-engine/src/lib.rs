@@ -16,7 +16,9 @@ use axum::{
 };
 use futures_util::StreamExt;
 use joseph_contracts::{CandleBatch, Instrument, StreamEnvelope, Timeframe};
-use joseph_market_core::{CandleStream, Clock, HistoryQuery, Market, MarketError, Series};
+use joseph_market_core::{
+    CandleStream, Clock, HistoryQuery, LiveMode, Market, MarketError, Series,
+};
 use joseph_market_feeds::overview::{BinanceSpotOverview, SpotBoard};
 use joseph_market_feeds::upstox::{NiftyBoard, NiftyOverview};
 use serde::Deserialize;
@@ -162,7 +164,7 @@ async fn wasm_asset(State(app): State<App>, Path(file): Path<String>) -> Respons
 /// HTTP parameters for the supported v1 candle query.
 #[derive(Deserialize)]
 struct CandleQuery {
-    /// Exact Binance spot or perpetual instrument ID.
+    /// Canonical `{venue}:{market_type}:{venue_market_id}` instrument ID.
     instrument_id: Instrument,
     /// Supported v1 interval, serialized as `tf` in the query string.
     tf: Timeframe,
@@ -254,7 +256,7 @@ fn error_status(err: &MarketError) -> (StatusCode, &'static str) {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum ClientMessage {
-    /// Requests one native candle channel.
+    /// Requests one candle channel.
     Subscribe {
         /// Channel specs supplied by the client.
         channels: Vec<Channel>,
@@ -275,21 +277,22 @@ enum ClientMessage {
 struct Channel {
     /// Channel discriminator. This slice accepts `candles`.
     channel: String,
-    /// Binance instrument to subscribe to.
+    /// Canonical instrument to subscribe to.
     instrument_id: Instrument,
     /// Supported UTC candle interval.
     timeframe: Timeframe,
-    /// Omitted or `AUTO` for default native with recovery, or `NATIVE_WS`.
+    /// Omitted or `AUTO` for the venue's live transport with recovery,
+    /// `NATIVE_WS` for a pushing venue or `REST_POLL` for a polled one.
     feed_mode: Option<String>,
 }
 
 impl Channel {
-    /// Returns the wire key and series for a supported channel selection.
-    fn resolve(&self) -> Result<(String, Series), MarketError> {
+    /// Returns the wire key and series of a candle channel in a known mode.
+    fn key(&self) -> Result<(String, Series), MarketError> {
         let mode = self.feed_mode.as_deref().unwrap_or("AUTO");
-        if self.channel != "candles" || !matches!(mode, "AUTO" | "NATIVE_WS") {
+        if self.channel != "candles" || !matches!(mode, "AUTO" | "NATIVE_WS" | "REST_POLL") {
             return Err(MarketError::InvalidRequest(
-                "the Rust slice serves native candle channels",
+                "the Rust slice serves candle channels in AUTO, NATIVE_WS or REST_POLL mode",
             ));
         }
         let series = Series {
@@ -305,6 +308,22 @@ impl Channel {
             },
             series,
         ))
+    }
+
+    /// Returns the wire key and series when `market` serves the channel's
+    /// series in its requested mode.
+    fn resolve(&self, market: &Market) -> Result<(String, Series), MarketError> {
+        let (key, series) = self.key()?;
+        let live = market.capabilities(&series)?.live;
+        match (self.feed_mode.as_deref(), live) {
+            (Some("NATIVE_WS"), LiveMode::Polling { .. }) => Err(MarketError::InvalidRequest(
+                "the venue has no native candle stream; use AUTO or REST_POLL",
+            )),
+            (Some("REST_POLL"), LiveMode::NativeWebSocket) => Err(MarketError::InvalidRequest(
+                "the venue streams candles natively; use AUTO or NATIVE_WS",
+            )),
+            _ => Ok((key, series)),
+        }
     }
 }
 
@@ -344,12 +363,14 @@ async fn market_socket(mut socket: WebSocket, app: App) {
                 Some(Ok(Message::Text(raw))) => match serde_json::from_str::<ClientMessage>(&raw) {
                     Ok(ClientMessage::Subscribe { channels, last_sequence }) => {
                         match channels.as_slice() {
-                            [spec] => match spec.resolve() {
-                                Ok((key, series)) => {
-                                    if active.as_ref() != Some(&key) {
-                                        stream = Some(app.market.subscribe(series));
-                                        active = Some(key.clone());
-                                    }
+                            [spec] => match spec.resolve(&app.market).and_then(|(key, series)| {
+                                if active.as_ref() != Some(&key) {
+                                    stream = Some(app.market.subscribe(series)?);
+                                    active = Some(key.clone());
+                                }
+                                Ok(key)
+                            }) {
+                                Ok(key) => {
                                     if last_sequence.is_some() {
                                         let ack = envelope("subscribed", json!({"channels": [key]}), None, 0, app.clock.now_ms());
                                         if !send(&mut socket, ack).await { break; }
@@ -364,7 +385,7 @@ async fn market_socket(mut socket: WebSocket, app: App) {
                         }
                     }
                     Ok(ClientMessage::Unsubscribe { channels }) => {
-                        if channels.iter().filter_map(|spec| spec.resolve().ok()).any(|(key, _)| active.as_ref() == Some(&key)) {
+                        if channels.iter().filter_map(|spec| spec.key().ok()).any(|(key, _)| active.as_ref() == Some(&key)) {
                             active = None;
                             stream = None;
                         }

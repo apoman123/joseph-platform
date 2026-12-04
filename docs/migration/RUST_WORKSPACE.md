@@ -1,8 +1,9 @@
 # Rust workspace: run the OpenTern migration slice
 
 The Rust market service provides read-only v1 history and streaming for
-Binance spot and USDⓈ-M perpetuals at 1m and 5m. It preserves price and volume
-as decimal strings and shares one upstream subscription per series. The
+crypto spot and perpetual markets on Binance, Bybit, OKX, Coinbase and Kraken.
+It preserves price and volume as decimal strings and shares one upstream
+subscription per series. The
 standalone browser page uses synthetic US, India and crypto overview boards
 and Rust/Wasm for treemap, candlestick and Heikin-Ashi geometry.
 
@@ -31,13 +32,38 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
-| `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic candles report `DEMO`. Set `binance` to read the public REST/WS candle feeds without credentials. |
+| `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken` | Comma-separated venues served in `live` mode. Other venues return `VALIDATION_FAILED`. |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
-| `JOSEPH_RUST_SPOT_OVERVIEW` | Off | Set to `true` in `binance` mode on a loopback listener to enable the private Binance spot board. |
-| `JOSEPH_NIFTY500_MEMBERS` | Unset | Absolute path to the entitled constituent CSV. Set with `JOSEPH_UPSTOX_TOKEN_FILE` in `binance` mode on loopback. |
+| `JOSEPH_RUST_SPOT_OVERVIEW` | Off | Set to `true` in `live` mode on a loopback listener to enable the private Binance spot board. |
+| `JOSEPH_NIFTY500_MEMBERS` | Unset | Absolute path to the entitled constituent CSV. Set with `JOSEPH_UPSTOX_TOKEN_FILE` in `live` mode on loopback. |
 | `JOSEPH_UPSTOX_TOKEN_FILE` | Unset | Absolute path to a file containing the current Upstox market-data access token. |
 
-The spike accepts one candle channel per WebSocket connection. When a client
+## Live venues
+
+A router sends each series to the adapter for its venue and market type.
+Instrument IDs use Joseph's `{venue}:{market_type}:{venue_market_id}` form and
+match the IDs of the Market service. An unrouted venue, a malformed native ID
+or a timeframe the venue does not publish returns `VALIDATION_FAILED`.
+
+| Venue | Instrument IDs | Timeframes | History page | Live updates |
+| --- | --- | --- | --- | --- |
+| Binance | `binance:spot:BTCUSDT`, `binance:perp:BTCUSDT` | All v1 timeframes from `1m` to `1M` | 1,000 spot, 1,500 perpetual | Native WebSocket, `binance.ws` |
+| Bybit | `bybit:spot:S_BTCUSDT`, `bybit:perp:BTCUSDT` (USDT linear) | All except `8h` | 1,000 | Native WebSocket, `bybit.ws` |
+| OKX | `okx:spot:BTC-USDT`, `okx:perp:BTC-USDT-SWAP` | All except `8h`; `6h` and longer use OKX's UTC bars | 100 | Native WebSocket, `okx.ws` |
+| Coinbase | `coinbase:spot:BTC-USD` | `1m`, `5m`, `15m`, `1h`, `6h`, `1d` | 300 | REST polling every 5 seconds, `POLL` and `coinbase.rest` |
+| Kraken | `kraken:spot:XBTUSD` (REST alternate name) | `1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d` | 720 | Native WebSocket v2, `kraken.ws` |
+
+History reports `LIVE` with the venue's `.rest` source. Adapters page
+backwards from the requested end and parse every price and volume exactly.
+Kraken keeps only its newest 720 bars per interval, so an older window
+reports gaps. Kraken weekly bars open on Thursdays and are not offered.
+Bybit and OKX send a closed-bar flag. Kraken has none, so the adapter closes
+a bar when the first update of a later bar arrives. HTTP 429, HTTP 418, a
+`Retry-After` header or a venue throttle code returns `RATE_LIMITED`.
+
+A channel's `feed_mode` may be `AUTO`, `NATIVE_WS` for a pushing venue or
+`REST_POLL` for Coinbase. The spike accepts one candle channel per WebSocket connection. When a client
 requests replay on a new socket, the server responds with
 `snapshot_required`; the client refetches REST history. The migration server
 can run independently as a local process or as the private Market helper.
@@ -125,8 +151,11 @@ pnpm --dir joseph-terminal --filter @joseph/web exec playwright test --config pl
 ```
 
 Set `JOSEPH_RUST_URL` to test a different address. The Rust integration tests
-serve local mock Binance endpoints and check Python fixture parity, spot
-pagination, upstream throttling, and backfill before native streaming resumes.
+serve local mock venue endpoints and never contact a live venue. They check
+Binance parity with the Python fixture, history paging and throttling for each
+venue, Coinbase polling, and backfill before the Binance, Bybit and OKX
+streams resume. Parser tests for Bybit, OKX, Coinbase and Kraken use the
+[synthetic venue fixtures](../../crates/market-feeds/fixtures/README.md).
 They also exercise Upstox quote and historical requests against a local mock.
 
 To verify the integrated Terminal heatmap using the same Wasm geometry, run

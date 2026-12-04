@@ -1,0 +1,6 @@
+[
+  "{\"success\":true,\"ret_msg\":\"\",\"conn_id\":\"synthetic-conn\",\"req_id\":\"\",\"op\":\"subscribe\"}",
+  "{\"topic\":\"kline.1.BTCUSDT\",\"data\":[{\"start\":1700000040000,\"end\":1700000099999,\"interval\":\"1\",\"open\":\"37011.5\",\"close\":\"37016.2\",\"high\":\"37018\",\"low\":\"37009\",\"volume\":\"41.2\",\"turnover\":\"1525020.4\",\"confirm\":false,\"timestamp\":1700000070500}],\"ts\":1700000070500,\"type\":\"snapshot\"}",
+  "{\"topic\":\"kline.1.BTCUSDT\",\"data\":[{\"start\":1700000040000,\"end\":1700000099999,\"interval\":\"1\",\"open\":\"37011.5\",\"close\":\"37020.1\",\"high\":\"37024\",\"low\":\"37009\",\"volume\":\"95.11\",\"turnover\":\"3520101.9\",\"confirm\":true,\"timestamp\":1700000100050}],\"ts\":1700000100050,\"type\":\"snapshot\"}",
+  "{\"success\":true,\"ret_msg\":\"pong\",\"conn_id\":\"synthetic-conn\",\"req_id\":\"\",\"op\":\"ping\"}"
+]
