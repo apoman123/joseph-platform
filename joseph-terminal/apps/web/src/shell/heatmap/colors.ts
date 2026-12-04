@@ -202,13 +202,15 @@ function boundLabel(value: number, percent: boolean, signed: boolean): string {
  * @param scale Diverging (signed change) or sequential (non-negative).
  * @param colors Scheme.
  * @param percent Whether the values are percentages (for labels).
+ * @param saturation Optional maximum positive return on a diverging legend.
  * @return Legend.
  */
 export function buildLegend(
   values: readonly number[],
   scale: 'diverging' | 'sequential',
   colors: ColorScheme,
-  percent: boolean
+  percent: boolean,
+  saturation?: number
 ): Legend {
   const finite = values.filter(Number.isFinite);
   const palette = scale === 'diverging' ? colors.diverging : colors.sequential;
@@ -217,7 +219,7 @@ export function buildLegend(
       finite.map(Math.abs).sort((a, b) => a - b),
       0.95
     );
-    const step = niceStep(spread / 3);
+    const step = saturation && saturation > 0 ? saturation / 3 : niceStep(spread / 3);
     // Centre segment: exactly zero. Its neighbours reach zero from either
     // side, so a small rise is green and a small fall red, never neutral.
     const segments = palette.map((color, index) => {

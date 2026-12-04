@@ -29,6 +29,7 @@ import {
   Command,
   GitCompareArrows,
   Grid2x2,
+  Grid3x3,
   History,
   LayoutTemplate,
   LayoutGrid,
@@ -37,6 +38,10 @@ import {
   Square,
   Sun,
 } from 'lucide-react';
+import {
+  marketOverviewOpen,
+  TOGGLE_MARKET_OVERVIEW,
+} from '../features/shell/market-overview';
 import {CompareMenu} from './compare-menu';
 import {InstrumentSelector} from './instrument-selector';
 import {IndicatorsButton} from './indicator-library';
@@ -116,6 +121,7 @@ export function TopBar(): ReactElement {
   const replaying = replayStates[chart.chart_id] !== undefined;
   const chartId = chart.chart_id;
   const heatmap = chart.view_type === 'heatmap';
+  const overview = marketOverviewOpen(workspace);
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
   return (
@@ -126,20 +132,22 @@ export function TopBar(): ReactElement {
         </span>
         <span className="brand__word">Joseph</span>
       </div>
-      {heatmap ? (
+      {heatmap && !overview ? (
         <strong>Heatmap</strong>
       ) : (
+        <InstrumentSelector
+          instrumentId={chart.instrument_id}
+          onSelect={instrumentId =>
+            void runtime.dispatch({
+              type: 'setInstrument',
+              chartId,
+              instrumentId,
+            })
+          }
+        />
+      )}
+      {!heatmap && !overview && (
         <>
-          <InstrumentSelector
-            instrumentId={chart.instrument_id}
-            onSelect={instrumentId =>
-              void runtime.dispatch({
-                type: 'setInstrument',
-                chartId,
-                instrumentId,
-              })
-            }
-          />
           <TimeframeControl chart={chart} />
           <span className="topbar__divider" aria-hidden="true" />
           <label className="sr-only" htmlFor="chart-type">
@@ -189,6 +197,18 @@ export function TopBar(): ReactElement {
           <IndicatorsButton chart={chart} />
         </>
       )}
+      <button
+        id="market-overview-trigger"
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon"
+        aria-label="Market overview"
+        aria-keyshortcuts="Alt+M"
+        aria-pressed={overview}
+        title="Market overview (Alt + M)"
+        onClick={() => void run(TOGGLE_MARKET_OVERVIEW)}
+      >
+        <Grid3x3 size={16} aria-hidden="true" />
+      </button>
       <Popover
         ariaLabel="Chart layout"
         testId="layout-menu"
@@ -247,7 +267,7 @@ export function TopBar(): ReactElement {
           </div>
         )}
       </Popover>
-      {!heatmap && (
+      {!heatmap && !overview && (
         <>
           <Popover
             ariaLabel="Compare symbols"
@@ -291,7 +311,7 @@ export function TopBar(): ReactElement {
         </>
       )}
       <div className="topbar__spacer" />
-      {!heatmap && <SlotInline slot="toolbar" />}
+      {!heatmap && !overview && <SlotInline slot="toolbar" />}
       {/* With every chart detached, provenance shows in the pop-outs. */}
       {Object.keys(feedStates).length > 0 && (
         <ProvenanceBadge state={worstFeedState(feedStates)} />

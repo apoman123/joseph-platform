@@ -11,6 +11,7 @@ import decimal
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
+from typing import Protocol
 
 from joseph.domain import clock as clock_lib
 from joseph.domain import instruments
@@ -21,6 +22,29 @@ from joseph.market_data.domain import heatmap_metrics
 
 INSTRUMENTS_TTL_MS = 10 * 60_000
 """How long the instrument index used to open charts is reused."""
+
+
+class OverviewPort[T](Protocol):
+    """Reads one configured market overview source and owns its resources."""
+
+    async def snapshot(self) -> T:
+        """Fetches the current provider snapshot.
+
+        Returns:
+            Provider-specific membership, quotes and observations.
+
+        Raises:
+            errors.JosephError: If the upstream cannot serve the board.
+        """
+        ...
+
+    async def close(self) -> None:
+        """Releases the provider resources.
+
+        Returns:
+            None.
+        """
+        ...
 
 
 class Budget:
@@ -59,6 +83,7 @@ class Part:
         pending: Whether a source is still loading.
         reasons: Why a metric or grouping is unavailable, by id; ids
             without a reason are available when at least one tile has them.
+        default_size: Optional data-dependent default size metric.
     """
 
     tiles: list[models.HeatmapTile] = dataclasses.field(default_factory=list)
@@ -69,6 +94,7 @@ class Part:
     source_errors: dict[str, str] = dataclasses.field(default_factory=dict)
     pending: bool = False
     reasons: dict[str, str] = dataclasses.field(default_factory=dict)
+    default_size: str | None = None
 
     def note_cache(
         self, label: str, cache: heatmap_cache.SourceCache[Any]
@@ -99,6 +125,24 @@ def texts(values: Mapping[str, decimal.Decimal | None]) -> dict[str, str]:
         for key, value in values.items()
         if value is not None
     }
+
+
+def capitalization_floor(
+    caps: Sequence[decimal.Decimal | None],
+) -> tuple[bool, decimal.Decimal | None]:
+    """Chooses equal weighting or the smallest known capitalization.
+
+    Args:
+        caps: Positive native-currency capitalizations, or None for members
+            with missing capitalization.
+
+    Returns:
+        Equal weighting when fewer than half of the members have caps. The
+        second element is the minimum known display weight in market-cap mode.
+    """
+    known = [cap for cap in caps if cap is not None]
+    equal = not known or len(known) * 2 < len(caps)
+    return equal, None if equal else min(known)
 
 
 def size_value(tile: models.HeatmapTile, metric: str) -> decimal.Decimal:

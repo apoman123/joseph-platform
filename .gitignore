@@ -8,3 +8,12 @@ deploy/secrets/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+# Added by code-review-graph
+.code-review-graph/
+
+# Rust workspace build output
+/target/
+
+# Licensed overview data and market-data access tokens
+/deploy/overview-data/
+/deploy/sp500-data/

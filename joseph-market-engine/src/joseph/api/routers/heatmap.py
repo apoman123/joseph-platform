@@ -55,8 +55,9 @@ def build_router(
         Returns:
             Tiles, metric availability, coverage and provenance.
         """
-        del principal
-        return await service.snapshot(type, dataset=dataset, limit=limit)
+        return await service.snapshot(
+            type, dataset=dataset, limit=limit, tenant_id=principal.tenant_id
+        )
 
     @router.get("/catalog")
     async def catalog(principal: owner) -> heatmap_models.HeatmapCatalog:
@@ -68,7 +69,6 @@ def build_router(
         Returns:
             Data sets in menu order and the default per family.
         """
-        del principal
-        return service.catalog()
+        return service.catalog(tenant_id=principal.tenant_id)
 
     return router

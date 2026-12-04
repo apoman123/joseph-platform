@@ -1,0 +1,554 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Read-only market application and its provider and clock ports.
+
+pub mod overview;
+
+use futures_util::{Stream, StreamExt, future::BoxFuture};
+use joseph_contracts::{
+    Candle, CandleBatch, FeedState, Gap, Instrument, PriceAdjustment, Source, Timeframe,
+};
+use std::{
+    collections::{BTreeMap, HashMap},
+    pin::Pin,
+    sync::{Arc, Mutex, Weak},
+    time::Duration,
+};
+use tokio::{sync::broadcast, task::AbortHandle};
+
+const MAX_BARS: u64 = 5_000;
+const DEFAULT_BARS: u64 = 500;
+const FIRST_RETRY: Duration = Duration::from_millis(250);
+const MAX_RETRY: Duration = Duration::from_secs(8);
+const SUBSCRIBER_BUFFER: usize = 256;
+
+/// A stream of validated candles or recoverable feed errors.
+pub type CandleStream = Pin<Box<dyn Stream<Item = Result<Candle, MarketError>> + Send>>;
+type CandleEvent = Result<Candle, MarketError>;
+
+/// A failure crossing the market application boundary.
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum MarketError {
+    /// Request bounds or parameters are invalid.
+    #[error("{0}")]
+    InvalidRequest(&'static str),
+    /// The upstream response failed or contained invalid market data.
+    #[error("Binance data unavailable")]
+    Unavailable,
+    /// The upstream venue asked clients to slow down.
+    #[error("Binance rate limit reached")]
+    RateLimited,
+    /// The upstream closed its stream.
+    #[error("Binance stream disconnected; reconnecting")]
+    Disconnected,
+    /// A lagging subscriber or a deep outage requires a new history snapshot.
+    #[error("candle history snapshot required")]
+    SnapshotRequired,
+}
+
+/// Binance candle series identity within the migration slice.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Series {
+    /// Canonical Binance market and exchange symbol.
+    pub instrument: Instrument,
+    /// UTC timeframe asked of the provider.
+    pub timeframe: Timeframe,
+}
+
+/// Optional history parameters matching the v1 endpoint.
+#[derive(Default)]
+pub struct HistoryQuery {
+    /// Inclusive epoch milliseconds. Defaults to one requested window back.
+    pub from_ms: Option<u64>,
+    /// Exclusive epoch milliseconds. Defaults to the current bar's end.
+    pub to_ms: Option<u64>,
+    /// Maximum number of newest bars from 1 to 5000. Defaults to 500.
+    pub limit: Option<u64>,
+}
+
+/// Normalized, bounded request to the provider.
+#[derive(Clone)]
+pub struct HistoryWindow {
+    /// UTC candle series selection.
+    pub series: Series,
+    /// Inclusive, aligned start in epoch milliseconds.
+    pub from_ms: u64,
+    /// Exclusive end in epoch milliseconds, possibly unaligned.
+    pub to_ms: u64,
+    /// Maximum number of bars to return.
+    pub limit: u64,
+}
+
+/// Provides UTC milliseconds to the market application and feed.
+pub trait Clock: Send + Sync {
+    /// Returns the current UTC epoch time in milliseconds.
+    fn now_ms(&self) -> u64;
+}
+
+/// Read-only port for dense Binance candle history and native updates.
+pub trait MarketDataPort: Send + Sync {
+    /// Returns history provenance, including for an empty provider response.
+    fn history_provenance(&self) -> (FeedState, Source);
+
+    /// Fetches ascending candles for `window`, reporting transport or data failures.
+    fn history(&self, window: HistoryWindow) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>>;
+
+    /// Opens a live connection for `series` and returns updates until disconnection.
+    /// Dropping the stream releases the underlying connection.
+    fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>>;
+}
+
+/// Owns candle query validation and stream recovery over injected ports.
+#[derive(Clone)]
+pub struct Market {
+    /// Upstream history and stream transport for this market instance.
+    provider: Arc<dyn MarketDataPort>,
+    /// Time source for history requests and reconnects.
+    clock: Arc<dyn Clock>,
+    /// One recovery task per series, leased by its active subscribers.
+    feeds: Arc<Mutex<HashMap<Series, Weak<SharedFeed>>>>,
+}
+
+/// A lease on a running series publisher. Only the publisher owns the sender.
+struct SharedFeed {
+    /// Weak channel handle for adding receivers while the publisher is alive.
+    events: broadcast::WeakSender<CandleEvent>,
+    /// Cancels provider requests once the last subscriber drops its lease.
+    task: AbortHandle,
+}
+
+impl Drop for SharedFeed {
+    /// Cancels the series publisher and releases its connection.
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Market {
+    /// Creates the application with a candle `provider` and a UTC `clock`.
+    pub fn new(provider: Arc<dyn MarketDataPort>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            provider,
+            clock,
+            feeds: Arc::default(),
+        }
+    }
+
+    /// Returns the v1 batch for `series` and the optional bounds in `query`.
+    /// Invalid bounds return InvalidRequest and provider errors are propagated.
+    pub async fn history(
+        &self,
+        series: Series,
+        query: HistoryQuery,
+    ) -> Result<CandleBatch, MarketError> {
+        let as_of_ms = self.clock.now_ms();
+        let timeframe = series.timeframe;
+        let current = timeframe.floor(as_of_ms).ok_or(MarketError::Unavailable)?;
+        let limit = query.limit.unwrap_or(DEFAULT_BARS);
+        if !(1..=MAX_BARS).contains(&limit) {
+            return Err(MarketError::InvalidRequest(
+                "limit must be between 1 and 5000",
+            ));
+        }
+        // The provider accepts millisecond timestamps representable as signed 64-bit integers.
+        let range_error = || MarketError::InvalidRequest("invalid candle time range");
+        let end = query
+            .to_ms
+            .or_else(|| timeframe.end_of(current))
+            .ok_or_else(range_error)?;
+        let newest_start = timeframe
+            .newest_window(end, limit)
+            .ok_or_else(range_error)?;
+        let start = query
+            .from_ms
+            .unwrap_or_else(|| newest_start.min(end.saturating_sub(1)));
+        if start >= end || end > i64::MAX as u64 {
+            return Err(MarketError::InvalidRequest("invalid candle time range"));
+        }
+        let first = timeframe.ceil(start).ok_or_else(range_error)?;
+        let provider_start = first.max(newest_start);
+        let candles = if provider_start < end {
+            self.provider
+                .history(HistoryWindow {
+                    series: series.clone(),
+                    from_ms: provider_start,
+                    to_ms: end,
+                    limit,
+                })
+                .await?
+        } else {
+            Vec::new()
+        };
+        let coverage_start = if query.from_ms.is_none() {
+            candles.first().map_or(first, |candle| candle.start_ms)
+        } else {
+            first
+        };
+        let gaps = closed_gaps(&candles, coverage_start, end.min(current));
+        let (feed_state, source) = self.provider.history_provenance();
+        Ok(CandleBatch {
+            schema_version: 1,
+            instrument_id: series.instrument,
+            timeframe,
+            candles,
+            feed_state,
+            source,
+            as_of_ms,
+            complete: gaps.is_empty(),
+            gaps,
+            price_adjustment: PriceAdjustment::Raw,
+            price_adjustment_epoch_ms: None,
+            price_adjustment_refresh_after_ms: None,
+        })
+    }
+
+    /// Subscribes to the shared feed for `series` from within the Tokio runtime.
+    /// Dropping the last returned stream cancels its provider connection. A
+    /// subscriber that overruns its bounded queue must refresh its snapshot.
+    pub fn subscribe(&self, series: Series) -> CandleStream {
+        let (feed, mut events) = {
+            let mut feeds = self.feeds.lock().expect("market feed registry lock");
+            let active = feeds.get(&series).and_then(Weak::upgrade).and_then(|feed| {
+                let events = feed.events.upgrade()?.subscribe();
+                Some((feed, events))
+            });
+            active.unwrap_or_else(|| {
+                let (sender, receiver) = broadcast::channel(SUBSCRIBER_BUFFER);
+                let events = sender.downgrade();
+                let mut updates = self.run_series(series.clone());
+                let task = tokio::spawn(async move {
+                    while let Some(update) = updates.next().await {
+                        if sender.send(update).is_err() {
+                            break;
+                        }
+                    }
+                });
+                let feed = Arc::new(SharedFeed {
+                    events,
+                    task: task.abort_handle(),
+                });
+                feeds.retain(|_, feed| feed.strong_count() > 0);
+                feeds.insert(series, Arc::downgrade(&feed));
+                (feed, receiver)
+            })
+        };
+        Box::pin(async_stream::stream! {
+            loop {
+                match events.recv().await {
+                    Ok(event) => yield event,
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        yield Err(MarketError::SnapshotRequired);
+                        break;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            drop(feed);
+        })
+    }
+
+    /// Streams live updates for `series` and repairs closed bars before
+    /// forwarding new events after reconnect. Emits errors before each retry.
+    fn run_series(&self, series: Series) -> CandleStream {
+        let app = self.clone();
+        Box::pin(async_stream::stream! {
+            let mut bars = BTreeMap::new();
+            let mut retry = FIRST_RETRY;
+            let timeframe = series.timeframe;
+            let Some(current) = timeframe.floor(app.clock.now_ms()) else {
+                yield Err(MarketError::Unavailable);
+                return;
+            };
+            let mut repair_start = timeframe.shift(current, -1).unwrap_or(current);
+            loop {
+                let failure = match app.provider.connect(series.clone()).await {
+                    Ok(mut upstream) => {
+                        let Some(end) = timeframe.floor(app.clock.now_ms()) else {
+                            yield Err(MarketError::Unavailable);
+                            break;
+                        };
+                        let Some(elapsed_bars) = timeframe.count(repair_start, end) else {
+                            yield Err(MarketError::SnapshotRequired);
+                            break;
+                        };
+                        // Keep the recovery interval bounded on stale clients.
+                        if elapsed_bars > MAX_BARS {
+                            yield Err(MarketError::SnapshotRequired);
+                            break;
+                        }
+                        let repair = if repair_start < end {
+                            app.provider.history(HistoryWindow {
+                                series: series.clone(), from_ms: repair_start, to_ms: end, limit: elapsed_bars,
+                            }).await
+                        } else {
+                            Ok(Vec::new())
+                        };
+                        match repair {
+                            Ok(ref recovered) if !repair_complete(recovered, repair_start, end) => {
+                                MarketError::Unavailable
+                            }
+                            Ok(recovered) => {
+                                for candle in recovered {
+                                    if let Some(candle) = record(&mut bars, candle) {
+                                        repair_start = repair_start.max(candle.start_ms);
+                                        yield Ok(candle);
+                                    }
+                                }
+                                loop {
+                                    match upstream.next().await {
+                                        Some(Ok(candle)) => {
+                                            retry = FIRST_RETRY;
+                                            if let Some(candle) = record(&mut bars, candle) {
+                                                repair_start = repair_start.max(candle.start_ms);
+                                                yield Ok(candle);
+                                            }
+                                        }
+                                        Some(Err(err)) => break err,
+                                        None => break MarketError::Disconnected,
+                                    }
+                                }
+                            }
+                            Err(err) => err,
+                        }
+                    }
+                    Err(err) => err,
+                };
+                let delay = if matches!(&failure, MarketError::RateLimited) {
+                    Duration::from_secs(60)
+                } else {
+                    retry
+                };
+                yield Err(failure);
+                tokio::time::sleep(delay).await;
+                retry = (2 * retry).min(MAX_RETRY);
+            }
+        })
+    }
+}
+
+/// Finds half-open gaps in ascending `candles`.
+/// `start` is aligned and `end` bounds the last closed bar's start exclusively.
+fn closed_gaps(candles: &[Candle], start: u64, end: u64) -> Vec<Gap> {
+    let mut gaps = Vec::new();
+    let mut cursor = start;
+    for candle in candles
+        .iter()
+        .filter(|bar| bar.is_final && bar.start_ms < end)
+    {
+        if candle.start_ms > cursor {
+            gaps.push(Gap {
+                from_ms: cursor,
+                to_ms: candle.start_ms,
+            });
+        }
+        cursor = cursor.max(candle.end_ms);
+    }
+    if cursor < end {
+        gaps.push(Gap {
+            from_ms: cursor,
+            to_ms: end,
+        });
+    }
+    gaps
+}
+
+/// Checks whether ascending `candles` fully cover the closed repair window
+/// starting at `start` and ending at `end`, in UTC milliseconds.
+fn repair_complete(candles: &[Candle], start: u64, end: u64) -> bool {
+    let mut cursor = start;
+    for candle in candles {
+        if !candle.is_final || candle.start_ms != cursor {
+            return false;
+        }
+        cursor = candle.end_ms;
+    }
+    cursor >= end
+}
+
+/// Records `incoming` by its start in a bounded, single-series `bars` map.
+/// Returns the new observation when it changes the series.
+fn record(bars: &mut BTreeMap<u64, Candle>, incoming: Candle) -> Option<Candle> {
+    let start = incoming.start_ms;
+    let merged = merge(bars.get(&start), incoming)?;
+    bars.insert(start, merged.clone());
+    if bars.len() > MAX_BARS as usize {
+        bars.pop_first();
+    }
+    Some(merged)
+}
+
+/// Merges `incoming` with the optional `previous` observation of the same bar.
+/// Returns a changed candle or None for an identical or superseded update.
+fn merge(previous: Option<&Candle>, mut incoming: Candle) -> Option<Candle> {
+    let Some(old) = previous else {
+        return Some(incoming);
+    };
+    if old.is_final && !incoming.is_final {
+        return None;
+    }
+    if !incoming.is_final
+        && (incoming.event_ts_ms.unwrap_or(incoming.received_at_ms)
+            < old.event_ts_ms.unwrap_or(old.received_at_ms)
+            || incoming.base_volume < old.base_volume)
+    {
+        return None;
+    }
+    let same_values = (old.open, old.high, old.low, old.close, old.base_volume)
+        == (
+            incoming.open,
+            incoming.high,
+            incoming.low,
+            incoming.close,
+            incoming.base_volume,
+        );
+    if same_values && old.is_final == incoming.is_final {
+        return None;
+    }
+    let revision = if old.is_final {
+        old.revision.saturating_add(1)
+    } else {
+        old.revision
+    };
+    incoming.revision = incoming.revision.max(revision);
+    Some(incoming)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        future::pending,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+    use tokio::sync::Notify;
+
+    /// Fixed clock between the first two one-minute candles.
+    struct FixedClock;
+
+    impl Clock for FixedClock {
+        /// Returns the UTC milliseconds of the fixed fixture.
+        fn now_ms(&self) -> u64 {
+            60_001
+        }
+    }
+
+    /// Provider that records connections and signals when they close.
+    #[derive(Default)]
+    struct TrackingProvider {
+        /// Total upstream connections started.
+        opened: AtomicUsize,
+        /// Closure notification for the active upstream connection.
+        closed: Arc<Notify>,
+    }
+
+    /// Signals when the upstream connection is dropped.
+    struct ConnectionLease(Arc<Notify>);
+
+    impl Drop for ConnectionLease {
+        /// Notifies the test that the provider connection ended.
+        fn drop(&mut self) {
+            self.0.notify_one();
+        }
+    }
+
+    impl MarketDataPort for TrackingProvider {
+        /// Reports fixture history as live Binance REST data for the test.
+        fn history_provenance(&self) -> (FeedState, Source) {
+            (FeedState::Live, Source::Rest)
+        }
+
+        /// Returns the one confirmed bar in the test recovery window.
+        fn history(
+            &self,
+            _window: HistoryWindow,
+        ) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+            Box::pin(async { Ok(vec![bar(true, 100, 60_000)]) })
+        }
+
+        /// Opens the test series and emits one provisional bar.
+        fn connect(&self, _series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+            self.opened.fetch_add(1, Ordering::Relaxed);
+            let lease = ConnectionLease(self.closed.clone());
+            Box::pin(async move {
+                let stream: CandleStream = Box::pin(async_stream::stream! {
+                    let _lease = lease;
+                    let mut candle = bar(false, 100, 60_001);
+                    candle.start_ms = 60_000;
+                    candle.end_ms = 120_000;
+                    yield Ok(candle);
+                    pending::<()>().await;
+                });
+                Ok(stream)
+            })
+        }
+    }
+
+    /// Builds a candle for merge tests with the requested finality and close.
+    fn bar(is_final: bool, close: i32, event_ts_ms: u64) -> Candle {
+        Candle {
+            instrument_id: "binance:spot:BTCUSDT".parse().unwrap(),
+            timeframe: Timeframe::Minute,
+            start_ms: 0,
+            end_ms: 60_000,
+            open: 100.into(),
+            high: 110.into(),
+            low: 90.into(),
+            close: close.into(),
+            base_volume: 1.into(),
+            quote_turnover: None,
+            trade_count: None,
+            taker_buy_base_volume: None,
+            taker_buy_method: None,
+            is_final,
+            revision: 0,
+            source: Source::WebSocket,
+            feed_state: FeedState::Live,
+            received_at_ms: event_ts_ms + 50,
+            event_ts_ms: Some(event_ts_ms),
+        }
+    }
+
+    /// Checks duplicate, stale, final and revised observations of one bar.
+    #[test]
+    fn merges_closed_bars_without_reopening_them() {
+        let live = bar(false, 100, 50_000);
+        assert!(merge(Some(&live), bar(false, 101, 49_000)).is_none());
+        let closed = merge(Some(&live), bar(true, 100, 60_000)).unwrap();
+        assert!(closed.is_final);
+        assert_eq!(closed.revision, 0);
+        assert!(merge(Some(&closed), bar(false, 101, 61_000)).is_none());
+        assert!(merge(Some(&closed), closed.clone()).is_none());
+        let revised = merge(Some(&closed), bar(true, 101, 62_000)).unwrap();
+        assert_eq!(revised.revision, 1);
+    }
+
+    /// Shares one upstream connection and cancels it after the last reader drops.
+    #[tokio::test]
+    async fn shares_a_series_until_its_last_subscriber_disconnects() {
+        let provider = Arc::new(TrackingProvider::default());
+        let market = Market::new(provider.clone(), Arc::new(FixedClock));
+        let series = Series {
+            instrument: "binance:spot:BTCUSDT".parse().unwrap(),
+            timeframe: Timeframe::Minute,
+        };
+        let mut first = market.subscribe(series.clone());
+        let mut second = market.subscribe(series);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            for expected_start in [0, 60_000] {
+                let first_candle = first.next().await.unwrap().unwrap();
+                assert_eq!(first_candle.start_ms, expected_start);
+                assert_eq!(second.next().await.unwrap().unwrap(), first_candle);
+            }
+            assert_eq!(provider.opened.load(Ordering::Relaxed), 1);
+            drop(first);
+            assert!(
+                tokio::time::timeout(Duration::from_millis(10), provider.closed.notified())
+                    .await
+                    .is_err()
+            );
+            drop(second);
+            provider.closed.notified().await;
+        })
+        .await
+        .unwrap();
+    }
+}

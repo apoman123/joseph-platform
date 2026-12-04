@@ -34,7 +34,7 @@ import type {TerminalRuntime} from '../../composition/runtime';
 import {ids} from '../ids';
 import {useStore} from '../react-bindings';
 import {buildLegend, scheme as schemeOf, segmentOf, textColor} from './colors';
-import {useHeatmapData} from './data';
+import {heatmapRefreshMs, useHeatmapData} from './data';
 import styles from './heatmap.module.css';
 import {HeatmapLegend, MISSING_SEGMENT} from './legend';
 import {
@@ -57,13 +57,26 @@ import {
 } from './render';
 import {HeatmapToolbar} from './toolbar';
 import {HeatmapTooltip} from './tooltip';
-import {layoutHeatmap} from './treemap';
+import {DEFAULT_LAYOUT, layoutHeatmap} from './treemap';
+import {HeatmapTileLayer, type TilePresentation} from './tile-layer';
+import {useHeatmapWasm} from './wasm-layout';
 
 /** Command id of the watchlist's "add instrument" command. */
 const WATCHLIST_ADD = 'watchlist.add';
 
 /** Legend state before any segment is toggled. */
 const NOTHING_HIDDEN: ReadonlySet<number> = new Set();
+
+/** Fixed return scale limits for the overview's seven periods. */
+const OVERVIEW_SATURATION: Readonly<Record<string, number>> = {
+  change_1d: 3,
+  perf_1w: 6,
+  perf_1m: 10,
+  perf_3m: 20,
+  perf_6m: 25,
+  perf_ytd: 30,
+  perf_1y: 30,
+};
 
 /** Hover or keyboard focus on a tile. */
 interface Hover {
@@ -91,7 +104,7 @@ function useSize(): [
     if (!node) return;
     const measure = () => {
       const rect = node.getBoundingClientRect();
-      const w = Math.floor(rect.width);
+      const w = node.clientWidth || Math.floor(rect.width);
       const h = Math.floor(rect.height);
       // Compare the stored (floored) size so fractional layout widths
       // cannot trigger a new state object on every measurement.
@@ -108,20 +121,22 @@ function useSize(): [
 
 /**
  * Renders a saved heatmap tab.
- * @param props Chart tab, whether it is active, and the terminal runtime.
+ * @param props Chart tab, activity, runtime and optional overview dismissal.
  * @return Heatmap with toolbar, legend, map and provenance footer.
  */
 export function Heatmap({
   chart,
   active,
   runtime,
+  onDismiss,
 }: {
   chart: ChartState;
   active: boolean;
   runtime: TerminalRuntime;
+  onDismiss?: () => void;
 }): ReactElement {
   const workspace = useStore(runtime.workspace);
-  const panelKey = `heatmap.${chart.chart_id}`;
+  const panelKey = onDismiss ? 'heatmap.overview' : `heatmap.${chart.chart_id}`;
   const saved = (workspace.panels as Record<string, unknown> | undefined)?.[
     panelKey
   ];
@@ -138,6 +153,8 @@ export function Heatmap({
   const data = useHeatmapData(runtime, settings.type, settings.dataset);
   const snapshot = data.snapshot;
   const [mapRef, size] = useSize();
+  const wasm = useHeatmapWasm();
+  const geometry = wasm?.treemap_layout;
   const section = useRef<HTMLElement>(null);
   const tilesRef = useRef<HTMLDivElement>(null);
   // A stable ref callback: an inline one would detach and re-measure on
@@ -197,17 +214,41 @@ export function Heatmap({
           .filter((value): value is number => value !== null),
         colorMetric?.scale === 'sequential' ? 'sequential' : 'diverging',
         colors,
-        colorMetric?.format === 'percent'
+        colorMetric?.format === 'percent',
+        onDismiss && colorMetric
+          ? OVERVIEW_SATURATION[colorMetric.id]
+          : undefined
       ),
-    [view, colorMetric, colors]
+    [view, colorMetric, colors, onDismiss]
   );
   const layout = useMemo(
     () =>
       view && size.w > 0 && size.h > 0
-        ? layoutHeatmap(view.groups, {x: 0, y: 0, w: size.w, h: size.h})
+        ? layoutHeatmap(
+            view.groups,
+            {x: 0, y: 0, w: size.w, h: size.h},
+            onDismiss ? {...DEFAULT_LAYOUT, overflowGroups: true} : undefined,
+            geometry
+          )
         : {groups: [], tiles: []},
-    [view, size.w, size.h]
+    [view, size.w, size.h, geometry, onDismiss]
   );
+  const contentHeight = layout.groups.reduce(
+    (height, group) => Math.max(height, group.box.y + group.box.h),
+    size.h
+  );
+  const groupReturns = useMemo(() => {
+    const results = new Map<string, {sum: number; weight: number}>();
+    if (!onDismiss || colorMetric?.format !== 'percent') return results;
+    for (const row of view?.tiles ?? []) {
+      if (row.group === null || row.color === null) continue;
+      const group = results.get(row.group) ?? {sum: 0, weight: 0};
+      group.sum += row.color * row.weight;
+      group.weight += row.weight;
+      results.set(row.group, group);
+    }
+    return results;
+  }, [colorMetric, onDismiss, view]);
   const currency = snapshot?.currency ?? '';
   const fillOf = useCallback(
     (row: PreparedTile) => {
@@ -307,84 +348,49 @@ export function Heatmap({
     [runtime]
   );
 
-  const tileElements = useMemo(
-    () =>
-      drawn.map((tile, index) => {
-        const row = view?.tiles[layout.tiles[index]?.index ?? -1];
-        const style = {
-          left: tile.box.x,
-          top: tile.box.y,
-          width: tile.box.w,
-          height: tile.box.h,
-        };
-        if (!row || tile.hidden) {
-          return (
-            <div
-              key={row?.tile.key ?? index}
-              className={styles.hiddenTile}
-              style={style}
-              aria-hidden="true"
-            />
-          );
-        }
-        // The accessible name starts with the visible text (WCAG 2.5.3).
-        const visible = [tile.text.title, tile.text.value]
-          .filter(Boolean)
-          .join(' ');
-        const label = [
-          visible,
-          visible.startsWith(row.tile.symbol) ? null : row.tile.symbol,
-          row.tile.name,
-          `${colorMetric?.label ?? ''} ${formatMetric(colorMetric, row.color, currency)}`,
-          row.tile.instrument_id ? null : 'no chart available',
-        ]
-          .filter(Boolean)
-          .join(', ');
-        return (
-          <div
-            key={row.tile.key}
-            role="button"
-            tabIndex={index === 0 ? 0 : -1}
-            data-tile={index}
-            className={styles.tile}
-            style={{...style, background: tile.fill, color: tile.ink}}
-            aria-label={label}
-            aria-disabled={row.tile.instrument_id ? undefined : true}
-          >
-            {tile.text.badge > 0 && (
-              <span
-                className={styles.badge}
-                style={{
-                  width: tile.text.badge,
-                  height: tile.text.badge,
-                  fontSize: Math.round(tile.text.badge * 0.55),
-                }}
-                aria-hidden="true"
-              >
-                {tile.letter}
-              </span>
-            )}
-            {tile.text.title !== null && (
-              <span
-                className={styles.tileTitle}
-                style={{fontSize: tile.text.titleSize}}
-              >
-                {tile.text.title}
-              </span>
-            )}{' '}
-            {tile.text.value !== null && (
-              <span
-                className={styles.tileValue}
-                style={{fontSize: tile.text.valueSize}}
-              >
-                {tile.text.value}
-              </span>
-            )}
-          </div>
-        );
-      }),
-    [drawn, view, layout, colorMetric, currency]
-  );
+  const tiles = useMemo((): TilePresentation[] => {
+    let hasTabStop = false;
+    return drawn.map((tile, position) => {
+      const row = view?.tiles[layout.tiles[position]?.index ?? -1];
+      const active = row && !tile.hidden ? row : undefined;
+      // The accessible name starts with the visible text (WCAG 2.5.3).
+      const visible = [tile.text.title, tile.text.value]
+        .filter(Boolean)
+        .join(' ');
+      const label = active
+        ? [
+            visible,
+            visible.startsWith(active.tile.symbol) ? null : active.tile.symbol,
+            active.tile.name,
+            `${colorMetric?.label ?? ''} ${formatMetric(colorMetric, active.color, currency)}`,
+            active.tile.instrument_id ? null : 'no chart available',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : null;
+      const tabbable = label !== null && !hasTabStop;
+      hasTabStop ||= tabbable;
+      return {
+        key: row?.tile.key ?? `empty-${position}`,
+        position,
+        x: tile.box.x,
+        y: tile.box.y,
+        width: tile.box.w,
+        height: tile.box.h,
+        fill: tile.fill,
+        ink: tile.ink,
+        label,
+        chartable: Boolean(active?.tile.instrument_id),
+        tabbable,
+        title: active ? tile.text.title : null,
+        titleSize: tile.text.titleSize,
+        value: active ? tile.text.value : null,
+        valueSize: tile.text.valueSize,
+        letter: tile.letter,
+        badge: active ? tile.text.badge : 0,
+      };
+    });
+  }, [drawn, view, layout, colorMetric, currency]);
 
   /**
    * Finds the prepared tile of a delegated event target.
@@ -405,7 +411,10 @@ export function Heatmap({
     return {
       index: placed.index,
       x: placed.box.x + placed.box.w / 2,
-      y: placed.box.y + Math.min(placed.box.h, 24),
+      y:
+        placed.box.y +
+        Math.min(placed.box.h, 24) -
+        (tilesRef.current?.scrollTop ?? 0),
     };
   };
   const pointer = (event: ReactMouseEvent) => {
@@ -457,6 +466,10 @@ export function Heatmap({
   const menuRow = menu ? view?.tiles[menu.index] : undefined;
 
   useEffect(() => {
+    if (onDismiss && tilesRef.current) tilesRef.current.scrollTop = 0;
+  }, [onDismiss, settings.zoom, snapshot?.dataset]);
+
+  useEffect(() => {
     const onChange = () =>
       void setFullscreen(document.fullscreenElement === section.current);
     document.addEventListener('fullscreenchange', onChange);
@@ -483,6 +496,28 @@ export function Heatmap({
       document.removeEventListener('keydown', close);
     };
   }, [menu]);
+  useEffect(() => {
+    if (!onDismiss) return undefined;
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        menu ||
+        document.fullscreenElement ||
+        document.querySelector('[role="dialog"]') ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest('input, textarea, select, [contenteditable]'))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (settings.zoom !== null) save({zoom: null});
+      else onDismiss();
+    };
+    document.addEventListener('keydown', escape);
+    return () => void document.removeEventListener('keydown', escape);
+  }, [menu, onDismiss, save, settings.zoom]);
 
   const scene = (): ExportScene => {
     const font =
@@ -491,7 +526,7 @@ export function Heatmap({
         : 'sans-serif';
     return {
       width: size.w,
-      height: size.h,
+      height: contentHeight,
       title: [
         snapshot?.demo ? 'DEMO' : null,
         snapshot?.dataset_label,
@@ -593,6 +628,7 @@ export function Heatmap({
       ref={section}
       className={styles.heatmap}
       aria-label="Heatmap"
+      data-layout-engine={geometry ? 'rust' : 'typescript'}
       onPointerDown={() => {
         if (!active) {
           runtime.dispatch({type: 'setActiveChart', chartId: chart.chart_id});
@@ -658,10 +694,12 @@ export function Heatmap({
         <div
           ref={attachMap}
           className={styles.map}
+          data-scrollable={onDismiss ? 'true' : undefined}
           role="group"
           aria-label={`${snapshot?.dataset_label ?? 'Heatmap'} tiles`}
           onPointerMove={onPointerMove}
           onPointerLeave={() => void setHover(null)}
+          onScroll={() => void setHover(null)}
           onClick={event => void openChart(tileAt(event.target)?.row)}
           onContextMenu={event => {
             const hit = tileAt(event.target);
@@ -690,12 +728,23 @@ export function Heatmap({
                 : 'No symbols available in this data set.'}
             </p>
           ) : null}
-          {layout.groups.map(group =>
-            group.header && group.name !== null ? (
+          {layout.groups.map(group => {
+            if (!group.header || group.name === null) return null;
+            const aggregate = groupReturns.get(group.name);
+            const change = aggregate?.weight
+              ? formatMetric(
+                  colorMetric,
+                  aggregate.sum / aggregate.weight,
+                  currency
+                )
+              : null;
+            return (
               <button
                 key={`h-${group.name}`}
                 type="button"
                 className={styles.groupHeader}
+                aria-label={group.name}
+                aria-description={change ?? undefined}
                 style={{
                   left: group.header.x,
                   top: group.header.y,
@@ -712,11 +761,12 @@ export function Heatmap({
                   save({zoom: settings.zoom === null ? group.name : null});
                 }}
               >
-                {group.name}
+                <span>{group.name}</span>
+                {change && group.header.w >= 104 && <span>{change}</span>}
               </button>
-            ) : null
-          )}
-          {tileElements}
+            );
+          })}
+          <HeatmapTileLayer tiles={tiles} wasm={wasm} />
           {hoverBox && (
             <div
               className={styles.hoverRing}
@@ -825,9 +875,14 @@ export function Heatmap({
               </time>
             </>
           ) : null}
-          {snapshot?.pending ? ' · loading more data…' : ' · auto refresh 60 s'}
+          {snapshot?.pending
+            ? ' · loading more data…'
+            : snapshot &&
+              ` · auto refresh ${heatmapRefreshMs(data.error ? null : snapshot) / 1000} s`}
         </p>
-        {data.error && snapshot && <p role="alert">{data.error}</p>}
+        {data.error && snapshot && (
+          <p role="alert">Showing the last available snapshot. {data.error}</p>
+        )}
         {(snapshot?.provenance ?? []).map(row => (
           <p key={`${row.field}-${row.source}`}>
             {row.field}: {row.source}

@@ -128,6 +128,10 @@ class HeatmapTile(pydantic.BaseModel):
             configured venue lists it.
         chart_unavailable_reason: Why no chart can open, or None.
         price: Last price as a decimal string, or None.
+        spark: Optional completed daily closes, oldest first, as decimal
+            strings in the same quote currency and price basis.
+        layout_weight: Optional default-metric layout weight when a tile
+            lacks a measured size. It is separate from displayed metrics.
         metrics: Available metric values by metric id (decimal strings);
             a missing key means the value is unavailable for this symbol.
         as_of_ms: Quote observation or fetch time, or None.
@@ -143,6 +147,8 @@ class HeatmapTile(pydantic.BaseModel):
     instrument_id: str | None = None
     chart_unavailable_reason: str | None = None
     price: str | None = None
+    spark: list[str] | None = None
+    layout_weight: str | None = None
     metrics: dict[str, str] = pydantic.Field(default_factory=dict)
     as_of_ms: int | None = None
     error: str | None = None

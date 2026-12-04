@@ -43,6 +43,11 @@ _DATA_FEED_ENV_NAMES = frozenset(
     {
         "JOSEPH_ENABLED_VENUES",
         "JOSEPH_DEMO_ONLY",
+        "JOSEPH_RUST_MARKET_URL",
+        "JOSEPH_BINANCE_OVERVIEW_TENANTS",
+        "JOSEPH_NIFTY_OVERVIEW_TENANTS",
+        "JOSEPH_SP500_OVERVIEW_TENANTS",
+        "JOSEPH_SP500_MEMBERS_FILE",
         "JOSEPH_ALPACA_KEY_ID",
         "JOSEPH_ALPACA_SECRET_KEY",
         "JOSEPH_ALPACA_FEED",
@@ -474,6 +479,19 @@ class Settings:
         binance_archive_dir: Cache directory of verified archive files,
             ``JOSEPH_BINANCE_ARCHIVE_DIR``. Default
             ``./var/binance-vision``.
+        rust_market_url: Optional HTTP(S) origin of the Rust Market helper,
+            ``JOSEPH_RUST_MARKET_URL``. Default none. The adapter sends
+            its supported live candle series to that origin.
+        binance_overview_tenants: Comma-separated tenant IDs allowed to
+            display the licensed spot board, from
+            ``JOSEPH_BINANCE_OVERVIEW_TENANTS``. Default empty.
+        nifty_overview_tenants: Comma-separated tenant IDs allowed to
+            display the licensed NIFTY 500 board, from
+            ``JOSEPH_NIFTY_OVERVIEW_TENANTS``. Default empty.
+        sp500_overview_tenants: Tenant IDs authorized for the licensed S&P 500
+            board, from ``JOSEPH_SP500_OVERVIEW_TENANTS``. Default empty.
+        sp500_members_file: Optional licensed S&P 500 membership CSV path,
+            from ``JOSEPH_SP500_MEMBERS_FILE``.
         bitget_archive: Whether Bitget seconds history is imported from
             its public trade archive (verified against 1D klines),
             ``JOSEPH_BITGET_ARCHIVE``. Default true.
@@ -557,6 +575,11 @@ class Settings:
     trade_archive_url: str | None = None
     binance_archive: bool = True
     binance_archive_dir: str = "./var/binance-vision"
+    rust_market_url: str | None = None
+    binance_overview_tenants: tuple[str, ...] = ()
+    nifty_overview_tenants: tuple[str, ...] = ()
+    sp500_overview_tenants: tuple[str, ...] = ()
+    sp500_members_file: str | None = None
     bitget_archive: bool = True
     bitget_archive_dir: str = "./var/bitget-archive"
     mexc_ws_format: str = "protobuf"
@@ -778,6 +801,29 @@ class Settings:
             binance_archive_dir=source.get(
                 "JOSEPH_BINANCE_ARCHIVE_DIR", "./var/binance-vision"
             ),
+            rust_market_url=source.get("JOSEPH_RUST_MARKET_URL") or None,
+            binance_overview_tenants=tuple(
+                value.strip()
+                for value in source.get(
+                    "JOSEPH_BINANCE_OVERVIEW_TENANTS", ""
+                ).split(",")
+                if value.strip()
+            ),
+            nifty_overview_tenants=tuple(
+                value.strip()
+                for value in source.get(
+                    "JOSEPH_NIFTY_OVERVIEW_TENANTS", ""
+                ).split(",")
+                if value.strip()
+            ),
+            sp500_overview_tenants=tuple(
+                value.strip()
+                for value in source.get(
+                    "JOSEPH_SP500_OVERVIEW_TENANTS", ""
+                ).split(",")
+                if value.strip()
+            ),
+            sp500_members_file=source.get("JOSEPH_SP500_MEMBERS_FILE") or None,
             bitget_archive=_bool(source.get("JOSEPH_BITGET_ARCHIVE"), True),
             bitget_archive_dir=source.get(
                 "JOSEPH_BITGET_ARCHIVE_DIR", "./var/bitget-archive"

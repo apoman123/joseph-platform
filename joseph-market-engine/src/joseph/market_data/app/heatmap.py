@@ -18,15 +18,20 @@ import dataclasses
 from joseph.domain import clock as clock_lib
 from joseph.domain import errors
 from joseph.market_data.adapters import coingecko
+from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import taiwan_open_data
 from joseph.market_data.adapters import us_equities
+from joseph.market_data.app import heatmap_binance
 from joseph.market_data.app import heatmap_catalog as catalog_lib
 from joseph.market_data.app import heatmap_crypto
 from joseph.market_data.app import heatmap_models as models
+from joseph.market_data.app import heatmap_nifty
 from joseph.market_data.app import heatmap_parts as parts
 from joseph.market_data.app import heatmap_tw
 from joseph.market_data.app import heatmap_us
 from joseph.market_data.app import universe
+from joseph.market_data.domain import nifty_overview
+from joseph.market_data.domain import spot_overview
 
 BUDGET_S = 4.0
 """Longest time a snapshot request waits for its sources."""
@@ -36,17 +41,25 @@ _KINDS: tuple[models.HeatmapType, ...] = ("stocks", "etfs", "crypto")
 
 @dataclasses.dataclass(frozen=True)
 class HeatmapSources:
-    """Keyless public sources; each is None when disabled (DEMO-only mode).
+    """Configured sources, each omitted when disabled.
 
     Attributes:
         us: Nasdaq.com screener and index members.
         taiwan: TWSE and TPEx open data.
         coins: CoinGecko coin markets.
+        binance_spot: Optional provider for entitled Binance spot boards.
+        nifty: Optional provider for entitled NIFTY 500 boards.
+        sp500: Optional authorized S&P 500 constituent file source.
     """
 
     us: us_equities.UsEquitySource | None = None
     taiwan: taiwan_open_data.TaiwanOpenData | None = None
     coins: coingecko.CoinGeckoSource | None = None
+    binance_spot: parts.OverviewPort[spot_overview.SpotOverviewBoard] | None = (
+        None
+    )
+    nifty: parts.OverviewPort[nifty_overview.NiftyOverviewBoard] | None = None
+    sp500: licensed_sp500.LicensedSp500 | None = None
 
     async def close(self) -> None:
         """Closes the sources' owned clients."""
@@ -71,6 +84,9 @@ class HeatmapService:
         *,
         clock: clock_lib.Clock | None = None,
         budget_s: float = BUDGET_S,
+        binance_overview_tenants: tuple[str, ...] = (),
+        nifty_overview_tenants: tuple[str, ...] = (),
+        sp500_overview_tenants: tuple[str, ...] = (),
     ) -> None:
         """Wires the builders.
 
@@ -79,6 +95,12 @@ class HeatmapService:
             sources: Public sources; None disables them.
             clock: Time source of the caches, default the system clock.
             budget_s: Longest wait per snapshot, in seconds.
+            binance_overview_tenants: Tenant identifiers authorized to
+                display the Binance board. Empty for no authorized tenants.
+            nifty_overview_tenants: Tenant identifiers authorized to display
+                the NIFTY 500 board. Empty for no authorized tenants.
+            sp500_overview_tenants: Tenant identifiers authorized to display
+                licensed S&P 500 metadata. Empty denies access when configured.
         """
         self.universe = source
         self.sources = sources or HeatmapSources()
@@ -87,34 +109,86 @@ class HeatmapService:
         clock = clock or clock_lib.SystemClock()
         index = parts.InstrumentIndex(market.registry, clock)
         self._index = index
-        self._us = heatmap_us.UsEquities(self.sources.us, market, index, clock)
+        self._us = heatmap_us.UsEquities(
+            self.sources.us, market, index, clock, self.sources.sp500
+        )
+        self._sp500_tenants = (
+            frozenset(sp500_overview_tenants)
+            if self.sources.sp500 is not None or sp500_overview_tenants
+            else None
+        )
         self._tw = heatmap_tw.TaiwanEquities(
             self.sources.taiwan, source, index, clock
         )
         self._crypto = heatmap_crypto.CryptoCoins(
             self.sources.coins, index, clock
         )
+        spot = (
+            heatmap_binance.BinanceSpotBoard(
+                self.sources.binance_spot, index, clock
+            )
+            if self.sources.binance_spot is not None
+            else None
+        )
+        nifty = (
+            heatmap_nifty.Nifty500Board(self.sources.nifty, clock)
+            if self.sources.nifty is not None
+            else None
+        )
+        self._licensed = {
+            catalog_lib.BINANCE_SPOT_DATASET: (
+                spot,
+                frozenset(binance_overview_tenants),
+            ),
+            catalog_lib.NIFTY_500_DATASET: (
+                nifty,
+                frozenset(nifty_overview_tenants),
+            ),
+        }
 
-    def _reason(self, spec: catalog_lib.DatasetSpec) -> str | None:
+    def _reason(
+        self, spec: catalog_lib.DatasetSpec, tenant_id: str | None = None
+    ) -> str | None:
         """Explains why a data set cannot be served.
 
         Args:
             spec: Data set.
+            tenant_id: Optional authenticated tenant ID.
 
         Returns:
             Reason, or None when it can be served.
         """
+        if spec.id in self._licensed:
+            board, tenants = self._licensed[spec.id]
+            if board is None:
+                return f"{spec.label} overview source is disabled"
+            return (
+                None
+                if tenant_id in tenants
+                else f"{spec.label} overview is unavailable for this tenant"
+            )
+        if spec.id == "us_sp500" and self._sp500_tenants is not None:
+            return (
+                "Licensed S&P 500 membership file is unavailable"
+                if self.sources.sp500 is None
+                else (
+                    None
+                    if tenant_id in self._sp500_tenants
+                    else f"{spec.label} overview is unavailable for this tenant"
+                )
+            )
         if spec.type == "crypto":
             return self._crypto.unavailable(spec)
         if spec.currency == "TWD":
             return self._tw.unavailable(spec)
         return self._us.unavailable(spec)
 
-    def _default(self, kind: models.HeatmapType) -> str:
+    def _default(self, kind: models.HeatmapType, tenant_id: str | None) -> str:
         """Chooses the default data set of a family.
 
         Args:
             kind: Family.
+            tenant_id: Authenticated tenant ID, or None without tenant context.
 
         Returns:
             The preferred data set when available, else the first available
@@ -122,22 +196,25 @@ class HeatmapService:
         """
         preferred = catalog_lib.DEFAULTS[kind]
         spec = catalog_lib.dataset(preferred)
-        if spec is not None and self._reason(spec) is None:
+        if spec is not None and self._reason(spec, tenant_id) is None:
             return preferred
         for row in catalog_lib.DATASETS:
-            if row.type == kind and self._reason(row) is None:
+            if row.type == kind and self._reason(row, tenant_id) is None:
                 return row.id
         return preferred
 
-    def catalog(self) -> models.HeatmapCatalog:
+    def catalog(self, *, tenant_id: str | None = None) -> models.HeatmapCatalog:
         """Lists every data set with its availability.
+
+        Args:
+            tenant_id: Optional authenticated tenant ID for entitlements.
 
         Returns:
             Data sets in menu order and the default per family.
         """
         datasets = []
         for row in catalog_lib.DATASETS:
-            reason = self._reason(row)
+            reason = self._reason(row, tenant_id)
             datasets.append(
                 models.HeatmapDataset(
                     id=row.id,
@@ -152,7 +229,7 @@ class HeatmapService:
             )
         return models.HeatmapCatalog(
             datasets=datasets,
-            defaults={kind: self._default(kind) for kind in _KINDS},
+            defaults={kind: self._default(kind, tenant_id) for kind in _KINDS},
         )
 
     async def _build(
@@ -171,6 +248,13 @@ class HeatmapService:
         Returns:
             Builder result.
         """
+        if spec.id in self._licensed:
+            board, _ = self._licensed[spec.id]
+            return (
+                await board.build(limit, budget)
+                if board is not None
+                else parts.Part()
+            )
         if spec.type == "crypto":
             return await self._crypto.coins(spec, limit, budget)
         if spec.currency == "TWD":
@@ -187,6 +271,7 @@ class HeatmapService:
         *,
         dataset: str | None = None,
         limit: int | None = None,
+        tenant_id: str | None = None,
     ) -> models.HeatmapSnapshot:
         """Builds a heatmap of one data set within the time budget.
 
@@ -194,6 +279,7 @@ class HeatmapService:
             kind: Family: stocks, etfs or crypto.
             dataset: Data set id of that family, default its preferred one.
             limit: Maximum tiles, default the data set's own size.
+            tenant_id: Optional authenticated tenant ID for entitlements.
 
         Returns:
             Tiles (largest default size first), metric availability,
@@ -202,23 +288,55 @@ class HeatmapService:
         Raises:
             errors.ValidationFailedError: For an unknown data set or one of
                 another family.
+            errors.ForbiddenError: If this tenant cannot display an
+                entitlement-protected overview.
         """
-        spec = catalog_lib.dataset(dataset or self._default(kind))
+        spec = catalog_lib.dataset(dataset or self._default(kind, tenant_id))
         if spec is None or spec.type != kind:
             raise errors.ValidationFailedError(
                 f"unknown {kind} heatmap data set {dataset!r}"
             )
         size = min(limit or spec.default_limit, catalog_lib.MAX_LIMIT)
-        reason = self._reason(spec)
+        binance = spec.id == catalog_lib.BINANCE_SPOT_DATASET
+        if spec.id in self._licensed:
+            board, tenants = self._licensed[spec.id]
+            if board is not None and tenant_id not in tenants:
+                raise errors.ForbiddenError(
+                    f"{spec.label} overview is unavailable for this tenant"
+                )
+            size = min(size, spec.default_limit)
+        if (
+            spec.id == "us_sp500"
+            and self._sp500_tenants is not None
+            and tenant_id not in self._sp500_tenants
+        ):
+            raise errors.ForbiddenError(
+                f"{spec.label} overview is unavailable for this tenant"
+            )
+        reason = self._reason(spec, tenant_id)
         part = parts.Part()
         if reason is not None:
             part.source_errors["dataset"] = reason
         else:
             part = await self._build(spec, size, parts.Budget(self.budget_s))
-        default_size = catalog_lib.DEFAULT_SIZE[kind]
+        default_size = (
+            catalog_lib.BINANCE_SPOT_SIZE
+            if binance
+            else (part.default_size or catalog_lib.DEFAULT_SIZE[kind])
+        )
+        size_specs = (
+            catalog_lib.BINANCE_SPOT_SIZES
+            if binance
+            else catalog_lib.sizes(kind)
+        )
+        color_specs = (
+            catalog_lib.BINANCE_SPOT_COLORS
+            if binance
+            else catalog_lib.colors(kind)
+        )
         tiles = parts.rank(part.tiles, default_size)
         unavailable = {}
-        for spec_row in (*catalog_lib.sizes(kind), *catalog_lib.colors(kind)):
+        for spec_row in (*size_specs, *color_specs):
             if spec_row.id == catalog_lib.MONO:
                 continue
             if not any(spec_row.id in tile.metrics for tile in tiles):
@@ -243,12 +361,8 @@ class HeatmapService:
             universe_count=part.universe_count,
             limit=size,
             priced_count=sum(1 for tile in tiles if tile.price is not None),
-            size_metrics=catalog_lib.metric_rows(
-                catalog_lib.sizes(kind), unavailable
-            ),
-            color_metrics=catalog_lib.metric_rows(
-                catalog_lib.colors(kind), unavailable
-            ),
+            size_metrics=catalog_lib.metric_rows(size_specs, unavailable),
+            color_metrics=catalog_lib.metric_rows(color_specs, unavailable),
             groupings=catalog_lib.groupings(kind, grouping_reasons),
             default_size=default_size,
             default_color="change_1d",
@@ -264,5 +378,8 @@ class HeatmapService:
         await self._us.close()
         await self._tw.close()
         await self._crypto.close()
+        for board, _ in self._licensed.values():
+            if board is not None:
+                await board.close()
         await self._index.close()
         await self.sources.close()

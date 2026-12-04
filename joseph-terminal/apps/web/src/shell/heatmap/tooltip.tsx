@@ -13,7 +13,7 @@
 
 'use client';
 import type {HeatmapMetric} from '@joseph/contracts';
-import type {ReactElement} from 'react';
+import {useEffect, useRef, type ReactElement} from 'react';
 import {
   formatMetric,
   formatPrice,
@@ -52,6 +52,53 @@ export interface TooltipProps {
 const CARD_W = 280;
 
 /**
+ * Draws completed daily closing prices in equal trading-day steps.
+ * @param props Closing prices as decimal strings in chronological order.
+ * @return A compact chart with an accessible label.
+ */
+function ClosingSparkline({values}: {values: readonly string[]}): ReactElement {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const context = canvas?.getContext('2d');
+    const closes = values.map(Number);
+    if (
+      !canvas ||
+      !context ||
+      closes.length < 2 ||
+      !closes.every(Number.isFinite)
+    ) {
+      return;
+    }
+    const {width, height} = canvas;
+    const low = Math.min(...closes);
+    const high = Math.max(...closes);
+    context.clearRect(0, 0, width, height);
+    context.beginPath();
+    context.strokeStyle = getComputedStyle(canvas).color;
+    context.lineWidth = 3;
+    closes.forEach((close, index) => {
+      const x = 2 + ((width - 4) * index) / (closes.length - 1);
+      const y =
+        2 + (height - 4) * (high === low ? 0.5 : (high - close) / (high - low));
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.stroke();
+  }, [values]);
+  return (
+    <canvas
+      ref={ref}
+      className={styles.tooltipSparkline}
+      width={480}
+      height={64}
+      role="img"
+      aria-label="Recent daily closes"
+    />
+  );
+}
+
+/**
  * Renders the hover card.
  * @param props Tooltip props.
  * @return Positioned tooltip.
@@ -70,7 +117,8 @@ export function HeatmapTooltip({
   height,
 }: TooltipProps): ReactElement {
   const tile = target.tile;
-  const estimated = 150 + peers.length * 22;
+  const spark = tile.spark && tile.spark.length >= 2 ? tile.spark : null;
+  const estimated = 150 + peers.length * 22 + (spark ? 38 : 0);
   const left = x + 16 + CARD_W > width ? Math.max(4, x - CARD_W - 16) : x + 16;
   const top = Math.max(4, Math.min(y + 12, height - estimated - 4));
   const sizeText =
@@ -123,6 +171,7 @@ export function HeatmapTooltip({
           </>
         )}
       </dl>
+      {spark && <ClosingSparkline values={spark} />}
       {peers.length > 0 && (
         <ul className={styles.tooltipPeers} aria-label="Related symbols">
           {peers.map(peer => (

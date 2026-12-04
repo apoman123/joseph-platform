@@ -8,8 +8,8 @@
  * @fileoverview Heatmap data loading: the engine's `GET /v1/heatmap` and
  * catalogue, or the synthetic DEMO generator without engines.
  *
- * A snapshot refreshes every 60 s; while the engine reports `pending`
- * (a slow source still loading) it polls again after 3 s.
+ * A snapshot refreshes every 60 seconds, or every 30 seconds for licensed
+ * quote boards. The next poll runs after 3 seconds while a source is pending.
  */
 
 'use client';
@@ -28,6 +28,26 @@ export const REFRESH_MS = 60_000;
 
 /** Poll interval while the engine is still loading a source. */
 export const PENDING_MS = 3_000;
+
+/** Data sets with 30-second quote updates. */
+const QUOTE_REFRESH_BOARDS = new Set(['crypto_binance_usdt', 'in_nifty500']);
+
+/** Time between quote refreshes for the licensed overview boards. */
+const QUOTE_REFRESH_MS = 30_000;
+
+/**
+ * Selects a poll interval from the board's refresh and recovery policy.
+ * @param snapshot Latest board, or null when a network request failed.
+ * @return Milliseconds to the next request.
+ */
+export function heatmapRefreshMs(snapshot: HeatmapSnapshot | null): number {
+  if (snapshot?.pending) return PENDING_MS;
+  return snapshot &&
+    !QUOTE_REFRESH_BOARDS.has(snapshot.dataset) &&
+    Object.keys(snapshot.source_errors ?? {}).length === 0
+    ? REFRESH_MS
+    : QUOTE_REFRESH_MS;
+}
 
 /** State of the heatmap data. */
 export interface HeatmapData {
@@ -110,7 +130,7 @@ export function useHeatmapData(
               {type, dataset: dataset ?? undefined},
               controller.signal
             );
-        if (snapshot.pending) next = PENDING_MS;
+        next = heatmapRefreshMs(snapshot);
         if (!disposed) {
           setState({
             key,
@@ -122,6 +142,7 @@ export function useHeatmapData(
         }
       } catch (failure) {
         if (disposed) return;
+        next = heatmapRefreshMs(null);
         setState(prev => ({
           ...prev,
           key,

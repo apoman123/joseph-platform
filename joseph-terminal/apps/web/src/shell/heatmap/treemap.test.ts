@@ -11,7 +11,7 @@
  */
 
 import {describe, expect, it} from 'vitest';
-import {layoutHeatmap, squarify, type Box} from './treemap';
+import {DEFAULT_LAYOUT, layoutHeatmap, squarify, type Box} from './treemap';
 
 const EPS = 1e-6;
 
@@ -106,6 +106,21 @@ describe('squarify', () => {
 });
 
 describe('layoutHeatmap', () => {
+  it('places groups that are too small for a heading below the overview', () => {
+    const frame = {x: 0, y: 0, w: 720, h: 480};
+    const layout = layoutHeatmap(
+      [100, 40, 0.5].map((weight, index) => ({
+        name: `Group ${index + 1}`,
+        industries: [{name: null, tiles: [{index, weight}]}],
+      })),
+      frame,
+      {...DEFAULT_LAYOUT, overflowGroups: true}
+    );
+    expect(layout.groups).toHaveLength(3);
+    expect(layout.groups[0]?.box.y).toBeLessThan(frame.h);
+    expect(layout.groups[2]?.box.y).toBeGreaterThanOrEqual(frame.h);
+    expect(layout.groups.every(group => group.header !== null)).toBe(true);
+  });
   it('nests industries in sector frames with header strips', () => {
     const box = {x: 0, y: 0, w: 800, h: 600};
     const layout = layoutHeatmap(

@@ -1,0 +1,16 @@
+[package]
+name = "joseph-market-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+async-stream.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+joseph-contracts = { path = "../contracts" }
+rust_decimal.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+

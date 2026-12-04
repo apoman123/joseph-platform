@@ -465,8 +465,10 @@ export type Group1 = string | null;
 export type Industry = string | null;
 export type InstrumentId3 = string | null;
 export type Key = string;
+export type LayoutWeight = string | null;
 export type Name = string | null;
 export type Price = string | null;
+export type Spark = string[] | null;
 export type Symbol = string;
 export type Tiles = HeatmapTile[];
 export type Type1 = 'stocks' | 'etfs' | 'crypto';
@@ -2729,6 +2731,10 @@ export interface SourceErrors {
  *         configured venue lists it.
  *     chart_unavailable_reason: Why no chart can open, or None.
  *     price: Last price as a decimal string, or None.
+ *     spark: Optional completed daily closes, oldest first, as decimal
+ *         strings in the same quote currency and price basis.
+ *     layout_weight: Optional default-metric layout weight when a tile
+ *         lacks a measured size. It is separate from displayed metrics.
  *     metrics: Available metric values by metric id (decimal strings);
  *         a missing key means the value is unavailable for this symbol.
  *     as_of_ms: Quote observation or fetch time, or None.
@@ -2746,9 +2752,11 @@ export interface HeatmapTile {
   industry?: Industry;
   instrument_id?: InstrumentId3;
   key: Key;
+  layout_weight?: LayoutWeight;
   metrics?: Metrics1;
   name?: Name;
   price?: Price;
+  spark?: Spark;
   symbol: Symbol;
 }
 export interface Metrics1 {

@@ -3,6 +3,10 @@
 # NEXT_PUBLIC_* values are inlined at build time; leave them empty for a
 # DEMO-mode image that needs no backend.
 ARG NODE_VERSION=22
+ARG RUST_HEATMAP_SOURCE=empty-heatmap
+
+FROM scratch AS empty-heatmap
+FROM ${RUST_HEATMAP_SOURCE} AS heatmap-assets
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 # No prompts (corepack, CI=1) and no Next.js telemetry during the build.
@@ -19,13 +23,21 @@ ARG NEXT_PUBLIC_MARKET_WS_URL=""
 ARG NEXT_PUBLIC_EXECUTION_API_URL=""
 ARG NEXT_PUBLIC_EXECUTION_WS_URL=""
 ARG NEXT_PUBLIC_DEV_TOKEN=""
+ARG NEXT_PUBLIC_RUST_HEATMAP="0"
 # NEXT_OUTPUT=standalone makes next.config.mjs emit the minimal Node server.
 ENV NEXT_PUBLIC_MARKET_API_URL=$NEXT_PUBLIC_MARKET_API_URL \
     NEXT_PUBLIC_MARKET_WS_URL=$NEXT_PUBLIC_MARKET_WS_URL \
     NEXT_PUBLIC_EXECUTION_API_URL=$NEXT_PUBLIC_EXECUTION_API_URL \
     NEXT_PUBLIC_EXECUTION_WS_URL=$NEXT_PUBLIC_EXECUTION_WS_URL \
     NEXT_PUBLIC_DEV_TOKEN=$NEXT_PUBLIC_DEV_TOKEN \
+    NEXT_PUBLIC_RUST_HEATMAP=$NEXT_PUBLIC_RUST_HEATMAP \
     NEXT_OUTPUT=standalone
+RUN --mount=type=bind,from=heatmap-assets,target=/heatmap-assets \
+    if [ "$NEXT_PUBLIC_RUST_HEATMAP" = 1 ]; then \
+      dir=apps/web/public/rust-terminal; \
+      mkdir -p "$dir" && cp -R /heatmap-assets/terminal-web/. "$dir/" && \
+      test -s "$dir/terminal_web.js" && test -s "$dir/terminal_web_bg.wasm"; \
+    fi
 RUN pnpm --filter @joseph/web build
 
 FROM node:${NODE_VERSION}-bookworm-slim

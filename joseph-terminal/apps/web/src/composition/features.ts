@@ -26,6 +26,7 @@ import {
   workspaceFeature,
 } from '../features/shell/shell-features';
 import {chartToolsFeature} from '../features/shell/chart-tools-feature';
+import {marketOverviewFeature} from '../features/shell/market-overview';
 import {STRATEGY_FEATURE} from '../features/strategy';
 import {TRADING_FEATURE} from '../features/trading';
 import {WATCHLIST_FEATURE} from '../features/watchlist';
@@ -44,6 +45,7 @@ import {mcpFeature} from '../shell/mcp-control';
 export function shellFeatures(runtime: TerminalRuntime): WebFeature[] {
   return [
     workspaceFeature(runtime),
+    marketOverviewFeature(runtime),
     themeFeature(runtime),
     paletteFeature(runtime),
     chartToolsFeature(runtime),

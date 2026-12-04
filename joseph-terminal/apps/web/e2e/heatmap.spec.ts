@@ -95,11 +95,11 @@ test('DEMO stock heatmap: sectors, hover card, legend, zoom and settings', async
   // A legend segment hides its tiles and comes back independently.
   const legend = heatmap.getByRole('group', {name: /Colour legend/});
   const before = await tiles.count();
-  const chips = legend.getByRole('button');
-  await chips.nth(3).click();
-  await expect(chips.nth(3)).toHaveAttribute('aria-pressed', 'false');
-  expect(await tiles.count()).toBeLessThan(before);
-  await chips.nth(3).click();
+  const rising = legend.getByRole('button', {name: '+1%', exact: true});
+  await rising.click();
+  await expect(rising).toHaveAttribute('aria-pressed', 'false');
+  await expect(map.getByRole('button', {name: /\bORBQ\b/})).toHaveCount(0);
+  await rising.click();
   await expect(tiles).toHaveCount(before);
 
   // Zoom into a sector and back.
@@ -157,4 +157,58 @@ test('DEMO crypto heatmap opens a chart and offers the watchlist', async ({
   await btc.click();
   const tabs = page.getByRole('tablist', {name: 'Chart tabs'});
   await expect(tabs.getByRole('tab', {selected: true})).toContainText('BTCUSD');
+});
+
+test('market overview uses its own workspace state and exits to the active chart', async ({
+  page,
+}) => {
+  await openTerminal(page);
+  const trigger = page.getByRole('button', {name: 'Market overview'});
+  const overview = page.getByRole('main', {name: 'Market overview'});
+  await page.keyboard.press('Alt+m');
+  await expect(trigger).toHaveAttribute('aria-pressed', 'true');
+  await expect(overview).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Side panel'})).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Bottom panel'})).toBeHidden();
+
+  const heatmap = overview.getByRole('region', {name: 'Heatmap'});
+  const technology = heatmap.getByRole('button', {
+    name: 'Technology',
+    exact: true,
+  });
+  await technology.click();
+  await expect(
+    heatmap.getByRole('navigation', {name: 'Heatmap zoom'})
+  ).toContainText('Technology');
+  await page.keyboard.press('Escape');
+  await expect(overview).toBeVisible();
+  await expect(
+    heatmap.getByRole('navigation', {name: 'Heatmap zoom'})
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(overview).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await heatmap.getByLabel('Data set').selectOption('crypto_all');
+  const bitcoin = heatmap.getByRole('button', {name: /^BTC\b.*Bitcoin/});
+  if (process.env.NEXT_PUBLIC_RUST_HEATMAP === '1') {
+    await expect(heatmap).toHaveAttribute('data-layout-engine', 'rust');
+    const tiles = heatmap.locator('[data-heatmap-tiles="leptos"]');
+    const tile = tiles.getByRole('button', {name: /^BTC\b.*Bitcoin/});
+    await expect(tile).toBeVisible();
+    await tile.evaluate(node => {
+      node.setAttribute('data-render-test', 'retained');
+    });
+    await heatmap.getByLabel('Color by').selectOption('perf_1w');
+    await expect(tile).toHaveAttribute('data-render-test', 'retained');
+    await expect(tile).toHaveAccessibleName(/Performance 1W/i);
+  }
+  await bitcoin.click();
+  await expect(overview).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('tablist', {name: 'Chart tabs'})
+      .getByRole('tab', {selected: true})
+  ).toContainText('BTCUSD');
 });

@@ -25,6 +25,7 @@ from joseph.market_data.adapters import lighter
 from joseph.market_data.adapters import mexc
 from joseph.market_data.adapters import mock
 from joseph.market_data.adapters import public_sources
+from joseph.market_data.adapters import rust_binance
 from joseph.market_data.adapters import tpex
 from joseph.market_data.adapters import treasury
 from joseph.market_data.adapters import twse
@@ -98,6 +99,7 @@ def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
     fred_api_key: str | None = None,
     bar_archive: bar_archive_lib.BarArchive | None = None,
     crypto_source: str = "native",
+    binance_rust_url: str | None = None,
 ) -> dict[instruments.Venue, ports.MarketDataPort]:
     """Constructs one adapter per requested venue.
 
@@ -118,9 +120,14 @@ def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
         bar_archive: Durable store of the TWSE/TPEx recorded minutes.
         crypto_source: ``native`` for exchange APIs and public WebSockets
             (default); ``ccxt`` retains the optional compatibility adapter.
+        binance_rust_url: Optional HTTP(S) origin for the Rust Binance candle
+            transport. Applies to its supported series in the native adapter.
 
     Returns:
         Adapter per venue, in the requested order.
+
+    Raises:
+        ValueError: If the configured Rust origin is invalid.
     """
 
     def venue_http(
@@ -247,6 +254,17 @@ def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
                 clock,
                 connect,
                 VERIFIED_AT_MS,
+                rust_candles=(
+                    rust_binance.RustBinanceCandles(
+                        venue_http(
+                            venue, binance_rust_url, name="Binance Rust"
+                        ),
+                        clock,
+                        connect,
+                    )
+                    if binance_rust_url
+                    else None
+                ),
             )
         elif venue is instruments.Venue.HYPERLIQUID:
             adapters[venue] = hyperliquid.HyperliquidAdapter(

@@ -42,6 +42,7 @@ from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.adapters import base
 from joseph.market_data.adapters import http
+from joseph.market_data.adapters import rust_binance
 from joseph.market_data.adapters import ws
 from joseph.market_data.domain import books
 from joseph.market_data.domain import capabilities
@@ -311,6 +312,8 @@ class BinanceAdapter(base.BaseVenueAdapter):
         clock: clock_lib.Clock,
         connect: ws.ConnectFn = ws.default_connect,
         verified_at_ms: int | None = None,
+        *,
+        rust_candles: rust_binance.RustBinanceCandles | None = None,
     ) -> None:
         """Initializes the adapter.
 
@@ -319,10 +322,12 @@ class BinanceAdapter(base.BaseVenueAdapter):
             clock: Time source.
             connect: WebSocket connector.
             verified_at_ms: When capabilities were last verified live.
+            rust_candles: Optional v1 transport for the supported Rust series.
         """
         super().__init__(http_client, clock)
         self._connect = connect
         self._verified_at_ms = verified_at_ms
+        self._rust_candles = rust_candles
 
     def capabilities(self) -> capabilities.VenueCapabilities:
         """Returns verified capabilities.
@@ -414,6 +419,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
         Raises:
             errors.UnsupportedError: For a resolution Binance does not
                 serve.
+            errors.VenueUnavailableError: If the selected transport fails.
         """
         self._require_timeframe(timeframe)
         if timeframe.is_seconds:
@@ -421,6 +427,12 @@ class BinanceAdapter(base.BaseVenueAdapter):
                 instrument, timeframe, start_ms, end_ms, limit
             )
         await self._require(instrument)
+        if self._rust_candles and self._rust_candles.supports(
+            instrument, timeframe
+        ):
+            return await self._rust_candles.fetch_candles(
+                instrument, timeframe, start_ms, end_ms, limit
+            )
         rows: list[market.Candle] = []
         cursor = timeframe.floor(start_ms)
         wanted = limit or 10_000
@@ -790,6 +802,9 @@ class BinanceAdapter(base.BaseVenueAdapter):
 
         Yields:
             Candle updates; closed bars carry ``is_final=True``.
+
+        Raises:
+            errors.VenueUnavailableError: If the selected stream cannot recover.
         """
         self._require_timeframe(timeframe)
         if timeframe.is_seconds:
@@ -799,6 +814,16 @@ class BinanceAdapter(base.BaseVenueAdapter):
                     yield bar
             return
         await self._require(instrument)
+        if self._rust_candles and self._rust_candles.supports(
+            instrument, timeframe
+        ):
+            updates = self._rust_candles.stream_candles(
+                instrument, timeframe, tracker
+            )
+            async with contextlib.aclosing(updates):
+                async for update in updates:
+                    yield update
+            return
         symbol = instrument.venue_market_id.lower()
 
         def parse(raw: str | bytes, now_ms: int) -> list[market.Candle]:
@@ -845,3 +870,15 @@ class BinanceAdapter(base.BaseVenueAdapter):
         async with contextlib.aclosing(candles):
             async for candle in candles:
                 yield candle
+
+    async def close(self) -> None:
+        """Closes the native and optional Rust HTTP clients.
+
+        Returns:
+            None.
+        """
+        try:
+            if self._rust_candles is not None:
+                await self._rust_candles.close()
+        finally:
+            await super().close()

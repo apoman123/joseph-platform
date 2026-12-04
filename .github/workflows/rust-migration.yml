@@ -1,0 +1,107 @@
+name: Rust migration slice
+
+on:
+  pull_request:
+    paths:
+      - 'Cargo.*'
+      - 'rust/**'
+      - 'joseph-terminal/apps/web/e2e-rust/**'
+      - 'joseph-terminal/apps/web/playwright.rust.config.ts'
+      - 'joseph-terminal/apps/web/playwright.config.ts'
+      - 'joseph-terminal/apps/web/e2e/heatmap.spec.ts'
+      - 'joseph-terminal/apps/web/src/shell/**'
+      - 'joseph-terminal/Dockerfile'
+      - 'joseph-terminal/.dockerignore'
+      - 'joseph-terminal/packages/contracts/schemas/**'
+      - 'joseph-market-engine/fixtures/venues/binance/**'
+      - 'joseph-market-engine/src/joseph/market_data/**'
+      - 'deploy/docker-compose.rust-market.yml'
+      - '.github/workflows/rust-migration.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.*'
+      - 'rust/**'
+      - 'joseph-terminal/apps/web/e2e-rust/**'
+      - 'joseph-terminal/apps/web/playwright.rust.config.ts'
+      - 'joseph-terminal/apps/web/playwright.config.ts'
+      - 'joseph-terminal/apps/web/e2e/heatmap.spec.ts'
+      - 'joseph-terminal/apps/web/src/shell/**'
+      - 'joseph-terminal/Dockerfile'
+      - 'joseph-terminal/.dockerignore'
+      - 'joseph-terminal/packages/contracts/schemas/**'
+      - 'joseph-market-engine/fixtures/venues/binance/**'
+      - 'joseph-market-engine/src/joseph/market_data/**'
+      - 'deploy/docker-compose.rust-market.yml'
+      - '.github/workflows/rust-migration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      E2E_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy
+      - run: cargo +1.88.0 fmt --all -- --check
+      - run: cargo +1.88.0 clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo +1.88.0 test --locked --workspace
+      - name: Check core and browser dependency boundaries
+        run: |
+          cargo +1.88.0 metadata --locked --no-deps --format-version 1 | python3 -c '
+          import json
+          import sys
+
+          pure = {"joseph-chart-core", "joseph-market-core", "joseph-terminal-web"}
+          forbidden = {"axum", "reqwest", "tokio-tungstenite", "joseph-market-feeds", "joseph-market-engine"}
+          for package in json.load(sys.stdin)["packages"]:
+              name = package["name"]
+              if name in pure:
+                  dependencies = {dep["name"] for dep in package["dependencies"] if dep["kind"] is None}
+                  invalid = dependencies & forbidden
+                  if invalid:
+                      sys.exit(f"{name} has forbidden dependencies {invalid}")
+          '
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: joseph-terminal/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: joseph-terminal/pnpm-lock.yaml
+      - run: pnpm --dir joseph-terminal install --frozen-lockfile
+      - run: pnpm --dir joseph-terminal --filter @joseph/web exec playwright install --with-deps "$E2E_BROWSER"
+      - name: Build local fixture image
+        run: docker build -f rust/Dockerfile -t joseph-rust-slice:test .
+      - name: Start the fixture server
+        run: |
+          docker run -d --rm --name joseph-rust-slice -p 127.0.0.1:8040:8040 joseph-rust-slice:test
+          curl --retry 10 --retry-connrefused --fail --silent --show-error http://127.0.0.1:8040/spike/config
+      - name: Exercise the container from the browser
+        run: pnpm --dir joseph-terminal --filter @joseph/web exec playwright test --config playwright.rust.config.ts
+      - name: Exercise the Terminal with Rust geometry
+        env:
+          NEXT_PUBLIC_RUST_HEATMAP: '1'
+        run: |
+          mkdir -p joseph-terminal/apps/web/public/rust-terminal
+          docker cp joseph-rust-slice:/terminal-web/. joseph-terminal/apps/web/public/rust-terminal/
+          pnpm --dir joseph-terminal --filter @joseph/web exec playwright test e2e/heatmap.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-migration-${{ matrix.browser }}-results
+          path: |
+            target/playwright-rust
+            joseph-terminal/apps/web/test-results
+          if-no-files-found: ignore

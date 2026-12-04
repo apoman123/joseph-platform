@@ -38,6 +38,7 @@ function connectSources() {
 
 /** Whether this is a development build (`next dev`). */
 const isDev = process.env.NODE_ENV !== 'production';
+const rustHeatmap = process.env.NEXT_PUBLIC_RUST_HEATMAP === '1';
 
 /**
  * Content Security Policy header value. Inline scripts are allowed for the
@@ -48,7 +49,7 @@ const isDev = process.env.NODE_ENV !== 'production';
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}${rustHeatmap ? " 'wasm-unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",

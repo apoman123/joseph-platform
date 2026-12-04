@@ -100,6 +100,18 @@ CRYPTO_SIZES = (
 )
 """Crypto size options; market cap is the default."""
 
+BINANCE_SPOT_DATASET = "crypto_binance_usdt"
+"""Binance spot USDT overview in rolling quote turnover order."""
+NIFTY_500_DATASET = "in_nifty500"
+"""NIFTY 500 constituents with licensed NSE market observations."""
+BINANCE_SPOT_SIZE = "quote_volume_24h"
+"""Size metric for rolling 24-hour turnover, in USDT."""
+BINANCE_SPOT_SIZES = (
+    MetricSpec(BINANCE_SPOT_SIZE, "Quote turnover 24h", "currency"),
+    MetricSpec(MONO, "Mono size", "number"),
+)
+"""Size controls for the Binance spot overview."""
+
 _PERFORMANCE = (
     MetricSpec("perf_1w", "Performance 1W, %", "percent", "diverging"),
     MetricSpec("perf_1m", "Performance 1M, %", "percent", "diverging"),
@@ -134,6 +146,12 @@ CRYPTO_COLORS = (
 )
 """Crypto colour options; the 24-hour change is the default."""
 
+BINANCE_SPOT_COLORS = (
+    MetricSpec("change_1d", "Change since UTC open, %", "percent", "diverging"),
+    *_PERFORMANCE,
+)
+"""Return windows for the Binance spot overview."""
+
 DATASETS = (
     DatasetSpec("us_sp500", "stocks", "S&P 500", "United States", "USD", 510),
     DatasetSpec(
@@ -153,6 +171,7 @@ DATASETS = (
     ),
     DatasetSpec("tw_twse", "stocks", "TWSE listed", "Taiwan", "TWD", 1000),
     DatasetSpec("tw_tpex", "stocks", "TPEx listed", "Taiwan", "TWD", 900),
+    DatasetSpec(NIFTY_500_DATASET, "stocks", "NIFTY 500", "India", "INR", 500),
     DatasetSpec("us_etfs", "etfs", "US ETFs", "United States", "USD", 500),
     DatasetSpec("tw_etfs", "etfs", "Taiwan ETFs", "Taiwan", "TWD", 400),
     DatasetSpec("crypto_all", "crypto", "All coins", "Crypto", "USD", 250),
@@ -168,6 +187,14 @@ DATASETS = (
         250,
     ),
     DatasetSpec("crypto_defi", "crypto", "DeFi", "Crypto", "USD", 250),
+    DatasetSpec(
+        BINANCE_SPOT_DATASET,
+        "crypto",
+        "Binance USDT Top 150",
+        "Crypto",
+        "USDT",
+        150,
+    ),
 )
 """Every data set in menu order."""
 

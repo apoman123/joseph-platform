@@ -23,6 +23,7 @@ Wiring overview:
 from __future__ import annotations
 
 import dataclasses
+import pathlib
 import smtplib
 from collections.abc import Callable
 from collections.abc import Mapping
@@ -58,9 +59,12 @@ from joseph.market_data.adapters import bitget_archive
 from joseph.market_data.adapters import coingecko as coingecko_markets
 from joseph.market_data.adapters import factory
 from joseph.market_data.adapters import http as venue_http
+from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import lighter_archive
 from joseph.market_data.adapters import mexc
 from joseph.market_data.adapters import replay as replay_lib
+from joseph.market_data.adapters import rust_nifty_overview
+from joseph.market_data.adapters import rust_spot_overview
 from joseph.market_data.adapters import taiwan_open_data
 from joseph.market_data.adapters import trade_archive_sql
 from joseph.market_data.adapters import us_equities
@@ -262,6 +266,7 @@ def build_container(
         clock,
         crypto_source="native",
         timeout_s=settings.http_timeout_s,
+        binance_rust_url=settings.rust_market_url,
         client=http_client,
         connect=connect,
         alpaca_config=alpaca.AlpacaConfig(
@@ -403,7 +408,20 @@ def build_container(
         container.closers.append(archive_engine.dispose)
     if not settings.demo_only:
         container.heatmap_sources = heatmap_sources(
-            clock, http_client, settings.http_timeout_s
+            clock,
+            http_client,
+            settings.http_timeout_s,
+            binance_rust_url=(
+                settings.rust_market_url
+                if settings.binance_overview_tenants
+                else None
+            ),
+            nifty_rust_url=(
+                settings.rust_market_url
+                if settings.nifty_overview_tenants
+                else None
+            ),
+            sp500_members_file=settings.sp500_members_file,
         )
     container.signal_stack = build_signal_stack(container)
     return container
@@ -413,6 +431,10 @@ def heatmap_sources(
     clock: clock_lib.Clock,
     client: httpx.AsyncClient | None,
     timeout_s: float,
+    *,
+    binance_rust_url: str | None = None,
+    nifty_rust_url: str | None = None,
+    sp500_members_file: str | None = None,
 ) -> heatmap_service.HeatmapSources:
     """Builds the keyless public heatmap sources.
 
@@ -421,9 +443,12 @@ def heatmap_sources(
         client: Optional shared HTTP client (tests inject fixture-backed
             ones); each source otherwise owns a client.
         timeout_s: Request timeout of owned clients.
+        binance_rust_url: Optional private Rust origin for the spot board.
+        nifty_rust_url: Optional private Rust origin for the NIFTY board.
+        sp500_members_file: Optional licensed S&P 500 constituent CSV path.
 
     Returns:
-        Nasdaq.com/Wikipedia, TWSE/TPEx open data and CoinGecko sources.
+        Public equity and crypto sources and the configured Rust source.
     """
 
     def client_for(
@@ -452,6 +477,34 @@ def heatmap_sources(
         )
 
     return heatmap_service.HeatmapSources(
+        sp500=(
+            licensed_sp500.LicensedSp500(pathlib.Path(sp500_members_file))
+            if sp500_members_file is not None
+            else None
+        ),
+        nifty=(
+            rust_nifty_overview.RustNiftyOverview(
+                nifty_rust_url, max(timeout_s, 90), client
+            )
+            if nifty_rust_url is not None
+            else None
+        ),
+        binance_spot=(
+            rust_spot_overview.RustSpotOverview(
+                venue_http.VenueHttp(
+                    instruments.Venue.BINANCE,
+                    binance_rust_url,
+                    client=client,
+                    timeout_s=max(timeout_s, 60),
+                    rate_per_s=1,
+                    burst=1,
+                    max_concurrency=1,
+                    name="Binance spot overview",
+                )
+            )
+            if binance_rust_url is not None
+            else None
+        ),
         us=us_equities.UsEquitySource(
             client_for(
                 instruments.Venue.NASDAQ,
@@ -761,7 +814,12 @@ def create_application(
     routers.append(scripts_router.build_router(scripts, deps.get_principal))
     universe = market_universe.UniverseService(built.market_data)
     heatmaps = heatmap_service.HeatmapService(
-        universe, built.heatmap_sources, clock=built.clock
+        universe,
+        built.heatmap_sources,
+        clock=built.clock,
+        binance_overview_tenants=built.settings.binance_overview_tenants,
+        nifty_overview_tenants=built.settings.nifty_overview_tenants,
+        sp500_overview_tenants=built.settings.sp500_overview_tenants,
     )
     built.closers.append(heatmaps.close)
     routers.append(heatmap_router.build_router(heatmaps, deps.get_principal))

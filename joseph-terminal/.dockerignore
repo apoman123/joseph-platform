@@ -4,6 +4,7 @@
 **/playwright-report
 **/test-results
 apps/web/e2e/screenshots
+apps/web/public/rust-terminal
 .env
 .env.*
 !.env.example

@@ -895,7 +895,7 @@
         "type": "object"
       },
       "HeatmapTile": {
-        "description": "One symbol of the map.\n\nAttributes:\n    key: Unique key within the data set (ticker or coin id).\n    symbol: Display ticker.\n    name: Company, fund or coin name, or None.\n    group: Sector (stocks), asset class (ETFs) or None (crypto).\n    industry: Industry within the sector, or None.\n    exchange: Listing exchange, or None.\n    instrument_id: Canonical instrument to chart, or None when no\n        configured venue lists it.\n    chart_unavailable_reason: Why no chart can open, or None.\n    price: Last price as a decimal string, or None.\n    metrics: Available metric values by metric id (decimal strings);\n        a missing key means the value is unavailable for this symbol.\n    as_of_ms: Quote observation or fetch time, or None.\n    error: Per-symbol source problem, or None.",
+        "description": "One symbol of the map.\n\nAttributes:\n    key: Unique key within the data set (ticker or coin id).\n    symbol: Display ticker.\n    name: Company, fund or coin name, or None.\n    group: Sector (stocks), asset class (ETFs) or None (crypto).\n    industry: Industry within the sector, or None.\n    exchange: Listing exchange, or None.\n    instrument_id: Canonical instrument to chart, or None when no\n        configured venue lists it.\n    chart_unavailable_reason: Why no chart can open, or None.\n    price: Last price as a decimal string, or None.\n    spark: Optional completed daily closes, oldest first, as decimal\n        strings in the same quote currency and price basis.\n    layout_weight: Optional default-metric layout weight when a tile\n        lacks a measured size. It is separate from displayed metrics.\n    metrics: Available metric values by metric id (decimal strings);\n        a missing key means the value is unavailable for this symbol.\n    as_of_ms: Quote observation or fetch time, or None.\n    error: Per-symbol source problem, or None.",
         "properties": {
           "as_of_ms": {
             "anyOf": [
@@ -978,6 +978,17 @@
             "title": "Key",
             "type": "string"
           },
+          "layout_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Weight"
+          },
           "metrics": {
             "additionalProperties": {
               "type": "string"
@@ -1006,6 +1017,20 @@
               }
             ],
             "title": "Price"
+          },
+          "spark": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spark"
           },
           "symbol": {
             "title": "Symbol",

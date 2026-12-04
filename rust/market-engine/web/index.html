@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Joseph Market Overview</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <strong>Joseph</strong>
+      <button
+        id="toggle-overview"
+        aria-controls="overview"
+        aria-expanded="true"
+        title="Toggle market overview (Alt+M)"
+      >
+        Overview <kbd aria-hidden="true">Alt M</kbd>
+      </button>
+      <button id="open-bitcoin">BTCUSDT chart</button>
+    </header>
+    <main>
+      <p id="startup-status" role="status">Loading market overview…</p>
+      <section id="overview" aria-labelledby="overview-title" hidden>
+        <div class="toolbar">
+          <h1 id="overview-title">Market overview</h1>
+          <label
+            >Market
+            <select id="market"></select
+          ></label>
+          <label
+            >Period
+            <select id="period"></select
+          ></label>
+          <button id="back" hidden>All sectors</button>
+        </div>
+        <div class="board-meta">
+          <p id="universe"></p>
+          <ol id="legend" aria-label="Percentage change color scale"></ol>
+        </div>
+        <div id="board" aria-label="Market heatmap"></div>
+        <div id="overflow" aria-label="Small sectors" hidden></div>
+        <p class="provenance">
+          Synthetic overview fixtures · As of <time>2026-11-21 UTC</time>
+        </p>
+      </section>
+      <section id="chart" aria-labelledby="chart-title" hidden>
+        <div class="toolbar">
+          <h1 id="chart-title">BTCUSDT</h1>
+          <div id="chart-controls">
+            <label
+              >Contract
+              <select id="instrument">
+                <option value="binance:spot:BTCUSDT">Spot</option>
+                <option value="binance:perp:BTCUSDT">Perpetual</option>
+              </select>
+            </label>
+            <label
+              >Interval
+              <select id="timeframe">
+                <option value="1m">1m</option>
+                <option value="3m">3m</option>
+                <option value="5m">5m</option>
+                <option value="15m">15m</option>
+                <option value="30m">30m</option>
+                <option value="1h">1h</option>
+                <option value="2h">2h</option>
+                <option value="4h">4h</option>
+                <option value="6h">6h</option>
+                <option value="8h">8h</option>
+                <option value="12h">12h</option>
+                <option value="1d">1d</option>
+                <option value="1w">1w</option>
+                <option value="1M">1M</option>
+              </select>
+            </label>
+            <label
+              >Chart type
+              <select id="chart-style">
+                <option value="candles">Candles</option>
+                <option value="heikin-ashi">Heikin-Ashi</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="board-meta" aria-live="polite">
+          <p id="chart-source"></p>
+          <p id="chart-status"></p>
+        </div>
+        <p id="last-close" class="last-close"></p>
+        <canvas id="candles" role="img" aria-label="Candlestick chart"></canvas>
+      </section>
+    </main>
+    <div id="tile-tooltip" role="tooltip" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

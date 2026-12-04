@@ -27,6 +27,7 @@ from joseph.domain import clock as clock_lib
 from joseph.domain import decimals
 from joseph.domain import errors
 from joseph.domain import instruments
+from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import us_equities
 from joseph.market_data.app import heatmap_cache
 from joseph.market_data.app import heatmap_catalog as catalog
@@ -113,6 +114,7 @@ class UsEquities:
         market_data: service.MarketDataService,
         index: parts.InstrumentIndex,
         clock: clock_lib.Clock,
+        sp500: licensed_sp500.LicensedSp500 | None = None,
     ) -> None:
         """Creates empty caches.
 
@@ -121,11 +123,21 @@ class UsEquities:
             market_data: Market data of the configured venues (Alpaca).
             index: Enabled-instrument lookup.
             clock: Time source.
+            sp500: Optional authorized constituent metadata for S&P 500.
         """
         self.source = source
         self._market = market_data
         self._index = index
         self._clock = clock
+        self._sp500 = sp500
+        self._sp500_cache = heatmap_cache.SourceCache[
+            list[us_equities.ScreenerRow]
+        ](
+            "licensed S&P 500 membership",
+            clock,
+            180_000,
+            failure_backoff_ms=30_000,
+        )
         self._screener: dict[
             str, heatmap_cache.SourceCache[list[us_equities.ScreenerRow]]
         ] = {
@@ -183,6 +195,8 @@ class UsEquities:
                     "JOSEPH_ALPACA_SECRET_KEY); no keyless source lists ETF "
                     "quotes"
                 )
+            return None
+        if spec.id == "us_sp500" and self._sp500 is not None:
             return None
         if self.source is None:
             return "public heatmap sources are disabled (DEMO-only engine)"
@@ -470,12 +484,15 @@ class UsEquities:
             out.setdefault(row.instrument_id.venue_market_id, row)
         return out
 
-    def _quote_provenance(self, part: parts.Part, alpaca: bool) -> None:
+    def _quote_provenance(
+        self, part: parts.Part, alpaca: bool, *, screener: bool = True
+    ) -> None:
         """Adds quote provenance, reasons and errors.
 
         Args:
             part: Result.
             alpaca: Whether Alpaca quotes are used.
+            screener: Whether delayed screener data is supplied for the board.
         """
         part.source_errors.update(self._errors if alpaca else {})
         for metric in ("change_1h", "change_4h"):
@@ -510,6 +527,10 @@ class UsEquities:
                     "shown only while the latest trade is outside regular hours"
                 )
             return
+        if not screener:
+            for metric in _BAR_METRICS:
+                part.reasons[metric] = NO_KEYS
+            return
         part.provenance.append(
             models.HeatmapProvenance(
                 field="Quotes, change, volume",
@@ -541,15 +562,14 @@ class UsEquities:
             Tiles and metadata.
         """
         part = parts.Part()
-        rows = await self._screener_rows(spec, budget, part)
-        members = await self._members(spec, budget, part)
-        if members is not None:
-            rows = [row for row in rows if row.symbol in members]
-            if members and rows and len(rows) < len(members):
-                part.source_errors["members"] = (
-                    f"{len(members) - len(rows)} members are missing from "
-                    "the screener"
-                )
+        licensed = spec.id == "us_sp500" and self._sp500 is not None
+        rows = await self._stock_rows(spec, budget, part)
+        floor = None
+        if licensed:
+            equal, floor = parts.capitalization_floor(
+                [row.market_cap for row in rows]
+            )
+            part.default_size = catalog.MONO if equal else "market_cap"
         part.universe_count = len(rows)
         rows.sort(
             key=lambda row: (
@@ -558,8 +578,10 @@ class UsEquities:
             )
         )
         rows = rows[:limit]
-        listings = await self._listings(budget, part)
         alpaca = bool(self.alpaca_venues())
+        listings = (
+            await self._listings(budget, part) if alpaca or not licensed else {}
+        )
         ids = [
             listings[row.symbol].instrument_id
             for row in rows
@@ -571,6 +593,7 @@ class UsEquities:
             listing = listings.get(row.symbol)
             values = _fallback_metrics(row)
             price, as_of, error = row.last, None, None
+            spark: list[str] = []
             if alpaca and listing is not None:
                 live, live_price, as_of = self._alpaca_metrics(
                     listing.instrument_id
@@ -578,8 +601,17 @@ class UsEquities:
                 if live:
                     values = {"market_cap": values["market_cap"], **live}
                     price = live_price
+                    history = self._bars.get(listing.instrument_id)
+                    if licensed and history is not None:
+                        spark = [
+                            rules.to_text(bar.close) for bar in history[1][-16:]
+                        ]
                 else:
-                    error = "Alpaca quote pending; delayed screener values"
+                    error = (
+                        "Alpaca quote unavailable"
+                        if licensed
+                        else "Alpaca quote pending; delayed screener values"
+                    )
             elif alpaca:
                 error = "not listed on the configured US venues"
             part.tiles.append(
@@ -596,12 +628,54 @@ class UsEquities:
                     chart_unavailable_reason=None if listing else NO_CHART,
                     price=rules.to_text(price) if price is not None else None,
                     metrics=parts.texts(values),
+                    spark=spark,
+                    layout_weight=(
+                        rules.to_text(floor)
+                        if floor is not None and row.market_cap is None
+                        else None
+                    ),
                     as_of_ms=as_of,
                     error=error,
                 )
             )
-        self._quote_provenance(part, alpaca)
+        self._quote_provenance(part, alpaca, screener=not licensed)
         return part
+
+    async def _stock_rows(
+        self, spec: catalog.DatasetSpec, budget: parts.Budget, part: parts.Part
+    ) -> list[us_equities.ScreenerRow]:
+        """Loads the selected metadata source and records its provenance.
+
+        Args:
+            spec: Stock dataset whose membership is being resolved.
+            budget: Deadline for waiting for data.
+            part: Board state receiving provenance, loading state and errors.
+
+        Returns:
+            A copy of source rows that the caller may sort.
+        """
+        if spec.id == "us_sp500" and self._sp500 is not None:
+            cache = self._sp500_cache
+            rows = await cache.get(self._sp500.members, budget_s=budget.left())
+            part.note_cache(cache.name, cache)
+            part.provenance.append(
+                models.HeatmapProvenance(
+                    field="Membership, sector, industry and market cap",
+                    source="Licensed S&P 500 constituent file",
+                    as_of_ms=cache.loaded_ms,
+                )
+            )
+            return list(rows or ())
+        rows = await self._screener_rows(spec, budget, part)
+        members = await self._members(spec, budget, part)
+        if members is not None:
+            rows = [row for row in rows if row.symbol in members]
+            if members and rows and len(rows) < len(members):
+                part.source_errors["members"] = (
+                    f"{len(members) - len(rows)} members are missing from "
+                    "the screener"
+                )
+        return rows
 
     async def etfs(
         self, spec: catalog.DatasetSpec, limit: int, budget: parts.Budget
@@ -675,7 +749,11 @@ class UsEquities:
         return part
 
     async def close(self) -> None:
-        """Cancels background loads."""
+        """Cancels background loads and waits for their cleanup.
+
+        Returns:
+            None.
+        """
         for task in self._jobs.values():
             task.cancel()
         for task in self._jobs.values():
@@ -685,3 +763,4 @@ class UsEquities:
             await screener.close()
         for members in self._member_lists.values():
             await members.close()
+        await self._sp500_cache.close()

@@ -1,5 +1,6 @@
 node_modules/
 .next/
+/apps/web/public/rust-terminal/
 out/
 coverage/
 playwright-report/

@@ -17,6 +17,14 @@ const PORT = Number(process.env.E2E_PORT ?? 3157);
 /** Build directory (separate runs in one checkout need separate ones). */
 const DIST_DIR = process.env.E2E_DIST_DIR ?? '.next/e2e';
 
+/** Desktop browser profile, defaulting to Chromium for the main suite. */
+const profile =
+  process.env.E2E_BROWSER === 'firefox'
+    ? 'Desktop Firefox'
+    : process.env.E2E_BROWSER === 'webkit'
+      ? 'Desktop Safari'
+      : 'Desktop Chrome';
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
@@ -36,8 +44,8 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'chromium',
-      use: {...devices['Desktop Chrome'], viewport: {width: 1440, height: 900}},
+      name: devices[profile].defaultBrowserType,
+      use: {...devices[profile], viewport: {width: 1440, height: 900}},
     },
   ],
   webServer: {

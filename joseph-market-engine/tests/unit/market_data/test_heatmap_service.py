@@ -253,7 +253,11 @@ async def test_taiwan_etfs_by_turnover_and_asset_class(demo: _Env) -> None:
     """
     catalog = demo.service.catalog()
     assert catalog.defaults["etfs"] == "tw_etfs"
-    unavailable = {row.id: row for row in catalog.datasets if not row.available}
+    unavailable = {
+        row.id: row
+        for row in catalog.datasets
+        if row.type == "etfs" and not row.available
+    }
     assert set(unavailable) == {"us_etfs"}
     assert "Alpaca" in (unavailable["us_etfs"].reason or "")
     snap = await demo.service.snapshot("etfs")
@@ -379,10 +383,22 @@ async def _failing_load() -> int:  # noqa: DOC201 - always raises; never returns
     raise errors.VenueUnavailableError("down")
 
 
-async def test_cache_serves_stale_values_and_keeps_errors() -> None:
-    """Refreshes in the background and never drops the last good value."""
+@pytest.mark.parametrize("backoff_ms", [0, 30_000])
+async def test_cache_serves_stale_values_and_keeps_errors(
+    backoff_ms: int,
+) -> None:
+    """Keeps the last good value and waits for the configured retry time.
+
+    Args:
+        backoff_ms: Source retry delay in milliseconds.
+
+    Returns:
+        None. Checks stale refresh and retry state against a test clock.
+    """
     clock = clock_lib.ManualClock(0)
-    cache = heatmap_cache.SourceCache[int]("test", clock, 1000)
+    cache = heatmap_cache.SourceCache[int](
+        "test", clock, 1000, failure_backoff_ms=backoff_ms
+    )
     calls = []
 
     async def good() -> int:
@@ -400,6 +416,12 @@ async def test_cache_serves_stale_values_and_keeps_errors() -> None:
     assert await cache.get(_failing_load, budget_s=1) == 1
     await asyncio.sleep(0)
     assert cache.error == "down" and cache.value == 1
+    if backoff_ms:
+        clock.advance(backoff_ms - 1)
+        assert await cache.get(good, budget_s=1) == 1
+        await asyncio.sleep(0)
+        assert not cache.pending and cache.error == "down" and calls == [1]
+        clock.advance(1)
     assert await cache.get(good, budget_s=1) == 1
     await asyncio.sleep(0)
     assert cache.value == 2 and cache.error is None

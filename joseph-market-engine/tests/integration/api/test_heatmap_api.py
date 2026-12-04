@@ -12,11 +12,17 @@ from collections.abc import Callable
 
 import httpx
 import jsonschema
+import pytest
 import respx
 from fastapi import testclient
 
 from joseph import bootstrap
 from joseph.domain import clock as clock_lib
+from joseph.domain import instruments
+from joseph.market_data.adapters import http
+from joseph.market_data.adapters import rust_nifty_overview
+from joseph.market_data.adapters import rust_spot_overview
+from joseph.market_data.app import heatmap
 from joseph.platform import config
 
 _SCHEMA = json.loads(
@@ -139,3 +145,192 @@ def test_crypto_tiles_open_enabled_venue_charts(
         tile["chart_unavailable_reason"] == "No chart on configured venues"
         for tile in missing
     )
+
+
+def test_binance_spot_board_uses_tenant_entitlements(
+    tokens: tuple[str, str],
+) -> None:
+    """Serves the Rust spot board only to the configured tenant.
+
+    Args:
+        tokens: Tokens for the two isolated test tenants.
+
+    Returns:
+        None. Verifies the catalogue, snapshot contract and source calls.
+    """
+    origin = "http://rust-spot-board.test"
+    settings = dataclasses.replace(
+        config.Settings(),
+        dev_tokens=config.parse_dev_tokens(
+            f"{tokens[0]}:tenant-01:user-01,{tokens[1]}:tenant-02:user-02"
+        ),
+        database_url="sqlite://",
+        demo_only=True,
+        binance_overview_tenants=("tenant-01",),
+    )
+    now = 1_795_277_530_000
+    board = {
+        "universe_count": 160,
+        "as_of_ms": now,
+        "rows": [
+            {
+                "symbol": "BTCUSDT",
+                "base_asset": "BTC",
+                "price": "300.5",
+                "quote_volume_24h": "123456.78",
+                "as_of_ms": now,
+                "returns": {"change_1d": "2.4", "perf_1w": "5.1"},
+                "spark": ["286", "290.11", "294"],
+                "history_error": None,
+            },
+            {
+                "symbol": "牛来USDT",
+                "base_asset": "牛来",
+                "price": "0.02",
+                "quote_volume_24h": "12345.6",
+                "as_of_ms": now,
+                "returns": {"change_1d": "1.5"},
+                "spark": [],
+                "history_error": None,
+            },
+        ],
+    }
+    dataset = "crypto_binance_usdt"
+    with respx.mock(assert_all_called=False) as router:
+        source = router.get(f"{origin}/internal/v1/overview/binance-spot").mock(
+            return_value=httpx.Response(200, json=board)
+        )
+        container = bootstrap.build_container(
+            settings, clock=clock_lib.ManualClock(now)
+        )
+        container.heatmap_sources = heatmap.HeatmapSources(
+            binance_spot=rust_spot_overview.RustSpotOverview(
+                http.VenueHttp(instruments.Venue.BINANCE, origin)
+            )
+        )
+        allowed = {"Authorization": f"Bearer {tokens[0]}"}
+        denied = {"Authorization": f"Bearer {tokens[1]}"}
+        with testclient.TestClient(
+            bootstrap.create_application(container)
+        ) as client:
+            url = f"/v1/heatmap?type=crypto&dataset={dataset}"
+            hidden = client.get("/v1/heatmap/catalog", headers=denied)
+            assert hidden.status_code == 200
+            assert not next(
+                row["available"]
+                for row in hidden.json()["datasets"]
+                if row["id"] == dataset
+            )
+            unauthorized = client.get(url, headers=denied)
+            assert unauthorized.status_code == 403
+            assert not source.called
+
+            visible = client.get("/v1/heatmap/catalog", headers=allowed)
+            assert next(
+                row["available"]
+                for row in visible.json()["datasets"]
+                if row["id"] == dataset
+            )
+            response = client.get(url, headers=allowed)
+            assert response.status_code == 200
+            payload = response.json()
+            _validate("HeatmapSnapshot", payload)
+            assert payload["currency"] == "USDT"
+            assert payload["universe_count"] == 160
+            assert payload["default_size"] == "quote_volume_24h"
+            assert payload["tiles"][0]["metrics"]["change_1d"] == "2.4"
+            assert payload["tiles"][0]["spark"] == ["286", "290.11", "294"]
+            assert payload["tiles"][0]["instrument_id"] is None
+            assert payload["tiles"][1]["symbol"] == "牛来"
+            assert payload["tiles"][1]["instrument_id"] is None
+            assert client.get(url, headers=denied).status_code == 403
+            assert source.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("second_cap", "expected_size", "expected_weight"),
+    [(None, "mono", None), ("200", "market_cap", "100")],
+)
+def test_nifty_board_keeps_sizing_fallback_out_of_reported_caps(
+    tokens: tuple[str, str],
+    second_cap: str | None,
+    expected_size: str,
+    expected_weight: str | None,
+) -> None:
+    """Checks entitlement and displays known and missing capitalization.
+
+    Args:
+        tokens: Bearer tokens for two isolated test tenants.
+        second_cap: Optional INR capitalization of the second constituent.
+        expected_size: Default sizing metric for this level of coverage.
+        expected_weight: Display weight expected for a constituent without cap.
+
+    Returns:
+        None. Checks the response schema, values, and upstream usage.
+    """
+    origin = "http://rust-nifty-board.test"
+    now = 1_795_277_530_000
+    constituents = (("AAA", "100"), ("BBB", second_cap), ("CCC", None))
+    payload = {
+        "as_of_ms": now,
+        "universe_count": 3,
+        "pending": True,
+        "rows": [
+            {
+                "symbol": symbol,
+                "name": symbol,
+                "industry": "Financial Services",
+                "price": "100.5",
+                "market_cap": cap,
+                "as_of_ms": now,
+                "returns": {"change_1d": "0.5"},
+                "spark": ["99", "100"],
+                "source_error": None,
+            }
+            for symbol, cap in constituents
+        ],
+    }
+    settings = dataclasses.replace(
+        config.Settings(),
+        dev_tokens=config.parse_dev_tokens(
+            f"{tokens[0]}:tenant-01:user-01,{tokens[1]}:tenant-02:user-02"
+        ),
+        database_url="sqlite://",
+        demo_only=True,
+        nifty_overview_tenants=("tenant-01",),
+    )
+    allowed = {"Authorization": f"Bearer {tokens[0]}"}
+    denied = {"Authorization": f"Bearer {tokens[1]}"}
+    url = "/v1/heatmap?type=stocks&dataset=in_nifty500"
+    with respx.mock as router:
+        source = router.get(f"{origin}/internal/v1/overview/nifty500").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        container = bootstrap.build_container(
+            settings, clock=clock_lib.ManualClock(now)
+        )
+        container.heatmap_sources = heatmap.HeatmapSources(
+            nifty=rust_nifty_overview.RustNiftyOverview(origin, 5)
+        )
+        with testclient.TestClient(
+            bootstrap.create_application(container)
+        ) as client:
+            assert client.get(url, headers=denied).status_code == 403
+            assert not source.called
+            response = client.get(url, headers=allowed)
+            assert response.status_code == 200
+            board = response.json()
+            _validate("HeatmapSnapshot", board)
+            assert board["currency"] == "INR"
+            assert board["universe_count"] == 3
+            assert board["pending"]
+            assert board["default_size"] == expected_size
+            missing = next(
+                tile for tile in board["tiles"] if tile["key"] == "CCC"
+            )
+            assert "market_cap" not in missing["metrics"]
+            assert missing["layout_weight"] == expected_weight
+            assert missing["metrics"]["change_1d"] == "0.5"
+            assert missing["spark"] == ["99", "100"]
+            assert client.get(url, headers=denied).status_code == 403
+            assert source.call_count == 1

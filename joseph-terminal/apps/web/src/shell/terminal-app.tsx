@@ -15,6 +15,7 @@
 
 'use client';
 import {
+  activeChart,
   POPOUT_CHANNEL,
   broadcastChannelPort,
   decodeShareLink,
@@ -23,11 +24,16 @@ import {useEffect, useState, type ReactElement} from 'react';
 import {startMainDetach} from '../composition/detach';
 import {composeFeatures} from '../composition/features';
 import {createRuntime, type TerminalRuntime} from '../composition/runtime';
+import {
+  marketOverviewOpen,
+  setMarketOverview,
+} from '../features/shell/market-overview';
 import {ChartGrid} from './chart-grid';
 import {ChartTabs} from './chart-tabs';
 import {CommandPalette, StatusBar, Toasts} from './chrome';
 import {DetachedBanner} from './detached';
 import {DrawingToolbar} from './drawing-toolbar';
+import {Heatmap} from './heatmap/heatmap-view';
 import {IndicatorSettingsDialog} from './indicator-settings-dialog';
 import {ids} from './ids';
 import {useStore} from './react-bindings';
@@ -73,6 +79,8 @@ function importShareLink(runtime: TerminalRuntime): void {
 export function TerminalApp(): ReactElement {
   const [runtime] = useState(() => createRuntime(composeFeatures));
   const theme = useStore(runtime.theme);
+  const workspace = useStore(runtime.workspace);
+  const overview = marketOverviewOpen(workspace);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -93,7 +101,9 @@ export function TerminalApp(): ReactElement {
   useEffect(() => {
     importShareLink(runtime);
     const onKey = (event: KeyboardEvent) => {
-      if (runtime.hotkeys.handle(event)) event.preventDefault();
+      if (!event.defaultPrevented && runtime.hotkeys.handle(event)) {
+        event.preventDefault();
+      }
     };
     // Save pending (debounced) workspace changes before the page goes away.
     const onUnload = () => void runtime.flush();
@@ -139,13 +149,30 @@ export function TerminalApp(): ReactElement {
         data-ready={ready}
       >
         <TopBar />
-        <div className="terminal__body">
+        <div className="terminal__body" data-market-overview={overview}>
           <DrawingToolbar />
-          <main className="terminal__charts" aria-label="Charts">
+          <main
+            className="terminal__charts"
+            aria-label="Charts"
+            inert={overview}
+          >
             <ChartTabs />
             <DetachedBanner />
             <ChartGrid />
           </main>
+          {overview && (
+            <main className="terminal__overview" aria-label="Market overview">
+              <Heatmap
+                chart={activeChart(workspace)}
+                active
+                runtime={runtime}
+                onDismiss={() => {
+                  setMarketOverview(runtime, false);
+                  document.getElementById('market-overview-trigger')?.focus();
+                }}
+              />
+            </main>
+          )}
           <SlotTabs slot="side-panel" label="Side panel" orientation="side" />
           <SlotTabs
             slot="bottom-panel"

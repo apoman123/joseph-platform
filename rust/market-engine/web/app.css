@@ -1,0 +1,247 @@
+:root {
+  color-scheme: dark;
+  --surface: #151a23;
+  --background: #0d1118;
+  --line: #303947;
+  --accent: #98b8ff;
+  --text: #eff3f9;
+  --muted: #aebacc;
+  --gain: #207064;
+  --loss: #a03c4a;
+  --neutral: #303b46;
+  --tile-text: #fff;
+  --chart-up: #6bdeac;
+  --chart-down: #f48b9a;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: var(--background);
+  color: var(--text);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --surface: #fff;
+    --background: #f4f6f9;
+    --line: #a0aab7;
+    --accent: #275fae;
+    --text: #182333;
+    --muted: #455569;
+    --gain: #b2e9d4;
+    --loss: #f4b6bf;
+    --neutral: #dbe1e7;
+    --tile-text: #182333;
+    --chart-up: #147257;
+    --chart-down: #a23649;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+}
+main {
+  margin: 0 auto;
+  max-width: 1640px;
+  padding: 16px 24px;
+}
+h1 {
+  font-size: clamp(1.1rem, 3vw, 1.45rem);
+  margin: 0;
+}
+p {
+  margin: 0;
+}
+
+button,
+select {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  min-height: 36px;
+  padding: 4px 10px;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover,
+select:hover {
+  border-color: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+kbd {
+  padding: 0 3px;
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.topbar,
+.toolbar,
+.board-meta,
+#chart-controls,
+#overflow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.topbar {
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.topbar strong {
+  margin-right: 10px;
+}
+.topbar button[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.toolbar {
+  min-height: 44px;
+}
+.toolbar h1 {
+  margin-right: auto;
+}
+.board-meta {
+  justify-content: space-between;
+  margin: 10px 0 12px;
+}
+
+.provenance,
+.board-meta {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.provenance {
+  margin-top: 10px;
+}
+#legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#legend li {
+  text-align: center;
+  color: var(--tile-text);
+  border-radius: 3px;
+  padding: 0 6px;
+  min-width: 2.2rem;
+}
+#board {
+  position: relative;
+  height: clamp(420px, 69vh, 950px);
+  contain: layout;
+}
+#overflow {
+  margin-top: 8px;
+}
+.sector {
+  position: absolute;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.sector-title {
+  width: 100%;
+  text-align: left;
+  padding: 1px 6px;
+  height: 28px;
+  min-height: 0;
+  border: 0;
+  background: none;
+  font-size: 0.85rem;
+}
+.sector-title,
+.tile {
+  color: var(--tile-text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tiles {
+  position: relative;
+  height: calc(100% - 28px);
+}
+.tile {
+  position: absolute;
+  min-height: 0;
+  border-radius: 0;
+  border-color: var(--surface);
+  padding: 2px;
+  text-align: center;
+  font-size: clamp(0.75rem, 2vw, 1rem);
+}
+.tile:focus-visible {
+  z-index: 1;
+  outline-offset: -3px;
+}
+.tile .change {
+  display: block;
+  font-size: 0.85em;
+}
+.tile-roomy {
+  font-size: clamp(1rem, 2.1vw, 1.65rem);
+}
+
+#tile-tooltip {
+  position: fixed;
+  z-index: 3;
+  max-width: calc(100vw - 16px);
+  width: 232px;
+  padding: 10px 12px;
+  pointer-events: none;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+#tile-tooltip canvas {
+  display: block;
+  width: 100%;
+  height: 38px;
+  margin-top: 4px;
+}
+.last-close {
+  min-height: 24px;
+}
+#candles {
+  width: 100%;
+  height: clamp(310px, 65vh, 840px);
+  display: block;
+  background: var(--surface);
+}
+
+@media (max-width: 600px) {
+  main,
+  .topbar {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .toolbar h1 {
+    flex-basis: 100%;
+  }
+  #board {
+    height: clamp(380px, 60vh, 760px);
+  }
+}

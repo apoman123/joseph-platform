@@ -1,0 +1,39 @@
+# Opt-in Rust candle transport for the existing Market service.
+# Use together with docker-compose.yml and keep the same project name.
+services:
+  market:
+    environment:
+      JOSEPH_RUST_MARKET_URL: http://127.0.0.1:8040
+      JOSEPH_BINANCE_OVERVIEW_TENANTS: ${JOSEPH_BINANCE_OVERVIEW_TENANTS:-}
+      JOSEPH_NIFTY_OVERVIEW_TENANTS: ${JOSEPH_NIFTY_OVERVIEW_TENANTS:-}
+      JOSEPH_SP500_OVERVIEW_TENANTS: ${JOSEPH_SP500_OVERVIEW_TENANTS:-}
+      JOSEPH_SP500_MEMBERS_FILE: ${JOSEPH_SP500_MEMBERS_FILE:-}
+    volumes:
+      - ${JOSEPH_SP500_DATA_DIR:-./sp500-data}:/run/joseph-sp500:ro
+
+  web:
+    build:
+      additional_contexts:
+        rust-market-assets: service:binance-rust-feed
+      args:
+        RUST_HEATMAP_SOURCE: rust-market-assets
+        NEXT_PUBLIC_RUST_HEATMAP: ${JOSEPH_TERMINAL_RUST_HEATMAP:-0}
+
+  binance-rust-feed:
+    build:
+      context: ..
+      dockerfile: rust/Dockerfile
+    network_mode: service:market
+    depends_on:
+      market:
+        condition: service_started
+        restart: true
+    restart: unless-stopped
+    environment:
+      JOSEPH_RUST_BIND: 127.0.0.1:8040
+      JOSEPH_RUST_SOURCE: binance
+      JOSEPH_RUST_SPOT_OVERVIEW: ${JOSEPH_BINANCE_OVERVIEW_TENANTS:+true}
+      JOSEPH_NIFTY500_MEMBERS: ${JOSEPH_NIFTY500_MEMBERS:-}
+      JOSEPH_UPSTOX_TOKEN_FILE: ${JOSEPH_UPSTOX_TOKEN_FILE:-}
+    volumes:
+      - ${JOSEPH_OVERVIEW_DATA_DIR:-./overview-data}:/run/joseph-overview:ro

@@ -17,7 +17,12 @@
  * `mock` venue.
  */
 
-import {expect, test, type Page} from '@playwright/test';
+import type {
+  ScriptBatchEntry,
+  ScriptBatchFrame,
+  ScriptBatchResult,
+} from '@joseph/contracts';
+import {expect, test, type Page, type Response} from '@playwright/test';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {
   armTool,
@@ -93,18 +98,18 @@ test('terminal runs on backend data, not the in-browser demo provider', async ({
     response =>
       response
         .url()
-        .startsWith(`${API.NEXT_PUBLIC_MARKET_API_URL}/v1/scripts/run-batch`) &&
-      response.ok(),
+        .startsWith(
+          `${API.NEXT_PUBLIC_MARKET_API_URL}/v1/scripts/run-batch/stream`
+        ) && response.ok(),
     {timeout: 60_000}
   );
   await loadOnDemoVenue(page);
-  // Only the fields the test reads.
-  const body = (await (await studies).json()) as BatchBody;
+  const results = await studyEntries(await studies);
   // Python-computed studies arrived from the market engine and are
   // provenance labelled; the in-browser DEMO provider is not in use.
-  expect(body.results.length).toBeGreaterThan(0);
-  expect(body.results[0]?.result?.feed_state).toBe('DEMO');
-  expect(body.results[0]?.result?.source_hash).not.toBe('demo');
+  expect(results.length).toBeGreaterThan(0);
+  expect(results[0]?.result?.feed_state).toBe('DEMO');
+  expect(results[0]?.result?.source_hash).not.toBe('demo');
   await expect(page.getByText(/Demo mode: synthetic prices/)).toHaveCount(0);
   await expect(page.locator('canvas').first()).toBeVisible();
   // Let the backend layers draw before the screenshot.
@@ -117,15 +122,14 @@ test('engine studies and pivot levels reach the chart', async ({page}) => {
     response =>
       response
         .url()
-        .startsWith(`${API.NEXT_PUBLIC_MARKET_API_URL}/v1/scripts/run-batch`) &&
-      response.ok(),
+        .startsWith(
+          `${API.NEXT_PUBLIC_MARKET_API_URL}/v1/scripts/run-batch/stream`
+        ) && response.ok(),
     {timeout: 60_000}
   );
   await loadOnDemoVenue(page);
-  const body = (await (await studies).json()) as BatchBody;
-  const byId = new Map(
-    body.results.map(entry => [entry.script_id, entry.result])
-  );
+  const results = await studyEntries(await studies);
+  const byId = new Map(results.map(entry => [entry.script_id, entry.result]));
   // The Delta % pane is fed by the engine's volume delta built-in.
   const delta = byId.get('builtin:volume_delta');
   expect(
@@ -133,7 +137,7 @@ test('engine studies and pivot levels reach the chart', async ({page}) => {
   ).toBeGreaterThan(0);
   // The pivot points built-in draws the floor levels as labelled lines.
   const pivots = byId.get('builtin:pivot_points');
-  expect(pivots?.visuals.some(v => v.kind === 'line')).toBe(true);
+  expect(pivots?.visuals?.some(v => v.kind === 'line')).toBe(true);
   // The data window shows the engine's Delta % under the crosshair.
   await page.getByTestId('indicators-menu').click();
   await page.getByTestId('data-window-toggle').check();
@@ -151,25 +155,18 @@ test('engine studies and pivot levels reach the chart', async ({page}) => {
   await page.screenshot({path: 'e2e/screenshots/20-fullstack-indicators.png'});
 });
 
-/** The fields of a `/v1/scripts/run-batch` answer the tests read. */
-interface BatchBody {
-  results: Array<{
-    script_id: string;
-    result: {
-      feed_state: string;
-      source_hash: string;
-      tf: string;
-      plots: Array<{
-        name: string;
-        points: Array<{time_ms: number; value: number | null}>;
-      }>;
-      visuals: Array<{
-        id: string;
-        kind: string;
-        data: Record<string, unknown>;
-      }>;
-    } | null;
-  }>;
+/**
+ * Reads the study stream in request order after the response completes.
+ * @param response Successful response from the indexed NDJSON endpoint.
+ * @return Individual study results or their reported errors.
+ * @throws Error when a response frame contains invalid JSON.
+ */
+async function studyEntries(response: Response): Promise<ScriptBatchEntry[]> {
+  const frames = (await response.text())
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line) as ScriptBatchFrame);
+  return frames.sort((a, b) => a.index - b.index).map(frame => frame.entry);
 }
 
 test('seconds bars and true delta come from the engine', async ({
@@ -219,22 +216,22 @@ test('seconds bars and true delta come from the engine', async ({
   const series = page.waitForResponse(
     async response => {
       if (
-        !response.url().startsWith(`${market}/v1/scripts/run-batch`) ||
+        !response.url().startsWith(`${market}/v1/scripts/run-batch/stream`) ||
         !response.ok()
       ) {
         return false;
       }
-      const answer = (await response.json()) as BatchBody;
-      return answer.results.some(entry => entry.result?.tf === '5s');
+      const results = await studyEntries(response);
+      return results.some(entry => entry.result?.tf === '5s');
     },
     {timeout: 90_000}
   );
   await pickTimeframe(page, '5s');
-  const body = (await (await series).json()) as BatchBody;
-  const delta = body.results.find(
+  const results = await studyEntries(await series);
+  const delta = results.find(
     entry => entry.script_id === 'builtin:volume_delta'
   )?.result;
-  const table = delta?.visuals.find(v => v.kind === 'table');
+  const table = delta?.visuals?.find(v => v.kind === 'table');
   expect(JSON.stringify(table?.data.rows)).toContain('Taker buy volume');
   // A 5 s bar without trades shows no delta, so sweep the crosshair until
   // it rests on a bar that has one.
@@ -264,7 +261,7 @@ test('an anchored VWAP drawing reads the engine series', async ({page}) => {
       ) {
         return false;
       }
-      const answer = (await response.json()) as BatchBody;
+      const answer = (await response.json()) as ScriptBatchResult;
       return answer.results.some(
         entry => entry.script_id === 'builtin:anchored_vwap'
       );
@@ -273,7 +270,7 @@ test('an anchored VWAP drawing reads the engine series', async ({page}) => {
   );
   await armTool(page, 'studies', 'anchored-vwap');
   await clickChart(page, 0.5, 0.5);
-  const body = (await (await series).json()) as BatchBody;
+  const body = (await (await series).json()) as ScriptBatchResult;
   const vwap = body.results[0]?.result;
   expect(vwap?.source_hash).not.toBe('demo');
   const priced =

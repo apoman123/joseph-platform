@@ -45,6 +45,19 @@ export interface Placed<T> {
 }
 
 /**
+ * Computes four coordinates per positive weight, in input order.
+ * @param weights Positive finite tile weights.
+ * @param width Available width in CSS pixels.
+ * @param height Available height in CSS pixels.
+ * @return Packed left, top, width and height in CSS pixels.
+ */
+export type TreemapGeometry = (
+  weights: Float64Array,
+  width: number,
+  height: number
+) => Float64Array;
+
+/**
  * Worst aspect ratio of a row laid along a side (Bruls et al., eq. 1).
  * @param areas Row areas.
  * @param side Length of the side the row is laid along.
@@ -71,11 +84,13 @@ function worst(areas: readonly number[], side: number): number {
  * first (ties keep their input order).
  * @param rows Items and weights; the array is not mutated.
  * @param box Available rectangle.
+ * @param geometry Optional Rust/Wasm renderer for the packed rectangles.
  * @return One rectangle per kept item, in layout (descending) order.
  */
 export function squarify<T>(
   rows: ReadonlyArray<Weighted<T>>,
-  box: Box
+  box: Box,
+  geometry?: TreemapGeometry
 ): Array<Placed<T>> {
   const kept = rows
     .map((row, index) => ({...row, index}))
@@ -85,6 +100,27 @@ export function squarify<T>(
   const out: Array<Placed<T>> = [];
   if (!kept.length || box.w <= 0 || box.h <= 0) {
     return kept.map(row => ({item: row.item, box: {...box, w: 0, h: 0}}));
+  }
+  if (geometry) {
+    const packed = geometry(
+      Float64Array.from(kept, row => row.weight),
+      box.w,
+      box.h
+    );
+    if (packed.length === kept.length * 4) {
+      return kept.map(({item}, i) => {
+        const offset = i * 4;
+        return {
+          item,
+          box: {
+            x: box.x + (packed[offset] ?? 0),
+            y: box.y + (packed[offset + 1] ?? 0),
+            w: packed[offset + 2] ?? 0,
+            h: packed[offset + 3] ?? 0,
+          },
+        };
+      });
+    }
   }
   const scale = (box.w * box.h) / total;
   const areas = kept.map(row => row.weight * scale);
@@ -221,6 +257,8 @@ export interface LayoutOptions {
   industryGap: number;
   /** Gap between tiles. */
   tileGap: number;
+  /** Place groups too small for a heading beneath the main map. */
+  overflowGroups?: boolean;
 }
 
 /** Default spacing: a 18 px header, 2/1/1 px gaps. */
@@ -241,26 +279,75 @@ function total(tiles: readonly TileWeight[]): number {
 }
 
 /**
+ * Fits the main groups inside the viewport and lays out smaller groups below.
+ * @param rows Named groups with positive weights.
+ * @param box Main viewport in CSS pixels.
+ * @param options Header and frame spacing.
+ * @param geometry Optional Rust rectangle layout.
+ * @return Group rectangles in their visual order across both areas.
+ */
+function placeGroups(
+  rows: readonly Weighted<GroupInput>[],
+  box: Box,
+  options: LayoutOptions,
+  geometry?: TreemapGeometry
+): Placed<GroupInput>[] {
+  const main = squarify(rows, box, geometry);
+  const minWidth = 64 + options.groupGap;
+  const minHeight = options.headerHeight * 3 + options.groupGap;
+  const fits = ({box: group}: Placed<GroupInput>) =>
+    group.w >= minWidth && group.h >= minHeight;
+  if (!options.overflowGroups || box.w < minWidth || main.every(fits)) {
+    return main;
+  }
+  const weights = rows
+    .filter(row => Number.isFinite(row.weight) && row.weight > 0)
+    .sort((left, right) => right.weight - left.weight);
+  let count = weights.length;
+  let top = main;
+  while (count > 1 && !top.every(fits)) {
+    count -= 1;
+    top = squarify(weights.slice(0, count), box, geometry);
+  }
+  if (count >= weights.length) return top;
+
+  const lower = weights.slice(count);
+  const placeBelow = (height: number) =>
+    squarify(lower, {...box, y: box.y + box.h, h: height}, geometry);
+  let height = Math.max(box.h / 4, minHeight * 2);
+  let overflow = placeBelow(height);
+  while (height < box.h * 2 && !overflow.every(fits)) {
+    height = Math.min(box.h * 2, height * 1.25);
+    overflow = placeBelow(height);
+  }
+  return [...top, ...overflow];
+}
+
+/**
  * Lays out groups of industries of tiles. Named groups get a header strip
  * when their frame is at least three header heights tall and 48 px wide.
  * @param groups Groups (a single unnamed group for a flat map).
  * @param box Available rectangle in CSS pixels.
  * @param options Spacing.
+ * @param geometry Optional Rust/Wasm geometry exposed by the terminal build.
  * @return Group frames and tile rectangles.
  */
 export function layoutHeatmap(
   groups: readonly GroupInput[],
   box: Box,
-  options: LayoutOptions = DEFAULT_LAYOUT
+  options: LayoutOptions = DEFAULT_LAYOUT,
+  geometry?: TreemapGeometry
 ): HeatmapLayout {
   const out: HeatmapLayout = {groups: [], tiles: []};
   const flat = groups.length === 1 && groups[0]?.name === null;
-  const frames = squarify(
+  const frames = placeGroups(
     groups.map(group => ({
       item: group,
       weight: group.industries.reduce((sum, row) => sum + total(row.tiles), 0),
     })),
-    box
+    box,
+    options,
+    geometry
   );
   for (const frame of frames) {
     const group = frame.item;
@@ -282,7 +369,8 @@ export function layoutHeatmap(
     };
     const industries = squarify(
       group.industries.map(row => ({item: row, weight: total(row.tiles)})),
-      body
+      body,
+      geometry
     );
     for (const industry of industries) {
       const area =
@@ -292,7 +380,8 @@ export function layoutHeatmap(
       layout.industries.push({name: industry.item.name, box: area});
       for (const tile of squarify(
         industry.item.tiles.map(row => ({item: row, weight: row.weight})),
-        area
+        area,
+        geometry
       )) {
         out.tiles.push({
           index: tile.item.index,
