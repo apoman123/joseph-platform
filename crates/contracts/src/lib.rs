@@ -5,9 +5,11 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod book;
 mod instrument;
 mod source;
 mod timeframe;
+pub use book::{BookLevel, Funding, FundingKind, OrderBook};
 pub use instrument::{Instrument, InstrumentIdError, MarketType, Venue};
 pub use source::{Source, SourceError, Transport};
 pub use timeframe::Timeframe;

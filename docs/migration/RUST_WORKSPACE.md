@@ -1,7 +1,8 @@
 # Rust workspace: run the OpenTern migration slice
 
 The Rust market service provides read-only v1 history and streaming for
-crypto spot and perpetual markets on Binance, Bybit, OKX, Coinbase and Kraken.
+crypto spot and perpetual markets on Binance, Bybit, OKX, Coinbase, Kraken and
+Hyperliquid, plus live L2 order books for Binance, Bybit and Hyperliquid.
 It preserves price and volume as decimal strings and shares one upstream
 subscription per series. The
 standalone browser page uses synthetic US, India and crypto overview boards
@@ -33,7 +34,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
 | `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
-| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken` | Comma-separated venues served in `live` mode. Other venues return `VALIDATION_FAILED`. |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode. Other venues return `VALIDATION_FAILED`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
 | `JOSEPH_RUST_SPOT_OVERVIEW` | Off | Set to `true` in `live` mode on a loopback listener to enable the private Binance spot board. |
 | `JOSEPH_NIFTY500_MEMBERS` | Unset | Absolute path to the entitled constituent CSV. Set with `JOSEPH_UPSTOX_TOKEN_FILE` in `live` mode on loopback. |
@@ -53,17 +54,25 @@ or a timeframe the venue does not publish returns `VALIDATION_FAILED`.
 | OKX | `okx:spot:BTC-USDT`, `okx:perp:BTC-USDT-SWAP` | All except `8h`; `6h` and longer use OKX's UTC bars | 100 | Native WebSocket, `okx.ws` |
 | Coinbase | `coinbase:spot:BTC-USD` | `1m`, `5m`, `15m`, `1h`, `6h`, `1d` | 300 | REST polling every 5 seconds, `POLL` and `coinbase.rest` |
 | Kraken | `kraken:spot:XBTUSD` (REST alternate name) | `1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d` | 720 | Native WebSocket v2, `kraken.ws` |
+| Hyperliquid | `hyperliquid:perp:BTC`, `hyperliquid:perp:kPEPE` (main perp dex coin) | `1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `2h`, `4h`, `12h`, `1d` | 5,000 | Native WebSocket, `hyperliquid.ws`; each bar is confirmed over REST when the next starts |
 
 History reports `LIVE` with the venue's `.rest` source. Adapters page
 backwards from the requested end and parse every price and volume exactly.
 Kraken keeps only its newest 720 bars per interval, so an older window
 reports gaps. Kraken weekly bars open on Thursdays and are not offered.
 Bybit and OKX send a closed-bar flag. Kraken has none, so the adapter closes
-a bar when the first update of a later bar arrives. HTTP 429, HTTP 418, a
+a bar when the first update of a later bar arrives. Hyperliquid has none
+either; when a later bar starts, the adapter fetches the closed bar over REST
+and emits it as final, as the Python adapter does. Hyperliquid's `1w` opens
+on Thursday and its `1M` is a 30-day epoch bucket, so neither is offered.
+Builder-deployed (HIP-3) dexes, which list the stock, index, FX and
+commodity perpetuals, are not served: the Python adapter lists only the main
+dex and their `dex:COIN` names do not fit the v1 instrument ID. The adapter
+also parses the hourly predicted funding from `metaAndAssetCtxs`. HTTP 429, HTTP 418, a
 `Retry-After` header or a venue throttle code returns `RATE_LIMITED`.
 
 A channel's `feed_mode` may be `AUTO`, `NATIVE_WS` for a pushing venue or
-`REST_POLL` for Coinbase. The spike accepts one candle channel per WebSocket connection. When a client
+`REST_POLL` for Coinbase. The spike accepts one candle or order-book channel per WebSocket connection. When a client
 requests replay on a new socket, the server responds with
 `snapshot_required`; the client refetches REST history. The migration server
 can run independently as a local process or as the private Market helper.
@@ -128,6 +137,33 @@ cargo run --locked -p joseph-candles-client -- --format csv \
 ```
 
 JSON includes provenance, gaps and the adjustment basis for each series.
+
+## Order books
+
+`GET /v1/market/orderbook?instrument_id=...&depth=50` returns the v1
+`OrderBook` with 1 to 1,000 levels per side; other depths return
+`VALIDATION_FAILED`. A synced, fresh live book serves the request when one
+is running and keeps enough levels. Otherwise a venue REST snapshot does,
+capped at the venue's limit, and is stale only when crossed, as in the
+Python service. A stream client subscribes with
+`{"channel": "orderbook", "instrument_id": "bybit:perp:BTCUSDT"}` and no
+timeframe. It receives `orderbook.updated` envelopes on the channel
+`orderbook:{instrument_id}`, whose payload is the same `OrderBook` with 50
+levels per side, at most ten a second.
+
+| Venue | Markets | Live source | Live levels | REST levels | Sequence rule |
+| --- | --- | --- | --- | --- | --- |
+| Binance | spot, USDⓈ-M perpetual | `{symbol}@depth@100ms`, seeded by `/api/v3/depth` or `/fapi/v1/depth` | 1,000 | 1,000 | Spot: `U` bridges the book ID. Perpetual: first event straddles the snapshot, then `pu` equals the previous `u`. |
+| Bybit | spot, USDT linear | `orderbook.200.{symbol}` | 200 | 200 spot, 500 linear | Snapshot, then deltas with `u` one higher each time. |
+| Hyperliquid | main-dex perpetual | `l2Book` | 20 | 20 | Every message is a full snapshot without a sequence number. |
+
+One upstream subscription serves every client of an instrument and closes
+after the last client leaves. A sequence gap, a crossed book or a disconnect
+publishes the last levels with `stale: true`, then the feed reconnects with
+backoff and resyncs from a fresh snapshot. A book whose last message is
+more than 5 seconds old is also stale. `venue_sequence` is the last applied
+update ID, or null on Hyperliquid. Binance USDⓈ-M depth streams use the
+`wss://fstream.binance.com/public/ws` path.
 Use `--to-ms` for an exclusive UTC end time and `--include-open` to include a
 still-forming candle. [Python NumPy client](../../joseph-candles/README.md)
 
@@ -156,6 +192,14 @@ Binance parity with the Python fixture, history paging and throttling for each
 venue, Coinbase polling, and backfill before the Binance, Bybit and OKX
 streams resume. Parser tests for Bybit, OKX, Coinbase and Kraken use the
 [synthetic venue fixtures](../../crates/market-feeds/fixtures/README.md).
+Hyperliquid candle, book and funding parsers and the Binance USDⓈ-M depth
+snapshot use Joseph's captures. Order-book tests replay snapshots and
+deltas, gaps, crossed books and the depth bound, and mock WebSocket tests
+check resync after a Bybit gap, a Binance reconnect and teardown of the
+shared Hyperliquid subscription. The Rust order-book golden
+([orderbook-v1.json](../../crates/market-engine/fixtures/orderbook-v1.json))
+is validated against the JSON Schema and compared with the Python response
+by `joseph-market-engine/tests/integration/api/test_rust_orderbook.py`.
 They also exercise Upstox quote and historical requests against a local mock.
 
 To verify the integrated Terminal heatmap using the same Wasm geometry, run

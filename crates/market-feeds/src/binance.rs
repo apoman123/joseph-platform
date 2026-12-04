@@ -74,7 +74,7 @@ pub struct Binance {
 /// Returns whether `instrument` is a Binance perpetual after checking that it
 /// is a Binance spot or perpetual ID with an uppercase native symbol of 1–32
 /// letters, digits or underscores. Other IDs return InvalidRequest.
-fn perpetual(instrument: &Instrument) -> Result<bool, MarketError> {
+pub(crate) fn perpetual(instrument: &Instrument) -> Result<bool, MarketError> {
     let symbol = instrument.venue_market_id();
     let perpetual = match (instrument.venue(), instrument.market_type()) {
         (Venue::Binance, MarketType::Spot) => false,

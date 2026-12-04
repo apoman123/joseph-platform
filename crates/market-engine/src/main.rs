@@ -2,19 +2,22 @@
 //! Composition root for the local, read-only Rust migration server.
 
 use joseph_contracts::{MarketType, Venue};
-use joseph_market_core::{Clock, Market, MarketDataPort, MarketRouter};
+use joseph_market_core::{
+    BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+};
 use joseph_market_engine::{
     SystemClock, fixture::FixtureFeed, router, with_binance_spot_overview, with_nifty_overview,
 };
 use joseph_market_feeds::{
-    Binance, BinanceEndpoints, Bybit, BybitEndpoints, Coinbase, CoinbaseEndpoints, Kraken,
-    KrakenEndpoints, Okx, OkxEndpoints, coinbase::DEFAULT_POLL_INTERVAL,
-    overview::BinanceSpotOverview, upstox::NiftyOverview,
+    Binance, BinanceBook, BinanceBookEndpoints, BinanceEndpoints, Bybit, BybitBook, BybitEndpoints,
+    Coinbase, CoinbaseEndpoints, Hyperliquid, HyperliquidEndpoints, Kraken, KrakenEndpoints, Okx,
+    OkxEndpoints, coinbase::DEFAULT_POLL_INTERVAL, overview::BinanceSpotOverview,
+    upstox::NiftyOverview,
 };
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
-const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken";
+const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken,hyperliquid";
 
 /// Runs the migration server with the configured bind address, data source and Wasm paths.
 /// Invalid configuration, setup and listener errors cause a nonzero exit.
@@ -42,6 +45,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Err("licensed Rust overview feeds must listen on loopback".into());
     }
     let mut overview = None;
+    let mut books = None;
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -64,11 +68,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 let venues =
                     env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
                 let router = live_router(&venues, binance, clock.clone())?;
+                books = Some(live_books(&venues, clock.clone())?);
                 (clock, Arc::new(router), false)
             }
             _ => return Err("JOSEPH_RUST_SOURCE must be fixture, binance or live".into()),
         };
-    let market = Market::new(provider, clock.clone());
+    let mut market = Market::new(provider, clock.clone());
+    if let Some(books) = books {
+        market = market.with_books(Arc::new(books), BookSettings::default());
+    }
     let listener = tokio::net::TcpListener::bind(bind).await?;
     eprintln!(
         "Joseph Rust migration server listening at {}",
@@ -128,6 +136,13 @@ fn live_router(
                 MarketType::Spot,
                 Arc::new(Kraken::new(KrakenEndpoints::default(), clock.clone())?),
             )],
+            Venue::Hyperliquid => vec![(
+                MarketType::Perp,
+                Arc::new(Hyperliquid::new(
+                    HyperliquidEndpoints::default(),
+                    clock.clone(),
+                )?),
+            )],
             _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
         };
         for (market_type, provider) in routes {
@@ -135,6 +150,46 @@ fn live_router(
         }
     }
     Ok(router)
+}
+
+/// Routes the order books of each venue in the comma-separated, already
+/// validated `venues` list that has a book adapter, timestamping data with
+/// `clock`. Venues without one are left out.
+fn live_books(venues: &str, clock: Arc<dyn Clock>) -> Result<BookRouter, Box<dyn Error>> {
+    let mut books = BookRouter::new();
+    for name in venues.split(',').map(str::trim) {
+        let venue: Venue = name
+            .parse()
+            .map_err(|_| format!("unknown venue {name:?}"))?;
+        let routes: Vec<(MarketType, Arc<dyn BookPort>)> = match venue {
+            Venue::Binance => {
+                let binance = Arc::new(BinanceBook::new(
+                    BinanceBookEndpoints::default(),
+                    clock.clone(),
+                )?);
+                vec![
+                    (MarketType::Spot, binance.clone()),
+                    (MarketType::Perp, binance),
+                ]
+            }
+            Venue::Bybit => {
+                let bybit = Arc::new(BybitBook::new(BybitEndpoints::default(), clock.clone())?);
+                vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
+            }
+            Venue::Hyperliquid => vec![(
+                MarketType::Perp,
+                Arc::new(Hyperliquid::new(
+                    HyperliquidEndpoints::default(),
+                    clock.clone(),
+                )?),
+            )],
+            _ => Vec::new(),
+        };
+        for (market_type, provider) in routes {
+            books = books.route(venue, market_type, provider);
+        }
+    }
+    Ok(books)
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Read-only market application and its provider and clock ports.
 
+pub mod book;
+pub mod books;
 pub mod overview;
 mod router;
 
+pub use books::{BookPort, BookRouter, BookSettings, OrderBooks};
 pub use router::MarketRouter;
 
 use futures_util::{Stream, StreamExt, future::BoxFuture};
@@ -149,6 +152,8 @@ pub struct Market {
     clock: Arc<dyn Clock>,
     /// One recovery task per series, leased by its active subscribers.
     feeds: Arc<Mutex<HashMap<Series, Weak<SharedFeed>>>>,
+    /// Optional order-book use cases sharing this market's clock.
+    books: Option<OrderBooks>,
 }
 
 /// A lease on a running series publisher. Only the publisher owns the sender.
@@ -173,7 +178,19 @@ impl Market {
             provider,
             clock,
             feeds: Arc::default(),
+            books: None,
         }
+    }
+
+    /// Returns the market with order books served by `port` under `settings`.
+    pub fn with_books(mut self, port: Arc<dyn BookPort>, settings: BookSettings) -> Self {
+        self.books = Some(OrderBooks::new(port, self.clock.clone(), settings));
+        self
+    }
+
+    /// Returns the order-book use cases, or None when no book port is configured.
+    pub fn books(&self) -> Option<&OrderBooks> {
+        self.books.as_ref()
     }
 
     /// Returns the v1 batch for `series` and the optional bounds in `query`.
