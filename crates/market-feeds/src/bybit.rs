@@ -87,23 +87,23 @@ pub struct Bybit {
 }
 
 /// Bybit product category and native symbol of a routed instrument.
-struct Market<'a> {
+pub(crate) struct Market<'a> {
     /// True for `category=spot`, false for `category=linear`.
-    spot: bool,
+    pub(crate) spot: bool,
     /// Native symbol without the Joseph spot prefix.
-    symbol: &'a str,
+    pub(crate) symbol: &'a str,
 }
 
 impl Market<'_> {
     /// Returns the v5 category parameter.
-    const fn category(&self) -> &'static str {
+    pub(crate) const fn category(&self) -> &'static str {
         if self.spot { "spot" } else { "linear" }
     }
 }
 
 /// Resolves `instrument` to a Bybit category and symbol. Returns
 /// InvalidRequest for other venues, market types or symbol syntax.
-fn market(instrument: &Instrument) -> Result<Market<'_>, MarketError> {
+pub(crate) fn market(instrument: &Instrument) -> Result<Market<'_>, MarketError> {
     let invalid = MarketError::InvalidRequest("invalid Bybit market ID");
     if instrument.venue() != Venue::Bybit {
         return Err(invalid);

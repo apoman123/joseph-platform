@@ -1440,6 +1440,7 @@ export type SignalKind = 'ENTRY_CONFIRMED' | 'POSITION_EXITED' | 'CUSTOM_ALERT';
  */
 export type StreamEventType =
   | 'candle.updated'
+  | 'orderbook.updated'
   | 'feed.health'
   | 'signal.created'
   | 'order.updated'
@@ -1457,6 +1458,7 @@ export type StreamEventType =
  */
 export type ChannelName =
   | 'candles'
+  | 'orderbook'
   | 'feed_health'
   | 'signals'
   | 'orders'

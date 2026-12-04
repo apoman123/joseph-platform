@@ -6,9 +6,13 @@
 //! decimal parsing and paging shared by the adapters.
 
 pub mod binance;
+pub mod binance_book;
 pub mod bybit;
+pub mod bybit_book;
 pub mod coinbase;
+mod depth;
 mod http;
+pub mod hyperliquid;
 pub mod kraken;
 mod normalize;
 pub mod okx;
@@ -17,8 +21,11 @@ pub mod upstox;
 mod ws;
 
 pub use binance::{Binance, BinanceEndpoints};
+pub use binance_book::{BinanceBook, BinanceBookEndpoints};
 pub use bybit::{Bybit, BybitEndpoints};
+pub use bybit_book::BybitBook;
 pub use coinbase::{Coinbase, CoinbaseEndpoints};
+pub use hyperliquid::{Hyperliquid, HyperliquidEndpoints};
 pub use kraken::{Kraken, KrakenEndpoints};
 pub(crate) use normalize::exact_decimal;
 pub use okx::{Okx, OkxEndpoints};
