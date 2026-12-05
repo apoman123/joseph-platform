@@ -1,0 +1,213 @@
+# Rust Execution service: run it, parity, cutover and rollback
+
+`crates/execution-engine` builds `joseph-execution-engine`, the Rust
+Execution service around the pure domain crate
+[`crates/execution-core`](../../crates/execution-core/README.md). It serves
+the routes of the Python service in `joseph-execution-engine` on the same
+database schema, with the same vault envelopes, auth, request validation,
+response shapes and error envelopes. This is stage 5 of the
+[migration proposal](OPENTERN_RUST_MIGRATION_PROPOSAL.md) ("Rust Execution
+與全端切換"; data cutover per "資料切換與回滾").
+
+**Safety.** The service has no venue or broker adapter. PAPER and SHADOW
+run on simulators; every LIVE path ends in a fail-closed adapter that
+refuses before anything leaves the process, whatever
+`JOSEPH_LIVE_TRADING_ENABLED` says. With the global gate off (the default)
+LIVE arming and AUTO_LIVE consent are refused as in Python. Nothing in this
+crate can place a real order.
+
+- [Run it](#run-it)
+- [Module map](#module-map)
+- [Parity status](#parity-status)
+- [Tests and fixtures](#tests-and-fixtures)
+- [Cutover and rollback](#cutover-and-rollback)
+- [Follow-ups](#follow-ups)
+
+## Run it
+
+```sh
+export JOSEPH_DATABASE_URL=sqlite:///./var/execution.db   # same file as Python
+export JOSEPH_VAULT_MASTER_KEY=...                         # same key as Python
+cargo run --locked -p joseph-execution-engine -- migrate          # create missing tables
+cargo run --locked -p joseph-execution-engine                     # serve (default command)
+cargo run --locked -p joseph-execution-engine -- handover-report  # JSON report, read-only
+```
+
+The service reads the Python service's `JOSEPH_*` variables with the same
+defaults (`platform/config.py`); `development` (the default `JOSEPH_ENV`)
+gets the dev token `dev-local-token`, the service token `dev-service-token`
+and an ephemeral vault key, every other environment must set
+`JOSEPH_VAULT_MASTER_KEY`.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `JOSEPH_EXECUTION_BIND` | `127.0.0.1:8100` | Listen address (new; Python takes it from uvicorn). |
+| `JOSEPH_DATABASE_URL` | `sqlite:///./var/execution.db` | SQLAlchemy or SQLx URL, SQLite or PostgreSQL (`postgresql+psycopg://` works). |
+| `JOSEPH_VAULT_MASTER_KEY` | ephemeral in development | Base64 of the 32-byte master key; same key opens Python envelopes. |
+| `JOSEPH_DEV_TOKENS`, `JOSEPH_SERVICE_TOKEN` | dev values in development | Bearer tokens `token:tenant:user`; service token of `/internal/v1/signals` and `/metrics`. |
+| `JOSEPH_LIVE_TRADING_ENABLED` | `false` | Global LIVE gate (stays fail-closed: no adapters). |
+| `JOSEPH_EMERGENCY_HALT` | `false` | Blocks all new exposure. |
+| `JOSEPH_PREVIEW_SECRET` | random | HMAC secret of preview tokens; share it with Python during a dual run so tokens verify on both. |
+| `JOSEPH_STEP_UP_TOTP_SECRET` | unset (fail closed) | Base32 TOTP secret of step-up checks. |
+| `JOSEPH_LIVE_ARM_MAX_MS` | 8 h | Longest LIVE arming (at most 24 h). |
+| `JOSEPH_PAPER_STARTING_EQUITY`, `JOSEPH_PAPER_TWD_STARTING_CASH` | `100000`, `3000000` | Paper account funding (`off` skips TWD). |
+| `JOSEPH_EQUITY_CLOSED_MARKET_ORDERS`, `JOSEPH_TWD_LIMIT_FACTOR` | `reject`, `30` | Securities policies. |
+| `JOSEPH_CORS_ORIGINS` | localhost:3000 | Allowed browser origins. |
+| `JOSEPH_BACKGROUND_TASKS` | `true` | Runs the loops below. |
+| `JOSEPH_TICK_INTERVAL_MS`, `JOSEPH_OUTBOX_INTERVAL_MS`, `JOSEPH_RECONCILE_INTERVAL_MS`, `JOSEPH_KILL_SWITCH_INTERVAL_MS` | 1000, 500, 10000, 5000 | Loop intervals (outbox and kill switch are new names; Python hard-codes 500 ms and has no enforcement loop). |
+| `JOSEPH_STREAM_HEARTBEAT_S`, `JOSEPH_DEMO_WALK_BPS` | 15, 3 | Stream heartbeat; DEMO mark walk. |
+| `JOSEPH_MARKET_GATEWAY` | `static` | Only `static` (the DEMO market) is ported; `http` is refused at startup. |
+
+Background loops (graceful shutdown on SIGINT/SIGTERM: the server stops
+accepting, running passes finish, nothing in flight is cut off):
+
+| Loop | Work |
+| --- | --- |
+| ticker | DEMO mark walk, PAPER and SHADOW simulator tick, venue events into the OMS |
+| outbox | `Oms::dispatch_pending(50)`: pending SUBMITs and due RECONCILE items |
+| reconcile | `Reconciler::run_once` |
+| kill switch | re-cancels ACKNOWLEDGED/PARTIALLY_FILLED opening orders still covered by an engaged switch with `cancel_open_orders` (new: covers switches engaged by another writer or orders whose first cancel failed) |
+
+## Module map
+
+| Python (`joseph_execution`) | Rust (`joseph_execution_engine`) |
+| --- | --- |
+| `adapters/persistence/{schema,sql}.py` | `storage` (`schema`, `repos`, `url`, `pyjson`) |
+| `adapters/vault.py` | `vault` |
+| `adapters/step_up.py` | `step_up` |
+| `adapters/shadow.py` | `shadow` |
+| `adapters/resolver.py`, `adapters/venues/base.FailClosedVenueAdapter`, venue `DOCUMENTED` capabilities | `resolver` |
+| `api/{app,auth,errors,schemas}.py`, `api/routers/*.py` | `api` (`mod`, `error`, `validate`, `routes`, `stream`) |
+| `accounts/service.py` (except arming, in the core) | `services::accounts` |
+| `oms/deployments.py` (except consent, in the core) | `services::deployments` |
+| `oms/signal_intake.py` | `services::intake` |
+| `platform/{config,logging,metrics,streams}.py` | `config`, `redact`, `metrics`, `streams` |
+| `bootstrap.py` | `app` (composition root), `jobs` (background loops), `main.rs` |
+| — | `handover` (cutover report) |
+
+## Parity status
+
+| Area | Status |
+| --- | --- |
+| Schema | Identical DDL for all 13 tables, indexes and the SQLite append-only audit triggers; migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
+| Storage semantics | One process-wide lock per unit of work, transaction per unit, `orders.version` compare-and-set in SQL, unique constraints from the database (savepoints keep PostgreSQL transactions usable after a violation). JSON columns are written in `json.dumps` format. |
+| Python DB -> Rust | Every row of a database written by the Python service reads back identically (snapshot test); the Rust OMS resumes its pending SUBMIT and reconciles its unknown ACK, keeps its idempotency keys and extends its audit chains. |
+| Rust DB -> Python | The Python repositories read a Rust-written database to the same snapshot; chains verify and envelopes open. |
+| Vault | Same envelope (v1, AES-256-GCM, raw 32-byte master key, key id as AAD, URL-safe Base64, `json.dumps(sort_keys=True)` payload): Python envelopes open in Rust, Rust seals byte-identical envelopes from the same inputs, Python opens Rust envelopes. Plaintext values are registered for log redaction; `Debug` never shows key material. |
+| HTTP routes | All 29 operations of the OpenAPI document plus `WS /v1/stream/user`, with the same auth (bearer dev tokens, service token, paper provisioning on every authenticated request), status codes (Python `STATUS_BY_CODE`), error envelope, `X-Trace-Id` and CORS policy. |
+| Responses | 75-step golden scenario against the Python service: equal up to id allocation order (see below); 2xx bodies validate against `execution.schema.json`, errors against `ErrorResponse`. |
+| Validation | Pydantic rules and messages of `api/schemas.py` (extra fields, patterns, lengths, literals, lax booleans and integers, `body.<path>` locations, JSON decode position). |
+| PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). |
+| LIVE | Gates only: preview token, global gate, arming, consent; all adapters fail closed. |
+| Metrics, user stream | Same Prometheus text and stream envelopes, sequencing, filters, replay window and `snapshot_required`. |
+
+Known differences (all covered or documented by the tests):
+
+- The core allocates an order's id before the `intent.created` audit record,
+  Python after it. Ids are UUIDv7 in production, so only sequential test ids
+  reveal it; the golden test compares ids up to a one-to-one renaming.
+- Repeating quotients in risk-check `observed` texts carry 28 decimals in
+  Rust instead of Python's 28 significant digits (core README).
+- `INTERNAL` errors return `internal error` instead of the storage message.
+- `JOSEPH_MARKET_GATEWAY=http`, real venue/broker adapters, private streams
+  and the broker resync loop are not ported (see follow-ups).
+- The user stream sends heartbeats when the connection is idle in both
+  directions (Python: when no event was sent).
+
+## Tests and fixtures
+
+`cargo test -p joseph-execution-engine` runs everything offline:
+
+| Test | Covers |
+| --- | --- |
+| `tests/storage.rs` | unique constraints, CAS, rollback, row round trips, append-only audit, concurrent units of work |
+| `tests/python_compat.rs` | DDL equality and no-op migration; committed Python database read + resumed by Rust; fresh Python database (with Python); Python reads a Rust database (with Python); PostgreSQL vs SQLite (`JOSEPH_TEST_POSTGRES_URL`) |
+| `tests/vault_vectors.rs` | Python envelopes open, byte-identical sealing, opaque failures, Python opens Rust envelopes (with Python) |
+| `tests/api_goldens.rs` | the HTTP scenario against the Python goldens and the contract schemas |
+| `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
+| `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
+
+The Python checks run when `JOSEPH_EXECUTION_PYTHON` names an interpreter
+with the Execution dependencies (this checkout's sources are put on
+`PYTHONPATH`), or `joseph-execution-engine/.venv` exists; set
+`JOSEPH_REQUIRE_PYTHON_COMPAT=1` to fail instead of skipping (then `uv run`
+is used as a last resort). Regenerate the fixtures from the repository root
+after changing the Python service or the scenario:
+
+```sh
+uv run --project joseph-execution-engine python tools/execution_store_compat.py \
+  dump crates/execution-engine/tests/fixtures/python-execution.sql \
+       crates/execution-engine/tests/fixtures/python-execution.snapshot.json
+uv run --project joseph-execution-engine python tools/execution_store_compat.py \
+  vault-vectors crates/execution-engine/tests/fixtures/vault-vectors.json
+uv run --project joseph-execution-engine python tools/execution_api_goldens.py \
+  crates/execution-engine/tests/fixtures/api-scenario.json \
+  crates/execution-engine/tests/fixtures/api-goldens.json
+```
+
+## Cutover and rollback
+
+The proposal's rule is one order writer per account at any time, dual-read,
+and backward-readable schema. Both services use the same tables, so the
+cutover moves write authority, not data; there is no schema change to undo.
+SHADOW and PAPER validation come first; LIVE stays with Python until the Rust
+venue adapters exist (see follow-ups).
+
+1. **Shadow read.** Point a Rust instance with `JOSEPH_BACKGROUND_TASKS=false`
+   at a copy of the production database (or a read replica) and compare
+   `GET` responses and `handover-report` with Python's. Do not let it write:
+   with background tasks off and no client traffic it only reads.
+2. **PAPER/SHADOW validation.** Run the Rust service on its own database
+   with PAPER and SHADOW deployments fed by the same Market signals, and
+   compare decisions, fills and audit actions with Python's.
+3. **Pause new exposure.** On the Python writer engage a GLOBAL kill switch
+   per tenant (`cancel_open_orders: false`), or set `JOSEPH_EMERGENCY_HALT=true`
+   and restart it. Reduce-only and protective orders keep working.
+4. **Drain.** Let Python's outbox loop finish every pending SUBMIT. Run
+   `handover-report` against the database until `ready_to_hand_over` is
+   `true` (no pending SUBMIT, no RESERVED or SUBMITTING order).
+   UNKNOWN_RECONCILING orders are listed in `unknown_ack_orders` and stay for
+   the new writer to reconcile by client order id; never resubmit them by
+   hand.
+   PAPER and SHADOW simulators keep their resting orders and fill
+   numbering in process memory (in both services, as across a Python
+   restart): cancel resting PAPER/SHADOW orders now, and expect the new
+   writer to resubmit PAPER unknown ACKs to a fresh simulator.
+5. **Freeze and record.** Stop the Python service (it is now not a writer)
+   and save the final `handover-report`: table counts, open orders by state,
+   open positions, idempotency key count and every tenant's audit head.
+6. **Start Rust as the writer** with the same `JOSEPH_DATABASE_URL`,
+   `JOSEPH_VAULT_MASTER_KEY`, tokens and `JOSEPH_PREVIEW_SECRET`. Run
+   `handover-report` again: counts, heads and positions must equal step 5,
+   and every chain must verify. The outbox loop reconciles the unknown ACKs.
+7. **Resume.** Release the kill switches through the Rust API (audited in
+   the same chains). New orders are allowed only now.
+
+**Rollback** (contract mismatch, unexplained gap, duplicate signal/order,
+audit or tenant-isolation anomaly): repeat steps 3–7 in the other
+direction — pause exposure on Rust, drain until `ready_to_hand_over`,
+stop Rust, compare reports, start Python on the same database, release.
+Because the Rust service writes only the Python schema (JSON in Python's
+format, decimals in contract form, the same audit chain), Python reads every
+row Rust wrote (`python_reads_a_rust_database`). If a newer Rust release
+ever adds an irreversible schema change, freeze writes first and replay the
+confirmed events since the checkpoint before switching back, as the
+proposal requires; this release adds none.
+
+Never run both services as writers on one database: the process-wide
+unit-of-work lock serializes writers inside one process only.
+
+## Follow-ups
+
+- Real venue adapters (Binance, Bitget, Hyperliquid, Lighter, MEXC) with
+  request signing vectors, rate limits and private streams
+  (`adapters/venues`, `reconciliation/live_streams.py`), and broker adapters
+  (IBKR, SinoPac, Cathay) with the broker event pump and resync loop
+  (`adapters/brokers`, `bootstrap.pump_brokers`). Until then LIVE stays
+  fail-closed and with the Python service.
+- The HTTP market gateway (`adapters/market_http.py`) so the Rust service
+  can price from the Market service instead of the DEMO market.
+- PostgreSQL in CI (`JOSEPH_TEST_POSTGRES_URL`) and a cross-process writer
+  lease to enforce the single-writer rule mechanically.
+- Port the Python system tests' execution cases to run against this binary
+  (`crates/system-tests` URL mode) once the HTTP market gateway exists.

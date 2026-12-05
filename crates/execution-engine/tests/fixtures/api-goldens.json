@@ -1,0 +1,6690 @@
+{
+ "steps": [
+  {
+   "body": {
+    "emergency_halt": false,
+    "live_trading_enabled": false,
+    "market_gateway": "static",
+    "service": "joseph-execution-engine",
+    "status": "ok"
+   },
+   "name": "health",
+   "status": 200,
+   "trace_id": "golden-000"
+  },
+  {
+   "body": {
+    "accounts": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "available_margin": "100000",
+      "capabilities": {
+       "amend": true,
+       "batch": false,
+       "cash_account": true,
+       "client_order_id": true,
+       "currencies": [
+        "USD"
+       ],
+       "margin_modes": [
+        "isolated",
+        "cross"
+       ],
+       "native_oco": false,
+       "native_reduce_only": true,
+       "native_stop_loss": true,
+       "native_take_profit": true,
+       "notes": [
+        "Paper simulator: no real orders are sent; fills are simulated from market data."
+       ],
+       "odd_lot": true,
+       "order_types": [
+        "market",
+        "limit",
+        "stop_market",
+        "stop_limit"
+       ],
+       "outside_rth": false,
+       "position_modes": [
+        "ONE_WAY"
+       ],
+       "query_by_client_id": true,
+       "queue_market_when_closed": true,
+       "short_selling": false,
+       "simulation": true,
+       "status": "AVAILABLE",
+       "time_in_force": [
+        "GTC",
+        "IOC",
+        "FOK",
+        "POST_ONLY",
+        "DAY"
+       ],
+       "tradable_venues": [
+        "nasdaq",
+        "nyse",
+        "cboe"
+       ],
+       "venue": "mock"
+      },
+      "currency": "USD",
+      "equity": "100000",
+      "health": "HEALTHY",
+      "label": "Paper trading",
+      "last_sync_ms": 1795000000000,
+      "live_armed_until_ms": null,
+      "modes": [
+       "PAPER",
+       "SHADOW"
+      ],
+      "open_orders": [],
+      "positions": [],
+      "settled_cash": "100000",
+      "stale": false,
+      "status": "CONNECTED",
+      "tenant_id": "tenant-a",
+      "unsettled_cash": "0",
+      "venue": "mock"
+     }
+    ]
+   },
+   "name": "accounts",
+   "status": 200,
+   "trace_id": "golden-001"
+  },
+  {
+   "body": {
+    "code": "UNAUTHENTICATED",
+    "field_errors": [],
+    "message": "valid bearer token required",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-002"
+   },
+   "name": "unauthenticated",
+   "status": 401,
+   "trace_id": "golden-002"
+  },
+  {
+   "body": {
+    "code": "UNAUTHENTICATED",
+    "field_errors": [],
+    "message": "valid bearer token required",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-003"
+   },
+   "name": "bad_token",
+   "status": 401,
+   "trace_id": "golden-003"
+  },
+  {
+   "body": {
+    "code": "NOT_FOUND",
+    "field_errors": [],
+    "message": "Not Found",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-004"
+   },
+   "name": "not_found_route",
+   "status": 404,
+   "trace_id": "golden-004"
+  },
+  {
+   "body": {
+    "allowed": true,
+    "best_ask": "95000.1",
+    "best_bid": "94999.9",
+    "estimated_fee": "0.4750005",
+    "estimated_slippage_pct": "0",
+    "expires_at_ms": 1795000030000,
+    "margin_required": "475.4755005",
+    "mark_price": "95000",
+    "normalized": {
+     "account_id": "acct-paper-tenant-a",
+     "bracket": null,
+     "expires_at_ms": null,
+     "instrument_id": "mock:perp:BTCUSD",
+     "leverage": "2",
+     "limit_price": null,
+     "margin_mode": "isolated",
+     "mode": "PAPER",
+     "order_type": "market",
+     "position_effect": "open",
+     "preview_token": null,
+     "quantity_base": "0.01",
+     "reduce_only": false,
+     "side": "buy",
+     "signal_id": null,
+     "source": "MANUAL_TICKET",
+     "strategy_version_id": null,
+     "time_in_force": "IOC",
+     "trigger_basis": null,
+     "trigger_price": null
+    },
+    "notional": "950.001",
+    "preview_token": "1795000030000.63f6500b08a941068df666f3be730380d4ac19a5d68fecd797248d15b63a627a",
+    "protection": {
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "note": "No protective orders requested."
+    },
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "100000",
+       "message": "Margin available.",
+       "observed": "475.4755005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000000000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": null
+    },
+    "warnings": [
+     "Using DEMO market data."
+    ]
+   },
+   "name": "preview",
+   "status": 200,
+   "trace_id": "golden-005"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000003",
+     "created_at_ms": 1795000000000,
+     "idempotency_key": "k1",
+     "intent_id": "id-000003",
+     "request": {
+      "account_id": "acct-paper-tenant-a",
+      "bracket": null,
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": null,
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "market",
+      "position_effect": "open",
+      "preview_token": "1795000030000.63f6500b08a941068df666f3be730380d4ac19a5d68fecd797248d15b63a627a",
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "side": "buy",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "IOC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-a",
+     "user_id": "user-a"
+    },
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": "95000.1",
+      "client_order_id": "jid000003",
+      "created_at_ms": 1795000000000,
+      "exchange_order_id": "paper-1",
+      "filled_base": "0.01",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000003",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000006",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "buy",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000000000,
+      "version": 4
+     }
+    ],
+    "replayed": false,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "100000",
+       "message": "Margin available.",
+       "observed": "475.4755005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000000000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": "id-000004"
+    }
+   },
+   "name": "submit",
+   "status": 201,
+   "trace_id": "golden-006"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000003",
+     "created_at_ms": 1795000000000,
+     "idempotency_key": "k1",
+     "intent_id": "id-000003",
+     "request": {
+      "account_id": "acct-paper-tenant-a",
+      "bracket": null,
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": null,
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "market",
+      "position_effect": "open",
+      "preview_token": "1795000030000.63f6500b08a941068df666f3be730380d4ac19a5d68fecd797248d15b63a627a",
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "side": "buy",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "IOC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-a",
+     "user_id": "user-a"
+    },
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": "95000.1",
+      "client_order_id": "jid000003",
+      "created_at_ms": 1795000000000,
+      "exchange_order_id": "paper-1",
+      "filled_base": "0.01",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000003",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000006",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "buy",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000000000,
+      "version": 4
+     }
+    ],
+    "replayed": true,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "100000",
+       "message": "Margin available.",
+       "observed": "475.4755005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000000000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": "id-000004"
+    }
+   },
+   "name": "replay",
+   "status": 200,
+   "trace_id": "golden-007"
+  },
+  {
+   "body": {
+    "code": "IDEMPOTENCY_CONFLICT",
+    "field_errors": [],
+    "message": "Idempotency-Key was already used with a different order",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-008"
+   },
+   "name": "conflict",
+   "status": 409,
+   "trace_id": "golden-008"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "Idempotency-Key header is required",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-009"
+   },
+   "name": "missing_key",
+   "status": 422,
+   "trace_id": "golden-009"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "body.quantity_base",
+      "message": "Input should be a valid string"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-010"
+   },
+   "name": "float_quantity",
+   "status": 422,
+   "trace_id": "golden-010"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "body.source",
+      "message": "Input should be 'MANUAL_TICKET', 'CHART' or 'QUICK_TRADE'"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-011"
+   },
+   "name": "strategy_source",
+   "status": 422,
+   "trace_id": "golden-011"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "body.instrument_id",
+      "message": "String should match pattern '^(bybit|okx|coinbase|kraken|deriv|binance|hyperliquid|lighter|bitget|mexc|twse|tpex|nasdaq|nyse|cboe|treasury|mock):(perp|spot|future|stock|etf|rate):[A-Za-z0-9._/-]{1,64}$'"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-012"
+   },
+   "name": "bad_instrument",
+   "status": 422,
+   "trace_id": "golden-012"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "body.eval",
+      "message": "Extra inputs are not permitted"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-013"
+   },
+   "name": "extra_field",
+   "status": 422,
+   "trace_id": "golden-013"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "body.1",
+      "message": "JSON decode error"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-014"
+   },
+   "name": "malformed_json",
+   "status": 422,
+   "trace_id": "golden-014"
+  },
+  {
+   "body": {
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": "95000.1",
+      "client_order_id": "jid000003",
+      "created_at_ms": 1795000000000,
+      "exchange_order_id": "paper-1",
+      "filled_base": "0.01",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000003",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000006",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "buy",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000000000,
+      "version": 4
+     }
+    ]
+   },
+   "name": "orders",
+   "status": 200,
+   "trace_id": "golden-015"
+  },
+  {
+   "body": {
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": "95000.1",
+      "client_order_id": "jid000003",
+      "created_at_ms": 1795000000000,
+      "exchange_order_id": "paper-1",
+      "filled_base": "0.01",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000003",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000006",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "buy",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000000000,
+      "version": 4
+     }
+    ]
+   },
+   "name": "orders_filled",
+   "status": 200,
+   "trace_id": "golden-016"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "unknown order state",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-017"
+   },
+   "name": "orders_bad_state",
+   "status": 422,
+   "trace_id": "golden-017"
+  },
+  {
+   "body": {
+    "positions": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "as_of_ms": 1795000000000,
+      "entry_price": "95000.1",
+      "funding_accrued": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "liquidation_price": null,
+      "margin": "475.0005",
+      "mark_price": "95000",
+      "mode": "PAPER",
+      "position_id": "pos_1f5ec34565d1840f",
+      "quantity_base": "0.01",
+      "realized_pnl": "-0.4750005",
+      "side": "long",
+      "stale": false,
+      "unrealized_pnl": "-0.001"
+     }
+    ]
+   },
+   "name": "positions",
+   "status": 200,
+   "trace_id": "golden-018"
+  },
+  {
+   "body": {
+    "fills": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "exchange_fill_id": "paper-fill-1",
+      "fee": "0.4750005",
+      "fee_asset": "USD",
+      "fill_id": "id-000008",
+      "instrument_id": "mock:perp:BTCUSD",
+      "liquidity": "taker",
+      "mode": "PAPER",
+      "order_id": "id-000006",
+      "price": "95000.1",
+      "quantity_base": "0.01",
+      "side": "buy",
+      "ts_ms": 1795000000000
+     }
+    ]
+   },
+   "name": "fills",
+   "status": 200,
+   "trace_id": "golden-019"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "available_margin": "99524.5234995",
+    "capabilities": {
+     "amend": true,
+     "batch": false,
+     "cash_account": true,
+     "client_order_id": true,
+     "currencies": [
+      "USD"
+     ],
+     "margin_modes": [
+      "isolated",
+      "cross"
+     ],
+     "native_oco": false,
+     "native_reduce_only": true,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "Paper simulator: no real orders are sent; fills are simulated from market data."
+     ],
+     "odd_lot": true,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": true,
+     "short_selling": false,
+     "simulation": true,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "GTC",
+      "IOC",
+      "FOK",
+      "POST_ONLY",
+      "DAY"
+     ],
+     "tradable_venues": [
+      "nasdaq",
+      "nyse",
+      "cboe"
+     ],
+     "venue": "mock"
+    },
+    "currency": "USD",
+    "equity": "99999.5239995",
+    "health": "HEALTHY",
+    "label": "Paper trading",
+    "last_sync_ms": 1795000000000,
+    "live_armed_until_ms": null,
+    "modes": [
+     "PAPER",
+     "SHADOW"
+    ],
+    "open_orders": [],
+    "positions": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "as_of_ms": 1795000000000,
+      "entry_price": "95000.1",
+      "funding_accrued": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "liquidation_price": null,
+      "margin": "475.0005",
+      "mark_price": "95000",
+      "mode": "PAPER",
+      "position_id": "pos_1f5ec34565d1840f",
+      "quantity_base": "0.01",
+      "realized_pnl": "-0.4750005",
+      "side": "long",
+      "stale": false,
+      "unrealized_pnl": "-0.001"
+     }
+    ],
+    "settled_cash": "99999.5249995",
+    "stale": false,
+    "status": "CONNECTED",
+    "tenant_id": "tenant-a",
+    "unsettled_cash": "0",
+    "venue": "mock"
+   },
+   "name": "summary",
+   "status": 200,
+   "trace_id": "golden-020"
+  },
+  {
+   "body": {
+    "amend": true,
+    "batch": false,
+    "cash_account": true,
+    "client_order_id": true,
+    "currencies": [
+     "USD"
+    ],
+    "margin_modes": [
+     "isolated",
+     "cross"
+    ],
+    "native_oco": false,
+    "native_reduce_only": true,
+    "native_stop_loss": true,
+    "native_take_profit": true,
+    "notes": [
+     "Paper simulator: no real orders are sent; fills are simulated from market data."
+    ],
+    "odd_lot": true,
+    "order_types": [
+     "market",
+     "limit",
+     "stop_market",
+     "stop_limit"
+    ],
+    "outside_rth": false,
+    "position_modes": [
+     "ONE_WAY"
+    ],
+    "query_by_client_id": true,
+    "queue_market_when_closed": true,
+    "short_selling": false,
+    "simulation": true,
+    "status": "AVAILABLE",
+    "time_in_force": [
+     "GTC",
+     "IOC",
+     "FOK",
+     "POST_ONLY",
+     "DAY"
+    ],
+    "tradable_venues": [
+     "nasdaq",
+     "nyse",
+     "cboe"
+    ],
+    "venue": "mock"
+   },
+   "name": "capabilities",
+   "status": 200,
+   "trace_id": "golden-021"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000010",
+     "created_at_ms": 1795000001000,
+     "idempotency_key": "k2",
+     "intent_id": "id-000010",
+     "request": {
+      "account_id": "acct-paper-tenant-a",
+      "bracket": null,
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": "90000",
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "limit",
+      "position_effect": "open",
+      "preview_token": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "side": "buy",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "GTC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-a",
+     "user_id": "user-a"
+    },
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": null,
+      "client_order_id": "jid000010",
+      "created_at_ms": 1795000001000,
+      "exchange_order_id": "paper-4",
+      "filled_base": "0",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000010",
+      "limit_price": "90000",
+      "mode": "PAPER",
+      "order_id": "id-000013",
+      "order_type": "limit",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "buy",
+      "signal_id": null,
+      "state": "ACKNOWLEDGED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "GTC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000001000,
+      "version": 4
+     }
+    ],
+    "replayed": false,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "99524.5234995",
+       "message": "Margin available.",
+       "observed": "450.45",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Prices on tick grid.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "900",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Price within band.",
+       "observed": "5.263157894736842105263157895",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "1850",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "0.4750005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": null,
+       "message": "Resting order; no taker slippage estimate.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000001000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": "id-000011"
+    }
+   },
+   "name": "limit",
+   "status": 201,
+   "trace_id": "golden-022"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "avg_fill_price": null,
+    "client_order_id": "jid000010",
+    "created_at_ms": 1795000001000,
+    "exchange_order_id": "paper-4",
+    "filled_base": "0",
+    "instrument_id": "mock:perp:BTCUSD",
+    "intent_id": "id-000010",
+    "limit_price": "90500",
+    "mode": "PAPER",
+    "order_id": "id-000013",
+    "order_type": "limit",
+    "parent_order_id": null,
+    "quantity_base": "0.01",
+    "reduce_only": false,
+    "role": "PRIMARY",
+    "side": "buy",
+    "signal_id": null,
+    "state": "ACKNOWLEDGED",
+    "state_reason": "risk approved; margin reserved",
+    "strategy_version_id": null,
+    "tenant_id": "tenant-a",
+    "time_in_force": "GTC",
+    "trigger_price": null,
+    "updated_at_ms": 1795000001000,
+    "version": 5
+   },
+   "name": "amend",
+   "status": 200,
+   "trace_id": "golden-023"
+  },
+  {
+   "body": {
+    "code": "CONFLICT",
+    "field_errors": [],
+    "message": "order changed since it was displayed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-024"
+   },
+   "name": "amend_stale",
+   "status": 409,
+   "trace_id": "golden-024"
+  },
+  {
+   "body": {
+    "code": "NOT_FOUND",
+    "field_errors": [],
+    "message": "order not found",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-025"
+   },
+   "name": "cancel_foreign",
+   "status": 404,
+   "trace_id": "golden-025"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "avg_fill_price": null,
+    "client_order_id": "jid000010",
+    "created_at_ms": 1795000001000,
+    "exchange_order_id": "paper-4",
+    "filled_base": "0",
+    "instrument_id": "mock:perp:BTCUSD",
+    "intent_id": "id-000010",
+    "limit_price": "90500",
+    "mode": "PAPER",
+    "order_id": "id-000013",
+    "order_type": "limit",
+    "parent_order_id": null,
+    "quantity_base": "0.01",
+    "reduce_only": false,
+    "role": "PRIMARY",
+    "side": "buy",
+    "signal_id": null,
+    "state": "CANCELED",
+    "state_reason": "canceled by user",
+    "strategy_version_id": null,
+    "tenant_id": "tenant-a",
+    "time_in_force": "GTC",
+    "trigger_price": null,
+    "updated_at_ms": 1795000001000,
+    "version": 7
+   },
+   "name": "cancel",
+   "status": 200,
+   "trace_id": "golden-026"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "avg_fill_price": null,
+    "client_order_id": "jid000010",
+    "created_at_ms": 1795000001000,
+    "exchange_order_id": "paper-4",
+    "filled_base": "0",
+    "instrument_id": "mock:perp:BTCUSD",
+    "intent_id": "id-000010",
+    "limit_price": "90500",
+    "mode": "PAPER",
+    "order_id": "id-000013",
+    "order_type": "limit",
+    "parent_order_id": null,
+    "quantity_base": "0.01",
+    "reduce_only": false,
+    "role": "PRIMARY",
+    "side": "buy",
+    "signal_id": null,
+    "state": "CANCELED",
+    "state_reason": "canceled by user",
+    "strategy_version_id": null,
+    "tenant_id": "tenant-a",
+    "time_in_force": "GTC",
+    "trigger_price": null,
+    "updated_at_ms": 1795000001000,
+    "version": 7
+   },
+   "name": "cancel_again",
+   "status": 200,
+   "trace_id": "golden-027"
+  },
+  {
+   "body": {
+    "allowed": true,
+    "best_ask": "95000.1",
+    "best_bid": "94999.9",
+    "estimated_fee": "0.23749975",
+    "estimated_slippage_pct": "0",
+    "expires_at_ms": 1795000032000,
+    "margin_required": "0",
+    "mark_price": "95000",
+    "normalized": {
+     "account_id": "acct-paper-tenant-a",
+     "bracket": null,
+     "expires_at_ms": null,
+     "instrument_id": "mock:perp:BTCUSD",
+     "leverage": "2",
+     "limit_price": null,
+     "margin_mode": "isolated",
+     "mode": "PAPER",
+     "order_type": "market",
+     "position_effect": "reduce",
+     "preview_token": null,
+     "quantity_base": "0.005",
+     "reduce_only": true,
+     "side": "sell",
+     "signal_id": null,
+     "source": "MANUAL_TICKET",
+     "strategy_version_id": null,
+     "time_in_force": "IOC",
+     "trigger_basis": null,
+     "trigger_price": null
+    },
+    "notional": "474.9995",
+    "preview_token": "1795000032000.f5fac361d9b2d5ce72923be739c35dbac32e392a8ff7bdc98756e3097ff57f85",
+    "protection": {
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "note": "No protective orders requested."
+    },
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Risk-reducing order needs no new margin.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "474.9995",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Reduce-only order cannot exceed the position.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": null,
+       "message": "Risk-reducing order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": null,
+       "message": "Risk-reducing order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000002000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": null
+    },
+    "warnings": [
+     "Using DEMO market data."
+    ]
+   },
+   "name": "close_preview",
+   "status": 200,
+   "trace_id": "golden-028"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000019",
+     "created_at_ms": 1795000002000,
+     "idempotency_key": "k3",
+     "intent_id": "id-000019",
+     "request": {
+      "account_id": "acct-paper-tenant-a",
+      "bracket": null,
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": null,
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "market",
+      "position_effect": "reduce",
+      "preview_token": null,
+      "quantity_base": "0.005",
+      "reduce_only": true,
+      "side": "sell",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "IOC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-a",
+     "user_id": "user-a"
+    },
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": "94999.9",
+      "client_order_id": "jid000019",
+      "created_at_ms": 1795000002000,
+      "exchange_order_id": "paper-7",
+      "filled_base": "0.005",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000019",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000022",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.005",
+      "reduce_only": true,
+      "role": "CLOSE",
+      "side": "sell",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000002000,
+      "version": 4
+     }
+    ],
+    "replayed": false,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Risk-reducing order needs no new margin.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "474.9995",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Reduce-only order cannot exceed the position.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": null,
+       "message": "Risk-reducing order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": null,
+       "message": "Risk-reducing order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000002000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": "id-000020"
+    }
+   },
+   "name": "close",
+   "status": 201,
+   "trace_id": "golden-029"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000026",
+     "created_at_ms": 1795000003000,
+     "idempotency_key": "k4",
+     "intent_id": "id-000026",
+     "request": {
+      "account_id": "acct-paper-tenant-a",
+      "bracket": {
+       "stop_loss": {
+        "basis": "mark",
+        "trigger": "90000"
+       },
+       "take_profit": [
+        {
+         "fraction": "1",
+         "trigger": "99000"
+        }
+       ]
+      },
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": null,
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "market",
+      "position_effect": "open",
+      "preview_token": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "side": "buy",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "IOC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-a",
+     "user_id": "user-a"
+    },
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": "95000.1",
+      "client_order_id": "jid000026",
+      "created_at_ms": 1795000003000,
+      "exchange_order_id": "paper-10",
+      "filled_base": "0.01",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000026",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000029",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "buy",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000003000,
+      "version": 4
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": null,
+      "client_order_id": "jid000026-sl",
+      "created_at_ms": 1795000003000,
+      "exchange_order_id": "paper-13",
+      "filled_base": "0",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000026",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000032",
+      "order_type": "stop_market",
+      "parent_order_id": "id-000029",
+      "quantity_base": "0.01",
+      "reduce_only": true,
+      "role": "STOP_LOSS",
+      "side": "sell",
+      "signal_id": null,
+      "state": "ACKNOWLEDGED",
+      "state_reason": "protective order",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "GTC",
+      "trigger_price": "90000",
+      "updated_at_ms": 1795000003000,
+      "version": 4
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "avg_fill_price": null,
+      "client_order_id": "jid000026-tp1",
+      "created_at_ms": 1795000003000,
+      "exchange_order_id": "paper-15",
+      "filled_base": "0",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000026",
+      "limit_price": "99000",
+      "mode": "PAPER",
+      "order_id": "id-000033",
+      "order_type": "limit",
+      "parent_order_id": "id-000029",
+      "quantity_base": "0.01",
+      "reduce_only": true,
+      "role": "TAKE_PROFIT",
+      "side": "sell",
+      "signal_id": null,
+      "state": "ACKNOWLEDGED",
+      "state_reason": "protective order",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-a",
+      "time_in_force": "GTC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000003000,
+      "version": 4
+     }
+    ],
+    "replayed": false,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "99761.78574975",
+       "message": "Margin available.",
+       "observed": "475.4755005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Prices on tick grid.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "1425.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "0.71350025",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "Protective orders are venue-held.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "Protective order types are supported.",
+       "observed": null,
+       "outcome": "PASS"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000003000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": "id-000027"
+    }
+   },
+   "name": "bracket",
+   "status": 201,
+   "trace_id": "golden-030"
+  },
+  {
+   "body": {
+    "switches": []
+   },
+   "name": "switches_empty",
+   "status": 200,
+   "trace_id": "golden-031"
+  },
+  {
+   "body": {
+    "actor": "user:user-a",
+    "cancel_open_orders": true,
+    "changed_at_ms": 1795000004000,
+    "engaged": true,
+    "flatten_positions": false,
+    "reason": "drill",
+    "scope": "ACCOUNT",
+    "target_id": "acct-paper-tenant-a"
+   },
+   "name": "engage",
+   "status": 200,
+   "trace_id": "golden-032"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000044",
+     "created_at_ms": 1795000004000,
+     "idempotency_key": "k5",
+     "intent_id": "id-000044",
+     "request": {
+      "account_id": "acct-paper-tenant-a",
+      "bracket": null,
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": null,
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "market",
+      "position_effect": "open",
+      "preview_token": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "side": "buy",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "IOC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-a",
+     "user_id": "user-a"
+    },
+    "orders": [],
+    "replayed": false,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "99286.30924925",
+       "message": "Margin available.",
+       "observed": "475.4755005",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "950.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "2375.001",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "1.18850075",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": "KILL_SWITCH_ENGAGED",
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "Kill switch engaged; new exposure is blocked.",
+       "observed": "ACCOUNT",
+       "outcome": "FAIL"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "BLOCK",
+     "evaluated_at_ms": 1795000004000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": null
+    }
+   },
+   "name": "blocked",
+   "status": 201,
+   "trace_id": "golden-033"
+  },
+  {
+   "body": {
+    "allowed": true,
+    "best_ask": "95000.1",
+    "best_bid": "94999.9",
+    "estimated_fee": "0.71249925",
+    "estimated_slippage_pct": "0",
+    "expires_at_ms": 1795000034000,
+    "margin_required": "0",
+    "mark_price": "95000",
+    "normalized": {
+     "account_id": "acct-paper-tenant-a",
+     "bracket": null,
+     "expires_at_ms": null,
+     "instrument_id": "mock:perp:BTCUSD",
+     "leverage": "2",
+     "limit_price": null,
+     "margin_mode": "isolated",
+     "mode": "PAPER",
+     "order_type": "market",
+     "position_effect": "close",
+     "preview_token": null,
+     "quantity_base": "0.015",
+     "reduce_only": true,
+     "side": "sell",
+     "signal_id": null,
+     "source": "MANUAL_TICKET",
+     "strategy_version_id": null,
+     "time_in_force": "IOC",
+     "trigger_basis": null,
+     "trigger_price": null
+    },
+    "notional": "1424.9985",
+    "preview_token": "1795000034000.cf9ebb507c9c18311d58a4a497e080b94bb51681432db93c6a412016a3ce6760",
+    "protection": {
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "note": "No protective orders requested."
+    },
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Risk-reducing order needs no new margin.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.015",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "1424.9985",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Reduce-only order cannot exceed the position.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": null,
+       "message": "Risk-reducing order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": null,
+       "message": "Risk-reducing order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "Kill switch engaged; risk-reducing order allowed.",
+       "observed": "ACCOUNT",
+       "outcome": "WARN"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000004000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": null
+    },
+    "warnings": [
+     "Using DEMO market data.",
+     "Kill switch engaged; risk-reducing order allowed."
+    ]
+   },
+   "name": "reduce_allowed_preview",
+   "status": 200,
+   "trace_id": "golden-034"
+  },
+  {
+   "body": {
+    "actor": "user:user-a",
+    "cancel_open_orders": false,
+    "changed_at_ms": 1795000004000,
+    "engaged": false,
+    "flatten_positions": false,
+    "reason": "drill over",
+    "scope": "ACCOUNT",
+    "target_id": "acct-paper-tenant-a"
+   },
+   "name": "release",
+   "status": 200,
+   "trace_id": "golden-035"
+  },
+  {
+   "body": {
+    "switches": [
+     {
+      "actor": "user:user-a",
+      "cancel_open_orders": false,
+      "changed_at_ms": 1795000004000,
+      "engaged": false,
+      "flatten_positions": false,
+      "reason": "drill over",
+      "scope": "ACCOUNT",
+      "target_id": "acct-paper-tenant-a"
+     }
+    ]
+   },
+   "name": "switches",
+   "status": 200,
+   "trace_id": "golden-036"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "ACCOUNT scope needs target_id",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-037"
+   },
+   "name": "switch_no_target",
+   "status": 422,
+   "trace_id": "golden-037"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "hard_limits": {
+     "max_account_notional": "5000000",
+     "max_book_age_ms": "60000",
+     "max_daily_loss": "100000",
+     "max_leverage": "50",
+     "max_open_positions": "50",
+     "max_position_notional": "1000000",
+     "max_price_deviation_pct": "25",
+     "max_quote_age_ms": "60000",
+     "max_signal_age_ms": "600000",
+     "max_slippage_pct": "2",
+     "max_spread_pct": "2",
+     "reject_spike_threshold": "50",
+     "reject_window_ms": "3600000"
+    },
+    "limits": {
+     "max_account_notional": "1000000",
+     "max_book_age_ms": "15000",
+     "max_daily_loss": "5000",
+     "max_leverage": "20",
+     "max_open_positions": "10",
+     "max_position_notional": "250000",
+     "max_price_deviation_pct": "10",
+     "max_quote_age_ms": "15000",
+     "max_signal_age_ms": "120000",
+     "max_slippage_pct": "0.5",
+     "max_spread_pct": "0.5",
+     "reject_spike_threshold": "5",
+     "reject_window_ms": "60000"
+    },
+    "policy_version": "risk-policy-2026.11.1"
+   },
+   "name": "limits",
+   "status": 200,
+   "trace_id": "golden-038"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "query.account_id",
+      "message": "Field required"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-039"
+   },
+   "name": "limits_missing_account",
+   "status": 422,
+   "trace_id": "golden-039"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "hard_limits": {
+     "max_account_notional": "5000000",
+     "max_book_age_ms": "60000",
+     "max_daily_loss": "100000",
+     "max_leverage": "50",
+     "max_open_positions": "50",
+     "max_position_notional": "1000000",
+     "max_price_deviation_pct": "25",
+     "max_quote_age_ms": "60000",
+     "max_signal_age_ms": "600000",
+     "max_slippage_pct": "2",
+     "max_spread_pct": "2",
+     "reject_spike_threshold": "50",
+     "reject_window_ms": "3600000"
+    },
+    "limits": {
+     "max_account_notional": "1000000",
+     "max_book_age_ms": "15000",
+     "max_daily_loss": "5000",
+     "max_leverage": "50",
+     "max_open_positions": "7",
+     "max_position_notional": "250000",
+     "max_price_deviation_pct": "10",
+     "max_quote_age_ms": "15000",
+     "max_signal_age_ms": "120000",
+     "max_slippage_pct": "0.5",
+     "max_spread_pct": "0.5",
+     "reject_spike_threshold": "5",
+     "reject_window_ms": "60000"
+    },
+    "policy_version": "risk-policy-2026.11.1"
+   },
+   "name": "put_limits",
+   "status": 200,
+   "trace_id": "golden-040"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "unknown risk limit 'max_magic'",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-041"
+   },
+   "name": "put_limits_unknown",
+   "status": 422,
+   "trace_id": "golden-041"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "created_at_ms": 1795000005000,
+    "deployment_id": "id-000049",
+    "limits": {
+     "allowed_instruments": [
+      "mock:perp:BTCUSD"
+     ],
+     "max_daily_loss": "500",
+     "max_leverage": "2",
+     "max_notional": "5000",
+     "max_open_positions": 3
+    },
+    "live_consent": null,
+    "mode": "PAPER",
+    "sizing": {
+     "fixed_qty": "0.002",
+     "model": "FIXED_QTY"
+    },
+    "state": "ENABLED",
+    "strategy_version_id": "golden-trend:v1",
+    "tenant_id": "tenant-a",
+    "updated_at_ms": 1795000005000
+   },
+   "name": "deploy",
+   "status": 201,
+   "trace_id": "golden-042"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "strategy_version_id must be an immutable version id",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-043"
+   },
+   "name": "deploy_mutable_version",
+   "status": 422,
+   "trace_id": "golden-043"
+  },
+  {
+   "body": {
+    "deployments": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "created_at_ms": 1795000005000,
+      "deployment_id": "id-000049",
+      "limits": {
+       "allowed_instruments": [
+        "mock:perp:BTCUSD"
+       ],
+       "max_daily_loss": "500",
+       "max_leverage": "2",
+       "max_notional": "5000",
+       "max_open_positions": 3
+      },
+      "live_consent": null,
+      "mode": "PAPER",
+      "sizing": {
+       "fixed_qty": "0.002",
+       "model": "FIXED_QTY"
+      },
+      "state": "ENABLED",
+      "strategy_version_id": "golden-trend:v1",
+      "tenant_id": "tenant-a",
+      "updated_at_ms": 1795000005000
+     }
+    ]
+   },
+   "name": "deployments",
+   "status": 200,
+   "trace_id": "golden-044"
+  },
+  {
+   "body": {
+    "code": "UNAUTHENTICATED",
+    "field_errors": [],
+    "message": "service token required",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-045"
+   },
+   "name": "signal_no_token",
+   "status": 401,
+   "trace_id": "golden-045"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "invalid signal: 'tenant_id'",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-046"
+   },
+   "name": "signal_invalid",
+   "status": 422,
+   "trace_id": "golden-046"
+  },
+  {
+   "body": {
+    "accepted": true,
+    "note": "non-entry signals create no orders",
+    "results": [],
+    "signal_id": "sig-golden-0"
+   },
+   "name": "signal_exit",
+   "status": 202,
+   "trace_id": "golden-047"
+  },
+  {
+   "body": {
+    "accepted": true,
+    "results": [
+     {
+      "decision": "ALLOW",
+      "deployment_id": "id-000049",
+      "intent_id": "id-000051",
+      "order_ids": [
+       "id-000054",
+       "id-000057",
+       "id-000058"
+      ],
+      "replayed": false
+     }
+    ],
+    "signal_id": "sig-golden-1"
+   },
+   "name": "signal",
+   "status": 202,
+   "trace_id": "golden-048"
+  },
+  {
+   "body": {
+    "accepted": true,
+    "results": [
+     {
+      "decision": "ALLOW",
+      "deployment_id": "id-000049",
+      "intent_id": "id-000051",
+      "order_ids": [
+       "id-000054",
+       "id-000057",
+       "id-000058"
+      ],
+      "replayed": true
+     }
+    ],
+    "signal_id": "sig-golden-1"
+   },
+   "name": "signal_redelivered",
+   "status": 202,
+   "trace_id": "golden-049"
+  },
+  {
+   "body": {
+    "accepted": true,
+    "results": [
+     {
+      "deployment_id": "id-000049",
+      "error": {
+       "code": "VALIDATION_FAILED",
+       "message": "stop is on the wrong side of entry"
+      }
+     }
+    ],
+    "signal_id": "sig-golden-2"
+   },
+   "name": "signal_bad_stop",
+   "status": 202,
+   "trace_id": "golden-050"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "created_at_ms": 1795000005000,
+    "deployment_id": "id-000049",
+    "limits": {
+     "allowed_instruments": [
+      "mock:perp:BTCUSD"
+     ],
+     "max_daily_loss": "500",
+     "max_leverage": "2",
+     "max_notional": "5000",
+     "max_open_positions": 3
+    },
+    "live_consent": null,
+    "mode": "PAPER",
+    "sizing": {
+     "fixed_qty": "0.002",
+     "model": "FIXED_QTY"
+    },
+    "state": "DISABLED",
+    "strategy_version_id": "golden-trend:v1",
+    "tenant_id": "tenant-a",
+    "updated_at_ms": 1795000006000
+   },
+   "name": "disable",
+   "status": 200,
+   "trace_id": "golden-051"
+  },
+  {
+   "body": {
+    "account_id": "acct-paper-tenant-a",
+    "created_at_ms": 1795000006000,
+    "deployment_id": "id-000070",
+    "limits": {
+     "allowed_instruments": [
+      "mock:perp:BTCUSD"
+     ],
+     "max_daily_loss": "100",
+     "max_leverage": "1",
+     "max_notional": "1000",
+     "max_open_positions": 1
+    },
+    "live_consent": null,
+    "mode": "AUTO_LIVE",
+    "sizing": {
+     "model": "RISK_PCT",
+     "risk_pct": "1"
+    },
+    "state": "PENDING_CONSENT",
+    "strategy_version_id": "golden-auto:v2",
+    "tenant_id": "tenant-a",
+    "updated_at_ms": 1795000006000
+   },
+   "name": "auto_live",
+   "status": 201,
+   "trace_id": "golden-052"
+  },
+  {
+   "body": {
+    "code": "LIVE_TRADING_DISABLED",
+    "field_errors": [],
+    "message": "live trading is disabled on this deployment",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-053"
+   },
+   "name": "auto_live_consent",
+   "status": 403,
+   "trace_id": "golden-053"
+  },
+  {
+   "body": {
+    "code": "STEP_UP_REQUIRED",
+    "field_errors": [],
+    "message": "step-up verification failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-054"
+   },
+   "name": "auto_live_consent_bad_code",
+   "status": 403,
+   "trace_id": "golden-054"
+  },
+  {
+   "body": {
+    "code": "PREVIEW_REQUIRED",
+    "field_errors": [],
+    "message": "live manual orders must be previewed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-055"
+   },
+   "name": "live_order",
+   "status": 400,
+   "trace_id": "golden-055"
+  },
+  {
+   "body": {
+    "code": "TRADE_MODE_DISABLED",
+    "field_errors": [],
+    "message": "paper accounts never trade LIVE; arm a verified venue or broker account",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-056"
+   },
+   "name": "arm_paper",
+   "status": 403,
+   "trace_id": "golden-056"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "never provide seed phrases or main wallet keys; use a delegated agent/API key",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-057"
+   },
+   "name": "connect_seed",
+   "status": 422,
+   "trace_id": "golden-057"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "use a key without withdrawal permission and confirm it",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-058"
+   },
+   "name": "connect_withdraw",
+   "status": 422,
+   "trace_id": "golden-058"
+  },
+  {
+   "body": {
+    "account_id": "acct-binance-id-000075",
+    "available_margin": null,
+    "capabilities": {
+     "amend": true,
+     "batch": true,
+     "cash_account": false,
+     "client_order_id": true,
+     "currencies": [],
+     "margin_modes": [
+      "isolated",
+      "cross"
+     ],
+     "native_oco": false,
+     "native_reduce_only": true,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+      "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY",
+      "HEDGE"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": false,
+     "short_selling": false,
+     "simulation": false,
+     "status": "TRADING_UNAVAILABLE",
+     "time_in_force": [
+      "GTC",
+      "IOC",
+      "FOK",
+      "POST_ONLY"
+     ],
+     "tradable_venues": [],
+     "venue": "binance"
+    },
+    "currency": "USD",
+    "equity": null,
+    "health": "UNAVAILABLE",
+    "label": "Golden",
+    "last_sync_ms": null,
+    "live_armed_until_ms": null,
+    "modes": [],
+    "open_orders": [],
+    "positions": [],
+    "settled_cash": null,
+    "stale": true,
+    "status": "PENDING_VERIFICATION",
+    "tenant_id": "tenant-a",
+    "unsettled_cash": null,
+    "venue": "binance"
+   },
+   "name": "connect",
+   "status": 201,
+   "trace_id": "golden-059"
+  },
+  {
+   "body": {
+    "account_id": "acct-binance-id-000075",
+    "available_margin": null,
+    "capabilities": {
+     "amend": true,
+     "batch": true,
+     "cash_account": false,
+     "client_order_id": true,
+     "currencies": [],
+     "margin_modes": [
+      "isolated",
+      "cross"
+     ],
+     "native_oco": false,
+     "native_reduce_only": true,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+      "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY",
+      "HEDGE"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": false,
+     "short_selling": false,
+     "simulation": false,
+     "status": "TRADING_UNAVAILABLE",
+     "time_in_force": [
+      "GTC",
+      "IOC",
+      "FOK",
+      "POST_ONLY"
+     ],
+     "tradable_venues": [],
+     "venue": "binance"
+    },
+    "currency": "USD",
+    "equity": null,
+    "health": "UNAVAILABLE",
+    "label": "Golden",
+    "last_sync_ms": null,
+    "live_armed_until_ms": null,
+    "modes": [],
+    "open_orders": [],
+    "positions": [],
+    "settled_cash": null,
+    "stale": true,
+    "status": "TRADING_UNAVAILABLE",
+    "tenant_id": "tenant-a",
+    "unsettled_cash": null,
+    "venue": "binance"
+   },
+   "name": "verify",
+   "status": 200,
+   "trace_id": "golden-060"
+  },
+  {
+   "body": {
+    "code": "LIVE_TRADING_DISABLED",
+    "field_errors": [],
+    "message": "live trading is disabled on this deployment",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-061"
+   },
+   "name": "arm_unverified",
+   "status": 403,
+   "trace_id": "golden-061"
+  },
+  {
+   "body": {
+    "account_id": "acct-binance-id-000075",
+    "available_margin": null,
+    "capabilities": {
+     "amend": true,
+     "batch": true,
+     "cash_account": false,
+     "client_order_id": true,
+     "currencies": [],
+     "margin_modes": [
+      "isolated",
+      "cross"
+     ],
+     "native_oco": false,
+     "native_reduce_only": true,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+      "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY",
+      "HEDGE"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": false,
+     "short_selling": false,
+     "simulation": false,
+     "status": "TRADING_UNAVAILABLE",
+     "time_in_force": [
+      "GTC",
+      "IOC",
+      "FOK",
+      "POST_ONLY"
+     ],
+     "tradable_venues": [],
+     "venue": "binance"
+    },
+    "currency": "USD",
+    "equity": null,
+    "health": "UNAVAILABLE",
+    "label": "Golden",
+    "last_sync_ms": null,
+    "live_armed_until_ms": null,
+    "modes": [],
+    "open_orders": [],
+    "positions": [],
+    "settled_cash": null,
+    "stale": true,
+    "status": "TRADING_UNAVAILABLE",
+    "tenant_id": "tenant-a",
+    "unsettled_cash": null,
+    "venue": "binance"
+   },
+   "name": "disarm",
+   "status": 200,
+   "trace_id": "golden-062"
+  },
+  {
+   "body": {
+    "account_id": "acct-binance-id-000075",
+    "available_margin": null,
+    "capabilities": {
+     "amend": true,
+     "batch": true,
+     "cash_account": false,
+     "client_order_id": true,
+     "currencies": [],
+     "margin_modes": [
+      "isolated",
+      "cross"
+     ],
+     "native_oco": false,
+     "native_reduce_only": true,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+      "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY",
+      "HEDGE"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": false,
+     "short_selling": false,
+     "simulation": false,
+     "status": "TRADING_UNAVAILABLE",
+     "time_in_force": [
+      "GTC",
+      "IOC",
+      "FOK",
+      "POST_ONLY"
+     ],
+     "tradable_venues": [],
+     "venue": "binance"
+    },
+    "currency": "USD",
+    "equity": null,
+    "health": "UNAVAILABLE",
+    "label": "Golden",
+    "last_sync_ms": null,
+    "live_armed_until_ms": null,
+    "modes": [],
+    "open_orders": [],
+    "positions": [],
+    "settled_cash": null,
+    "stale": true,
+    "status": "DISCONNECTED",
+    "tenant_id": "tenant-a",
+    "unsettled_cash": null,
+    "venue": "binance"
+   },
+   "name": "revoke",
+   "status": 200,
+   "trace_id": "golden-063"
+  },
+  {
+   "body": {
+    "code": "CONFLICT",
+    "field_errors": [],
+    "message": "paper account cannot be revoked",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-064"
+   },
+   "name": "revoke_paper",
+   "status": 409,
+   "trace_id": "golden-064"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "ibkr connections take only the broker account number ('account'); broker logins, API keys and certificates are deployment secrets (env or secret files)",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-065"
+   },
+   "name": "connect_broker_extra",
+   "status": 422,
+   "trace_id": "golden-065"
+  },
+  {
+   "body": {
+    "orders": []
+   },
+   "name": "b_orders",
+   "status": 200,
+   "trace_id": "golden-066"
+  },
+  {
+   "body": {
+    "code": "NOT_FOUND",
+    "field_errors": [],
+    "message": "account not found",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-067"
+   },
+   "name": "b_summary_of_a",
+   "status": 404,
+   "trace_id": "golden-067"
+  },
+  {
+   "body": {
+    "intent": {
+     "client_order_id": "jid000082",
+     "created_at_ms": 1795000007000,
+     "idempotency_key": "k1",
+     "intent_id": "id-000082",
+     "request": {
+      "account_id": "acct-paper-tenant-b",
+      "bracket": null,
+      "expires_at_ms": null,
+      "instrument_id": "mock:perp:BTCUSD",
+      "leverage": "2",
+      "limit_price": null,
+      "margin_mode": "isolated",
+      "mode": "PAPER",
+      "order_type": "market",
+      "position_effect": "open",
+      "preview_token": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "side": "sell",
+      "signal_id": null,
+      "source": "MANUAL_TICKET",
+      "strategy_version_id": null,
+      "time_in_force": "IOC",
+      "trigger_basis": null,
+      "trigger_price": null
+     },
+     "tenant_id": "tenant-b",
+     "user_id": "user-b"
+    },
+    "orders": [
+     {
+      "account_id": "acct-paper-tenant-b",
+      "avg_fill_price": "94999.9",
+      "client_order_id": "jid000082",
+      "created_at_ms": 1795000007000,
+      "exchange_order_id": "paper-24",
+      "filled_base": "0.01",
+      "instrument_id": "mock:perp:BTCUSD",
+      "intent_id": "id-000082",
+      "limit_price": null,
+      "mode": "PAPER",
+      "order_id": "id-000085",
+      "order_type": "market",
+      "parent_order_id": null,
+      "quantity_base": "0.01",
+      "reduce_only": false,
+      "role": "PRIMARY",
+      "side": "sell",
+      "signal_id": null,
+      "state": "FILLED",
+      "state_reason": "risk approved; margin reserved",
+      "strategy_version_id": null,
+      "tenant_id": "tenant-b",
+      "time_in_force": "IOC",
+      "trigger_price": null,
+      "updated_at_ms": 1795000007000,
+      "version": 4
+     }
+    ],
+    "replayed": false,
+    "risk": {
+     "checks": [
+      {
+       "check": "mode.allowed",
+       "code": null,
+       "domain": "MODE",
+       "limit": null,
+       "message": "PAPER order; no real venue order is sent.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "identity.account_scope",
+       "code": null,
+       "domain": "IDENTITY",
+       "limit": null,
+       "message": "Account in scope.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "routing.venue",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Paper trading on a simulated venue.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.state_known",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "No unreconciled orders or positions.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.margin",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": "100000",
+       "message": "Margin available.",
+       "observed": "475.4744995",
+       "outcome": "PASS"
+      },
+      {
+       "check": "account.cash",
+       "code": null,
+       "domain": "ACCOUNT",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "market.instrument_status",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Instrument is trading.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "market.session",
+       "code": null,
+       "domain": "MARKET_STATUS",
+       "limit": null,
+       "message": "Market trades 24x7.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "data.quote_fresh",
+       "code": null,
+       "domain": "DATA_QUALITY",
+       "limit": null,
+       "message": "Using DEMO market data.",
+       "observed": "DEMO",
+       "outcome": "WARN"
+      },
+      {
+       "check": "size.quantity",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Quantity is valid.",
+       "observed": "0.01",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.board_lot",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No board-lot rule applies.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.tick",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No price to check.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_limit",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "No daily price limit.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.min_notional",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "5",
+       "message": "Notional valid.",
+       "observed": "949.999",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.leverage",
+       "code": null,
+       "domain": "SIZE",
+       "limit": "20",
+       "message": "Leverage within limits.",
+       "observed": "2",
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.cash_account",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Not a securities order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.price_band",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Market order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "size.order_type",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Order type supported.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "size.reduce_only",
+       "code": null,
+       "domain": "SIZE",
+       "limit": null,
+       "message": "Opening order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "exposure.notional",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "1000000",
+       "message": "Exposure within limits.",
+       "observed": "949.999",
+       "outcome": "PASS"
+      },
+      {
+       "check": "exposure.daily_loss",
+       "code": null,
+       "domain": "EXPOSURE",
+       "limit": "5000",
+       "message": "Daily loss within limit.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.spread",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Spread acceptable.",
+       "observed": "0.0002105263157894736842105263158",
+       "outcome": "PASS"
+      },
+      {
+       "check": "liquidity.slippage",
+       "code": null,
+       "domain": "LIQUIDITY",
+       "limit": "0.5",
+       "message": "Slippage acceptable.",
+       "observed": "0",
+       "outcome": "PASS"
+      },
+      {
+       "check": "decision.strategy",
+       "code": null,
+       "domain": "DECISION_QUALITY",
+       "limit": null,
+       "message": "Manual order.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "duplicate.guard",
+       "code": null,
+       "domain": "DUPLICATE",
+       "limit": null,
+       "message": "No duplicate.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "connectivity.adapter",
+       "code": null,
+       "domain": "CONNECTIVITY",
+       "limit": null,
+       "message": "Venue connection healthy.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "kill_switch.engaged",
+       "code": null,
+       "domain": "KILL_SWITCH",
+       "limit": null,
+       "message": "No kill switch engaged.",
+       "observed": null,
+       "outcome": "PASS"
+      },
+      {
+       "check": "protection.stop_loss",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders requested.",
+       "observed": null,
+       "outcome": "SKIP"
+      },
+      {
+       "check": "protection.bracket_orders",
+       "code": null,
+       "domain": "PROTECTION",
+       "limit": null,
+       "message": "No protective orders.",
+       "observed": null,
+       "outcome": "SKIP"
+      }
+     ],
+     "decision": "ALLOW",
+     "evaluated_at_ms": 1795000007000,
+     "policy_version": "risk-policy-2026.11.1",
+     "reservation_id": "id-000083"
+    }
+   },
+   "name": "b_short",
+   "status": 201,
+   "trace_id": "golden-068"
+  },
+  {
+   "body": {
+    "accounts": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "available_margin": "98383.71309915",
+      "capabilities": {
+       "amend": true,
+       "batch": false,
+       "cash_account": true,
+       "client_order_id": true,
+       "currencies": [
+        "USD"
+       ],
+       "margin_modes": [
+        "isolated",
+        "cross"
+       ],
+       "native_oco": false,
+       "native_reduce_only": true,
+       "native_stop_loss": true,
+       "native_take_profit": true,
+       "notes": [
+        "Paper simulator: no real orders are sent; fills are simulated from market data."
+       ],
+       "odd_lot": true,
+       "order_types": [
+        "market",
+        "limit",
+        "stop_market",
+        "stop_limit"
+       ],
+       "outside_rth": false,
+       "position_modes": [
+        "ONE_WAY"
+       ],
+       "query_by_client_id": true,
+       "queue_market_when_closed": true,
+       "short_selling": false,
+       "simulation": true,
+       "status": "AVAILABLE",
+       "time_in_force": [
+        "GTC",
+        "IOC",
+        "FOK",
+        "POST_ONLY",
+        "DAY"
+       ],
+       "tradable_venues": [
+        "nasdaq",
+        "nyse",
+        "cboe"
+       ],
+       "venue": "mock"
+      },
+      "currency": "USD",
+      "equity": "99998.71479915",
+      "health": "HEALTHY",
+      "label": "Paper trading",
+      "last_sync_ms": 1795000007000,
+      "live_armed_until_ms": null,
+      "modes": [
+       "PAPER",
+       "SHADOW"
+      ],
+      "open_orders": [
+       {
+        "account_id": "acct-paper-tenant-a",
+        "avg_fill_price": null,
+        "client_order_id": "jid000051-tp1",
+        "created_at_ms": 1795000006000,
+        "exchange_order_id": "paper-22",
+        "filled_base": "0",
+        "instrument_id": "mock:perp:BTCUSD",
+        "intent_id": "id-000051",
+        "limit_price": "97000",
+        "mode": "PAPER",
+        "order_id": "id-000058",
+        "order_type": "limit",
+        "parent_order_id": "id-000054",
+        "quantity_base": "0.002",
+        "reduce_only": true,
+        "role": "TAKE_PROFIT",
+        "side": "sell",
+        "signal_id": "sig-golden-1",
+        "state": "ACKNOWLEDGED",
+        "state_reason": "protective order",
+        "strategy_version_id": "golden-trend:v1",
+        "tenant_id": "tenant-a",
+        "time_in_force": "GTC",
+        "trigger_price": null,
+        "updated_at_ms": 1795000006000,
+        "version": 4
+       },
+       {
+        "account_id": "acct-paper-tenant-a",
+        "avg_fill_price": null,
+        "client_order_id": "jid000051-sl",
+        "created_at_ms": 1795000006000,
+        "exchange_order_id": "paper-20",
+        "filled_base": "0",
+        "instrument_id": "mock:perp:BTCUSD",
+        "intent_id": "id-000051",
+        "limit_price": null,
+        "mode": "PAPER",
+        "order_id": "id-000057",
+        "order_type": "stop_market",
+        "parent_order_id": "id-000054",
+        "quantity_base": "0.002",
+        "reduce_only": true,
+        "role": "STOP_LOSS",
+        "side": "sell",
+        "signal_id": "sig-golden-1",
+        "state": "ACKNOWLEDGED",
+        "state_reason": "protective order",
+        "strategy_version_id": "golden-trend:v1",
+        "tenant_id": "tenant-a",
+        "time_in_force": "GTC",
+        "trigger_price": "94000",
+        "updated_at_ms": 1795000006000,
+        "version": 4
+       },
+       {
+        "account_id": "acct-paper-tenant-a",
+        "avg_fill_price": null,
+        "client_order_id": "jid000026-tp1",
+        "created_at_ms": 1795000003000,
+        "exchange_order_id": "paper-15",
+        "filled_base": "0",
+        "instrument_id": "mock:perp:BTCUSD",
+        "intent_id": "id-000026",
+        "limit_price": "99000",
+        "mode": "PAPER",
+        "order_id": "id-000033",
+        "order_type": "limit",
+        "parent_order_id": "id-000029",
+        "quantity_base": "0.01",
+        "reduce_only": true,
+        "role": "TAKE_PROFIT",
+        "side": "sell",
+        "signal_id": null,
+        "state": "ACKNOWLEDGED",
+        "state_reason": "protective order",
+        "strategy_version_id": null,
+        "tenant_id": "tenant-a",
+        "time_in_force": "GTC",
+        "trigger_price": null,
+        "updated_at_ms": 1795000003000,
+        "version": 4
+       },
+       {
+        "account_id": "acct-paper-tenant-a",
+        "avg_fill_price": null,
+        "client_order_id": "jid000026-sl",
+        "created_at_ms": 1795000003000,
+        "exchange_order_id": "paper-13",
+        "filled_base": "0",
+        "instrument_id": "mock:perp:BTCUSD",
+        "intent_id": "id-000026",
+        "limit_price": null,
+        "mode": "PAPER",
+        "order_id": "id-000032",
+        "order_type": "stop_market",
+        "parent_order_id": "id-000029",
+        "quantity_base": "0.01",
+        "reduce_only": true,
+        "role": "STOP_LOSS",
+        "side": "sell",
+        "signal_id": null,
+        "state": "ACKNOWLEDGED",
+        "state_reason": "protective order",
+        "strategy_version_id": null,
+        "tenant_id": "tenant-a",
+        "time_in_force": "GTC",
+        "trigger_price": "90000",
+        "updated_at_ms": 1795000003000,
+        "version": 4
+       }
+      ],
+      "positions": [
+       {
+        "account_id": "acct-paper-tenant-a",
+        "as_of_ms": 1795000007000,
+        "entry_price": "95000.1",
+        "funding_accrued": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "1",
+        "liquidation_price": null,
+        "margin": "1615.0017",
+        "mark_price": "95000",
+        "mode": "PAPER",
+        "position_id": "pos_1f5ec34565d1840f",
+        "quantity_base": "0.017",
+        "realized_pnl": "-1.28350085",
+        "side": "long",
+        "stale": false,
+        "unrealized_pnl": "-0.0017"
+       }
+      ],
+      "settled_cash": "99998.71649915",
+      "stale": false,
+      "status": "CONNECTED",
+      "tenant_id": "tenant-a",
+      "unsettled_cash": "0",
+      "venue": "mock"
+     },
+     {
+      "account_id": "acct-binance-id-000075",
+      "available_margin": null,
+      "capabilities": {
+       "amend": true,
+       "batch": true,
+       "cash_account": false,
+       "client_order_id": true,
+       "currencies": [],
+       "margin_modes": [
+        "isolated",
+        "cross"
+       ],
+       "native_oco": false,
+       "native_reduce_only": true,
+       "native_stop_loss": true,
+       "native_take_profit": true,
+       "notes": [
+        "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+        "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+       ],
+       "odd_lot": false,
+       "order_types": [
+        "market",
+        "limit",
+        "stop_market",
+        "stop_limit"
+       ],
+       "outside_rth": false,
+       "position_modes": [
+        "ONE_WAY",
+        "HEDGE"
+       ],
+       "query_by_client_id": true,
+       "queue_market_when_closed": false,
+       "short_selling": false,
+       "simulation": false,
+       "status": "TRADING_UNAVAILABLE",
+       "time_in_force": [
+        "GTC",
+        "IOC",
+        "FOK",
+        "POST_ONLY"
+       ],
+       "tradable_venues": [],
+       "venue": "binance"
+      },
+      "currency": "USD",
+      "equity": null,
+      "health": "UNAVAILABLE",
+      "label": "Golden",
+      "last_sync_ms": null,
+      "live_armed_until_ms": null,
+      "modes": [],
+      "open_orders": [],
+      "positions": [],
+      "settled_cash": null,
+      "stale": true,
+      "status": "DISCONNECTED",
+      "tenant_id": "tenant-a",
+      "unsettled_cash": null,
+      "venue": "binance"
+     }
+    ]
+   },
+   "name": "accounts_after",
+   "status": 200,
+   "trace_id": "golden-069"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [
+     {
+      "field": "query.limit",
+      "message": "Input should be greater than or equal to 1"
+     }
+    ],
+    "message": "request validation failed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-070"
+   },
+   "name": "audit_bad_limit",
+   "status": 422,
+   "trace_id": "golden-070"
+  },
+  {
+   "body": {
+    "chain_valid": true,
+    "events": [
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "live_arming.denied",
+      "actor": "user:user-a",
+      "entity_id": "acct-paper-tenant-a",
+      "entity_type": "account",
+      "event_id": "id-000074",
+      "hash": "39b1cd7b8d068d644064999583e6f0605c3c37becef927b2014d32f197f03ed1",
+      "payload": {
+       "code": "TRADE_MODE_DISABLED",
+       "reason": "paper accounts never trade LIVE; arm a verified venue or broker account"
+      },
+      "prev_hash": "aebf6c53133291f760963229e8f7a07883e19747b275574e4f3525537ce67ac2",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-056",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "live_consent.denied",
+      "actor": "user:user-a",
+      "entity_id": "id-000070",
+      "entity_type": "deployment",
+      "event_id": "id-000073",
+      "hash": "aebf6c53133291f760963229e8f7a07883e19747b275574e4f3525537ce67ac2",
+      "payload": {
+       "code": "STEP_UP_REQUIRED",
+       "reason": "step-up verification failed"
+      },
+      "prev_hash": "97d673e9cb9e15233e73be77786284dc42e0a4ddb5766a52c131c294b51910c4",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-054",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "live_consent.denied",
+      "actor": "user:user-a",
+      "entity_id": "id-000070",
+      "entity_type": "deployment",
+      "event_id": "id-000072",
+      "hash": "97d673e9cb9e15233e73be77786284dc42e0a4ddb5766a52c131c294b51910c4",
+      "payload": {
+       "code": "LIVE_TRADING_DISABLED",
+       "reason": "live trading is disabled on this deployment"
+      },
+      "prev_hash": "525192a4118c0588250897f3e25403cc194b363f6e256b7405629e1a9bb8dc19",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-053",
+      "ts_ms": 1795000006000
+     }
+    ]
+   },
+   "name": "audit_account",
+   "status": 200,
+   "trace_id": "golden-071"
+  },
+  {
+   "body": {
+    "chain_valid": true,
+    "events": [
+     {
+      "account_id": "acct-binance-id-000075",
+      "action": "credential.revoked",
+      "actor": "user:user-a",
+      "entity_id": "acct-binance-id-000075",
+      "entity_type": "account",
+      "event_id": "id-000081",
+      "hash": "95711f2e321d70d27849e02238a6e0de4686be631d2175b2341e39056a71359d",
+      "payload": {
+       "envelopes_deleted": 1
+      },
+      "prev_hash": "f36189156f7425b0f6af9f2ab66df1cf88c4c8dae2c6553f7accf66d0d70dcbd",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-063",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-binance-id-000075",
+      "action": "live_arming.revoked",
+      "actor": "user:user-a",
+      "entity_id": "acct-binance-id-000075",
+      "entity_type": "account",
+      "event_id": "id-000080",
+      "hash": "f36189156f7425b0f6af9f2ab66df1cf88c4c8dae2c6553f7accf66d0d70dcbd",
+      "payload": {
+       "expires_at_ms": null,
+       "reason": "user",
+       "was_armed": false
+      },
+      "prev_hash": "d3c1767caa7a5d39cb45a4ad582397f26038aa89aefae5649a764676de1cff6e",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-062",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-binance-id-000075",
+      "action": "live_arming.denied",
+      "actor": "user:user-a",
+      "entity_id": "acct-binance-id-000075",
+      "entity_type": "account",
+      "event_id": "id-000079",
+      "hash": "d3c1767caa7a5d39cb45a4ad582397f26038aa89aefae5649a764676de1cff6e",
+      "payload": {
+       "code": "LIVE_TRADING_DISABLED",
+       "reason": "live trading is disabled on this deployment"
+      },
+      "prev_hash": "1b7a0cde4753def5d6350aac99c661e6ae462f86ecdd4f3ea692c30a43186b83",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-061",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-binance-id-000075",
+      "action": "account.verified",
+      "actor": "user:user-a",
+      "entity_id": "acct-binance-id-000075",
+      "entity_type": "account",
+      "event_id": "id-000078",
+      "hash": "1b7a0cde4753def5d6350aac99c661e6ae462f86ecdd4f3ea692c30a43186b83",
+      "payload": {
+       "status": "TRADING_UNAVAILABLE",
+       "trading": "TRADING_UNAVAILABLE"
+      },
+      "prev_hash": "4832d014510abd81cf3ae9ba564c90cc91ce6036daa528bc1a18df6533d3790f",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-060",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-binance-id-000075",
+      "action": "credential.stored",
+      "actor": "user:user-a",
+      "entity_id": "acct-binance-id-000075",
+      "entity_type": "account",
+      "event_id": "id-000077",
+      "hash": "4832d014510abd81cf3ae9ba564c90cc91ce6036daa528bc1a18df6533d3790f",
+      "payload": {
+       "fields": [
+        "api_key",
+        "api_secret"
+       ],
+       "venue": "binance",
+       "withdrawal_disabled": true
+      },
+      "prev_hash": "39b1cd7b8d068d644064999583e6f0605c3c37becef927b2014d32f197f03ed1",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-059",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "live_arming.denied",
+      "actor": "user:user-a",
+      "entity_id": "acct-paper-tenant-a",
+      "entity_type": "account",
+      "event_id": "id-000074",
+      "hash": "39b1cd7b8d068d644064999583e6f0605c3c37becef927b2014d32f197f03ed1",
+      "payload": {
+       "code": "TRADE_MODE_DISABLED",
+       "reason": "paper accounts never trade LIVE; arm a verified venue or broker account"
+      },
+      "prev_hash": "aebf6c53133291f760963229e8f7a07883e19747b275574e4f3525537ce67ac2",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-056",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "live_consent.denied",
+      "actor": "user:user-a",
+      "entity_id": "id-000070",
+      "entity_type": "deployment",
+      "event_id": "id-000073",
+      "hash": "aebf6c53133291f760963229e8f7a07883e19747b275574e4f3525537ce67ac2",
+      "payload": {
+       "code": "STEP_UP_REQUIRED",
+       "reason": "step-up verification failed"
+      },
+      "prev_hash": "97d673e9cb9e15233e73be77786284dc42e0a4ddb5766a52c131c294b51910c4",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-054",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "live_consent.denied",
+      "actor": "user:user-a",
+      "entity_id": "id-000070",
+      "entity_type": "deployment",
+      "event_id": "id-000072",
+      "hash": "97d673e9cb9e15233e73be77786284dc42e0a4ddb5766a52c131c294b51910c4",
+      "payload": {
+       "code": "LIVE_TRADING_DISABLED",
+       "reason": "live trading is disabled on this deployment"
+      },
+      "prev_hash": "525192a4118c0588250897f3e25403cc194b363f6e256b7405629e1a9bb8dc19",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-053",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "deployment.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000070",
+      "entity_type": "deployment",
+      "event_id": "id-000071",
+      "hash": "525192a4118c0588250897f3e25403cc194b363f6e256b7405629e1a9bb8dc19",
+      "payload": {
+       "account_id": "acct-paper-tenant-a",
+       "created_at_ms": 1795000006000,
+       "deployment_id": "id-000070",
+       "limits": {
+        "allowed_instruments": [
+         "mock:perp:BTCUSD"
+        ],
+        "max_daily_loss": "100",
+        "max_leverage": "1",
+        "max_notional": "1000",
+        "max_open_positions": 1
+       },
+       "live_consent": null,
+       "mode": "AUTO_LIVE",
+       "sizing": {
+        "model": "RISK_PCT",
+        "risk_pct": "1"
+       },
+       "state": "PENDING_CONSENT",
+       "strategy_version_id": "golden-auto:v2",
+       "tenant_id": "tenant-a",
+       "updated_at_ms": 1795000006000
+      },
+      "prev_hash": "953745091d4083f94ba3510c768e9927311c27404072c1eed9f1dd3af0ada641",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-052",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "deployment.disabled",
+      "actor": "user:user-a",
+      "entity_id": "id-000049",
+      "entity_type": "deployment",
+      "event_id": "id-000069",
+      "hash": "953745091d4083f94ba3510c768e9927311c27404072c1eed9f1dd3af0ada641",
+      "payload": {
+       "previous_state": "ENABLED"
+      },
+      "prev_hash": "b7f3edc46ae48ef0855589cb2972a1899e49cb0cd8df0ffb544e58894e85cb92",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-051",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "signal.rejected",
+      "actor": "service:strategy-engine",
+      "entity_id": "sig-golden-2",
+      "entity_type": "signal",
+      "event_id": "id-000068",
+      "hash": "b7f3edc46ae48ef0855589cb2972a1899e49cb0cd8df0ffb544e58894e85cb92",
+      "payload": {
+       "code": "VALIDATION_FAILED",
+       "deployment_id": "id-000049",
+       "reason": "stop is on the wrong side of entry"
+      },
+      "prev_hash": "c9ba49f12c1b7797f21ca6ee8a07676dbb2315eface377d689bab39b4e3d5cb0",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-050",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000058",
+      "entity_type": "order",
+      "event_id": "id-000067",
+      "hash": "c9ba49f12c1b7797f21ca6ee8a07676dbb2315eface377d689bab39b4e3d5cb0",
+      "payload": {
+       "client_order_id": "jid000051-tp1",
+       "filled_base": "0",
+       "mode": "PAPER",
+       "new_fills": [],
+       "state": "ACKNOWLEDGED"
+      },
+      "prev_hash": "7c04470620d332156622028c45a7eff3c4ff2ebc9de69b6cb894b442b4cae014",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000058",
+      "entity_type": "order",
+      "event_id": "id-000066",
+      "hash": "7c04470620d332156622028c45a7eff3c4ff2ebc9de69b6cb894b442b4cae014",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000051-tp1",
+       "mode": "PAPER"
+      },
+      "prev_hash": "d678c9920b489eb8211214c230574d91f0fae8c08d414f59be798fcaa1bf3a1d",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000057",
+      "entity_type": "order",
+      "event_id": "id-000065",
+      "hash": "d678c9920b489eb8211214c230574d91f0fae8c08d414f59be798fcaa1bf3a1d",
+      "payload": {
+       "client_order_id": "jid000051-sl",
+       "filled_base": "0",
+       "mode": "PAPER",
+       "new_fills": [],
+       "state": "ACKNOWLEDGED"
+      },
+      "prev_hash": "c277b44aeee52b572f427fbef215ee25f3dd0f397e1dd72d35f96f3e49ae0b22",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000057",
+      "entity_type": "order",
+      "event_id": "id-000064",
+      "hash": "c277b44aeee52b572f427fbef215ee25f3dd0f397e1dd72d35f96f3e49ae0b22",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000051-sl",
+       "mode": "PAPER"
+      },
+      "prev_hash": "7550ec9d7293821f4886b813f21919f7e4873e44c57f8365c863cdbae0639aed",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000054",
+      "entity_type": "order",
+      "event_id": "id-000063",
+      "hash": "7550ec9d7293821f4886b813f21919f7e4873e44c57f8365c863cdbae0639aed",
+      "payload": {
+       "client_order_id": "jid000051",
+       "filled_base": "0.002",
+       "mode": "PAPER",
+       "new_fills": [
+        "paper-fill-4"
+       ],
+       "state": "FILLED"
+      },
+      "prev_hash": "0445198cd49948d37e4817cac394332a50ac54232cf4ff5f971b7dd75a1ac498",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.protection_created",
+      "actor": "system:oms",
+      "entity_id": "id-000058",
+      "entity_type": "order",
+      "event_id": "id-000062",
+      "hash": "0445198cd49948d37e4817cac394332a50ac54232cf4ff5f971b7dd75a1ac498",
+      "payload": {
+       "client_order_id": "jid000051-tp1",
+       "mode": "PAPER",
+       "parent_order_id": "id-000054"
+      },
+      "prev_hash": "213ee64fadc6cf16a39b7262b6837dee268b0acde02eb4a51d8762cbf8a587b3",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.protection_created",
+      "actor": "system:oms",
+      "entity_id": "id-000057",
+      "entity_type": "order",
+      "event_id": "id-000060",
+      "hash": "213ee64fadc6cf16a39b7262b6837dee268b0acde02eb4a51d8762cbf8a587b3",
+      "payload": {
+       "client_order_id": "jid000051-sl",
+       "mode": "PAPER",
+       "parent_order_id": "id-000054"
+      },
+      "prev_hash": "88c418e0a7fb89d8867b72ee8480aad3a7519229bf56c56cc4d8a78ed4bd4920",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000054",
+      "entity_type": "order",
+      "event_id": "id-000055",
+      "hash": "88c418e0a7fb89d8867b72ee8480aad3a7519229bf56c56cc4d8a78ed4bd4920",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000051",
+       "mode": "PAPER"
+      },
+      "prev_hash": "6852c6158dbd7b14cac33f8e76e8224e0a9f019c8caae85c4c487e212433e475",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "intent.created",
+      "actor": "user:strategy-engine",
+      "entity_id": "id-000051",
+      "entity_type": "intent",
+      "event_id": "id-000053",
+      "hash": "6852c6158dbd7b14cac33f8e76e8224e0a9f019c8caae85c4c487e212433e475",
+      "payload": {
+       "decision": "ALLOW",
+       "failed_checks": [],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-a",
+        "bracket": {
+         "stop_loss": {
+          "basis": "mark",
+          "trigger": "94000"
+         },
+         "take_profit": [
+          {
+           "fraction": "1",
+           "trigger": "97000"
+          }
+         ]
+        },
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "1",
+        "limit_price": null,
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "market",
+        "position_effect": "open",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.002",
+        "reduce_only": false,
+        "side": "buy",
+        "signal_id": "sig-golden-1",
+        "source": "STRATEGY",
+        "strategy_version_id": "golden-trend:v1",
+        "time_in_force": "IOC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "c6242528b9d4dc252c64e43d7319bd97fd18a05c2edcec0104435f5ccd0d6ca5",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-048",
+      "ts_ms": 1795000006000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "deployment.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000049",
+      "entity_type": "deployment",
+      "event_id": "id-000050",
+      "hash": "c6242528b9d4dc252c64e43d7319bd97fd18a05c2edcec0104435f5ccd0d6ca5",
+      "payload": {
+       "account_id": "acct-paper-tenant-a",
+       "created_at_ms": 1795000005000,
+       "deployment_id": "id-000049",
+       "limits": {
+        "allowed_instruments": [
+         "mock:perp:BTCUSD"
+        ],
+        "max_daily_loss": "500",
+        "max_leverage": "2",
+        "max_notional": "5000",
+        "max_open_positions": 3
+       },
+       "live_consent": null,
+       "mode": "PAPER",
+       "sizing": {
+        "fixed_qty": "0.002",
+        "model": "FIXED_QTY"
+       },
+       "state": "ENABLED",
+       "strategy_version_id": "golden-trend:v1",
+       "tenant_id": "tenant-a",
+       "updated_at_ms": 1795000005000
+      },
+      "prev_hash": "33950cf498e9b1868f2d86dafebb9510aaaea73826db32bad8e2e2d04f421559",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-042",
+      "ts_ms": 1795000005000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "risk.limits_changed",
+      "actor": "user:user-a",
+      "entity_id": "acct-paper-tenant-a",
+      "entity_type": "account",
+      "event_id": "id-000048",
+      "hash": "33950cf498e9b1868f2d86dafebb9510aaaea73826db32bad8e2e2d04f421559",
+      "payload": {
+       "max_account_notional": "1000000",
+       "max_book_age_ms": "15000",
+       "max_daily_loss": "5000",
+       "max_leverage": "50",
+       "max_open_positions": "7",
+       "max_position_notional": "250000",
+       "max_price_deviation_pct": "10",
+       "max_quote_age_ms": "15000",
+       "max_signal_age_ms": "120000",
+       "max_slippage_pct": "0.5",
+       "max_spread_pct": "0.5",
+       "reject_spike_threshold": "5",
+       "reject_window_ms": "60000"
+      },
+      "prev_hash": "4e18a4c94cf4815c2b14fb6b612920b619a4b019b57408da797a68dbd29d128a",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-040",
+      "ts_ms": 1795000004000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "kill_switch.released",
+      "actor": "user:user-a",
+      "entity_id": "ACCOUNT:acct-paper-tenant-a",
+      "entity_type": "kill_switch",
+      "event_id": "id-000047",
+      "hash": "4e18a4c94cf4815c2b14fb6b612920b619a4b019b57408da797a68dbd29d128a",
+      "payload": {
+       "actor": "user:user-a",
+       "cancel_open_orders": false,
+       "changed_at_ms": 1795000004000,
+       "engaged": false,
+       "flatten_positions": false,
+       "reason": "drill over",
+       "scope": "ACCOUNT",
+       "target_id": "acct-paper-tenant-a"
+      },
+      "prev_hash": "680ad5eeb68319895d484361d79c2620e009d3b93a30b19ee6acd0b6bb98e1e7",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-035",
+      "ts_ms": 1795000004000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "risk.blocked",
+      "actor": "user:user-a",
+      "entity_id": "id-000044",
+      "entity_type": "intent",
+      "event_id": "id-000046",
+      "hash": "680ad5eeb68319895d484361d79c2620e009d3b93a30b19ee6acd0b6bb98e1e7",
+      "payload": {
+       "decision": {
+        "checks": [
+         {
+          "check": "mode.allowed",
+          "code": null,
+          "domain": "MODE",
+          "limit": null,
+          "message": "PAPER order; no real venue order is sent.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "identity.account_scope",
+          "code": null,
+          "domain": "IDENTITY",
+          "limit": null,
+          "message": "Account in scope.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "routing.venue",
+          "code": null,
+          "domain": "ACCOUNT",
+          "limit": null,
+          "message": "Paper trading on a simulated venue.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "account.state_known",
+          "code": null,
+          "domain": "ACCOUNT",
+          "limit": null,
+          "message": "No unreconciled orders or positions.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "account.margin",
+          "code": null,
+          "domain": "ACCOUNT",
+          "limit": "99286.30924925",
+          "message": "Margin available.",
+          "observed": "475.4755005",
+          "outcome": "PASS"
+         },
+         {
+          "check": "account.cash",
+          "code": null,
+          "domain": "ACCOUNT",
+          "limit": null,
+          "message": "Not a securities order.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "market.instrument_status",
+          "code": null,
+          "domain": "MARKET_STATUS",
+          "limit": null,
+          "message": "Instrument is trading.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "market.session",
+          "code": null,
+          "domain": "MARKET_STATUS",
+          "limit": null,
+          "message": "Market trades 24x7.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "data.quote_fresh",
+          "code": null,
+          "domain": "DATA_QUALITY",
+          "limit": null,
+          "message": "Using DEMO market data.",
+          "observed": "DEMO",
+          "outcome": "WARN"
+         },
+         {
+          "check": "size.quantity",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "Quantity is valid.",
+          "observed": "0.01",
+          "outcome": "PASS"
+         },
+         {
+          "check": "size.board_lot",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "No board-lot rule applies.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "size.tick",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "No price to check.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "size.price_limit",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "No daily price limit.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "size.min_notional",
+          "code": null,
+          "domain": "SIZE",
+          "limit": "5",
+          "message": "Notional valid.",
+          "observed": "950.001",
+          "outcome": "PASS"
+         },
+         {
+          "check": "size.leverage",
+          "code": null,
+          "domain": "SIZE",
+          "limit": "20",
+          "message": "Leverage within limits.",
+          "observed": "2",
+          "outcome": "PASS"
+         },
+         {
+          "check": "size.cash_account",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "Not a securities order.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "size.price_band",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "Market order.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "size.order_type",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "Order type supported.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "size.reduce_only",
+          "code": null,
+          "domain": "SIZE",
+          "limit": null,
+          "message": "Opening order.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "exposure.notional",
+          "code": null,
+          "domain": "EXPOSURE",
+          "limit": "1000000",
+          "message": "Exposure within limits.",
+          "observed": "2375.001",
+          "outcome": "PASS"
+         },
+         {
+          "check": "exposure.daily_loss",
+          "code": null,
+          "domain": "EXPOSURE",
+          "limit": "5000",
+          "message": "Daily loss within limit.",
+          "observed": "1.18850075",
+          "outcome": "PASS"
+         },
+         {
+          "check": "liquidity.spread",
+          "code": null,
+          "domain": "LIQUIDITY",
+          "limit": "0.5",
+          "message": "Spread acceptable.",
+          "observed": "0.0002105263157894736842105263158",
+          "outcome": "PASS"
+         },
+         {
+          "check": "liquidity.slippage",
+          "code": null,
+          "domain": "LIQUIDITY",
+          "limit": "0.5",
+          "message": "Slippage acceptable.",
+          "observed": "0",
+          "outcome": "PASS"
+         },
+         {
+          "check": "decision.strategy",
+          "code": null,
+          "domain": "DECISION_QUALITY",
+          "limit": null,
+          "message": "Manual order.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "duplicate.guard",
+          "code": null,
+          "domain": "DUPLICATE",
+          "limit": null,
+          "message": "No duplicate.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "connectivity.adapter",
+          "code": null,
+          "domain": "CONNECTIVITY",
+          "limit": null,
+          "message": "Venue connection healthy.",
+          "observed": null,
+          "outcome": "PASS"
+         },
+         {
+          "check": "kill_switch.engaged",
+          "code": "KILL_SWITCH_ENGAGED",
+          "domain": "KILL_SWITCH",
+          "limit": null,
+          "message": "Kill switch engaged; new exposure is blocked.",
+          "observed": "ACCOUNT",
+          "outcome": "FAIL"
+         },
+         {
+          "check": "protection.stop_loss",
+          "code": null,
+          "domain": "PROTECTION",
+          "limit": null,
+          "message": "No protective orders requested.",
+          "observed": null,
+          "outcome": "SKIP"
+         },
+         {
+          "check": "protection.bracket_orders",
+          "code": null,
+          "domain": "PROTECTION",
+          "limit": null,
+          "message": "No protective orders.",
+          "observed": null,
+          "outcome": "SKIP"
+         }
+        ],
+        "decision": "BLOCK",
+        "evaluated_at_ms": 1795000004000,
+        "policy_version": "risk-policy-2026.11.1",
+        "reservation_id": null
+       }
+      },
+      "prev_hash": "b9066d95d48e63573fa626a40f867456de12a12a5086f8145996a401ad9d96ec",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-033",
+      "ts_ms": 1795000004000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "intent.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000044",
+      "entity_type": "intent",
+      "event_id": "id-000045",
+      "hash": "b9066d95d48e63573fa626a40f867456de12a12a5086f8145996a401ad9d96ec",
+      "payload": {
+       "decision": "BLOCK",
+       "failed_checks": [
+        "kill_switch.engaged"
+       ],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-a",
+        "bracket": null,
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "2",
+        "limit_price": null,
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "market",
+        "position_effect": "open",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.01",
+        "reduce_only": false,
+        "side": "buy",
+        "signal_id": null,
+        "source": "MANUAL_TICKET",
+        "strategy_version_id": null,
+        "time_in_force": "IOC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "8173511d0bf93acbf388ffaecef33d4e80102ce09153a96ecd2f1fcf2f49c1d0",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-033",
+      "ts_ms": 1795000004000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "kill_switch.engaged",
+      "actor": "user:user-a",
+      "entity_id": "ACCOUNT:acct-paper-tenant-a",
+      "entity_type": "kill_switch",
+      "event_id": "id-000043",
+      "hash": "8173511d0bf93acbf388ffaecef33d4e80102ce09153a96ecd2f1fcf2f49c1d0",
+      "payload": {
+       "actor": "user:user-a",
+       "cancel_open_orders": true,
+       "changed_at_ms": 1795000004000,
+       "engaged": true,
+       "flatten_positions": false,
+       "reason": "drill",
+       "scope": "ACCOUNT",
+       "target_id": "acct-paper-tenant-a"
+      },
+      "prev_hash": "c448f4e82bfd148b4e4d2df7743810631d5cf2ca0b618d0229230ef99c87e4ee",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-032",
+      "ts_ms": 1795000004000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000033",
+      "entity_type": "order",
+      "event_id": "id-000042",
+      "hash": "c448f4e82bfd148b4e4d2df7743810631d5cf2ca0b618d0229230ef99c87e4ee",
+      "payload": {
+       "client_order_id": "jid000026-tp1",
+       "filled_base": "0",
+       "mode": "PAPER",
+       "new_fills": [],
+       "state": "ACKNOWLEDGED"
+      },
+      "prev_hash": "1c9a973c0cb28437c7d11c951b0176d1b4501903cebc30b84fb2ac44586e8e7b",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000033",
+      "entity_type": "order",
+      "event_id": "id-000041",
+      "hash": "1c9a973c0cb28437c7d11c951b0176d1b4501903cebc30b84fb2ac44586e8e7b",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000026-tp1",
+       "mode": "PAPER"
+      },
+      "prev_hash": "59227189d41be6dace3ef3685117a2e16c4ccf85846b20570135404dff21de6b",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000032",
+      "entity_type": "order",
+      "event_id": "id-000040",
+      "hash": "59227189d41be6dace3ef3685117a2e16c4ccf85846b20570135404dff21de6b",
+      "payload": {
+       "client_order_id": "jid000026-sl",
+       "filled_base": "0",
+       "mode": "PAPER",
+       "new_fills": [],
+       "state": "ACKNOWLEDGED"
+      },
+      "prev_hash": "e4efd956d78f7ff56d3e90124b6172c78b74fa449a9c9501b7caad0e7d888d4f",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000032",
+      "entity_type": "order",
+      "event_id": "id-000039",
+      "hash": "e4efd956d78f7ff56d3e90124b6172c78b74fa449a9c9501b7caad0e7d888d4f",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000026-sl",
+       "mode": "PAPER"
+      },
+      "prev_hash": "abfbd22ed3f593d708cba8991ff31da88ef1001f088b0bd1624f11f2bc62b4ea",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000029",
+      "entity_type": "order",
+      "event_id": "id-000038",
+      "hash": "abfbd22ed3f593d708cba8991ff31da88ef1001f088b0bd1624f11f2bc62b4ea",
+      "payload": {
+       "client_order_id": "jid000026",
+       "filled_base": "0.01",
+       "mode": "PAPER",
+       "new_fills": [
+        "paper-fill-3"
+       ],
+       "state": "FILLED"
+      },
+      "prev_hash": "30bf2c5030b381248aaaf0b6a3ebc0a425f53654af2584d74b5a878bfb3e34dc",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.protection_created",
+      "actor": "system:oms",
+      "entity_id": "id-000033",
+      "entity_type": "order",
+      "event_id": "id-000037",
+      "hash": "30bf2c5030b381248aaaf0b6a3ebc0a425f53654af2584d74b5a878bfb3e34dc",
+      "payload": {
+       "client_order_id": "jid000026-tp1",
+       "mode": "PAPER",
+       "parent_order_id": "id-000029"
+      },
+      "prev_hash": "7366f5e42889b6aab8dad48b234802785055784a388f67b833f15f3073d8b21d",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.protection_created",
+      "actor": "system:oms",
+      "entity_id": "id-000032",
+      "entity_type": "order",
+      "event_id": "id-000035",
+      "hash": "7366f5e42889b6aab8dad48b234802785055784a388f67b833f15f3073d8b21d",
+      "payload": {
+       "client_order_id": "jid000026-sl",
+       "mode": "PAPER",
+       "parent_order_id": "id-000029"
+      },
+      "prev_hash": "78e5eb2549db6fac9157cd8fd340cb6d5df02472d0cbba8f7083873e2d9fea8c",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000029",
+      "entity_type": "order",
+      "event_id": "id-000030",
+      "hash": "78e5eb2549db6fac9157cd8fd340cb6d5df02472d0cbba8f7083873e2d9fea8c",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000026",
+       "mode": "PAPER"
+      },
+      "prev_hash": "705ca3ce45038f25bba024107726dbb31614862ceee2917fce7619b8ffdd5946",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "intent.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000026",
+      "entity_type": "intent",
+      "event_id": "id-000028",
+      "hash": "705ca3ce45038f25bba024107726dbb31614862ceee2917fce7619b8ffdd5946",
+      "payload": {
+       "decision": "ALLOW",
+       "failed_checks": [],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-a",
+        "bracket": {
+         "stop_loss": {
+          "basis": "mark",
+          "trigger": "90000"
+         },
+         "take_profit": [
+          {
+           "fraction": "1",
+           "trigger": "99000"
+          }
+         ]
+        },
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "2",
+        "limit_price": null,
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "market",
+        "position_effect": "open",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.01",
+        "reduce_only": false,
+        "side": "buy",
+        "signal_id": null,
+        "source": "MANUAL_TICKET",
+        "strategy_version_id": null,
+        "time_in_force": "IOC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "3e7dfe00d1d70fde2d81e9160aef6676c6feddcbced36b2fbb263b9cec65937d",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-030",
+      "ts_ms": 1795000003000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000022",
+      "entity_type": "order",
+      "event_id": "id-000025",
+      "hash": "3e7dfe00d1d70fde2d81e9160aef6676c6feddcbced36b2fbb263b9cec65937d",
+      "payload": {
+       "client_order_id": "jid000019",
+       "filled_base": "0.005",
+       "mode": "PAPER",
+       "new_fills": [
+        "paper-fill-2"
+       ],
+       "state": "FILLED"
+      },
+      "prev_hash": "b8ef8cb5bef1ecfb27d663b42f60b7e75a9d6c61cd916d39548fd6cc638c6a84",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-029",
+      "ts_ms": 1795000002000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000022",
+      "entity_type": "order",
+      "event_id": "id-000023",
+      "hash": "b8ef8cb5bef1ecfb27d663b42f60b7e75a9d6c61cd916d39548fd6cc638c6a84",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000019",
+       "mode": "PAPER"
+      },
+      "prev_hash": "d318615cfc86e910c7d1af128023c1ff7ffe3433b91446932466dc13fb38a375",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-029",
+      "ts_ms": 1795000002000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "intent.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000019",
+      "entity_type": "intent",
+      "event_id": "id-000021",
+      "hash": "d318615cfc86e910c7d1af128023c1ff7ffe3433b91446932466dc13fb38a375",
+      "payload": {
+       "decision": "ALLOW",
+       "failed_checks": [],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-a",
+        "bracket": null,
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "2",
+        "limit_price": null,
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "market",
+        "position_effect": "reduce",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.005",
+        "reduce_only": true,
+        "side": "sell",
+        "signal_id": null,
+        "source": "MANUAL_TICKET",
+        "strategy_version_id": null,
+        "time_in_force": "IOC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "5dad6e2a4e4eeae69242f164f6c1356871ec7b6239270ed9213493d487e3cc1d",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-029",
+      "ts_ms": 1795000002000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000013",
+      "entity_type": "order",
+      "event_id": "id-000018",
+      "hash": "5dad6e2a4e4eeae69242f164f6c1356871ec7b6239270ed9213493d487e3cc1d",
+      "payload": {
+       "client_order_id": "jid000010",
+       "filled_base": "0",
+       "mode": "PAPER",
+       "new_fills": [],
+       "state": "CANCELED"
+      },
+      "prev_hash": "c1c8c4ac4849a4273cd5826c5c57ffc9cb51fceaa02b5b110c227acb7c5c8a7c",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-026",
+      "ts_ms": 1795000001000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.cancel_requested",
+      "actor": "system:oms",
+      "entity_id": "id-000013",
+      "entity_type": "order",
+      "event_id": "id-000017",
+      "hash": "c1c8c4ac4849a4273cd5826c5c57ffc9cb51fceaa02b5b110c227acb7c5c8a7c",
+      "payload": {
+       "actor": "user:user-a",
+       "client_order_id": "jid000010",
+       "mode": "PAPER"
+      },
+      "prev_hash": "4479db1436e815289bd9ac47275c50ab909a146eaf476124924e59a6e87ea89f",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-026",
+      "ts_ms": 1795000001000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.amended",
+      "actor": "system:oms",
+      "entity_id": "id-000013",
+      "entity_type": "order",
+      "event_id": "id-000016",
+      "hash": "4479db1436e815289bd9ac47275c50ab909a146eaf476124924e59a6e87ea89f",
+      "payload": {
+       "actor": "user:user-a",
+       "client_order_id": "jid000010",
+       "limit_price": "90500",
+       "mode": "PAPER",
+       "quantity_base": null,
+       "trigger_price": null
+      },
+      "prev_hash": "c9b78fc91f8f621c8bf2a06dd8694a16b72b67528625c35d43b121429441de52",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-023",
+      "ts_ms": 1795000001000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000013",
+      "entity_type": "order",
+      "event_id": "id-000015",
+      "hash": "c9b78fc91f8f621c8bf2a06dd8694a16b72b67528625c35d43b121429441de52",
+      "payload": {
+       "client_order_id": "jid000010",
+       "filled_base": "0",
+       "mode": "PAPER",
+       "new_fills": [],
+       "state": "ACKNOWLEDGED"
+      },
+      "prev_hash": "3251336f869fca5d7d0de1898d44016ee1651f45fbeb5c9df1a96af5bb724bed",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-022",
+      "ts_ms": 1795000001000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000013",
+      "entity_type": "order",
+      "event_id": "id-000014",
+      "hash": "3251336f869fca5d7d0de1898d44016ee1651f45fbeb5c9df1a96af5bb724bed",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000010",
+       "mode": "PAPER"
+      },
+      "prev_hash": "7fee5434d76036754496ce61df9f65d4df7b901ca760cdc92f83cd64a62c3152",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-022",
+      "ts_ms": 1795000001000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "intent.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000010",
+      "entity_type": "intent",
+      "event_id": "id-000012",
+      "hash": "7fee5434d76036754496ce61df9f65d4df7b901ca760cdc92f83cd64a62c3152",
+      "payload": {
+       "decision": "ALLOW",
+       "failed_checks": [],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-a",
+        "bracket": null,
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "2",
+        "limit_price": "90000",
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "limit",
+        "position_effect": "open",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.01",
+        "reduce_only": false,
+        "side": "buy",
+        "signal_id": null,
+        "source": "MANUAL_TICKET",
+        "strategy_version_id": null,
+        "time_in_force": "GTC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "11047bd5520888b1d3d5c7544449d316d9873ab80a81049823d1be3ef16d50c9",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-022",
+      "ts_ms": 1795000001000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000006",
+      "entity_type": "order",
+      "event_id": "id-000009",
+      "hash": "11047bd5520888b1d3d5c7544449d316d9873ab80a81049823d1be3ef16d50c9",
+      "payload": {
+       "client_order_id": "jid000003",
+       "filled_base": "0.01",
+       "mode": "PAPER",
+       "new_fills": [
+        "paper-fill-1"
+       ],
+       "state": "FILLED"
+      },
+      "prev_hash": "a38b8386480024772e698f4374df171f910def20bf9f919a1f9a6b12d6988a6b",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-006",
+      "ts_ms": 1795000000000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000006",
+      "entity_type": "order",
+      "event_id": "id-000007",
+      "hash": "a38b8386480024772e698f4374df171f910def20bf9f919a1f9a6b12d6988a6b",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000003",
+       "mode": "PAPER"
+      },
+      "prev_hash": "456c77374f8785cafcb454dcfe4db1cd6e7717d8b4d12e5cc621ce422fcaac4d",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-006",
+      "ts_ms": 1795000000000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "intent.created",
+      "actor": "user:user-a",
+      "entity_id": "id-000003",
+      "entity_type": "intent",
+      "event_id": "id-000005",
+      "hash": "456c77374f8785cafcb454dcfe4db1cd6e7717d8b4d12e5cc621ce422fcaac4d",
+      "payload": {
+       "decision": "ALLOW",
+       "failed_checks": [],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-a",
+        "bracket": null,
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "2",
+        "limit_price": null,
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "market",
+        "position_effect": "open",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.01",
+        "reduce_only": false,
+        "side": "buy",
+        "signal_id": null,
+        "source": "MANUAL_TICKET",
+        "strategy_version_id": null,
+        "time_in_force": "IOC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "1a9f9dfbc4af4b794f76f3b414c92b3d3cdf64ced182750962e43645cb9d31d3",
+      "tenant_id": "tenant-a",
+      "trace_id": "golden-006",
+      "ts_ms": 1795000000000
+     },
+     {
+      "account_id": "acct-paper-tenant-a",
+      "action": "account.paper_provisioned",
+      "actor": "system",
+      "entity_id": "acct-paper-tenant-a",
+      "entity_type": "account",
+      "event_id": "id-000001",
+      "hash": "1a9f9dfbc4af4b794f76f3b414c92b3d3cdf64ced182750962e43645cb9d31d3",
+      "payload": {
+       "starting_equity": "100000"
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tenant_id": "tenant-a",
+      "trace_id": "no-trace",
+      "ts_ms": 1795000000000
+     }
+    ]
+   },
+   "name": "audit",
+   "status": 200,
+   "trace_id": "golden-072"
+  },
+  {
+   "body": {
+    "chain_valid": true,
+    "events": [
+     {
+      "account_id": "acct-paper-tenant-b",
+      "action": "order.updated",
+      "actor": "system:oms",
+      "entity_id": "id-000085",
+      "entity_type": "order",
+      "event_id": "id-000088",
+      "hash": "6aa1c154dbfbf881513bcce2f37fbdbe95902e49ef8eb558a6f024cc844e6b47",
+      "payload": {
+       "client_order_id": "jid000082",
+       "filled_base": "0.01",
+       "mode": "PAPER",
+       "new_fills": [
+        "paper-fill-5"
+       ],
+       "state": "FILLED"
+      },
+      "prev_hash": "4ba5e9d340d6cda2a011c15acf2a828583e12da56b1b737cbd5970cfc0f6f9de",
+      "tenant_id": "tenant-b",
+      "trace_id": "golden-068",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-paper-tenant-b",
+      "action": "order.submitted",
+      "actor": "system:oms",
+      "entity_id": "id-000085",
+      "entity_type": "order",
+      "event_id": "id-000086",
+      "hash": "4ba5e9d340d6cda2a011c15acf2a828583e12da56b1b737cbd5970cfc0f6f9de",
+      "payload": {
+       "adapter_mode": "PAPER",
+       "attempt": 1,
+       "client_order_id": "jid000082",
+       "mode": "PAPER"
+      },
+      "prev_hash": "456d6b894bfd74b364b95fcf0214421d5a03984464d3d2cd77abff947445e45f",
+      "tenant_id": "tenant-b",
+      "trace_id": "golden-068",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-paper-tenant-b",
+      "action": "intent.created",
+      "actor": "user:user-b",
+      "entity_id": "id-000082",
+      "entity_type": "intent",
+      "event_id": "id-000084",
+      "hash": "456d6b894bfd74b364b95fcf0214421d5a03984464d3d2cd77abff947445e45f",
+      "payload": {
+       "decision": "ALLOW",
+       "failed_checks": [],
+       "policy_version": "risk-policy-2026.11.1",
+       "request": {
+        "account_id": "acct-paper-tenant-b",
+        "bracket": null,
+        "expires_at_ms": null,
+        "instrument_id": "mock:perp:BTCUSD",
+        "leverage": "2",
+        "limit_price": null,
+        "margin_mode": "isolated",
+        "mode": "PAPER",
+        "order_type": "market",
+        "position_effect": "open",
+        "preview_token": "[REDACTED]",
+        "quantity_base": "0.01",
+        "reduce_only": false,
+        "side": "sell",
+        "signal_id": null,
+        "source": "MANUAL_TICKET",
+        "strategy_version_id": null,
+        "time_in_force": "IOC",
+        "trigger_basis": null,
+        "trigger_price": null
+       }
+      },
+      "prev_hash": "e309c37d3de00b2da9b84215816129c98f8db7b04d25b609bcd06baf7d0d213d",
+      "tenant_id": "tenant-b",
+      "trace_id": "golden-068",
+      "ts_ms": 1795000007000
+     },
+     {
+      "account_id": "acct-paper-tenant-b",
+      "action": "account.paper_provisioned",
+      "actor": "system",
+      "entity_id": "acct-paper-tenant-b",
+      "entity_type": "account",
+      "event_id": "id-000002",
+      "hash": "e309c37d3de00b2da9b84215816129c98f8db7b04d25b609bcd06baf7d0d213d",
+      "payload": {
+       "starting_equity": "100000"
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tenant_id": "tenant-b",
+      "trace_id": "no-trace",
+      "ts_ms": 1795000000000
+     }
+    ]
+   },
+   "name": "audit_b",
+   "status": 200,
+   "trace_id": "golden-073"
+  },
+  {
+   "body": {
+    "code": "VALIDATION_FAILED",
+    "field_errors": [],
+    "message": "Method Not Allowed",
+    "retryable": false,
+    "source_status": null,
+    "trace_id": "golden-074"
+   },
+   "name": "method_not_allowed",
+   "status": 405,
+   "trace_id": "golden-074"
+  }
+ ]
+}

@@ -1796,6 +1796,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-execution-engine"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "data-encoding",
+ "futures-util",
+ "joseph-execution-core",
+ "jsonschema",
+ "reqwest",
+ "ring",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "joseph-indicators"
 version = "0.1.0"
 dependencies = [

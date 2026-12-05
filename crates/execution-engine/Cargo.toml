@@ -1,0 +1,33 @@
+[package]
+name = "joseph-execution-engine"
+version = "0.1.0"
+description = "Execution service: SQL storage, credential vault, HTTP/WS API and background loops around joseph-execution-core."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "joseph_execution_engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "joseph-execution-engine"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+data-encoding.workspace = true
+futures-util.workspace = true
+joseph-execution-core = { path = "../execution-core" }
+ring.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+
+[dev-dependencies]
+jsonschema = { workspace = true, features = ["arbitrary-precision"] }
+reqwest.workspace = true
+tokio-tungstenite.workspace = true
