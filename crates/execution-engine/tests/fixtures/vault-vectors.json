@@ -1,0 +1,99 @@
+{
+ "master_key_hex": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+ "vectors": [
+  {
+   "fields": {
+    "api_key": "ak-test-0001",
+    "api_secret": "sk-test-0002"
+   },
+   "data_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "nonce": "6465666768696a6b6c6d6e6f",
+   "wrap_nonce": "c8c9cacbcccdcecfd0d1d2d3",
+   "envelope": {
+    "v": "1",
+    "alg": "AES-256-GCM",
+    "key_id": "local-1",
+    "wrapped_key": "Ajrwm8PZRkN28tKGqVdYj9komdv2OCwQ7OVKgFngelXqfunHj0npb-GCddgksvcv",
+    "wrap_nonce": "yMnKy8zNzs_Q0dLT",
+    "nonce": "ZGVmZ2hpamtsbW5v",
+    "ciphertext": "Mzm_FhC2PftHQGXI-AQB0DandX6mXMNClvOAaNnC1SHLmiWjPnfvJsfTWkyWb76qaC-11xB6cwqHwI-RAvx1YkoiARdY3BLaXw=="
+   }
+  },
+  {
+   "fields": {
+    "account": "DU1234567"
+   },
+   "data_key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "nonce": "000000000000000000000000",
+   "wrap_nonce": "010101010101010101010101",
+   "envelope": {
+    "v": "1",
+    "alg": "AES-256-GCM",
+    "key_id": "local-1",
+    "wrapped_key": "qBAHVYoCbxO6xc-AiWiO-IPgYxFauLxy1iBmY4NcimuPew9asi8OHmvzTOlzaw5l",
+    "wrap_nonce": "AQEBAQEBAQEBAQEB",
+    "nonce": "AAAAAAAAAAAAAAAA",
+    "ciphertext": "vOsMnK7ztXFmJH_s3mCBMV0VZQwpLDTU2VcwnZk9VTDLWwtITs-Jcw=="
+   }
+  },
+  {
+   "fields": {
+    "api_key": "ak-test-0001",
+    "api_secret": "sk-test-0002"
+   },
+   "envelope": {
+    "v": "1",
+    "alg": "AES-256-GCM",
+    "key_id": "local-1",
+    "wrapped_key": "8OrwOI6m5WxymnEA7j8muCfgSYCyoqZAsgXKA67TU8WzmCLU9ratty4x_SdXrkPy",
+    "wrap_nonce": "wmMHUJK9Re2F6A2n",
+    "nonce": "2LUxzN90Qoe59Xnq",
+    "ciphertext": "HlJc83zJzLrrvUNnVpL4xqHlIxoxiJE3KbJmOH_qERxrYUxRcedOPvt_redcp6dewlMyled3CThI9MjWOJAduznp30qF2veCzg=="
+   }
+  },
+  {
+   "fields": {
+    "account": "DU1234567"
+   },
+   "envelope": {
+    "v": "1",
+    "alg": "AES-256-GCM",
+    "key_id": "local-1",
+    "wrapped_key": "rVFAKjPVxGIyswhG_9j9unWRYrnBS__5hVIa62gso-zUPvFBR6z6rjX2YDXg3nUe",
+    "wrap_nonce": "B9TJctyi5En_eJLd",
+    "nonce": "Kmf_8q1Notg4LXvr",
+    "ciphertext": "YUBVg3hFtqN7iXjIilQDIZ0-WhiBi92hPMte3Disx5x7XKLQrxXaLg=="
+   }
+  },
+  {
+   "fields": {
+    "agent_private_key": "0xabc",
+    "label": "é \"quoted\" \\ ünïcode 🙂"
+   },
+   "envelope": {
+    "v": "1",
+    "alg": "AES-256-GCM",
+    "key_id": "local-1",
+    "wrapped_key": "LG26tRbQwEWq1Rgr-uuTQWr3ZJWiJXdZeiC5WsbVcqd5WyTqA7VbXGyB-LibvwFV",
+    "wrap_nonce": "aRZBZO5eT1tFYA1M",
+    "nonce": "a6kWjyx8yJLauIS0",
+    "ciphertext": "7UbOk8K3_zVlaKxzIRO9tYcF-z58xHqojffOPAA88q_Oj4apPbnlRQumJdttgXBIwdIS1EuyADx_ZAIt65OPCo8sx7qDavkyH1oGB6FGlQO2e8lRzjrdxv0QgUsSQSdCxeuzEqXvrOKOhWPrB5I="
+   }
+  },
+  {
+   "fields": {
+    "api_key": "ak-test-0001",
+    "api_secret": "sk-test-0002"
+   },
+   "envelope": {
+    "v": "1",
+    "alg": "AES-256-GCM",
+    "key_id": "rotated-2",
+    "wrapped_key": "OuyDKEquRHFAJgvQqE5Vh0kznJMTOcnIBa7Ck27wBPFoUPRLGJ5CEXGeVg6KdNez",
+    "wrap_nonce": "F2vbQFY8RTz2zHhx",
+    "nonce": "tIjPJI5KpMRLDnbc",
+    "ciphertext": "aN0WkF-puwC6yCtNUw1uavpRKKp1L2HU9YetoMmuZM9bdz2EIiMvLfUqNVeMjJewDnheUB0F5WsYwHR3rexGwgIJBh2YfmcNzA=="
+   }
+  }
+ ]
+}

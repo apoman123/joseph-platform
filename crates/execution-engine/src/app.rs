@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Composition root: wires storage, vault, simulators, the core's OMS,
+//! kill switch, LIVE gate and reconciler, and the application services
+//! (port of `bootstrap.build_container`).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use joseph_execution_core::demo_market::{DemoMarket, MOCK_BTC, MOCK_ETH, MOCK_SOL};
+use joseph_execution_core::memory::{SystemClock, Uuid7Ids};
+use joseph_execution_core::oms::kill_switch::KillSwitchService;
+use joseph_execution_core::oms::live::LiveGate;
+use joseph_execution_core::oms::preview::PreviewSigner;
+use joseph_execution_core::oms::service::{Oms, OmsDeps, OmsSettings};
+use joseph_execution_core::paper::PaperVenue;
+use joseph_execution_core::ports::{
+    AdapterResolver, Clock, CredentialVault, EventPublisher, IdGenerator, MarketData, Metrics,
+    StepUpVerifier,
+};
+use joseph_execution_core::reconciliation::Reconciler;
+use joseph_execution_core::risk::gateway::RiskGateway;
+
+use crate::config::{ClosedMarketPolicy, Settings};
+use crate::metrics::MetricsRegistry;
+use crate::redact;
+use crate::resolver::AdapterRegistry;
+use crate::services::{AccountDeps, AccountService, DeploymentService, SignalIntake};
+use crate::shadow::ShadowVenue;
+use crate::step_up::TotpStepUpVerifier;
+use crate::storage::{SqlStore, StorageError};
+use crate::streams::{DEFAULT_RETENTION, UserStreamHub};
+use crate::vault::{AesGcmVault, DEFAULT_KEY_ID, VaultError};
+
+/// Lifetime of preview tokens (Python default).
+pub const PREVIEW_TTL_MS: i64 = 30_000;
+
+/// Failure to build the engine.
+#[derive(Debug, thiserror::Error)]
+pub enum BuildError {
+    /// The database could not be opened or migrated.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    /// The vault key is invalid.
+    #[error(transparent)]
+    Vault(#[from] VaultError),
+}
+
+/// Replaceable collaborators, for tests and restart drills.
+#[derive(Default)]
+pub struct Overrides {
+    /// Time source (default: system clock).
+    pub clock: Option<Arc<dyn Clock>>,
+    /// Id generator (default: UUIDv7).
+    pub ids: Option<Arc<dyn IdGenerator>>,
+    /// DEMO market (default: a new one on the clock).
+    pub market: Option<Arc<DemoMarket>>,
+    /// PAPER simulator (default: a new one); sharing it across two engines
+    /// models a venue that outlives a service restart.
+    pub paper: Option<Arc<PaperVenue>>,
+    /// Storage (default: connect to `database_url` and migrate).
+    pub store: Option<Arc<SqlStore>>,
+}
+
+impl std::fmt::Debug for Overrides {
+    /// Writes which collaborators are replaced.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Overrides")
+            .field("clock", &self.clock.is_some())
+            .field("ids", &self.ids.is_some())
+            .field("market", &self.market.is_some())
+            .field("paper", &self.paper.is_some())
+            .field("store", &self.store.is_some())
+            .finish()
+    }
+}
+
+/// The wired service.
+pub struct Engine {
+    /// Settings.
+    pub settings: Settings,
+    /// Time source.
+    pub clock: Arc<dyn Clock>,
+    /// Id generator.
+    pub ids: Arc<dyn IdGenerator>,
+    /// Storage.
+    pub store: Arc<SqlStore>,
+    /// DEMO market gateway.
+    pub market: Arc<DemoMarket>,
+    /// PAPER simulator.
+    pub paper: Arc<PaperVenue>,
+    /// SHADOW recorder.
+    pub shadow: Arc<ShadowVenue>,
+    /// Adapter registry.
+    pub registry: Arc<AdapterRegistry>,
+    /// Credential vault.
+    pub vault: Arc<AesGcmVault>,
+    /// OMS.
+    pub oms: Arc<Oms<SqlStore>>,
+    /// Kill switches.
+    pub kill_switches: Arc<KillSwitchService<SqlStore>>,
+    /// LIVE arming and consent gate.
+    pub live: Arc<LiveGate<SqlStore>>,
+    /// Reconciler.
+    pub reconciler: Arc<Reconciler<SqlStore>>,
+    /// Accounts.
+    pub accounts: Arc<AccountService>,
+    /// Deployments.
+    pub deployments: Arc<DeploymentService>,
+    /// Signal intake.
+    pub intake: Arc<SignalIntake>,
+    /// User stream hub.
+    pub hub: Arc<UserStreamHub>,
+    /// Metrics.
+    pub metrics: Arc<MetricsRegistry>,
+    /// Instruments the DEMO walk moves.
+    pub walk_instruments: Vec<String>,
+}
+
+impl std::fmt::Debug for Engine {
+    /// Writes the settings only.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Engine")
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Engine {
+    /// Builds the engine from `settings` with `overrides`.
+    ///
+    /// # Errors
+    ///
+    /// A database or vault key failure.
+    pub fn build(settings: Settings, overrides: Overrides) -> Result<Self, BuildError> {
+        if settings.vault_key_ephemeral {
+            redact::log(
+                "WARNING",
+                "JOSEPH_VAULT_MASTER_KEY unset: using an ephemeral dev key; stored credentials \
+                 will not survive restarts",
+            );
+        }
+        let clock: Arc<dyn Clock> = overrides.clock.unwrap_or_else(|| Arc::new(SystemClock));
+        let ids: Arc<dyn IdGenerator> = overrides.ids.unwrap_or_else(|| Arc::new(Uuid7Ids));
+        let store = match overrides.store {
+            Some(store) => store,
+            None => {
+                let store = SqlStore::connect(&settings.database_url, Arc::clone(&clock))?;
+                store.migrate()?;
+                Arc::new(store)
+            }
+        };
+        let market = overrides
+            .market
+            .unwrap_or_else(|| Arc::new(DemoMarket::new(Arc::clone(&clock))));
+        let market_port: Arc<dyn MarketData> = market.clone();
+        let paper = overrides.paper.unwrap_or_else(|| {
+            let cash: HashMap<String, rust_decimal::Decimal> = settings
+                .paper_twd_starting_cash
+                .map(|twd| HashMap::from([("TWD".to_owned(), twd)]))
+                .unwrap_or_default();
+            Arc::new(
+                PaperVenue::new(Arc::clone(&market_port), Arc::clone(&clock), "paper")
+                    .with_equity(settings.paper_starting_equity, cash),
+            )
+        });
+        let shadow = Arc::new(ShadowVenue::new(
+            Arc::clone(&market_port),
+            Arc::clone(&clock),
+        ));
+        let registry = Arc::new(AdapterRegistry::new(
+            Arc::clone(&paper),
+            Arc::clone(&shadow),
+            settings.live_trading_enabled,
+        ));
+        let resolver: Arc<dyn AdapterResolver> = registry.clone();
+        let vault = Arc::new(AesGcmVault::new(
+            &settings.vault_master_key,
+            DEFAULT_KEY_ID,
+        )?);
+        let hub = Arc::new(UserStreamHub::new(Arc::clone(&clock), DEFAULT_RETENTION));
+        let metrics = Arc::new(MetricsRegistry::new());
+        let publisher: Arc<dyn EventPublisher> = hub.clone();
+        let metrics_port: Arc<dyn Metrics> = metrics.clone();
+        let step_up: Arc<dyn StepUpVerifier> = Arc::new(TotpStepUpVerifier::new(
+            settings.step_up_totp_secret.as_deref(),
+            Arc::clone(&clock),
+        ));
+        let oms = Arc::new(Oms::new(OmsDeps {
+            store: Arc::clone(&store),
+            gateway: RiskGateway::default(),
+            resolver: Arc::clone(&resolver),
+            market: Arc::clone(&market_port),
+            clock: Arc::clone(&clock),
+            ids: Arc::clone(&ids),
+            publisher: Arc::clone(&publisher),
+            metrics: Arc::clone(&metrics_port),
+            signer: PreviewSigner::new(&settings.preview_secret, PREVIEW_TTL_MS),
+            settings: OmsSettings {
+                live_trading_enabled: settings.live_trading_enabled,
+                emergency_halt: settings.emergency_halt,
+                queue_closed_market_orders: settings.closed_market_orders
+                    == ClosedMarketPolicy::Queue,
+                twd_limit_factor: settings.twd_limit_factor,
+                inline_dispatch: settings.inline_dispatch,
+                ..OmsSettings::default()
+            },
+        }));
+        let kill_switches = Arc::new(KillSwitchService::new(
+            Arc::clone(&store),
+            Arc::clone(&oms),
+            Arc::clone(&publisher),
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+        ));
+        let live = Arc::new(LiveGate::new(
+            Arc::clone(&store),
+            Arc::clone(&resolver),
+            step_up,
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+            settings.live_trading_enabled,
+            Some(settings.live_arm_max_ms),
+        ));
+        let reconciler = Arc::new(Reconciler::new(
+            Arc::clone(&store),
+            Arc::clone(&resolver),
+            Arc::clone(&oms),
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+            metrics_port,
+        ));
+        let vault_port: Arc<dyn CredentialVault> = vault.clone();
+        let accounts = Arc::new(AccountService::new(AccountDeps {
+            store: Arc::clone(&store),
+            resolver,
+            market: Arc::clone(&market_port),
+            vault: vault_port,
+            live: Arc::clone(&live),
+            clock: Arc::clone(&clock),
+            ids: Arc::clone(&ids),
+            paper_equity: settings.paper_starting_equity,
+            paper_twd: settings.paper_twd_starting_cash,
+        }));
+        let deployments = Arc::new(DeploymentService::new(
+            Arc::clone(&store),
+            Arc::clone(&live),
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+        ));
+        let intake = Arc::new(SignalIntake::new(
+            Arc::clone(&store),
+            Arc::clone(&oms),
+            market_port,
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+        ));
+        Ok(Self {
+            settings,
+            clock,
+            ids,
+            store,
+            market,
+            paper,
+            shadow,
+            registry,
+            vault,
+            oms,
+            kill_switches,
+            live,
+            reconciler,
+            accounts,
+            deployments,
+            intake,
+            hub,
+            metrics,
+            walk_instruments: vec![MOCK_BTC.into(), MOCK_ETH.into(), MOCK_SOL.into()],
+        })
+    }
+}
