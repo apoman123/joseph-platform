@@ -1,0 +1,71 @@
+[package]
+name = "joseph-terminal-desktop"
+version = "0.1.0"
+description = "Joseph Terminal desktop shell: Tauri host, OS keychain, signed updates, LAN handoff and the local agent bridge."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+build = "build.rs"
+default-run = "joseph-desktop"
+
+# The Tauri window needs the platform WebView (WebKitGTK on Linux), which the
+# workspace CI image does not have, so the GUI is a feature that is off by
+# default. Everything else (keychain, updates, handoff, agent bridge, file
+# formats) is plain library code that builds and is tested on every platform.
+[[bin]]
+name = "joseph-desktop"
+path = "src/main.rs"
+required-features = ["gui"]
+
+# The release tool is an example so the app packages, which ship every
+# binary of the crate, do not carry it.
+[[example]]
+name = "desktop-release"
+path = "examples/desktop-release.rs"
+
+[features]
+default = []
+gui = [
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:tauri-plugin-deep-link",
+    "dep:tauri-plugin-dialog",
+    "dep:tauri-plugin-single-instance",
+]
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+curve25519-dalek = { version = "4.1", features = ["digest"] }
+ed25519-dalek = { version = "2.2", features = ["rand_core"] }
+hkdf = "0.12"
+joseph-terminal-keymap = { path = "../terminal-keymap" }
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+reqwest.workspace = true
+semver = "1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle = "2.6"
+thiserror.workspace = true
+tokio.workspace = true
+url = "2.5"
+x25519-dalek = "2.0"
+zeroize = "1.8"
+
+# Tilde ranges keep the Tauri stack on the last releases that build with the
+# workspace's Rust 1.88: Tauri 2.12+ moves to gtk-rs 0.19, which needs 1.92.
+tauri = { version = "~2.11", features = ["tray-icon", "image-png"], optional = true }
+tauri-plugin-deep-link = { version = "~2.4", optional = true }
+tauri-plugin-dialog = { version = "~2.7", optional = true }
+tauri-plugin-single-instance = { version = "~2.4", features = ["deep-link"], optional = true }
+
+[build-dependencies]
+# `cargo tauri build` rewrites this line unless it lists `features`.
+tauri-build = { version = "~2.6", features = [], optional = true }
+
+[dev-dependencies]
+axum.workspace = true
+tempfile = "3.20"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

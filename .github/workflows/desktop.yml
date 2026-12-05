@@ -1,0 +1,109 @@
+# Desktop packages of the Joseph Terminal shell (crates/terminal-desktop).
+# Manual only: builds the Tauri app on Linux (.deb, AppImage), macOS (.app,
+# .dmg) and Windows (.msi), runs the shell's tests on each platform and
+# uploads the packages. With `sign` on, macOS builds are signed and
+# notarized and Windows installers signed with the repository secrets
+# listed below; without it the packages are unsigned test builds.
+#
+# Repository variables (optional): JOSEPH_UPDATE_PUBLIC_KEYS (comma-separated
+# base64 Ed25519 keys pinned in the build), JOSEPH_UPDATE_FEED_URL.
+# Secrets for `sign`: APPLE_CERTIFICATE (base64 .p12),
+# APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID,
+# APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID,
+# WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD.
+name: desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign (and notarize on macOS) with the repository secrets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu keeps the AppImage's glibc floor low.
+          - name: Linux (.deb, AppImage)
+            os: ubuntu-22.04
+            bundles: deb,appimage
+          - name: macOS (.app, .dmg)
+            os: macos-14
+            bundles: app,dmg
+          - name: Windows (.msi)
+            os: windows-latest
+            bundles: msi
+    env:
+      CARGO_BUILD_JOBS: '4'
+      JOSEPH_UPDATE_PUBLIC_KEYS: ${{ vars.JOSEPH_UPDATE_PUBLIC_KEYS }}
+      JOSEPH_UPDATE_FEED_URL: ${{ vars.JOSEPH_UPDATE_FEED_URL }}
+      # linuxdeploy and appimagetool are AppImages; runners have no FUSE.
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the WebKitGTK and tray libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev patchelf file
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version 2.13.0 --locked
+      - name: Shell tests (no window)
+        run: cargo +1.88.0 test --locked -p joseph-terminal-desktop
+      - name: Build the app (unsigned)
+        if: ${{ !inputs.sign }}
+        working-directory: crates/terminal-desktop
+        run: cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+      - name: Build, sign and notarize the app (macOS)
+        if: ${{ inputs.sign && runner.os == 'macOS' }}
+        working-directory: crates/terminal-desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+      - name: Build and sign the app (Windows)
+        if: ${{ inputs.sign && runner.os == 'Windows' }}
+        working-directory: crates/terminal-desktop
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'joseph-signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          $config = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Depth 4 -Compress
+          cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} --config $config -- --locked
+      - name: Build the app (Linux, signed run)
+        if: ${{ inputs.sign && runner.os == 'Linux' }}
+        working-directory: crates/terminal-desktop
+        run: cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joseph-terminal-desktop-${{ runner.os }}
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app
+            target/release/bundle/msi/*.msi
+          if-no-files-found: error
