@@ -40,6 +40,9 @@ Windows 機器，以及同資料的視覺對照，這些無法只靠本 reposito
 - 階段 5：`execution-core` 與 `execution-engine` 讓 PAPER、SHADOW 端到端運作，
   與 Python 互讀資料庫與 vault；LIVE 一律拒單，仍由 Python 負責。Rust 系統
   測試 harness 對兩個 Python 引擎跑過 68 個跨服務案例。
+- 階段 6：`terminal-desktop`（Tauri）提供系統匣、單一實例、`joseph://` 連結、
+  OS keychain、簽章更新與回滾、LAN 交接和預設關閉的 agent bridge；Linux 的
+  `.deb` 與 AppImage 已建置並在虛擬顯示器上執行，macOS 與 Windows 尚未驗證。
 
 主要待辦：維護者核可 MIT 改授權（已在本機分支準備好，未合併）、各憑證來源
 的實測、OANDA／Yahoo／Upstox／IBKR 等後續市場、Rust 券商與交易所下單

@@ -11,8 +11,7 @@
  * the market overview.
  */
 
-import {expect, test} from '@playwright/test';
-import type {Locator, Page} from '@playwright/test';
+import {expect, test, type Locator, type Page} from '@playwright/test';
 
 /**
  * Opens the Terminal and waits for the default chart's history.
@@ -64,10 +63,16 @@ test('renders candles at the device pixel ratio and pans into older history', as
   const canvas = await openTerminal(page);
   const pixels = await canvas.evaluate((element: HTMLCanvasElement) => {
     const context = element.getContext('2d');
-    const data = context?.getImageData(0, 0, element.width, element.height).data;
+    const data = context?.getImageData(
+      0,
+      0,
+      element.width,
+      element.height
+    ).data;
     const colors = new Set<number>();
     for (let i = 0; data && i < data.length; i += 4 * 97) {
-      colors.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+      const [red = 0, green = 0, blue = 0] = data.subarray(i, i + 3);
+      colors.add((red << 16) | (green << 8) | blue);
     }
     return {
       colors: colors.size,
@@ -85,7 +90,9 @@ test('renders candles at the device pixel ratio and pans into older history', as
     .toBeLessThan(end);
   const firstBar = await numberAttribute(canvas, 'data-first-ms');
   // 500 bars load first; dragging about 600 bars reaches the paging edge.
-  for (let i = 0; i < 8; i++) await drag(page, canvas, 600);
+  for (let i = 0; i < 8; i++) {
+    await drag(page, canvas, 600);
+  }
   await expect
     .poll(() => numberAttribute(canvas, 'data-first-ms'))
     .toBeLessThan(firstBar);
@@ -122,7 +129,9 @@ test('switches intervals and workspaces', async ({page}) => {
   await expect(canvas).toHaveAttribute('aria-label', /^BTCUSDT 15m/);
 
   await page.getByRole('button', {name: 'New workspace'}).click();
-  const tabs = page.getByRole('navigation', {name: 'Workspaces'}).getByRole('tab');
+  const tabs = page
+    .getByRole('navigation', {name: 'Workspaces'})
+    .getByRole('tab');
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', {name: 'Open ETHUSDT Binance perp'}).click();
@@ -181,7 +190,10 @@ test('adds overlay and pane indicators from the registry', async ({page}) => {
 
   await page.getByRole('button', {name: 'Indicators', exact: true}).click();
   await dialog.getByLabel('Indicators query').fill('relative strength');
-  await dialog.getByRole('option', {name: /Relative Strength Index/}).first().click();
+  await dialog
+    .getByRole('option', {name: /Relative Strength Index/})
+    .first()
+    .click();
   await expect(canvas).toHaveAttribute('data-studies', 'ema rsi');
   const legend = page.getByRole('list', {name: 'Indicators on the chart'});
   await legend.getByRole('button', {name: /^Remove EMA/}).click();
@@ -197,7 +209,9 @@ test('opens the market overview with Alt+M and charts a crypto tile', async ({
   const overview = page.getByRole('region', {name: 'Market overview'});
   await expect(overview).toBeVisible();
   await expect(canvas).toBeHidden();
-  await expect(overview.getByText('S&P 500 sample', {exact: false})).toBeVisible();
+  await expect(
+    overview.getByText('S&P 500 sample', {exact: false})
+  ).toBeVisible();
   await overview.getByRole('combobox', {name: 'Market'}).selectOption('crypto');
   await overview.getByRole('button', {name: /^Smart Contracts sector/}).click();
   await expect(overview.getByRole('button', {name: /^BTC /})).toHaveCount(0);

@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use joseph_terminal_desktop::agent::{AgentBridge, AgentError, AgentKind, AgentSettings};
 
@@ -14,6 +15,19 @@ const FAKE_AGENT: &str = "#!/bin/sh\necho \"args:$*\"\nprintf 'prompt:'\ncat\nec
 
 /// A fake agent that never finishes.
 const SLOW_AGENT: &str = "#!/bin/sh\nexec sleep 30\n";
+
+/// Serializes the tests in this file.
+///
+/// Each test writes a script and then runs it. A process forked by a
+/// parallel test while a script is still open for writing keeps that
+/// descriptor until it calls `exec`, and running the script then fails with
+/// `ETXTBSY`.
+static SCRIPTS: Mutex<()> = Mutex::new(());
+
+/// Takes the [`SCRIPTS`] lock, ignoring a panic in another test.
+fn serial() -> MutexGuard<'static, ()> {
+    SCRIPTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Writes an executable script named `name` with `body` into `dir`.
 fn install(dir: &Path, name: &str, body: &str) {
@@ -45,6 +59,7 @@ fn parent_env(bin: &Path) -> Vec<(OsString, OsString)> {
 /// folder and no credentials.
 #[test]
 fn claude_code_runs_with_a_clean_environment() {
+    let _serial = serial();
     let bin = tempfile::tempdir().expect("temp dir");
     install(bin.path(), "claude", FAKE_AGENT);
     let work = tempfile::tempdir().expect("temp dir");
@@ -78,6 +93,7 @@ fn claude_code_runs_with_a_clean_environment() {
 /// Checks that Codex runs as `codex exec -`, from an explicit path.
 #[test]
 fn codex_runs_from_an_explicit_path() {
+    let _serial = serial();
     let bin = tempfile::tempdir().expect("temp dir");
     install(bin.path(), "my-codex", FAKE_AGENT);
     let work = tempfile::tempdir().expect("temp dir");
@@ -98,6 +114,7 @@ fn codex_runs_from_an_explicit_path() {
 /// installed.
 #[test]
 fn installed_cli_is_not_run_while_disabled() {
+    let _serial = serial();
     let bin = tempfile::tempdir().expect("temp dir");
     install(bin.path(), "claude", FAKE_AGENT);
     let bridge = AgentBridge::new(AgentSettings::default());
@@ -108,6 +125,7 @@ fn installed_cli_is_not_run_while_disabled() {
 /// Checks that a run past its deadline is stopped.
 #[test]
 fn slow_agent_times_out() {
+    let _serial = serial();
     let bin = tempfile::tempdir().expect("temp dir");
     install(bin.path(), "claude", SLOW_AGENT);
     let bridge = AgentBridge::new(AgentSettings {

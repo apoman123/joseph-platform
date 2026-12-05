@@ -336,6 +336,26 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
+/// Starts `command`, whose program was just written by [`Installer::stage`].
+///
+/// A process forked by another thread while the payload was still open for
+/// writing keeps that descriptor until it calls `exec`, and Linux refuses to
+/// run a file that is open for writing (`ETXTBSY`). The window is short, so a
+/// few brief retries are enough.
+fn spawn_fresh_payload(command: &mut Command) -> io::Result<Child> {
+    let mut delay = Duration::from_millis(10);
+    for _ in 0..6 {
+        match command.spawn() {
+            Err(err) if err.kind() == io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(delay);
+                delay *= 2;
+            }
+            spawned => return spawned,
+        }
+    }
+    command.spawn()
+}
+
 /// Starts the staged trial of `version` with `command` (the new payload and
 /// its arguments) and waits up to `deadline` for it to report a healthy
 /// start. Commits the trial on success; otherwise stops the process and
@@ -358,10 +378,10 @@ pub fn supervise_trial(
     }
     let token = trial_token();
     let report = installer.root.join(format!("trial-{token}.report"));
-    let mut child = command
+    command
         .env(TRIAL_TOKEN_ENV, &token)
-        .env(TRIAL_REPORT_ENV, &report)
-        .spawn()?;
+        .env(TRIAL_REPORT_ENV, &report);
+    let mut child = spawn_fresh_payload(&mut command)?;
     let started = Instant::now();
     let outcome = loop {
         if fs::read_to_string(&report).is_ok_and(|text| text.trim() == token) {
