@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * @fileoverview The desktop panel: calls the shell's commands through the
+ * Tauri global API (`withGlobalTauri`) for handoff, workspace import,
+ * updates, background mode and the local agent bridge.
+ */
+
+'use strict';
+
+const {invoke} = window.__TAURI__.core;
+const {listen} = window.__TAURI__.event;
+
+/**
+ * Returns the element with `id`.
+ * @param {string} id Element id.
+ * @return {!HTMLElement} The element.
+ */
+function $(id) {
+  return /** @type {!HTMLElement} */ (document.getElementById(id));
+}
+
+/**
+ * Shows `message` in the status line `id`, styled as an error if `isError`.
+ * @param {string} id Status element id.
+ * @param {string} message Text to show.
+ * @param {boolean=} isError Whether the message reports a failure.
+ */
+function status(id, message, isError = false) {
+  const element = $(id);
+  element.textContent = message;
+  element.classList.toggle('error', isError);
+}
+
+/**
+ * Fills the settings controls from `settings`.
+ * @param {!Object} settings Desktop settings from the shell.
+ */
+function showSettings(settings) {
+  /** @type {!HTMLInputElement} */ ($('background')).checked =
+    settings.background_on_close;
+  /** @type {!HTMLInputElement} */ ($('auto-check')).checked =
+    settings.updates.check_automatically;
+  /** @type {!HTMLSelectElement} */ ($('agent-kind')).value = settings.agent.kind;
+  /** @type {!HTMLInputElement} */ ($('agent-binary')).value =
+    settings.agent.binary || '';
+  /** @type {!HTMLInputElement} */ ($('agent-enabled')).checked =
+    settings.agent.enabled;
+}
+
+/**
+ * Returns the agent settings entered in the panel.
+ * @return {!Object} Agent settings without the enabled flag.
+ */
+function agentSettings() {
+  const binary = /** @type {!HTMLInputElement} */ ($('agent-binary')).value.trim();
+  return {
+    enabled: false,
+    kind: /** @type {!HTMLSelectElement} */ ($('agent-kind')).value,
+    binary: binary || null,
+    timeout_secs: 300,
+  };
+}
+
+$('send-choose').addEventListener('click', async () => {
+  try {
+    const file = await invoke('workspace_import');
+    if (!file) return;
+    const ticket = await invoke('handoff_offer', {text: file.text});
+    $('send-address').textContent = ticket.address;
+    $('send-code').textContent = ticket.code;
+    $('send-ticket').hidden = false;
+    status('send-status', 'Waiting for the other computer…');
+  } catch (error) {
+    status('send-status', String(error), true);
+  }
+});
+
+listen('joseph-desktop://handoff-finished', event => {
+  const result = event.payload;
+  $('send-ticket').hidden = true;
+  if (result && 'Ok' in result) {
+    status('send-status', `Sent to ${result.Ok}.`);
+  } else {
+    status('send-status', String(result && result.Err), true);
+  }
+});
+
+$('receive-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  status('receive-status', 'Connecting…');
+  try {
+    const file = await invoke('handoff_receive', {
+      address: /** @type {!HTMLInputElement} */ ($('receive-address')).value,
+      code: /** @type {!HTMLInputElement} */ ($('receive-code')).value,
+    });
+    await invoke('deliver_workspace', {text: file.text});
+    status('receive-status', 'Workspace received and opened in the Terminal.');
+  } catch (error) {
+    status('receive-status', String(error), true);
+  }
+});
+
+$('import-file').addEventListener('click', async () => {
+  try {
+    const imported = await invoke('workspace_import_file');
+    if (imported) status('import-status', 'Opened in the Terminal.');
+  } catch (error) {
+    status('import-status', String(error), true);
+  }
+});
+
+/** Holds the version currently offered, if any. */
+let offeredVersion = null;
+
+$('update-check').addEventListener('click', async () => {
+  status('update-status', 'Checking…');
+  $('update-offer').hidden = true;
+  try {
+    const result = await invoke('update_check');
+    switch (result.status) {
+      case 'not_configured':
+        status('update-status', 'This build has no signed update feed.');
+        break;
+      case 'up_to_date':
+        status('update-status', `Joseph Terminal is up to date (${result.latest}).`);
+        break;
+      case 'skipped':
+        status('update-status', `Version ${result.version} was skipped.`);
+        break;
+      case 'available':
+        offeredVersion = result.offer.version;
+        $('update-text').textContent =
+          `Version ${result.offer.version} is available. ${result.offer.notes}`;
+        $('update-offer').hidden = false;
+        status('update-status', 'The update is signed and verified.');
+        break;
+    }
+  } catch (error) {
+    status('update-status', String(error), true);
+  }
+});
+
+$('update-install').addEventListener('click', async () => {
+  try {
+    const message = await invoke('update_install', {version: offeredVersion});
+    status('update-status', message);
+  } catch (error) {
+    status('update-status', String(error), true);
+  }
+});
+
+$('update-decline').addEventListener('click', async () => {
+  try {
+    await invoke('update_decline', {version: offeredVersion});
+    $('update-offer').hidden = true;
+    status('update-status', `Version ${offeredVersion} will not be offered again.`);
+  } catch (error) {
+    status('update-status', String(error), true);
+  }
+});
+
+$('auto-check').addEventListener('change', async event => {
+  const checked = /** @type {!HTMLInputElement} */ (event.target).checked;
+  showSettings(
+    await invoke('settings_update', {checkUpdatesAutomatically: checked})
+  );
+});
+
+$('background').addEventListener('change', async event => {
+  const checked = /** @type {!HTMLInputElement} */ (event.target).checked;
+  showSettings(await invoke('settings_update', {backgroundOnClose: checked}));
+});
+
+for (const id of ['agent-kind', 'agent-binary']) {
+  $(id).addEventListener('change', async () => {
+    showSettings(await invoke('settings_update', {agent: agentSettings()}));
+  });
+}
+
+$('agent-enabled').addEventListener('change', async event => {
+  const checked = /** @type {!HTMLInputElement} */ (event.target).checked;
+  showSettings(await invoke('agent_enable', {enabled: checked}));
+});
+
+$('agent-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const output = $('agent-output');
+  output.textContent = 'Running…';
+  try {
+    const result = await invoke('agent_run', {
+      prompt: /** @type {!HTMLTextAreaElement} */ ($('agent-prompt')).value,
+    });
+    output.textContent =
+      result.stdout + (result.stderr ? `\n${result.stderr}` : '');
+  } catch (error) {
+    output.textContent = String(error);
+  }
+});
+
+invoke('settings_get').then(showSettings);

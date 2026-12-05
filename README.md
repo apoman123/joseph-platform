@@ -27,7 +27,7 @@ Futures and options are not supported.
 | `joseph-execution-engine/` | 8100 | FastAPI service: accounts and an encrypted credential vault, risk gateway, order management system (OMS), reconciliation, audit log, kill switch. The only holder of trading credentials |
 | `system-tests/` | | Cross-service tests that boot both engines |
 | `joseph-candles/` | | Standalone NumPy client of `GET /v1/candles` for machine-learning code; not part of the services |
-| `crates/` | 8040 | Cargo workspace for the Rust migration: contracts, market core and feeds, the opt-in Rust market helper, chart and terminal Wasm, indicators and keymap ([run guide](docs/migration/RUST_WORKSPACE.md)) |
+| `crates/` | 8040 | Cargo workspace for the Rust migration: contracts, market core and feeds, the opt-in Rust market helper, chart and terminal Wasm, indicators and keymap, and the desktop shell ([run guide](docs/migration/RUST_WORKSPACE.md), [desktop](docs/migration/DESKTOP.md)) |
 | `deploy/` | | Docker Compose stack for the three services (plus optional IB Gateway) |
 | `tools/` | | Repository scripts outside the service builds (Wasm build, source inventory) |
 | `docs/` | | Manual, runbook, architecture, ADRs, reports, Rust migration (`docs/migration/`) |

@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The desktop panel: LAN handoff, updates, background mode and the local agent bridge. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Joseph Terminal — Desktop</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <main>
+      <section>
+        <h2>Send a workspace</h2>
+        <p>Choose an exported workspace file. The other computer types the address and code shown here.</p>
+        <button id="send-choose" type="button">Choose workspace file…</button>
+        <dl id="send-ticket" hidden>
+          <dt>Address</dt><dd id="send-address"></dd>
+          <dt>Code</dt><dd id="send-code" class="code"></dd>
+        </dl>
+        <p id="send-status" class="status" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Receive a workspace</h2>
+        <form id="receive-form">
+          <label>Address <input id="receive-address" placeholder="192.168.1.20:52000" required /></label>
+          <label>Code <input id="receive-code" inputmode="numeric" placeholder="123 456" required /></label>
+          <button type="submit">Receive and open</button>
+        </form>
+        <p id="receive-status" class="status" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Workspace file</h2>
+        <button id="import-file" type="button">Import workspace file…</button>
+        <p id="import-status" class="status" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Updates</h2>
+        <label class="row"><input id="auto-check" type="checkbox" /> Check for updates when Joseph starts</label>
+        <button id="update-check" type="button">Check now</button>
+        <div id="update-offer" hidden>
+          <p id="update-text"></p>
+          <button id="update-install" type="button">Install…</button>
+          <button id="update-decline" type="button">Skip this version</button>
+        </div>
+        <p id="update-status" class="status" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Window</h2>
+        <label class="row"><input id="background" type="checkbox" /> Keep running in the tray when the window is closed</label>
+      </section>
+
+      <section>
+        <h2>Local agent</h2>
+        <p>Runs a Claude Code or Codex command line tool installed on this computer, with its own sign-in. Joseph passes it no session tokens.</p>
+        <label>Tool
+          <select id="agent-kind">
+            <option value="claude_code">Claude Code (claude)</option>
+            <option value="codex">Codex (codex)</option>
+          </select>
+        </label>
+        <label>Path (optional) <input id="agent-binary" placeholder="found on PATH" /></label>
+        <label class="row"><input id="agent-enabled" type="checkbox" /> Allow Joseph to run it</label>
+        <form id="agent-form">
+          <label>Prompt <textarea id="agent-prompt" rows="3"></textarea></label>
+          <button type="submit">Run</button>
+        </form>
+        <pre id="agent-output"></pre>
+      </section>
+    </main>
+    <script src="panel.js"></script>
+  </body>
+</html>

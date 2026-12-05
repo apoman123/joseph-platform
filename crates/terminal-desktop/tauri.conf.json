@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Joseph Terminal",
+  "mainBinaryName": "joseph-desktop",
+  "identifier": "dev.joseph.terminal",
+  "build": {
+    "frontendDist": "desktop-ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "app", "dmg", "msi"],
+    "publisher": "Joseph Terminal contributors",
+    "category": "Finance",
+    "copyright": "Copyright 2026 Joseph Terminal contributors",
+    "license": "AGPL-3.0-only",
+    "shortDescription": "Joseph trading terminal",
+    "longDescription": "Desktop shell for the Joseph Terminal: OS keychain sessions, tray and background mode, workspace files, encrypted LAN handoff and signed updates.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "section": "misc",
+        "priority": "optional"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "hardenedRuntime": true,
+      "signingIdentity": null,
+      "providerShortName": null,
+      "entitlements": null
+    },
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "wix": {
+        "language": "en-US"
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["joseph"]
+      }
+    }
+  }
+}
