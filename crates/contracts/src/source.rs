@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Validated `{origin}.{transport}[.adjusted]` provenance labels for market
-//! observations.
+//! Validated `{origin}.{transport}[.delayed][.adjusted]` provenance labels
+//! for market observations.
 //!
 //! The origin is the listing venue for venue-published data, or the data
-//! provider (Alpaca, Fugle, FRED) that delivered an exchange's data. The
-//! optional `.adjusted` suffix marks historical OHLC normalized for corporate
-//! actions, as the Python service labels it.
+//! provider (Alpaca, Fugle, FRED, Yahoo) that delivered an exchange's data.
+//! The optional `.delayed` suffix marks a source that publishes with a delay
+//! (Yahoo Finance), so its data is never presented as real time. The optional
+//! `.adjusted` suffix marks historical OHLC normalized for corporate actions,
+//! as the Python service labels it.
 
 use crate::instrument::Venue;
 use serde::{Deserialize, Serialize, Serializer};
@@ -14,6 +16,8 @@ use std::str::FromStr;
 
 /// Suffix of a label whose historical prices were normalized.
 const ADJUSTED: &str = "adjusted";
+/// Suffix of a label whose source publishes with a delay.
+const DELAYED: &str = "delayed";
 
 /// Venue interface that delivered an observation.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -49,11 +53,14 @@ pub enum Provider {
     Fugle,
     /// Federal Reserve Economic Data observations.
     Fred,
+    /// Yahoo Finance's public chart and quote endpoints (delayed; personal,
+    /// non-commercial use only).
+    Yahoo,
 }
 
 impl Provider {
     /// Every provider in label order.
-    const ALL: [Self; 3] = [Self::Alpaca, Self::Fugle, Self::Fred];
+    const ALL: [Self; 4] = [Self::Alpaca, Self::Fugle, Self::Fred, Self::Yahoo];
 
     /// Returns the lowercase label token for this provider.
     pub const fn as_str(self) -> &'static str {
@@ -61,6 +68,7 @@ impl Provider {
             Self::Alpaca => "alpaca",
             Self::Fugle => "fugle",
             Self::Fred => "fred",
+            Self::Yahoo => "yahoo",
         }
     }
 }
@@ -86,11 +94,13 @@ impl Origin {
 
 /// Reason a string is not a supported provenance label.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("expected a {{origin}}.rest, {{origin}}.ws or {{origin}}.csv source label")]
+#[error(
+    "expected a {{origin}}.rest, {{origin}}.ws or {{origin}}.csv source label, optionally with .delayed and .adjusted"
+)]
 pub struct SourceError;
 
 /// Origin and transport that produced a candle or batch, such as
-/// `binance.rest` or `fugle.rest.adjusted`.
+/// `binance.rest`, `fugle.rest.adjusted` or `yahoo.rest.delayed`.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
 #[serde(try_from = "String")]
 pub struct Source {
@@ -100,6 +110,8 @@ pub struct Source {
     transport: Transport,
     /// Whether historical prices were normalized for corporate actions.
     adjusted: bool,
+    /// Whether the source publishes its data with a delay.
+    delayed: bool,
 }
 
 impl Source {
@@ -118,6 +130,7 @@ impl Source {
             origin: Origin::Venue(venue),
             transport,
             adjusted: false,
+            delayed: false,
         }
     }
 
@@ -127,6 +140,7 @@ impl Source {
             origin: Origin::Provider(provider),
             transport,
             adjusted: false,
+            delayed: false,
         }
     }
 
@@ -137,6 +151,20 @@ impl Source {
             adjusted: true,
             ..self
         }
+    }
+
+    /// Returns this label marked as data from a delayed source.
+    #[must_use]
+    pub const fn delayed(self) -> Self {
+        Self {
+            delayed: true,
+            ..self
+        }
+    }
+
+    /// Returns whether the source publishes its data with a delay.
+    pub const fn is_delayed(self) -> bool {
+        self.delayed
     }
 
     /// Returns the venue whose interface supplied the data, or None when a
@@ -167,16 +195,20 @@ impl Source {
 impl FromStr for Source {
     type Err = SourceError;
 
-    /// Parses `value` as `{origin}.{transport}` with an optional `.adjusted`
-    /// suffix, where the origin is a v1 venue or a known data provider.
+    /// Parses `value` as `{origin}.{transport}` with optional `.delayed` and
+    /// `.adjusted` suffixes in that order, where the origin is a v1 venue or a
+    /// known data provider.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         let mut parts = value.split('.');
         let (Some(origin), Some(transport)) = (parts.next(), parts.next()) else {
             return Err(SourceError);
         };
-        let adjusted = match (parts.next(), parts.next()) {
-            (None, _) => false,
-            (Some(ADJUSTED), None) => true,
+        let suffixes: Vec<&str> = parts.collect();
+        let (delayed, adjusted) = match suffixes.as_slice() {
+            [] => (false, false),
+            [DELAYED] => (true, false),
+            [ADJUSTED] => (false, true),
+            [DELAYED, ADJUSTED] => (true, true),
             _ => return Err(SourceError),
         };
         let transport = Transport::ALL
@@ -196,6 +228,7 @@ impl FromStr for Source {
             origin,
             transport,
             adjusted,
+            delayed,
         })
     }
 }
@@ -218,6 +251,9 @@ impl Display for Source {
             self.origin.as_str(),
             self.transport.as_str()
         )?;
+        if self.delayed {
+            write!(formatter, ".{DELAYED}")?;
+        }
         if self.adjusted {
             write!(formatter, ".{ADJUSTED}")?;
         }
@@ -267,6 +303,16 @@ mod tests {
                 Source::provider(Provider::Fred, Transport::Rest),
             ),
             ("treasury.csv", Source::new(Venue::Treasury, Transport::Csv)),
+            (
+                "yahoo.rest.delayed",
+                Source::provider(Provider::Yahoo, Transport::Rest).delayed(),
+            ),
+            (
+                "yahoo.rest.delayed.adjusted",
+                Source::provider(Provider::Yahoo, Transport::Rest)
+                    .delayed()
+                    .adjusted(),
+            ),
             ("twse.rest", Source::new(Venue::Twse, Transport::Rest)),
         ] {
             assert_eq!(text.parse::<Source>(), Ok(source));
@@ -282,6 +328,7 @@ mod tests {
         let fugle = Source::provider(Provider::Fugle, Transport::Rest);
         assert_eq!(fugle.venue(), None);
         assert!(!fugle.is_adjusted() && fugle.adjusted().is_adjusted());
+        assert!(!fugle.is_delayed() && fugle.delayed().is_delayed());
         assert_eq!(Source::BINANCE_REST.venue(), Some(Venue::Binance));
     }
 
@@ -298,6 +345,9 @@ mod tests {
             "fugle.rest.raw",
             "fugle.rest.adjusted.adjusted",
             "fugle.adjusted",
+            "yahoo.rest.adjusted.delayed",
+            "yahoo.rest.delayed.delayed",
+            "yahoo.delayed",
         ] {
             assert_eq!(text.parse::<Source>(), Err(SourceError), "{text}");
         }

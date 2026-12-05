@@ -190,7 +190,7 @@ impl AlpacaConfig {
     }
 
     /// Returns whether both credentials are configured.
-    const fn configured(&self) -> bool {
+    pub const fn configured(&self) -> bool {
         self.key_id.is_some() && self.secret_key.is_some()
     }
 }

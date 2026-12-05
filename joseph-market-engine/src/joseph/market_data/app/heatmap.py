@@ -31,6 +31,7 @@ from joseph.market_data.app import heatmap_us
 from joseph.market_data.app import ports
 from joseph.market_data.app import universe
 from joseph.market_data.domain import nifty_overview
+from joseph.market_data.domain import sp500_overview
 from joseph.market_data.domain import spot_overview
 
 BUDGET_S = 4.0
@@ -50,6 +51,8 @@ class HeatmapSources:
         binance_spot: Optional provider for entitled Binance spot boards.
         nifty: Optional provider for entitled NIFTY 500 boards.
         sp500: Optional authorized S&P 500 constituent file source.
+        sp500_yahoo: Optional keyless, delayed S&P 500 board from the Rust
+            helper (``JOSEPH_YAHOO_ENABLED``); Alpaca wins when configured.
     """
 
     us: us_equities.UsEquitySource | None = None
@@ -60,6 +63,9 @@ class HeatmapSources:
     )
     nifty: parts.OverviewPort[nifty_overview.NiftyOverviewBoard] | None = None
     sp500: ports.MembershipPort[us_equities.ScreenerRow] | None = None
+    sp500_yahoo: (
+        parts.OverviewPort[sp500_overview.Sp500OverviewBoard] | None
+    ) = None
 
     async def close(self) -> None:
         """Closes the sources' owned clients."""
@@ -111,7 +117,12 @@ class HeatmapService:
         index = parts.InstrumentIndex(market.registry, clock)
         self._index = index
         self._us = heatmap_us.UsEquities(
-            self.sources.us, market, index, clock, self.sources.sp500
+            self.sources.us,
+            market,
+            index,
+            clock,
+            self.sources.sp500,
+            yahoo=self.sources.sp500_yahoo,
         )
         self._tw = heatmap_tw.TaiwanEquities(
             self.sources.taiwan, source, index, clock

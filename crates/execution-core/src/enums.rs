@@ -431,6 +431,8 @@ wire_enum! {
         Unavailable => "UNAVAILABLE",
         /// Connecting.
         Connecting => "CONNECTING",
+        /// Delayed-source data (Yahoo); never fresh enough to trade.
+        Delayed => "DELAYED",
     }
 }
 

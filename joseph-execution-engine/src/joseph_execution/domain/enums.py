@@ -341,6 +341,8 @@ class FeedState(enum.StrEnum):
     DEMO = "DEMO"
     UNAVAILABLE = "UNAVAILABLE"
     CONNECTING = "CONNECTING"
+    DELAYED = "DELAYED"
+    """Data from a delayed source such as Yahoo; never fresh enough to trade."""
 
 
 class InstrumentStatus(enum.StrEnum):

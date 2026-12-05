@@ -4,7 +4,8 @@
 //! Each venue module converts its REST history and live updates to Joseph v1
 //! candles. `http`, `ws` and `normalize` hold the bounded transports, exact
 //! decimal parsing and paging shared by the adapters; `credentials` reads
-//! provider keys for the equity and rate sources.
+//! provider keys for the equity and rate sources. `yahoo` is the opt-in,
+//! keyless and delayed US and NSE stock source and overview boards.
 
 pub mod alpaca;
 pub mod binance;
@@ -31,6 +32,7 @@ pub mod treasury;
 pub mod twse;
 pub mod upstox;
 mod ws;
+pub mod yahoo;
 
 pub use binance::{Binance, BinanceEndpoints};
 pub use binance_book::{BinanceBook, BinanceBookEndpoints};

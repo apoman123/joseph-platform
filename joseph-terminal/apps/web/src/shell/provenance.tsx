@@ -27,6 +27,7 @@ const LABELS: Readonly<Record<ChartFeedState, string>> = {
   DEMO: 'Demo data',
   UNAVAILABLE: 'Unavailable',
   CONNECTING: 'Connecting',
+  DELAYED: 'Delayed',
 };
 
 /** Explanations for tooltips and screen readers. */
@@ -40,6 +41,8 @@ const DESCRIPTIONS: Readonly<Record<ChartFeedState, string>> = {
   DEMO: 'Synthetic data generated in the browser. Not a real market.',
   UNAVAILABLE: 'The feed is not available for this venue or instrument.',
   CONNECTING: 'Connecting to the market feed.',
+  DELAYED:
+    'Delayed data from a keyless source (Yahoo Finance). Not real time; for charts only, never for orders.',
 };
 
 /**

@@ -113,6 +113,7 @@ const FEED_WORDS: Readonly<Record<ChartFeedState, string>> = {
   DEMO: 'Demo data',
   UNAVAILABLE: 'Data unavailable',
   CONNECTING: 'Connecting',
+  DELAYED: 'Delayed data',
 };
 
 /**

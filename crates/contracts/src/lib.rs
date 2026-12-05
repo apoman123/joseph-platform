@@ -99,6 +99,10 @@ pub enum FeedState {
     /// The source is starting its connection.
     #[serde(rename = "CONNECTING")]
     Connecting,
+    /// Data from a source that publishes it with a delay, such as Yahoo
+    /// Finance; never presented as real time and never tradable.
+    #[serde(rename = "DELAYED")]
+    Delayed,
 }
 
 /// v1 candle history with provenance and closed-bar coverage.

@@ -48,6 +48,7 @@ _DATA_FEED_ENV_NAMES = frozenset(
         "JOSEPH_NIFTY_OVERVIEW_TENANTS",
         "JOSEPH_SP500_OVERVIEW_TENANTS",
         "JOSEPH_SP500_MEMBERS_FILE",
+        "JOSEPH_YAHOO_ENABLED",
         "JOSEPH_ALPACA_KEY_ID",
         "JOSEPH_ALPACA_SECRET_KEY",
         "JOSEPH_ALPACA_FEED",
@@ -500,6 +501,11 @@ class Settings:
         sp500_members_file: Optional licensed S&P 500 membership CSV path,
             from ``JOSEPH_SP500_MEMBERS_FILE``. Set together with
             ``sp500_overview_tenants``.
+        yahoo_enabled: Whether the keyless, delayed Yahoo Finance boards
+            are used, ``JOSEPH_YAHOO_ENABLED``. Default false. Yahoo's terms
+            allow personal, non-commercial use only. Requires
+            ``rust_market_url`` (the Rust helper reads Yahoo); Alpaca, the
+            licensed S&P 500 file and Upstox win when configured.
         bitget_archive: Whether Bitget seconds history is imported from
             its public trade archive (verified against 1D klines),
             ``JOSEPH_BITGET_ARCHIVE``. Default true.
@@ -589,6 +595,7 @@ class Settings:
     nifty_overview_tenants: tuple[str, ...] = ()
     sp500_overview_tenants: tuple[str, ...] = ()
     sp500_members_file: str | None = None
+    yahoo_enabled: bool = False
     bitget_archive: bool = True
     bitget_archive_dir: str = "./var/bitget-archive"
     mexc_ws_format: str = "protobuf"
@@ -698,6 +705,11 @@ class Settings:
         nifty_tenants = _names(source.get("JOSEPH_NIFTY_OVERVIEW_TENANTS", ""))
         sp500_tenants = _names(source.get("JOSEPH_SP500_OVERVIEW_TENANTS", ""))
         sp500_members_file = source.get("JOSEPH_SP500_MEMBERS_FILE") or None
+        yahoo_enabled = _bool(source.get("JOSEPH_YAHOO_ENABLED"), False)
+        if yahoo_enabled and rust_market_url is None:
+            raise ValueError(
+                "JOSEPH_YAHOO_ENABLED requires JOSEPH_RUST_MARKET_URL"
+            )
         for setting, tenants, needed, value in (
             (
                 "JOSEPH_BINANCE_OVERVIEW_TENANTS",
@@ -854,6 +866,7 @@ class Settings:
             nifty_overview_tenants=nifty_tenants,
             sp500_overview_tenants=sp500_tenants,
             sp500_members_file=sp500_members_file,
+            yahoo_enabled=yahoo_enabled,
             bitget_archive=_bool(source.get("JOSEPH_BITGET_ARCHIVE"), True),
             bitget_archive_dir=source.get(
                 "JOSEPH_BITGET_ARCHIVE_DIR", "./var/bitget-archive"

@@ -27,6 +27,7 @@ from joseph.market_data.app import heatmap_models as models
 from joseph.market_data.app import heatmap_tw
 from joseph.market_data.app import heatmap_us
 from joseph.market_data.app import universe
+from joseph.market_data.domain import sp500_overview
 from joseph.platform import config
 
 D = decimal.Decimal
@@ -474,3 +475,153 @@ async def test_alpaca_quotes_and_charts(
         assert env.service.catalog().defaults["etfs"] == "us_etfs"
         await env.service.close()
         await container.aclose()
+
+
+class _CountingYahoo:
+    """Keyless S&P 500 board that records whether it was read.
+
+    Attributes:
+        calls: Snapshots served.
+        closed: Whether the service closed it.
+    """
+
+    def __init__(self) -> None:
+        """Starts unread and open."""
+        self.calls = 0
+        self.closed = False
+
+    async def snapshot(self) -> sp500_overview.Sp500OverviewBoard:
+        """Serves a one-member delayed board.
+
+        Returns:
+            The board.
+        """
+        self.calls += 1
+        return sp500_overview.Sp500OverviewBoard(
+            as_of_ms=_NOW,
+            universe_count=1,
+            rows=[
+                sp500_overview.Sp500OverviewMember(
+                    symbol="AAPL",
+                    name="Apple Inc.",
+                    sector="Information Technology",
+                    industry="Technology Hardware",
+                    exchange="Nasdaq",
+                    instrument_id="nasdaq:stock:AAPL",
+                    price=D("1"),
+                    market_cap=D("1"),
+                    as_of_ms=_NOW,
+                    returns={"change_1d": D("99")},
+                    spark=[],
+                    source_error=None,
+                )
+            ],
+            pending=False,
+            source="yahoo",
+            delayed=True,
+            membership="test list",
+        )
+
+    async def close(self) -> None:
+        """Records the close."""
+        self.closed = True
+
+
+async def test_alpaca_beats_yahoo_for_the_sp500(
+    heatmap_routes: Callable[[respx.Router], None],
+    exchange_routes: Callable[[respx.Router], None],
+) -> None:
+    """With Alpaca keys the S&P 500 uses Alpaca and never reads Yahoo.
+
+    Args:
+        heatmap_routes: Installer of the heatmap routes.
+        exchange_routes: Installer of the exchange routes.
+    """
+    settings = _settings(
+        enabled_venues=(instruments.Venue.NASDAQ, instruments.Venue.NYSE),
+        alpaca_key_id="kid",
+        alpaca_secret_key="sek",
+    )
+    yahoo = _CountingYahoo()
+    with respx.mock(assert_all_called=False) as router:
+        heatmap_routes(router)
+        exchange_routes(router)
+        clock = clock_lib.ManualClock(_NOW)
+        client = httpx.AsyncClient()
+        container = bootstrap.build_container(
+            settings, clock=clock, http_client=client
+        )
+        sources = dataclasses.replace(
+            bootstrap.heatmap_sources(clock, client, 5), sp500_yahoo=yahoo
+        )
+        service = heatmap.HeatmapService(
+            universe.UniverseService(container.market_data),
+            sources,
+            clock=clock,
+            budget_s=5,
+        )
+        snap = await service.snapshot("stocks", dataset="us_sp500")
+        assert _tile(snap, "AAPL").metrics["change_1d"] != "99"
+        assert yahoo.calls == 0
+        assert not any("Yahoo" in row.source for row in snap.provenance)
+        await service.close()
+        assert yahoo.closed
+        await container.aclose()
+
+
+async def test_yahoo_fills_the_sp500_without_alpaca(
+    heatmap_routes: Callable[[respx.Router], None],
+) -> None:
+    """Without Alpaca keys the keyless board serves the S&P 500, delayed.
+
+    Args:
+        heatmap_routes: Installer of the heatmap routes.
+    """
+    yahoo = _CountingYahoo()
+    with respx.mock(assert_all_called=False) as router:
+        heatmap_routes(router)
+        clock = clock_lib.ManualClock(_NOW)
+        client = httpx.AsyncClient()
+        container = bootstrap.build_container(
+            _settings(demo_only=True), clock=clock, http_client=client
+        )
+        sources = dataclasses.replace(
+            bootstrap.heatmap_sources(clock, client, 5), sp500_yahoo=yahoo
+        )
+        service = heatmap.HeatmapService(
+            universe.UniverseService(container.market_data),
+            sources,
+            clock=clock,
+            budget_s=5,
+        )
+        snap = await service.snapshot("stocks", dataset="us_sp500")
+        apple = _tile(snap, "AAPL")
+        assert apple.metrics["change_1d"] == "99"
+        assert apple.price == "1"
+        assert yahoo.calls == 1
+        assert any(
+            row.source == "Yahoo Finance (delayed)" for row in snap.provenance
+        )
+        other = await service.snapshot("stocks", dataset="us_nasdaq100")
+        assert all(
+            row.source != "Yahoo Finance (delayed)" for row in other.provenance
+        )
+        await service.close()
+        await container.aclose()
+
+
+def test_yahoo_is_off_by_default_and_needs_the_rust_helper() -> None:
+    """The switch defaults off, reads booleans and needs the helper origin."""
+    assert not config.Settings().yahoo_enabled
+    assert not config.Settings.from_env({}).yahoo_enabled
+    on = config.Settings.from_env(
+        {
+            "JOSEPH_YAHOO_ENABLED": "true",
+            "JOSEPH_RUST_MARKET_URL": "http://127.0.0.1:8040",
+        }
+    )
+    assert on.yahoo_enabled
+    with pytest.raises(ValueError, match="JOSEPH_RUST_MARKET_URL"):
+        config.Settings.from_env({"JOSEPH_YAHOO_ENABLED": "1"})
+    sources = bootstrap.heatmap_sources(clock_lib.ManualClock(_NOW), None, 5)
+    assert sources.sp500_yahoo is None

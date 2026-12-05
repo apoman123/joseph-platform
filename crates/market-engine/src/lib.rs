@@ -17,6 +17,7 @@ use axum::{
 use joseph_market_core::{Clock, Market, MarketError};
 use joseph_market_feeds::overview::{BinanceSpotOverview, SpotBoard};
 use joseph_market_feeds::upstox::{NiftyBoard, NiftyOverview};
+use joseph_market_feeds::yahoo::overview::{Sp500Board, YahooOverview};
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
@@ -188,17 +189,74 @@ async fn spot_overview(overview: Arc<BinanceSpotOverview>) -> Result<Json<SpotBo
     Ok(Json(overview.snapshot().await?))
 }
 
+/// Source of the NIFTY 500 board.
+#[derive(Clone)]
+pub enum NiftyFeed {
+    /// Licensed membership file and Upstox quotes (credentialed).
+    Upstox(Arc<NiftyOverview>),
+    /// Public NIFTY 500 list and Yahoo's delayed prices (keyless, opt-in).
+    Yahoo(Arc<YahooOverview>),
+}
+
+impl NiftyFeed {
+    /// Returns the current board of the configured source.
+    async fn snapshot(&self) -> Result<NiftyBoard, MarketError> {
+        match self {
+            Self::Upstox(overview) => overview.snapshot().await,
+            Self::Yahoo(overview) => overview.nifty500().await,
+        }
+    }
+}
+
+/// Which source a credentialed feed and the Yahoo switch select.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Choice {
+    /// The credentialed or licensed source.
+    Credentialed,
+    /// Yahoo's keyless, delayed source.
+    Yahoo,
+    /// No source.
+    Off,
+}
+
+/// Chooses the source of a market: the credentialed one when it is
+/// `configured`, else Yahoo when `yahoo_enabled`, else none. A credentialed
+/// source always wins over Yahoo.
+pub const fn choose(configured: bool, yahoo_enabled: bool) -> Choice {
+    if configured {
+        Choice::Credentialed
+    } else if yahoo_enabled {
+        Choice::Yahoo
+    } else {
+        Choice::Off
+    }
+}
+
 /// Adds the NIFTY 500 source to the private loopback feed helper.
-pub fn with_nifty_overview(app: Router, overview: Arc<NiftyOverview>) -> Router {
+pub fn with_nifty_overview(app: Router, feed: NiftyFeed) -> Router {
     app.route(
         "/internal/v1/overview/nifty500",
-        get(move || nifty_overview(overview.clone())),
+        get(move || nifty_overview(feed.clone())),
     )
 }
 
 /// Returns the entitled NIFTY snapshot or a versioned provider error to Market.
-async fn nifty_overview(overview: Arc<NiftyOverview>) -> Result<Json<NiftyBoard>, ApiError> {
-    Ok(Json(overview.snapshot().await?))
+async fn nifty_overview(feed: NiftyFeed) -> Result<Json<NiftyBoard>, ApiError> {
+    Ok(Json(feed.snapshot().await?))
+}
+
+/// Adds the keyless S&P 500 board (Yahoo, delayed) to the private loopback
+/// feed helper. Market applies the S&P 500 data-set rules.
+pub fn with_sp500_overview(app: Router, overview: Arc<YahooOverview>) -> Router {
+    app.route(
+        "/internal/v1/overview/sp500",
+        get(move || sp500_overview(overview.clone())),
+    )
+}
+
+/// Returns the S&P 500 snapshot or a versioned provider error to Market.
+async fn sp500_overview(overview: Arc<YahooOverview>) -> Result<Json<Sp500Board>, ApiError> {
+    Ok(Json(overview.sp500().await?))
 }
 
 /// Describes whether the chart source is synthetic and provides its current time.
@@ -246,5 +304,20 @@ impl IntoResponse for ApiError {
     /// Builds the v1 error envelope without exposing provider or parser details.
     fn into_response(self) -> Response {
         api::error::V1Error::from(self.0).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A credentialed or licensed source beats Yahoo; Yahoo serves only when
+    /// enabled; nothing serves by default.
+    #[test]
+    fn credentialed_sources_beat_yahoo() {
+        assert_eq!(choose(true, true), Choice::Credentialed);
+        assert_eq!(choose(true, false), Choice::Credentialed);
+        assert_eq!(choose(false, true), Choice::Yahoo);
+        assert_eq!(choose(false, false), Choice::Off);
     }
 }

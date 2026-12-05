@@ -3,6 +3,8 @@
 
 """Reads the Rust feed helper's private Indian equity board."""
 
+import re
+
 import pydantic
 
 from joseph.domain import errors
@@ -13,6 +15,8 @@ from joseph.market_data.domain import nifty_overview
 _BOARD = pydantic.TypeAdapter(nifty_overview.NiftyOverviewBoard)
 _MAX_MEMBERS = 550
 """Most constituents accepted from the helper (NIFTY 500 plus changes)."""
+_NSE_ID = re.compile(r"nse:(stock|etf):[A-Z0-9][A-Z0-9_-]{0,19}")
+_SOURCES = frozenset({"upstox", "yahoo"})
 
 
 class RustNiftyOverview:
@@ -34,11 +38,12 @@ class RustNiftyOverview:
         """Fetches and checks the NIFTY 500 board for the Market cache.
 
         Returns:
-            Membership, INR prices, returns and explicit missing data.
+            Membership, INR prices, returns and explicit missing data, with
+            the price source (Upstox, or Yahoo labelled delayed).
 
         Raises:
             errors.VenueUnavailableError: If the helper cannot serve a
-                valid, bounded board with unique symbols.
+                valid, bounded board with unique symbols and a known source.
             errors.RateLimitedError: If the source requests a pause.
         """
         response = await self._client.get("/internal/v1/overview/nifty500")
@@ -53,10 +58,16 @@ class RustNiftyOverview:
             or len(board.rows) != board.universe_count
             or len({row.symbol for row in board.rows}) != len(board.rows)
             or board.as_of_ms < 0
+            or board.source not in _SOURCES
+            or (board.source == "yahoo" and not board.delayed)
             or any(
                 (row.price is not None and row.price <= 0)
                 or (row.market_cap is not None and row.market_cap <= 0)
                 or (row.as_of_ms is not None and row.as_of_ms < 0)
+                or (
+                    row.instrument_id is not None
+                    and not _NSE_ID.fullmatch(row.instrument_id)
+                )
                 for row in board.rows
             )
         ):

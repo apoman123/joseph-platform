@@ -350,6 +350,7 @@
 }
 
 .j-badge--poll,
+.j-badge--delayed,
 .j-badge--sodium {
   background: var(--sodium-soft);
   border-color: var(--sodium);

@@ -38,6 +38,8 @@ class FeedState(enum.StrEnum):
     DEMO = "DEMO"
     UNAVAILABLE = "UNAVAILABLE"
     CONNECTING = "CONNECTING"
+    DELAYED = "DELAYED"
+    """Data from a delayed source such as Yahoo; never real time."""
 
     @property
     def tradable(self) -> bool:

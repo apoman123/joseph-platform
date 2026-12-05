@@ -42,6 +42,12 @@ pub struct NiftyBoard {
     pub rows: Vec<NiftyMember>,
     /// Whether more symbol histories remain to load under the request budget.
     pub pending: bool,
+    /// Price source: `upstox`, or `yahoo` for the keyless delayed source.
+    pub source: &'static str,
+    /// True when prices are delayed (Yahoo); never presented as real time.
+    pub delayed: bool,
+    /// Where the membership and industries came from.
+    pub membership: String,
 }
 
 /// Indian equity tile with an exchange-quoted price and explicit missing values.
@@ -49,6 +55,8 @@ pub struct NiftyBoard {
 pub struct NiftyMember {
     /// NSE trading symbol.
     pub symbol: String,
+    /// Joseph instrument ID when the source can chart it (`nse:stock:...`).
+    pub instrument_id: Option<String>,
     /// Issuer name from the constituent list.
     pub name: String,
     /// Industry classification from the constituent list.
@@ -209,6 +217,9 @@ impl NiftyOverview {
             universe_count: rows.len(),
             rows,
             pending: pending || throttled,
+            source: "upstox",
+            delayed: false,
+            membership: "Licensed NIFTY 500 constituent file".into(),
         })
     }
 
@@ -466,6 +477,7 @@ fn make_tile(
 ) -> NiftyMember {
     let mut tile = NiftyMember {
         symbol: member.symbol.clone(),
+        instrument_id: None,
         name: member.name.clone(),
         industry: member.industry.clone(),
         price: None,

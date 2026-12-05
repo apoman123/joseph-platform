@@ -35,6 +35,7 @@ labels are history, not the current state.
 - [Clean-room replacement of the market adapters](#clean-room-replacement-of-the-market-adapters)
 - [Drawing bridge and shell files](#drawing-bridge-and-shell-files)
 - [File-level rights table](#file-level-rights-table)
+- [Yahoo and index constituent data](#yahoo-and-index-constituent-data)
 - [MIT release checklist](#mit-release-checklist)
 - [Proposed MIT licence text](#proposed-mit-licence-text)
 - [SPDX header inventory](#spdx-header-inventory)
@@ -369,6 +370,19 @@ Paths changed by `f446765` that no longer exist at `6440237`: `.gitattributes`,
 | [`joseph-terminal/scripts/license-check.mjs`](../../joseph-terminal/scripts/license-check.mjs) | M | 21 / 155 | 0 (0) | `THIRD_PARTY_NOTICES.md` (0.135) | none |  | keep as original Joseph |
 | [`joseph-terminal/stylelint.config.mjs`](../../joseph-terminal/stylelint.config.mjs) | M | 0 / 175 | 0 (0) | `hub/web/api_shim.js` (0.086) | none |  | keep as original Joseph |
 | [`licenses/MIT-joseph-original.txt`](../../licenses/MIT-joseph-original.txt) | A | 0 / 21 | 10 (0) | `licenses/MIT-lightweight-charts-drawing.txt` (0.973) | generic | Copy of Joseph's original MIT licence. | keep as original Joseph |
+
+## Yahoo and index constituent data
+
+Added 2026-12-05 with the opt-in Yahoo source that the maintainer chose that day. This is
+evidence for a decision, not legal advice.
+
+| Path | Origin | Rights note |
+| --- | --- | --- |
+| `crates/market-feeds/src/yahoo/` | New Joseph source. The pinned OpenTern v0.3.15 (`12741375`, MIT, Copyright (c) 2026 Ahaan Shah) `crates/data/src/{yahoo,overview,provider,fundamentals}.rs` was read as a specification; no code was copied. | MIT. Test fixtures are synthetic shape samples, not Yahoo data. |
+| Yahoo Finance endpoints | Called at run time only when `JOSEPH_YAHOO_ENABLED=true` (default off). | Yahoo's API terms allow personal, non-commercial use only; the switch, `deploy/.env.example` and the docs say so, and the data is labelled delayed. A commercial or hosted deployment must not enable it. |
+| `crates/market-feeds/data/yahoo/sp500.csv` | `datasets/s-and-p-500-companies` constituents (Symbol, Security, GICS Sector, GICS Sub-Industry) with an Exchange column from the Nasdaq Trader symbol directory, written by `tools/refresh_overview_fallbacks.py`. | Open Data Commons PDDL 1.0. S&P 500 and GICS are trademarks of their owners and are used only to name the list. |
+| `crates/market-feeds/data/yahoo/nifty500.csv` | NSE Indices' published NIFTY 500 constituent CSV, unchanged. | Shipped as a fallback, as OpenTern ships it. NSE Indices' terms for redistributing the file were not confirmed in this review; the maintainer should confirm or replace it with a run-time fetch only. The board stays behind the tenant entitlement. NIFTY 500 is a trademark of NSE Indices. |
+| `crates/market-core/calendar_data/xnse.json` | Dates of observed NSE sessions, derived by `tools/generate_xnse_calendar.py` from daily bars of five liquid listings; no prices are stored. | Facts (trading dates); generated under the personal-use terms above. |
 
 ## MIT release checklist
 

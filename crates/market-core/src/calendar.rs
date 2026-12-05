@@ -15,7 +15,9 @@
 //! Time between sessions belongs to no bar and is never a gap. `floor` of a
 //! time between sessions returns the last bar that started before it.
 //! XTAI (TWSE and TPEx) and USBOND (Treasury publication days) follow the
-//! generated tables in `calendar_data`, copied from the Python service.
+//! generated tables in `calendar_data`, copied from the Python service. XNSE
+//! (NSE India) follows the observed table that
+//! `tools/generate_xnse_calendar.py` writes; it has no Python counterpart.
 
 use jiff::{
     Timestamp,
@@ -45,6 +47,10 @@ static NEW_YORK_1987: LazyLock<TimeZone> = LazyLock::new(|| {
 });
 /// Taipei time, UTC+8 without daylight saving since 1979.
 static TAIPEI: LazyLock<TimeZone> = LazyLock::new(|| TimeZone::fixed(Offset::constant(8)));
+/// India Standard Time, UTC+05:30 without daylight saving.
+static KOLKATA: LazyLock<TimeZone> = LazyLock::new(|| {
+    TimeZone::fixed(Offset::from_seconds(19_800).expect("UTC+05:30 is a valid offset"))
+});
 
 /// NYSE and Nasdaq regular trading hours with early closes.
 pub static XNYS: LazyLock<ExchangeCalendar> = LazyLock::new(|| ExchangeCalendar {
@@ -71,6 +77,23 @@ pub static XTAI: LazyLock<ExchangeCalendar> = LazyLock::new(|| {
         first_day: table.first_day,
         table: Some(table),
         close_grace_ms: XTAI_CLOSE_GRACE_MS,
+        extra_closures: RwLock::default(),
+    }
+});
+
+/// National Stock Exchange of India regular session, 09:15-15:30 Asia/Kolkata.
+/// Muhurat evening sessions are not modeled.
+pub static XNSE: LazyLock<ExchangeCalendar> = LazyLock::new(|| {
+    let table = Table::parse(include_str!("../calendar_data/xnse.json"));
+    ExchangeCalendar {
+        id: CalendarId::Xnse,
+        zone: Zone::Kolkata,
+        open: Time::constant(9, 15, 0, 0),
+        close: Time::constant(15, 30, 0, 0),
+        rule: Rule::Table,
+        first_day: table.first_day,
+        table: Some(table),
+        close_grace_ms: 0,
         extra_closures: RwLock::default(),
     }
 });
@@ -102,6 +125,9 @@ pub enum CalendarId {
     Xnys,
     /// US Treasury market business days, 08:00-17:00 America/New_York.
     Usbond,
+    /// National Stock Exchange of India regular session, 09:15-15:30
+    /// Asia/Kolkata.
+    Xnse,
 }
 
 impl CalendarId {
@@ -112,6 +138,7 @@ impl CalendarId {
             Self::Xtai => "XTAI",
             Self::Xnys => "XNYS",
             Self::Usbond => "USBOND",
+            Self::Xnse => "XNSE",
         }
     }
 }
@@ -134,6 +161,8 @@ enum Zone {
     Taipei,
     /// America/New_York.
     NewYork,
+    /// Asia/Kolkata.
+    Kolkata,
 }
 
 impl Zone {
@@ -141,6 +170,7 @@ impl Zone {
     fn rules(self, year: i16) -> &'static TimeZone {
         match self {
             Self::Taipei => &TAIPEI,
+            Self::Kolkata => &KOLKATA,
             Self::NewYork if year >= 2007 => &NEW_YORK_2007,
             Self::NewYork => &NEW_YORK_1987,
         }
@@ -256,6 +286,7 @@ pub fn for_instrument(instrument: &Instrument) -> Option<&'static ExchangeCalend
         Venue::Twse | Venue::Tpex => Some(&XTAI),
         Venue::Nasdaq | Venue::Nyse | Venue::Cboe => Some(&XNYS),
         Venue::Treasury => Some(&USBOND),
+        Venue::Nse => Some(&XNSE),
         Venue::Mock
             if matches!(
                 instrument.market_type(),
