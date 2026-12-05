@@ -397,6 +397,7 @@ def data_quote_fresh(ctx: context.RiskContext) -> risk.RiskCheckResult:
         enums.FeedState.STALE,
         enums.FeedState.UNAVAILABLE,
         enums.FeedState.CONNECTING,
+        enums.FeedState.DELAYED,
     ):
         outcome = Outcome.WARN if reducing else Outcome.FAIL
         return _result(

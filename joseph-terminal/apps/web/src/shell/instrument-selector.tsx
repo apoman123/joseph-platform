@@ -77,6 +77,7 @@ const VENUE_BADGES: Readonly<Record<Venue, string>> = {
   nasdaq: 'NSDQ',
   nyse: 'NYSE',
   cboe: 'CBOE',
+  nse: 'NSE',
   treasury: 'UST',
   mock: 'DEMO',
 };

@@ -8,6 +8,8 @@ services:
       JOSEPH_NIFTY_OVERVIEW_TENANTS: ${JOSEPH_NIFTY_OVERVIEW_TENANTS:-}
       JOSEPH_SP500_OVERVIEW_TENANTS: ${JOSEPH_SP500_OVERVIEW_TENANTS:-}
       JOSEPH_SP500_MEMBERS_FILE: ${JOSEPH_SP500_MEMBERS_FILE:-}
+      # Keyless, delayed Yahoo boards; personal, non-commercial use only.
+      JOSEPH_YAHOO_ENABLED: ${JOSEPH_YAHOO_ENABLED:-false}
     volumes:
       - ${JOSEPH_SP500_DATA_DIR:-./sp500-data}:/run/joseph-sp500:ro
 
@@ -35,5 +37,8 @@ services:
       JOSEPH_RUST_SPOT_OVERVIEW: ${JOSEPH_BINANCE_OVERVIEW_TENANTS:+true}
       JOSEPH_NIFTY500_MEMBERS: ${JOSEPH_NIFTY500_MEMBERS:-}
       JOSEPH_UPSTOX_TOKEN_FILE: ${JOSEPH_UPSTOX_TOKEN_FILE:-}
+      # Off by default; Yahoo's terms allow personal, non-commercial use only.
+      JOSEPH_YAHOO_ENABLED: ${JOSEPH_YAHOO_ENABLED:-false}
+      JOSEPH_RUST_VENUES: ${JOSEPH_RUST_VENUES:-binance,bybit,okx,coinbase,kraken,hyperliquid}
     volumes:
       - ${JOSEPH_OVERVIEW_DATA_DIR:-./overview-data}:/run/joseph-overview:ro

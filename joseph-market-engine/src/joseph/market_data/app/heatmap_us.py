@@ -10,6 +10,12 @@ one-day and extended-hours metrics and split-adjusted daily bars (cached per
 New York day) for performance, relative volume and 1W/1M sizes. Without
 Alpaca the screener's delayed last sale, change and volume are shown and the
 metrics that need bars are reported unavailable.
+
+With ``JOSEPH_YAHOO_ENABLED`` and no Alpaca keys, the S&P 500 data set uses
+the Rust helper's keyless board instead: the public constituent list (or the
+licensed file, which wins when configured) with Yahoo's delayed prices,
+returns for every period and market caps. Alpaca, when configured, wins over
+Yahoo.
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ from joseph.market_data.app import heatmap_parts as parts
 from joseph.market_data.app import ports
 from joseph.market_data.app import service
 from joseph.market_data.domain import heatmap_metrics as rules
+from joseph.market_data.domain import sp500_overview
 
 DAY_MS = 24 * 3_600_000
 FALLBACK_TTL_MS = 10 * 60_000
@@ -60,6 +67,41 @@ INTRADAY = "intraday changes are not loaded for heatmaps (daily data only)"
 NO_CHART = (
     "No chart on configured venues: US charts need Alpaca keys "
     "(JOSEPH_ALPACA_KEY_ID, JOSEPH_ALPACA_SECRET_KEY)"
+)
+YAHOO_PRICES = "Yahoo Finance (delayed)"
+"""Provenance label of the keyless S&P 500 prices."""
+YAHOO_NOTE = (
+    "Delayed, not real time; Yahoo's terms allow personal, non-commercial "
+    "use only. Market cap is Yahoo's shares times the delayed price."
+)
+YAHOO_CHART = (
+    "US charts on this Market service need Alpaca keys; with Yahoo enabled "
+    "the Rust Market service serves delayed charts"
+)
+YAHOO_MISSING = "not in the Yahoo board (daily closes only)"
+_YAHOO_RETURNS = frozenset(
+    (
+        "change_1d",
+        "perf_1w",
+        "perf_1m",
+        "perf_3m",
+        "perf_6m",
+        "perf_ytd",
+        "perf_1y",
+    )
+)
+_YAHOO_MISSING_METRICS = (
+    "relative_volume",
+    "volume_1d",
+    "volume_1w",
+    "volume_1m",
+    "turnover_1d",
+    "turnover_1w",
+    "turnover_1m",
+    "premarket_change",
+    "postmarket_change",
+    "gap",
+    "volatility_1d",
 )
 _BAR_METRICS = (
     "perf_1w",
@@ -114,6 +156,9 @@ class UsEquities:
         index: parts.InstrumentIndex,
         clock: clock_lib.Clock,
         sp500: ports.MembershipPort[us_equities.ScreenerRow] | None = None,
+        *,
+        yahoo: parts.OverviewPort[sp500_overview.Sp500OverviewBoard]
+        | None = None,
     ) -> None:
         """Creates empty caches.
 
@@ -123,12 +168,18 @@ class UsEquities:
             index: Enabled-instrument lookup.
             clock: Time source.
             sp500: Optional authorized constituent metadata for S&P 500.
+            yahoo: Optional keyless, delayed S&P 500 board (Rust helper,
+                ``JOSEPH_YAHOO_ENABLED``); used only without Alpaca.
         """
         self.source = source
         self._market = market_data
         self._index = index
         self._clock = clock
         self._sp500 = sp500
+        self._yahoo = yahoo
+        self._yahoo_cache = heatmap_cache.SourceCache[
+            sp500_overview.Sp500OverviewBoard
+        ]("Yahoo S&P 500 board", clock, 30_000, failure_backoff_ms=30_000)
         self._sp500_cache = heatmap_cache.SourceCache[
             list[us_equities.ScreenerRow]
         ](
@@ -195,7 +246,9 @@ class UsEquities:
                     "quotes"
                 )
             return None
-        if spec.id == "us_sp500" and self._sp500 is not None:
+        if spec.id == "us_sp500" and (
+            self._sp500 is not None or self._yahoo is not None
+        ):
             return None
         if self.source is None:
             return "public heatmap sources are disabled (DEMO-only engine)"
@@ -560,6 +613,12 @@ class UsEquities:
         Returns:
             Tiles and metadata.
         """
+        if (
+            spec.id == "us_sp500"
+            and self._yahoo is not None
+            and not self.alpaca_venues()
+        ):
+            return await self._yahoo_stocks(spec, limit, budget)
         part = parts.Part()
         licensed = spec.id == "us_sp500" and self._sp500 is not None
         rows = await self._stock_rows(spec, budget, part)
@@ -638,6 +697,125 @@ class UsEquities:
                 )
             )
         self._quote_provenance(part, alpaca, screener=not licensed)
+        return part
+
+    async def _yahoo_stocks(
+        self, spec: catalog.DatasetSpec, limit: int, budget: parts.Budget
+    ) -> parts.Part:
+        """Builds the S&P 500 from the keyless, delayed Yahoo board.
+
+        A configured licensed membership file wins for members, sectors and
+        caps; Yahoo then supplies prices, returns and the missing caps.
+
+        Args:
+            spec: The ``us_sp500`` data set.
+            limit: Maximum tiles (largest market caps).
+            budget: Request budget.
+
+        Returns:
+            Tiles and metadata labelled delayed.
+        """
+        part = parts.Part()
+        provider = self._yahoo
+        if provider is None:
+            return part
+        board = await self._yahoo_cache.get(
+            provider.snapshot, budget_s=budget.left()
+        )
+        part.note_cache(self._yahoo_cache.name, self._yahoo_cache)
+        quotes = {row.symbol: row for row in board.rows} if board else {}
+        members: list[tuple[str, str, str, str | None, str | None]] = []
+        caps: dict[str, decimal.Decimal | None] = {}
+        if self._sp500 is not None:
+            for row in await self._stock_rows(spec, budget, part):
+                members.append(
+                    (
+                        row.symbol,
+                        row.name,
+                        row.sector,
+                        row.industry,
+                        row.exchange,
+                    )
+                )
+                caps[row.symbol] = row.market_cap
+        elif board is not None:
+            part.provenance.append(
+                models.HeatmapProvenance(
+                    field="Membership, sector and industry",
+                    source=board.membership,
+                    as_of_ms=board.as_of_ms,
+                    note="GICS sector and sub-industry from the list",
+                )
+            )
+            for member in board.rows:
+                members.append(
+                    (
+                        member.symbol,
+                        member.name,
+                        member.sector,
+                        member.industry or None,
+                        member.exchange,
+                    )
+                )
+        for symbol, *_ in members:
+            if caps.get(symbol) is None and symbol in quotes:
+                caps[symbol] = quotes[symbol].market_cap
+        equal, floor = parts.capitalization_floor(
+            [caps.get(symbol) for symbol, *_ in members]
+        )
+        part.default_size = catalog.MONO if equal else "market_cap"
+        part.universe_count = len(members)
+        for symbol, name, sector, industry, listed in members:
+            quote = quotes.get(symbol)
+            cap = caps.get(symbol)
+            values: dict[str, decimal.Decimal | None] = {"market_cap": cap}
+            price = None
+            spark: list[str] = []
+            error: str | None = "Yahoo quote unavailable"
+            as_of = None
+            exchange = listed
+            if quote is not None:
+                values.update(parts.select(quote.returns, _YAHOO_RETURNS))
+                price = quote.price
+                spark = [rules.to_text(close) for close in quote.spark]
+                error = quote.source_error
+                as_of = quote.as_of_ms
+                exchange = listed or quote.exchange
+            part.tiles.append(
+                models.HeatmapTile(
+                    key=symbol,
+                    symbol=symbol,
+                    name=name,
+                    group=sector,
+                    industry=industry,
+                    exchange=exchange,
+                    chart_unavailable_reason=YAHOO_CHART,
+                    price=rules.to_text(price) if price is not None else None,
+                    metrics=parts.texts(values),
+                    spark=spark,
+                    layout_weight=(
+                        rules.to_text(floor)
+                        if floor is not None and cap is None
+                        else None
+                    ),
+                    as_of_ms=as_of,
+                    error=error,
+                )
+            )
+        part.tiles = parts.rank(part.tiles, part.default_size)[:limit]
+        part.pending |= bool(board and board.pending)
+        part.provenance.append(
+            models.HeatmapProvenance(
+                field="Prices, change, performance and market cap",
+                source=YAHOO_PRICES,
+                as_of_ms=board.as_of_ms if board else None,
+                note=YAHOO_NOTE,
+            )
+        )
+        for metric in ("change_1h", "change_4h"):
+            part.reasons[metric] = INTRADAY
+        for metric in _YAHOO_MISSING_METRICS:
+            part.reasons[metric] = YAHOO_MISSING
         return part
 
     async def _stock_rows(
@@ -763,3 +941,6 @@ class UsEquities:
         for members in self._member_lists.values():
             await members.close()
         await self._sp500_cache.close()
+        await self._yahoo_cache.close()
+        if self._yahoo is not None:
+            await self._yahoo.close()

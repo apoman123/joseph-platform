@@ -652,7 +652,8 @@ kbd {
   background: var(--bid);
 }
 
-.ribbon--poll {
+.ribbon--poll,
+.ribbon--delayed {
   background: repeating-linear-gradient(
     90deg,
     var(--sodium) 0 10px,

@@ -15,6 +15,7 @@ from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.market_data.adapters import http
 from joseph.market_data.adapters import rust_nifty_overview
+from joseph.market_data.adapters import rust_sp500_overview
 from joseph.market_data.adapters import rust_spot_overview
 
 _ORIGIN = "http://127.0.0.1:8040"
@@ -304,3 +305,144 @@ def test_overviews_reject_a_non_origin_helper_url(origin: str) -> None:
         rust_spot_overview.RustSpotOverview(_client(200, {}, origin))
     with pytest.raises(ValueError, match="JOSEPH_RUST_MARKET_URL"):
         rust_nifty_overview.RustNiftyOverview(_client(200, {}, origin))
+
+
+def _sp500_row(symbol: str = "AAPL") -> dict[str, Any]:
+    """Builds a valid keyless S&P 500 board row.
+
+    Args:
+        symbol: Ticker in exchange form.
+
+    Returns:
+        The row.
+    """
+    return {
+        "symbol": symbol,
+        "name": f"{symbol} Inc.",
+        "sector": "Information Technology",
+        "industry": "Technology Hardware",
+        "exchange": "Nasdaq",
+        "instrument_id": f"nasdaq:stock:{symbol}",
+        "price": "230.35",
+        "market_cap": "3500000000000",
+        "as_of_ms": _NOW,
+        "returns": {"change_1d": "0.5", "perf_1y": "12.5"},
+        "spark": ["229", "230.35"],
+        "source_error": None,
+    }
+
+
+def _sp500_board(
+    rows: list[dict[str, Any]], universe: int, *, delayed: bool = True
+) -> dict[str, Any]:
+    """Builds a keyless S&P 500 board.
+
+    Args:
+        rows: Board rows.
+        universe: Members in the constituent list.
+        delayed: Delay flag of the board.
+
+    Returns:
+        The board.
+    """
+    return {
+        "as_of_ms": _NOW,
+        "universe_count": universe,
+        "rows": rows,
+        "pending": False,
+        "source": "yahoo",
+        "delayed": delayed,
+        "membership": (
+            "S&P 500 constituents from datasets/s-and-p-500-companies"
+        ),
+    }
+
+
+async def test_sp500_overview_decodes_a_delayed_board() -> None:
+    """A consistent delayed board decodes with exact decimals and IDs."""
+    board = await rust_sp500_overview.RustSp500Overview(
+        _client(200, _sp500_board([_sp500_row(), _sp500_row("BRK.B")], 2))
+    ).snapshot()
+    assert board.delayed
+    assert board.source == "yahoo"
+    assert str(board.rows[0].market_cap) == "3500000000000"
+    assert board.rows[1].instrument_id == "nasdaq:stock:BRK.B"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"rows": []}, id="schema"),
+        pytest.param(_sp500_board([], 0), id="no-rows"),
+        pytest.param(
+            _sp500_board([_sp500_row()], 1, delayed=False), id="not-delayed"
+        ),
+        pytest.param(
+            _sp500_board([_sp500_row(), _sp500_row()], 2), id="duplicate"
+        ),
+        pytest.param(
+            _sp500_board([_changed(_sp500_row(), price="-1")], 1),
+            id="negative-price",
+        ),
+        pytest.param(
+            _sp500_board(
+                [_changed(_sp500_row(), instrument_id="binance:spot:AAPL")], 1
+            ),
+            id="foreign-instrument",
+        ),
+    ],
+)
+async def test_sp500_overview_rejects_invalid_boards(body: object) -> None:
+    """A malformed, undelayed or inconsistent board is unavailable.
+
+    Args:
+        body: Invalid helper response.
+    """
+    source = rust_sp500_overview.RustSp500Overview(_client(200, body))
+    with pytest.raises(errors.VenueUnavailableError):
+        await source.snapshot()
+
+
+async def test_nifty_overview_reads_the_yahoo_source() -> None:
+    """A Yahoo NIFTY board carries its delay, membership and NSE IDs."""
+    row = _changed(_nifty_row("M&M"), instrument_id="nse:stock:M_M")
+    board = await rust_nifty_overview.RustNiftyOverview(
+        _client(
+            200,
+            {
+                **_nifty_board([row], 1),
+                "source": "yahoo",
+                "delayed": True,
+                "membership": "NIFTY 500 constituents from niftyindices.com",
+            },
+        )
+    ).snapshot()
+    assert board.source == "yahoo"
+    assert board.delayed
+    assert board.rows[0].instrument_id == "nse:stock:M_M"
+    upstox = await rust_nifty_overview.RustNiftyOverview(
+        _client(200, _nifty_board([_nifty_row()], 1))
+    ).snapshot()
+    assert upstox.source == "upstox"
+    assert not upstox.delayed
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"source": "yahoo", "delayed": False}, id="yahoo-live"),
+        pytest.param({"source": "other"}, id="unknown-source"),
+    ],
+)
+async def test_nifty_overview_rejects_unlabelled_sources(
+    changes: dict[str, object],
+) -> None:
+    """Yahoo data must be labelled delayed and the source must be known.
+
+    Args:
+        changes: Board fields replaced in a valid board.
+    """
+    body = {**_nifty_board([_nifty_row()], 1), **changes}
+    source = rust_nifty_overview.RustNiftyOverview(_client(200, body))
+    with pytest.raises(errors.VenueUnavailableError):
+        await source.snapshot()

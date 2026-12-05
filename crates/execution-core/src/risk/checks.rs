@@ -370,7 +370,7 @@ pub fn data_quote_fresh(ctx: &RiskContext) -> RiskCheckResult {
     if age > ctx.limits.max_quote_age_ms
         || matches!(
             quote.feed_state,
-            FeedState::Stale | FeedState::Unavailable | FeedState::Connecting
+            FeedState::Stale | FeedState::Unavailable | FeedState::Connecting | FeedState::Delayed
         )
     {
         return result(

@@ -86,6 +86,7 @@ export const VENUES: readonly Venue[] = [
   'nasdaq',
   'nyse',
   'cboe',
+  'nse',
   'treasury',
   'mock',
 ];
@@ -107,6 +108,7 @@ export const VENUE_NAMES: Readonly<Record<Venue, string>> = {
   nasdaq: 'Nasdaq',
   nyse: 'NYSE',
   cboe: 'Cboe BZX',
+  nse: 'NSE India',
   treasury: 'US Treasury yields',
   mock: 'Demo venue',
 };

@@ -37,13 +37,14 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
 | `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
-| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates, and `nse` (needs `JOSEPH_YAHOO_ENABLED`) for NSE India. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
 | `JOSEPH_TW_DATA_SOURCE` | `twse` | `twse` reads the official TWSE and TPEx daily reports. `fugle` reads Fugle for every Taiwan timeframe. |
 | `JOSEPH_FUGLE_API_KEY` | Unset | Fugle market-data key, or `JOSEPH_FUGLE_API_KEY_FILE` naming a file that holds it. |
 | `JOSEPH_FUGLE_ADJUSTED_DAILY` | `true` | `1`, `true`, `yes` or `on` serves Fugle history on its confirmed corporate-action basis (`ALL`) at every timeframe. Any other value serves raw prices (`RAW`). Live quotes and volume stay native. |
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | Unset | Alpaca market-data credentials, or the `_FILE` variants naming files that hold them. |
 | `JOSEPH_ALPACA_FEED` | `iex` | `iex`, `sip` or `delayed_sip`. Only `sip` and `delayed_sip` carry the closing cross. |
 | `JOSEPH_FRED_API_KEY` | Unset | FRED key for the `treasury:rate:FRED_*` series, or `JOSEPH_FRED_API_KEY_FILE`. |
+| `JOSEPH_YAHOO_ENABLED` | `false` | Opt in to Yahoo Finance: keyless, delayed and, by Yahoo's API terms, for personal, non-commercial use only. Serves the US routes when no Alpaca keys are set, the `nse` venue, the private S&P 500 board and, without the Upstox files, the NIFTY 500 board. Needs `live` mode on loopback. `1`, `true`, `yes` or `on` enable it. See [Yahoo](#yahoo-opt-in-delayed). |
 | `JOSEPH_RUST_DATABASE_URL` | Unset | Market store for the candle cache and the instrument catalog. Unset keeps history in memory. See [Storage](#storage). |
 | `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. The fixture source embeds a Binance catalog. |
 | `JOSEPH_RUST_DEV_TOKENS` | Unset | Comma-separated `token:tenant:user` bearer tokens, in the format of the Market service's `JOSEPH_DEV_TOKENS`. |
@@ -77,6 +78,7 @@ or a timeframe the venue does not publish returns `VALIDATION_FAILED`.
 | TWSE, TPEx official | `twse:stock:2330`, `twse:etf:0050`, `tpex:stock:6488`, `tpex:etf:00679B` | `1d`, `1w`, `1M` | Monthly reports | REST polling of the current month every 60 seconds, `twse.rest`, `tpex.rest` |
 | Fugle | Same Taiwan IDs | All v1 timeframes from `1m` to `1M` | 12 requests per batch, newest first | REST polling of today's minutes every 10 seconds, `fugle.rest` |
 | Alpaca | `nasdaq:stock:AAPL`, `nyse:stock:BRK.B`, `cboe:etf:GOVT` | All v1 timeframes from `1m` to `1M` | 20 pages of 10,000 | REST polling of recent minutes every 5 seconds, `alpaca.rest` |
+| Yahoo (opt-in) | The Alpaca IDs above when no Alpaca keys are set; `nse:stock:RELIANCE`, `nse:stock:M_M` (`M&M`) | All v1 timeframes from `1m` to `1M`, within Yahoo's depth (below) | One request per window | REST polling every 15 seconds while open, 5 minutes while closed; `DELAYED` and `yahoo.rest.delayed` |
 | US Treasury, FRED | `treasury:rate:UST10Y`, `treasury:rate:FRED_DGS10` | `1d`, `1w`, `1M` | Yearly CSV, FRED observations | REST polling every 15 minutes, `treasury.csv`, `fred.rest` |
 
 History reports `LIVE` with the venue's `.rest` source. Adapters page
@@ -178,6 +180,58 @@ Without credentials a venue is still routed. It reports `UNAVAILABLE`
 provenance, and its requests return `VENUE_UNAVAILABLE` naming the missing
 setting. Secret files are read again on every use.
 
+### Yahoo (opt-in, delayed)
+
+`JOSEPH_YAHOO_ENABLED=true` adds Yahoo Finance as a keyless source. It is
+off by default: Yahoo's API terms allow personal, non-commercial use only,
+so it suits a personal or self-hosted deployment. Everything it serves is
+labelled delayed, with the `DELAYED` feed state and the `yahoo.rest.delayed`
+source, and is never presented as real time. A credentialed or licensed
+source wins when it is configured: Alpaca keys keep the US routes on Alpaca,
+the Upstox files keep the NIFTY 500 board on Upstox, and the licensed S&P 500
+file keeps its membership in Market.
+
+| Timeframe | Yahoo basis | Depth |
+| --- | --- | --- |
+| `1m`, `3m` | Yahoo `1m`, aggregated on the session grid | 7 days |
+| `5m`, `15m`, `30m` | Yahoo's own bars | 59 days |
+| `1h` to `12h` | Yahoo `60m` (session-aligned), aggregated | 729 days |
+| `1d` | Yahoo `1d` on the exchange calendar | Full history |
+| `1w`, `1M` | `1d` aggregated on the exchange calendar | Full history |
+
+US listings use XNYS and NSE listings XNSE (09:15-15:30 Asia/Kolkata, a
+table of observed sessions written by `tools/generate_xnse_calendar.py`;
+Muhurat evening sessions are not modeled). Bars off the session grid,
+Yahoo's closing print and its "now" point are dropped. A window before
+Yahoo's depth is not covered, so it stays a gap instead of being filled. A
+bar is final 17 minutes after it ends (a daily bar 75 minutes after the
+close). Requests go to `query1` and `query2` in turn; the first HTTP 429
+pauses every request for two minutes, doubling to at most fifteen, then
+spaces requests half a second apart for a minute, with at most four in
+flight. Batch quotes (`/v7/finance/quote`) use the session cookie and crumb
+and renew a refused session once.
+
+Prices are on Yahoo's split-adjusted basis (`SPLIT`). Daily history is
+checked against the listed splits on the instrument's whole daily history:
+a split Yahoo has not applied (a gap on the date matching the listed ratio),
+a split plus bonus listed as the split alone (a clean gap of a whole or half
+ratio), and Yahoo's partial adjustments that stop at 1 January of the
+split's year (the TRENT, CONCOR, GPIL and MOTILALOFS seams) are corrected by
+dividing the earlier prices and multiplying their volume. A ratio-sized seam
+beside a jump back (Yahoo's one-day bad prints) or a large gap that is
+neither ratio is left as it is and reported as an anomaly range by
+`Yahoo::corporate_report`. Intraday bars are checked per fetch. The split
+factors also feed the 15-minute price-basis epochs.
+
+The private loopback routes `/internal/v1/overview/sp500` (Yahoo) and
+`/internal/v1/overview/nifty500` (Upstox, else Yahoo) serve the boards that
+Market shows; their membership comes from the public S&P 500
+(`datasets/s-and-p-500-companies`) and NIFTY 500 (niftyindices.com) lists,
+refreshed weekly, with copies shipped in `crates/market-feeds/data/yahoo/`
+(`tools/refresh_overview_fallbacks.py`) as the fallback. Prices and every
+board period come from Yahoo's spark endpoint, and market caps from Yahoo's
+shares times the delayed price. [Yahoo API terms](https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apitnc/index.html)
+
 A channel's `feed_mode` may be `AUTO`, `NATIVE_WS` for a pushing venue or
 `REST_POLL` for Coinbase and Lighter. The migration server can run independently as a
 local process or as the private Market helper.
@@ -274,6 +328,8 @@ context when the Wasm flag is enabled. [Compose additional build contexts](https
 | `JOSEPH_NIFTY_OVERVIEW_TENANTS` | Comma-separated tenant IDs granted access to `in_nifty500`. Configure both NIFTY source files to serve this dataset. |
 | `JOSEPH_OVERVIEW_DATA_DIR` | Read-only directory mounted at `/run/joseph-overview` in the helper. Defaults to `deploy/overview-data`. |
 | `JOSEPH_NIFTY500_MEMBERS`, `JOSEPH_UPSTOX_TOKEN_FILE` | Set to paths within `/run/joseph-overview`. Both files must be readable by the helper's user. |
+| `JOSEPH_YAHOO_ENABLED` | `false`. Set `true` in both Market and the helper for the keyless, delayed S&P 500 and NIFTY 500 boards (personal, non-commercial use only). The NIFTY board still needs `JOSEPH_NIFTY_OVERVIEW_TENANTS`. |
+| `JOSEPH_RUST_VENUES` | The helper's venues; add `nasdaq,nyse,cboe,nse` for delayed Yahoo charts. |
 
 Supply membership and market data that your deployment is authorized to
 display to the configured tenants. The NIFTY CSV takes `Company Name`,

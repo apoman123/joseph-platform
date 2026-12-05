@@ -22,6 +22,7 @@ from joseph.domain import instruments
 from joseph.market_data.adapters import http
 from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import rust_nifty_overview
+from joseph.market_data.adapters import rust_sp500_overview
 from joseph.market_data.adapters import rust_spot_overview
 from joseph.market_data.app import heatmap
 from joseph.platform import config
@@ -445,3 +446,262 @@ def test_sp500_tenants_without_the_file_leave_the_public_board_open(
         )
     assert response.status_code == 200
     assert response.json()["dataset"] == "us_sp500"
+
+
+_YAHOO_ORIGIN = "http://rust-yahoo-board.test"
+_YAHOO_NOW = 1_795_277_530_000
+
+
+def _yahoo_sp500_board() -> dict[str, object]:
+    """Builds a keyless S&P 500 board from the Rust helper.
+
+    Returns:
+        The board with a known and a missing market cap.
+    """
+    rows = []
+    for symbol, cap in (("AAPL", "3500000000000"), ("BRK.B", None)):
+        rows.append(
+            {
+                "symbol": symbol,
+                "name": f"{symbol} Corp",
+                "sector": "Information Technology",
+                "industry": "Technology Hardware",
+                "exchange": "Nasdaq" if symbol == "AAPL" else "NYSE",
+                "instrument_id": (
+                    "nasdaq:stock:AAPL"
+                    if symbol == "AAPL"
+                    else "nyse:stock:BRK.B"
+                ),
+                "price": "230.35",
+                "market_cap": cap,
+                "as_of_ms": _YAHOO_NOW,
+                "returns": {
+                    "change_1d": "0.5",
+                    "perf_1w": "1",
+                    "perf_ytd": "12.5",
+                    "perf_1y": "20",
+                    "volume_1d": "99",
+                },
+                "spark": ["229", "230.35"],
+                "source_error": None,
+            }
+        )
+    return {
+        "as_of_ms": _YAHOO_NOW,
+        "universe_count": 2,
+        "rows": rows,
+        "pending": False,
+        "source": "yahoo",
+        "delayed": True,
+        "membership": (
+            "S&P 500 constituents from datasets/s-and-p-500-companies"
+        ),
+    }
+
+
+def _two_tenants(tokens: tuple[str, str], **changes: object) -> config.Settings:
+    """Builds DEMO settings with two tenants.
+
+    Args:
+        tokens: Bearer tokens of tenant-01 and tenant-02.
+        **changes: Further overrides.
+
+    Returns:
+        Settings.
+    """
+    return dataclasses.replace(
+        config.Settings(),
+        dev_tokens=config.parse_dev_tokens(
+            f"{tokens[0]}:tenant-01:user-01,{tokens[1]}:tenant-02:user-02"
+        ),
+        database_url="sqlite://",
+        demo_only=True,
+        **changes,  # type: ignore[arg-type]  # overrides are per-field values
+    )
+
+
+def test_yahoo_sp500_board_is_delayed_and_open_without_alpaca(
+    tokens: tuple[str, str],
+) -> None:
+    """Serves the keyless S&P 500 board, labelled delayed, to every tenant.
+
+    Args:
+        tokens: Bearer tokens for two isolated test tenants.
+    """
+    settings = _two_tenants(tokens)
+    url = "/v1/heatmap?type=stocks&dataset=us_sp500"
+    with respx.mock as router:
+        source = router.get(f"{_YAHOO_ORIGIN}/internal/v1/overview/sp500").mock(
+            return_value=httpx.Response(200, json=_yahoo_sp500_board())
+        )
+        container = bootstrap.build_container(
+            settings, clock=clock_lib.ManualClock(_YAHOO_NOW)
+        )
+        container.heatmap_sources = heatmap.HeatmapSources(
+            sp500_yahoo=rust_sp500_overview.RustSp500Overview(
+                http.VenueHttp(instruments.Venue.BINANCE, _YAHOO_ORIGIN)
+            )
+        )
+        with testclient.TestClient(
+            bootstrap.create_application(container)
+        ) as client:
+            for token in tokens:
+                response = client.get(
+                    url, headers={"Authorization": f"Bearer {token}"}
+                )
+                assert response.status_code == 200
+            board = response.json()
+            _validate("HeatmapSnapshot", board)
+            assert board["universe_count"] == 2
+            assert board["default_size"] == "market_cap"
+            apple = board["tiles"][0]
+            assert apple["symbol"] == "AAPL"
+            assert apple["price"] == "230.35"
+            assert apple["metrics"] == {
+                "market_cap": "3500000000000",
+                "change_1d": "0.5",
+                "perf_1w": "1",
+                "perf_ytd": "12.5",
+                "perf_1y": "20",
+            }
+            assert apple["instrument_id"] is None
+            assert "Rust Market" in apple["chart_unavailable_reason"]
+            assert board["tiles"][1]["layout_weight"] == "3500000000000"
+            prices = next(
+                row
+                for row in board["provenance"]
+                if row["source"] == "Yahoo Finance (delayed)"
+            )
+            assert "personal, non-commercial" in prices["note"]
+            reasons = {
+                row["id"]: row["reason"]
+                for row in board["color_metrics"]
+                if not row["available"]
+            }
+            assert "gap" in reasons and "perf_3m" in reasons
+            assert source.call_count == 1
+
+
+def test_licensed_sp500_wins_over_yahoo_membership(
+    tokens: tuple[str, str], tmp_path: pathlib.Path
+) -> None:
+    """Keeps the licensed file's members, caps and entitlement over Yahoo.
+
+    Args:
+        tokens: Tokens for the two isolated test tenants.
+        tmp_path: Directory of the licensed membership file.
+    """
+    members = tmp_path / "sp500.csv"
+    members.write_text(
+        "Symbol,Name,Exchange,Sector,Industry,Market Cap USD\n"
+        "AAPL,Apple,nasdaq,Information Technology,,3000000000000\n",
+        encoding="utf-8",
+    )
+    settings = _two_tenants(
+        tokens,
+        sp500_overview_tenants=("tenant-01",),
+        sp500_members_file=str(members),
+    )
+    url = "/v1/heatmap?type=stocks&dataset=us_sp500"
+    with respx.mock as router:
+        router.get(f"{_YAHOO_ORIGIN}/internal/v1/overview/sp500").mock(
+            return_value=httpx.Response(200, json=_yahoo_sp500_board())
+        )
+        container = bootstrap.build_container(
+            settings, clock=clock_lib.ManualClock(_YAHOO_NOW)
+        )
+        container.heatmap_sources = heatmap.HeatmapSources(
+            sp500=licensed_sp500.LicensedSp500(members),
+            sp500_yahoo=rust_sp500_overview.RustSp500Overview(
+                http.VenueHttp(instruments.Venue.BINANCE, _YAHOO_ORIGIN)
+            ),
+        )
+        with testclient.TestClient(
+            bootstrap.create_application(container)
+        ) as client:
+            denied = client.get(
+                url, headers={"Authorization": f"Bearer {tokens[1]}"}
+            )
+            assert denied.status_code == 403
+            response = client.get(
+                url, headers={"Authorization": f"Bearer {tokens[0]}"}
+            )
+            assert response.status_code == 200
+            board = response.json()
+            _validate("HeatmapSnapshot", board)
+            assert [tile["symbol"] for tile in board["tiles"]] == ["AAPL"]
+            apple = board["tiles"][0]
+            assert apple["name"] == "Apple"
+            assert apple["metrics"]["market_cap"] == "3000000000000"
+            assert apple["metrics"]["change_1d"] == "0.5"
+            sources = {row["source"] for row in board["provenance"]}
+            assert "Licensed S&P 500 constituent file" in sources
+            assert "Yahoo Finance (delayed)" in sources
+
+
+def test_yahoo_nifty_board_keeps_the_tenant_entitlement(
+    tokens: tuple[str, str],
+) -> None:
+    """Labels a Yahoo NIFTY board delayed and still gates it by tenant.
+
+    Args:
+        tokens: Tokens for the two isolated test tenants.
+    """
+    origin = "http://rust-nifty-board.test"
+    payload = {
+        "as_of_ms": _YAHOO_NOW,
+        "universe_count": 1,
+        "pending": False,
+        "source": "yahoo",
+        "delayed": True,
+        "membership": "NIFTY 500 constituents from niftyindices.com",
+        "rows": [
+            {
+                "symbol": "M&M",
+                "instrument_id": "nse:stock:M_M",
+                "name": "Mahindra & Mahindra",
+                "industry": "Automobile and Auto Components",
+                "price": "3000.5",
+                "market_cap": "3700000000000",
+                "as_of_ms": _YAHOO_NOW,
+                "returns": {"change_1d": "1.5", "perf_1y": "30"},
+                "spark": ["2950", "2956"],
+                "source_error": None,
+            }
+        ],
+    }
+    settings = _two_tenants(tokens, nifty_overview_tenants=("tenant-01",))
+    url = "/v1/heatmap?type=stocks&dataset=in_nifty500"
+    with respx.mock as router:
+        source = router.get(f"{origin}/internal/v1/overview/nifty500").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        container = bootstrap.build_container(
+            settings, clock=clock_lib.ManualClock(_YAHOO_NOW)
+        )
+        container.heatmap_sources = heatmap.HeatmapSources(
+            nifty=rust_nifty_overview.RustNiftyOverview(
+                http.VenueHttp(instruments.Venue.BINANCE, origin)
+            )
+        )
+        with testclient.TestClient(
+            bootstrap.create_application(container)
+        ) as client:
+            denied = client.get(
+                url, headers={"Authorization": f"Bearer {tokens[1]}"}
+            )
+            assert denied.status_code == 403
+            assert not source.called
+            response = client.get(
+                url, headers={"Authorization": f"Bearer {tokens[0]}"}
+            )
+            assert response.status_code == 200
+            board = response.json()
+            _validate("HeatmapSnapshot", board)
+            tile = board["tiles"][0]
+            assert tile["symbol"] == "M&M"
+            assert tile["metrics"]["perf_1y"] == "30"
+            assert "Yahoo" in tile["chart_unavailable_reason"]
+            sources = {row["source"]: row for row in board["provenance"]}
+            assert "NIFTY 500 constituents from niftyindices.com" in sources
+            assert "Delayed" in sources["Yahoo Finance (delayed)"]["note"]

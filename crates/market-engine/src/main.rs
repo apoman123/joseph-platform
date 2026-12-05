@@ -3,21 +3,29 @@
 //!
 //! `JOSEPH_RUST_TERMINAL_DIR` names the build of the Rust/Wasm Terminal
 //! (`tools/build-terminal-app.sh`); when set, it is served under `/terminal/`.
+//!
+//! `JOSEPH_YAHOO_ENABLED=true` opts in to Yahoo Finance (keyless, delayed;
+//! Yahoo's terms allow personal, non-commercial use only). It then serves the
+//! US stock routes when no Alpaca keys are configured, the `nse` venue, the
+//! private S&P 500 board and, without the Upstox files, the NIFTY 500 board.
+//! A configured credentialed source always wins over Yahoo.
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
     BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
 };
 use joseph_market_engine::{
-    SystemClock,
+    Choice, NiftyFeed, SystemClock,
     api::{
         V1Options,
         auth::{AuthPolicy, Authenticator, StaticTokens},
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
     },
     cache::{CachedMarketData, RawBasis},
+    choose,
     fixture::FixtureFeed,
     router_with, with_binance_spot_overview, with_nifty_overview, with_rust_terminal,
+    with_sp500_overview,
 };
 use joseph_market_feeds::{
     Binance, BinanceBook, BinanceBookEndpoints, BinanceEndpoints, Bitget, BitgetEndpoints, Bybit,
@@ -34,6 +42,7 @@ use joseph_market_feeds::{
     treasury::{Treasury, TreasuryEndpoints},
     twse::{TaiwanEndpoints, TaiwanExchange},
     upstox::NiftyOverview,
+    yahoo::{Yahoo, YahooConfig, YahooEndpoints, overview::YahooOverview},
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
@@ -65,10 +74,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             );
         }
     };
-    if (enable_overview || nifty.is_some()) && !bind.ip().is_loopback() {
-        return Err("licensed Rust overview feeds must listen on loopback".into());
+    let yahoo_enabled = YahooConfig::from_lookup(|name| env::var(name).ok()).enabled;
+    let nifty_choice = choose(nifty.is_some(), yahoo_enabled);
+    if (enable_overview || nifty.is_some() || yahoo_enabled) && !bind.ip().is_loopback() {
+        return Err("licensed and Yahoo Rust overview feeds must listen on loopback".into());
     }
     let mut overview = None;
+    let mut yahoo_overview: Option<Arc<YahooOverview>> = None;
     let mut books = None;
     let mut venues = vec![Venue::Binance];
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
@@ -77,8 +89,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .unwrap_or("fixture")
         {
             "fixture" => {
-                if enable_overview || nifty.is_some() {
-                    return Err("live overview feeds require JOSEPH_RUST_SOURCE=binance".into());
+                if enable_overview || nifty.is_some() || yahoo_enabled {
+                    return Err(
+                        "live overview feeds and Yahoo require JOSEPH_RUST_SOURCE=live".into(),
+                    );
                 }
                 let fixtures = Arc::new(FixtureFeed::new());
                 (fixtures.clone(), fixtures, true)
@@ -90,8 +104,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 if enable_overview {
                     overview = Some(Arc::new(BinanceSpotOverview::new(binance.clone())));
                 }
+                let yahoo = if yahoo_enabled {
+                    let yahoo = Arc::new(Yahoo::new(YahooEndpoints::default(), clock.clone())?);
+                    yahoo_overview = Some(Arc::new(yahoo.overview()));
+                    Some(yahoo)
+                } else {
+                    None
+                };
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
-                let (router, routed) = live_router(&list, binance, clock.clone())?;
+                let (router, routed) = live_router(&list, binance, yahoo, clock.clone())?;
                 venues = routed;
                 books = Some(live_books(&list, clock.clone())?);
                 (clock, Arc::new(router), false)
@@ -141,24 +162,38 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(dir) = nonempty_path("JOSEPH_RUST_TERMINAL_DIR") {
         app = with_rust_terminal(app, dir);
     }
-    if let Some((members, token)) = nifty {
-        app = with_nifty_overview(app, Arc::new(NiftyOverview::new(members, token, clock)?));
+    if let Some(yahoo) = &yahoo_overview {
+        app = with_sp500_overview(app, yahoo.clone());
+    }
+    let nifty_feed = match (nifty_choice, nifty, yahoo_overview) {
+        (Choice::Credentialed, Some((members, token)), _) => Some(NiftyFeed::Upstox(Arc::new(
+            NiftyOverview::new(members, token, clock)?,
+        ))),
+        (Choice::Yahoo, _, Some(yahoo)) => Some(NiftyFeed::Yahoo(yahoo)),
+        _ => None,
+    };
+    if let Some(feed) = nifty_feed {
+        app = with_nifty_overview(app, feed);
     }
     axum::serve(listener, app).await?;
     Ok(())
 }
 
 /// Routes each venue in the comma-separated `venues` list to its public
-/// adapter, reusing `binance` and timestamping data with `clock`. Returns the
-/// router and the venues in list order, or an error for an unknown,
-/// duplicate or empty list entry.
+/// adapter, reusing `binance` and the optional opt-in `yahoo` source and
+/// timestamping data with `clock`. Returns the router and the venues in list
+/// order, or an error for an unknown, duplicate or empty list entry.
 fn live_router(
     venues: &str,
     binance: Arc<Binance>,
+    yahoo: Option<Arc<Yahoo>>,
     clock: Arc<dyn Clock>,
 ) -> Result<(MarketRouter, Vec<Venue>), Box<dyn Error>> {
     let mut router = MarketRouter::new();
-    let mut shared = SharedSources::default();
+    let mut shared = SharedSources {
+        yahoo,
+        ..SharedSources::default()
+    };
     let mut seen = Vec::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
@@ -231,11 +266,17 @@ fn live_router(
                 ]
             }
             Venue::Nasdaq | Venue::Nyse | Venue::Cboe => {
-                let alpaca = shared.alpaca(&clock)?;
+                let stocks = shared.us_stocks(&clock)?;
                 vec![
-                    (MarketType::Stock, alpaca.clone()),
-                    (MarketType::Etf, alpaca),
+                    (MarketType::Stock, stocks.clone()),
+                    (MarketType::Etf, stocks),
                 ]
+            }
+            Venue::Nse => {
+                let yahoo: Arc<dyn MarketDataPort> = shared.yahoo.clone().ok_or(
+                    "nse needs JOSEPH_YAHOO_ENABLED=true: Yahoo is the only NSE history source",
+                )?;
+                vec![(MarketType::Stock, yahoo.clone()), (MarketType::Etf, yahoo)]
             }
             Venue::Treasury => vec![(MarketType::Rate, shared.treasury(&clock)?)],
             _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
@@ -346,8 +387,10 @@ fn live_books(venues: &str, clock: Arc<dyn Clock>) -> Result<BookRouter, Box<dyn
 struct SharedSources {
     /// Fugle or the official TWSE/TPEx reports, for both Taiwan venues.
     taiwan: Option<Arc<dyn MarketDataPort>>,
-    /// Alpaca, for the Nasdaq, NYSE and Cboe BZX listings.
+    /// Alpaca or Yahoo, for the Nasdaq, NYSE and Cboe BZX listings.
     alpaca: Option<Arc<dyn MarketDataPort>>,
+    /// The opt-in Yahoo source, when `JOSEPH_YAHOO_ENABLED` is set.
+    yahoo: Option<Arc<Yahoo>>,
     /// Treasury yield curves with the optional FRED series.
     treasury: Option<Arc<dyn MarketDataPort>>,
 }
@@ -382,8 +425,10 @@ impl SharedSources {
         Ok(taiwan)
     }
 
-    /// Returns the Alpaca provider configured by `JOSEPH_ALPACA_*`.
-    fn alpaca(
+    /// Returns the US stock provider: Alpaca configured by `JOSEPH_ALPACA_*`
+    /// when its keys are set, else Yahoo when enabled, else Alpaca without
+    /// keys (which reports itself not configured).
+    fn us_stocks(
         &mut self,
         clock: &Arc<dyn Clock>,
     ) -> Result<Arc<dyn MarketDataPort>, Box<dyn Error>> {
@@ -391,13 +436,19 @@ impl SharedSources {
             return Ok(alpaca.clone());
         }
         let config = AlpacaConfig::from_lookup(|name| env::var(name).ok())?;
-        let alpaca: Arc<dyn MarketDataPort> = Arc::new(Alpaca::new(
-            AlpacaEndpoints::default(),
-            config,
-            clock.clone(),
-        )?);
-        self.alpaca = Some(alpaca.clone());
-        Ok(alpaca)
+        let provider: Arc<dyn MarketDataPort> = match (
+            choose(config.configured(), self.yahoo.is_some()),
+            &self.yahoo,
+        ) {
+            (Choice::Yahoo, Some(yahoo)) => yahoo.clone(),
+            _ => Arc::new(Alpaca::new(
+                AlpacaEndpoints::default(),
+                config,
+                clock.clone(),
+            )?),
+        };
+        self.alpaca = Some(provider.clone());
+        Ok(provider)
     }
 
     /// Returns the Treasury provider, serving FRED series with `JOSEPH_FRED_API_KEY`.

@@ -33,7 +33,7 @@ export type NonNegativeDecimalString = string;
  */
 export type TimestampMs = number;
 /**
- * Market venue identifier: a crypto venue, a securities exchange (`twse` Taiwan Stock Exchange, `tpex` Taipei Exchange mainboard, `nasdaq`, `nyse`, `cboe` Cboe BZX; `nyse` also covers NYSE Arca and NYSE American listings, `cboe` lists GOVT and many other ETFs) or a rate publisher (`treasury`, US Treasury yield curves). `mock` is the synthetic DEMO venue and is never tradable live.
+ * Market venue identifier: a crypto venue, a securities exchange (`twse` Taiwan Stock Exchange, `tpex` Taipei Exchange mainboard, `nasdaq`, `nyse`, `cboe` Cboe BZX, `nse` National Stock Exchange of India; `nyse` also covers NYSE Arca and NYSE American listings, `cboe` lists GOVT and many other ETFs) or a rate publisher (`treasury`, US Treasury yield curves). `mock` is the synthetic DEMO venue and is never tradable live.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "Venue".
@@ -54,6 +54,7 @@ export type Venue =
   | 'nasdaq'
   | 'nyse'
   | 'cboe'
+  | 'nse'
   | 'treasury'
   | 'mock';
 /**
@@ -80,12 +81,12 @@ export type TradingVenue =
   | 'cathay'
   | 'mock';
 /**
- * Session calendar. `24x7` markets never close and use UTC-aligned bars. Exchange calendars align intraday bars to the session open (the last bar of a session is cut at the close), make a daily bar one session and weekly/monthly bars the sessions of an ISO week/calendar month in exchange time. XTAI: TWSE and TPEx 09:00-13:30 Asia/Taipei. XNYS: NYSE/Nasdaq/Cboe 09:30-16:00 America/New_York with early closes. USBOND: US Treasury market business days 08:00-17:00 America/New_York.
+ * Session calendar. `24x7` markets never close and use UTC-aligned bars. Exchange calendars align intraday bars to the session open (the last bar of a session is cut at the close), make a daily bar one session and weekly/monthly bars the sessions of an ISO week/calendar month in exchange time. XTAI: TWSE and TPEx 09:00-13:30 Asia/Taipei. XNYS: NYSE/Nasdaq/Cboe 09:30-16:00 America/New_York with early closes. USBOND: US Treasury market business days 08:00-17:00 America/New_York. XNSE: NSE India 09:15-15:30 Asia/Kolkata (observed sessions; Muhurat evening sessions are not modeled).
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "CalendarId".
  */
-export type CalendarId = '24x7' | 'XTAI' | 'XNYS' | 'USBOND';
+export type CalendarId = '24x7' | 'XTAI' | 'XNYS' | 'USBOND' | 'XNSE';
 /**
  * Product type at the venue. `stock` and `etf` are exchange-listed cash securities; `rate` is a published, non-tradable rate series (Treasury par and real yields, in percent).
  *
@@ -94,7 +95,7 @@ export type CalendarId = '24x7' | 'XTAI' | 'XNYS' | 'USBOND';
  */
 export type MarketType = 'perp' | 'spot' | 'future' | 'stock' | 'etf' | 'rate';
 /**
- * Canonical venue-scoped instrument id `{venue}:{market_type}:{venue_market_id}`, e.g. `binance:perp:BTCUSDT`, `hyperliquid:perp:BTC`, `hyperliquid:perp:xyz/TSLA`, `twse:stock:2330`, `tpex:etf:00679B`, `nasdaq:etf:TLT`, `cboe:etf:GOVT` or `treasury:rate:UST10Y`. A Hyperliquid builder-deployed (HIP-3) dex coin, native `{dex}:{COIN}` such as `xyz:TSLA`, uses `hyperliquid:perp:{dex}/{COIN}`; main-dex IDs never contain `/`. The same base asset on two venues is two instruments.
+ * Canonical venue-scoped instrument id `{venue}:{market_type}:{venue_market_id}`, e.g. `binance:perp:BTCUSDT`, `hyperliquid:perp:BTC`, `hyperliquid:perp:xyz/TSLA`, `twse:stock:2330`, `tpex:etf:00679B`, `nasdaq:etf:TLT`, `cboe:etf:GOVT`, `nse:stock:RELIANCE` or `treasury:rate:UST10Y`. An NSE symbol's `&` is written `_` (`M&M` is `nse:stock:M_M`). A Hyperliquid builder-deployed (HIP-3) dex coin, native `{dex}:{COIN}` such as `xyz:TSLA`, uses `hyperliquid:perp:{dex}/{COIN}`; main-dex IDs never contain `/`. The same base asset on two venues is two instruments.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "InstrumentId".
@@ -136,13 +137,20 @@ export type Timeframe =
 export type FeedMode =
   'AUTO' | 'NATIVE_WS' | 'REST_POLL' | 'EXTERNAL_VENDOR' | 'REPLAY';
 /**
- * Observed provenance of data shown to users. DEMO is synthetic and must never be presented as live.
+ * Observed provenance of data shown to users. DEMO is synthetic and must never be presented as live. DELAYED is data from a source that publishes with a delay (Yahoo Finance); it is never presented as real time and never supports new exposure.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "FeedState".
  */
 export type FeedState =
-  'LIVE' | 'POLL' | 'REPLAY' | 'STALE' | 'DEMO' | 'UNAVAILABLE' | 'CONNECTING';
+  | 'LIVE'
+  | 'POLL'
+  | 'REPLAY'
+  | 'STALE'
+  | 'DEMO'
+  | 'UNAVAILABLE'
+  | 'CONNECTING'
+  | 'DELAYED';
 /**
  * Health of a feed, adapter or account connection.
  *

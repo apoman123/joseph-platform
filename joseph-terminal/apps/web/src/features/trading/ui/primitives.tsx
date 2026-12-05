@@ -40,6 +40,7 @@ const VENUE_CODES: Readonly<Record<Venue, string>> = {
   nasdaq: 'NSDQ',
   nyse: 'NYSE',
   cboe: 'CBOE',
+  nse: 'NSE',
   treasury: 'UST',
   mock: 'DEMO',
 };
@@ -111,6 +112,7 @@ export function FeedBadge({state, detail}: FeedBadgeProps): ReactNode {
     DEMO: 'demo',
     UNAVAILABLE: 'unavailable',
     CONNECTING: 'unavailable',
+    DELAYED: 'delayed',
   }[state];
   const text = {
     LIVE: 'Live',
@@ -120,6 +122,7 @@ export function FeedBadge({state, detail}: FeedBadgeProps): ReactNode {
     DEMO: 'Demo',
     UNAVAILABLE: 'Unavailable',
     CONNECTING: 'Connecting',
+    DELAYED: 'Delayed',
   }[state];
   return (
     <span className={`j-badge j-badge--${modifier}`} data-feed-state={state}>

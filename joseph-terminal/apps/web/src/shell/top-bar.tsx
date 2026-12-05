@@ -91,6 +91,7 @@ const SEVERITY: readonly ChartFeedState[] = [
   'STALE',
   'CONNECTING',
   'REPLAY',
+  'DELAYED',
   'POLL',
   'DEMO',
   'LIVE',

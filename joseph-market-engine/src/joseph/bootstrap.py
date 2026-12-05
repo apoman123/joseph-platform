@@ -64,6 +64,7 @@ from joseph.market_data.adapters import lighter_archive
 from joseph.market_data.adapters import mexc
 from joseph.market_data.adapters import replay as replay_lib
 from joseph.market_data.adapters import rust_nifty_overview
+from joseph.market_data.adapters import rust_sp500_overview
 from joseph.market_data.adapters import rust_spot_overview
 from joseph.market_data.adapters import taiwan_open_data
 from joseph.market_data.adapters import trade_archive_sql
@@ -435,6 +436,9 @@ def build_container(
                 else None
             ),
             sp500_members_file=settings.sp500_members_file,
+            sp500_yahoo_url=(
+                settings.rust_market_url if settings.yahoo_enabled else None
+            ),
         )
     container.signal_stack = build_signal_stack(container)
     return container
@@ -448,6 +452,7 @@ def heatmap_sources(
     binance_rust_url: str | None = None,
     nifty_rust_url: str | None = None,
     sp500_members_file: str | None = None,
+    sp500_yahoo_url: str | None = None,
 ) -> heatmap_service.HeatmapSources:
     """Builds the public heatmap sources and the configured licensed ones.
 
@@ -459,6 +464,8 @@ def heatmap_sources(
         binance_rust_url: Optional private Rust origin for the spot board.
         nifty_rust_url: Optional private Rust origin for the NIFTY board.
         sp500_members_file: Optional licensed S&P 500 constituent CSV path.
+        sp500_yahoo_url: Optional private Rust origin for the keyless,
+            delayed S&P 500 board (``JOSEPH_YAHOO_ENABLED``).
 
     Returns:
         Public equity and crypto sources and the configured Rust source.
@@ -525,6 +532,15 @@ def heatmap_sources(
                 RUST_NIFTY_OVERVIEW_TIMEOUT_S,
             )
         )
+    sp500_yahoo: rust_sp500_overview.RustSp500Overview | None = None
+    if sp500_yahoo_url is not None:
+        sp500_yahoo = rust_sp500_overview.RustSp500Overview(
+            rust_client(
+                sp500_yahoo_url,
+                "S&P 500 overview (Yahoo)",
+                RUST_NIFTY_OVERVIEW_TIMEOUT_S,
+            )
+        )
     binance_spot: rust_spot_overview.RustSpotOverview | None = None
     if binance_rust_url is not None:
         binance_spot = rust_spot_overview.RustSpotOverview(
@@ -536,6 +552,7 @@ def heatmap_sources(
         )
     return heatmap_service.HeatmapSources(
         sp500=sp500,
+        sp500_yahoo=sp500_yahoo,
         nifty=nifty,
         binance_spot=binance_spot,
         us=us_equities.UsEquitySource(

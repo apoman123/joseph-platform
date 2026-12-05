@@ -20,6 +20,7 @@ offers it today.
 | US stocks and ETFs | Alpaca IEX | Free Alpaca key required; IEX is one exchange, not consolidated SIP. |
 | Taiwan stocks and ETFs | Fugle free-tier per-symbol REST | Fugle key required for 1m history from 2023-05-23 and current-session REST candles/quotes. Taiwan market data stays disabled without the key. |
 | US Treasury rates | U.S. Treasury daily par and real yields; optional FRED daily rates and spreads | FRED key required for distinct `FRED_*` IDs. Published daily; not a live bond quote or tradable price. |
+| US and NSE India stocks (opt-in) | Yahoo Finance through the Rust Market service (`JOSEPH_YAHOO_ENABLED=true`, off by default) | Keyless and **delayed**: labelled `DELAYED` and `yahoo.rest.delayed`, never real time and never an order price. Yahoo's API terms allow personal, non-commercial use only. Alpaca (US), Upstox (NIFTY 500) and the licensed S&P 500 file win when configured. See [Yahoo](#yahoo-opt-in-delayed). |
 | Heatmap metadata and fallback quotes | Nasdaq.com screener and Nasdaq-100 list, Wikipedia S&P 500 constituents, TWSE/TPEx open data, CoinGecko coin markets | Keyless; unofficial (Nasdaq.com) or delayed/end-of-day quotes, cached 60 s to 24 h. Used only by heatmaps, never as a chart or order price. See [Heatmaps](HEATMAPS.md). |
 | Demo only | Mock venue | Synthetic data only when `JOSEPH_DEMO_ONLY=true`; excluded from live market-data venues. |
 
@@ -71,6 +72,30 @@ files; their market capitalization is derived from issued shares and labelled
 as derived. Crypto tiles use CoinGecko. These values are never used as chart,
 screener or order prices, and a missing value stays missing.
 
+## Yahoo (opt-in, delayed)
+
+The maintainer chose on 2026-12-05 to offer Yahoo Finance as an opt-in,
+keyless source for a personal or self-hosted deployment. It is off unless
+`JOSEPH_YAHOO_ENABLED=true` is set for both the Market service and the Rust
+Market helper (`deploy/docker-compose.rust-market.yml`). Yahoo's API terms
+allow personal, non-commercial use only.
+
+| Data | With Yahoo enabled | Credentialed or licensed source that wins |
+|---|---|---|
+| S&P 500 board | Public constituent list (`datasets/s-and-p-500-companies`, weekly, shipped fallback), Yahoo delayed prices, every board period, Yahoo market caps | Alpaca keys (quotes and history); the licensed S&P 500 file keeps membership, sectors, caps and its tenant entitlement |
+| NIFTY 500 board | Public NIFTY 500 list (niftyindices.com, weekly, shipped fallback) with Yahoo delayed prices; still needs `JOSEPH_NIFTY_OVERVIEW_TENANTS` | Upstox token and licensed membership file |
+| US stock and ETF charts | Rust Market `nasdaq`, `nyse`, `cboe` routes when no Alpaca keys are set | Alpaca keys |
+| NSE stock charts | Rust Market `nse` venue (`nse:stock:RELIANCE`; `&` is written `_`, `nse:stock:M_M`) | None yet |
+
+Yahoo charts serve `1m` and `3m` for 7 days, `5m` to `30m` for 59 days,
+`1h` to `12h` for 729 days and daily, weekly and monthly bars for the full
+history, on the XNYS and XNSE calendars with Yahoo's split adjustment. Its
+partially adjusted history is checked against the listed splits (including
+the year-start seams of TRENT, CONCOR, GPIL and MOTILALOFS) and ambiguous
+ranges are reported rather than changed. The Market service's own chart
+path for US stocks still needs Alpaca; NSE charts are served only by the
+Rust Market service. Details: [Rust workspace, Yahoo](migration/RUST_WORKSPACE.md#yahoo-opt-in-delayed).
+
 ## Closed-market display and chart volume
 
 A loaded chart uses its instrument's exchange calendar to distinguish expected
@@ -109,6 +134,7 @@ can actually serve.
 | Fugle free tier | 1m history from 2023-05-23 and daily history from 2010 | Per-symbol REST candles and quotes | 1m or daily observations aggregated on XTAI |
 | U.S. Treasury | Published daily yields | None | Published daily observations aggregated on the USBOND calendar |
 | FRED (optional key) | Published daily observations | None | Daily observations aggregated on USBOND; no intraday yields |
+| Yahoo (opt-in, delayed) | Yahoo 1m (7 days), 5m to 30m (59 days), 60m (729 days), 1d | REST polling, labelled `DELAYED` | Session-grid aggregation on XNYS or XNSE |
 
 Daily observations cannot generate genuine intraday or seconds bars. A
 real-time unfinished higher-period candle requires incoming prices from the

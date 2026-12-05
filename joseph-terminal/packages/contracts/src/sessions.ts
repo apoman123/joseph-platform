@@ -104,6 +104,14 @@ export const EXCHANGE_HOURS: Readonly<
     closeGraceMs: 0,
     market: 'US Treasury market',
   },
+  XNSE: {
+    calendar: 'XNSE',
+    timeZone: 'Asia/Kolkata',
+    openMinute: 9 * 60 + 15,
+    closeMinute: 15 * 60 + 30,
+    closeGraceMs: 0,
+    market: 'NSE India',
+  },
 };
 
 /**
@@ -118,7 +126,8 @@ export function isExchangeCalendar(id: CalendarId): id is ExchangeCalendarId {
 /**
  * Returns the session calendar implied by an instrument id (engine
  * `instruments.calendar_code`): TWSE and TPEx → XTAI, Nasdaq/NYSE/Cboe → XNYS,
- * Treasury → USBOND, DEMO stocks and ETFs → XNYS, everything else `24x7`.
+ * NSE → XNSE (Rust Market only), Treasury → USBOND, DEMO stocks and ETFs →
+ * XNYS, everything else `24x7`.
  * @param instrumentId Canonical instrument id.
  * @return Calendar id (`24x7` for unparseable ids).
  */
@@ -137,6 +146,8 @@ export function calendarIdForInstrumentId(instrumentId: string): CalendarId {
     case 'nyse':
     case 'cboe':
       return 'XNYS';
+    case 'nse':
+      return 'XNSE';
     case 'treasury':
       return 'USBOND';
     case 'mock':

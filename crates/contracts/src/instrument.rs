@@ -42,6 +42,8 @@ pub enum Venue {
     Nyse,
     /// Cboe BZX.
     Cboe,
+    /// National Stock Exchange of India.
+    Nse,
     /// US Treasury yield curve publisher.
     Treasury,
     /// Synthetic DEMO venue that is never tradable live.
@@ -50,7 +52,7 @@ pub enum Venue {
 
 impl Venue {
     /// Every venue in contract order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Bybit,
         Self::Okx,
         Self::Coinbase,
@@ -66,6 +68,7 @@ impl Venue {
         Self::Nasdaq,
         Self::Nyse,
         Self::Cboe,
+        Self::Nse,
         Self::Treasury,
         Self::Mock,
     ];
@@ -88,6 +91,7 @@ impl Venue {
             Self::Nasdaq => "nasdaq",
             Self::Nyse => "nyse",
             Self::Cboe => "cboe",
+            Self::Nse => "nse",
             Self::Treasury => "treasury",
             Self::Mock => "mock",
         }

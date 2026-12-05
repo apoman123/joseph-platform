@@ -1,7 +1,13 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Builds the tenant-entitled NIFTY 500 board over the Rust data port."""
+"""Builds the tenant-entitled NIFTY 500 board over the Rust data port.
+
+The Rust helper serves the board from Upstox and a licensed membership file
+when they are configured, else from the public NIFTY 500 list and Yahoo's
+delayed prices when ``JOSEPH_YAHOO_ENABLED`` is set. The provenance names the
+source the board came from; the tenant entitlement is the same for both.
+"""
 
 from joseph.domain import clock as clock_lib
 from joseph.market_data.app import heatmap_cache
@@ -13,6 +19,11 @@ from joseph.market_data.domain import nifty_overview
 
 _RETURN_IDS = frozenset(spec.id for spec in heatmap_catalog.STOCK_COLORS)
 """Provider return keys shown; others could shadow the size metric."""
+_NO_CHART = "No NSE chart for this listing"
+_YAHOO_CHART = (
+    "NSE charts are served by the Rust Market service (Yahoo, delayed), "
+    "not by this Market service"
+)
 
 
 class Nifty500Board:
@@ -63,7 +74,9 @@ class Nifty500Board:
                 name=row.name,
                 group=row.industry or None,
                 exchange="NSE",
-                chart_unavailable_reason="No NSE chart for this listing",
+                chart_unavailable_reason=(
+                    _YAHOO_CHART if board.source == "yahoo" else _NO_CHART
+                ),
                 price=(
                     heatmap_metrics.to_text(row.price)
                     if row.price is not None
@@ -89,21 +102,31 @@ class Nifty500Board:
         part.tiles = parts.rank(tiles, part.default_size)[:limit]
         part.universe_count = board.universe_count
         part.pending = board.pending and self._cache.error is None
+        sizing = (
+            "Equal weighted because most caps are unavailable"
+            if equal
+            else "Market cap, with minimum known weight if missing"
+        )
+        yahoo = board.source == "yahoo"
         part.provenance.extend(
             [
                 models.HeatmapProvenance(
                     field="Membership and industry",
-                    source="Licensed NIFTY 500 constituent file",
+                    source=board.membership,
                     as_of_ms=board.as_of_ms,
                 ),
                 models.HeatmapProvenance(
                     field="Prices and performance",
-                    source="Upstox NSE data",
+                    source=(
+                        "Yahoo Finance (delayed)"
+                        if yahoo
+                        else "Upstox NSE data"
+                    ),
                     as_of_ms=board.as_of_ms,
                     note=(
-                        "Equal weighted because most caps are unavailable"
-                        if equal
-                        else "Market cap, with minimum known weight if missing"
+                        f"Delayed, not real time; personal use only. {sizing}"
+                        if yahoo
+                        else sizing
                     ),
                 ),
             ]
