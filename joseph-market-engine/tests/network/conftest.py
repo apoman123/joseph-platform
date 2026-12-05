@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Generator
 
+import httpx
 import pytest
 
 from joseph.market_data.adapters import http
@@ -36,6 +37,9 @@ def _refused_for_region(error: BaseException | None) -> bool:
         seen.add(id(error))
         if isinstance(error, http.HttpStatusError):
             if error.status_code == _LEGAL_BLOCK:
+                return True
+        elif isinstance(error, httpx.HTTPStatusError):
+            if error.response.status_code == _LEGAL_BLOCK:
                 return True
         elif _LEGAL_BLOCK_TEXT.search(str(error)) and "GET http" in str(error):
             # CCXT reports the status inside its message:

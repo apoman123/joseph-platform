@@ -148,16 +148,15 @@ async def test_live_binance_archive_rows_equal_rest_agg_trades(
         tail = list(binance_vision.parse_rows(lines, _QUIET, 0))[-5:]
     await vision.close()
     async with httpx.AsyncClient(timeout=30) as client:
-        rows = (
-            await client.get(
-                "https://fapi.binance.com/fapi/v1/aggTrades",
-                params={
-                    "symbol": "BTCDOMUSDT",
-                    "fromId": tail[0].trade_id,
-                    "limit": 5,
-                },
-            )
-        ).json()
+        response = await client.get(
+            "https://fapi.binance.com/fapi/v1/aggTrades",
+            params={
+                "symbol": "BTCDOMUSDT",
+                "fromId": tail[0].trade_id,
+                "limit": 5,
+            },
+        )
+        rows = response.raise_for_status().json()
     assert [str(r["a"]) for r in rows] == [t.trade_id for t in tail]
     for row, trade in zip(rows, tail, strict=True):
         assert int(row["T"]) == trade.venue_event_ts_ms

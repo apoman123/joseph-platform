@@ -44,8 +44,17 @@ BROWSER_HEADERS = {
 }
 """Headers the Nasdaq.com API requires (it rejects non-browser agents)."""
 
-WIKIPEDIA_HEADERS = {"User-Agent": f"{http.USER_AGENT} (heatmap index members)"}
-"""Wikimedia asks API clients to name themselves (generic agents get 403)."""
+WIKIPEDIA_HEADERS = {
+    "User-Agent": (
+        f"{http.USER_AGENT} "
+        "(https://github.com/apoman123/joseph-platform; heatmap index members)"
+    )
+}
+"""Wikimedia's User-Agent policy: name the client and give a contact URL.
+
+Agents without contact information get HTTP 403, more often from cloud
+address ranges such as hosted CI runners.
+"""
 
 UNCLASSIFIED = "Miscellaneous"
 """Sector of a listing the screener does not classify."""
