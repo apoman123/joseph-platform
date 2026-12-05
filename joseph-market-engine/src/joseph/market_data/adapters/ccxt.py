@@ -25,6 +25,7 @@ from joseph.domain import timeframes
 from joseph.market_data.adapters import base
 from joseph.market_data.adapters import binance
 from joseph.market_data.adapters import hyperliquid
+from joseph.market_data.adapters import lighter
 from joseph.market_data.adapters import mexc
 from joseph.market_data.domain import capabilities
 from joseph.market_data.domain import health
@@ -44,6 +45,32 @@ _MISALIGNED = {
     ),
 }
 """CCXT periods whose venue starts differ from Joseph's UTC calendar."""
+_READ_ONLY_WS = {
+    instruments.Venue.LIGHTER: lighter.WS_URL,
+}
+"""Public stream URLs that replace CCXT's defaults.
+
+Lighter refuses ordinary stream connections from restricted regions with
+HTTP 400 but serves public data to read-only ones; market data never needs
+more.
+"""
+
+
+def _client(venue: instruments.Venue, config: dict[str, Any]) -> Any:
+    """Create the CCXT Pro client for a venue.
+
+    Args:
+        venue: Joseph venue with a CCXT mapping.
+        config: CCXT client options.
+
+    Returns:
+        The client, with a read-only public stream URL where one exists.
+    """
+    client = getattr(pro, EXCHANGES[venue])(config)
+    url = _READ_ONLY_WS.get(venue)
+    if url is not None:
+        client.urls = {**client.urls, "api": {**client.urls["api"], "ws": url}}
+    return client
 
 
 def _canonical_market_id(venue: instruments.Venue, item: dict[str, Any]) -> str:
@@ -182,8 +209,8 @@ class CcxtAdapter:
         self.venue = venue
         self._clock = clock
         self._history_requests: dict[str, asyncio.Task[Any]] = {}
-        self._exchange = exchange or getattr(pro, EXCHANGES[venue])(
-            {"enableRateLimit": True, "options": {"defaultType": "swap"}}
+        self._exchange = exchange or _client(
+            venue, {"enableRateLimit": True, "options": {"defaultType": "swap"}}
         )
 
     def capabilities(self) -> capabilities.VenueCapabilities:
@@ -653,7 +680,7 @@ class CcxtAdapter:
         item = await self._market(instrument)
         # Each session owns its socket so releasing a chart closes subscriptions
         # without cancelling another chart's subscription to the same symbol.
-        client = getattr(pro, EXCHANGES[self.venue])({"enableRateLimit": True})
+        client = _client(self.venue, {"enableRateLimit": True})
         client.set_markets_from_exchange(self._exchange)
         try:
             if client.has.get("watchOHLCV"):

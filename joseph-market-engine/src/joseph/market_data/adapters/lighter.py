@@ -25,7 +25,7 @@ Verified behavior and assumptions:
 
 Trades (verified live 2026-11-22, docs.lighter.xyz/api):
 
-* WebSocket ``wss://mainnet.zklighter.elliot.ai/stream`` channel
+* WebSocket ``wss://mainnet.zklighter.elliot.ai/stream?readonly=true`` channel
   ``trade/<market_id>``: ``subscribed/trade`` replays the latest 50 trades,
   ``update/trade`` frames follow; both list trades newest first and label
   the channel ``trade:<market_id>`` (a colon, not the slash subscribed
@@ -74,7 +74,9 @@ from joseph.market_data.domain import capabilities
 from joseph.market_data.domain import trades as trades_lib
 
 REST_URL = "https://mainnet.zklighter.elliot.ai/api/v1"
-WS_URL = "wss://mainnet.zklighter.elliot.ai/stream"
+WS_URL = "wss://mainnet.zklighter.elliot.ai/stream?readonly=true"
+"""Public stream, read-only: Lighter refuses ordinary connections from
+restricted regions with HTTP 400 but serves them public market data."""
 _KLINE_TF = (
     timeframes.Timeframe.M1,
     timeframes.Timeframe.M5,
