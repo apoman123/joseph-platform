@@ -20,6 +20,8 @@ regexes = [
   '''^secret-123456$''',
   # Base32 TOTP secret of the system-test execution engine only.
   '''^NJXXGZLQNAWXG6LTORSW2LLUMVZXILJR$''',
+  # RFC 6238 appendix B TOTP test secret ("12345678901234567890" in Base32).
+  '''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''',
   # TWSE/TPEx MIS record keys (market, code, date) in captured fixtures.
   '''^(tse|otc)_[0-9A-Z]{4,6}\.tw_[0-9]{8}$''',
   # Alpaca pagination token in a documented-shape fixture (base64 of a cursor).
@@ -53,6 +55,24 @@ id = "generic-api-key"
   condition = "AND"
   paths = ['''^joseph\-terminal/third_party/tradex/hub/web/data/instruments\.json$''']
   regexes = ['''^(CSOPSKHYNIX2LUSD|BROCCOLI714USD)$''']
+
+  [[rules.allowlists]]
+  description = "Execution compatibility fixtures: data keys wrapped under the fake all-0x6b master key"
+  condition = "AND"
+  paths = ['''^crates/execution\-engine/tests/fixtures/(vault\-vectors\.json|python\-execution\.sql)$''']
+  regexes = ['''^[A-Za-z0-9_-]{64}$''']
+
+  [[rules.allowlists]]
+  description = "Execution compatibility fixtures: preview tokens (expiry ms and HMAC) signed with test keys"
+  condition = "AND"
+  paths = ['''^crates/execution\-(core|engine)/tests/fixtures/[a-z_.-]+\.(json|sql)$''']
+  regexes = ['''^[0-9]{13}\.[0-9a-f]{64}$''']
+
+  [[rules.allowlists]]
+  description = "Public Hyperliquid spot token IDs in captured venue metadata"
+  condition = "AND"
+  paths = ['''^joseph\-market\-engine/fixtures/venues/hyperliquid/spot_meta\.json$''']
+  regexes = ['''^0x[0-9a-f]{32}$''']
 
 [[rules]]
 id = "coinbase-access-token"

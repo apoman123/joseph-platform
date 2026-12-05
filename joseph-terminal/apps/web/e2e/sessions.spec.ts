@@ -155,7 +155,9 @@ test('charts a stock by session without overnight or weekend gaps', async ({
     );
   expect(breaks.length).toBeGreaterThan(0);
   for (const {bar, previous, spacing} of breaks) {
-    expect(previous?.label).toMatch(/15:30 ET$/);
+    // Sessions end with the 15:30 bar, or 12:30 on early-close days such as
+    // the day after Thanksgiving.
+    expect(previous?.label).toMatch(/(15:30|12:30) ET$/);
     expect(bar.label).toMatch(/09:30 ET$/);
     // 3 px of slack for the 2 px sweep step.
     expect(spacing).toBeLessThanOrEqual(median + 3);

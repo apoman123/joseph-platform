@@ -400,6 +400,9 @@ def needs_second_symbol(spec: Mapping[str, Any]) -> bool:
 
     Args:
         spec: Built-in description from `joseph_script.ta.specs()`.
+
+    Returns:
+        True when one of the built-in's inputs is a second symbol.
     """
     return any(item["kind"] == "symbol" for item in spec["inputs"])
 

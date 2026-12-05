@@ -92,14 +92,26 @@ test('DEMO stock heatmap: sectors, hover card, legend, zoom and settings', async
     .analyze();
   expect(results.violations).toEqual([]);
 
-  // A legend segment hides its tiles and comes back independently.
+  // A legend segment hides its tiles and comes back independently. The
+  // segment steps follow the day's spread of moves, so pick the segment by
+  // ORBQ's colour rather than by a fixed label.
   const legend = heatmap.getByRole('group', {name: /Colour legend/});
   const before = await tiles.count();
-  const rising = legend.getByRole('button', {name: '+1%', exact: true});
-  await rising.click();
-  await expect(rising).toHaveAttribute('aria-pressed', 'false');
+  const orbqFill = await map
+    .getByRole('button', {name: /\bORBQ\b/})
+    .evaluate(node => getComputedStyle(node).backgroundColor);
+  const chips = legend.getByRole('button');
+  const index = await chips.evaluateAll(
+    (nodes, fill) =>
+      nodes.findIndex(node => getComputedStyle(node).backgroundColor === fill),
+    orbqFill
+  );
+  expect(index).toBeGreaterThanOrEqual(0);
+  const segment = chips.nth(index);
+  await segment.click();
+  await expect(segment).toHaveAttribute('aria-pressed', 'false');
   await expect(map.getByRole('button', {name: /\bORBQ\b/})).toHaveCount(0);
-  await rising.click();
+  await segment.click();
   await expect(tiles).toHaveCount(before);
 
   // Zoom into a sector and back.
