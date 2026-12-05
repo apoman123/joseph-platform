@@ -251,12 +251,11 @@ test('an anchored VWAP drawing reads the engine series', async ({page}) => {
   await loadOnDemoVenue(page);
   const series = page.waitForResponse(
     async response => {
+      // The exact path: `/v1/scripts/run-batch/stream` answers in NDJSON.
+      const url = new URL(response.url());
       if (
-        !response
-          .url()
-          .startsWith(
-            `${API.NEXT_PUBLIC_MARKET_API_URL}/v1/scripts/run-batch`
-          ) ||
+        url.origin !== API.NEXT_PUBLIC_MARKET_API_URL ||
+        url.pathname !== '/v1/scripts/run-batch' ||
         !response.ok()
       ) {
         return false;

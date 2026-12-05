@@ -21,6 +21,13 @@ import requests
 
 from joseph.domain import errors
 
+_DOCKER_CONTROL_TIMEOUT_S = 30.0
+"""Deadline for Docker control calls (image lookup, create, start, logs).
+
+Separate from a job's wall-clock limit, which ``_exchange`` enforces: a
+busy daemon can take several seconds to create and start a container.
+"""
+
 
 @dataclasses.dataclass(slots=True)
 class _Worker:
@@ -190,7 +197,7 @@ class DockerRunner:
             docker.errors.DockerException: If Docker or the image is absent.
             requests.RequestException: If the daemon connection fails.
         """
-        client = docker.from_env(timeout=5)
+        client = docker.from_env(timeout=_DOCKER_CONTROL_TIMEOUT_S)
         container = None
         try:
             client.images.get(self.image)
