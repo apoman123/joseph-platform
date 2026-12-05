@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Venue-scoped canonical instrument IDs in the `{venue}:{market_type}:{venue_market_id}` form.
 
 use serde::{Deserialize, Serialize, Serializer};

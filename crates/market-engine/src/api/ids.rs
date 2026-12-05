@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! UUIDv7 event and trace identifiers, matching the Python `ids.uuid7` format.
 
 use std::{

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Test guest that misbehaves on request, to exercise the runner's limits.
 //!
 //! The `mode` input selects the behavior: `spin` loops forever, `hog`

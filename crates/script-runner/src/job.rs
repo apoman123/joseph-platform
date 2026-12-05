@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Versioned script jobs, resource limits and job outputs.
 
 use joseph_script_sdk::wire::{Bar, RunResult, Simulation};

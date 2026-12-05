@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The watchlist and symbol search results: rows of instruments with their
 //! latest Market snapshot, and the instrument search response.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The migration table: every stored Joseph tool id → Rust tool or opaque.
 //!
 //! The Terminal stores drawings under two families of tool ids:

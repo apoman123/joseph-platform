@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Staged installs with a supervised trial start and rollback.
 //!
 //! Verified update payloads are kept side by side under the updates

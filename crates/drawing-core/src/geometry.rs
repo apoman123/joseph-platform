@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Per-tool pixel geometry, handles, hit-testing and handle drags.
 //!
 //! [`geometry`] turns a drawing into renderer-neutral [`Primitive`]s for one

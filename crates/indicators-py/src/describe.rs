@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Plain JSON descriptions of specs, input values, steps and drawings.
 //!
 //! Python receives these as dicts, lists, strings and numbers, so callers

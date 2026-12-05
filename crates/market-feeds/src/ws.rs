@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Bounded WebSocket text streams shared by the venue adapters.
 
 use crate::http::REQUEST_TIMEOUT;

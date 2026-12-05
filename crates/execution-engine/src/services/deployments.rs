@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Strategy deployments: create, list, disable and AUTO_LIVE consent (port
 //! of `oms/deployments.py`; consent itself is the core's `LiveGate`).
 

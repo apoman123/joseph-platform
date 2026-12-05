@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Versioned v1 REST and WebSocket adapters with the Python Market
 //! service's contracts: instruments, candles, snapshots, the market stream,
 //! the error envelope and bearer-token authentication.

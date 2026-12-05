@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Streaming technical-analysis primitives shared by the built-ins.
 //!
 //! Every primitive consumes one value per bar and returns its current output.

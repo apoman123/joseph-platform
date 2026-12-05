@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Chart coordinates: time ↔ x and price ↔ y.
 //!
 //! `joseph-chart-core` lays candles out with [`joseph_chart_core::layout`] but

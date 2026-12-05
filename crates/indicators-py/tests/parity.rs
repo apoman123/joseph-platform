@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Golden outputs of every built-in that the Python bindings must reproduce.
 //!
 //! This test evaluates [`joseph_indicators::run_batch`] for each of the 102

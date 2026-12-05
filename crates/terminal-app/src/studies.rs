@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Built-in indicators from `joseph-indicators` on the chart: the searchable
 //! list of the registry and the series a chart draws for one study.
 

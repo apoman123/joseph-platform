@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Cross-language vault vectors: envelopes sealed by the Python
 //! `AesGcmVault` (`fixtures/vault-vectors.json`, written by
 //! `tools/execution_store_compat.py vault-vectors`) open in Rust; with the

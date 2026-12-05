@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order-book port, venue routing and live books shared by subscribers.
 //!
 //! [`OrderBooks`] keeps one upstream subscription per instrument while any

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The chart engine: loaded bars, history paging over `/v1/candles`, live
 //! updates from `/v1/stream/market`, the viewport, drawings and the Canvas
 //! 2D renderer. It lives in a thread-local because the browser runs it on

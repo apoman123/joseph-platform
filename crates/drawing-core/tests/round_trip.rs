@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Round-trips the generated Terminal fixtures through import and export.
 //!
 //! `tests/fixtures/reference-export.json` holds one drawing per

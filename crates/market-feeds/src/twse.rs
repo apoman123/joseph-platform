@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Taiwan Stock Exchange and Taipei Exchange official daily candles.
 //!
 //! [`TaiwanExchange`] serves `twse:{stock,etf}:*` and `tpex:{stock,etf}:*`

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Profiles and seasonality: Volume Profile Visible Range, Session Volume
 //! Profile, Visible Average Price and Seasonality.
 //!

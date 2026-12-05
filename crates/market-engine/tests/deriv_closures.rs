@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deriv streams across market closures through a local mock of the public
 //! WebSocket: trading times prove a weekend quiet, so a stream opened or
 //! reconnected while the market is closed repairs, waits without retrying

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Example Strategy: a simple moving average crossover with a stop.
 //!
 //! The Python twin lives in

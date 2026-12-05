@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Write-authority handover report for the Python -> Rust cutover (and the
 //! rollback), following the proposal's single-writer rule: pause new
 //! exposure, drain the outbox, leave unknown ACKs for the new primary to

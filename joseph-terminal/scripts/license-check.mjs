@@ -11,8 +11,9 @@
  * Every package that `pnpm licenses list --prod` reports must have a license
  * on `ALLOWED` or match a reviewed entry in `EXCEPTIONS`, and both
  * docs/THIRD_PARTY_NOTICES.md and NOTICE must carry the TradingView
- * Lightweight Charts attribution that its Apache-2.0 license requires. The
- * MIT license text of lightweight-charts-drawing must ship in licenses/.
+ * Lightweight Charts attribution that its Apache-2.0 license requires.
+ * LICENSE must be the MIT license, and the MIT license text of
+ * lightweight-charts-drawing must ship in licenses/.
  * Exits with status 1 and lists each problem otherwise.
  */
 
@@ -24,10 +25,9 @@ import {fileURLToPath} from 'node:url';
 /** The joseph-terminal directory, the parent of this script's folder. */
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
-/** Reviewed SPDX identifiers for the AGPL integrated application. */
+/** Reviewed SPDX identifiers for the MIT-licensed terminal. */
 const ALLOWED = new Set([
   'MIT',
-  'AGPL-3.0-only',
   'ISC',
   'Apache-2.0',
   'BSD-2-Clause',
@@ -103,11 +103,14 @@ for (const [license, packages] of Object.entries(byLicense)) {
   }
 }
 
-const aggregateLicense = readFileSync(join(ROOT, 'LICENSE'), 'utf8');
-if (!aggregateLicense.includes('GNU AFFERO GENERAL PUBLIC LICENSE')) {
-  problems.push(
-    'LICENSE must be the AGPL-3.0 license of the integrated application'
-  );
+const terminalLicense = readFileSync(join(ROOT, 'LICENSE'), 'utf8');
+if (
+  !terminalLicense.startsWith('MIT License') ||
+  !terminalLicense.includes(
+    'Permission is hereby granted, free of charge, to any person obtaining a copy'
+  )
+) {
+  problems.push('LICENSE must be the MIT license of the terminal');
 }
 // The MIT license of lightweight-charts-drawing requires shipping its text.
 if (!existsSync(join(ROOT, 'licenses', 'MIT-lightweight-charts-drawing.txt'))) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Session-calendar history batches: coverage, true gaps, closed markets,
 //! bounded repair, price-basis epochs and live recovery over a fake clock.
 

@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "private": true,
   "description": "Joseph Terminal: open-source multi-venue charting and trading terminal (public repository).",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "packageManager": "pnpm@10.34.9",
   "engines": {
     "node": ">=20.19"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Risk check results and gateway decisions.
 
 use rust_decimal::Decimal;

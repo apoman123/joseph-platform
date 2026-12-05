@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Bybit v5 spot and USDT linear perpetual L2 order books.
 //!
 //! The live book subscribes to `orderbook.200.{symbol}`: the first push is a

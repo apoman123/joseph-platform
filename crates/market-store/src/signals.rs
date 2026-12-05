@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Signal history with the semantics of the Python `SqlSignalRepository`.
 
 use crate::{

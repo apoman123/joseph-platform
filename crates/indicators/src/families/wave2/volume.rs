@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Volume studies: Chaikin Oscillator, Klinger Oscillator, Net Volume and
 //! 24-hour Volume.
 //!

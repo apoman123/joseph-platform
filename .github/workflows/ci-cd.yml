@@ -144,7 +144,7 @@ jobs:
         run: uv run python scripts/export_openapi.py --check
       - name: Dependency licenses and vulnerabilities
         run: |
-          uv run pip-licenses --fail-on="GPL;AGPL" --partial-match --ignore-packages joseph-market-engine
+          uv run pip-licenses --fail-on="GPL;AGPL" --partial-match
           uv export --frozen --no-dev --no-hashes --no-emit-project \
             -o /tmp/requirements.txt
           uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
@@ -297,9 +297,9 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
           # A market image with plugin packages takes the SPDX expression
-          # in MARKET_IMAGE_LICENSES in addition to its AGPL integration.
+          # in MARKET_IMAGE_LICENSES in addition to MIT.
           labels: |
-            org.opencontainers.image.licenses=${{ matrix.image == 'joseph-market-engine' && format('AGPL-3.0-only AND ({0})', vars.MARKET_IMAGE_LICENSES || 'MIT') || matrix.image == 'joseph-terminal' && 'AGPL-3.0-only' || 'MIT' }}
+            org.opencontainers.image.licenses=${{ matrix.image == 'joseph-market-engine' && vars.MARKET_IMAGE_LICENSES && format('MIT AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT' }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

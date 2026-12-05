@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! US Treasury par and par real yield curves (official, free, no key).
 //!
 //! Source: the Daily Treasury Par Yield Curve Rates and Daily Treasury Par

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Rust/Wasm Terminal shell.
 //!
 //! A Leptos client-side app composed from the Rust Terminal crates: the

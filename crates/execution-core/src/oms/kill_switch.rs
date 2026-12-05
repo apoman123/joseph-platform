@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Kill switch service: engages and releases switches, then runs the
 //! explicitly requested cancel and flatten actions through the OMS.
 //!

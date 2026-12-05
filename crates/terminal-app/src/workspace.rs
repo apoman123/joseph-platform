@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Workspace tabs and the chart settings each one holds, changed only
 //! through [`Workspaces::apply`].
 

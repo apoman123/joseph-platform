@@ -14,7 +14,7 @@ RUN cargo build --locked --release -p joseph-market-engine \
     && cp crates/terminal-app/web/index.html crates/terminal-app/web/app.css /terminal-app/
 
 FROM debian:bookworm-slim
-LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
+LABEL org.opencontainers.image.licenses="MIT"
 RUN apt-get update \
     && apt-get install --no-install-recommends -y ca-certificates \
     && rm -rf /var/lib/apt/lists/*

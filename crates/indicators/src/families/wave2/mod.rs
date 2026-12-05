@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Additional oscillators, volatility, volume, calendar and session studies.
 //!
 //! The family is split by subject: [`averages`] (ribbon and median),

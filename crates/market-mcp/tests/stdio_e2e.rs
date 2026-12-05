@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! End-to-end test: drives the `joseph-market-mcp stdio` binary with raw
 //! JSON-RPC against a mock Market HTTP API.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Execution domain: order intents, risk gateway, OMS state machine and audit.
 //!
 //! A pure port of the Python `joseph_execution` domain, risk, OMS and

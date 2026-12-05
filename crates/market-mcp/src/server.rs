@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The MCP server handler shared by the stdio and Streamable HTTP transports.
 //!
 //! A tool call runs these steps in order and stops at the first failure:

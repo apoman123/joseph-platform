@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exercises pagination, provenance and API error handling through local HTTP.
 
 use axum::{

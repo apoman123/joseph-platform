@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Append-only, hash-chained audit records.
 //!
 //! Each tenant has one chain: every record stores the hash of the tenant's

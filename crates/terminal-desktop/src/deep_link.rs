@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `joseph://` deep links and launch arguments.
 //!
 //! The OS hands the app a deep link (or a file opened with it) either at

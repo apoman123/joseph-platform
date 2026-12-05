@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exact data-space math of the tools: Fibonacci levels, position sizing,
 //! ranges and pattern ratios.
 //!

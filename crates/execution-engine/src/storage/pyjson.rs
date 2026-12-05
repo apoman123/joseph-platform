@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! JSON text in the format of Python's `json.dumps` with default options.
 //!
 //! The Python service stores JSON columns with `json.dumps(value)`: `", "`

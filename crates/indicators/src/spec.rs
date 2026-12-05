@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Declarative description of an indicator: inputs, plots, levels and fills.
 //!
 //! The UI forms, the CLI, HTTP and MCP validate inputs against the same spec,

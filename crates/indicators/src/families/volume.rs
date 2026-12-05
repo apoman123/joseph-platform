@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Volume studies: Volume, On Balance Volume, Money Flow Index, Chaikin
 //! Money Flow, Accumulation/Distribution, Ease of Movement, Price Volume
 //! Trend and the Volume Oscillator.

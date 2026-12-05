@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Secret redaction for log lines (port of `platform/logging.py`).
 //!
 //! The vault registers every plaintext credential value it seals or opens,

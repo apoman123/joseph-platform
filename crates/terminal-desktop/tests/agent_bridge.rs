@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Local agent bridge tests with fake `claude` and `codex` binaries.
 #![cfg(unix)]
 

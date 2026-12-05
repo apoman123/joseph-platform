@@ -2,7 +2,7 @@
 
 Joseph is a self-hosted platform for charting, researching and trading crypto perpetuals, Taiwan and US stocks and ETFs, with US Treasury yields as reference data. It has three parts: a browser charting terminal, a market engine (data, screener filters, indicator plugins, strategies, alerts, backtests) and an execution engine (risk gateway, order management, paper, shadow and live trading, audit, kill switch).
 
-> **Risk disclaimer.** Joseph is research software, provided as is under the AGPL-3.0-only licence with no warranty. Live trading can lose money. The LIVE adapters are tested only against mocked venues and fake broker clients, never with real orders. Nothing in this repository is financial advice.
+> **Risk disclaimer.** Joseph is research software, provided as is under the MIT licence with no warranty. Live trading can lose money. The LIVE adapters are tested only against mocked venues and fake broker clients, never with real orders. Nothing in this repository is financial advice.
 
 ## Markets and venues
 
@@ -294,8 +294,8 @@ These come from venues, data plans or law; code cannot remove them.
 
 ## Licence
 
-- **Integrated application: AGPL-3.0-only** ([LICENSE](LICENSE)); original MIT file notices are retained.
-- **Terminal:** `joseph-terminal/` keeps its own AGPL [LICENSE](joseph-terminal/LICENSE) and [NOTICE](joseph-terminal/NOTICE) so it can become a separate repository. Charts use TradingView's Lightweight Charts (Apache-2.0); Joseph is not affiliated with TradingView.
+- **MIT** ([LICENSE](LICENSE)) for the whole repository. Releases from `f446765` up to the last AGPL tag were published under AGPL-3.0-only and keep that licence. The [rights review](docs/migration/RIGHTS_REVIEW.md) records the change, which waits for the maintainer's approval.
+- **Terminal:** `joseph-terminal/` keeps its own MIT [LICENSE](joseph-terminal/LICENSE) and [NOTICE](joseph-terminal/NOTICE) so it can become a separate repository. Charts use TradingView's Lightweight Charts (Apache-2.0); Joseph is not affiliated with TradingView.
 - **Plugin packages:** script plugin packages you install are not covered by this licence; check their terms before using or redistributing an image that contains one.
 
 Third-party components and obligations: [licensing report](docs/reports/LICENSING_REPORT.md).

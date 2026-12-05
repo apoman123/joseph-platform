@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Market persistence for candles, coverage, the instrument catalog and the
 //! alert and signal outboxes.
 //!

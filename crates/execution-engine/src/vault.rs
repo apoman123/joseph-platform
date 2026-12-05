@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! AES-256-GCM envelope encryption of venue credentials, byte-compatible
 //! with the Python `adapters/vault.py` (`AesGcmVault`).
 //!

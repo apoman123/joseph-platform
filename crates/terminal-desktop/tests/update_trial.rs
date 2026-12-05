@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Supervised trial starts with fake "new version" binaries, and the update
 //! flow from a local feed: signed manifest, consent, download, stage, trial.
 #![cfg(unix)]

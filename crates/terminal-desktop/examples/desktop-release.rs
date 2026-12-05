@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `desktop-release`: makes and signs desktop update manifests (an example,
 //! so packages do not ship it: `cargo run --example desktop-release -- ...`).
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order preview: normalization, cost estimates and signed tokens.
 //!
 //! Port of the preview cases of the Python

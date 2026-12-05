@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Market's versioned HTTP and WebSocket messages as the chart reads them,
 //! and the loaded bars of one series.
 //!

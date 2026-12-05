@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! End-to-end flows of the Rust Execution service: signal intake -> risk ->
 //! OMS -> PAPER -> audit over HTTP, SHADOW recording, the LIVE gate
 //! refusing without touching any adapter, restart recovery from the

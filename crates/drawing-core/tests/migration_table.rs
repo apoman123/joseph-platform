@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Checks the migration table against the Terminal's tool ids, and the tool
 //! registry against the keymap.
 //!

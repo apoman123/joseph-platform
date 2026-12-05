@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Runs Joseph's MCP server over stdio or Streamable HTTP.
 //!
 //! Stdout belongs to the protocol in stdio mode; diagnostics go to stderr

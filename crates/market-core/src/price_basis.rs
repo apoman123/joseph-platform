@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Corporate-action price bases from matched provider daily evidence.
 //!
 //! A factor is the provider's adjusted daily close divided by its raw daily

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Typed HTTP client for the Market and Execution user APIs.
 //!
 //! Each request carries the calling tenant's bearer token, goes to an origin

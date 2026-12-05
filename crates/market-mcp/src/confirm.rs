@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The explicit user confirmation required before a side-effecting call.
 //!
 //! The Python server treats the user's explicit choice of write or trading

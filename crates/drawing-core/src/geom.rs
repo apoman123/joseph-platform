@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Plane geometry in CSS pixels: points, rectangles, distances and clipping.
 //!
 //! Pixel coordinates are relative to the plot's top-left corner, `x` to the

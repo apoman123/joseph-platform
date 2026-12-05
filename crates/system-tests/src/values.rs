@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Value helpers shared by the test cases: decimals, keys and polling.
 
 use std::str::FromStr;

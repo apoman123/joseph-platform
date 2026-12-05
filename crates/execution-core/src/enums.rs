@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Enumerations mirroring `execution.schema.json` and `common.schema.json`.
 //!
 //! Wire values are contract values and must not change.

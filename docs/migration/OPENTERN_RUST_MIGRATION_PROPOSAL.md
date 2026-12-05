@@ -44,10 +44,10 @@ Windows 機器，以及同資料的視覺對照，這些無法只靠本 reposito
   OS keychain、簽章更新與回滾、LAN 交接和預設關閉的 agent bridge；Linux 的
   `.deb` 與 AppImage 已建置並在虛擬顯示器上執行，macOS 與 Windows 尚未驗證。
 
-主要待辦：維護者核可 MIT 改授權（已在本機分支準備好，未合併）、各憑證來源
-的實測、OANDA／Yahoo／Upstox／IBKR 等後續市場、Rust 券商與交易所下單
+維護者已於 2026-12-05 核可權利鏈，repository 自此改為 MIT；先前標記的
+AGPL 版本仍適用 AGPL。主要待辦：各憑證來源的實測、OANDA／Yahoo／Upstox／IBKR 等後續市場、Rust 券商與交易所下單
 adapter、PostgreSQL 實測、正式環境切換與回滾演練、各平台桌面驗收及
-OpenTern 視覺對照。目前 repository 仍為 AGPL-3.0-only。
+OpenTern 視覺對照。
 [逐項驗收紀錄](OPENTERN_RUST_BASELINE.md#acceptance-by-stage) ·
 [本機與部署設定](RUST_WORKSPACE.md) · [權利審查](RIGHTS_REVIEW.md)
 
@@ -641,7 +641,7 @@ System tests 驗 102 個均可搜尋、加入圖表、套模板、存還原 work
    `NOTICE`、SPDX headers、package metadata、docs、授權頁與 OCI labels。
 4. 老發行版、已發出的映像和對應原始碼依當時授權保留。MIT 標示用於通過
    這些條件的新版本。改授權前由維護者確認權利鏈及審查結果。
-   [GNU Affero GPL v3 原文](../../LICENSE) ·
+   [GNU Affero GPL v3 原文](https://www.gnu.org/licenses/agpl-3.0.html) ·
    [GNU 授權 FAQ](https://www.gnu.org/licenses/gpl-faq.html)
 
 ## 第一個實作 PR

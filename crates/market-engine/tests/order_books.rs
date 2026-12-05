@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Hyperliquid candles and live L2 books through the market API against local mock venues.
 
 use axum::{

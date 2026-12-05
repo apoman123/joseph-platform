@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Request body validation with the rules and messages of the Python
 //! service's Pydantic models (`api/schemas.py`).
 //!

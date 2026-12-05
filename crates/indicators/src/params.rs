@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Input values validated against an indicator spec.
 
 use crate::bar::PriceSource;

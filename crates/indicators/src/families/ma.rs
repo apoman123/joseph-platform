@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Moving averages.
 //!
 //! Single-line averages of a price source, the two-average crossovers and

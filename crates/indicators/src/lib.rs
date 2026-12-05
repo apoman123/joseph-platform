@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Built-in technical indicators computed bar by bar.
 //!
 //! Each built-in pairs a declarative [`Spec`] (inputs, plots, levels and

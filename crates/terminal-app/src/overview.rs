@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The market overview heatmap: Market's overview boards grouped by sector
 //! and laid out with `joseph-terminal-web`'s squarified treemap.
 

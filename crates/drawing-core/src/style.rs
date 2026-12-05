@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Drawing appearance: the contract `DrawingStyle` and per-tool settings.
 //!
 //! [`Style`] mirrors the contract's `DrawingStyle` field for field; unknown

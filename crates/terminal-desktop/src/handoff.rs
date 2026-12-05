@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Encrypted LAN handoff of a workspace between two desktop instances.
 //!
 //! The sending instance opens a TCP port and shows its address and a

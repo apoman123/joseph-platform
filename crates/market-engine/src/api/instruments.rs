@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `GET /v1/instruments`: exact-venue instrument search with the Python
 //! registry's filters, ranking, limits and errors.
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The keymap in use: default chords plus the user's overrides, conflict
 //! reports and key resolution under a focus context.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Signed update checks, offered only with the user's consent.
 //!
 //! A release publishes a [`SignedManifest`] at the update feed URL: the

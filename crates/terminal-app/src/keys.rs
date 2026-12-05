@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Keyboard shortcuts: browser key events become `joseph-terminal-keymap`
 //! chords, [`Keymap::resolve`] picks at most one action or contextual
 //! command for the focus context, and [`command_for`] turns it into what

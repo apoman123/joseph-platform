@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `joseph-desktop`: the Joseph Terminal desktop app (feature `gui`).
 
 // Release builds on Windows are GUI programs without a console window.

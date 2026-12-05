@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deterministic simulated account behind strategy order intents.
 //!
 //! The rules match the Python runner's `Context.advance`: an intent queued on

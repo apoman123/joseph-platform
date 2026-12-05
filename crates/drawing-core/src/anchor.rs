@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Anchors: the data-space points drawings are stored as.
 //!
 //! An anchor is a UTC epoch millisecond time and an exact decimal price, so a

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_live_arming_system.py`: server-side
 //! LIVE arming with the global gate open.
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! DDL of the Execution tables, identical to what SQLAlchemy `create_all`
 //! emits for `joseph_execution.adapters.persistence.schema`.
 //!

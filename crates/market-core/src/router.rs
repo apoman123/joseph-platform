@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Market data port that dispatches each series to its venue and market-type provider.
 
 use crate::{

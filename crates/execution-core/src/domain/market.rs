@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Read-only market views consumed by risk and the OMS.
 //!
 //! Snapshots fetched from the market engine; the execution engine never

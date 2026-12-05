@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Streamable HTTP transport: bearer authentication, session binding,
 //! reconnects, Host validation and stateless 2026-07-28 requests.
 

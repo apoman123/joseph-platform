@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! MEXC futures (contract API) USDT perpetual candles.
 //!
 //! Joseph IDs follow the Market service: `mexc:perp:BTC_USDT`. History uses

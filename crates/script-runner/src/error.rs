@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Typed, actionable failures of loading and running guest scripts.
 
 use joseph_script_sdk::{ErrorKind, Role};

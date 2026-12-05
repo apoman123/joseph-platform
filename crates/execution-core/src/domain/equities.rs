@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Rules for exchange-listed securities and broker routing.
 //!
 //! Pure functions shared by the Risk Gateway, the OMS and the paper

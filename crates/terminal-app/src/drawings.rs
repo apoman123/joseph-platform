@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Pointer interactions with `joseph-drawing-core` drawings: placing a
 //! drawing with its tool's placement, selecting, dragging handles and
 //! bodies, the eraser, the measure and zoom boxes, delete and undo/redo.

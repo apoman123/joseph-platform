@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Kraken public spot candles from REST OHLC and the WebSocket v2 `ohlc` channel.
 //!
 //! Joseph IDs use the pair's REST alternate name, such as `kraken:spot:XBTUSD`.

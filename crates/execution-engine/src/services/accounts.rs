@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Account lifecycle: paper provisioning, venue connections with vault
 //! envelopes, verification, revocation, summaries and LIVE arming (port of
 //! `accounts/service.py`; arming itself is the core's `LiveGate`).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! FRED daily Treasury yield observations under `treasury:rate:FRED_*` IDs.
 //!
 //! FRED series are separate instruments from the Treasury par yield curve:

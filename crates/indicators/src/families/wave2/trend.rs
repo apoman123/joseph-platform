@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Trend studies: Chande Kroll Stop, Chop Zone, Williams Fractals, Pivot
 //! Points High Low, Trend Strength Index and Time Weighted Average Price.
 //!

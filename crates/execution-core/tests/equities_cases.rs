@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Securities rules: routing, ticks, daily limits, lots, sessions, fees.
 //!
 //! Port of the Python `tests/unit/test_equities_domain.py`.

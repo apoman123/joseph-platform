@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exports candle history from the same versioned API as Joseph Terminal.
 
 use clap::{Parser, ValueEnum};

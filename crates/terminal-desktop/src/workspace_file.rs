@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Workspace files chosen in the native open and save dialogs.
 //!
 //! The Terminal owns the workspace formats and their migrations

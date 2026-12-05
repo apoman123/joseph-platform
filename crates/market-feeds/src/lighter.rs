@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Lighter (zkLighter mainnet) public perpetual candles with REST polling.
 //!
 //! Joseph IDs use the order-book symbol, such as `lighter:perp:BTC`. The

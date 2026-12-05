@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! RFC 6238 TOTP step-up verifier for LIVE arming and AUTO_LIVE consent
 //! (port of `adapters/step_up.py`).
 //!

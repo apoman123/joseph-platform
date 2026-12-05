@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! UTC candle grid shared by the venue-native intervals.
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};

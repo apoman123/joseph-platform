@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Shared test fixtures: a mock Market HTTP API, an in-process server and a
 //! raw newline-delimited JSON-RPC client.
 

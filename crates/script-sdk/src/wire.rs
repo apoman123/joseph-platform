@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! JSON documents exchanged between the host and a guest script.
 //!
 //! The host writes one [`GuestInput`] into guest memory and reads back one

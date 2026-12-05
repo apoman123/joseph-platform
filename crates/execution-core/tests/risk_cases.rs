@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Risk Gateway checks, aggregation, limits and contexts.
 //!
 //! Ports of the Python `tests/unit/test_risk.py` (crypto and LIVE gates)

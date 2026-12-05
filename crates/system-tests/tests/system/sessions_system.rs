@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_sessions_system.py`: the session
 //! calendars of the market engine.
 //!

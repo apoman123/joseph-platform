@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Cross-language migration tests: databases written by the Python Market
 //! service are read through the Rust ports, and the reverse.
 //!

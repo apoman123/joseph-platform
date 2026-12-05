@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Study-backed tools: AVWAP, volume profiles and the regression trend.
 //!
 //! These drawings hold only anchors. Their values are indicator

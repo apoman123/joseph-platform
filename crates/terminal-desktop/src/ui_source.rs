@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Where the desktop window loads the Terminal UI from.
 //!
 //! The shell does not link the UI. It loads either a URL (the Next.js

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Example Indicator: the built-in exponential moving average.
 //!
 //! The script calls the `ema` study of `joseph-indicators` bar by bar, so its

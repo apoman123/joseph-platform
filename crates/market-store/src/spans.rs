@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Half-open span arithmetic matching the Python `candle_rules` helpers.
 
 use crate::Span;

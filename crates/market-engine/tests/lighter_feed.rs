@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Lighter symbol resolution, paging, throttling and polling through a local mock venue.
 
 use axum::{

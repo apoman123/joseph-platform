@@ -58,8 +58,10 @@ upstream notices before making rights or replacement decisions from the CSV.
 | `crates/drawing-core`, `crates/terminal-app` | New Joseph source. Drawing IDs and saved formats follow the Terminal's drawing tools ([mapping](DRAWINGS.md)); the shell's layout and interactions follow the proposal and the pinned OpenTern app as a specification, with no upstream code or assets. |
 | Former TradeX-derived files | The [rights review](RIGHTS_REVIEW.md) classifies the 170 surviving paths of the integration commit. The snapshot, credit and notices were removed and the two attributed adapters were rewritten clean-room. |
 
-The integrated workspace and prototype use the repository's current
-AGPL-3.0-only license. This table records provenance for the prototype.
+The workspace is MIT licensed since the maintainer approved the
+[rights review](RIGHTS_REVIEW.md) on 2026-12-05. Releases up to the last AGPL
+tag keep AGPL-3.0-only.
+This table records provenance for the prototype.
 Repository-wide rights clearance and production data entitlements require
 separate evidence.
 

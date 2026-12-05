@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order management: previews, the OMS service, LIVE arming and consent,
 //! kill switch actions, valuation and the audit writer.
 

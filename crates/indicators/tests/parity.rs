@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Numeric parity of the built-ins against TA-Lib, an independent reference.
 //!
 //! `tools/indicator_parity.py` writes a deterministic 1,000-bar hourly OHLCV

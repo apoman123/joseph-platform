@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Resources and prompts, matching the Python server's
 //! `joseph://capabilities`, `joseph://scripts/sdk`, `analyze_market` and
 //! `review_script`.

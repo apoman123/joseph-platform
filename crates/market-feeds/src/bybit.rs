@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Bybit v5 public spot and USDT linear perpetual candles.
 //!
 //! Joseph IDs follow the Market service: `bybit:spot:S_BTCUSDT` for spot and

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Contract tests of the v1 REST routes: Rust responses validate against the
 //! JSON Schemas and match goldens recorded from the Python Market service
 //! (`tools/market_v1_goldens.py`) for the same Binance fixtures.

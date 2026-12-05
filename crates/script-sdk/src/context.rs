@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The per-bar view a script reads from and publishes through.
 //!
 //! [`Context`] mirrors the Python runner's `ctx`: closed-bar history without

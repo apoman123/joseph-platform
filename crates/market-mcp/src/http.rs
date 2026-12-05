@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Streamable HTTP transport at `/mcp`.
 //!
 //! Every request must carry `Authorization: Bearer <tenant token>`; the

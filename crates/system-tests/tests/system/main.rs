@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Cross-service system tests, ported one-to-one from `system-tests/tests`.
 //!
 //! Each module ports one Python file (`test_<module>.py`) and keeps its test

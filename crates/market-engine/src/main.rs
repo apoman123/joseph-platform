@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Composition root for the local, read-only Rust migration server.
 //!
 //! `JOSEPH_RUST_TERMINAL_DIR` names the build of the Rust/Wasm Terminal

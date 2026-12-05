@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Test helpers shared by the family modules.
 
 use crate::bar::Bar;

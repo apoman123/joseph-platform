@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Candles on an exchange session calendar and their aggregation.
 //!
 //! Sources that publish one-minute or daily bars derive every longer

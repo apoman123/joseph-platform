@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Prometheus text metrics (port of `platform/metrics.py`).
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Composition root: wires storage, vault, simulators, the core's OMS,
 //! kill switch, LIVE gate and reconciler, and the application services
 //! (port of `bootstrap.build_container`).

@@ -1,5 +1,5 @@
 # Copyright 2026 Joseph Platform contributors
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 
 """Records the Python Execution API's responses to the shared HTTP scenario.
 

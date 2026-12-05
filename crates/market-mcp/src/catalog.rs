@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Derives the MCP tool catalog from the Market and Execution OpenAPI contracts.
 //!
 //! The rules are a line-for-line port of the Python server's

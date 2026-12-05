@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Alpaca US stock and ETF candles (Nasdaq, NYSE, Cboe BZX listings).
 //!
 //! Joseph IDs are `nasdaq:stock:AAPL`, `nyse:etf:SPY` or `cboe:etf:GOVT`.

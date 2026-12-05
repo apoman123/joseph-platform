@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Python bindings that expose the Rust built-in indicators to joseph_script.
 //!
 //! The `joseph_indicators` extension module lists the

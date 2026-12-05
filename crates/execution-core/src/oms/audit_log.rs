@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Audit writer that appends records in the caller's unit of work, and the
 //! request trace id it stamps on them.
 //!

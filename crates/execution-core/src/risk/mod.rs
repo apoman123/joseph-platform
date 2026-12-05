@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deny-by-default Risk Gateway: limits, context, checks and pipeline.
 
 pub mod checks;

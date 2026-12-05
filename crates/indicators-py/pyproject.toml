@@ -3,7 +3,7 @@ name = "joseph-indicators"
 version = "0.1.0"
 description = "Python bindings of Joseph's Rust built-in indicators."
 requires-python = ">=3.12"
-license = { text = "AGPL-3.0-only" }
+license = { text = "MIT" }
 classifiers = [
   "Programming Language :: Rust",
   "Programming Language :: Python :: Implementation :: CPython",

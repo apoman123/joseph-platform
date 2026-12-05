@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Risk limits: user values clamped by platform hard caps.
 //!
 //! Money limits (notional and daily loss) are sized in USD and scaled into

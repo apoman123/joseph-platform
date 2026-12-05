@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Fault injection at the domain level; port of Python
 //! `tests/chaos/test_fault_injection.py`.
 //!

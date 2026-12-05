@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Axum HTTP and WebSocket adapters for the OpenTern migration slice.
 
 pub mod api;

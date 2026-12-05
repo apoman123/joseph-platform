@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_demo_stock_system.py`: the DEMO stock
 //! `mock:stock:ACME` (XNYS calendar).
 //!

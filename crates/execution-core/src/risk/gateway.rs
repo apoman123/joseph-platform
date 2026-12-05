@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Risk Gateway: the only component that can authorize an order.
 //!
 //! Every check of the pipeline runs for every intent, in order and without

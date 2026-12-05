@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Browser-side chart geometry and market overview layout.
 
 use joseph_chart_core::{Bar, PriceStyle, layout};

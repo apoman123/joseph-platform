@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The `Tool` registry: every drawing tool the keymap can pick.
 //!
 //! The 40 tools are those of `joseph-terminal-keymap`'s `DrawingTool`, in

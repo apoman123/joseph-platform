@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Wall-time helpers: epoch milliseconds of New York and Taipei wall times.
 //!
 //! New York uses the United States DST rule in force since 2007 (second

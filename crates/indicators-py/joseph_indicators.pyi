@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 """Type stub of the Rust built-in indicator bindings.
 
 Bars are a sequence of mappings or ``(time_ms, open, high, low, close[,

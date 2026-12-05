@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Read-only client for the authenticated Joseph v1 candle history API.
 
 use futures_util::{StreamExt, stream};

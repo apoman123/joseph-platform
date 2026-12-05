@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deterministic in-memory execution engine for the OMS, chaos and
 //! property tests; port of Python `joseph_execution.testing.harness`.
 

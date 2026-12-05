@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Calendar studies: Moon Phases and Trading Sessions.
 //!
 //! Moon phases follow Jean Meeus, *Astronomical Algorithms* (2nd ed.,

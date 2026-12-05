@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Cross-symbol studies that read a second instrument aligned to the chart.
 //!
 //! Specification: the Correlation Coefficient script bundled with OpenTern

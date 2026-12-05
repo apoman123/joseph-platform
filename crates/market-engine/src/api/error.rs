@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The v1 `ErrorResponse` envelope and query parsing with the Python
 //! Market service's status codes, error codes and field messages.
 

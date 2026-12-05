@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The SQL unit of work: every repository port of `joseph-execution-core`
 //! over one transaction, with the statements and row mappings of Python
 //! `adapters/persistence/sql.py`.

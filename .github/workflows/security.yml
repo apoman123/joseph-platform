@@ -64,9 +64,9 @@ jobs:
       - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
-          # The integrated application explicitly accepts AGPL-3.0-only.
-          # The terminal's license check still verifies reviewed dependencies.
-          deny-licenses: GPL-2.0, GPL-3.0
+          # The repository is MIT; copyleft dependencies are denied. The
+          # terminal's license check still verifies reviewed dependencies.
+          deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0, AGPL-3.0-only, AGPL-3.0-or-later
           comment-summary-in-pr: on-failure
 
   audit:

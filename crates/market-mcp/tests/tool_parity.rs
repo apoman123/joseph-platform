@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Contract test: the Rust server lists exactly the Python server's tools.
 //!
 //! `fixtures/python-tools.json` is written by `tools/mcp_tool_catalog.py`,

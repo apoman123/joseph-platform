@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Terminal keyboard actions, default bindings and user overrides.
 //!
 //! This crate is the single source of truth for the Terminal's keyboard

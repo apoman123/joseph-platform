@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-only */
+/* SPDX-License-Identifier: MIT */
 /* Styles of the desktop panel; follows the OS light or dark scheme. */
 :root {
   color-scheme: light dark;

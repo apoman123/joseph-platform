@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Script declarations and the typed inputs resolved from them.
 //!
 //! A [`Declaration`] is the Rust counterpart of the Python class attributes

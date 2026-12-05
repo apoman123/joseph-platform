@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Hyperliquid perpetual candles, predicted funding and L2 order books.
 //!
 //! Joseph IDs follow the Market service: `hyperliquid:perp:{coin}` with the

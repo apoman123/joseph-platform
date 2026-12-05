@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deterministic in-memory market gateway with settable marks.
 //!
 //! Port of Python `adapters/market_static.StaticMarketDataGateway`: starts

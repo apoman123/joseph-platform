@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Joseph's MCP server over the Market and Execution HTTP APIs.
 //!
 //! The server exposes the same tools, resources and prompts as the Python

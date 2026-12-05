@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Blocking JSON-over-HTTP client for the tests.
 //!
 //! These are assertion helpers: a transport failure or a body that is not

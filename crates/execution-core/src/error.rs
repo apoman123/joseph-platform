@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Execution errors carrying contract `ErrorCode` values.
 //!
 //! Python models the failures as an exception hierarchy

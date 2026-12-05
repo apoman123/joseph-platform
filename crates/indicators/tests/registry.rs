@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Registry-wide acceptance checks for the 102 built-in indicators and the
 //! extra built-ins registered beside them.
 //!

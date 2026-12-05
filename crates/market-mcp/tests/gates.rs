@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Permission, confirmation, error-mapping, cancellation and concurrency
 //! behavior of tool calls, driven over raw JSON-RPC against a mock API.
 

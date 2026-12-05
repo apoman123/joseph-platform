@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Contract tests against the Execution OpenAPI document
 //! (`joseph-terminal/packages/contracts/openapi/execution-engine.openapi.json`,
 //! exported from the Python service): every operation is routed by the

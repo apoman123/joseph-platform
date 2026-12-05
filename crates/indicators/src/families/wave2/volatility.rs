@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Volatility studies: Average Day Range, Relative Volatility Index,
 //! Standard Error and its bands, and Volatility Stop.
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! End-to-end OMS flows on the paper venue; port of Python
 //! `tests/integration/test_oms_flows.py`.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Rust/Wasm Terminal is served from `JOSEPH_RUST_TERMINAL_DIR` under
 //! `/terminal/`, allowlisting the app's generated files.
 

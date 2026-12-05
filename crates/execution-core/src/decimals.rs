@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exact decimal helpers for money, prices and quantities.
 //!
 //! Mirrors `joseph_execution.domain.decimals`: values are

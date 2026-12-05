@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Coinbase Exchange public spot candles with REST polling for live bars.
 //!
 //! Joseph IDs use the product ID, such as `coinbase:spot:BTC-USD`. History

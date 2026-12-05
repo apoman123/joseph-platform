@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Builds guest crates into Wasm modules with a pinned toolchain.
 //!
 //! The build runs `cargo build --target wasm32-unknown-unknown --release`,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Lossless import and export of saved Terminal workspaces and drawings.
 //!
 //! [`import`] reads every format the Terminal's `parseWorkspaceFile` and

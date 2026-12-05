@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! One-way netted positions derived from fills.
 //!
 //! PnL is price difference times base quantity, in the quote currency.

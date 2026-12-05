@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Bands and channels.
 //!
 //! Bollinger Bands and their %B and BandWidth derivatives, Keltner and

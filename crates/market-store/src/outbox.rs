@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Alert delivery outbox with the semantics of the Python `SqlOutbox`.
 //!
 //! Rows are deduplicated by idempotency key and delivery ID. `due` leases

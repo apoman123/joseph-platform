@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The system-test topology: market engine, execution engine and the
 //! execution engines started on first use.
 //!

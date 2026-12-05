@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 """Generates cross-language test vectors from the Python execution engine."""
 
 import decimal

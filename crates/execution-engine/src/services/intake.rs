@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Strategy signal intake: `ENTRY_CONFIRMED` signals from the Market service
 //! become intents of every enabled deployment of the strategy version
 //! (port of `oms/signal_intake.py`).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order management service (OMS): the only owner of venue side effects.
 //!
 //! Pathway: `OrderIntent -> RiskGateway -> OMS (outbox) -> TradingAdapter`,

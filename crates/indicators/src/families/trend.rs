@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Trend studies: directional movement, Aroon, choppiness, Ichimoku,
 //! Parabolic SAR, Supertrend, VWAP and related trend measures.
 //!

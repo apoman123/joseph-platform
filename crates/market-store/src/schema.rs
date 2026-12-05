@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Table definitions shared with the Python Market service, plus the tables
 //! only the Rust service owns.
 //!

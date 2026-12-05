@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Joseph v1 wire types for the Rust market migration slice.
 
 use rust_decimal::Decimal;

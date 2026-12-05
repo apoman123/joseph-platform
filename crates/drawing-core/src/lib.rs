@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Chart drawing tools, drawing documents with undo/redo, and lossless
 //! migration of the drawings the Terminal has saved.
 //!

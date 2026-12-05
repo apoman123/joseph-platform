@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Taipei Exchange (TPEx) mainboard daily reports and holiday schedule.
 //!
 //! Daily history comes from `/www/zh-tw/afterTrading/tradingStock?code=6488&

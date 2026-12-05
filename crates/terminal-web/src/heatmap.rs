@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Leptos tile layer mounted by the Terminal heatmap feature.
 
 use leptos::{mount::mount_to, prelude::*};

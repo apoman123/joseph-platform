@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Wasmtime sandbox that loads guest modules and runs jobs.
 
 use crate::error::RunError;

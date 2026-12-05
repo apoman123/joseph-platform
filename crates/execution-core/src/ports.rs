@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Ports: the synchronous traits through which the execution core reaches
 //! storage, time, ids, market data, venues, the vault and the audit sink.
 //!

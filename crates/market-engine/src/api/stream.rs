@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `GET /v1/stream/market`: the resumable market WebSocket with the Python
 //! service's protocol (`stream.schema.json`).
 //!

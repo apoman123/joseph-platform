@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! OKX v5 public spot and USDT-margined perpetual swap candles.
 //!
 //! Joseph IDs use the OKX `instId`: `okx:spot:BTC-USDT` and

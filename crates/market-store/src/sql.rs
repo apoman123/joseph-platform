@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! SQLx connection handling and the value conversions every table shares.
 
 use crate::{PriceAdjustment, StoreError, schema, url::Target};

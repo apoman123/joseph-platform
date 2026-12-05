@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Browser transport: same-origin `fetch` for Market's HTTP API, the market
 //! stream WebSocket URL and the wall clock.
 

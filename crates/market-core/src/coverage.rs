@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Proven coverage spans and calendar-aware gap detection.
 //!
 //! Sparse-bar sources (Alpaca, Fugle, the Taiwan official reports) publish

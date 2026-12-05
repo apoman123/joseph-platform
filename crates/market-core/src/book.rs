@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Local L2 order books kept from venue snapshots and sequenced increments.
 //!
 //! A [`LocalBook`] replaces its levels on a snapshot and applies increments

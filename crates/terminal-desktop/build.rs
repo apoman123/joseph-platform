@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Build script: runs Tauri's code generation for the `gui` feature only,
 //! so the library builds without the Tauri toolchain or platform WebView.
 

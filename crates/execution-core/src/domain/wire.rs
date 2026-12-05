@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Lenient JSON field readers matching the Python `from_contract` parsers.
 //!
 //! Python coerces with `str(...)`, `bool(...)` and `decimals.to_decimal`;

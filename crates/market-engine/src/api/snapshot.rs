@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `GET /v1/market/snapshot`: the contract `MarketSnapshot` with Python's
 //! serializer, one-second cache, `data_age_ms` and stale flag.
 //!

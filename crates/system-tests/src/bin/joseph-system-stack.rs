@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Starts the system-test topology and keeps it running until stdin closes.
 //!
 //! `cargo run -p joseph-system-tests --bin joseph-system-stack -- [clocked]

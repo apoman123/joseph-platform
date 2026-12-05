@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exact decimal parsing, candle normalization and backward history paging.
 
 use jiff::Timestamp;

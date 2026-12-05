@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Validates a tool call and checks its permissions before any request is sent.
 //!
 //! The checks run in the Python gateway's order: input size, input schema,

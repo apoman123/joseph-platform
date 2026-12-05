@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Execution domain kernel: orders, intents, fills, positions, accounts,
 //! risk decisions, kill switches, audit records and deployments.
 //!

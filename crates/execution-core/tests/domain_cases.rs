@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order state machine, positions, intents and domain value objects.
 //!
 //! Ports of the Python `tests/unit/test_orders.py` and

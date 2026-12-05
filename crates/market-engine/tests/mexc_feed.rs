@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! MEXC futures history paging, contract sizing and the Protobuf kline stream
 //! through a local mock venue.
 

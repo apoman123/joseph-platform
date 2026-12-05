@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 const periods = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y'];
 const limits = [3, 6, 10, 20, 25, 30, 30];

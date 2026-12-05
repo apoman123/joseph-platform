@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Background loops with graceful shutdown (port of
 //! `bootstrap.background_jobs`, plus kill-switch enforcement).
 //!

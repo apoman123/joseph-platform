@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Level parsing and one-shot REST books shared by the order-book adapters.
 
 use crate::normalize::exact_decimal;

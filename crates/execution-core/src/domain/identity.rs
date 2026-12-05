@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Authenticated caller identity and the minimal signal view.
 
 use rust_decimal::Decimal;

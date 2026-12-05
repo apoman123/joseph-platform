@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The optional bridge to a locally installed coding agent CLI.
 //!
 //! When the user turns it on in the desktop settings (it is off by

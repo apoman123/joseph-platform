@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Binance spot overview using eligible USDT pairs and UTC daily candle history.
 
 pub(crate) use crate::http::fetch_json;

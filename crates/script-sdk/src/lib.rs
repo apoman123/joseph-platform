@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Rust SDK for the Indicator, Alert, Strategy and Filter script roles.
 //!
 //! A Rust script is a guest crate compiled to `wasm32-unknown-unknown`. It

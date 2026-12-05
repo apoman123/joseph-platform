@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Synthetic clock and feed for local browser testing.
 
 use futures_util::future::BoxFuture;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 /**
  * @fileoverview The desktop panel: calls the shell's commands through the
  * Tauri global API (`withGlobalTauri`) for handoff, workspace import,

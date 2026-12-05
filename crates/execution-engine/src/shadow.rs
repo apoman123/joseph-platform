@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! SHADOW mode: the paper simulator plus a recorder of hypothetical fills
 //! (port of `adapters/shadow.py`).
 //!

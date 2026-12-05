@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! API contract and golden tests: the shared HTTP scenario
 //! (`fixtures/api-scenario.json`) is replayed against the Rust service and
 //! every response is compared with the Python service's response to the

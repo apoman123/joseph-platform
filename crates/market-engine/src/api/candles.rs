@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `GET /v1/candles`: the contract `CandleBatch` with the Python route's
 //! parameter validation, error codes and messages.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The shared test session: opt-in, one stack per test binary, serial runs.
 //!
 //! Every system test starts with `let Some(s) = session() else { return };`.

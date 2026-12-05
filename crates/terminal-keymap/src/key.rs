@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Keys a chord can name, with their stored names, aliases and labels.
 //!
 //! Stored names follow the OpenTern chord syntax (`A`, `7`, `F5`, `Tab`,

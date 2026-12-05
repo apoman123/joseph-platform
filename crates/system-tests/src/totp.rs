@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! RFC 6238 TOTP codes (30-second steps, six digits, SHA-1) for step-up.
 
 use data_encoding::BASE32_NOPAD;

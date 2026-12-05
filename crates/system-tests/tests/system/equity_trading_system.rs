@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_equity_trading_system.py`: securities
 //! paper trading against the real market engine.
 //!

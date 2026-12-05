@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Checks that the checked-in Terminal keymap contract matches the crate.
 
 use joseph_terminal_keymap::{CONTRACT_PATH, default_keymap_json};

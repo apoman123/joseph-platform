@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exchange session calendars and session-aware bar boundaries.
 //!
 //! Crypto venues trade around the clock and keep the UTC grid of

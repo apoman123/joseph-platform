@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The desktop shell's own settings file.
 //!
 //! `settings.json` in the platform config folder holds where the UI comes

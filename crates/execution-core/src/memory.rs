@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! In-memory implementations of every port, for tests and simulations.
 //!
 //! [`MemoryStore`] gives real transaction semantics: a unit of work runs

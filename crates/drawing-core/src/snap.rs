@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The magnet: snapping the pointer to a bar's open, high, low or close.
 
 use joseph_chart_core::Bar;

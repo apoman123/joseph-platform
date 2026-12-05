@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The shell's bars and panels: workspace tabs, top bar, drawing toolbar,
 //! bottom panel, right rail with its widgets, and the dialogs.
 

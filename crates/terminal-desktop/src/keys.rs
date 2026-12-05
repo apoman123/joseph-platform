@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Platform keyboard conventions: physical modifiers to Terminal chords and
 //! native menu accelerators.
 //!

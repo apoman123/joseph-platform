@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deriv history over the pooled socket, throttling, missing volume and
 //! stream recovery through a local mock of the public WebSocket.
 

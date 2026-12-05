@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! HTTP handlers of the system, accounts, trading, risk and deployment
 //! routers (ports of `api/routers/*.py`).
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Python-compatible archive of recorded sparse one-minute bars.
 //!
 //! Mirrors `joseph.market_data.adapters.bar_archive_sql`: final 1m bars keyed

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Blocking WebSocket client for the engines' JSON streams.
 
 use std::net::TcpStream;

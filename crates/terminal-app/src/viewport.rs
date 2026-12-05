@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The chart viewport (pan, zoom, follow the latest bar) and the frame it
 //! produces: candle glyphs laid out by `joseph-chart-core`, price and time
 //! scales, indicator overlays and panes, and the `joseph-drawing-core`

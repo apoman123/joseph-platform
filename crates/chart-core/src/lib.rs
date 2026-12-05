@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Price transformations and pixel geometry shared by terminal renderers.
 
 /// An OHLC observation projected from exact market prices for display.

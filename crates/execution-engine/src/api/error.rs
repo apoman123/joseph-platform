@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The contract `ErrorResponse` envelope and the request trace id (port of
 //! `api/errors.py` and the trace middleware of `api/app.py`).
 

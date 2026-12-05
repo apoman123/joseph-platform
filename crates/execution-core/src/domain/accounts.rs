@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Accounts, negotiated trading capabilities and LIVE arming.
 //!
 //! All times are UTC epoch milliseconds.

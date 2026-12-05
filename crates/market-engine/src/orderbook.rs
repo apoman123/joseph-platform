@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! v1 `/v1/market/orderbook` snapshots and `orderbook` stream channels.
 
 use crate::{ApiError, App};

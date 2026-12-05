@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! v1 `OrderBook` and `Funding` wire objects of the market contract.
 
 use crate::{Instrument, Source};

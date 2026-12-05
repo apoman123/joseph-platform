@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The keymap contract the TypeScript Terminal reads: every action with its
 //! default chord, the key table and the chords browsers keep, as JSON.
 //!

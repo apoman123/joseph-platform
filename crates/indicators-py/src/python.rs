@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! PyO3 glue of the `joseph_indicators` extension module.
 //!
 //! Bars arrive as a sequence of mappings or `(time_ms, open, high, low,

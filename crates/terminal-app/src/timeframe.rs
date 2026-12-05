@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Chart intervals: the contract timeframe tokens Market accepts, their
 //! nominal durations and the interval prompt's shorthand.
 

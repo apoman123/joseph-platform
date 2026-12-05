@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Kill switches: an engaged switch blocks new exposure.
 //!
 //! While an engaged switch covers an order, the risk check

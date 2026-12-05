@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Rust harness for the cross-service system tests.
 //!
 //! The harness starts the same topology as the Python suite

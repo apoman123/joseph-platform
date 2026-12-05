@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Shared helpers of the integration tests: engines on a manual clock with
 //! sequential ids, a served API, the cross-language storage snapshot, the
 //! contract-schema validator and the Python environment.

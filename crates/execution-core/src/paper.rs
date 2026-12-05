@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Paper trading venue simulator (PAPER mode).
 //!
 //! Port of Python `adapters/paper.py`: resting orders, triggers,

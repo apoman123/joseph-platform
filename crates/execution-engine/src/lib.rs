@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Rust Execution service around `joseph-execution-core`.
 //!
 //! Composition of the pure execution domain with its adapters, ported from

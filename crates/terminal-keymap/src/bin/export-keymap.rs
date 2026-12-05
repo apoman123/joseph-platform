@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Writes the Terminal's keymap contract (see `default_keymap_json`).
 //!
 //! With no argument it prints the JSON; with a path it writes the file. From

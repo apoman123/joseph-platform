@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Read-through candle cache: a [`MarketDataPort`] decorator that serves
 //! closed history from the market store and fetches only what it lacks.
 //!

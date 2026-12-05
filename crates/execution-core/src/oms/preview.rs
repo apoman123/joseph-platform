@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order normalization, cost estimates and signed preview tokens.
 
 use hmac::{Hmac, Mac};

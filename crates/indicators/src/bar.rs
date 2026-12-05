@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! OHLCV input bars and the price sources derived from them.
 
 /// One closed or still-forming bar in the analysis domain.

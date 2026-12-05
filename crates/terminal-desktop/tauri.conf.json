@@ -19,7 +19,7 @@
     "publisher": "Joseph Terminal contributors",
     "category": "Finance",
     "copyright": "Copyright 2026 Joseph Terminal contributors",
-    "license": "AGPL-3.0-only",
+    "license": "MIT",
     "shortDescription": "Joseph trading terminal",
     "longDescription": "Desktop shell for the Joseph Terminal: OS keychain sessions, tray and background mode, workspace files, encrypted LAN handoff and signed updates.",
     "icon": [

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Read-through candle cache: history is served from the market store first,
 //! only uncovered spans and the open bar reach the venue, live final bars
 //! are persisted and a new price-basis epoch never mixes with cached bars.

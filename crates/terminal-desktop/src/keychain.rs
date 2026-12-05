@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Session tokens in the OS keychain, never on disk in plain text.
 //!
 //! The Terminal signs in to a Market and an Execution service and receives a

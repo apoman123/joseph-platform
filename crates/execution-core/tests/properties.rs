@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Property tests of the state machine, positions, rounding and OMS flows;
 //! port of Python `tests/property/test_invariants.py` plus the transition
 //! table and idempotent-replay invariants.

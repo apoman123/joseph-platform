@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Contract tests of `/v1/stream/market`: several channels per socket,
 //! hub-wide sequences, resume and `snapshot_required`, control envelopes,
 //! tenant-scoped channels and token checks, validated against the stream

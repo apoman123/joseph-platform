@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Bitget v2 public spot and USDT-M perpetual candles.
 //!
 //! Joseph IDs use Bitget's native symbol: `bitget:perp:BTCUSDT` for the

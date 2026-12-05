@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Contract validation against `joseph-terminal/packages/contracts/schemas`.
 //!
 //! Every `*.schema.json` file is registered under

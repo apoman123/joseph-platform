@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Storage adapter tests: transactions, compare-and-set, the database's
 //! unique constraints, the append-only audit table and concurrent units of
 //! work, on SQLite files (and on PostgreSQL with `JOSEPH_TEST_POSTGRES_URL`

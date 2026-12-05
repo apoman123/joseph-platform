@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Axum HTTP/WS API, route for route the Python FastAPI service.
 //!
 //! * Bearer tokens of `JOSEPH_DEV_TOKENS` authenticate users; every

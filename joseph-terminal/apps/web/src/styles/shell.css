@@ -1021,6 +1021,12 @@ kbd {
   font-variation-settings: 'wdth' 112;
 }
 
+/* The license text keeps its line breaks but wraps on narrow screens. */
+.static-page pre {
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
 /* stylelint-disable-next-line selector-no-qualifying-type -- `a:not(.j-btn)` is a type selector with a negation (links that are not styled as buttons), not a class qualified by a type */
 .static-page a:not(.j-btn) {
   color: var(--info);

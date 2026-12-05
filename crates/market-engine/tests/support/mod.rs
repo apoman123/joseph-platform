@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Shared harness of the v1 contract tests: a fixed clock, a scripted
 //! provider, a local server and the contract JSON Schemas.
 

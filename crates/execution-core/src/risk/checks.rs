@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Individual pre-trade risk checks and the default pipeline.
 //!
 //! Each check is a pure function of a [`RiskContext`] returning one

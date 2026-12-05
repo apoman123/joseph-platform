@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Per-tenant user stream hub with sequence numbers and a replay window
 //! (port of `platform/streams.py`).
 //!

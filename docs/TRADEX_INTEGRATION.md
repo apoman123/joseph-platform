@@ -27,6 +27,12 @@ keep their original notices and source. This document is kept as a historical
 record; the sections below describe the integration as it stood before that
 decision, and the provider and drawing descriptions still apply.
 
+**MIT relicence (2026-12-05).** The maintainer approved the
+[rights review](migration/RIGHTS_REVIEW.md#mit-release-checklist) and the
+repository is now MIT licensed.
+The [License and source](#license-and-source) section below applies to the AGPL
+releases from `f446765` up to the last AGPL tag.
+
 ## Architecture
 
 - Next.js remains the terminal. `ChartPort` remains the chart boundary.
@@ -147,8 +153,8 @@ history as every other drawing operation.
 
 ## License and source
 
-*Historical: this section describes the notices before 2026-12-05; see the
-note at the top.*
+*Historical: this section describes the notices of the AGPL releases from
+`f446765` up to the last AGPL tag, before 2026-12-05; see the notes at the top.*
 
 The integrated application is AGPL-3.0-only, as approved for this integration;
 that stays so until the maintainer approves the MIT relicensing prepared in the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Isolated runtime that executes versioned script jobs for Market.
 //!
 //! Rust scripts are guest crates built with `joseph-script-sdk` for

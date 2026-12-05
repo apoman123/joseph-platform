@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Binance public spot and USDⓈ-M perpetual candles.
 
 use crate::{

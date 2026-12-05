@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Provider credentials read from the environment or a secret file.
 //!
 //! A credential named `JOSEPH_X` comes from the variable itself or from the

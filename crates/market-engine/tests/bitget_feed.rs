@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Bitget spot and USDT-M routing, paging and recovery through a local mock venue.
 
 use axum::{

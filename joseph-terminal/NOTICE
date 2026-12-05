@@ -11,8 +11,8 @@ This product includes software developed by TradingView, Inc.:
 Joseph Terminal is not affiliated with or endorsed by TradingView, Inc. No
 TradingView Advanced Charts or Trading Platform code or assets are included.
 
-Integrated application: AGPL-3.0-only. Original Joseph MIT notices remain valid for
-those files; see licenses/MIT-joseph-original.txt.
+Joseph Terminal is licensed under the MIT License (LICENSE). The original Joseph
+MIT text is preserved in licenses/MIT-joseph-original.txt.
 
 Drawing geometry: lightweight-charts-drawing 0.6.2, MIT, copyright its contributors;
 license text in licenses/MIT-lightweight-charts-drawing.txt.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Focus contexts and their fixed, non-configurable keys.
 //!
 //! Where keyboard focus is decides what a key does. Each [`FocusContext`]

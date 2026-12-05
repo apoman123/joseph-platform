@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Oscillators and volatility measures drawn in their own pane.
 //!
 //! Specification: OpenTern v0.3.15 crates/series/src/builtins/osc.rs (MIT).

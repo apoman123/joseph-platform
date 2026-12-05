@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Drawing objects and their stored form (contract `DrawingDocument`).
 //!
 //! A document holds [`Object`]s: editable [`Drawing`]s of a [`Tool`], and

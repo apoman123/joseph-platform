@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Structured tool errors returned to the agent.
 //!
 //! A failed tool call is a `CallToolResult` with `isError: true` whose single

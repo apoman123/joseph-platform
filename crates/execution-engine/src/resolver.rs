@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Adapter registry: PAPER and SHADOW resolve to the simulators, LIVE to a
 //! fail-closed adapter per venue (port of `adapters/resolver.py` and
 //! `adapters/venues/base.FailClosedVenueAdapter`).

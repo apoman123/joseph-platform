@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Exchange-calendar return calculations used by market overview boards.
 
 use jiff::{Span, civil::Date};

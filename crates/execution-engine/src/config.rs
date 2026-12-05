@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Service settings from `JOSEPH_*` environment variables (port of the
 //! execution part of `platform/config.py`).
 //!

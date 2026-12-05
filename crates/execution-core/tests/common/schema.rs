@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Minimal JSON Schema (2020-12) validation against the contract schemas.
 //!
 //! Stands in for the Python `contract_validate` fixture without adding a

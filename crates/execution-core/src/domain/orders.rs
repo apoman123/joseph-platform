@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order aggregate with an explicit state machine.
 //!
 //! Invariants: a state change not listed in [`TRANSITIONS`] is refused with

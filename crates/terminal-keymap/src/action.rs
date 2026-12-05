@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The registry of configurable actions and their default chords.
 //!
 //! There are 73 actions: 33 view and workspace actions and 40 drawing tools

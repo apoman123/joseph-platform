@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Oscillators: Connors RSI, Majority Rule, Rank Correlation Index and its
 //! ribbon, Relative Vigor Index, Stochastic Momentum Index, SMI Ergodic
 //! Indicator and Oscillator, and Woodies CCI.

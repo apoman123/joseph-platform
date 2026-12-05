@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_anchored_studies_system.py`: anchored
 //! built-in studies of the market engine.
 //!

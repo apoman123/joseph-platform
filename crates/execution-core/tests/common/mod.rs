@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Shared fixtures of the execution-core integration tests.
 //!
 //! Ports of the Python test helpers: `joseph_execution.testing.equities`

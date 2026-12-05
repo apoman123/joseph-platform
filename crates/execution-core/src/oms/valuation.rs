@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Account valuation and the securities inputs of a risk evaluation.
 //!
 //! Ports Python `oms/valuation.py` and `oms/equity_inputs.py`.

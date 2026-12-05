@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Inputs of a risk evaluation, gathered by the OMS before checks run.
 //!
 //! `None` means the value is unknown; checks then report UNKNOWN (or FAIL)

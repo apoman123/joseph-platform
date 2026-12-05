@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Guest side of the Wasm ABI, used only by [`crate::export_script!`].
 //!
 //! Pointers and lengths cross the boundary as `u32` (Wasm `i32`); a reply is

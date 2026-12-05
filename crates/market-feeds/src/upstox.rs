@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! NSE NIFTY 500 overview backed by an entitled membership file and Upstox quotes.
 
 use crate::{

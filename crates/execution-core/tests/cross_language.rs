@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Cross-language vectors: hashes and tokens produced by the Python
 //! execution engine must be reproduced byte for byte, so audit chains,
 //! idempotency body hashes, consent and arming scopes and preview tokens

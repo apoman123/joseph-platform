@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Binance spot and USDⓈ-M perpetual L2 order books.
 //!
 //! The live book follows Binance's documented procedure: open the

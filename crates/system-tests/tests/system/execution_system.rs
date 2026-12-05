@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_execution_system.py`: the manual paper
 //! flow, idempotency, kill switch, tenant isolation, audit integrity and the
 //! fail-closed LIVE gate.

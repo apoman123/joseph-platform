@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The bar loop that runs one role over one job.
 //!
 //! [`Entrypoint`] adapts a role implementation to the wire documents. The

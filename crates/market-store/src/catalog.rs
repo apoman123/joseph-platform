@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Instrument catalog cache holding contract `Instrument` bodies.
 
 use crate::{

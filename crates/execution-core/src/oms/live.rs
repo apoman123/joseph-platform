@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! LIVE gating: step-up account arming for manual LIVE orders and scoped
 //! AUTO_LIVE deployment consent.
 //!

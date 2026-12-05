@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Leptos shell: workspace tabs, top bar, drawing toolbar, chart,
 //! right rail with the watchlist and object tree, bottom panel, dialogs,
 //! the market overview and the keyboard dispatcher.

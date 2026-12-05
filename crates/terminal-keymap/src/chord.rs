@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Chords: a key with modifiers, their string syntax and display.
 //!
 //! The stored form is the OpenTern syntax, modifiers then key separated by

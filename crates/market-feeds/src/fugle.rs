@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Fugle Taiwan stock and ETF candles with confirmed corporate-action adjustment.
 //!
 //! Joseph IDs are `twse:{stock,etf}:{code}` and `tpex:{stock,etf}:{code}`,

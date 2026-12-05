@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Translation of SQLx and SQLAlchemy database URLs into one connect target
 //! (the same rules as `joseph-market-store`, so `JOSEPH_DATABASE_URL` values
 //! of the Python service work unchanged).

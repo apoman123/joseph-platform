@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Public venue candle adapters for the read-only market port.
 //!
 //! Each venue module converts its REST history and live updates to Joseph v1

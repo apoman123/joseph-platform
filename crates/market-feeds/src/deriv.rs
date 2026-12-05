@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Deriv public reference-quote candles, written from Deriv's API reference.
 //!
 //! Joseph IDs are `deriv:spot:{underlying_symbol}`, such as

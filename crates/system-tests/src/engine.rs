@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! One engine as a local `uvicorn` process.
 //!
 //! Commands match `_command` and `_start` in

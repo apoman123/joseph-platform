@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! The Joseph Terminal desktop shell.
 //!
 //! The desktop app is a Tauri 2 window around the Terminal web UI (the

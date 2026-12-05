@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Order intents: the single entry point of every order path.
 //!
 //! Manual tickets, chart trades, strategy signals and emergency closes all

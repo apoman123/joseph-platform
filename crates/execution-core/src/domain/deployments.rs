@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Strategy deployments and scoped AUTO_LIVE consent.
 //!
 //! A deployment binds one immutable strategy version to one account.

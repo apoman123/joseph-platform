@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Built-in families, grouped as in the OpenTern v0.3.15 registry.
 //!
 //! Each family module exposes `builtins()`. A module owns its specs, its

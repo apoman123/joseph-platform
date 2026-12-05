@@ -1,6 +1,6 @@
 # Third-party notices
 
-The third-party software and assets that Joseph Terminal ships, with their licences. For anyone who redistributes the terminal; the integrated terminal is AGPL-3.0-only licensed (`LICENSE`, `NOTICE`).
+The third-party software and assets that Joseph Terminal ships, with their licences. For anyone who redistributes the terminal; the terminal itself is MIT licensed (`LICENSE`, `NOTICE`).
 
 | Component | License | Notes |
 |---|---|---|
@@ -30,8 +30,8 @@ No Pine source or bundles ship with Joseph. No Pine editor, PineTS runtime,
 TradingView script scraping, external account service, remote installer or SSH
 restart endpoint is enabled. Python remains the only user script language.
 
-Original MIT-licensed Joseph files retain their individual notices. Their prior
-license is preserved in `licenses/MIT-joseph-original.txt`. Distribution of this
-integrated application follows the root AGPL license until the maintainer approves
-the MIT relicensing prepared in `docs/migration/RIGHTS_REVIEW.md`. Source and build
+Joseph Terminal is distributed under the MIT license in `LICENSE`; the original
+Joseph MIT text is preserved in `licenses/MIT-joseph-original.txt`. Releases from
+`f446765` up to the last AGPL tag were distributed under AGPL-3.0-only and keep
+that license; `docs/migration/RIGHTS_REVIEW.md` records the change. Source and build
 instructions are available at https://github.com/apoman123/joseph-platform.

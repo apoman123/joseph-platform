@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Averages: Moving Average Ribbon and Median with ATR bands.
 //!
 //! Specification: OpenTern v0.3.15 crates/series/src/builtins/wave2.rs (MIT).

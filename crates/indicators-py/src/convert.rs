@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Conversions from loosely typed caller values to validated Rust inputs.
 //!
 //! Python passes numbers, booleans and strings without knowing the Rust

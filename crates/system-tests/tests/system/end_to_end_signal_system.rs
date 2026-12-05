@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! Port of `system-tests/tests/test_end_to_end_signal_system.py`: strategy
 //! activation → signal → execution forwarder → order.
 //!

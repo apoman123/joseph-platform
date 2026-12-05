@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! PAPER venue simulator: crypto fills, faults and paper securities.
 //!
 //! Ports of the paper cases of the Python `tests/unit/test_adapters.py`,

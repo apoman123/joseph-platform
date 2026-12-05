@@ -43,7 +43,7 @@ RUN pnpm --filter @joseph/web build
 FROM node:${NODE_VERSION}-bookworm-slim
 LABEL org.opencontainers.image.title="joseph-terminal" \
       org.opencontainers.image.description="Joseph Terminal (Next.js)" \
-      org.opencontainers.image.licenses="AGPL-3.0-only"
+      org.opencontainers.image.licenses="MIT"
 # The standalone server binds to $HOSTNAME, which Docker sets to the
 # container id: 0.0.0.0 makes it listen on every interface.
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000

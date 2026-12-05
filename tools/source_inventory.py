@@ -1,5 +1,5 @@
 # Copyright 2026 Joseph Platform contributors
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 
 """Generates file-level source evidence for the OpenTern migration review."""
 

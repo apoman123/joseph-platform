@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //! `WS /v1/stream/user`: the authenticated user stream (port of the
 //! `user_stream` endpoint of `api/routers/system.py`).
 //!
