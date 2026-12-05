@@ -52,8 +52,6 @@ from unittest import mock
 
 import sqlalchemy as sa
 from fastapi import testclient
-from sqlalchemy.dialects import sqlite as sqlite_dialect
-
 from joseph_execution import bootstrap
 from joseph_execution.adapters import vault as vault_lib
 from joseph_execution.adapters.persistence import schema
@@ -63,13 +61,19 @@ from joseph_execution.domain import accounts
 from joseph_execution.domain import decimals
 from joseph_execution.domain import enums
 from joseph_execution.testing import harness
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 
 VAULT_KEY = b"k" * 32
 """Vault master key of the Python test harness."""
 
 _TOKEN_A = harness.TOKEN_A
 _TOKEN_B = harness.TOKEN_B
-_MODES = (None, enums.OrderMode.PAPER, enums.OrderMode.SHADOW, enums.OrderMode.LIVE)
+_MODES = (
+    None,
+    enums.OrderMode.PAPER,
+    enums.OrderMode.SHADOW,
+    enums.OrderMode.LIVE,
+)
 
 
 def _fmt(value: Any) -> str | None:
@@ -130,12 +134,16 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
     with testclient.TestClient(bootstrap.build_app(h.container)) as client:
         body = harness.intent_body()
         preview = _check(
-            client.post("/v1/orders/preview", json=body, headers=_headers()), 200
+            client.post("/v1/orders/preview", json=body, headers=_headers()),
+            200,
         )
         _check(
             client.post(
                 "/v1/orders/intents",
-                json={**preview["normalized"], "preview_token": preview["preview_token"]},
+                json={
+                    **preview["normalized"],
+                    "preview_token": preview["preview_token"],
+                },
                 headers=_headers(key="k-market"),
             ),
             201,
@@ -155,7 +163,10 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
         _check(
             client.post(
                 f"/v1/orders/{resting['order_id']}/amend",
-                json={"limit_price": "90500", "expected_version": resting["version"]},
+                json={
+                    "limit_price": "90500",
+                    "expected_version": resting["version"],
+                },
                 headers=_headers(),
             ),
             200,
@@ -171,7 +182,9 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
             201,
         )["orders"][0]
         _check(
-            client.post(f"/v1/orders/{doomed['order_id']}/cancel", headers=_headers()),
+            client.post(
+                f"/v1/orders/{doomed['order_id']}/cancel", headers=_headers()
+            ),
             200,
         )
         h.clock.advance(1000)
@@ -218,7 +231,10 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
         _check(
             client.put(
                 "/v1/risk/limits",
-                json={"account_id": harness.PAPER_A, "limits": {"max_open_positions": "7"}},
+                json={
+                    "account_id": harness.PAPER_A,
+                    "limits": {"max_open_positions": "7"},
+                },
                 headers=_headers(),
             ),
             200,
@@ -267,7 +283,10 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
         auto = _check(
             client.post(
                 "/v1/deployments",
-                json={**_deployment_body(harness.PAPER_A, btc), "mode": "AUTO_LIVE"},
+                json={
+                    **_deployment_body(harness.PAPER_A, btc),
+                    "mode": "AUTO_LIVE",
+                },
                 headers=_headers(),
             ),
             201,
@@ -293,7 +312,10 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
                 json={
                     "venue": "binance",
                     "label": "Compat binance",
-                    "credentials": {"api_key": "ak-compat-0001", "api_secret": "sk-compat-0002"},
+                    "credentials": {
+                        "api_key": "ak-compat-0001",
+                        "api_secret": "sk-compat-0002",
+                    },
                     "withdrawal_permission_disabled": True,
                 },
                 headers=_headers(),
@@ -301,22 +323,29 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
             201,
         )
         _check(
-            client.post(f"/v1/accounts/{venue['account_id']}/verify", headers=_headers()),
+            client.post(
+                f"/v1/accounts/{venue['account_id']}/verify", headers=_headers()
+            ),
             200,
         )
         _check(
             client.post(
                 "/v1/orders/intents",
-                json=harness.intent_body(account_id=harness.PAPER_B, side="sell"),
+                json=harness.intent_body(
+                    account_id=harness.PAPER_B, side="sell"
+                ),
                 headers=_headers(_TOKEN_B, "k-b-short"),
             ),
             201,
         )
         with h.container.uow_factory() as uow:
             account = uow.accounts.get(venue["account_id"])
-            assert account is not None
+            if account is None:
+                raise RuntimeError("the venue account was not stored")
             uow.live_arming.put(
-                accounts.LiveArming.grant(account, "user:user-a", h.clock.now_ms(), 3_600_000)
+                accounts.LiveArming.grant(
+                    account, "user:user-a", h.clock.now_ms(), 3_600_000
+                )
             )
         h.clock.advance(1000)
         oms = h.container.services.oms
@@ -325,7 +354,9 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
         _check(
             client.post(
                 "/v1/orders/intents",
-                json=harness.intent_body(instrument_id=eth, quantity_base="0.10"),
+                json=harness.intent_body(
+                    instrument_id=eth, quantity_base="0.10"
+                ),
                 headers=_headers(key="k-pending"),
             ),
             201,
@@ -335,7 +366,9 @@ def run_scenario(db_path: pathlib.Path) -> harness.Harness:
         _check(
             client.post(
                 "/v1/orders/intents",
-                json=harness.intent_body(instrument_id=sol, quantity_base="1.0"),
+                json=harness.intent_body(
+                    instrument_id=sol, quantity_base="1.0"
+                ),
                 headers=_headers(key="k-unknown"),
             ),
             201,
@@ -367,7 +400,9 @@ def _deployment_body(account_id: str, instrument_id: str) -> dict[str, Any]:
     }
 
 
-def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[str, Any]:
+def snapshot(
+    uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine
+) -> dict[str, Any]:
     """Reads every table through the Python repositories.
 
     Args:
@@ -380,11 +415,16 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
     vault = vault_lib.AesGcmVault(VAULT_KEY)
     with engine.connect() as conn:
         intent_ids = sorted(
-            r[0] for r in conn.execute(sa.select(schema.order_intents.c.intent_id))
+            r[0]
+            for r in conn.execute(sa.select(schema.order_intents.c.intent_id))
         )
     with uow_factory() as uow:
         tenants = sorted(
-            {a.tenant_id for t in _all_tenants(engine) for a in uow.accounts.list_for_tenant(t)}
+            {
+                a.tenant_id
+                for t in _all_tenants(engine)
+                for a in uow.accounts.list_for_tenant(t)
+            }
         )
         all_accounts = sorted(
             (a for t in tenants for a in uow.accounts.list_for_tenant(t)),
@@ -428,10 +468,14 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
                     None if envelope is None else vault.open(envelope)
                 )
             out["reservations"][a.account_id] = {
-                ("ALL" if m is None else m.value): _fmt(uow.reservations.active_total(a.account_id, m))
+                ("ALL" if m is None else m.value): _fmt(
+                    uow.reservations.active_total(a.account_id, m)
+                )
                 for m in _MODES
             }
-            out["realized"][a.account_id] = _fmt(uow.fills.realized_since(a.account_id, 0))
+            out["realized"][a.account_id] = _fmt(
+                uow.fills.realized_since(a.account_id, 0)
+            )
             limits = uow.risk_limits.get(a.tenant_id, a.account_id)
             out["risk_limits"][f"{a.tenant_id}|{a.account_id}"] = limits
             arming = uow.live_arming.get(a.tenant_id, a.account_id)
@@ -440,7 +484,8 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
             )
         for intent_id in intent_ids:
             stored = uow.intents.get(intent_id)
-            assert stored is not None
+            if stored is None:
+                raise RuntimeError(f"intent {intent_id} was not stored")
             out["intents"].append(
                 {
                     "intent": stored.intent.to_contract(),
@@ -449,7 +494,9 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
                     "deployment_id": stored.intent.deployment_id,
                 }
             )
-        for o in sorted(uow.orders.list(limit=1_000_000), key=lambda o: o.order_id):
+        for o in sorted(
+            uow.orders.list(limit=1_000_000), key=lambda o: o.order_id
+        ):
             out["orders"].append(
                 {
                     "order_id": o.order_id,
@@ -470,7 +517,9 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
                     "avg_fill_price": _fmt(o.avg_fill_price),
                     "limit_price": _fmt(o.limit_price),
                     "trigger_price": _fmt(o.trigger_price),
-                    "trigger_basis": None if o.trigger_basis is None else o.trigger_basis.value,
+                    "trigger_basis": None
+                    if o.trigger_basis is None
+                    else o.trigger_basis.value,
                     "reduce_only": o.reduce_only,
                     "state": o.state.value,
                     "state_reason": o.state_reason,
@@ -482,7 +531,9 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
                     "submit_attempts": o.submit_attempts,
                     "manual_intervention": o.manual_intervention,
                     "fill_ids": sorted(o.fill_ids),
-                    "reservation": _fmt(uow.reservations.active_for_order(o.order_id)),
+                    "reservation": _fmt(
+                        uow.reservations.active_for_order(o.order_id)
+                    ),
                     "outbox": [
                         {
                             "outbox_id": i.outbox_id,
@@ -517,7 +568,9 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
                     "realized_pnl": _fmt(f.realized_pnl),
                 }
             )
-        for p in sorted(uow.positions.list(include_flat=True), key=lambda p: p.position_id):
+        for p in sorted(
+            uow.positions.list(include_flat=True), key=lambda p: p.position_id
+        ):
             out["positions"].append(
                 {
                     "position_id": p.position_id,
@@ -544,7 +597,9 @@ def snapshot(uow_factory: sql.SqlUnitOfWorkFactory, engine: sa.Engine) -> dict[s
                 (s.to_contract() for s in uow.kill_switches.list(tenant)),
                 key=lambda s: (s["scope"], s["target_id"] or ""),
             )
-            out["deployments"][tenant] = [d.to_contract() for d in uow.deployments.list(tenant)]
+            out["deployments"][tenant] = [
+                d.to_contract() for d in uow.deployments.list(tenant)
+            ]
     return out
 
 
@@ -604,7 +659,11 @@ def _diff(left: Any, right: Any, path: str = "$") -> list[str]:
         for key in sorted(set(left) | set(right)):
             out += _diff(left.get(key), right.get(key), f"{path}.{key}")
         return out
-    if isinstance(left, list) and isinstance(right, list) and len(left) == len(right):
+    if (
+        isinstance(left, list)
+        and isinstance(right, list)
+        and len(left) == len(right)
+    ):
         out = []
         for index, (a, b) in enumerate(zip(left, right, strict=True)):
             out += _diff(a, b, f"{path}[{index}]")
@@ -623,9 +682,10 @@ def _write(db: str, out: str) -> None:
     if path.exists():
         path.unlink()
     h = run_scenario(path)
-    data = snapshot(h.container.uow_factory, h.container.uow_factory._engine)  # noqa: SLF001 - test tool reads the factory's engine.
+    data = snapshot(h.container.uow_factory, h.container.uow_factory._engine)
     pathlib.Path(out).write_text(
-        json.dumps(_canonical(data), indent=1, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(_canonical(data), indent=1, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
 
 
@@ -665,16 +725,19 @@ def _verify(db: str, expected: str) -> int:
         if not chain["valid"]:
             problems.append(f"audit chain of {tenant} does not verify")
     for line in problems[:50]:
-        print(line)
+        print(line)  # noqa: T201 - CLI script output
     return 1 if problems else 0
 
 
 def _ddl() -> None:
     """Prints the SQLite DDL of the Python schema."""
+    dialect = sqlite_dialect.dialect()
     for table in schema.METADATA.sorted_tables:
-        print(str(sa.schema.CreateTable(table).compile(dialect=sqlite_dialect.dialect())).strip() + ";")
+        create = sa.schema.CreateTable(table).compile(dialect=dialect)
+        sys.stdout.write(f"{str(create).strip()};\n")
         for index in sorted(table.indexes, key=lambda i: i.name or ""):
-            print(str(sa.schema.CreateIndex(index).compile(dialect=sqlite_dialect.dialect())).strip() + ";")
+            create = sa.schema.CreateIndex(index).compile(dialect=dialect)
+            sys.stdout.write(f"{str(create).strip()};\n")
 
 
 _FIXED_INPUTS = (
@@ -686,7 +749,7 @@ _FIXED_INPUTS = (
 _SECRETS: tuple[dict[str, str], ...] = (
     {"api_key": "ak-test-0001", "api_secret": "sk-test-0002"},
     {"account": "DU1234567"},
-    {"agent_private_key": "0xabc", "label": "é \"quoted\" \\ ünïcode 🙂"},
+    {"agent_private_key": "0xabc", "label": 'é "quoted" \\ ünïcode 🙂'},
 )
 
 
@@ -700,10 +763,13 @@ def _vault_vectors(out: str) -> None:
     vectors: list[dict[str, Any]] = []
     for index, (data_key, nonce, wrap_nonce) in enumerate(_FIXED_INPUTS):
         secret = _SECRETS[index]
-        draws = iter([nonce, wrap_nonce])
         with (
-            mock.patch.object(vault_lib.aead.AESGCM, "generate_key", return_value=data_key),
-            mock.patch.object(vault_lib.os, "urandom", side_effect=lambda n: next(draws)),
+            mock.patch.object(
+                vault_lib.aead.AESGCM, "generate_key", return_value=data_key
+            ),
+            mock.patch.object(
+                vault_lib.os, "urandom", side_effect=[nonce, wrap_nonce]
+            ),
         ):
             envelope = vault.seal(secret)
         vectors.append(
@@ -718,9 +784,15 @@ def _vault_vectors(out: str) -> None:
     for secret in _SECRETS:
         vectors.append({"fields": secret, "envelope": dict(vault.seal(secret))})
     other = vault_lib.AesGcmVault(VAULT_KEY, key_id="rotated-2")
-    vectors.append({"fields": _SECRETS[0], "envelope": dict(other.seal(_SECRETS[0]))})
+    vectors.append(
+        {"fields": _SECRETS[0], "envelope": dict(other.seal(_SECRETS[0]))}
+    )
     pathlib.Path(out).write_text(
-        json.dumps({"master_key_hex": VAULT_KEY.hex(), "vectors": vectors}, indent=1, ensure_ascii=False)
+        json.dumps(
+            {"master_key_hex": VAULT_KEY.hex(), "vectors": vectors},
+            indent=1,
+            ensure_ascii=False,
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -741,11 +813,11 @@ def _vault_open(path: str) -> int:
     for vector in data["vectors"]:
         if vault.open(vector["envelope"]) != vector["fields"]:
             failures += 1
-            print(f"envelope did not open to its fields: {vector['fields']}")
+            print(f"envelope did not open to its fields: {vector['fields']}")  # noqa: T201 - CLI script output
     return 1 if failures else 0
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str]) -> int:  # noqa: PLR0911 - one return per command
     """Runs a command.
 
     Args:
@@ -770,7 +842,7 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) == 2 and argv[0] == "vault-open":
         return _vault_open(argv[1])
-    print(__doc__)
+    print(__doc__)  # noqa: T201 - CLI script output
     return 2
 
 

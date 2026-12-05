@@ -20,33 +20,33 @@
 
 ## 實作進度
 
-截至 2026-12-04，階段 0 與 1 **部分完成**。Rust 服務可讀取 Binance
-現貨與 USDⓈ-M 永續的 1m、5m K 線，並依商品及週期共用上游訂閱。
-既有 Market 可選用 Rust 服務提供 BTCUSDT 永續資料，5m fixture 已通過
-v1 API 回應的逐欄比對。Terminal 已加入 Alt+M 市場總覽，可選用 Rust/Wasm
-計算熱圖版面。Binance USDT Top 150 與 NIFTY 500 已接上 Market 租戶授權，
-其中 Binance 已透過具租戶權限的 Market API 驗證即時資料，NIFTY 500 已驗證
-模擬 Upstox 回應及權限。階段 2 已開始，`chart-core` 提供原始 K 線與
-Heikin-Ashi 的 Rust 投影。兩個瀏覽器熱圖測試組均在 Chromium、Firefox
-與 WebKit 跑過。Terminal、Market、Execution 的本機 DEMO 回歸通過 12 個案例。
-隔離的 Compose 已驗證 Rust feed、Wasm 打包與 Python feed 回滾。
-階段 4 的 Rust K 線 client 和 CLI 已接上既有 API，支援批次、分頁和 JSON／CSV。
-`joseph-indicators` 已以 Rust 實作全部 102 個基準指標，registry 測試鎖定 ID 集合，
-並驗證逐根與批次輸出一致。階段 3 的 `joseph-terminal-keymap` 已定義 73 個可設定
-action、預設按鍵、覆寫、衝突與焦點情境，尚未接入 Terminal。階段 2 已移除
-TradeX 上游快照；Rust 行情已透過 venue router
-接上 Bybit、OKX、Coinbase、Kraken 的現貨與 Bybit、OKX 的 USDT 永續。
-階段 0 的逐檔權利審查已完成：`public_sources.py`、`deriv.py` 已由
-clean-room 重寫的 `bybit.py`、`okx.py`、`coinbase.py`、`kraken.py`、
-`deriv_ws.py` 取代，衍生 fixtures 改為依官方文件撰寫的合成資料，
-改授權仍待維護者核可。
-[本機與部署設定](RUST_WORKSPACE.md) · [權利審查](RIGHTS_REVIEW.md)
+截至 2026-12-05，階段 0 到 4 的工程大致完成，階段 5 與 6 已開始。
+各階段的發布驗收都還沒完成：需要維護者決定、正式資料、憑證、macOS 與
+Windows 機器，以及同資料的視覺對照，這些無法只靠本 repository 提供。
 
-階段 0 尚需功能與測試對照、遷移 fixture 和效能基準。
-階段 1 尚需三個正式授權板的驗收、同資料的 Opentern 視覺對照及各板開圖。
-階段 2–6 的交付條件與兩個發布里程碑仍待達成。
-目前 Rust 服務沿用 AGPL-3.0-only 授權。
-[逐項驗收紀錄](OPENTERN_RUST_BASELINE.md#acceptance-by-stage)
+- 階段 0：逐檔權利審查完成，TradeX 快照、署名與 notices 已移除，兩個
+  有歸屬的 adapter 已 clean-room 重寫；123 個繪圖工具 ID 都有遷移對照。
+- 階段 1–2：Rust 行情透過 venue router 提供 Binance、Bybit、OKX、Coinbase、
+  Kraken、Hyperliquid（含 HIP-3，ID 為 `hyperliquid:perp:{dex}/{COIN}`）、
+  Bitget、MEXC、Lighter、Deriv，以及 Fugle、TWSE／TPEx、Alpaca、
+  Treasury／FRED，並保留 K 線連續性規則；Binance、Bybit、Hyperliquid 有即時
+  L2 order book。8 個加密市場的 REST 與 WebSocket 已於 2026-12-04 實測。
+- 階段 3：Terminal 使用 Rust keymap（73 個 action）；`market-store` 與 Rust
+  `/v1` API、多頻道串流已對齊 Python goldens；第一個 Leptos／Wasm Terminal
+  殼層已能顯示圖表、指標、繪圖與市場總覽。
+- 階段 4：`joseph-indicators` 實作 102 個基準指標加 `correlation`；Python 透過
+  `joseph_indicators` 呼叫同一份實作；Rust 腳本在 Wasmtime 沙箱執行四種角色；
+  `market-mcp` 以相同 schema 提供 71 個 MCP 工具。
+- 階段 5：`execution-core` 與 `execution-engine` 讓 PAPER、SHADOW 端到端運作，
+  與 Python 互讀資料庫與 vault；LIVE 一律拒單，仍由 Python 負責。Rust 系統
+  測試 harness 對兩個 Python 引擎跑過 68 個跨服務案例。
+
+主要待辦：維護者核可 MIT 改授權（已在本機分支準備好，未合併）、各憑證來源
+的實測、OANDA／Yahoo／Upstox／IBKR 等後續市場、Rust 券商與交易所下單
+adapter、PostgreSQL 實測、正式環境切換與回滾演練、各平台桌面驗收及
+OpenTern 視覺對照。目前 repository 仍為 AGPL-3.0-only。
+[逐項驗收紀錄](OPENTERN_RUST_BASELINE.md#acceptance-by-stage) ·
+[本機與部署設定](RUST_WORKSPACE.md) · [權利審查](RIGHTS_REVIEW.md)
 
 ## 決策摘要
 

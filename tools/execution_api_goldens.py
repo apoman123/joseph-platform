@@ -30,7 +30,6 @@ from typing import Any
 from unittest import mock
 
 from fastapi import testclient
-
 from joseph_execution import bootstrap
 from joseph_execution.platform import clock as clock_lib
 from joseph_execution.testing import harness
@@ -52,7 +51,9 @@ class SequentialIds:
         return f"id-{next(self._next):06d}"
 
 
-def resolve(value: Any, results: dict[str, Any], fixed: dict[str, Any]) -> Any:
+def resolve(  # noqa: PLR0911 - one return per value kind
+    value: Any, results: dict[str, Any], fixed: dict[str, Any]
+) -> Any:
     """Resolves ``${step.path}`` references, ``$merge`` and fixed values.
 
     Args:
@@ -75,13 +76,21 @@ def resolve(value: Any, results: dict[str, Any], fixed: dict[str, Any]) -> Any:
     if isinstance(value, str):
         if value in fixed:
             return fixed[value]
-        if value.startswith("${") and value.endswith("}") and value.count("${") == 1:
+        if (
+            value.startswith("${")
+            and value.endswith("}")
+            and value.count("${") == 1
+        ):
             return lookup(value[2:-1], results)
         out = value
         while "${" in out:
             start = out.index("${")
             end = out.index("}", start)
-            out = out[:start] + str(lookup(out[start + 2 : end], results)) + out[end + 1 :]
+            out = (
+                out[:start]
+                + str(lookup(out[start + 2 : end], results))
+                + out[end + 1 :]
+            )
         return out
     return value
 
@@ -99,7 +108,9 @@ def lookup(path: str, results: dict[str, Any]) -> Any:
     head, *rest = path.split(".")
     current = results[head]
     for part in rest:
-        current = current[int(part)] if isinstance(current, list) else current[part]
+        current = (
+            current[int(part)] if isinstance(current, list) else current[part]
+        )
     return current
 
 
@@ -162,12 +173,15 @@ def main(argv: list[str]) -> int:
         Process exit code.
     """
     if len(argv) != 2:
-        print(__doc__)
+        print(__doc__)  # noqa: T201 - CLI script output
         return 2
     scenario = json.loads(pathlib.Path(argv[0]).read_text(encoding="utf-8"))
     records = run(scenario)
     pathlib.Path(argv[1]).write_text(
-        json.dumps({"steps": records}, indent=1, sort_keys=True, ensure_ascii=False) + "\n",
+        json.dumps(
+            {"steps": records}, indent=1, sort_keys=True, ensure_ascii=False
+        )
+        + "\n",
         encoding="utf-8",
     )
     return 0

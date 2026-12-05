@@ -1,7 +1,7 @@
 # Copyright 2026 Joseph Platform contributors
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Records Python Market v1 responses as goldens for the Rust service.
+r"""Records Python Market v1 responses as goldens for the Rust service.
 
 Runs the existing Python Market application in process with the recorded
 Binance USD-M fixtures (no network) and a fixed clock, then writes the
@@ -12,8 +12,10 @@ bodies because they are random per request.
 
 Run from the repository root::
 
-    uv run --project joseph-market-engine python tools/market_v1_goldens.py
-    uv run --project joseph-market-engine python tools/market_v1_goldens.py --check
+    uv run --project joseph-market-engine \
+        python tools/market_v1_goldens.py
+    uv run --project joseph-market-engine \
+        python tools/market_v1_goldens.py --check
 """
 
 from __future__ import annotations
@@ -83,7 +85,11 @@ CANDLE_CASES = [
         "to_ms": "1795277100000",
     },
     {"instrument_id": "binance:perp:BTCUSDT", "tf": "5m", "feed_mode": "FAST"},
-    {"instrument_id": "binance:perp:BTCUSDT", "tf": "5m", "feed_mode": "REPLAY"},
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "5m",
+        "feed_mode": "REPLAY",
+    },
     {"instrument_id": "okx:spot:BTC-USDT", "tf": "5m"},
 ]
 """Error cases of ``/v1/candles``; the success case is perpetual-5m-v1.json."""
@@ -292,7 +298,7 @@ def main() -> int:
         else:
             path.write_text(text)
     if stale:
-        print("stale goldens: " + ", ".join(stale), file=sys.stderr)
+        print("stale goldens: " + ", ".join(stale), file=sys.stderr)  # noqa: T201 - CLI script output
         return 1
     return 0
 

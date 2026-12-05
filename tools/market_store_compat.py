@@ -251,9 +251,10 @@ def verify(path: pathlib.Path) -> None:
     problems += _expect("sparse bar count", len(stored), len(expected_bars))
     for got, want in zip(stored, expected_bars, strict=False):
         # A recorded bar without taker volume reads back without its method.
+        expected = want
         if want.taker_buy_base_volume is None:
-            want = dataclasses.replace(want, taker_buy_method=None)
-        problems += _expect(f"sparse bar {want.start_ms}", got, want)
+            expected = dataclasses.replace(want, taker_buy_method=None)
+        problems += _expect(f"sparse bar {want.start_ms}", got, expected)
     spans = [tuple(span) for span in sparse["coverage"]]
     problems += _expect(
         "sparse coverage",

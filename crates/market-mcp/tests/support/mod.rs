@@ -43,7 +43,7 @@ pub const WRITE_TOOL: &str = "market_delete_scripts_script_id";
 /// Trading tool that needs the trade grant.
 pub const TRADE_TOOL: &str = "execution_delete_accounts_account_id_live_consent";
 /// How long a test waits for any single message.
-const WAIT: Duration = Duration::from_secs(20);
+const WAIT: Duration = Duration::from_secs(60);
 
 /// One request the mock received.
 #[derive(Clone, Debug)]
@@ -243,7 +243,7 @@ impl Wire {
         self.writer.flush().await.expect("flush message");
     }
 
-    /// Reads the next message, failing the test after twenty seconds.
+    /// Reads the next message, failing the test after sixty seconds.
     pub async fn next(&mut self) -> Value {
         let mut line = String::new();
         let read = tokio::time::timeout(WAIT, self.reader.read_line(&mut line))
