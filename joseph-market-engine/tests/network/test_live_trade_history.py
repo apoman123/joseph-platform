@@ -185,7 +185,13 @@ async def test_live_bitget_archive_day_is_verified_and_matches_rest(
         """
         store.put(quiet, rows, covered)
 
-    day = today - datetime.timedelta(days=2)
+    # Bitget publishes a day's archive one to a few days later.
+    for back in range(2, 6):
+        day = today - datetime.timedelta(days=back)
+        if await archive.day_files("XTZUSDT", day) is not None:
+            break
+    else:
+        pytest.fail("Bitget published no XTZUSDT archive in the last 5 days")
     assert await archive.import_day(quiet, day, sink, now)
     start, end = bitget_archive.day_bounds(day)
     assert store.coverage(quiet, 0, end + _DAY) == [(start, end)]

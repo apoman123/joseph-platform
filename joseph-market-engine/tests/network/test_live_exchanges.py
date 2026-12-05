@@ -85,13 +85,17 @@ async def test_live_twse_listings_history_and_mis(
         contract_validate("market.schema.json", "Candle", candle.to_contract())
         assert sessions.XTAI.is_aligned(_TF.D1, candle.start_ms)
     snapshot = await adapter.fetch_snapshot(tsmc)
-    assert snapshot.last is not None and snapshot.volume_24h_base
-    book = await adapter.fetch_order_book(tsmc, 5)
-    assert book.best_bid is not None and book.best_ask is not None
-    assert book.best_bid < book.best_ask
-    tick = rows["twse:stock:2330"].tick_for(book.best_bid)
-    assert book.best_ask - book.best_bid >= tick
-    assert all(level.quantity % 1000 == 0 for level in book.bids)
+    assert snapshot.instrument_id == tsmc
+    # MIS reports trades and quotes only during the session; after its
+    # evening reset it keeps just the previous close.
+    if sessions.XTAI.is_open(clock.now_ms()):
+        assert snapshot.last is not None and snapshot.volume_24h_base
+        book = await adapter.fetch_order_book(tsmc, 5)
+        assert book.best_bid is not None and book.best_ask is not None
+        assert book.best_bid < book.best_ask
+        tick = rows["twse:stock:2330"].tick_for(book.best_bid)
+        assert book.best_ask - book.best_bid >= tick
+        assert all(level.quantity % 1000 == 0 for level in book.bids)
     await adapter.close()
 
 
@@ -124,6 +128,10 @@ async def test_live_tpex_listings_history_and_mis(
     for key in ("tpex:stock:6488", "tpex:etf:00679B"):
         instrument = instruments.InstrumentId.parse(key)
         snapshot = await adapter.fetch_snapshot(instrument)
+        assert snapshot.instrument_id == instrument
+        # As for TWSE, MIS has trades and quotes only during the session.
+        if not sessions.XTAI.is_open(clock.now_ms()):
+            continue
         assert snapshot.last is not None and snapshot.volume_24h_base
         book = await adapter.fetch_order_book(instrument, 5)
         assert book.best_bid is not None and book.best_ask is not None
