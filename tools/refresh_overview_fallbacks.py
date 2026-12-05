@@ -28,7 +28,10 @@ import io
 import pathlib
 import urllib.request
 
-_OUT = pathlib.Path(__file__).resolve().parents[1] / "crates/market-feeds/data/yahoo"
+_OUT = (
+    pathlib.Path(__file__).resolve().parents[1]
+    / "crates/market-feeds/data/yahoo"
+)
 _SP500 = (
     "https://cdn.jsdelivr.net/gh/datasets/s-and-p-500-companies@main/"
     "data/constituents.csv"
@@ -48,9 +51,16 @@ def _text(url: str) -> str:
 
     Returns:
         The decoded body.
+
+    Raises:
+        ValueError: If the URL is not HTTPS.
     """
-    request = urllib.request.Request(url, headers={"User-Agent": _AGENT})
-    with urllib.request.urlopen(request, timeout=30) as response:
+    if not url.startswith("https://"):
+        raise ValueError(f"refusing a non-HTTPS URL: {url}")
+    request = urllib.request.Request(  # noqa: S310 - HTTPS checked above
+        url, headers={"User-Agent": _AGENT}
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
         return response.read().decode("utf-8-sig")
 
 

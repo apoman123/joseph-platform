@@ -65,9 +65,12 @@ def _session_days(ticker: str, start: datetime.date) -> set[datetime.date]:
             "includePrePost": "false",
         }
     )
+    # _CHART is a fixed HTTPS URL, so no other scheme can be opened.
     url = f"{_CHART}{urllib.parse.quote(ticker)}?{query}"
-    request = urllib.request.Request(url, headers={"User-Agent": _AGENT})
-    with urllib.request.urlopen(request, timeout=30) as response:
+    request = urllib.request.Request(  # noqa: S310 - fixed HTTPS URL
+        url, headers={"User-Agent": _AGENT}
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
         body = json.load(response)
     result = body["chart"]["result"][0]
     closes = result["indicators"]["quote"][0]["close"]
