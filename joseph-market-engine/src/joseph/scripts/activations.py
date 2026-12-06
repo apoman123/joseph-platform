@@ -24,6 +24,14 @@ ALERT_ONLY entries are never forwarded and AUTO_LIVE cannot be activated
 here at all. Each instrument keeps a bar-close checkpoint that starts at
 activation (or resume) time, so history is never replayed, also not after a
 restart.
+
+A pass commits each activation once, in one transaction: its new signals,
+their deliveries and the activation's checkpoints (a compare-and-swap on
+the body read before the pass). When the activation was paused, resumed,
+changed or deleted meanwhile, nothing of that pass is kept, and a deleted
+or changed activation stops being evaluated before its next instrument.
+Passes start on a fixed cadence, and one activation's failure never stops
+the others.
 """
 
 from __future__ import annotations
@@ -32,6 +40,7 @@ import asyncio
 import contextlib
 import decimal
 import logging
+import math
 import uuid
 from collections.abc import Sequence
 from typing import Annotated
@@ -72,6 +81,49 @@ _CHANGED = (
     "activation to adopt it"
 )
 """Error of an activation whose pinned catalog code is no longer installed."""
+
+STALE_PREFIX = "skipped the stale bar"
+"""Start of the ``last_error`` of an instrument whose newest bar was stale."""
+
+
+def stale_error(close_ms: int, age_ms: int, window_ms: int) -> str:
+    """Describes a newest bar that closed too long ago to signal.
+
+    Args:
+        close_ms: Close of the skipped bar, UTC epoch milliseconds.
+        age_ms: How long after that close the pass evaluated it.
+        window_ms: Largest age that still signals.
+
+    Returns:
+        The instrument's ``last_error``; the checkpoint moves past the bar.
+    """
+    return (
+        f"{STALE_PREFIX} closed at {close_ms}: evaluated {age_ms} ms after "
+        f"its close, later than {window_ms} ms; no signal was sent"
+    )
+
+
+def next_pass_at(started: float, interval: float, now: float) -> float:
+    """Schedules the next pass on a fixed cadence.
+
+    Passes start at ``started + k * interval``. A pass that overran one or
+    more slots skips them instead of starting late passes back to back.
+
+    Args:
+        started: Start time of the pass just finished (monotonic seconds).
+        interval: Seconds between pass starts, positive.
+        now: Current monotonic time.
+
+    Returns:
+        Start time of the next pass, after ``now``.
+    """
+    missed = max(0, math.floor((now - started) / interval))
+    return started + (missed + 1) * interval
+
+
+class _ChangedError(Exception):
+    """The activation changed or was deleted during its evaluation."""
+
 
 METADATA = sa.MetaData()
 """SQL metadata of persisted activations."""
@@ -274,9 +326,15 @@ def build_signals(
         stop = _decimal(order.stop) if is_entry else None
         target = _decimal(order.target) if is_entry else None
         rr = None
-        if entry is not None and stop is not None and target is not None:
+        if (
+            entry is not None
+            and stop is not None
+            and target is not None
+            and entry != stop
+        ):
+            # Half-even, like every other quantized decimal of the service.
             rr = (abs(target - entry) / abs(entry - stop)).quantize(
-                decimal.Decimal("0.01"), rounding=decimal.ROUND_FLOOR
+                decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_EVEN
             )
         comment = order.comment or (
             "strategy entry" if is_entry else "strategy exit"
@@ -442,6 +500,7 @@ class StrategyActivations:
         tenant_id: str,
         activation: StrategyActivation,
         previous: StrategyActivation,
+        connection: sa.Connection | None = None,
     ) -> bool:
         """Stores a new state only if nobody changed the row meanwhile.
 
@@ -449,23 +508,44 @@ class StrategyActivations:
             tenant_id: Owner.
             activation: New state.
             previous: State read before the change.
+            connection: Open transaction to join, or None for its own.
 
         Returns:
             True when stored, False on a concurrent change or deletion.
         """
-        with self.engine.begin() as connection:
-            result = connection.execute(
-                ACTIVATIONS.update()
-                .where(
-                    self._where(tenant_id, activation.activation_id),
-                    ACTIVATIONS.c.body_json == previous.model_dump_json(),
-                )
-                .values(
-                    state=activation.state,
-                    body_json=activation.model_dump_json(),
-                )
+        statement = (
+            ACTIVATIONS.update()
+            .where(
+                self._where(tenant_id, activation.activation_id),
+                ACTIVATIONS.c.body_json == previous.model_dump_json(),
             )
-            return result.rowcount == 1
+            .values(
+                state=activation.state,
+                body_json=activation.model_dump_json(),
+            )
+        )
+        if connection is not None:
+            return connection.execute(statement).rowcount == 1
+        with self.engine.begin() as owned:
+            return owned.execute(statement).rowcount == 1
+
+    def _unchanged(self, tenant_id: str, previous: StrategyActivation) -> bool:
+        """Tells whether an activation is still stored as it was read.
+
+        Args:
+            tenant_id: Owner.
+            previous: State read before the pass.
+
+        Returns:
+            False once it was paused, changed or deleted meanwhile.
+        """
+        with self.engine.connect() as connection:
+            body = connection.execute(
+                sa.select(ACTIVATIONS.c.body_json).where(
+                    self._where(tenant_id, previous.activation_id)
+                )
+            ).scalar_one_or_none()
+        return body == previous.model_dump_json()
 
     def _check(
         self, principal: identity.Principal, request: StrategyActivationInput
@@ -634,6 +714,12 @@ class StrategyActivations:
     ) -> list[signals.Signal]:
         """Evaluates one activation once and routes its new signals.
 
+        The signals, their deliveries and the new checkpoints commit in one
+        transaction, and only while the activation is still stored as read:
+        a pause, resume, change or delete during the pass discards the
+        pass, and a deleted or changed activation is not evaluated on its
+        remaining instruments.
+
         Args:
             tenant_id: Owner.
             activation: ACTIVE activation as read before this pass.
@@ -659,7 +745,14 @@ class StrategyActivations:
         if current.last_error is not None:
             self._replace(tenant_id, current, previous)
             return created
+        found: list[signals.Signal] = []
         for instrument_id in current.instrument_ids:
+            if not self._unchanged(tenant_id, previous):
+                _LOG.info(
+                    "activation %s changed during evaluation; pass stopped",
+                    current.activation_id,
+                )
+                return created
             status = current.instruments.setdefault(
                 instrument_id, ActivationInstrumentStatus(last_processed_ms=now)
             )
@@ -678,63 +771,85 @@ class StrategyActivations:
             except errors.JosephError as exc:
                 status.last_error = exc.message[:400]
                 continue
-            status.last_error = None
             closes = [int(end) for end in result.bar_closes.values()]
             newest = max(closes, default=status.last_processed_ms)
             if newest <= status.last_processed_ms:
+                # A stale-bar notice stays until the next bar is evaluated.
+                if not (status.last_error or "").startswith(STALE_PREFIX):
+                    status.last_error = None
                 continue
-            fresh = now - newest <= max(2 * current.tf.duration_ms, 120_000)
+            status.last_error = None
+            window = max(2 * current.tf.duration_ms, 120_000)
             status.last_processed_ms = newest
-            if not fresh:
+            if now - newest > window:
+                status.last_error = stale_error(newest, now - newest, window)
                 continue
-            for signal in build_signals(
-                current, tenant_id, instrument_id, result, now
-            ):
-                if self.signals.record(signal):
-                    created.append(signal)
-        current.emitted += len(created)
-        if not self._replace(tenant_id, current, previous):
-            # Recorded signals are delivered even when the activation was
-            # paused meanwhile: they describe bars evaluated while active.
+            found.extend(
+                build_signals(current, tenant_id, instrument_id, result, now)
+            )
+        try:
+            created = self._commit(tenant_id, current, previous, found, now)
+        except _ChangedError:
             _LOG.info(
-                "activation %s changed during evaluation",
+                "activation %s changed during evaluation; pass discarded",
                 current.activation_id,
             )
-        self._route(tenant_id, current, created, now)
         return created
 
-    def _route(
+    def _commit(
         self,
         tenant_id: str,
-        activation: StrategyActivation,
+        current: StrategyActivation,
+        previous: StrategyActivation,
         found: Sequence[signals.Signal],
         now: int,
-    ) -> None:
-        """Queues deliveries of newly recorded signals.
+    ) -> list[signals.Signal]:
+        """Records new signals, their deliveries and the checkpoints at once.
 
         Args:
             tenant_id: Owner.
-            activation: Activation that produced them.
-            found: New signals.
+            current: Activation after the pass; ``emitted`` grows here.
+            previous: Activation as read before the pass.
+            found: Signals the pass built, new or not.
             now: Routing time.
+
+        Returns:
+            The signals that were new.
+
+        Raises:
+            _ChangedError: If the stored activation is no longer
+                ``previous``; the transaction then rolls back.
         """
-        if not found:
-            return
-        subscriptions = self.subscriptions.list_for_tenant(tenant_id)
-        for signal in found:
-            routed = deliveries.route(
-                signal,
-                subscriptions,
-                frozenset(activation.channels),
-                now,
-                ui_target=f"tenant:{tenant_id}",
-                forward_execution=self.forward_execution,
-            )
-            for record in routed.deliveries:
-                self.outbox.enqueue(record)
+        subscriptions = (
+            self.subscriptions.list_for_tenant(tenant_id) if found else ()
+        )
+        with self.engine.begin() as connection:
+            created = [
+                signal
+                for signal in found
+                if self.signals.record(signal, connection)
+            ]
+            current.emitted += len(created)
+            if not self._replace(tenant_id, current, previous, connection):
+                raise _ChangedError
+            for signal in created:
+                routed = deliveries.route(
+                    signal,
+                    subscriptions,
+                    frozenset(current.channels),
+                    now,
+                    ui_target=f"tenant:{tenant_id}",
+                    forward_execution=self.forward_execution,
+                )
+                for record in routed.deliveries:
+                    self.outbox.enqueue(record, connection)
+        return created
 
     async def run_once(self) -> int:
         """Evaluates every ACTIVE activation once, tenant by tenant.
+
+        Each activation is isolated: one that fails with any error is
+        logged and the pass goes on with the next.
 
         Returns:
             Number of new signals.
@@ -749,19 +864,31 @@ class StrategyActivations:
             )
         count = 0
         for tenant, body in rows:
-            activation = StrategyActivation.model_validate_json(str(body))
-            count += len(await self.evaluate(str(tenant), activation))
+            try:
+                activation = StrategyActivation.model_validate_json(str(body))
+                count += len(await self.evaluate(str(tenant), activation))
+            except Exception:  # noqa: BLE001 - One activation's failure must not stop the others.
+                _LOG.exception("a strategy activation of %s failed", tenant)
         return count
 
     async def _loop(self) -> None:
-        """Evaluates activations until the stop event is set."""
+        """Evaluates activations on a fixed cadence until stopped.
+
+        Passes start every ``interval_s`` seconds however long a pass
+        takes; a pass longer than the interval skips the missed starts.
+        """
+        clock = asyncio.get_running_loop()
         while not self._stopping.is_set():
+            started = clock.time()
             try:
                 await self.run_once()
             except Exception:  # noqa: BLE001 - One failed pass must not end the loop; the next pass retries.
                 _LOG.exception("strategy activation pass failed")
+            wait = next_pass_at(started, self.interval_s, clock.time())
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), self.interval_s)
+                await asyncio.wait_for(
+                    self._stopping.wait(), max(0.0, wait - clock.time())
+                )
 
     def start(self) -> None:
         """Starts the evaluation loop once."""

@@ -302,6 +302,11 @@ class ScriptJobs:
     ) -> models.ScanJob:
         """Pins every filter and starts an asynchronous real-market scan.
 
+        At most four scans run at once. The cap counts this process's scan
+        tasks and needs no storage: scans run only in the process that
+        accepted them, and a restart marks every scan that was still
+        pending or running as failed, so none outlives the count.
+
         Args:
             principal: Authenticated author.
             script_id: Path filter (tenant slug or catalog id), or None
@@ -1012,8 +1017,9 @@ def check_inputs(
 
     Raises:
         errors.ValidationFailedError: For an undeclared input, a value of
-            another JSON type, a number outside its bounds or a value outside
-            its options.
+            another JSON type (boolean, number, string, list or object, as
+            the default), a number outside its bounds or a value outside its
+            options.
     """
     if script.entry is None:
         return
@@ -1028,10 +1034,17 @@ def check_inputs(
         numeric = isinstance(value, (int, float)) and not isinstance(
             value, bool
         )
-        if isinstance(default, bool) != isinstance(value, bool) or (
-            isinstance(default, (int, float))
-            and not isinstance(default, bool)
-            and not numeric
+        if (
+            isinstance(default, bool) != isinstance(value, bool)
+            or (
+                isinstance(default, (int, float))
+                and not isinstance(default, bool)
+                and not numeric
+            )
+            or any(
+                isinstance(default, kind) and not isinstance(value, kind)
+                for kind in (str, list, dict)
+            )
         ):
             raise errors.ValidationFailedError(
                 f"{name} must be a {type(default).__name__}"

@@ -47,6 +47,9 @@ indicators resume instead of recomputing. The window moves, with one
 complete run, once per this many new bars.
 """
 
+MAX_BARS = 50_000
+"""Default history budget of one series (``JOSEPH_MAX_ANCHORED_BARS``)."""
+
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class SourceBars:
@@ -358,6 +361,9 @@ class ScriptService:
         delivered: Results recently sent per tenant, for batch patches.
         catalog_cache: Exact catalog results and in-process snapshots of
             INCREMENTAL catalog indicators, keyed by script and source hash.
+        max_bars: History budget of one candle series
+            (``JOSEPH_MAX_ANCHORED_BARS``): no run, live window or declared
+            request reads more bars of a series than this.
     """
 
     def __init__(
@@ -368,6 +374,7 @@ class ScriptService:
         catalog: catalog_lib.ScriptCatalog | None = None,
         *,
         processes: int = 0,
+        max_bars: int = MAX_BARS,
     ) -> None:
         """Connects authoring, data and execution.
 
@@ -382,8 +389,11 @@ class ScriptService:
                 omitted.
             processes: Worker processes for complete catalog runs, zero
                 through thirty-two; zero (the default) runs them on threads.
+            max_bars: History budget of one series, at least two thousand
+                bars (``JOSEPH_MAX_ANCHORED_BARS``, default fifty thousand).
         """
         self.repository = store
+        self.max_bars = max_bars
         self.runner = runtime
         self.market_data = market_data
         self.catalog = catalog or catalog_lib.build(
@@ -653,7 +663,7 @@ class ScriptService:
                 tf,
                 from_ms=from_ms,
                 to_ms=int(bars[-1]["end_ms"]),
-                limit=declared.limit,
+                limit=min(declared.limit, self.max_bars),
             )
         return [bar_record(bar) for bar in extra.candles if bar.is_final]
 
@@ -1046,7 +1056,8 @@ class ScriptService:
 
         Live indicator requests (provisional bar, no explicit range) fetch
         up to ANCHOR_SLACK more bars and start at the previous refresh's
-        first bar, so they may hold more than ``limit`` bars.
+        first bar, so they may hold more than ``limit`` bars. No request
+        reads more than ``max_bars`` bars.
 
         Args:
             request: Instrument, resolution and range.
@@ -1054,13 +1065,26 @@ class ScriptService:
         Returns:
             The candle batch. Venue requests it causes yield the rate limit
             to waiting chart batches.
+
+        Raises:
+            errors.ValidationFailedError: If ``limit`` exceeds the history
+                budget of one series.
         """
+        if request.limit > self.max_bars:
+            raise errors.ValidationFailedError(
+                f"limit exceeds the history budget of {self.max_bars} bars "
+                "per series (JOSEPH_MAX_ANCHORED_BARS)"
+            )
         live = (
             request.include_open
             and request.from_ms is None
             and request.to_ms is None
         )
-        fetched = min(market_service.MAX_LIMIT, request.limit + ANCHOR_SLACK)
+        fetched = min(
+            market_service.MAX_LIMIT,
+            self.max_bars,
+            request.limit + ANCHOR_SLACK,
+        )
         with http.background():
             batch = await self.market_data.get_batch(
                 request.instrument_id,

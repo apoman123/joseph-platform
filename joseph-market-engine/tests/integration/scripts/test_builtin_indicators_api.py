@@ -263,3 +263,37 @@ def test_live_refreshes_keep_their_window_and_send_patches() -> None:
             }
         )
         assert other["result"] == full["result"]
+
+
+def test_provisional_batches_fail_only_their_strategies(
+    client: testclient.TestClient,
+) -> None:
+    """include_open refuses each strategy study, not the whole batch.
+
+    A live chart batches its indicators with any strategy it shows; the
+    indicators still evaluate the provisional bar.
+
+    Args:
+        client: Application client.
+    """
+    response = client.post(
+        "/v1/scripts/run-batch",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 100,
+            "include_open": True,
+            "runs": [
+                {"script_id": "builtin:ema"},
+                {"script_id": "builtin:ema-trend-long"},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    indicator, strategy = response.json()["results"]
+    assert indicator["error"] is None
+    assert strategy["result"] is None
+    assert strategy["error"] == (
+        "provisional bars are supported only for indicators"
+    )

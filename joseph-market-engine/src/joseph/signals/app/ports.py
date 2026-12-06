@@ -9,6 +9,8 @@ import dataclasses
 from collections.abc import Sequence
 from typing import Protocol
 
+import sqlalchemy as sa
+
 from joseph.signals.domain import signal as signal_domain
 
 
@@ -38,11 +40,19 @@ class SignalFilter:
 class SignalRepository(Protocol):
     """A durable store of signals with a unique ``(tenant, dedupe_key)``."""
 
-    def add(self, signal: signal_domain.Signal) -> bool:
+    def add(
+        self,
+        signal: signal_domain.Signal,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Stores a signal unless its dedupe key already exists.
 
         Args:
             signal: Signal to store.
+            connection: Open transaction of the same database to join, so
+                the signal commits or rolls back with the caller's other
+                writes; None stores it in its own transaction. Stores that
+                are not SQL ignore it.
 
         Returns:
             True when stored, False for a duplicate.

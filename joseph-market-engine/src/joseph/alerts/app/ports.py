@@ -8,6 +8,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+import sqlalchemy as sa
+
 from joseph.alerts.domain import model
 from joseph.signals.domain import signal as signal_domain
 
@@ -51,11 +53,19 @@ class SubscriptionRepository(Protocol):
 class OutboxRepository(Protocol):
     """A durable at-least-once delivery outbox."""
 
-    def enqueue(self, record: model.DeliveryRecord) -> bool:
+    def enqueue(
+        self,
+        record: model.DeliveryRecord,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Adds a delivery unless its idempotency key exists.
 
         Args:
             record: Pending delivery.
+            connection: Open transaction of the same database to join, so
+                the delivery commits with the signal it delivers; None
+                adds it in its own transaction. Outboxes that are not SQL
+                ignore it.
 
         Returns:
             True when added, False for a duplicate.

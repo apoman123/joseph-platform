@@ -8,6 +8,8 @@ from __future__ import annotations
 import threading
 from collections.abc import Sequence
 
+import sqlalchemy as sa
+
 from joseph.signals.app import ports
 from joseph.signals.domain import signal as signal_domain
 
@@ -43,15 +45,21 @@ class InMemorySignalRepository:
         self._lock = threading.Lock()
         self._by_key: dict[tuple[str, str], signal_domain.Signal] = {}
 
-    def add(self, signal: signal_domain.Signal) -> bool:
+    def add(
+        self,
+        signal: signal_domain.Signal,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Stores a signal once per dedupe key.
 
         Args:
             signal: Signal.
+            connection: Ignored; memory has no transactions.
 
         Returns:
             True when new, False for a duplicate.
         """
+        del connection  # Unused.
         key = (signal.tenant_id, signal.dedupe_key)
         with self._lock:
             if key in self._by_key:

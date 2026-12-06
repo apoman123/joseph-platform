@@ -9,6 +9,8 @@ import dataclasses
 import threading
 from collections.abc import Sequence
 
+import sqlalchemy as sa
+
 from joseph.alerts.domain import model
 
 
@@ -62,15 +64,21 @@ class InMemoryOutbox:
         self._rows: dict[str, model.DeliveryRecord] = {}
         self._keys: set[str] = set()
 
-    def enqueue(self, record: model.DeliveryRecord) -> bool:
+    def enqueue(
+        self,
+        record: model.DeliveryRecord,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Adds a delivery unless its idempotency key exists.
 
         Args:
             record: Pending delivery.
+            connection: Ignored; memory has no transactions.
 
         Returns:
             True when added, False when the idempotency key exists.
         """
+        del connection  # Unused.
         with self._lock:
             if record.idempotency_key in self._keys:
                 return False

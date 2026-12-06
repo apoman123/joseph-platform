@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from collections.abc import Iterator
 from typing import Any
+from typing import cast
 
 import fastapi
 import pytest
@@ -560,3 +561,39 @@ def test_alert_requests_are_validated(
     )
     assert response.status_code == 422, response.text
     assert fragment in response.text
+
+
+def test_the_scan_cap_counts_this_process_only(
+    app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
+) -> None:
+    """Four running scans refuse a fifth; a restart starts from zero.
+
+    Args:
+        app: DEMO application.
+    """
+    client, container, _ = app
+    manager = _manager(client)
+    body = {
+        "venue": "mock",
+        "conditions": [{"script_id": "builtin:liquidity-qualification"}],
+    }
+    running = dict(manager._tasks)
+    manager._tasks.update(
+        {f"busy-{index}": cast("Any", None) for index in range(4)}
+    )
+    try:
+        refused = client.post("/v1/script-scans", headers=HEADERS, json=body)
+    finally:
+        manager._tasks.clear()
+        manager._tasks.update(running)
+    assert refused.status_code == 409
+    assert "four scans" in refused.text
+    restarted = jobs.ScriptJobs(
+        manager.scripts,
+        manager.universe,
+        container.engine,
+        history=manager.signals,
+        subscriptions=manager.subscriptions,
+        outbox=manager.outbox,
+    )
+    assert restarted._tasks == {}

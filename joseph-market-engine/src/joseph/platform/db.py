@@ -17,9 +17,12 @@ import dataclasses
 import json
 import pathlib
 import sqlite3
+from collections.abc import Mapping
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects import sqlite
 
 from joseph.domain import events
 
@@ -50,6 +53,42 @@ INBOX = sa.Table(
     sa.Column("idempotency_key", sa.String(200), primary_key=True),
     sa.Column("processed_at_ms", sa.BigInteger, nullable=False),
 )
+
+
+def insert_or_ignore(
+    connection: sa.Connection, table: sa.Table, values: Mapping[str, object]
+) -> bool:
+    """Inserts a row unless a unique key already holds one.
+
+    The statement runs in the caller's transaction and never aborts it: a
+    duplicate is skipped with ``ON CONFLICT DO NOTHING`` on SQLite and
+    PostgreSQL, and inside a savepoint on other databases.
+
+    Args:
+        connection: Connection whose open transaction the insert joins.
+        table: Target table.
+        values: Column values.
+
+    Returns:
+        True when the row was inserted, False for a duplicate.
+    """
+    name = connection.dialect.name
+    if name == "postgresql":
+        statement: sa.Executable = (
+            postgresql.insert(table).values(**values).on_conflict_do_nothing()
+        )
+    elif name == "sqlite":
+        statement = (
+            sqlite.insert(table).values(**values).on_conflict_do_nothing()
+        )
+    else:
+        try:
+            with connection.begin_nested():
+                connection.execute(table.insert().values(**values))
+        except sa.exc.IntegrityError:
+            return False
+        return True
+    return connection.execute(statement).rowcount == 1
 
 
 _SQLITE_BUSY_TIMEOUT_MS = 10_000

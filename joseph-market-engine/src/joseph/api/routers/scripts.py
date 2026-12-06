@@ -53,7 +53,8 @@ class CatalogInput(pydantic.BaseModel):
     Attributes:
         default: JSON default value.
         title: Settings label.
-        minimum: Optional inclusive numeric lower bound.
+        minimum: Optional inclusive numeric lower bound; an integer bound
+            stays an integer.
         maximum: Optional inclusive numeric upper bound.
         options: Optional accepted values.
         step: Optional numeric step.
@@ -63,10 +64,10 @@ class CatalogInput(pydantic.BaseModel):
 
     default: pydantic.JsonValue
     title: str
-    minimum: float | None
-    maximum: float | None
+    minimum: int | float | None
+    maximum: int | float | None
     options: list[pydantic.JsonValue] | None
-    step: float | None
+    step: int | float | None
     group: str
     tooltip: str
 
