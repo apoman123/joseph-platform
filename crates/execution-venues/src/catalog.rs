@@ -18,15 +18,15 @@ use joseph_execution_core::ports::PortResult;
 use crate::binance::Binance;
 use crate::bitget::Bitget;
 use crate::hyperliquid::Hyperliquid;
+use crate::lighter::Lighter;
 use crate::live::{LiveVenueAdapter, StreamingAdapter, VenueDeps};
 use crate::mexc::Mexc;
 
 /// Crypto venues; the only names venue settings accept.
 pub const CRYPTO_VENUES: [&str; 5] = ["binance", "bitget", "hyperliquid", "lighter", "mexc"];
 
-/// Crypto venues with a live adapter in this crate; Lighter stays
-/// fail-closed until it is ported.
-pub const PORTED_VENUES: [&str; 4] = ["binance", "bitget", "hyperliquid", "mexc"];
+/// Crypto venues with a live adapter in this crate (all of them).
+pub const PORTED_VENUES: [&str; 5] = ["binance", "bitget", "hyperliquid", "lighter", "mexc"];
 
 /// Returns the documented capabilities of crypto `venue` (status
 /// `TRADING_UNAVAILABLE`), `None` for other venues.
@@ -139,6 +139,7 @@ pub fn build_live_adapters(
             "binance" => Arc::new(LiveVenueAdapter::new(Binance::new(own))),
             "bitget" => Arc::new(LiveVenueAdapter::new(Bitget::new(own))),
             "hyperliquid" => Arc::new(LiveVenueAdapter::new(Hyperliquid::new(own))),
+            "lighter" => Arc::new(LiveVenueAdapter::new(Lighter::new(own))),
             _ => Arc::new(LiveVenueAdapter::new(Mexc::new(own))),
         };
         adapters.insert(venue.to_owned(), adapter);
