@@ -17,8 +17,12 @@
 //! is `classified` and its 24h snapshot fields describe the latest completed
 //! session.
 //!
-//! Not ported: the synthetic public trades and the seconds bars built from
-//! them (the Rust service has no trade routes or seconds timeframes yet).
+//! Public trades are synthesized per minute so that they aggregate exactly
+//! to that minute's 1m bar: the first trade opens it at `:00.000`, interior
+//! trades touch its high and low, quantities sum to its volume and
+//! buyer-aggressor quantities to its taker buy volume. Seconds bars are
+//! folded from these trades with the same builder as real venues
+//! (`joseph_market_core::trade_bars`), labelled `mock.trades`.
 
 use crate::api::{
     instruments::Listing,
@@ -36,6 +40,8 @@ use joseph_market_core::{
     book::SequenceRule,
     books::{BookCapabilities, BookStream},
     calendar::{self, ExchangeCalendar},
+    trade_bars::{BarLabels, DEFAULT_DEDUPE_CAPACITY, DEFAULT_RETENTION_BARS, TradeBarBuilder},
+    trades::{AggressorSide, Trade},
 };
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde_json::{Value, json};
@@ -48,6 +54,8 @@ const MINUTE_MS: u64 = 60_000;
 const SOURCE: &str = "mock";
 /// Largest bar count one history request returns.
 const HISTORY_PAGE: u64 = 5_000;
+/// Newest minutes of synthetic trades generated for one request.
+const MAX_TRADE_MINUTES: u64 = 360;
 /// Interval of the Python venue's live updates.
 pub const STREAM_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -260,6 +268,40 @@ fn floor_to_step(value: Decimal, step: Decimal) -> Decimal {
     (value / step).round_dp_with_strategy(0, RoundingStrategy::ToNegativeInfinity) * step
 }
 
+/// Splits `lots` into `count` positive integer parts summing to `lots`,
+/// weighted by stream `salt` of the instrument `seed` at `minute` (Python
+/// `_split_lots`).
+fn split_lots(lots: i64, count: usize, seed: u64, salt: u64, minute: i64) -> Vec<i64> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let weights: Vec<f64> = (0..count)
+        .map(|k| 0.3 + unit(seed, salt, minute * 97 + k as i64).abs())
+        .collect();
+    let spare = (lots - count as i64) as f64;
+    let total: f64 = weights.iter().sum();
+    let mut parts: Vec<i64> = weights
+        .iter()
+        .map(|weight| 1 + (spare * weight / total) as i64)
+        .collect();
+    let sum: i64 = parts.iter().sum();
+    if let Some(last) = parts.last_mut() {
+        *last += lots - sum;
+    }
+    parts
+}
+
+/// Chooses how many of a minute's `trade_count` trades are buyer-aggressed
+/// for `lots` lots of which `taker_lots` bought, near the buy `share`, so
+/// that every trade on either side holds at least one lot (Python
+/// `_buy_count`, whose `round` ties to even).
+fn buy_count(trade_count: i64, lots: i64, taker_lots: i64, share: f64) -> i64 {
+    let sell_lots = lots - taker_lots;
+    let low = (trade_count - sell_lots).max(i64::from(taker_lots > 0));
+    let high = taker_lots.min(trade_count - i64::from(sell_lots > 0));
+    low.max(high.min((trade_count as f64 * share).round_ties_even() as i64))
+}
+
 /// Running `(volume, taker, high, low, close)` of a bar being sampled.
 type Totals = (f64, f64, f64, f64, f64);
 
@@ -418,6 +460,14 @@ impl DemoVenue {
         if start_ms > now_ms {
             return Ok(None);
         }
+        if timeframe.is_seconds() {
+            let cal = calendar::for_instrument(instrument);
+            let Some(end) = Self::end_of(cal, timeframe, start_ms) else {
+                return Ok(None);
+            };
+            let bars = seconds_bars(&priced, instrument, timeframe, start_ms, end, now_ms);
+            return Ok(bars.into_iter().next());
+        }
         Ok(kline(&priced, instrument, timeframe, start_ms, now_ms))
     }
 
@@ -450,6 +500,19 @@ impl DemoVenue {
             if let Some(shifted) = grid.shift(last, -back) {
                 first = first.max(shifted);
             }
+        }
+        if timeframe.is_seconds() {
+            let Some(stop) = Self::end_of(cal, timeframe, last) else {
+                return Ok(Vec::new());
+            };
+            let mut rows = seconds_bars(&priced, instrument, timeframe, first, stop, now_ms);
+            let keep = limit.map_or(usize::MAX, |limit| {
+                usize::try_from(limit).unwrap_or(usize::MAX)
+            });
+            if rows.len() > keep {
+                rows.drain(..rows.len() - keep);
+            }
+            return Ok(rows);
         }
         let mut rows = Vec::new();
         let mut cursor = first;
@@ -677,6 +740,218 @@ impl Grid {
     }
 }
 
+/// Returns the in-session parts of `[start_ms, end_ms)` of `instrument`:
+/// the whole range for a continuous market.
+fn segments(instrument: &Instrument, start_ms: u64, end_ms: u64) -> Vec<(u64, u64)> {
+    match calendar::for_instrument(instrument) {
+        Some(cal) => cal
+            .sessions(start_ms, end_ms)
+            .into_iter()
+            .map(|session| (session.open_ms.max(start_ms), session.close_ms.min(end_ms)))
+            .collect(),
+        None => vec![(start_ms, end_ms)],
+    }
+}
+
+/// Synthesizes the trades of `minute` (since the epoch) of `instrument`,
+/// consistent with its 1m bar: one trade per equal slot of the minute, the
+/// first at `:00.000` opening the bar, two interior trades printing its
+/// high and low, quantities summing to its volume and buyer-aggressed
+/// quantities to its taker buy volume (Python `_minute_trades`).
+fn minute_trades(priced: &Priced, instrument: &Instrument, minute: u64) -> Vec<Trade> {
+    let spec = &priced.spec;
+    let seed = priced.seed;
+    let start = minute * MINUTE_MS;
+    let Some(candle) = kline(
+        priced,
+        instrument,
+        Timeframe::Minute,
+        start,
+        start + MINUTE_MS,
+    ) else {
+        return Vec::new();
+    };
+    let lots_of = |value: Decimal| {
+        (value / spec.lot)
+            .trunc()
+            .to_string()
+            .parse::<i64>()
+            .unwrap_or(0)
+    };
+    let lots = lots_of(candle.base_volume);
+    let taker_lots = lots_of(candle.taker_buy_base_volume.unwrap_or_default());
+    let m = i64::try_from(minute).unwrap_or(i64::MAX);
+    let count = (6 + (unit(seed, 13, m).abs() * 40.0) as i64).min(lots);
+    if count <= 0 {
+        return Vec::new();
+    }
+    let n = usize::try_from(count).unwrap_or(0);
+    let width = MINUTE_MS as i64 / count;
+    let offsets: Vec<i64> =
+        std::iter::once(0)
+            .chain((1..count).map(|k| {
+                k * width + (unit(seed, 14, m * 97 + k).abs() * (width - 1) as f64) as i64
+            }))
+            .collect();
+    let mut prices: Vec<Decimal> = offsets
+        .iter()
+        .map(|offset| {
+            let position = m as f64 + *offset as f64 / MINUTE_MS as f64;
+            priced
+                .round_price(priced.price(position))
+                .max(candle.low)
+                .min(candle.high)
+        })
+        .collect();
+    prices[0] = candle.open;
+    prices[n - 1] = if count > 1 { candle.close } else { candle.open };
+    if count >= 4 {
+        let slot =
+            |salt| 1 + (count - 3).min((unit(seed, salt, m).abs() * (count - 2) as f64) as i64);
+        let high = slot(17);
+        let mut low = slot(18);
+        if low == high {
+            low = if high + 1 <= count - 2 {
+                high + 1
+            } else {
+                high - 1
+            };
+        }
+        prices[high as usize] = candle.high;
+        prices[low as usize] = candle.low;
+    }
+    let share = taker_lots as f64 / lots as f64;
+    let buys = buy_count(count, lots, taker_lots, share);
+    let rank_key = |k: usize| {
+        let uptick = if k > 0 && prices[k] > prices[k - 1] {
+            0.6
+        } else {
+            0.0
+        };
+        -(unit(seed, 16, m * 97 + k as i64) + uptick)
+    };
+    let mut rank: Vec<usize> = (0..n).collect();
+    rank.sort_by(|a, b| rank_key(*a).total_cmp(&rank_key(*b)));
+    let buy_set = &rank[..usize::try_from(buys).unwrap_or(0)];
+    let mut buy_parts = split_lots(taker_lots, buy_set.len(), seed, 15, m).into_iter();
+    let mut sell_parts = split_lots(lots - taker_lots, n - buy_set.len(), seed, 19, m).into_iter();
+    (0..n)
+        .map(|k| {
+            let is_buy = buy_set.contains(&k);
+            let part = if is_buy {
+                buy_parts.next()
+            } else {
+                sell_parts.next()
+            };
+            let ts = start + u64::try_from(offsets[k]).unwrap_or(0);
+            Trade {
+                trade_id: format!("{minute}-{k}"),
+                ts_ms: ts,
+                received_at_ms: ts,
+                price: prices[k],
+                quantity: Decimal::from(part.unwrap_or(0)) * spec.lot,
+                quote_quantity: None,
+                side: if is_buy {
+                    AggressorSide::Buy
+                } else {
+                    AggressorSide::Sell
+                },
+                aggregated: false,
+            }
+        })
+        .collect()
+}
+
+/// Returns the synthetic trades of `instrument` with times in
+/// `[start_ms, end_ms)`, generating at most the newest
+/// [`MAX_TRADE_MINUTES`] minutes and only session minutes of an exchange
+/// instrument (Python `_trades_between`).
+fn trades_between(
+    priced: &Priced,
+    instrument: &Instrument,
+    start_ms: u64,
+    end_ms: u64,
+) -> Vec<Trade> {
+    if end_ms <= start_ms {
+        return Vec::new();
+    }
+    let last = (end_ms - 1) / MINUTE_MS;
+    let first = (start_ms / MINUTE_MS).max((last + 1).saturating_sub(MAX_TRADE_MINUTES));
+    let mut trades = Vec::new();
+    for (segment_start, segment_end) in
+        segments(instrument, first * MINUTE_MS, (last + 1) * MINUTE_MS)
+    {
+        for minute in segment_start / MINUTE_MS..segment_end.div_ceil(MINUTE_MS) {
+            trades.extend(
+                minute_trades(priced, instrument, minute)
+                    .into_iter()
+                    .filter(|trade| start_ms <= trade.ts_ms && trade.ts_ms < end_ms),
+            );
+        }
+    }
+    trades
+}
+
+/// Returns the labels of the DEMO seconds bars of `priced`.
+fn seconds_labels(priced: &Priced) -> BarLabels {
+    BarLabels {
+        source: Source::new(Venue::Mock, joseph_contracts::Transport::Trades),
+        feed_state: FeedState::Demo,
+        buy_volume_method: priced
+            .spec
+            .is_stock()
+            .then_some(BuyVolumeMethod::Classified),
+    }
+}
+
+/// Folds the synthetic trades of `instrument` into `timeframe` seconds bars
+/// starting in `[first_ms, stop_ms)` at `now_ms` (Python `_seconds_bars`).
+/// The minute containing `first_ms` seeds the previous close, and the next
+/// minute's opening trade lets the last bars of the range be filled.
+fn seconds_bars(
+    priced: &Priced,
+    instrument: &Instrument,
+    timeframe: Timeframe,
+    first_ms: u64,
+    stop_ms: u64,
+    now_ms: u64,
+) -> Vec<Candle> {
+    if stop_ms <= first_ms {
+        return Vec::new();
+    }
+    let last_minute = (stop_ms - 1) / MINUTE_MS;
+    let cutoff = (now_ms + 1).min((last_minute + 1) * MINUTE_MS + 1);
+    let origin = (first_ms - first_ms % MINUTE_MS)
+        .max((last_minute + 1).saturating_sub(MAX_TRADE_MINUTES) * MINUTE_MS);
+    if cutoff <= origin {
+        return Vec::new();
+    }
+    let trades = trades_between(priced, instrument, origin, cutoff);
+    let span = match calendar::for_instrument(instrument) {
+        Some(cal) => cal.bars_between(timeframe, origin, cutoff),
+        None => timeframe.count(origin, cutoff).unwrap_or(0),
+    };
+    let mut builder = TradeBarBuilder::new(
+        instrument.clone(),
+        timeframe,
+        seconds_labels(priced),
+        span + 1,
+        trades.len() + 1,
+    );
+    builder.start_segment(Some(origin));
+    let mut out: std::collections::BTreeMap<u64, Candle> = builder
+        .add(&trades, now_ms)
+        .into_iter()
+        .map(|bar| (bar.start_ms, bar))
+        .collect();
+    for bar in builder.finalize_through(stop_ms.min(now_ms), now_ms) {
+        out.insert(bar.start_ms, bar);
+    }
+    out.into_values()
+        .filter(|bar| first_ms <= bar.start_ms && bar.start_ms < stop_ms)
+        .collect()
+}
+
 /// Builds a minute-or-longer bar of `instrument` starting at `start_ms` by
 /// sampling the price path up to `now_ms` (Python `_kline`). Only
 /// in-session minutes are sampled. Returns None outside the calendar.
@@ -821,12 +1096,46 @@ pub fn python_percent(numerator: Decimal, denominator: Decimal) -> Option<Decima
     Some(value)
 }
 
+impl DemoVenue {
+    /// Streams the seconds bars of `series` folded from the synthetic trades
+    /// as the clock passes them, from the current minute on (Python
+    /// `_stream_seconds`).
+    fn stream_seconds(&self, priced: Arc<Priced>, series: Series) -> CandleStream {
+        let clock = self.clock.clone();
+        let interval = self.interval;
+        Box::pin(async_stream::stream! {
+            let now = clock.now_ms();
+            let mut cursor = now - now % MINUTE_MS;
+            let mut builder = TradeBarBuilder::new(
+                series.instrument.clone(),
+                series.timeframe,
+                seconds_labels(&priced),
+                DEFAULT_RETENTION_BARS,
+                DEFAULT_DEDUPE_CAPACITY,
+            );
+            builder.start_segment(Some(cursor));
+            loop {
+                let now = clock.now_ms();
+                let trades = trades_between(&priced, &series.instrument, cursor, now + 1);
+                cursor = cursor.max(now + 1);
+                for bar in builder.add(&trades, now) {
+                    yield Ok(bar);
+                }
+                for bar in builder.finalize_through(now, now) {
+                    yield Ok(bar);
+                }
+                tokio::time::sleep(interval).await;
+            }
+        })
+    }
+}
+
 impl MarketDataPort for DemoVenue {
     /// Serves every timeframe of the DEMO instruments, updated natively.
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         self.priced(instrument)?;
         Ok(Capabilities {
-            timeframes: &Timeframe::KLINES,
+            timeframes: &Timeframe::ALL,
             history_page: HISTORY_PAGE,
             live: LiveMode::NativeWebSocket,
         })
@@ -856,6 +1165,9 @@ impl MarketDataPort for DemoVenue {
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         Box::pin(async move {
             let priced = self.priced(&series.instrument)?;
+            if series.timeframe.is_seconds() {
+                return Ok(self.stream_seconds(priced, series));
+            }
             let grid = Grid {
                 cal: calendar::for_instrument(&series.instrument),
                 timeframe: series.timeframe,
@@ -945,9 +1257,7 @@ impl VenueStatusPort for DemoVenue {
         Venue::Mock
     }
 
-    /// Returns the contract `VenueCapabilities` of the Python venue, limited
-    /// to what this service serves: no seconds, `10m` or `45m` bars and no
-    /// public trades.
+    /// Returns the contract `VenueCapabilities` of the Python venue.
     fn capabilities(&self) -> Value {
         json!({
             "venue": "mock",
@@ -956,18 +1266,18 @@ impl VenueStatusPort for DemoVenue {
             "market_data": {
                 "rest_history": true,
                 "native_ws_candles": true,
-                "native_ws_trades": false,
+                "native_ws_trades": true,
                 "native_ws_book": false,
                 "book_snapshot": true,
                 "open_interest": true,
                 "funding": true,
-                "trades_history": false,
+                "trades_history": true,
                 "taker_volume": true,
                 "trade_delta": false,
                 "classified_delta": true,
             },
-            "timeframes": Timeframe::KLINES,
-            "trade_built_timeframes": [],
+            "timeframes": Timeframe::ALL,
+            "trade_built_timeframes": Timeframe::SECONDS,
             "aggregated_timeframes": [],
             "calendar": "24x7",
             "data_delay_ms": null,
@@ -976,6 +1286,7 @@ impl VenueStatusPort for DemoVenue {
             "notes": [
                 "Synthetic DEMO data; never tradable live.",
                 "Deterministic: identical requests return identical bars.",
+                "Synthetic trades aggregate exactly to the 1m bars; seconds bars are built from them like on real venues.",
                 "mock:stock:ACME follows the XNYS session calendar; it has no funding or open interest and classified buy volume.",
             ],
             "docs_url": "https://example.invalid/joseph/demo-venue",

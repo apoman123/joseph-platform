@@ -52,8 +52,8 @@ def _trade(
     ts_ms: int,
     price: str,
     quantity: str,
-    side: market.AggressorSide = market.AggressorSide.BUY,
     *,
+    side: market.AggressorSide = market.AggressorSide.BUY,
     aggregated: bool = False,
     quote: str | None = None,
 ) -> market.Trade:
@@ -126,7 +126,7 @@ def _random_trades(
                 ts,
                 f"{price}.{rng.randrange(10)}",
                 f"0.{rng.randrange(1, 999):03d}",
-                side,
+                side=side,
             )
         )
     return out
@@ -140,13 +140,17 @@ class _Recorder:
         steps: Recorded steps.
     """
 
-    def __init__(self, builder: trade_bars.TradeBarBuilder) -> None:
+    def __init__(
+        self, builder: trade_bars.TradeBarBuilder, retention: int = 300
+    ) -> None:
         """Initializes the recorder.
 
         Args:
             builder: Builder to drive.
+            retention: Retention the builder was created with.
         """
         self.builder = builder
+        self.retention = retention
         self.steps: list[dict[str, Any]] = []
 
     def start(self, complete_from_ms: int | None) -> None:
@@ -219,7 +223,7 @@ class _Recorder:
                 if builder.buy_volume_method is None
                 else builder.buy_volume_method.value
             ),
-            "retention_bars": builder._retention,  # noqa: SLF001 - recorded config.
+            "retention_bars": self.retention,
             "steps": self.steps,
             "late_dropped": builder.late_dropped,
             "duplicates": builder.duplicates,
@@ -235,7 +239,7 @@ def _stream_cases() -> list[dict[str, Any]]:
     """
     btc = instruments.InstrumentId.parse("binance:perp:BTCUSDT")
     cases = []
-    rng = random.Random(7)
+    rng = random.Random(7)  # noqa: S311 - reproducible test data.
 
     # A stream without backfill: the first bucket is partial, quiet seconds
     # between trades become flat bars, a frame finalizes the newest bar.
@@ -269,7 +273,7 @@ def _stream_cases() -> list[dict[str, Any]]:
             BASE_MS + 900,
             "101",
             "1.5",
-            market.AggressorSide.SELL,
+            side=market.AggressorSide.SELL,
             aggregated=True,
         ),
         _trade(btc, "a3", BASE_MS + 4_999, "99.25", "0.25", quote="24.8"),
@@ -285,7 +289,7 @@ def _stream_cases() -> list[dict[str, Any]]:
                 BASE_MS + 7_000,
                 "98",
                 "1",
-                market.AggressorSide.UNKNOWN,
+                side=market.AggressorSide.UNKNOWN,
             )
         ],
         BASE_MS + 21_200,
@@ -305,7 +309,8 @@ def _stream_cases() -> list[dict[str, Any]]:
             timeframes.Timeframe.S1,
             source="binance.trades",
             retention_bars=5,
-        )
+        ),
+        retention=5,
     )
     rec.start(BASE_MS + 1_500)
     rec.add(
@@ -361,7 +366,7 @@ def _stream_cases() -> list[dict[str, Any]]:
                 XNYS_CLOSE_MS - 1_000,
                 "50.75",
                 "2",
-                market.AggressorSide.SELL,
+                side=market.AggressorSide.SELL,
             ),
             _trade(acme, "s4", XNYS_CLOSE_MS + 500, "50.8", "4"),
             _trade(acme, "s5", XNYS_CLOSE_MS + 3_600_000, "51", "1"),
@@ -381,10 +386,17 @@ def _coverage_cases() -> list[dict[str, Any]]:
         Recorded cases.
     """
     btc = instruments.InstrumentId.parse("binance:perp:BTCUSDT")
-    rng = random.Random(11)
+    rng = random.Random(11)  # noqa: S311 - reproducible test data.
     out = []
     for name, timeframe, from_ms, to_ms, count, unknown in (
-        ("aligned_1s", timeframes.Timeframe.S1, BASE_MS, BASE_MS + 20_000, 40, 0),
+        (
+            "aligned_1s",
+            timeframes.Timeframe.S1,
+            BASE_MS,
+            BASE_MS + 20_000,
+            40,
+            0,
+        ),
         (
             "unaligned_5s_open_edge",
             timeframes.Timeframe.S5,
@@ -401,7 +413,14 @@ def _coverage_cases() -> list[dict[str, Any]]:
             6,
             0,
         ),
-        ("empty_15s", timeframes.Timeframe.S15, BASE_MS, BASE_MS + 60_000, 0, 0),
+        (
+            "empty_15s",
+            timeframes.Timeframe.S15,
+            BASE_MS,
+            BASE_MS + 60_000,
+            0,
+            0,
+        ),
     ):
         trades = _random_trades(
             btc, rng, from_ms, to_ms - from_ms, count, unknown_every=unknown
@@ -492,7 +511,7 @@ def main() -> int:
     if args.check:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
         if current != text:
-            print(f"{OUT} is out of date", file=sys.stderr)
+            sys.stderr.write(f"{OUT} is out of date\n")
             return 1
         return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)

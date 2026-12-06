@@ -283,6 +283,18 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1d", "limit": "10"}),
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1w", "limit": "4"}),
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1M", "limit": "3"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "10m", "limit": "30"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "45m", "limit": "20"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1s", "limit": "120"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "5s", "limit": "60"}),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:ETHUSD", "tf": "15s", "limit": "40"},
+    ),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:SOLUSD", "tf": "30s", "limit": "30"},
+    ),
     (
         "/v1/candles",
         {
@@ -306,6 +318,10 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1d", "limit": "10"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1w", "limit": "3"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1M", "limit": "2"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "10m", "limit": "12"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "45m", "limit": "10"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1s", "limit": "90"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "15s", "limit": "40"}),
     ("/v1/market/snapshot", {"instrument_id": _BTC}),
     ("/v1/market/snapshot", {"instrument_id": "mock:perp:ETHUSD"}),
     ("/v1/market/snapshot", {"instrument_id": "mock:perp:SOLUSD"}),
