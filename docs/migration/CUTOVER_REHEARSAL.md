@@ -390,6 +390,33 @@ none of the resting orders was accepted; neither repeated in three
 isolated replays, the medians are unaffected, and the benchmark now waits
 for the stream subscription before sending (a loaded host connected late).
 
+### Rerun after the market-data fixes (PostgreSQL)
+
+After closing gaps 3, 4, 8, 10–13, 16 and 17 the Market benchmark ran again
+on PostgreSQL (3 runs, medium plan, the same cache of 3,183,244 bars
+restored from a dump before each run) for `main` and for the fixes, on the
+same host and day (2026-12-06, 15:50–17:05 UTC). Binance had banned the
+host's IP, so both runs used `perf.py --exclude-venue binance` (Binance left
+out of both services, its windows and its fan-out channels) and the Python
+service ran without its trade recorder (`JOSEPH_TRADE_RECORDING=false`).
+Medians of p50 / p95 / p99 in milliseconds:
+
+| Metric | Python, before | Rust, before | Python, after | Rust, after |
+| --- | --- | --- | --- | --- |
+| Closed 500-bar window, warm | 6.32 / 9.46 / 14.2 | 5.99 / 8.06 / 8.94 | 6.94 / 13.7 / 18.6 | 1.55 / 1.93 / 2.83 |
+| Closed 5,000-bar 1m window, warm | 53.5 / 6,661 / 7,462 | 42.9 / 131 / 146 | 57.6 / 6,460 / 7,312 | 10.6 / 65.6 / 83.2 |
+| 500 bars ending now | 7.11 / 633 / 668 | 58.6 / 990 / 1,284 | 6.58 / 603 / 662 | 1.91 / 79.8 / 328 |
+| First read of a window | 334 / 3,000 / 6,095 | 7.53 / 50.4 / 124 | 333 / 2,960 / 5,440 | 7.47 / 63.6 / 98.8 |
+| Idle / streaming RSS (MiB) | 366 / 386 | 105 / 118 | 367 / 401 | 167 / 175 |
+| Fan-out deliveries per second | 553 | 713 | 540 | 710 |
+| Start until ready (s) | 2.87 | 2.23 | 3.37 | 1.96 |
+
+`check_tolerances.py` failed `main` on `recent_ms.p95` (990 against the
+bound 950) and `fan_out.loss_ratio` (a few lost deliveries); it passes every
+rule for the fixes. One process meets the targets, so Redis was not added.
+Results: `perf/20261206T155015Z-market-postgres` (before) and
+`perf/20261206T164736Z-market-postgres` (after).
+
 ### Tolerances
 
 [`tolerances.json`](../../tools/rehearsal/tolerances.json) holds the
@@ -507,7 +534,7 @@ Large gaps, reported rather than fixed:
    twelfth of a bar, 1–10 s, like Python), fetches the edge concurrently
    with the closed part, writes fetched bars behind the read and shares one
    venue request among identical concurrent fetches. Tests:
-   `cache::tests`, `tests/read_through.rs`. See the rerun benchmarks below.
+   `cache::tests`, `tests/read_through.rs`. See [the rerun](#rerun-after-the-market-data-fixes-postgresql): every PostgreSQL tolerance passes.
 5. **PAPER market orders on real prices need a Market order book, which
    the Python Market service has only for Binance and Hyperliquid.** With
    the HTTP gateway, PAPER market orders on Bybit, OKX and Coinbase were
