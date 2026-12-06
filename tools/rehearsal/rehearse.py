@@ -362,6 +362,7 @@ def rehearse_market(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR091
             "seed_manifest": str(seed_out / "manifest.json"),
             "windows": len(picks),
             "backfill_scale": args.scale,
+            "rust_scripts": args.rust_scripts,
         },
     )
     seed_db = _seed_db("market", args.backend)
@@ -384,12 +385,24 @@ def rehearse_market(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR091
 
     def rust() -> rh_common.Service:
         """Returns the Rust Market service on the run database."""
+        extra = {}
+        if args.rust_scripts:
+            # The ported scripts API and its activation loop, with the same
+            # pauses as the Python reads (forwarding off).
+            extra = {
+                "JOSEPH_RUST_PYTHON_WORKER": json.dumps(
+                    [str(rh_common.MARKET_DIR / ".venv" / "bin" / "python")]
+                ),
+                "JOSEPH_FORWARD_SIGNALS": "false",
+                "JOSEPH_STRATEGY_INTERVAL_S": "30",
+            }
         return rh_common.rust_market(
             port,
             db,
             tenants,
             run_dir / "logs" / "rust-market.log",
             instruments_file,
+            extra,
         )
 
     try:
@@ -481,8 +494,12 @@ def rehearse_market(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR091
             digests["after_python"], digests["after_rust"], RUST_TABLES
         )
         rec.check(
-            "rust leaves the python tables unchanged",
-            not diff["changed"] and not diff["removed"],
+            "rust leaves the python tables unchanged"
+            if not args.rust_scripts
+            else "rust changes only the tables its script loops write",
+            not set(diff["changed"])
+            - set(() if not args.rust_scripts else PYTHON_LIVE_TABLES)
+            and not diff["removed"],
             diff,
         )
 
@@ -723,8 +740,9 @@ def _windows_equal(report: Mapping[str, Any]) -> bool:
 def _stable(section: str, value: Any) -> Any:
     """Drops what the Python service changes by itself while it runs.
 
-    Alert jobs keep evaluating (their check times and counters move) and
-    may add signals; everything else must stay as it was.
+    Alert jobs and activations keep evaluating (their check times,
+    processed bars and counters move) and may add signals; everything else
+    must stay as it was.
 
     Args:
         section: State section name.
@@ -736,6 +754,17 @@ def _stable(section: str, value: Any) -> Any:
     body = value.get("body")
     if section == "signals" and isinstance(body, dict):
         return value["status"]
+    if section == "activations" and isinstance(body, dict):
+        # The activation loop of either service advances these.
+        return [
+            {
+                **{k: v for k, v in a.items() if k not in _JOB_PROGRESS},
+                "instruments": sorted(a.get("instruments", {})),
+            }
+            for a in sorted(
+                body.get("activations", []), key=lambda a: a["activation_id"]
+            )
+        ]
     if section == "alert_jobs" and isinstance(body, list):
         return [
             {k: v for k, v in job.items() if k not in _JOB_PROGRESS}
@@ -1322,6 +1351,11 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=19000)
     parser.add_argument(
         "--keep", action="store_true", help="keep the scratch database"
+    )
+    parser.add_argument(
+        "--rust-scripts",
+        action="store_true",
+        help="run the Rust Market with its scripts API and activation loop",
     )
     parser.add_argument(
         "--save-perf-db",

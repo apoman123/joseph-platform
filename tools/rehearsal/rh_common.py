@@ -688,6 +688,7 @@ def python_market(
         "JOSEPH_EXECUTION_URL": "http://127.0.0.1:9",
         "JOSEPH_MCP_SIGNING_KEY": "rh-mcp-signing-key-not-secret-0001",
         "JOSEPH_YAHOO_ENABLED": "false",
+        "JOSEPH_WEBHOOK_SECRET": "rh-webhook-secret-not-used-0001",
         "JOSEPH_MARKET_ENV_FILE": "/dev/null",
     }
     env.update(extra or {})

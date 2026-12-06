@@ -34,7 +34,7 @@ outside the repository.
 
 | Rehearsal | SQLite | PostgreSQL |
 | --- | --- | --- |
-| Market, Python -> Rust -> Python | Data reads back identically (catalog, search ranking, 96,000 candles and their gaps, tenant state, Python's tables); Rust's cache survives restarts; Python resumes its outbox. Differences: documented gaps only (Coinbase `4h`, Kraken trade count, 5 contract-invalid Binance IDs, a catalog that does not refresh). | same |
+| Market, Python -> Rust -> Python (rerun after the scripts merge: small plan, SQLite default, PostgreSQL with the Rust scripts loops) | Data reads back identically (catalog, search ranking, 96,000 candles and their gaps, tenant state, Python's tables); Rust's cache survives restarts; Python resumes its outbox. Differences: documented gaps only (Coinbase `4h`, Kraken trade count, 5 contract-invalid Binance IDs, a catalog that does not refresh). | same |
 | Execution, Python -> Rust -> Python, DEMO gateway | Pass: equal handover reports, identical API readback, valid audit chains, vault envelopes open both ways, crash drills both ways without a duplicate order | Pass |
 | Execution, HTTP gateway (real Binance prices) | Pass (small activity) | not run |
 | Compose overlay and exit path | Pass | — |
@@ -44,7 +44,9 @@ Write authority moved Python -> Rust -> Python on both backends without a
 data difference, after fixing one Rust rounding bug and one Rust startup
 bug. Two things block calling the cutover done: the PAPER simulators lose
 their state on every restart in both services (gap 1), and the Rust Market
-service carries only the market-data half of the Market service (gap 2).
+service does not yet carry alert jobs or any external notification channel,
+so with its dispatcher running it dead-letters the notifications Python
+queued before the handover (gap 2).
 On SQLite the Rust Market candle reads miss the latency tolerances
 (gap 4).
 
@@ -53,7 +55,7 @@ On SQLite the Rust Market candle reads miss the latency tolerances
 | Item | Value |
 | --- | --- |
 | Date | 2026-12-06, 07:30–11:20 UTC (Sunday: crypto venues only; Taiwan and US sessions closed) |
-| Revision | Branch `worktree-agent-a3532aaeba05407ad`: the seeds ran on `9c83178` plus the rehearsal tools; every rehearsal and benchmark ran after merging `main` at `2b271da` (Rust Execution HTTP gateway, single-writer lock, PostgreSQL audit guard) and the fixes below. |
+| Revision | Branch `worktree-agent-a3532aaeba05407ad`: the seeds ran on `9c83178` plus the rehearsal tools; every rehearsal and benchmark ran after merging `main` at `2b271da` (Rust Execution HTTP gateway, single-writer lock, PostgreSQL audit guard) and the fixes below; the Market rehearsal ran again, with a small plan, after merging `main` at `6c30e03` (Rust Market scripts API, activations, signals, DEMO venue). |
 | Host | AMD EPYC 7K62, 32 vCPUs, 31 GiB RAM, Ubuntu 24.04, kernel 7.0.0-30. Shared with other agents building and testing in parallel, so load and disk latency varied. |
 | Disk | Data on the root disk (95 % full, slow `fsync`). Benchmark SQLite copies on tmpfs (`/dev/shm`). |
 | Python services | CPython 3.14.7, `uv sync --frozen`, uvicorn, one worker each; `psycopg[binary]` 3.3.9 added for PostgreSQL. |
@@ -96,8 +98,10 @@ so 26 workspace exports (`joseph.workspace-export` v2, validated against
 | Workspace exports | 26 files (shared) | — |
 | Venue requests of the seed | Bybit 10,188, Coinbase 5,522, OKX 2,809, Binance 1,519 (7 HTTP 429), Hyperliquid 705, Kraken 469 | Bybit 11,344, Coinbase 2,645, OKX 2,356, Kraken 640, Hyperliquid 291, Binance 267 (2 × 429) |
 
-Everything lives in `/root/joseph-rehearsal-data` (about 250 MB for the
-seeds); the PostgreSQL seeds are `rh_seed_market` and `rh_seed_execution`.
+Everything lives in `/root/joseph-rehearsal-data`: about 220 MB of seeds,
+1.9 GB with the run records and the 714 MB benchmark database. The
+PostgreSQL seeds are `rh_seed_market` and `rh_seed_execution`; the scratch
+databases of the runs are dropped.
 Nothing raw is committed. The datasets contain no user data: identities,
 tokens, labels, credentials and webhook targets are generated.
 
@@ -166,7 +170,19 @@ comparison; its script alert jobs cannot be paused and keep writing
 | Rollback: candles and gaps, Rust -> Python | same as forward | same as forward |
 | Rollback: catalog | 1 Hyperliquid instrument differs: Python reread `xyz/NBIS` with tick `0.01`, Rust still serves the saved `0.001` (finding 17) | same |
 | Rust's tables unchanged by Python | pass | pass |
-| Python resumes the alert outbox | 546 due deliveries: 225 delivered, 225 dead (`.invalid` webhooks), 107 pending after 45 s | 500 due: 252 delivered, 251 dead, none pending |
+| Python resumes the alert outbox | 546 due deliveries: 225 delivered (UI), 225 dead-lettered (webhooks; this Python ran without the webhook secret), 107 pending after 45 s | 500 due: 252 delivered, 251 dead-lettered, none pending |
+
+After merging the Rust Market's scripts API, activations and signals
+(`main` at `6c30e03`), the Market rehearsal ran again with the small plan
+(80 windows, 5-minute stream): on SQLite with the Rust defaults
+(`runs/20261206T111959Z-market-sqlite`), every check passed, and on
+PostgreSQL with `--rust-scripts`, which starts the Rust service with its
+Python worker and activation loop (`runs/20261206T112001Z-market-postgres`),
+every check passed once activation progress is allowed to advance. The
+Rust activation loop advanced all 23 activations and Python read them back
+unchanged otherwise. Its alert dispatcher, which has no external senders
+yet, dead-lettered the 419 webhook deliveries Python had queued before the
+cutover with `no sender configured for WEBHOOK` (gap 2).
 
 Two checks of the scripted runs failed for reasons in the scripts, now
 fixed and rerun on the recorded data (`streamed-finals-recheck.json`,
@@ -183,8 +199,9 @@ lists them without `ORDER BY`). Reports are in
 handover procedure of [the Rust Execution guide](RUST_EXECUTION.md#cutover-and-rollback)
 on a copy of the seed (a file copy, or `CREATE DATABASE … TEMPLATE`), with
 the same tokens, vault master key and preview secret on both services. Both
-run on the static DEMO gateway here, because the services' simulators price
-the seed's real-instrument positions only through it consistently; the
+run on the static DEMO gateway here: the activity and the crash drills send
+thousands of orders, which on real prices would cost venue requests for
+every order and every simulator tick (finding 9). The
 [HTTP-gateway run](#http-market-gateway) below covers the other gateway.
 
 1. **Python reads the seed.** The Python vault opens all 18 sealed
@@ -443,15 +460,18 @@ Large gaps, reported rather than fixed:
    (or the reconciler to adopt the stored state for simulated venues)
    before a PAPER cutover can be called seamless. The rehearsal's crash
    drills therefore trade on a fresh tenant.
-2. **The Rust Market service ports market data only.** It serves the
-   catalog, candles, snapshots, order books and the market stream, and
-   creates the shared tables, but runs no alert outbox, script alert jobs,
-   strategy activations or signal forwarding and serves none of their
-   routes (nor `/v1/venues`, the scripts API or `/metrics`; another agent
-   is porting the missing routes). During the Rust phase the 546 (SQLite)
-   and 500 (PostgreSQL) deliveries Python's alert jobs had queued stayed
-   pending; Python delivered or retired them after the rollback. A full
-   Market cutover needs those workers first.
+2. **The Rust Market service does not yet carry the whole Market
+   service.** By default it serves market data only: the 546 (SQLite) and
+   500 (PostgreSQL) deliveries Python's alert jobs had queued stayed pending
+   through the Rust phase and Python delivered or retired them after the
+   rollback. With the scripts API enabled (merged during this rehearsal)
+   Rust runs activations, signals and the alert dispatcher, but not alert
+   jobs, tenant scripts or any external notification channel, and its
+   dispatcher dead-letters every delivery to a channel it cannot send:
+   after a cutover it would permanently drop the webhook, Telegram, LINE,
+   e-mail, WhatsApp and web-push notifications Python queued before the
+   handover (419 in the rehearsal). Until the senders are ported, either
+   leave the dispatcher to Python or keep undeliverable channels pending.
 3. **Aggregated timeframes.** Python serves timeframes a venue does not
    publish by folding a shorter one (Coinbase `4h` from `1h`; Binance
    `10m`, `45m`, `8h`); the Rust service refuses them with
@@ -560,6 +580,7 @@ $PY tools/rehearsal/seed.py --backend sqlite --finish-only --live-minutes 20
 # Cutover and rollback.
 $PY tools/rehearsal/rehearse.py market --backend sqlite --scale full --live-minutes 15 --save-perf-db
 $PY tools/rehearsal/rehearse.py market --backend postgres --scale medium --save-perf-db --port 19200
+$PY tools/rehearsal/rehearse.py market --backend postgres --scale small --rust-scripts --port 19300
 $PY tools/rehearsal/rehearse.py execution --backend sqlite --port 19400
 $PY tools/rehearsal/rehearse.py execution --backend postgres --port 19600
 $PY tools/rehearsal/rehearse.py execution --backend sqlite --gateway http --actions 30 --port 19800
