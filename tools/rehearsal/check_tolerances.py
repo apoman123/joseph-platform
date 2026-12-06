@@ -10,7 +10,9 @@ limits on the median over the runs:
 * ``max_ratio``: Rust against Python on the same data and hardware. For
   ``"better": "lower"`` the Rust median must not exceed the Python median
   times the ratio; for ``"higher"`` it must reach at least the Python
-  median divided by it.
+  median divided by it. ``min_slack`` widens a "lower" bound to at least
+  the Python median plus that many units, for metrics measured in whole
+  milliseconds.
 * ``max_value`` / ``min_value``: an absolute bound on the Rust median.
 * ``baseline_slack``: with ``--baseline``, the Rust median against the
   Rust median of an earlier results file, as a fraction (0.25 allows 25 %
@@ -100,7 +102,10 @@ def evaluate(
     lower = rule.get("better", "lower") == "lower"
     failures = []
     if "max_ratio" in rule and python["n"]:
-        bound = python["median"] * rule["max_ratio"]
+        bound = max(
+            python["median"] * rule["max_ratio"],
+            python["median"] + rule.get("min_slack", 0.0),
+        )
         if not lower:
             bound = python["median"] / rule["max_ratio"]
         if (rust["median"] > bound) if lower else (rust["median"] < bound):

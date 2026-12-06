@@ -495,7 +495,10 @@ def _order_body(account_id: str, index: int) -> dict[str, Any]:
 
 
 async def _stream_acks(
-    ws_url: str, done: asyncio.Event, sink: dict[str, int]
+    ws_url: str,
+    done: asyncio.Event,
+    sink: dict[str, int],
+    ready: threading.Event,
 ) -> None:
     """Records when each order first reaches ACKNOWLEDGED or FILLED.
 
@@ -503,6 +506,7 @@ async def _stream_acks(
         ws_url: User stream URL with token.
         done: Set when the benchmark ends.
         sink: Receives ``client_order_id -> recv_ms``.
+        ready: Set once the subscription is confirmed.
     """
     async with websockets.connect(ws_url, max_size=2**24) as socket:
         await socket.send(
@@ -516,6 +520,8 @@ async def _stream_acks(
             except TimeoutError:
                 continue
             envelope = json.loads(raw)
+            if envelope.get("type") == "subscribed":
+                ready.set()
             payload = envelope.get("payload") or {}
             if payload.get("state") in (
                 "ACKNOWLEDGED",
@@ -543,15 +549,18 @@ def _intent_latency(url: str, orders: int) -> dict[str, Any]:
     acks: dict[str, int] = {}
     loop = asyncio.new_event_loop()
     done = asyncio.Event()
+    ready = threading.Event()
     ws_base = url.replace("http", "ws", 1)
     ws_url = f"{ws_base}/v1/stream/user?token={PERF_TENANT.token}"
     thread = threading.Thread(
         target=loop.run_until_complete,
-        args=(_stream_acks(ws_url, done, acks),),
+        args=(_stream_acks(ws_url, done, acks, ready),),
         daemon=True,
     )
     thread.start()
-    time.sleep(1.0)
+    # Orders sent before the subscription is confirmed would never be seen
+    # on the stream (a loaded host can take over a second to connect).
+    ready.wait(30.0)
     http = []
     sent: dict[str, int] = {}
     with httpx.Client(
