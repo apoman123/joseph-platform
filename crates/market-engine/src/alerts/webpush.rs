@@ -258,16 +258,13 @@ impl WebPush {
                 false,
             ));
         };
-        let invalid = || {
-            DeliveryError::new(
-                "Web Push registration or signing key is invalid",
-                false,
-            )
-        };
+        let invalid =
+            || DeliveryError::new("Web Push registration or signing key is invalid", false);
         let endpoint = reqwest::Url::parse(&registration.endpoint).map_err(|_| invalid())?;
         let ua_public = b64url_decode(&registration.p256dh).ok_or_else(invalid)?;
         let auth = b64url_decode(&registration.auth).ok_or_else(invalid)?;
-        let body = encrypt(notification(record).as_bytes(), &ua_public, &auth).map_err(|_| invalid())?;
+        let body =
+            encrypt(notification(record).as_bytes(), &ua_public, &auth).map_err(|_| invalid())?;
         let now_s = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
@@ -297,7 +294,11 @@ impl WebPush {
                 device.enabled = false;
                 if let Err(err) = self
                     .store
-                    .upsert_subscription(&device.tenant_id, &device.subscription_id, &device.stored())
+                    .upsert_subscription(
+                        &device.tenant_id,
+                        &device.subscription_id,
+                        &device.stored(),
+                    )
                     .await
                 {
                     eprintln!("could not disable an expired Web Push device: {err}");

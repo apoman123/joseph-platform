@@ -16,6 +16,7 @@ use joseph_market_core::{
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
+    alerts::{self, AlertsHost, settings::AlertSettings},
     api::{
         V1Options,
         auth::{AuthPolicy, Authenticator, StaticTokens},
@@ -26,7 +27,6 @@ use joseph_market_engine::{
     choose,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
-    alerts::{self, AlertsHost, settings::AlertSettings},
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
     with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
 };

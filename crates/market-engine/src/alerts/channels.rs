@@ -438,7 +438,10 @@ mod tests {
             allow_insecure_localhost: false,
         };
         // hmac.new(b"hook-secret", b"1000.{}", sha256).hexdigest()
-        assert_eq!(hook.sign(1_000, b"{}"), "sha256=c40e6e3181b7745a552d7812f78705400377128e13ad5e60dc165ba4805c4446");
+        assert_eq!(
+            hook.sign(1_000, b"{}"),
+            "sha256=c40e6e3181b7745a552d7812f78705400377128e13ad5e60dc165ba4805c4446"
+        );
         assert!(hook.check_target("http://127.0.0.1:9/x").is_err());
         assert!(hook.check_target("https://hooks.test/x").is_ok());
         assert!(retryable_status(429) && retryable_status(503) && !retryable_status(404));

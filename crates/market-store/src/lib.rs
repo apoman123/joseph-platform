@@ -19,8 +19,8 @@ mod schema;
 mod signals;
 mod spans;
 mod sparse;
-mod subscriptions;
 mod sql;
+mod subscriptions;
 mod url;
 
 pub use bodies::{BodyRow, BodyStore, BodyTable};
@@ -30,8 +30,8 @@ pub use outbox::{DeliveryRecord, DeliveryStatus};
 pub use signals::{SignalFilter, SignalRow};
 pub use spans::{clip_spans, merge_spans, subtract_spans};
 pub use sparse::SparseBar;
-pub use subscriptions::{SubscriptionRow, SubscriptionStore, subscription_key};
 pub use sql::{Backend, SqlStore};
+pub use subscriptions::{SubscriptionRow, SubscriptionStore, subscription_key};
 
 use futures_util::future::BoxFuture;
 use std::hash::{Hash, Hasher};

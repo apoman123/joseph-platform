@@ -128,8 +128,14 @@ impl fmt::Debug for AlertSettings {
         formatter
             .debug_struct("AlertSettings")
             .field("interval", &self.interval)
-            .field("telegram_bot_token", &set(self.telegram_bot_token.is_some()))
-            .field("line_channel_token", &set(self.line_channel_token.is_some()))
+            .field(
+                "telegram_bot_token",
+                &set(self.telegram_bot_token.is_some()),
+            )
+            .field(
+                "line_channel_token",
+                &set(self.line_channel_token.is_some()),
+            )
             .field("webhook_secret", &set(self.webhook_secret.is_some()))
             .field("smtp_host", &self.smtp.as_ref().map(|smtp| &smtp.host))
             .field("whatsapp", &set(self.whatsapp.is_some()))
@@ -156,7 +162,8 @@ pub fn parse_dotenv(text: &str) -> BTreeMap<String, String> {
             continue;
         };
         let value = value.trim();
-        let value = if let Some(inner) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+        let value = if let Some(inner) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\''))
+        {
             inner.to_owned()
         } else if let Some(inner) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
             inner
@@ -200,7 +207,9 @@ impl<F: Fn(&str) -> Option<String>> Source<F> {
     fn secret(&self, name: &str) -> Result<Option<String>, String> {
         let mut value = self.get(name).unwrap_or_default().trim().to_owned();
         if value.is_empty()
-            && let Some(path) = self.get(&format!("{name}_FILE")).filter(|path| !path.is_empty())
+            && let Some(path) = self
+                .get(&format!("{name}_FILE"))
+                .filter(|path| !path.is_empty())
         {
             value = std::fs::read_to_string(Path::new(&path))
                 .map_err(|_| format!("{name}_FILE is not readable"))?
@@ -213,7 +222,8 @@ impl<F: Fn(&str) -> Option<String>> Source<F> {
 
 /// Returns whether `text` fully matches `v[0-9]{1,2}\.[0-9]{1,2}`.
 fn valid_version(text: &str) -> bool {
-    let digits = |part: &str| (1..=2).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
+    let digits =
+        |part: &str| (1..=2).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
     text.strip_prefix('v')
         .and_then(|rest| rest.split_once('.'))
         .is_some_and(|(major, minor)| digits(major) && digits(minor))
@@ -244,7 +254,8 @@ impl AlertSettings {
     /// Returns which variable is invalid or which secret file is unreadable.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let mut file = BTreeMap::new();
-        if let Some(path) = lookup("JOSEPH_MARKET_ENV_FILE").filter(|path| !path.trim().is_empty()) {
+        if let Some(path) = lookup("JOSEPH_MARKET_ENV_FILE").filter(|path| !path.trim().is_empty())
+        {
             let text = std::fs::read_to_string(path.trim())
                 .map_err(|_| "JOSEPH_MARKET_ENV_FILE is not readable".to_owned())?;
             file = parse_dotenv(&text)
@@ -360,7 +371,8 @@ mod tests {
     /// Reads Python's variables, secret files and the env file whitelist.
     #[test]
     fn reads_python_variables() {
-        let dir = std::env::temp_dir().join(format!("joseph-alert-settings-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("joseph-alert-settings-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let secret = dir.join("line");
         std::fs::write(&secret, " line-token \n").unwrap();
@@ -388,7 +400,10 @@ mod tests {
         assert_eq!(settings.telegram_bot_token.as_deref(), Some("tg"));
         assert_eq!(settings.line_channel_token.as_deref(), Some("line-token"));
         let smtp = settings.smtp.as_ref().unwrap();
-        assert_eq!((smtp.host.as_str(), smtp.port, smtp.from.as_str()), ("smtp.test", 2525, "a@b.co"));
+        assert_eq!(
+            (smtp.host.as_str(), smtp.port, smtp.from.as_str()),
+            ("smtp.test", 2525, "a@b.co")
+        );
         // Only alert variables come from the env file.
         assert_eq!(settings.execution_url, "http://localhost:8100");
         assert_eq!(settings.whatsapp.as_ref().unwrap().version, "v27.0");
@@ -399,8 +414,14 @@ mod tests {
         let bad = |name: &str, value: &str| {
             AlertSettings::from_lookup(|key| (key == name).then(|| value.to_owned())).unwrap_err()
         };
-        assert_eq!(bad("JOSEPH_WHATSAPP_API_VERSION", "27"), "invalid JOSEPH_WHATSAPP_API_VERSION");
-        assert_eq!(bad("JOSEPH_WEBHOOK_SECRET_FILE", "/nonexistent"), "JOSEPH_WEBHOOK_SECRET_FILE is not readable");
+        assert_eq!(
+            bad("JOSEPH_WHATSAPP_API_VERSION", "27"),
+            "invalid JOSEPH_WHATSAPP_API_VERSION"
+        );
+        assert_eq!(
+            bad("JOSEPH_WEBHOOK_SECRET_FILE", "/nonexistent"),
+            "JOSEPH_WEBHOOK_SECRET_FILE is not readable"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -16,9 +16,7 @@ use joseph_market_engine::alerts::{
     model::{Subscription, WebPushRegistration, b64url_decode, new_delivery},
     webpush::{Vapid, WebPush, b64url},
 };
-use joseph_market_store::{
-    AlertOutbox, DeliveryRecord, DeliveryStatus, SubscriptionStore, pyjson,
-};
+use joseph_market_store::{AlertOutbox, DeliveryRecord, DeliveryStatus, SubscriptionStore, pyjson};
 use ring::{
     aead, agreement, hmac,
     rand::{SecureRandom, SystemRandom},
@@ -106,7 +104,8 @@ async fn telegram_sends_and_classifies_failures() {
     let err = down.send(&http, &delivery).await.unwrap_err();
     assert!(err.retryable);
     assert!(
-        err.message.starts_with("telegram transport error: ConnectError"),
+        err.message
+            .starts_with("telegram transport error: ConnectError"),
         "{}",
         err.message
     );
@@ -169,7 +168,10 @@ async fn webhook_signs_python_json() {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    assert_eq!(sent.header("x-joseph-signature"), format!("sha256={digest}"));
+    assert_eq!(
+        sent.header("x-joseph-signature"),
+        format!("sha256={digest}")
+    );
     assert_eq!(sent.header("x-joseph-delivery"), delivery.delivery_id);
     assert_eq!(sent.header("idempotency-key"), delivery.idempotency_key);
     assert_eq!(sent.header("content-type"), "application/json");
@@ -270,7 +272,13 @@ fn vapid_keys() -> (String, String) {
 }
 
 /// Derives the content key and nonce of an `aes128gcm` body (RFC 8291).
-fn content_keys(secret: &[u8], salt: &[u8], ua: &[u8], server: &[u8], auth: &[u8]) -> (Vec<u8>, Vec<u8>) {
+fn content_keys(
+    secret: &[u8],
+    salt: &[u8],
+    ua: &[u8],
+    server: &[u8],
+    auth: &[u8],
+) -> (Vec<u8>, Vec<u8>) {
     let mac = |key: &[u8], parts: &[&[u8]]| {
         let key = hmac::Key::new(hmac::HMAC_SHA256, key);
         let mut context = hmac::Context::with_key(&key);
@@ -346,10 +354,8 @@ async fn web_push_encrypts_signs_and_expires_devices() {
     )
     .verify(signed.as_bytes(), &b64url_decode(sig).unwrap())
     .unwrap();
-    let claims: Value = serde_json::from_slice(
-        &b64url_decode(signed.split_once('.').unwrap().1).unwrap(),
-    )
-    .unwrap();
+    let claims: Value =
+        serde_json::from_slice(&b64url_decode(signed.split_once('.').unwrap().1).unwrap()).unwrap();
     assert_eq!(claims["aud"], mock.base);
     assert_eq!(claims["sub"], "mailto:ops@example.test");
     let body = &sent.body;
@@ -389,7 +395,11 @@ async fn web_push_encrypts_signs_and_expires_devices() {
     assert!(!stored.enabled && stored.web_push.is_some());
     let err = push.send(&delivery).await.unwrap_err();
     assert_eq!(err.message, "Web Push device is disabled or removed");
-    mock.reply_with(302, vec![("location", "https://elsewhere.test/".into())], "");
+    mock.reply_with(
+        302,
+        vec![("location", "https://elsewhere.test/".into())],
+        "",
+    );
     let mut enabled = stored;
     enabled.enabled = true;
     store
@@ -421,7 +431,10 @@ async fn email_sends_over_starttls() {
     let cert = TestCert::localhost();
     let server = SmtpMock::start(SmtpScript::default(), &cert).await;
     let delivery = record("EMAIL", "trader@example.test");
-    smtp(server.port, &cert, true).send(&delivery).await.unwrap();
+    smtp(server.port, &cert, true)
+        .send(&delivery)
+        .await
+        .unwrap();
     {
         let log = server.log.lock().unwrap();
         let commands: Vec<&str> = log.commands.iter().map(String::as_str).collect();
@@ -513,7 +526,13 @@ async fn email_sends_over_starttls() {
     assert!(err.retryable && err.message.starts_with("email transport error: OSError"));
     assert!(!err.message.contains("smtp-password"));
     let port = closed_port().await;
-    assert!(smtp(port, &cert, true).send(&delivery).await.unwrap_err().retryable);
+    assert!(
+        smtp(port, &cert, true)
+            .send(&delivery)
+            .await
+            .unwrap_err()
+            .retryable
+    );
 }
 
 /// The dispatcher delivers configured channels, backs off, honors
@@ -550,19 +569,30 @@ async fn dispatcher_retries_and_keeps_unconfigured_channels_pending() {
         failed.last_error.as_deref(),
         Some("telegram returned HTTP 503: busy")
     );
-    assert_eq!(store.get(&ui.delivery_id).await.unwrap().unwrap().status, DeliveryStatus::Delivered);
+    assert_eq!(
+        store.get(&ui.delivery_id).await.unwrap().unwrap().status,
+        DeliveryStatus::Delivered
+    );
     assert_eq!(store.get(&email.delivery_id).await.unwrap().unwrap(), email);
     clock.0.store(NOW_MS + 2_000, Ordering::SeqCst);
     mock.reply_with(429, vec![("retry-after", "9".into())], "");
     alerts::deliver_once(&v1).await;
     let limited = store.get(&telegram.delivery_id).await.unwrap().unwrap();
-    assert_eq!((limited.attempts, limited.next_attempt_ms), (2, NOW_MS + 11_000));
+    assert_eq!(
+        (limited.attempts, limited.next_attempt_ms),
+        (2, NOW_MS + 11_000)
+    );
     clock.0.store(NOW_MS + 11_000, Ordering::SeqCst);
     let stats = alerts::deliver_once(&v1).await;
     assert_eq!(stats.delivered, 1);
     let done = store.get(&telegram.delivery_id).await.unwrap().unwrap();
     assert_eq!(
-        (done.status, done.attempts, done.delivered_at_ms, done.last_error),
+        (
+            done.status,
+            done.attempts,
+            done.delivered_at_ms,
+            done.last_error
+        ),
         (DeliveryStatus::Delivered, 3, Some(NOW_MS + 11_000), None)
     );
     // A permanent failure dead-letters at once; retries stop at six.

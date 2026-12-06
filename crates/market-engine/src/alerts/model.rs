@@ -27,7 +27,9 @@ pub const CHANNELS: [&str; 8] = [
     "EXECUTION",
 ];
 /// Channels users subscribe to; UI and EXECUTION deliveries are implicit.
-pub const USER_CHANNELS: [&str; 6] = ["TELEGRAM", "WHATSAPP", "WEB_PUSH", "LINE", "EMAIL", "WEBHOOK"];
+pub const USER_CHANNELS: [&str; 6] = [
+    "TELEGRAM", "WHATSAPP", "WEB_PUSH", "LINE", "EMAIL", "WEBHOOK",
+];
 /// Channels silenced during quiet hours.
 const PUSH_CHANNELS: [&str; 5] = ["TELEGRAM", "WHATSAPP", "WEB_PUSH", "LINE", "EMAIL"];
 /// Strategy modes whose entries are forwarded to the Execution service.
@@ -128,7 +130,9 @@ pub fn parse_time(text: &str) -> Option<Time> {
     let parts: Vec<&str> = if main.contains(':') {
         main.split(':').collect()
     } else if main.len() % 2 == 0 && main.len() <= 6 {
-        (0..main.len() / 2).map(|i| &main[2 * i..2 * i + 2]).collect()
+        (0..main.len() / 2)
+            .map(|i| &main[2 * i..2 * i + 2])
+            .collect()
     } else {
         return None;
     };
@@ -157,7 +161,12 @@ pub fn parse_time(text: &str) -> Option<Time> {
 fn iso_time(time: Time) -> String {
     let micros = time.subsec_nanosecond() / 1_000;
     if micros == 0 {
-        format!("{:02}:{:02}:{:02}", time.hour(), time.minute(), time.second())
+        format!(
+            "{:02}:{:02}:{:02}",
+            time.hour(),
+            time.minute(),
+            time.second()
+        )
     } else {
         format!(
             "{:02}:{:02}:{:02}.{micros:06}",
@@ -395,9 +404,7 @@ fn validate_target(channel: &str, target: &str) -> Result<(), V1Error> {
                 })
         }
         "WHATSAPP" => target.strip_prefix('+').is_some_and(|number| {
-            (7..=15).contains(&number.len())
-                && digits(number)
-                && !number.starts_with('0')
+            (7..=15).contains(&number.len()) && digits(number) && !number.starts_with('0')
         }),
         "WEB_PUSH" => target.strip_prefix("device-").is_some_and(|hex| {
             hex.len() == 32
@@ -463,7 +470,8 @@ pub fn b64url_decode(text: &str) -> Option<Vec<u8>> {
 /// Returns whether `point` is an uncompressed point on P-256.
 fn on_curve(point: &[u8]) -> bool {
     use ring::{agreement, rand::SystemRandom};
-    let Ok(key) = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &SystemRandom::new())
+    let Ok(key) =
+        agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &SystemRandom::new())
     else {
         return false;
     };
@@ -476,7 +484,10 @@ fn on_curve(point: &[u8]) -> bool {
 }
 
 /// Validates a private browser registration (Python `_push_registration`).
-fn push_registration(value: Option<&Value>, target: &str) -> Result<Option<WebPushRegistration>, V1Error> {
+fn push_registration(
+    value: Option<&Value>,
+    target: &str,
+) -> Result<Option<WebPushRegistration>, V1Error> {
     let bad = || V1Error::validation(BAD_PUSH);
     let Some(value) = value.filter(|value| !value.is_null()) else {
         return Ok(None);
@@ -524,7 +535,11 @@ fn push_registration(value: Option<&Value>, target: &str) -> Result<Option<WebPu
 
 /// Builds a subscription of `tenant_id` from a contract body (Python
 /// `from_contract`), with the Python service's checks and messages.
-pub fn from_contract(tenant_id: &str, subscription_id: &str, body: &Map<String, Value>) -> Result<Subscription, V1Error> {
+pub fn from_contract(
+    tenant_id: &str,
+    subscription_id: &str,
+    body: &Map<String, Value>,
+) -> Result<Subscription, V1Error> {
     if !valid_subscription_id(subscription_id) {
         return Err(V1Error::validation("invalid subscription_id"));
     }
@@ -536,7 +551,9 @@ pub fn from_contract(tenant_id: &str, subscription_id: &str, body: &Map<String, 
             "subscription_id in the body does not match the path",
         ));
     }
-    let channel = body.get("channel").map_or_else(String::new, |value| py_str(Some(value)));
+    let channel = body
+        .get("channel")
+        .map_or_else(String::new, |value| py_str(Some(value)));
     if !USER_CHANNELS.contains(&channel.as_str()) {
         return Err(V1Error::validation(format!(
             "channel must be one of {}",
@@ -574,9 +591,8 @@ pub fn from_contract(tenant_id: &str, subscription_id: &str, body: &Map<String, 
                 let text = quiet
                     .get(name)
                     .map_or_else(String::new, |value| py_str(Some(value)));
-                parse_time(&text).ok_or_else(|| {
-                    V1Error::validation(format!("invalid time {}", py_repr(&text)))
-                })
+                parse_time(&text)
+                    .ok_or_else(|| V1Error::validation(format!("invalid time {}", py_repr(&text))))
             };
             Some(QuietHours {
                 start: time("start")?,
@@ -715,9 +731,12 @@ pub fn route(
         && signal["kind"] == "ENTRY_CONFIRMED"
         && FORWARDED_MODES.contains(&signal["mode"].as_str().unwrap_or_default())
     {
-        routed
-            .deliveries
-            .push(new_delivery(signal, "EXECUTION", "execution-engine", now_ms));
+        routed.deliveries.push(new_delivery(
+            signal,
+            "EXECUTION",
+            "execution-engine",
+            now_ms,
+        ));
     }
     routed
 }
@@ -828,31 +847,70 @@ mod tests {
     #[test]
     fn routes_like_python() {
         let subs = vec![
-            subscription("b-hook", json!({"channel": "WEBHOOK", "target": "https://h.test/x"})),
-            subscription("a-tg", json!({"channel": "TELEGRAM", "target": "12345",
-                "quiet_hours": {"start": "00:00", "end": "23:59", "tz": "UTC"}})),
-            subscription("c-mail", json!({"channel": "EMAIL", "target": "a@b.co",
-                "min_severity": "CRITICAL"})),
-            subscription("d-line", json!({"channel": "LINE",
-                "target": format!("U{}", "a".repeat(32)), "kinds": ["POSITION_EXITED"]})),
+            subscription(
+                "b-hook",
+                json!({"channel": "WEBHOOK", "target": "https://h.test/x"}),
+            ),
+            subscription(
+                "a-tg",
+                json!({"channel": "TELEGRAM", "target": "12345",
+                "quiet_hours": {"start": "00:00", "end": "23:59", "tz": "UTC"}}),
+            ),
+            subscription(
+                "c-mail",
+                json!({"channel": "EMAIL", "target": "a@b.co",
+                "min_severity": "CRITICAL"}),
+            ),
+            subscription(
+                "d-line",
+                json!({"channel": "LINE",
+                "target": format!("U{}", "a".repeat(32)), "kinds": ["POSITION_EXITED"]}),
+            ),
         ];
-        let channels: BTreeSet<String> = ["UI", "TELEGRAM", "EMAIL", "LINE"]
-            .map(String::from)
-            .into();
+        let channels: BTreeSet<String> =
+            ["UI", "TELEGRAM", "EMAIL", "LINE"].map(String::from).into();
         let at = 1_795_538_833_250;
-        let routed = route(&signal("ENTRY_CONFIRMED", "ENTRY"), &subs, &channels, at, Some("tenant:t"), true);
-        let targets: Vec<&str> = routed.deliveries.iter().map(|d| d.channel.as_str()).collect();
+        let routed = route(
+            &signal("ENTRY_CONFIRMED", "ENTRY"),
+            &subs,
+            &channels,
+            at,
+            Some("tenant:t"),
+            true,
+        );
+        let targets: Vec<&str> = routed
+            .deliveries
+            .iter()
+            .map(|d| d.channel.as_str())
+            .collect();
         assert_eq!(targets, ["UI", "EXECUTION"]);
         assert_eq!(
             routed.suppressed,
             [
                 ("a-tg".to_owned(), "quiet hours".to_owned()),
-                ("b-hook".to_owned(), "channel not enabled for this strategy".to_owned())
+                (
+                    "b-hook".to_owned(),
+                    "channel not enabled for this strategy".to_owned()
+                )
             ]
         );
-        assert_eq!(routed.deliveries[0].delivery_id, delivery_id("sig-1:UI:tenant:t"));
-        let routed = route(&signal("ENTRY_CONFIRMED", "CRITICAL"), &subs, &channels, at, None, false);
-        let targets: Vec<&str> = routed.deliveries.iter().map(|d| d.channel.as_str()).collect();
+        assert_eq!(
+            routed.deliveries[0].delivery_id,
+            delivery_id("sig-1:UI:tenant:t")
+        );
+        let routed = route(
+            &signal("ENTRY_CONFIRMED", "CRITICAL"),
+            &subs,
+            &channels,
+            at,
+            None,
+            false,
+        );
+        let targets: Vec<&str> = routed
+            .deliveries
+            .iter()
+            .map(|d| d.channel.as_str())
+            .collect();
         assert_eq!(targets, ["TELEGRAM", "EMAIL"]);
     }
 
@@ -875,16 +933,25 @@ mod tests {
             "WHATSAPP target must be an international number such as +14155552671"
         );
         assert_eq!(
-            refuse("a", json!({"channel": "EMAIL", "target": "a@b.co",
-                "quiet_hours": {"start": "7pm", "end": "08:00", "tz": "Asia/Taipei"}})),
+            refuse(
+                "a",
+                json!({"channel": "EMAIL", "target": "a@b.co",
+                "quiet_hours": {"start": "7pm", "end": "08:00", "tz": "Asia/Taipei"}})
+            ),
             "invalid time '7pm'"
         );
         assert_eq!(
-            refuse("a", json!({"channel": "EMAIL", "target": "a@b.co", "quiet_hours": {"tz": "Mars/Base"}})),
+            refuse(
+                "a",
+                json!({"channel": "EMAIL", "target": "a@b.co", "quiet_hours": {"tz": "Mars/Base"}})
+            ),
             "unknown time zone 'Mars/Base'"
         );
         assert_eq!(
-            refuse("a", json!({"channel": "EMAIL", "target": "a@b.co", "kinds": ["X", "WATCHING"]})),
+            refuse(
+                "a",
+                json!({"channel": "EMAIL", "target": "a@b.co", "kinds": ["X", "WATCHING"]})
+            ),
             "unknown signal kinds WATCHING, X; use CUSTOM_ALERT, ENTRY_CONFIRMED, POSITION_EXITED"
         );
         let sub = subscription(
@@ -906,9 +973,15 @@ mod tests {
         let quiet = sub.quiet_hours.unwrap();
         assert!(quiet.is_quiet(1_795_532_400_000));
         assert!(!quiet.is_quiet(1_795_532_400_000 + 9 * 3_600_000));
-        assert_eq!(parse_time("2215").map(iso_time).as_deref(), Some("22:15:00"));
+        assert_eq!(
+            parse_time("2215").map(iso_time).as_deref(),
+            Some("22:15:00")
+        );
         assert_eq!(parse_time("22:15:01.5"), None);
-        assert_eq!(parse_time("22:15:01.500").map(iso_time).as_deref(), Some("22:15:01.500000"));
+        assert_eq!(
+            parse_time("22:15:01.500").map(iso_time).as_deref(),
+            Some("22:15:01.500000")
+        );
     }
 
     /// Formats messages like Python's `format_text`.
@@ -925,7 +998,9 @@ mod tests {
             format_text(&alert),
             "Python alert: mock:perp:BTCUSD 5m\ngo\nScript builtin:x:vabc | Data LIVE | Bar close 1795538700000"
         );
-        assert!(format_text(&json!({"kind": "NOTIFICATION_TEST"})).starts_with("Joseph test alert"));
+        assert!(
+            format_text(&json!({"kind": "NOTIFICATION_TEST"})).starts_with("Joseph test alert")
+        );
         assert_eq!(
             format_text(&json!({"kind": "X"})),
             "X: None None None\nStrategy None (None)\nBar close   Data None"

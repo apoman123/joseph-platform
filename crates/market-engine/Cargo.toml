@@ -31,4 +31,5 @@ webpki-roots = "1"
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
 jsonschema.workspace = true
 reqwest.workspace = true
+sqlx.workspace = true
 tokio-tungstenite.workspace = true

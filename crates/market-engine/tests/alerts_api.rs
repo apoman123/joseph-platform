@@ -86,7 +86,9 @@ fn placeholders(found: &[(String, String)]) -> Vec<(String, String)> {
 /// Replaces actual ids by placeholders and drops trace ids.
 fn normalize(value: &Value, names: &[(String, String)]) -> Value {
     match value {
-        Value::Array(items) => Value::Array(items.iter().map(|item| normalize(item, names)).collect()),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|item| normalize(item, names)).collect())
+        }
         Value::Object(map) => Value::Object(
             map.iter()
                 .filter(|(key, _)| *key != "trace_id")

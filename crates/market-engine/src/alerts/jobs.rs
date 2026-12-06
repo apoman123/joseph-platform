@@ -20,8 +20,9 @@ use super::model::{self, Subscription};
 use crate::{
     api::{V1, auth::Principal, error::V1Error},
     scripts::{
-        ScriptsHost, ids_hex,
+        ScriptsHost,
         catalog::{check_inputs, is_catalog_id},
+        ids_hex,
         models::{
             ScriptResult, ScriptRun, check_inputs_size, normalize_numbers, parse_body, parse_tf,
             valid_instrument_id, valid_script_ref,
@@ -30,8 +31,7 @@ use crate::{
     },
 };
 use joseph_market_store::{
-    AlertOutbox, BodyRow, BodyStore, BodyTable, SignalRow, SignalStore, SqlStore,
-    SubscriptionStore,
+    AlertOutbox, BodyRow, BodyStore, BodyTable, SignalRow, SignalStore, SqlStore, SubscriptionStore,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -167,7 +167,11 @@ fn store(host: &ScriptsHost) -> Result<&Arc<SqlStore>, V1Error> {
 }
 
 /// Reads alert job `job_id` of `tenant_id`: its body and exact stored text.
-async fn read(store: &SqlStore, tenant_id: &str, job_id: &str) -> Result<(AlertJob, String), V1Error> {
+async fn read(
+    store: &SqlStore,
+    tenant_id: &str,
+    job_id: &str,
+) -> Result<(AlertJob, String), V1Error> {
     let row = store
         .body(BodyTable::ScriptJobs, tenant_id, job_id)
         .await
@@ -181,7 +185,11 @@ async fn read(store: &SqlStore, tenant_id: &str, job_id: &str) -> Result<(AlertJ
 /// Lists the caller's alert jobs, newest first (Python `list_alerts`).
 pub async fn list(host: &ScriptsHost, principal: &Principal) -> Result<Vec<AlertJob>, V1Error> {
     let rows = store(host)?
-        .bodies(BodyTable::ScriptJobs, Some(&principal.tenant_id), Some(KIND))
+        .bodies(
+            BodyTable::ScriptJobs,
+            Some(&principal.tenant_id),
+            Some(KIND),
+        )
         .await
         .map_err(super::internal)?;
     let mut jobs: Vec<AlertJob> = rows
@@ -276,7 +284,11 @@ pub async fn save(
 }
 
 /// Deletes alert job `job_id` of the caller; its signals stay.
-pub async fn delete(host: &ScriptsHost, principal: &Principal, job_id: &str) -> Result<(), V1Error> {
+pub async fn delete(
+    host: &ScriptsHost,
+    principal: &Principal,
+    job_id: &str,
+) -> Result<(), V1Error> {
     require_write(principal)?;
     let store = store(host)?;
     read(store, &principal.tenant_id, job_id).await?;
@@ -384,7 +396,9 @@ async fn run(
     }
     let tf = parse_tf(&job.tf, "tf")?;
     let request = ScriptRun {
-        version: u64::try_from(job.version).ok().filter(|version| *version > 0),
+        version: u64::try_from(job.version)
+            .ok()
+            .filter(|version| *version > 0),
         instrument_id: job.instrument_id.clone(),
         tf: job.tf.clone(),
         limit: u64::try_from(job.history_bars).unwrap_or(500),
@@ -483,10 +497,7 @@ pub async fn run_once(v1: &V1) -> usize {
     let Some(store) = host.store.as_ref() else {
         return 0;
     };
-    let rows = match store
-        .bodies(BodyTable::ScriptJobs, None, Some(KIND))
-        .await
-    {
+    let rows = match store.bodies(BodyTable::ScriptJobs, None, Some(KIND)).await {
         Ok(rows) => rows,
         Err(err) => {
             eprintln!("alert job pass failed: {err}");
@@ -508,11 +519,7 @@ pub async fn run_once(v1: &V1) -> usize {
 
 /// Runs the alert job loop every 10 s when the scripts API has a store.
 pub fn spawn_loop(v1: Arc<V1>) {
-    if v1
-        .scripts
-        .as_ref()
-        .is_none_or(|host| host.store.is_none())
-    {
+    if v1.scripts.as_ref().is_none_or(|host| host.store.is_none()) {
         return;
     }
     tokio::spawn(async move {

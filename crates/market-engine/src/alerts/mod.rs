@@ -190,7 +190,11 @@ impl AlertsHost {
 
     /// Returns the subscriptions of `tenant_id` this service can read.
     pub async fn subscriptions(&self, tenant_id: &str) -> Result<Vec<Subscription>, V1Error> {
-        let rows = self.store.subscriptions(tenant_id).await.map_err(internal)?;
+        let rows = self
+            .store
+            .subscriptions(tenant_id)
+            .await
+            .map_err(internal)?;
         Ok(rows
             .iter()
             .filter_map(|row| Subscription::from_stored(&row.body))
@@ -211,9 +215,9 @@ pub fn internal(err: impl std::fmt::Display) -> V1Error {
 
 /// Returns the alerts host of `v1`, or 422 `UNSUPPORTED` without a database.
 pub fn host(v1: &V1) -> Result<&Arc<AlertsHost>, V1Error> {
-    v1.alerts.as_ref().ok_or_else(|| {
-        V1Error::unsupported("alerts need a database; set JOSEPH_RUST_DATABASE_URL")
-    })
+    v1.alerts
+        .as_ref()
+        .ok_or_else(|| V1Error::unsupported("alerts need a database; set JOSEPH_RUST_DATABASE_URL"))
 }
 
 /// Returns the current UTC time in epoch milliseconds.
@@ -285,7 +289,11 @@ pub async fn upsert(
 }
 
 /// Deletes one of the caller's subscriptions (404 when absent).
-pub async fn delete(host: &AlertsHost, principal: &Principal, subscription_id: &str) -> Result<(), V1Error> {
+pub async fn delete(
+    host: &AlertsHost,
+    principal: &Principal,
+    subscription_id: &str,
+) -> Result<(), V1Error> {
     let removed = host
         .store
         .delete_subscription(&principal.tenant_id, subscription_id)
@@ -299,7 +307,11 @@ pub async fn delete(host: &AlertsHost, principal: &Principal, subscription_id: &
 
 /// Returns the public status of delivery `delivery_id` of the caller
 /// (contract `AlertDelivery`).
-pub async fn delivery(host: &AlertsHost, principal: &Principal, delivery_id: &str) -> Result<Value, V1Error> {
+pub async fn delivery(
+    host: &AlertsHost,
+    principal: &Principal,
+    delivery_id: &str,
+) -> Result<Value, V1Error> {
     let row = host.store.get(delivery_id).await.map_err(internal)?;
     let Some(row) = row.filter(|row| row.tenant_id == principal.tenant_id) else {
         return Err(V1Error::not_found("notification delivery not found"));
@@ -315,7 +327,11 @@ pub async fn delivery(host: &AlertsHost, principal: &Principal, delivery_id: &st
 
 /// Queues a notification-only test to an enabled, configured subscription
 /// of the caller (Python `test`).
-pub async fn test(host: &AlertsHost, principal: &Principal, subscription_id: &str) -> Result<Value, V1Error> {
+pub async fn test(
+    host: &AlertsHost,
+    principal: &Principal,
+    subscription_id: &str,
+) -> Result<Value, V1Error> {
     let subscription = host
         .subscriptions(&principal.tenant_id)
         .await?
@@ -324,7 +340,10 @@ pub async fn test(host: &AlertsHost, principal: &Principal, subscription_id: &st
         .ok_or_else(|| V1Error::not_found("notification subscription not found"))?;
     if !subscription.enabled
         || !USER_CHANNELS.contains(&subscription.channel.as_str())
-        || !host.senders.channels().contains(&subscription.channel.as_str())
+        || !host
+            .senders
+            .channels()
+            .contains(&subscription.channel.as_str())
     {
         return Err(V1Error::unsupported(
             "enable this destination and configure server credentials before sending a test",
@@ -404,7 +423,11 @@ pub struct DeliveryStats {
 }
 
 /// Sends `record` on its channel; None when the channel has no sender.
-async fn send(v1: &V1, host: &AlertsHost, record: &DeliveryRecord) -> Option<Result<(), DeliveryError>> {
+async fn send(
+    v1: &V1,
+    host: &AlertsHost,
+    record: &DeliveryRecord,
+) -> Option<Result<(), DeliveryError>> {
     let senders = &host.senders;
     let http = &host.http;
     Some(match record.channel.as_str() {

@@ -351,8 +351,20 @@ mod tests {
         );
         assert!(store.due(500, 10, 1_000).await.unwrap().is_empty());
         assert!(store.enqueue(&record("d4", "k4", 6)).await.unwrap());
-        assert!(store.due_on(1_200, 10, 1_000, &["EMAIL"]).await.unwrap().is_empty());
-        assert!(store.due_on(1_200, 10, 1_000, &[]).await.unwrap().is_empty());
+        assert!(
+            store
+                .due_on(1_200, 10, 1_000, &["EMAIL"])
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            store
+                .due_on(1_200, 10, 1_000, &[])
+                .await
+                .unwrap()
+                .is_empty()
+        );
         let unclaimed = store.get("d4").await.unwrap().unwrap();
         assert_eq!(unclaimed.next_attempt_ms, 0);
         let claimed = store

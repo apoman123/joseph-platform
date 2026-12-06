@@ -51,7 +51,11 @@ impl SmtpError {
         match self {
             Self::Reply(class, code, text) => format!("{class}: ({code}, b{})", bytes_repr(text)),
             Self::Refused(address, code, text) => {
-                format!("{{{}: ({code}, b{})}}", bytes_repr(address), bytes_repr(text))
+                format!(
+                    "{{{}: ({code}, b{})}}",
+                    bytes_repr(address),
+                    bytes_repr(text)
+                )
             }
             Self::Protocol(class, text) => format!("{class}: {text}"),
             Self::Io(text) => format!("OSError: {text}"),
@@ -436,9 +440,10 @@ impl Smtp {
 
     /// Runs one SMTP session for `record`.
     async fn deliver(&self, record: &DeliveryRecord) -> Result<(), SmtpError> {
-        let tcp = tokio::time::timeout(TIMEOUT, TcpStream::connect((self.host.as_str(), self.port)))
-            .await
-            .map_err(|_| SmtpError::Io("timed out".into()))??;
+        let tcp =
+            tokio::time::timeout(TIMEOUT, TcpStream::connect((self.host.as_str(), self.port)))
+                .await
+                .map_err(|_| SmtpError::Io("timed out".into()))??;
         let mut session = Session {
             stream: BufReader::new(Box::new(tcp)),
             features: Vec::new(),
@@ -457,7 +462,11 @@ impl Smtp {
     }
 
     /// Upgrades, logs in and sends `record` on an open `session`.
-    async fn transact(&self, session: &mut Session, record: &DeliveryRecord) -> Result<(), SmtpError> {
+    async fn transact(
+        &self,
+        session: &mut Session,
+        record: &DeliveryRecord,
+    ) -> Result<(), SmtpError> {
         if self.starttls {
             session.greet(&self.local_hostname).await?;
             if session.feature("starttls").is_none() {
@@ -501,7 +510,9 @@ impl Smtp {
             let _ = session.command("rset").await;
             return Err(SmtpError::Reply("SMTPSenderRefused", code, text));
         }
-        let (code, text) = session.command(&format!("rcpt TO:<{}>", record.target)).await?;
+        let (code, text) = session
+            .command(&format!("rcpt TO:<{}>", record.target))
+            .await?;
         if !matches!(code, 250 | 251) {
             let _ = session.command("rset").await;
             return Err(SmtpError::Refused(record.target.clone(), code, text));
@@ -533,7 +544,12 @@ impl Smtp {
     }
 
     /// Logs in with AUTH PLAIN, then AUTH LOGIN, as the server advertises.
-    async fn login(&self, session: &mut Session, user: &str, password: &str) -> Result<(), SmtpError> {
+    async fn login(
+        &self,
+        session: &mut Session,
+        user: &str,
+        password: &str,
+    ) -> Result<(), SmtpError> {
         session.greet(&self.local_hostname).await?;
         let Some(advertised) = session.feature("auth").map(str::to_owned) else {
             return Err(SmtpError::Protocol(
