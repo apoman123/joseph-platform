@@ -26,6 +26,9 @@ use serde_json::Value;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use support::{Contracts, NOW_MS, TestClock, serve};
 
+/// A venue's health with its routed market types.
+type Routed = (Arc<VenueHealth>, Vec<MarketType>);
+
 /// Python's recorded description of `venue`.
 fn python(venue: &str) -> Value {
     let records: Vec<Value> =
@@ -50,10 +53,7 @@ fn minutes(field: &Value) -> Vec<String> {
 /// Routes the six default venues with their default (unused) endpoints,
 /// except Coinbase, which points at `coinbase`; returns the router and each
 /// venue's health and market types.
-fn default_venues(
-    clock: Arc<TestClock>,
-    coinbase: String,
-) -> (MarketRouter, Vec<(Arc<VenueHealth>, Vec<MarketType>)>) {
+fn default_venues(clock: Arc<TestClock>, coinbase: String) -> (MarketRouter, Vec<Routed>) {
     let clock: Arc<dyn joseph_market_core::Clock> = clock;
     let routes: Vec<(Venue, Vec<MarketType>, Arc<dyn MarketDataPort>)> = vec![
         (

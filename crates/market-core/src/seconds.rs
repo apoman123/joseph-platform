@@ -500,6 +500,11 @@ impl MarketDataPort for SecondsBars {
         self.inner.volume(instrument)
     }
 
+    /// Returns the venue's settle delay for `instrument`.
+    fn settle_ms(&self, instrument: &Instrument) -> u64 {
+        self.inner.settle_ms(instrument)
+    }
+
     /// Returns Python's provenance of seconds batches: `{venue}.trades`
     /// while a live session runs or without a REST trade history, else
     /// `{venue}.trades.rest`; other series keep the venue's.

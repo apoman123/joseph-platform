@@ -561,9 +561,10 @@ impl VenueStatusPort for LiveVenue {
             .into_iter()
             .filter(|note| {
                 let text = note.as_str().unwrap_or_default();
-                !text.starts_with("Aggregated by the engine")
-                    && !(streamed && text.contains("REST polling"))
-                    && !(seconds.is_empty() && text.contains("Seconds bars"))
+                let rebuilt = text.starts_with("Aggregated by the engine");
+                let contradicted = (streamed && text.contains("REST polling"))
+                    || (seconds.is_empty() && text.contains("Seconds bars"));
+                !rebuilt && !contradicted
             })
             .collect();
         if !derived.is_empty() {
