@@ -313,9 +313,18 @@ async fn instrument_directory(
     fixture: bool,
 ) -> Result<Arc<dyn InstrumentDirectory>, Box<dyn Error>> {
     let seed = match nonempty_path("JOSEPH_RUST_INSTRUMENTS_FILE") {
-        Some(path) => Some(Listing::parse_list(
-            &tokio::fs::read_to_string(path).await?,
-        )?),
+        Some(path) => {
+            let (listings, skipped) =
+                Listing::parse_list_lenient(&tokio::fs::read_to_string(path).await?)?;
+            if !skipped.is_empty() {
+                eprintln!(
+                    "skipped {} instruments that are not contract instruments: {}",
+                    skipped.len(),
+                    skipped.join(", ")
+                );
+            }
+            Some(listings)
+        }
         None if fixture => Some(Listing::parse_list(FIXTURE_INSTRUMENTS)?),
         None => None,
     };

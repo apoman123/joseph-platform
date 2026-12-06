@@ -92,6 +92,36 @@ impl Listing {
             .map(Self::from_contract)
             .collect()
     }
+
+    /// Parses a contract `InstrumentList` document in `text`, skipping the
+    /// instruments that are not valid contract `Instrument`s.
+    ///
+    /// A saved Market catalog can list venue symbols outside the contract
+    /// ID alphabet (Binance lists perpetuals named in Chinese characters);
+    /// one such row must not keep the service from starting. Returns the
+    /// valid listings and the `instrument_id` (or position) of each skipped
+    /// row. A document that is not an `InstrumentList` is still an error.
+    pub fn parse_list_lenient(text: &str) -> Result<(Vec<Self>, Vec<String>), ListingError> {
+        let document: Value =
+            serde_json::from_str(text).map_err(|err| ListingError(err.to_string()))?;
+        let rows = document
+            .get("instruments")
+            .and_then(Value::as_array)
+            .ok_or_else(|| ListingError("missing instruments".into()))?;
+        let mut listings = Vec::with_capacity(rows.len());
+        let mut skipped = Vec::new();
+        for (index, row) in rows.iter().enumerate() {
+            match Self::from_contract(row.clone()) {
+                Ok(listing) => listings.push(listing),
+                Err(_) => skipped.push(
+                    row.get("instrument_id")
+                        .and_then(Value::as_str)
+                        .map_or_else(|| format!("#{index}"), str::to_owned),
+                ),
+            }
+        }
+        Ok((listings, skipped))
+    }
 }
 
 /// Port listing the instruments of the enabled venues.
@@ -406,5 +436,36 @@ mod tests {
             Listing::parse_list("{\"instruments\": [], \"as_of_ms\": 0}").unwrap(),
             []
         );
+    }
+
+    /// Skips rows outside the contract (a Binance perpetual named in
+    /// Chinese characters, a row without identity) and keeps the rest.
+    #[test]
+    fn lenient_list_skips_invalid_instruments() {
+        let document = json!({
+            "instruments": [
+                {
+                    "instrument_id": "binance:perp:BTCUSDT",
+                    "key": {"canonical_base": "BTC"},
+                    "display_symbol": "BTCUSDT",
+                    "status": "TRADING",
+                },
+                {
+                    "instrument_id": "binance:perp:龙虾USDT",
+                    "key": {"canonical_base": "龙虾"},
+                    "display_symbol": "龙虾USDT",
+                    "status": "TRADING",
+                },
+                {"display_symbol": "X"},
+            ],
+            "as_of_ms": 0,
+        })
+        .to_string();
+        assert!(Listing::parse_list(&document).is_err());
+        let (listings, skipped) = Listing::parse_list_lenient(&document).unwrap();
+        assert_eq!(listings.len(), 1);
+        assert_eq!(listings[0].instrument.to_string(), "binance:perp:BTCUSDT");
+        assert_eq!(skipped, ["binance:perp:龙虾USDT", "#2"]);
+        assert!(Listing::parse_list_lenient("{}").is_err());
     }
 }
