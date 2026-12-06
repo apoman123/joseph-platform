@@ -640,6 +640,13 @@ impl Inner {
                 final_end(&ordered),
                 Some(self.adjusted_source()),
             )?;
+            if !complete {
+                // The call cap stopped before `first_day`: a period that
+                // starts before the oldest day read lacks its first
+                // sessions, so it is left out rather than served partial.
+                let horizon = at_open(add_days(day, 1)?)?;
+                ordered.retain(|bar| bar.start_ms >= horizon);
+            }
         }
         Ok(coverage::candle_coverage(
             ordered, start_ms, end_ms, limit, covered, complete,
@@ -996,6 +1003,53 @@ mod tests {
             };
             assert_eq!(before.source.to_string(), label);
         }
+    }
+
+    /// Leaves out a month whose first sessions lie before the oldest day the
+    /// capped fetch read, instead of serving a partial month as final. The
+    /// twelfth call of a ten-year window reads from 2017-01-22, so January
+    /// 2017 holds only two of its sessions; the Python adapter's
+    /// `test_capped_fetch_leaves_out_partial_leading_periods` asserts the
+    /// same.
+    #[tokio::test]
+    async fn capped_fetch_leaves_out_partial_leading_periods() {
+        let (origin, seen) = serve(Arc::new(|_, params: &Params| {
+            let rows: Vec<Value> = [
+                "2016-12-30",
+                "2017-01-03",
+                "2017-01-23",
+                "2017-01-24",
+                "2017-02-02",
+                "2017-02-03",
+            ]
+            .iter()
+            .filter(|day| params["from"].as_str() <= **day && **day <= params["to"].as_str())
+            .map(|day| {
+                serde_json::json!({"date": day, "open": 100, "high": 101, "low": 99, "close": 100, "volume": 10})
+            })
+            .collect();
+            (
+                200,
+                serde_json::json!({"exchange": "TWSE", "adjusted": true, "data": rows}),
+            )
+        }))
+        .await;
+        let fugle = source(&origin, true, tpe("2026-12-06", 12, 0));
+        let fetched = fetch(
+            &fugle,
+            "twse:stock:2330",
+            Timeframe::Month,
+            tpe("2016-10-18", 0, 0),
+            tpe("2026-12-01", 0, 0),
+        )
+        .await
+        .unwrap();
+        let requests = seen.lock().unwrap().clone();
+        assert_eq!(requests.len(), MAX_CALLS);
+        assert_eq!(requests.last().unwrap().params["from"], "2017-01-22");
+        assert!(!fetched.complete);
+        let starts: Vec<u64> = fetched.candles.iter().map(|bar| bar.start_ms).collect();
+        assert_eq!(starts, [tpe("2017-02-02", 9, 0)]);
     }
 
     /// Rejects an ignored adjustment request rather than label raw data adjusted.

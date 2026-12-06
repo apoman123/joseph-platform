@@ -42,6 +42,22 @@ def _ms(day: int, hour: int, minute: int) -> int:
     )
 
 
+def _at(year: int, month: int, day: int, hour: int = 0) -> int:
+    """Return a Taipei local time as UTC milliseconds.
+
+    Args:
+        year: Year.
+        month: Month.
+        day: Day of month.
+        hour: Taipei hour.
+
+    Returns:
+        UTC epoch milliseconds.
+    """
+    moment = datetime.datetime(year, month, day, hour, tzinfo=_TPE)
+    return int(moment.timestamp() * 1000)
+
+
 async def test_intraday_auction_folds_into_last_minute() -> None:
     """Keep Fugle's separate 13:30 auction on the XTAI session grid."""
     requests: list[str] = []
@@ -251,6 +267,68 @@ async def test_long_history_fetches_newest_ranges_first() -> None:
     assert not fetched.complete
     assert requests[0].url.params["to"] == "2026-11-24"
     assert len(requests) == 12
+    await source.close()
+
+
+async def test_capped_fetch_leaves_out_partial_leading_periods() -> None:
+    """Leave out a month that starts before the oldest day a capped fetch read.
+
+    The twelfth call of a ten-year window reads from 2017-01-22, so January
+    2017 holds only two of its sessions. The Rust adapter's
+    ``capped_fetch_leaves_out_partial_leading_periods`` asserts the same.
+    """
+    requests: list[httpx.Request] = []
+    days = (
+        "2016-12-30",
+        "2017-01-03",
+        "2017-01-23",
+        "2017-01-24",
+        "2017-02-02",
+        "2017-02-03",
+    )
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Return the fixture days inside the requested range.
+
+        Args:
+            request: Historical daily candle request.
+
+        Returns:
+            Adjusted daily rows in Fugle's documented shape.
+        """
+        requests.append(request)
+        low, high = request.url.params["from"], request.url.params["to"]
+        rows = [
+            {
+                "date": day,
+                "open": 100,
+                "high": 101,
+                "low": 99,
+                "close": 100,
+                "volume": 10,
+            }
+            for day in days
+            if low <= day <= high
+        ]
+        return httpx.Response(
+            200, json={"exchange": "TWSE", "adjusted": True, "data": rows}
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    sunday = datetime.datetime(2026, 12, 6, 12, tzinfo=_TPE)
+    source = fugle.FugleSource(
+        "free-key",
+        http.VenueHttp(_ID.venue, fugle.REST_URL, client=client),
+        clock_lib.ManualClock(int(sunday.timestamp() * 1000)),
+    )
+
+    fetched = await source.fetch_candle_coverage(
+        _ID, timeframes.Timeframe.MN1, _at(2016, 10, 18), _at(2026, 12, 1)
+    )
+    assert len(requests) == 12
+    assert requests[-1].url.params["from"] == "2017-01-22"
+    assert not fetched.complete
+    assert [bar.start_ms for bar in fetched.candles] == [_at(2017, 2, 2, 9)]
     await source.close()
 
 

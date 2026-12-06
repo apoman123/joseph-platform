@@ -68,6 +68,26 @@ def _at_open(day: datetime.date) -> int:
     )
 
 
+def _whole_periods(
+    bars: list[market.Candle], complete: bool, before: datetime.date
+) -> list[market.Candle]:
+    """Drop aggregates whose first sessions a capped fetch did not read.
+
+    Args:
+        bars: Aggregated bars of one fetch.
+        complete: Whether the fetch read back to its first requested day.
+        before: The day before the oldest day read.
+
+    Returns:
+        ``bars``, without the periods that start before the oldest day read
+        when the call cap stopped the fetch, so none is served partial.
+    """
+    if complete:
+        return bars
+    horizon = _at_open(before + datetime.timedelta(days=1))
+    return [bar for bar in bars if bar.start_ms >= horizon]
+
+
 def _best(levels: object) -> decimal.Decimal | None:
     """Convert the best valid Fugle quote level.
 
@@ -375,6 +395,7 @@ class FugleSource:  # noqa: DOC302 - Document constructor mutation.
                 ),
                 source=aggregate_source,
             )
+            ordered = _whole_periods(ordered, complete, day)
         return base.candle_coverage(
             ordered, start_ms, end_ms, limit, covered, complete=complete
         )
