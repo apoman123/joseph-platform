@@ -182,12 +182,6 @@ impl AlertsHost {
         }))
     }
 
-    /// Whether entries of PAPER/SHADOW strategies go to the Execution
-    /// service.
-    pub fn forwarding(&self) -> bool {
-        self.settings.forward_signals && self.settings.service_token.is_some()
-    }
-
     /// Returns the subscriptions of `tenant_id` this service can read.
     pub async fn subscriptions(&self, tenant_id: &str) -> Result<Vec<Subscription>, V1Error> {
         let rows = self

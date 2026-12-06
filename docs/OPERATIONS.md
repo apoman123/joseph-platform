@@ -139,7 +139,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 
 ## Routine tasks
 
-- **Notification channel:** set its variables and restart the market engine; failed deliveries retry and dead-letter after 6 attempts.
+- **Notification channel:** set its variables and restart the market engine (Python or Rust; both read the same variables); failed deliveries retry and dead-letter after 6 attempts. Until a channel is configured its deliveries stay pending, so they are sent once a market engine with its credentials runs. E-mail verifies the SMTP server's STARTTLS certificate; an internal CA goes in `SSL_CERT_FILE`.
 - **Probe venues:** `cd joseph-market-engine && uv run python scripts/probe_venues.py`. **API docs:** `make openapi`.
 - **Chart load benchmark:** `cd joseph-market-engine && uv run python scripts/bench_chart_history.py [--latency-ms 150] [--skip-twse]` times cold, warm, concurrent, study-loaded and adjustment-epoch chart batches over simulated slow venues with production rate limits (no network). The terminal's DEMO timing is `E2E_PORT=3301 pnpm --filter @joseph/web exec playwright test e2e/chart-load-perf.spec.ts`.
 - **Backup:** SQLite: stop and copy `var/*.db`; PostgreSQL: `pg_dump`. After a restore, `GET /v1/audit/events` must show `chain_valid: true`.
@@ -166,7 +166,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | Runaway strategy or unexpected exposure | Kill switch (*Risk controls* or `POST /v1/risk/kill-switch`, GLOBAL) blocks new opening orders; tick *Cancel open orders* / *Close positions* only if intended. Then disable the deployment and pause the strategy activation |
 | Audit `chain_valid: false` | Treat as tampering: freeze writes, restore from backup, compare chains |
 | Execution engine exits with `another Execution engine is the writer of this database` | Another engine (the named pid, or PostgreSQL backend) still runs on the same database or schema; stop it first. Never delete the `.writer-lock` file to force a start |
-| Alerts not arriving | Dead letters in `alert_deliveries`, channel credentials, quiet hours |
+| Alerts not arriving | Dead letters and pending rows in `alert_outbox` (pending on a channel no running market engine is configured for), channel credentials, quiet hours |
 
 ## Live enablement
 
