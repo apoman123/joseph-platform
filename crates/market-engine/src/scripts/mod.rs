@@ -10,9 +10,11 @@
 //! scripts and Rust (Wasm) catalog scripts are not served yet.
 
 pub mod accounting;
+pub mod activations;
 pub mod catalog;
 pub mod models;
 pub mod python;
+pub mod signals;
 
 use crate::api::{V1, auth::Principal, error::V1Error, snapshot::format_decimal};
 use catalog::{Catalog, CatalogEntry, is_catalog_id};
@@ -331,7 +333,20 @@ impl ScriptsHost {
 
 /// Starts the background jobs of the scripts application of `v1`, if any.
 pub fn spawn_background(v1: &Arc<V1>) {
-    let _ = v1;
+    activations::spawn_loop(v1.clone());
+    signals::spawn_delivery(v1.clone());
+}
+
+/// Returns `digits` random lowercase hex digits for opaque ids (Python's
+/// `uuid4().hex` prefixes).
+pub fn ids_hex(digits: usize) -> String {
+    let mut text = String::new();
+    while text.len() < digits {
+        let id = crate::api::ids::uuid7(0);
+        text.extend(id.chars().skip(19).filter(char::is_ascii_hexdigit));
+    }
+    text.truncate(digits);
+    text
 }
 
 /// Names an encoded result by content: the first 32 hex digits of its

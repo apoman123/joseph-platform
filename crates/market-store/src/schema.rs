@@ -91,6 +91,24 @@ const SIGNALS: &str = "CREATE TABLE IF NOT EXISTS signals (
 const SIGNALS_TENANT_CLOSE: &str =
     "CREATE INDEX IF NOT EXISTS ix_signals_tenant_close ON signals (tenant_id, bar_close_ms)";
 
+/// `strategy_activations` from `joseph.scripts.activations`.
+const STRATEGY_ACTIVATIONS: &str = "CREATE TABLE IF NOT EXISTS strategy_activations (
+	tenant_id VARCHAR(128) NOT NULL,
+	activation_id VARCHAR(64) NOT NULL,
+	state VARCHAR(16) NOT NULL,
+	body_json TEXT NOT NULL,
+	PRIMARY KEY (tenant_id, activation_id)
+)";
+
+/// `python_script_jobs` from `joseph.scripts.jobs`.
+const PYTHON_SCRIPT_JOBS: &str = "CREATE TABLE IF NOT EXISTS python_script_jobs (
+	tenant_id VARCHAR(128) NOT NULL,
+	job_id VARCHAR(64) NOT NULL,
+	kind VARCHAR(16) NOT NULL,
+	body_json TEXT NOT NULL,
+	PRIMARY KEY (tenant_id, job_id)
+)";
+
 /// Rust-owned candle cache. `basis_epoch_ms` is 0 for an unversioned basis.
 /// Decimals are exact strings that keep the venue's scale.
 const CANDLE_CACHE: &str = "CREATE TABLE IF NOT EXISTS candle_cache (
@@ -151,7 +169,7 @@ const INSTRUMENT_CATALOG: &str = "CREATE TABLE IF NOT EXISTS instrument_catalog 
 const INSTRUMENT_CATALOG_VENUE: &str = "CREATE INDEX IF NOT EXISTS ix_instrument_catalog_venue ON instrument_catalog (venue, market_type)";
 
 /// Every statement `SqlStore::migrate` runs, in dependency order.
-pub(crate) const STATEMENTS: [&str; 13] = [
+pub(crate) const STATEMENTS: [&str; 15] = [
     SPARSE_BARS,
     SPARSE_COVERAGE,
     ALERT_OUTBOX,
@@ -160,6 +178,8 @@ pub(crate) const STATEMENTS: [&str; 13] = [
     ALERT_SUBSCRIPTIONS_TENANT,
     SIGNALS,
     SIGNALS_TENANT_CLOSE,
+    STRATEGY_ACTIVATIONS,
+    PYTHON_SCRIPT_JOBS,
     CANDLE_CACHE,
     CANDLE_CACHE_COVERAGE,
     INSTRUMENT_CATALOG,

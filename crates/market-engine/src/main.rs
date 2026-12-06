@@ -565,9 +565,13 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
             timeout: seconds("JOSEPH_RUST_SCRIPT_TIMEOUT_S", 60, 1)?,
             startup: seconds("JOSEPH_RUST_SCRIPT_STARTUP_S", 120, 1)?,
         },
-        strategy_interval: seconds("JOSEPH_STRATEGY_INTERVAL_S", 10, 1)?,
+        strategy_interval: Duration::from_secs_f64(
+            env_or("JOSEPH_STRATEGY_INTERVAL_S", 10.0_f64)?.max(0.1),
+        ),
         activations_enabled: env_flag("JOSEPH_STRATEGY_ACTIVATIONS_ENABLED", true),
-        alert_interval: seconds("JOSEPH_ALERT_INTERVAL_S", 2, 1)?,
+        alert_interval: Duration::from_secs_f64(
+            env_or("JOSEPH_ALERT_INTERVAL_S", 2.0_f64)?.max(0.1),
+        ),
         execution_url: nonempty("JOSEPH_EXECUTION_URL"),
         service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
         forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),

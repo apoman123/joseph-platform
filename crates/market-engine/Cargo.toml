@@ -14,6 +14,7 @@ joseph-contracts = { path = "../contracts" }
 joseph-market-core = { path = "../market-core" }
 joseph-market-feeds = { path = "../market-feeds" }
 joseph-market-store = { path = "../market-store" }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

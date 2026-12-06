@@ -143,6 +143,23 @@ pub fn app_with(
         )
         .route("/v1/scripts/run-batch", post(api::scripts::run_batch))
         .route("/v1/scripts/{script_id}/run", post(api::scripts::run))
+        .route(
+            "/v1/strategy-activations",
+            get(api::activations::list).post(api::activations::create),
+        )
+        .route(
+            "/v1/strategy-activations/{activation_id}",
+            get(api::activations::get).delete(api::activations::delete),
+        )
+        .route(
+            "/v1/strategy-activations/{activation_id}/pause",
+            post(api::activations::pause),
+        )
+        .route(
+            "/v1/strategy-activations/{activation_id}/resume",
+            post(api::activations::resume),
+        )
+        .route("/v1/signals", get(api::activations::signals))
         .route("/v1/candles", get(api::candles::candles))
         .route(
             "/v1/calendars/{calendar_id}/sessions",

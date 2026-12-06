@@ -3,6 +3,7 @@
 //! service's contracts: instruments, candles, snapshots, the market stream,
 //! the error envelope and bearer-token authentication.
 
+pub mod activations;
 pub mod auth;
 pub mod calendars;
 pub mod candles;
