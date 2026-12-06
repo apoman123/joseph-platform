@@ -1,0 +1,11 @@
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+!joseph-execution-engine/pyproject.toml
+!joseph-execution-engine/uv.lock
+!joseph-execution-engine/LICENSE
+!joseph-execution-engine/src/joseph_execution/adapters/brokers/shioaji_sidecar.py
+**/target/
+**/node_modules/
