@@ -494,6 +494,11 @@ def submit_cases() -> list[dict[str, Any]]:
             http=[detail()],
         ),
         case(
+            "zero_contract_size_is_an_invalid_lot",
+            [step("submit_order", **request())],
+            http=[detail(contractSize=0)],
+        ),
+        case(
             "contract_disallows_api_trading",
             [step("submit_order", **request())],
             http=[
@@ -693,6 +698,39 @@ def order_cases() -> list[dict[str, Any]]:
             ],
         ),
         case(
+            "zero_order_ids_are_not_mapped",
+            [
+                step("list_open_orders"),
+                step("list_recent_fills", since_ms=0),
+            ],
+            http=[
+                ok(
+                    "GET",
+                    OPEN,
+                    {
+                        "resultList": [
+                            order_row(orderId=0, externalOid="manual-0")
+                        ]
+                    },
+                ),
+                detail(),
+                ok(
+                    "GET",
+                    DEALS,
+                    [
+                        {
+                            "id": "d0",
+                            "symbol": "BTC_USDT",
+                            "vol": 1,
+                            "price": 1,
+                            "orderId": 0,
+                            "timestamp": 1_795_000_000_000,
+                        }
+                    ],
+                ),
+            ],
+        ),
+        case(
             "plan_order_without_id",
             [step("cancel_order", client_order_id=SL)],
             known=[known(SL, "stop_market")],
@@ -754,7 +792,7 @@ def read_cases() -> list[dict[str, Any]]:
                         },
                     ],
                 ),
-                detail(symbol="ADA_USDT", contractSize=1),
+                # The flat ADA_USDT row needs no contract detail.
                 detail(),
                 ok(
                     "GET",
@@ -789,6 +827,15 @@ def read_cases() -> list[dict[str, Any]]:
                             "orderId": "7",
                             "timestamp": 1794999999000,
                             "isTaker": False,
+                        },
+                        {
+                            "id": "9466823346",
+                            "symbol": "BTC_USDT",
+                            "vol": 1,
+                            "price": 1,
+                            "fee": 0,
+                            "orderId": "7",
+                            "timestamp": 1794999999500,
                         },
                         {
                             "id": "old",
@@ -994,6 +1041,11 @@ def stream_cases() -> list[dict[str, Any]]:
             "private_stream_login_never_acknowledged",
             [step("stream", count=5)],
             ws=[{"frames": ['{"channel":"pong","data":1}'] * 5}],
+        ),
+        case(
+            "private_stream_login_times_out",
+            [step("stream", count=1)],
+            ws=[{"frames": []}],
         ),
     ]
 

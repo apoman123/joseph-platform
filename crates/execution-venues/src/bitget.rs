@@ -236,8 +236,10 @@ pub struct BitgetState {
     pub venue_ids: HashMap<String, String>,
     /// Client ids placed as trigger (strategy) orders.
     pub triggers: HashSet<String>,
-    /// Leverage and margin mode per symbol.
-    pub configured: HashMap<String, (String, String)>,
+    /// Leverage set per `(symbol, marginMode, posSide)`; `posSide` is empty
+    /// for cross margin. Isolated margin keeps one leverage per position
+    /// side, so each side is set once.
+    pub configured: HashMap<(String, String, String), String>,
 }
 
 /// Per-account Bitget session.
@@ -265,24 +267,28 @@ impl BitgetSession {
     }
 
     /// Maps a venue `clientOid` (`venue_id`) and `orderId` (`oid`) back to
-    /// a client id (the venue id when unknown), remembering the mapping.
+    /// a client id (the venue id when unknown, empty when both are
+    /// missing), remembering the mapping.
+    ///
+    /// The `clientOid` wins when the venue sends one, because one `orderId`
+    /// may carry rows of different client ids; the `orderId` mapping only
+    /// fills in a missing `clientOid`.
     fn cid(&self, venue_id: &str, oid: Option<&Value>) -> String {
+        let present = oid.is_some_and(|v| !v.is_null() && v.as_str() != Some(""));
         let key = py_str(oid);
         let mut state = self.state();
-        if let Some(known) = state.order_ids.get(&key) {
-            return known.clone();
+        if venue_id.is_empty() {
+            return if present {
+                state.order_ids.get(&key).cloned().unwrap_or_default()
+            } else {
+                String::new()
+            };
         }
-        let decoded = if venue_id.is_empty() {
-            None
-        } else {
-            wire::client_id_of_compact(venue_id)
-        };
-        let cid = decoded
+        let cid = wire::client_id_of_compact(venue_id)
             .filter(|d| !d.is_empty())
             .unwrap_or_else(|| venue_id.to_owned());
-        let present = oid.is_some_and(|v| !v.is_null() && v.as_str() != Some(""));
-        if present && !cid.is_empty() {
-            state.order_ids.insert(key, cid.clone());
+        if present {
+            state.order_ids.entry(key).or_insert_with(|| cid.clone());
         }
         cid
     }
@@ -555,27 +561,27 @@ impl Bitget {
             "crossed"
         };
         let leverage = wire::text(request.leverage);
-        let wanted = (leverage.clone(), mode.to_owned());
-        if session.state().configured.get(symbol) == Some(&wanted) {
+        let pos_side = match (mode, request.side) {
+            ("isolated", OrderSide::Buy) => "long",
+            ("isolated", _) => "short",
+            _ => "",
+        };
+        let key = (symbol.to_owned(), mode.to_owned(), pos_side.to_owned());
+        if session.state().configured.get(&key) == Some(&leverage) {
             return Ok(());
         }
         let mut body = Json::obj([
             ("category", Json::str(CATEGORY)),
             ("symbol", Json::str(symbol)),
-            ("leverage", Json::str(leverage)),
+            ("leverage", Json::str(leverage.clone())),
             ("marginMode", Json::str(mode)),
         ]);
-        if mode == "isolated" {
-            let side = if request.side == OrderSide::Buy {
-                "long"
-            } else {
-                "short"
-            };
-            body.set("posSide", Json::str(side));
+        if !pos_side.is_empty() {
+            body.set("posSide", Json::str(pos_side));
         }
         self.post(session, "/api/v3/account/set-leverage", &body)
             .await?;
-        session.state().configured.insert(symbol.to_owned(), wanted);
+        session.state().configured.insert(key, leverage);
         Ok(())
     }
 
@@ -727,12 +733,17 @@ impl VenueProtocol for Bitget {
                 "the Bitget account uses hedge mode; switch to one-way mode to trade with Joseph",
             ));
         }
+        // The settings carry one leverage per symbol; under isolated margin
+        // the two position sides may differ, so only the cross leverage is
+        // known from them.
         for row in pyjson::items_or_empty(get(&settings, "symbolConfigList"), VENUE)? {
-            if get(row, "category").and_then(Value::as_str) == Some(CATEGORY) {
+            if get(row, "category").and_then(Value::as_str) == Some(CATEGORY)
+                && get(row, "marginMode").and_then(Value::as_str) == Some("crossed")
+            {
                 let symbol = py_str(Some(pyjson::require(row, "symbol", VENUE)?));
                 session.state().configured.insert(
-                    symbol,
-                    (py_str(get(row, "leverage")), py_str(get(row, "marginMode"))),
+                    (symbol, "crossed".to_owned(), String::new()),
+                    py_str(get(row, "leverage")),
                 );
             }
         }
@@ -749,6 +760,9 @@ impl VenueProtocol for Bitget {
         let data = self
             .query_get(session, "/api/v3/account/assets", &[])
             .await?;
+        if !pyjson::is_mapping(&data) {
+            return Err(errors::bad_payload(VENUE, "assets"));
+        }
         let equity = wire::dec(get(&data, "accountEquity"))?;
         let effective = wire::dec(pyjson::first_truthy(&[
             get(&data, "effEquity"),
@@ -1125,10 +1139,13 @@ impl VenueProtocol for Bitget {
         if !truthy(Some(&row)) {
             return Ok(None);
         }
-        session
-            .state()
-            .order_ids
-            .insert(py_str(get(&row, "orderId")), client_order_id.to_owned());
+        let oid = get(&row, "orderId");
+        if oid.is_some_and(|v| !v.is_null() && v.as_str() != Some("")) {
+            session
+                .state()
+                .order_ids
+                .insert(py_str(oid), client_order_id.to_owned());
+        }
         session.order_state(&row).map(Some)
     }
 

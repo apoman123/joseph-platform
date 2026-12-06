@@ -403,6 +403,15 @@ def negotiation_cases() -> list[dict[str, Any]]:
             ],
         ),
         case(
+            "null_data_is_unreadable",
+            [step("capabilities"), step("account_snapshot")],
+            http=[
+                time(),
+                ok("GET", "/api/v3/account/settings", None),
+                ok("GET", "/api/v3/account/assets", None),
+            ],
+        ),
+        case(
             "unhealthy_venue",
             [step("capabilities"), step("health")],
             http=[
@@ -483,6 +492,8 @@ def submit_cases() -> list[dict[str, Any]]:
             http=[
                 ok("POST", leverage, {}),
                 placed(),
+                # The long side keeps its own isolated leverage.
+                ok("POST", leverage, {}),
                 ok("POST", "/api/v3/trade/place-order", None),
             ],
         ),
@@ -685,6 +696,38 @@ def order_cases() -> list[dict[str, Any]]:
                     "GET",
                     "/api/v3/trade/unfilled-strategy-orders",
                     [{**trigger, "status": "pending"}],
+                ),
+            ],
+        ),
+        case(
+            "query_without_order_id_maps_nothing",
+            [
+                step("get_order_by_client_id", client_order_id=CID),
+                step("list_recent_fills", since_ms=0),
+            ],
+            http=[
+                ok(
+                    "GET",
+                    info,
+                    {
+                        k: v
+                        for k, v in order_row("live").items()
+                        if k != "orderId"
+                    },
+                ),
+                ok(
+                    "GET",
+                    "/api/v3/trade/fills",
+                    {
+                        "list": [
+                            {
+                                k: v
+                                for k, v in fill_row(0, "").items()
+                                if k != "orderId"
+                            }
+                        ],
+                        "cursor": "",
+                    },
                 ),
             ],
         ),
@@ -951,6 +994,11 @@ def stream_cases() -> list[dict[str, Any]]:
             "private_stream_gives_up_without_login",
             [step("stream", count=1)],
             ws=[{"frames": [{"event": "subscribe"}] * 5}],
+        ),
+        case(
+            "private_stream_login_times_out",
+            [step("stream", count=1)],
+            ws=[{"frames": []}],
         ),
     ]
 
