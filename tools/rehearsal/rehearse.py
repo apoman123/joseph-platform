@@ -88,7 +88,8 @@ DRILL_TENANT = rh_common.Tenant(
     token="rh_crash_drill_token_000000000000",  # noqa: S106 - local token.
     profile="active",
 )
-"""Tenant whose fresh paper account the crash drills trade."""
+"""Tenant whose paper account the crash drills' bursts trade (its order
+counts are checked for duplicates)."""
 SEARCHES = ("BTC", "ETH", "SOL", "PEPE", "XBT", "DOGE", "USDC")
 """Instrument searches compared across services."""
 
@@ -937,6 +938,39 @@ def _wait_outbox(db: rh_common.Database, timeout_s: float = 120.0) -> int:
     return pending
 
 
+def _flagged(db: rh_common.Database) -> int:
+    """Counts the positions reconciliation flagged in a database.
+
+    Args:
+        db: Execution database.
+
+    Returns:
+        ``position.mismatch`` and ``position.unexpected`` audit events.
+    """
+    rows = rh_common.query(
+        db,
+        "SELECT COUNT(*) FROM audit_events WHERE action IN "
+        "('position.mismatch', 'position.unexpected')",
+    )
+    return int(rows[0][0])
+
+
+def _since(now: dict[str, int], before: dict[str, int]) -> dict[str, int]:
+    """Returns the counts that grew since ``before``.
+
+    Args:
+        now: Counts now.
+        before: Counts at the start of the run.
+
+    Returns:
+        Increases by key, largest first.
+    """
+    grown = {k: v - before.get(k, 0) for k, v in now.items()}
+    return {
+        k: v for k, v in sorted(grown.items(), key=lambda kv: -kv[1]) if v > 0
+    }
+
+
 def _blocked_by_check(db: rh_common.Database) -> dict[str, int]:
     """Counts the risk blocks of a database by failing check.
 
@@ -1097,9 +1131,10 @@ def rehearse_execution(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR
             rh_common.read_json(seed_dir / args.backend / "catalog.json"),
             ["binance:perp:BTCUSDT"],
         )
-    # The drills trade on a tenant the seed never used: after a restart the
-    # paper simulator has forgotten the seed's positions, the reconciler
-    # flags them and blocks those accounts (see the report's gaps).
+    # Every restart below restores the PAPER and SHADOW simulators from the
+    # database, so the seed tenants keep trading on their positions; the
+    # report counts the positions reconciliation flags and the orders risk
+    # refuses during the run (both must stay 0 for account state).
     env = rh_common.execution_env(
         db, [*tenants, DRILL_TENANT], secrets, market_url
     )
@@ -1134,6 +1169,8 @@ def rehearse_execution(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR
             rh_common.clone(seed_db, db)
             d["bytes"] = rh_common.size_bytes(db)
             d["rows"] = rh_common.row_counts(db)
+        flagged_before = _flagged(db)
+        blocked_before = _blocked_by_check(db)
         vault_seed = _vault(db, secrets)
         rec.check(
             "python vault opens every seed envelope",
@@ -1296,7 +1333,20 @@ def rehearse_execution(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR
         rec.report["final_rows"] = rh_common.row_counts(db)
         rec.report["final_bytes"] = rh_common.size_bytes(db)
         rec.report["final_handover"] = rh_common.handover_report(env)
-        rec.report["risk_blocked_by_check"] = _blocked_by_check(db)
+        blocked = _since(_blocked_by_check(db), blocked_before)
+        flagged = _flagged(db) - flagged_before
+        rec.report["risk_blocked_by_check"] = blocked
+        rec.report["positions_flagged"] = flagged
+        rec.check(
+            "no position flagged by reconciliation after the restarts",
+            flagged == 0,
+            {"position.mismatch and position.unexpected": flagged},
+        )
+        rec.check(
+            "no order refused for unknown account state",
+            blocked.get("account.state_known", 0) == 0,
+            blocked,
+        )
         rec.report["final_order_states"] = dict(
             rh_common.query(
                 db, "SELECT state, COUNT(*) FROM orders GROUP BY state"
