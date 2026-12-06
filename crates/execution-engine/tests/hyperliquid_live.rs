@@ -260,10 +260,13 @@ fn hyperliquid_engine(mock: &MockHyperliquid) -> Arc<Engine> {
     );
     meta.min_notional = Some(Decimal::from(10));
     meta.max_leverage = Some(Decimal::from(40));
-    test.engine.market.set_feed_state(FeedState::Live);
-    test.engine
-        .market
-        .add_instrument(meta, Some(Decimal::from(95_000)));
+    let demo = test
+        .engine
+        .demo_market
+        .as_ref()
+        .expect("the default gateway is the DEMO market");
+    demo.set_feed_state(FeedState::Live);
+    demo.add_instrument(meta, Some(Decimal::from(95_000)));
     test.engine
 }
 
