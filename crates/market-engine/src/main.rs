@@ -256,7 +256,10 @@ fn live_router(
             Venue::Binance => {
                 // Seconds bars of the perpetuals are built from aggTrades.
                 let binance = Arc::new(SecondsBars::new(binance.clone(), clock.clone()));
-                vec![(MarketType::Spot, binance.clone()), (MarketType::Perp, binance)]
+                vec![
+                    (MarketType::Spot, binance.clone()),
+                    (MarketType::Perp, binance),
+                ]
             }
             Venue::Bybit => {
                 let bybit = Arc::new(Bybit::new(BybitEndpoints::default(), clock.clone())?);
