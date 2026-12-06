@@ -39,6 +39,8 @@ const MAX_LIMIT: u64 = 5_000;
 const MAX_ANCHORS: usize = 1_024;
 /// Age at which a filter's snapshot is stale, as Python passes it.
 const FILTER_STALE_MS: u64 = 60_000;
+/// Default history budget of one series (`JOSEPH_MAX_ANCHORED_BARS`).
+pub const MAX_BARS: u64 = 50_000;
 
 /// Settings of the scripts host, read from the Python service's variables.
 #[derive(Clone, Debug)]
@@ -57,6 +59,10 @@ pub struct ScriptsSettings {
     pub service_token: Option<String>,
     /// Whether entry signals of PAPER/SHADOW activations are forwarded.
     pub forward_signals: bool,
+    /// History budget of one candle series (`JOSEPH_MAX_ANCHORED_BARS`, at
+    /// least 2,000): no run, live window or declared request reads more
+    /// bars of a series.
+    pub max_bars: u64,
 }
 
 /// Key of a live window: instrument, timeframe token and limit.
@@ -149,15 +155,23 @@ impl ScriptsHost {
 
     /// Fetches the chart candles of `request` (Python `fetch`): a live
     /// indicator request (provisional bar, no range) fetches extra bars and
-    /// keeps its window's first bar across refreshes.
+    /// keeps its window's first bar across refreshes. No request reads more
+    /// than the series history budget; a larger `limit` is a 422.
     pub async fn fetch(
         &self,
         v1: &V1,
         request: &ScriptRun,
         tf: Timeframe,
     ) -> Result<CandleBatch, V1Error> {
+        let budget = self.settings.max_bars;
+        if request.limit > budget {
+            return Err(V1Error::validation(format!(
+                "limit exceeds the history budget of {budget} bars per series \
+                 (JOSEPH_MAX_ANCHORED_BARS)"
+            )));
+        }
         let live = request.include_open && request.from_ms.is_none() && request.to_ms.is_none();
-        let fetched = MAX_LIMIT.min(request.limit + ANCHOR_SLACK);
+        let fetched = MAX_LIMIT.min(budget).min(request.limit + ANCHOR_SLACK);
         let mut batch = history(
             v1,
             &request.instrument_id,
@@ -260,7 +274,8 @@ impl ScriptsHost {
         let mut inputs = entry.defaults();
         inputs.extend(request.inputs.clone());
         let mut extra = Map::new();
-        for (alias, declared) in entry.series_requests() {
+        for (alias, mut declared) in entry.series_requests() {
+            declared.limit = declared.limit.min(self.settings.max_bars);
             let bars = request_bars(v1, &declared, request, tf, &prepared.bars, &inputs).await?;
             extra.insert(alias, Value::Array(bars));
         }

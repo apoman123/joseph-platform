@@ -29,7 +29,10 @@ use tokio::task::AbortHandle;
 const BATCH: usize = 25;
 /// Order-book depth a filter reads.
 const BOOK_DEPTH: usize = 100;
-/// Scans that may run at once.
+/// Scans that may run at once. The cap counts this process's scan tasks
+/// and needs no storage: a scan runs only in the process that accepted it,
+/// and a restart fails every scan still pending or running
+/// ([`fail_interrupted`]), so none outlives the count.
 const MAX_RUNNING: usize = 4;
 /// Snapshot age at which a filter's snapshot is stale.
 const STALE_MS: u64 = 60_000;
@@ -768,5 +771,50 @@ pub async fn fail_interrupted(store: &joseph_market_store::SqlStore) {
                 .replace_body(BodyTable::ScriptJobs, &job.row(&row.tenant_id), &row.body)
                 .await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Refuses a fifth running scan; a new process starts from zero.
+    #[test]
+    fn the_scan_cap_counts_this_process_only() {
+        let tasks = ScanTasks::default();
+        for index in 0..MAX_RUNNING {
+            tasks.reserve(&format!("job-{index}")).unwrap();
+        }
+        let refused = tasks.reserve("job-5").unwrap_err();
+        assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
+        assert!(refused.message().contains("four scans"));
+        let restarted = ScanTasks::default();
+        assert!(restarted.reserve("job-5").is_ok());
+    }
+
+    /// Fails the scans a stopped process left pending or running.
+    #[tokio::test]
+    async fn a_restart_fails_interrupted_scans() {
+        let store = joseph_market_store::SqlStore::connect("sqlite://")
+            .await
+            .unwrap();
+        store.migrate().await.unwrap();
+        let job: ScanJob = serde_json::from_value(json!({
+            "job_id": "j1", "script_id": "builtin:price", "version": 0,
+            "status": "running", "created_at_ms": 1, "source_hash": "h",
+        }))
+        .unwrap();
+        store
+            .insert_body(BodyTable::ScriptJobs, &job.row("t1"))
+            .await
+            .unwrap();
+        fail_interrupted(&store).await;
+        let row = store
+            .body(BodyTable::ScriptJobs, "t1", "j1")
+            .await
+            .unwrap()
+            .unwrap();
+        let stored: ScanJob = serde_json::from_str(&row.body).unwrap();
+        assert_eq!(stored.status, "failed");
     }
 }

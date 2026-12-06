@@ -117,10 +117,11 @@ pub fn build_signals(
             } else {
                 (None, None, None)
             };
+            // Half-even, like Python's quantize; no risk means no rr.
             let rr = match (entry, stop, target) {
                 (Some(entry), Some(stop), Some(target)) if entry != stop => Some(
                     ((target - entry).abs() / (entry - stop).abs())
-                        .round_dp_with_strategy(2, RoundingStrategy::ToNegativeInfinity),
+                        .round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven),
                 ),
                 _ => None,
             };
@@ -219,6 +220,17 @@ struct DeliveryError {
     retry_after_ms: Option<u64>,
 }
 
+/// Classifies an Execution response `status` (Python `ExecutionForwarder`):
+/// 200, 201 and 202 are delivered; otherwise returns whether a retry may
+/// succeed. Execution answers a redelivered signal with 202, so a 409 is a
+/// real conflict and is retried, never counted as delivered.
+pub fn execution_status(status: u16) -> Result<(), bool> {
+    match status {
+        200..=202 => Ok(()),
+        _ => Err(status >= 500 || matches!(status, 408 | 409 | 425 | 429)),
+    }
+}
+
 /// Returns the retry delay after `attempts` failures (Python `backoff_ms`).
 fn backoff_ms(attempts: u32) -> u64 {
     let exponent = attempts.saturating_sub(1).min(20);
@@ -274,9 +286,7 @@ async fn send(
                 }),
                 Ok(response) => {
                     let status = response.status().as_u16();
-                    if matches!(status, 200 | 201 | 202 | 409) {
-                        Ok(())
-                    } else {
+                    if let Err(retryable) = execution_status(status) {
                         let retry_after_ms = response
                             .headers()
                             .get("retry-after")
@@ -290,9 +300,11 @@ async fn send(
                                 "execution returned HTTP {status}: {}",
                                 body.replace(token, "***")
                             ),
-                            retryable: status >= 500 || matches!(status, 408 | 425 | 429),
+                            retryable,
                             retry_after_ms,
                         })
+                    } else {
+                        Ok(())
                     }
                 }
             })
@@ -402,5 +414,49 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// Retries an Execution 409 instead of counting it delivered.
+    #[test]
+    fn execution_conflicts_are_retried_not_delivered() {
+        assert_eq!(execution_status(202), Ok(()));
+        assert_eq!(execution_status(409), Err(true));
+        assert_eq!(execution_status(503), Err(true));
+        assert_eq!(execution_status(422), Err(false));
+    }
+
+    /// Builds a strategy result whose newest closed bar queued `order`.
+    fn result_with(order: Value) -> ScriptResult {
+        serde_json::from_value(json!({
+            "script_id": "builtin:x", "version": 0, "kind": "strategy",
+            "source_hash": "h", "instrument_id": "mock:perp:BTCUSD", "tf": "1m",
+            "bars_count": 1, "feed_state": "DEMO", "data_source": "mock",
+            "complete": true, "overlay": true, "plots": [], "fills": [],
+            "equity_curve": [], "metrics": {}, "orders": [order],
+            "bar_closes": {"0": 60_000},
+        }))
+        .unwrap()
+    }
+
+    /// Rounds reward/risk half-even and leaves it out without a risk.
+    #[test]
+    fn reward_risk_rounds_half_even_and_needs_a_risk() {
+        let activation: StrategyActivation = serde_json::from_value(json!({
+            "script_id": "builtin:x", "instrument_ids": ["mock:perp:BTCUSD"], "tf": "1m",
+            "activation_id": "act-1", "name": "X", "source_hash": "h",
+            "strategy_version_id": "builtin:x:vh", "state": "ACTIVE",
+            "created_at_ms": 0, "updated_at_ms": 0,
+        }))
+        .unwrap();
+        let rr = |stop: f64, target: f64| {
+            let order = json!({"time_ms": 0, "action": "long", "quantity": 1.0,
+                "reference": 100.0, "stop": stop, "target": target, "status": "pending"});
+            let signals =
+                build_signals(&activation, "t", "mock:perp:BTCUSD", &result_with(order), 1);
+            signals[0]["rr"].clone()
+        };
+        // 1.996: floor would give 1.99; the contract normalizes 2.00 to "2".
+        assert_eq!(rr(99.5, 100.998), json!("2"));
+        assert_eq!(rr(100.0, 110.0), Value::Null);
     }
 }

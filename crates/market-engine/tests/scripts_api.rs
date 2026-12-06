@@ -123,6 +123,7 @@ async fn start(command: Vec<String>) -> Served {
         execution_url: None,
         service_token: None,
         forward_signals: true,
+        max_bars: 2_000,
     };
     let host = ScriptsHost::start(settings, Some(store)).await.unwrap();
     let options = V1Options {
@@ -183,7 +184,7 @@ async fn scripts_api_matches_the_python_contracts() {
     assert_eq!(catalog["scripts"][0]["script_id"], "builtin:sma");
     assert_eq!(
         catalog["scripts"][0]["inputs"]["length"]["minimum"],
-        json!(1.0)
+        json!(1)
     );
     let (status, detail) = served
         .call(Method::GET, "/v1/scripts/catalog/builtin:ema", None, false)
@@ -215,6 +216,42 @@ async fn scripts_api_matches_the_python_contracts() {
     assert_eq!(
         batch["results"][2]["error"],
         "script builtin:nothing is not installed"
+    );
+
+    // include_open refuses each strategy study, not the whole batch.
+    let (status, mixed) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/run-batch",
+            Some(json!({
+                "instrument_id": BTC, "tf": "1m", "limit": 100, "include_open": true,
+                "runs": [{"script_id": "builtin:ema"}, {"script_id": "builtin:ema-trend-long"}],
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{mixed}");
+    assert!(mixed["results"][0]["error"].is_null(), "{mixed}");
+    assert_eq!(
+        mixed["results"][1]["error"],
+        "provisional bars are supported only for indicators"
+    );
+
+    // JOSEPH_MAX_ANCHORED_BARS (2,000 here) bounds the bars of a run.
+    let (status, refused) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema/run",
+            Some(json!({"instrument_id": BTC, "tf": "5m", "limit": 2_001})),
+            false,
+        )
+        .await;
+    assert_eq!(status, 422, "{refused}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("2000 bars")),
+        "{refused}"
     );
 
     // A backtest reconciles its fills on the host.
@@ -403,4 +440,86 @@ async fn scripts_api_matches_the_python_contracts() {
         .await;
     assert_eq!(status, 422);
     assert_eq!(refused["message"], "builtin:price has no input nothing");
+}
+
+/// Writes the `hashprobe` plugin distribution under `root` with `helper`
+/// as `hashprobe/helpers.py`.
+fn write_probe(root: &std::path::Path, helper: &str) {
+    let package = root.join("hashprobe");
+    let info = root.join("hashprobe-1.0.dist-info");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::create_dir_all(&info).unwrap();
+    std::fs::write(
+        package.join("__init__.py"),
+        "import joseph_script\nfrom hashprobe import helpers\n\n\n\
+         class Probe(joseph_script.Indicator):\n    \"\"\"Plots a helper value.\"\"\"\n\n    \
+         ID = \"probe\"\n\n    def on_bar(self, ctx):\n        \"\"\"Plots.\"\"\"\n        \
+         ctx.plot(\"Probe\", helpers.VALUE)\n",
+    )
+    .unwrap();
+    std::fs::write(package.join("helpers.py"), helper).unwrap();
+    std::fs::write(
+        info.join("METADATA"),
+        "Metadata-Version: 2.1\nName: hashprobe\nVersion: 1.0\n",
+    )
+    .unwrap();
+    std::fs::write(
+        info.join("RECORD"),
+        "hashprobe/__init__.py,,\nhashprobe/helpers.py,,\n",
+    )
+    .unwrap();
+    std::fs::write(
+        info.join("entry_points.txt"),
+        "[joseph.scripts]\nhashprobe = hashprobe:Probe\n",
+    )
+    .unwrap();
+}
+
+/// Returns the source hash the catalog reports for the probe plugin when
+/// the worker `command` also imports from `root`.
+async fn probe_hash(command: &[String], root: &std::path::Path) -> String {
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine/src");
+    let path = format!("PYTHONPATH={}:{}", root.display(), src.display());
+    let mut with_path = vec!["env".to_owned(), path];
+    with_path.extend(
+        command
+            .iter()
+            .skip_while(|part| *part == "env" || part.starts_with("PYTHONPATH="))
+            .cloned(),
+    );
+    let settings = ScriptsSettings {
+        worker: WorkerSettings {
+            command: with_path,
+            processes: 1,
+            timeout: Duration::from_secs(120),
+            startup: Duration::from_secs(300),
+        },
+        strategy_interval: Duration::from_secs(3_600),
+        activations_enabled: false,
+        alert_interval: Duration::from_secs(3_600),
+        execution_url: None,
+        service_token: None,
+        forward_signals: false,
+        max_bars: 50_000,
+    };
+    let host = ScriptsHost::start(settings, None).await.unwrap();
+    let entry = host.catalog.get("plugin:hashprobe:probe").unwrap();
+    assert_eq!(entry.origin, "plugin");
+    entry.source_hash.clone()
+}
+
+/// Detects a plugin code change without a version bump (the hash covers
+/// the distribution's source, not only its version).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn plugin_hash_follows_its_source() {
+    let Some(command) = python() else { return };
+    let root = std::env::temp_dir().join(format!("joseph-hashprobe-{}", std::process::id()));
+    write_probe(&root, "VALUE = 1.0\n");
+    let first = probe_hash(&command, &root).await;
+    let same = probe_hash(&command, &root).await;
+    write_probe(&root, "VALUE = 2.0\n");
+    let changed = probe_hash(&command, &root).await;
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(first, same);
+    assert_ne!(first, changed);
 }

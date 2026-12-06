@@ -155,8 +155,9 @@ fn same_value(left: &Value, right: &Value) -> bool {
 }
 
 /// Validates `overrides` of the declared inputs of `entry` (Python
-/// `jobs.check_inputs`): every name declared, booleans for booleans,
-/// numbers for numbers, numbers within bounds and values among the options.
+/// `jobs.check_inputs`): every name declared, a value of the default's JSON
+/// type (boolean, number, string, list or object), numbers within bounds
+/// and values among the options.
 pub fn check_inputs(entry: &CatalogEntry, overrides: &Map<String, Value>) -> Result<(), V1Error> {
     for (name, value) in overrides {
         let Some(spec) = entry.inputs.get(name) else {
@@ -166,7 +167,15 @@ pub fn check_inputs(entry: &CatalogEntry, overrides: &Map<String, Value>) -> Res
             )));
         };
         let default = &spec["default"];
-        if default.is_boolean() != value.is_boolean() || (default.is_number() && !value.is_number())
+        let other_kind = match default {
+            Value::String(_) => !value.is_string(),
+            Value::Array(_) => !value.is_array(),
+            Value::Object(_) => !value.is_object(),
+            _ => false,
+        };
+        if default.is_boolean() != value.is_boolean()
+            || (default.is_number() && !value.is_number())
+            || other_kind
         {
             let kind = match default {
                 Value::Bool(_) => "bool",
@@ -201,4 +210,55 @@ pub fn check_inputs(entry: &CatalogEntry, overrides: &Map<String, Value>) -> Res
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Returns a catalog entry declaring unbounded inputs with `defaults`.
+    fn entry(defaults: Value) -> CatalogEntry {
+        let inputs: Map<String, Value> = defaults
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, default)| {
+                let spec = json!({"default": default, "minimum": null, "maximum": null,
+                    "options": null});
+                (name.clone(), spec)
+            })
+            .collect();
+        serde_json::from_value(json!({
+            "script_id": "builtin:probe", "kind": "filter", "origin": "builtin",
+            "title": "Probe", "overlay": true, "inputs": inputs, "requests": {},
+            "source_hash": "h", "enabled": true, "listed": "{}", "detail": "{}",
+        }))
+        .unwrap()
+    }
+
+    /// Checks every JSON type, not only booleans and numbers.
+    #[test]
+    fn values_must_have_the_declared_json_type() {
+        let probe = entry(json!({"label": "above", "levels": [1], "style": {},
+            "length": 20, "enabled": true}));
+        for (name, value, message) in [
+            ("label", json!(["above"]), "label must be a str"),
+            ("label", json!(3), "label must be a str"),
+            ("levels", json!("1,2"), "levels must be a list"),
+            ("style", json!(["x"]), "style must be a dict"),
+            ("length", json!("20"), "length must be a int"),
+            ("enabled", json!(1), "enabled must be a bool"),
+        ] {
+            let mut overrides = Map::new();
+            overrides.insert(name.into(), value);
+            let refused = check_inputs(&probe, &overrides).unwrap_err();
+            assert_eq!(refused.message(), message);
+        }
+        let mut fine = Map::new();
+        fine.insert("label".into(), json!("below"));
+        fine.insert("levels".into(), json!([]));
+        fine.insert("style".into(), json!({"a": 1}));
+        assert!(check_inputs(&probe, &fine).is_ok());
+    }
 }

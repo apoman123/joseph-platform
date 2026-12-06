@@ -57,9 +57,6 @@ def _reply(stream: Any, message: dict[str, Any]) -> None:
     stream.flush()
 
 
-_FLOAT_FIELDS = ("minimum", "maximum", "step")
-"""Input bounds the Python service's ``CatalogInput`` model reads as floats."""
-
 _INPUT_FIELDS = (
     "default",
     "title",
@@ -81,16 +78,13 @@ def _public(entry: Any, source: str | None) -> str:
         source: Source text to include, or None.
 
     Returns:
-        JSON text with the model's field order and float bounds.
+        JSON text with the model's field order; integer bounds stay
+        integers, as ``CatalogInput`` keeps them.
     """
     described = entry.describe()
     inputs = {}
     for name, spec in described["inputs"].items():
-        row = {field: spec.get(field) for field in _INPUT_FIELDS}
-        for field in _FLOAT_FIELDS:
-            if row[field] is not None:
-                row[field] = float(row[field])
-        inputs[name] = row
+        inputs[name] = {field: spec.get(field) for field in _INPUT_FIELDS}
     described["inputs"] = inputs
     metrics = described.pop("metrics")
     described["source"] = source
