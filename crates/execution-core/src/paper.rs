@@ -816,7 +816,10 @@ impl PaperVenue {
             -quantity
         };
         if qty.is_zero() || (qty > Decimal::ZERO) == (delta > Decimal::ZERO) {
-            let cost = entry.unwrap_or(Decimal::ZERO) * qty.abs() + price * quantity;
+            let cost = decimals::py_add(
+                decimals::py_mul(entry.unwrap_or(Decimal::ZERO), qty.abs()),
+                decimals::py_mul(price, quantity),
+            );
             let new_qty = qty + delta;
             acct.positions.insert(
                 req.instrument_id.clone(),

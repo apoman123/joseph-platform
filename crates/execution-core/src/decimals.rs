@@ -182,6 +182,34 @@ pub fn py_div(numerator: Decimal, denominator: Decimal) -> Decimal {
     exact.unwrap_or_else(|| numerator / denominator)
 }
 
+/// Rounds like Python's default `decimal` context: half-even to 28
+/// significant digits (a value with fewer digits is returned unchanged).
+pub fn py_round(value: Decimal) -> Decimal {
+    value
+        .round_sf_with_strategy(PYTHON_PRECISION, RoundingStrategy::MidpointNearestEven)
+        .unwrap_or(value)
+}
+
+/// Multiplies like Python's default `decimal` context: the product rounded
+/// half-even to 28 significant digits.
+///
+/// # Panics
+///
+/// Panics when the product overflows [`Decimal`], like `*`.
+pub fn py_mul(left: Decimal, right: Decimal) -> Decimal {
+    py_round(left * right)
+}
+
+/// Adds like Python's default `decimal` context: the sum rounded half-even
+/// to 28 significant digits.
+///
+/// # Panics
+///
+/// Panics when the sum overflows [`Decimal`], like `+`.
+pub fn py_add(left: Decimal, right: Decimal) -> Decimal {
+    py_round(left + right)
+}
+
 /// Returns the number of decimal digits of `value` (0 for 0).
 fn digit_count(value: u128) -> u32 {
     if value == 0 { 0 } else { value.ilog10() + 1 }
@@ -289,6 +317,27 @@ mod tests {
         for (a, b, expected) in cases {
             assert_eq!(fmt(py_div(d(a), d(b))), expected, "{a} / {b}");
         }
+        // Products and sums round to 28 significant digits before the
+        // next operation, as in Python: entry * quantity / leverage.
+        let margin = |entry: &str, qty: &str, leverage: &str| {
+            fmt(py_div(py_mul(d(entry), d(qty)), d(leverage)))
+        };
+        assert_eq!(
+            margin("2185.850131330472103004291845", "0.37", "3"),
+            "269.5881828640915593705293275"
+        );
+        assert_eq!(
+            margin("95010.33333333333333333333333", "1.7", "7"),
+            "23073.9380952380952380952381"
+        );
+        assert_eq!(
+            fmt(py_mul(d("3.333333333333333333333333333"), d("3"))),
+            "9.999999999999999999999999999"
+        );
+        assert_eq!(
+            fmt(py_add(d("0.6666666666666666666666666667"), d("1000"))),
+            "1000.666666666666666666666667"
+        );
         // Beyond 28 decimal places Decimal falls back to plain division.
         assert_eq!(py_div(d("0.01"), d("3")), d("0.01") / d("3"));
     }

@@ -35,8 +35,9 @@ adapters are still to come.
 - **Decimals.** Money, prices and quantities are `rust_decimal::Decimal`
   and contract decimal strings on the wire (`decimals::fmt` matches
   Python's `fmt`). Stored and served quotients (average fill and entry
-  prices, position and preview margins) use `decimals::py_div`, Python's
-  default context: 28 significant digits, half-even, so both services
+  prices, position and preview margins) are computed with
+  `decimals::py_div`, `py_mul` and `py_add`, Python's default context:
+  every step rounds half-even to 28 significant digits, so both services
   write and return the same text. Plain `Decimal` division keeps 28
   decimal places instead; where it remains (e.g. a price-band deviation
   shown in a risk check's `observed` text) a repeating quotient can differ
