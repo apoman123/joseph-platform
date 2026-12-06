@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import types
 from typing import Any
+
+import pytest
 
 from joseph_execution.adapters.brokers import shioaji_sidecar
 from joseph_execution.testing import fake_shioaji
@@ -222,8 +225,12 @@ def test_errors_carry_type_names_only() -> None:
     assert missing[1]["error"] == {"type": "ImportError"}
 
 
-def test_session_events_and_values() -> None:
-    """Session events pass through; SDK values become JSON."""
+def test_session_events_and_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Session events pass through; SDK values become JSON.
+
+    Args:
+        monkeypatch: Hides an installed ``shioaji`` from ``load_sdk``.
+    """
     api = fake_shioaji.FakeShioaji()
     output = io.StringIO()
     sidecar = shioaji_sidecar.Sidecar(_sdk(api), output)
@@ -251,6 +258,9 @@ def test_session_events_and_values() -> None:
     info = types.SimpleNamespace(base=types.SimpleNamespace(exchange="OTC"))
     assert shioaji_sidecar.exchange_of(info) == "OTC"
     assert shioaji_sidecar.exchange_of(None) == ""
+    # The sinopac extra may install the real SDK; load_sdk must still
+    # report a missing one as None.
+    monkeypatch.setitem(sys.modules, "shioaji", None)
     assert shioaji_sidecar.load_sdk() is None
 
 
