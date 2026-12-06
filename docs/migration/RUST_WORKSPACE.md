@@ -278,6 +278,32 @@ and `heartbeat` reports the newest sequence. The `signals` channel requires a
 The Rust service does not publish `feed_health` yet and answers it with
 `UNSUPPORTED`.
 
+### Seconds bars
+
+No crypto venue publishes sub-minute klines, so `1s`, `5s`, `15s` and `30s`
+bars are built from public trades, as the Python service builds them
+(`joseph_market_core::trade_bars`, a rule-for-rule port checked against the
+Python builder's output by `tools/trade_bar_vectors.py`). OHLC come from the
+trade prices, volume and quote turnover are sums, `trade_count` counts trade
+records (`null` where the venue aggregates fills), and taker buy volume sums
+the buyer-aggressed quantity (`null` when a trade's side is unknown). Bars
+exist only where the trades are known to be complete: quiet seconds between
+two trades become flat, zero-volume bars at the previous close, nothing is
+filled across an outage, before the first trade or after the last one, and
+the first bar of a stream without a backfill is partial and dropped.
+
+| Venue | History | Live | Labels |
+| --- | --- | --- | --- |
+| Binance USDⓈ-M perpetuals | `aggTrades` over REST, at most 5 requests a call, spaced 250 ms apart, reaching back 48 hours; only the fully covered part, at most the newest 10,000 bars, and the bar at the live edge stays open | `<symbol>@aggTrade`, primed from the previous bar over REST and backfilled after a reconnect | `binance.trades.rest`, `binance.trades` |
+| Hyperliquid | None: bars exist only from a live session; the rest of a window is a gap | `trades` subscription; its replay of recent trades proves continuity after a short reconnect | `hyperliquid.trades` |
+| DEMO | Synthetic trades | Synthetic trades on the clock | `mock.trades` |
+
+Binance spot symbols have no seconds bars, as in Python. A batch's `source`
+is `{venue}.trades` while a live session runs (or without a trade history)
+and `{venue}.trades.rest` otherwise. A live bar becomes final when a later
+trade arrives or when a frame (the venue's heartbeat reply counts) arrives
+1.5 seconds after its end; a late trade re-emits it as a revision.
+
 ### DEMO venue
 
 `JOSEPH_RUST_SOURCE=mock` serves the Market service's deterministic DEMO
@@ -292,10 +318,11 @@ stock), snapshots carry funding and open interest for the perpetuals and
 the latest completed session for the stock, order books are built around
 the snapshot, and the candle stream updates every second and closes bars on
 the clock. Every value is labeled `DEMO` with the source `mock`; the venue is
-never tradable live. The synthetic public trades and the seconds bars built
-from them are not ported, because the Rust service has no trade routes or
-seconds timeframes yet. The cross-service system tests run the Rust Market
-service on this venue.
+never tradable live. `10m` and `45m` bars are generated natively, and the
+venue synthesizes public trades per minute that add up exactly to the
+minute's bar, from which its `1s`, `5s`, `15s` and `30s` bars are folded
+(source `mock.trades`), all value for value as in Python. The
+cross-service system tests run the Rust Market service on this venue.
 
 ## Scripts API
 
