@@ -16,6 +16,9 @@ venues, instruments, candles of every DEMO instrument at several
 timeframes, snapshots and order books. Its data is a pure function of time,
 so the Rust DEMO venue must reproduce it value for value.
 
+It records the static capabilities of the keyless crypto venues as well
+(``venue-capabilities.json``), which the Rust ``/v1/venues`` lists.
+
 Run from the repository root::
 
     uv run --project joseph-market-engine \
@@ -316,6 +319,42 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
 """Request cases of the DEMO venue goldens, at every clock."""
 
 
+CRYPTO_VENUES = (
+    "binance,bybit,okx,coinbase,kraken,hyperliquid,bitget,deriv,mexc,lighter"
+)
+"""Keyless venues whose static capabilities the Rust ``/v1/venues`` reuses."""
+
+
+def build_venue_capabilities() -> list[object]:
+    """Records the contract capabilities of every keyless crypto venue.
+
+    The venues are built offline (every request answers 503) without trade
+    recording, so only the adapters' static capabilities and the engine's
+    aggregated timeframes appear; feed health is runtime state and is left
+    out.
+
+    Returns:
+        The ``capabilities`` object of each venue in configuration order.
+    """
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": CRYPTO_VENUES,
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+        }
+    )
+    with respx.mock(assert_all_called=False) as routes:
+        routes.route().mock(return_value=httpx.Response(503))
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(NOW_MS)
+        )
+        app = bootstrap.create_application(container)
+        with testclient.TestClient(app) as client:
+            response = client.get("/v1/venues")
+            response.raise_for_status()
+            return [row["capabilities"] for row in response.json()["venues"]]
+
+
 def build_demo() -> dict[str, object]:
     """Runs the Python application with the DEMO venue at fixed clocks.
 
@@ -390,6 +429,7 @@ def build() -> dict[str, object]:
             }
     documents["candle-batch-split.json"] = _batch_roundtrip()
     documents["demo-venue.json"] = build_demo()
+    documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {
         "now_ms": NOW_MS,
         "stale_after_ms": settings.snapshot_stale_after_ms,

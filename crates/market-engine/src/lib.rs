@@ -8,6 +8,7 @@ pub mod fixture;
 pub mod metrics;
 mod orderbook;
 pub mod scripts;
+pub mod venue_status;
 
 use api::{V1, V1Options};
 use axum::{
