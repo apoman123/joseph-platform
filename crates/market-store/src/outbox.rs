@@ -10,7 +10,7 @@ use crate::{
     sql::{from_db, from_db_opt, json_text, parse_json, to_db},
 };
 use serde_json::Value;
-use sqlx::{AssertSqlSafe, Row, any::AnyRow};
+use sqlx::{AnyConnection, AssertSqlSafe, Row, any::AnyRow};
 
 /// Longest stored error text, as in the Python outbox.
 const ERROR_LEN: usize = 2_000;
@@ -109,33 +109,43 @@ fn truncate(error: &str) -> String {
     error.chars().take(ERROR_LEN).collect()
 }
 
+/// Inserts `record` on `conn` unless its key or ID exists; returns whether
+/// it was new. Joins the transaction open on `conn`, if any.
+pub(crate) async fn enqueue_on(
+    conn: &mut AnyConnection,
+    record: &DeliveryRecord,
+) -> Result<bool, StoreError> {
+    let result = sqlx::query(AssertSqlSafe(format!(
+        "INSERT INTO alert_outbox ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
+             $10, $11, $12) ON CONFLICT DO NOTHING"
+    )))
+    .bind(record.delivery_id.as_str())
+    .bind(record.idempotency_key.as_str())
+    .bind(record.tenant_id.as_str())
+    .bind(record.channel.as_str())
+    .bind(record.target.as_str())
+    .bind(json_text(&record.payload)?)
+    .bind(record.status.as_str())
+    .bind(i64::from(record.attempts))
+    .bind(to_db(record.next_attempt_ms, "next_attempt_ms")?)
+    .bind(record.last_error.as_deref())
+    .bind(to_db(record.created_at_ms, "created_at_ms")?)
+    .bind(
+        record
+            .delivered_at_ms
+            .map(|ms| to_db(ms, "delivered_at_ms"))
+            .transpose()?,
+    )
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 impl SqlStore {
     /// Inserts `record` unless its key or ID exists.
     async fn enqueue_delivery(&self, record: &DeliveryRecord) -> Result<bool, StoreError> {
-        let result = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO alert_outbox ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
-             $10, $11, $12) ON CONFLICT DO NOTHING"
-        )))
-        .bind(record.delivery_id.as_str())
-        .bind(record.idempotency_key.as_str())
-        .bind(record.tenant_id.as_str())
-        .bind(record.channel.as_str())
-        .bind(record.target.as_str())
-        .bind(json_text(&record.payload)?)
-        .bind(record.status.as_str())
-        .bind(i64::from(record.attempts))
-        .bind(to_db(record.next_attempt_ms, "next_attempt_ms")?)
-        .bind(record.last_error.as_deref())
-        .bind(to_db(record.created_at_ms, "created_at_ms")?)
-        .bind(
-            record
-                .delivered_at_ms
-                .map(|ms| to_db(ms, "delivered_at_ms"))
-                .transpose()?,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() == 1)
+        let mut conn = self.pool.acquire().await?;
+        enqueue_on(&mut conn, record).await
     }
 
     /// Claims due deliveries at `now_ms` for `lease_ms`, up to `limit`.

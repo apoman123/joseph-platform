@@ -98,10 +98,11 @@ pub fn build_signals(
             } else {
                 (None, None, None)
             };
+            // Half-even, like Python's quantize; no risk means no rr.
             let rr = match (entry, stop, target) {
                 (Some(entry), Some(stop), Some(target)) if entry != stop => Some(
                     ((target - entry).abs() / (entry - stop).abs())
-                        .round_dp_with_strategy(2, RoundingStrategy::ToNegativeInfinity),
+                        .round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven),
                 ),
                 _ => None,
             };
@@ -157,5 +158,40 @@ mod tests {
     fn derives_ids_like_python() {
         assert_eq!(signal_id_for("k").len(), 36);
         assert!(signal_id_for("k").starts_with("sig-"));
+    }
+
+    /// Builds a strategy result whose newest closed bar queued `order`.
+    fn result_with(order: Value) -> ScriptResult {
+        serde_json::from_value(json!({
+            "script_id": "builtin:x", "version": 0, "kind": "strategy",
+            "source_hash": "h", "instrument_id": "mock:perp:BTCUSD", "tf": "1m",
+            "bars_count": 1, "feed_state": "DEMO", "data_source": "mock",
+            "complete": true, "overlay": true, "plots": [], "fills": [],
+            "equity_curve": [], "metrics": {}, "orders": [order],
+            "bar_closes": {"0": 60_000},
+        }))
+        .unwrap()
+    }
+
+    /// Rounds reward/risk half-even and leaves it out without a risk.
+    #[test]
+    fn reward_risk_rounds_half_even_and_needs_a_risk() {
+        let activation: StrategyActivation = serde_json::from_value(json!({
+            "script_id": "builtin:x", "instrument_ids": ["mock:perp:BTCUSD"], "tf": "1m",
+            "activation_id": "act-1", "name": "X", "source_hash": "h",
+            "strategy_version_id": "builtin:x:vh", "state": "ACTIVE",
+            "created_at_ms": 0, "updated_at_ms": 0,
+        }))
+        .unwrap();
+        let rr = |stop: f64, target: f64| {
+            let order = json!({"time_ms": 0, "action": "long", "quantity": 1.0,
+                "reference": 100.0, "stop": stop, "target": target, "status": "pending"});
+            let signals =
+                build_signals(&activation, "t", "mock:perp:BTCUSD", &result_with(order), 1);
+            signals[0]["rr"].clone()
+        };
+        // 1.996: floor would give 1.99; the contract normalizes 2.00 to "2".
+        assert_eq!(rr(99.5, 100.998), json!("2"));
+        assert_eq!(rr(100.0, 110.0), Value::Null);
     }
 }

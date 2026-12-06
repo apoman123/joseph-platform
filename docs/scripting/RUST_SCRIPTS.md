@@ -8,8 +8,9 @@ sandbox. The roles, inputs and outputs mean the same as in Python, so read
 the [overview](README.md) first. Rust and Python scripts can run side by side.
 
 > **Status.** The SDK, the runner and the build helper exist as crates
-> (migration stage 4). The script editor, `/v1/scripts` and the catalog do not
-> accept Rust versions yet.
+> (migration stage 4). The Rust Market service installs built modules as
+> catalog scripts (see [Installing a module](#installing-a-module)); the
+> script editor and tenant `/v1/scripts` versions accept Python source only.
 
 ## Contents
 
@@ -205,6 +206,26 @@ unit and `panic = "abort"`.
 A guest may use any crate that compiles for `wasm32-unknown-unknown` without
 host imports. Crates that need WASI, `wasm-bindgen` or JavaScript are refused
 when the module loads.
+
+## Installing a module
+
+The Rust Market service loads every `*.wasm` file of the directory named by
+`JOSEPH_SCRIPT_WASM_DIR` at start, the way the Python service loads plugin
+packages. A module becomes the catalog script `plugin:wasm:<id>`, where
+`<id>` is its declaration id, so it never shadows a built-in or a tenant
+script. The catalog lists it with origin `plugin`, its file name as
+`package`, the SDK version as `package_version` and the SHA-256 of the module
+as `source_hash`; a rebuilt module is a new version, and activations pinned
+to the old hash report that the installed code changed. Its source is not
+published. `JOSEPH_SCRIPT_PLUGINS_DISABLED` and
+`JOSEPH_SCRIPT_PLUGINS_REQUIRED` accept these ids too. A file that is not a
+valid guest is skipped and reported in the catalog's `failures` with the
+entry point `wasm`.
+
+Installed modules run wherever catalog scripts run: `/run`, batches, the
+batch stream, scans and strategy activations. Integer input bounds of an
+integer input are listed as integers. The Python Market service does not
+load Wasm modules.
 
 ## Running a job
 

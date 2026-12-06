@@ -61,6 +61,8 @@ from joseph.market_data.domain import trades as trades_lib
 _MINUTE_MS = 60_000
 _MASK = (1 << 64) - 1
 _SOURCE = "mock"
+_PERCENT_STEP = decimal.Decimal("0.0001")
+"""Precision of DEMO ``change_24h_pct``: four decimals, rounded half-even."""
 _TRADE_SOURCE = "mock.trades"
 # Most recent minutes of trades generated per call (a page cap): 6 hours.
 _MAX_TRADE_MINUTES = 360
@@ -1027,7 +1029,10 @@ class MockAdapter:
                 turnover, decimal.Decimal("0.01")
             ),
             volume_24h_base=volume,
-            change_24h_pct=(last - first_open) / first_open * decimals.HUNDRED,
+            change_24h_pct=decimals.round_to_step(
+                (last - first_open) / first_open * decimals.HUNDRED,
+                _PERCENT_STEP,
+            ),
             funding=self._funding(instrument, spec, now),
             open_interest=market.OpenInterest(
                 instrument_id=instrument,
@@ -1097,8 +1102,11 @@ class MockAdapter:
             turnover = decimals.round_to_step(
                 session.base_volume * session.close, decimal.Decimal("0.01")
             )
-            change_pct = (
-                (session.close - session.open) / session.open * decimals.HUNDRED
+            change_pct = decimals.round_to_step(
+                (session.close - session.open)
+                / session.open
+                * decimals.HUNDRED,
+                _PERCENT_STEP,
             )
         return market.MarketSnapshot(
             instrument_id=instrument,

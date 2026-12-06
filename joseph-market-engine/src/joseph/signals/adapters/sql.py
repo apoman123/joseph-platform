@@ -10,6 +10,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
+from joseph.platform import db
 from joseph.signals.app import ports
 from joseph.signals.domain import signal as signal_domain
 
@@ -100,33 +101,38 @@ class SqlSignalRepository:
         """
         self.engine = engine
 
-    def add(self, signal: signal_domain.Signal) -> bool:
+    def add(
+        self,
+        signal: signal_domain.Signal,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Stores a signal once per ``(tenant, dedupe_key)``.
 
         Args:
             signal: Signal.
+            connection: Open transaction on this database to join, or None
+                for a transaction of its own.
 
         Returns:
             True when stored, False for a duplicate (same dedupe key or
             signal id).
         """
+        values = {
+            "signal_id": signal.signal_id,
+            "tenant_id": signal.tenant_id,
+            "dedupe_key": signal.dedupe_key,
+            "strategy_id": signal.strategy_id,
+            "strategy_version_id": signal.strategy_version_id,
+            "instrument_id": signal.instrument_id,
+            "kind": signal.kind,
+            "bar_close_ms": signal.bar_close_ms,
+            "body_json": json.dumps(signal.to_contract(), sort_keys=True),
+        }
+        if connection is not None:
+            return db.insert_or_ignore(connection, SIGNALS, values)
         try:
             with self.engine.begin() as conn:
-                conn.execute(
-                    SIGNALS.insert().values(
-                        signal_id=signal.signal_id,
-                        tenant_id=signal.tenant_id,
-                        dedupe_key=signal.dedupe_key,
-                        strategy_id=signal.strategy_id,
-                        strategy_version_id=signal.strategy_version_id,
-                        instrument_id=signal.instrument_id,
-                        kind=signal.kind,
-                        bar_close_ms=signal.bar_close_ms,
-                        body_json=json.dumps(
-                            signal.to_contract(), sort_keys=True
-                        ),
-                    )
-                )
+                conn.execute(SIGNALS.insert().values(**values))
         except sa.exc.IntegrityError:
             return False
         return True

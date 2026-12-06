@@ -190,7 +190,8 @@ async fn webhook_signs_python_json() {
     );
 }
 
-/// Execution: service token, signal id as idempotency key, 409 delivered.
+/// Execution: service token, signal id as idempotency key; a 409 is a real
+/// conflict, retried and never counted as delivered.
 #[tokio::test]
 async fn execution_forwards_entries() {
     let mock = Mock::start().await;
@@ -201,6 +202,9 @@ async fn execution_forwards_entries() {
     };
     let delivery = record("EXECUTION", "execution-engine");
     mock.reply(409, "{}");
+    let conflict = execution.send(&http, &delivery).await.unwrap_err();
+    assert!(conflict.retryable, "{}", conflict.message);
+    mock.reply(202, "{}");
     execution.send(&http, &delivery).await.unwrap();
     let sent = mock.take().remove(0);
     assert_eq!(sent.path, "/internal/v1/signals");

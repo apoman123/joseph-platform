@@ -129,6 +129,10 @@ async fn alert_routes_match_the_python_goldens() {
         execution_url: None,
         service_token: None,
         forward_signals: true,
+        docker: Default::default(),
+        wasm_dir: None,
+        disabled: Vec::new(),
+        required: Vec::new(),
     };
     let scripts = ScriptsHost::start(settings, Some(store.clone()))
         .await

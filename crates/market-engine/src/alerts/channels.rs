@@ -305,8 +305,10 @@ pub struct Execution {
 }
 
 impl Execution {
-    /// Posts the contract signal to `/internal/v1/signals`; 200, 201, 202
-    /// and 409 count as delivered.
+    /// Posts the contract signal to `/internal/v1/signals`; 200, 201 and
+    /// 202 count as delivered. Execution answers a redelivered signal with
+    /// 202, so a 409 is a real conflict (such as a concurrent write) and is
+    /// retried with backoff, never counted as delivered.
     pub async fn send(&self, http: &Client, record: &DeliveryRecord) -> Result<(), DeliveryError> {
         let secrets = [self.token.as_str()];
         let signal_id = py_str(record.payload.get("signal_id").or(Some(&json!(""))));
@@ -322,10 +324,13 @@ impl Execution {
             .send()
             .await
             .map_err(|err| transport_error("execution", err, &secrets))?;
-        if matches!(response.status().as_u16(), 200 | 201 | 202 | 409) {
+        let status = response.status().as_u16();
+        if matches!(status, 200..=202) {
             return Ok(());
         }
-        Err(status_error("execution", response, &secrets).await)
+        let mut error = status_error("execution", response, &secrets).await;
+        error.retryable |= status == 409;
+        Err(error)
     }
 }
 

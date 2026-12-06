@@ -224,13 +224,25 @@ pub async fn save(
              scripts",
         ));
     }
-    let entry = host.resolve(&request.script_id)?;
+    let pinned = (request.version > 0).then_some(request.version);
+    let entry = host
+        .resolve(&principal.tenant_id, &request.script_id, pinned)
+        .await?;
     if !["alert", "indicator", "strategy"].contains(&entry.kind.as_str()) {
         return Err(V1Error::validation(
             "this script role cannot publish alert conditions",
         ));
     }
-    check_inputs(entry, &request.inputs)?;
+    // Tenant scripts check their inputs with ctx.input at run time.
+    if let Some(catalog) = entry.entry() {
+        check_inputs(catalog, &request.inputs)?;
+    }
+    if request.enabled && !host.runnable(&entry) {
+        return Err(V1Error::unsupported(
+            "enable the Docker script runtime before enabling alerts on your own scripts; \
+             built-in alerts run without it",
+        ));
+    }
     let store = store(host)?;
     let owned: BTreeSet<String> = store
         .subscriptions(&principal.tenant_id)
@@ -267,7 +279,7 @@ pub async fn save(
         last_checked_ms: None,
         emitted: 0,
         source_hash: Some(entry.source_hash.clone()),
-        title: entry.title.clone(),
+        title: entry.name.clone(),
     };
     let row = job.row(&principal.tenant_id);
     let saved = match &previous {
@@ -386,7 +398,8 @@ async fn run(
     job: &mut AlertJob,
     text: &str,
 ) -> Result<Option<usize>, V1Error> {
-    let entry = host.resolve(&job.script_id)?;
+    let pinned = (job.version > 0).then_some(job.version);
+    let entry = host.resolve(tenant_id, &job.script_id, pinned).await?;
     if job
         .source_hash
         .as_ref()
@@ -411,7 +424,9 @@ async fn run(
         commission_bps: 0.0,
         slippage_bps: 0.0,
     };
-    let result = host.run(v1, &job.script_id, &request, tf, None).await?;
+    let result = host
+        .run(v1, tenant_id, &job.script_id, &request, tf, None)
+        .await?;
     let current = store
         .body(BodyTable::ScriptJobs, tenant_id, &job.job_id)
         .await

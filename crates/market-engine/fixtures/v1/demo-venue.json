@@ -7748,7 +7748,7 @@
           "spread_pct": "0.001996",
           "turnover_24h_quote": "6762551554.11",
           "volume_24h_base": "67008.28",
-          "change_24h_pct": "-3.054470323428729509425640024",
+          "change_24h_pct": "-3.0545",
           "funding": {
             "instrument_id": "mock:perp:BTCUSD",
             "rate": "0.0001",
@@ -7791,7 +7791,7 @@
           "spread_pct": "0.006054",
           "turnover_24h_quote": "3495209079.63",
           "volume_24h_base": "1004790.16",
-          "change_24h_pct": "1.329181224365790672945465593",
+          "change_24h_pct": "1.3292",
           "funding": {
             "instrument_id": "mock:perp:ETHUSD",
             "rate": "0.0013",
@@ -7834,7 +7834,7 @@
           "spread_pct": "0.139744",
           "turnover_24h_quote": "2849730489.77",
           "volume_24h_base": "15093266.4",
-          "change_24h_pct": "-0.9507369681163757628875896493",
+          "change_24h_pct": "-0.9507",
           "funding": {
             "instrument_id": "mock:perp:SOLUSD",
             "rate": "0.00005",
@@ -7877,7 +7877,7 @@
           "spread_pct": "0.020544",
           "turnover_24h_quote": "431998259.56",
           "volume_24h_base": "2980943",
-          "change_24h_pct": "0.940307863759838406352302013",
+          "change_24h_pct": "0.9403",
           "funding": null,
           "open_interest": null,
           "feed_state": "DEMO",
@@ -15882,7 +15882,7 @@
           "spread_pct": "0.001989",
           "turnover_24h_quote": "6605196767.18",
           "volume_24h_base": "65570.318",
-          "change_24h_pct": "-0.6866855300258260126710417809",
+          "change_24h_pct": "-0.6867",
           "funding": {
             "instrument_id": "mock:perp:BTCUSD",
             "rate": "0.0001",
@@ -15925,7 +15925,7 @@
           "spread_pct": "0.006018",
           "turnover_24h_quote": "3419376787.97",
           "volume_24h_base": "989083.93",
-          "change_24h_pct": "3.64052151703246116836446794",
+          "change_24h_pct": "3.6405",
           "funding": {
             "instrument_id": "mock:perp:ETHUSD",
             "rate": "0.0013",
@@ -15968,7 +15968,7 @@
           "spread_pct": "0.139919",
           "turnover_24h_quote": "2780998144.96",
           "volume_24h_base": "14786592.8",
-          "change_24h_pct": "-2.027533221046814976967095091",
+          "change_24h_pct": "-2.0275",
           "funding": {
             "instrument_id": "mock:perp:SOLUSD",
             "rate": "0.00005",
@@ -16011,7 +16011,7 @@
           "spread_pct": "0.019526",
           "turnover_24h_quote": "233370995.2",
           "volume_24h_base": "1518848",
-          "change_24h_pct": "-2.802378542510121457489878543",
+          "change_24h_pct": "-2.8024",
           "funding": null,
           "open_interest": null,
           "feed_state": "DEMO",
