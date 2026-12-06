@@ -137,11 +137,14 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
         VENUE: Venue served.
         REST_SOURCE: Provenance label of REST candles and snapshots.
         WS_SOURCE: Provenance label of streamed bars.
+        SETTLE_MS: Live bars are polled, so a REST bar is final only
+            ``public_venue.POLL_SETTLE_MS`` after it ends.
     """
 
     VENUE = instruments.Venue.KRAKEN
     REST_SOURCE = "kraken.rest"
     WS_SOURCE = "kraken.ws"
+    SETTLE_MS = public_venue.POLL_SETTLE_MS
 
     def capabilities(self) -> capabilities.VenueCapabilities:
         """Returns what this adapter serves.
@@ -164,6 +167,7 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
                 "Weekly bars open on Thursdays and are not offered.",
             ),
             docs_url=DOCS_URL,
+            settle_ms=self.SETTLE_MS,
         )
 
     async def _result(

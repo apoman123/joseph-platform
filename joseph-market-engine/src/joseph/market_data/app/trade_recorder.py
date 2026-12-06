@@ -32,9 +32,10 @@ aggregates plus coverage intervals, so history accumulates across restarts:
   ``retention_ms`` (``JOSEPH_TRADE_BAR_RETENTION_DAYS``).
 
 Archive writes and prunes run on one writer thread, in order, never on the
-event loop: a write that waits for the database (another transaction such
-as a day import holding the SQLite write lock or a PostgreSQL row lock)
-would otherwise stall every request and stream of the service, long enough
+event loop: a write that waits for the database (a commit or WAL
+checkpoint flushing to a slow disk, or another transaction such as a day
+import holding the SQLite write lock or a PostgreSQL row lock) would
+otherwise stall every request and stream of the service, long enough
 for WebSocket clients to drop with a keepalive ping timeout.
 
 The recorder is also the ``RecordedTrades`` read side of the service:
