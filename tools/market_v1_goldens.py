@@ -6,9 +6,9 @@ r"""Records Python Market v1 responses as goldens for the Rust service.
 Runs the existing Python Market application in process with the recorded
 Binance USD-M fixtures (no network) and a fixed clock, then writes the
 responses of ``/v1/instruments``, ``/v1/market/snapshot`` and ``/v1/candles``
-request cases (including ``10m`` bars the engine folds from ``5m``), plus serializer round-trip fixtures, under
-``crates/market-engine/fixtures/v1/``. Trace IDs are removed from error
-bodies because they are random per request.
+request cases (including ``10m`` bars the engine folds from ``5m``), plus
+serializer round-trip fixtures, under ``crates/market-engine/fixtures/v1/``.
+Trace IDs are removed from error bodies because they are random per request.
 
 It also records the deterministic DEMO venue (``mock``) at two fixed clocks,
 one inside an XNYS session and one on a weekend, in ``demo-venue.json``:
