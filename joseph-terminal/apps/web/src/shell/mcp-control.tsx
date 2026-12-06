@@ -38,10 +38,8 @@ import {
 import type {TerminalRuntime} from '../composition/runtime';
 import {useStore, type WebFeature} from './react-bindings';
 import {shellManifest} from '../features/shell/manifest';
-import {
-  importWorkspaceFile,
-  screenshotCaption,
-} from '../features/shell/chart-tools-feature';
+import {screenshotCaption} from '../features/shell/chart-tools-feature';
+import {importWorkspaceFile} from '../features/shell/workspace-files';
 import styles from './script-ui.module.css';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
 
@@ -113,7 +111,12 @@ export async function applyTerminalAction(
       );
     }
     if (
-      ['workspace.export', 'workspace.share', 'chart.screenshot'].includes(id)
+      [
+        'workspace.export',
+        'workspace.share',
+        'workspace.shareDesktop',
+        'chart.screenshot',
+      ].includes(id)
     ) {
       throw new Error(
         'Use export or screenshot operations to return an artifact; clipboard and downloads require a user gesture.'
@@ -365,7 +368,9 @@ function connectBrowserControl(
     socket = new WebSocket(`${runtime.config.marketWsUrl}/v1/terminal/control`);
     setStatus('Connecting browser control…');
     socket.onopen = () =>
-      void socket.send(JSON.stringify({token: runtime.config.devToken}));
+      void socket.send(
+        JSON.stringify({token: runtime.sessionTokens.current('market')})
+      );
     const publish = () => {
       if (socket.readyState === WebSocket.OPEN) {
         const message = JSON.stringify({
@@ -475,7 +480,7 @@ export function McpControl({
     () =>
       new HttpTransport({
         baseUrl: runtime.config.marketApiUrl ?? '',
-        getToken: () => runtime.config.devToken,
+        getToken: runtime.sessionTokens.provider('market'),
       }),
     [runtime]
   );

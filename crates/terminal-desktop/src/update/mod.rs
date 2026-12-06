@@ -29,6 +29,7 @@
 //! asks or has turned on automatic checks (off by default).
 
 pub mod install;
+pub mod package;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;

@@ -71,7 +71,9 @@ import {
 } from '@joseph/terminal-shell';
 import type {WebFeature, WebView} from '../shell/react-bindings';
 import {buildClients} from './clients';
+import {detectDesktopBridge, type DesktopBridge} from './desktop-bridge';
 import {readConfig, type TerminalConfig} from './env';
+import {createSessionTokens, type SessionTokens} from './session-tokens';
 
 /** Contract major version shipped by this build. */
 export const CONTRACT_VERSION = 1;
@@ -219,6 +221,11 @@ export interface RuntimeOptions {
    * @param action Applied action.
    */
   onAction?: (action: WorkspaceAction) => void;
+  /**
+   * Desktop shell bridge; detected from the page by default (null in a
+   * browser).
+   */
+  desktop?: DesktopBridge | null;
 }
 
 /** Everything the shell owns. */
@@ -229,6 +236,13 @@ export interface TerminalRuntime {
   config: TerminalConfig;
   /** Backend clients. */
   clients: BackendClients;
+  /**
+   * Market and Execution session tokens (OS keychain on desktop, the
+   * build-time development token in a browser).
+   */
+  sessionTokens: SessionTokens;
+  /** Desktop shell bridge, or null in a browser. */
+  desktop: DesktopBridge | null;
   /**
    * Exchange session calendars (engine `GET /v1/calendars/…/sessions`, or
    * generated in DEMO), shared by charts, replay, drawings and features.
@@ -377,7 +391,27 @@ export function createRuntime(
       ? {...doc, active_chart_id: pinned}
       : doc;
   const storage = createStorage();
-  const bundle = buildClients(config);
+  const toasts = createStore<readonly Toast[]>([]);
+  let toastSeq = 0;
+  const notifier: Notifier = {
+    notify(message, tone = 'info') {
+      toastSeq += 1;
+      const id = toastSeq;
+      // Keep at most four toasts; each disappears after 6 s.
+      toasts.update(list => [...list.slice(-3), {id, message, tone}]);
+      setTimeout(
+        () => void toasts.update(list => list.filter(t => t.id !== id)),
+        6000
+      );
+    },
+  };
+  const desktop =
+    options.desktop === undefined ? detectDesktopBridge() : options.desktop;
+  const sessionTokens = createSessionTokens(config, {
+    desktop,
+    onError: message => void notifier.notify(message, 'warning'),
+  });
+  const bundle = buildClients(config, sessionTokens);
   const market = bundle.clients.market;
   const calendars = new SessionCalendarCache(
     market.getSessions?.bind(market) ?? null
@@ -460,20 +494,6 @@ export function createRuntime(
   const slots = createSlotRegistry<WebView>();
   const chartLayers = createChartLayerRegistry();
   const events = createEventBus();
-  const toasts = createStore<readonly Toast[]>([]);
-  let toastSeq = 0;
-  const notifier: Notifier = {
-    notify(message, tone = 'info') {
-      toastSeq += 1;
-      const id = toastSeq;
-      // Keep at most four toasts; each disappears after 6 s.
-      toasts.update(list => [...list.slice(-3), {id, message, tone}]);
-      setTimeout(
-        () => void toasts.update(list => list.filter(t => t.id !== id)),
-        6000
-      );
-    },
-  };
   const capabilities = createStore<CapabilitySet>({
     names: new Set(bundle.capabilities),
   });
@@ -484,6 +504,8 @@ export function createRuntime(
     role,
     config,
     clients: bundle.clients,
+    sessionTokens,
+    desktop,
     calendars,
     capabilities,
     storage,

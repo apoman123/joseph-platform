@@ -154,6 +154,17 @@ pub struct AgentOutput {
     pub truncated: bool,
 }
 
+/// Returns whether the environment variable name `key` is `name`: exactly
+/// on Unix, ignoring ASCII case on Windows, whose environment names are
+/// case-insensitive (`Path` is the usual spelling there).
+pub fn env_name_is(key: &OsStr, name: &str) -> bool {
+    if cfg!(windows) {
+        key.to_str().is_some_and(|k| k.eq_ignore_ascii_case(name))
+    } else {
+        key == name
+    }
+}
+
 /// Returns the full path of `name` in the `PATH` value `path_var`, trying
 /// the extensions in `PATHEXT` on Windows.
 pub fn find_on_path(name: &str, path_var: &OsStr) -> Option<PathBuf> {
@@ -203,7 +214,7 @@ impl AgentBridge {
             Some(path) => Err(AgentError::NotFound(path.display().to_string())),
             None => env
                 .iter()
-                .find(|(key, _)| key == "PATH")
+                .find(|(key, _)| env_name_is(key, "PATH"))
                 .and_then(|(_, value)| find_on_path(name, value))
                 .ok_or_else(|| AgentError::NotFound(name.to_string())),
         }
@@ -235,7 +246,7 @@ impl AgentBridge {
             .envs(
                 parent_env
                     .iter()
-                    .filter(|(key, _)| PASSED_ENV.iter().any(|allowed| key == allowed))
+                    .filter(|(key, _)| PASSED_ENV.iter().any(|allowed| env_name_is(key, allowed)))
                     .map(|(k, v)| (k.as_os_str(), v.as_os_str())),
             )
             .stdin(Stdio::piped())
@@ -363,6 +374,15 @@ mod tests {
                 .iter()
                 .any(|v| v.contains("TOKEN") || v.contains("KEY"))
         );
+    }
+
+    /// Checks that environment names match exactly on Unix and without
+    /// case on Windows, where `PATH` is usually spelled `Path`.
+    #[test]
+    fn environment_names_follow_the_platform() {
+        assert!(env_name_is(OsStr::new("PATH"), "PATH"));
+        assert!(!env_name_is(OsStr::new("PATHX"), "PATH"));
+        assert_eq!(env_name_is(OsStr::new("Path"), "PATH"), cfg!(windows));
     }
 
     /// Checks prompt limits.
