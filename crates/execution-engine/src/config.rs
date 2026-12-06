@@ -96,6 +96,9 @@ pub struct Settings {
     /// Live crypto venue adapter settings (`JOSEPH_VENUE_*`,
     /// `JOSEPH_LIVE_STREAMS`).
     pub venues: crate::venues::VenueSettings,
+    /// Securities broker settings (`JOSEPH_IBKR_*`, `JOSEPH_SINOPAC_*`,
+    /// `JOSEPH_BROKER_RESYNC_INTERVAL_MS`).
+    pub brokers: joseph_execution_brokers::catalog::BrokerSettings,
 }
 
 impl std::fmt::Debug for Settings {
@@ -328,6 +331,10 @@ impl Settings {
                 .map_or(Ok(3), |raw| number("JOSEPH_DEMO_WALK_BPS", raw))?,
             bind,
             venues: crate::venues::VenueSettings::from_vars(vars)?,
+            brokers: joseph_execution_brokers::catalog::BrokerSettings::from_vars(&|name| {
+                vars.get(name).cloned()
+            })
+            .map_err(ConfigError)?,
         };
         settings.register_secrets();
         Ok(settings)
@@ -346,6 +353,9 @@ impl Settings {
         }
         if let Ok(text) = std::str::from_utf8(&self.preview_secret) {
             redact::register(text);
+        }
+        for secret in self.brokers.secrets() {
+            redact::register(&secret);
         }
     }
 
@@ -393,6 +403,7 @@ impl Settings {
             demo_walk_bps: 3,
             bind: SocketAddr::from(([127, 0, 0, 1], 0)),
             venues: crate::venues::VenueSettings::default(),
+            brokers: joseph_execution_brokers::catalog::BrokerSettings::default(),
         }
     }
 }
