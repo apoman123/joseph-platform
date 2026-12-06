@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import decimal
 
+import pytest
+
 from joseph_execution import bootstrap
 from joseph_execution.adapters import paper
 from joseph_execution.domain import enums
 from joseph_execution.domain import intents
+from joseph_execution.ports import trading
 from joseph_execution.testing import harness
 
 _Decimal = decimal.Decimal
@@ -211,6 +214,63 @@ async def test_reconciler_applies_missed_fills_and_flags_mismatch() -> None:
     assert report.cleared == 1
     allowed = await oms.submit_intent(_TENANT_A, _req(), "after-fix")
     assert allowed.decision.allowed
+
+
+async def test_reconciler_waits_for_fills_in_flight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A simulator fill not yet recorded makes the comparison wait.
+
+    The simulator's positions and fill ids are read in one step; while the
+    database lacks one of those fills (a fill in flight), the account is
+    not compared, so the position is not flagged. Once recorded, positions
+    agree; a lasting drift is flagged.
+    """
+    h = harness.build()
+    oms = h.container.services.oms
+    order = (
+        await oms.submit_intent(
+            _TENANT_A,
+            _req(order_type="limit", limit_price="94000", time_in_force="GTC"),
+            "k",
+        )
+    ).orders[0]
+    sim = h.container.paper
+    h.set_mark(harness.BTC, "93000")
+    await sim.tick()
+    sim.drain_events(harness.PAPER_A)
+    pulled = sim.list_recent_fills
+    hidden = [True]
+
+    async def late(
+        account_id: str, since_ms: int = 0
+    ) -> list[trading.VenueFill]:
+        """Lists no fill the first time (the fill is still in flight).
+
+        Args:
+            account_id: Account.
+            since_ms: Earliest fill time.
+
+        Returns:
+            Nothing once, then the simulator's fills.
+        """
+        if hidden:
+            hidden.pop()
+            return []
+        return list(await pulled(account_id, since_ms))
+
+    monkeypatch.setattr(sim, "list_recent_fills", late)
+    reconciler = h.container.services.reconciler
+    report = await reconciler.run_once()
+    assert report.mismatches == 0 and report.fills_applied == 0
+    report = await reconciler.run_once()
+    assert report.mismatches == 0 and report.fills_applied == 1
+    assert oms.get_order(_TENANT_A, order.order_id).state is _State.FILLED
+    state = sim._acct(harness.PAPER_A)
+    qty, entry = state.positions[harness.BTC]
+    state.positions[harness.BTC] = (qty * 2, entry)
+    report = await reconciler.run_once()
+    assert report.mismatches == 1
 
 
 async def test_cancel_timeout_is_resolved_by_reconciliation() -> None:

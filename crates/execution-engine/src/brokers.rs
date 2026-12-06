@@ -36,7 +36,8 @@ const LIVE_OPEN: &[OrderState] = &[
     OrderState::UnknownReconciling,
 ];
 
-/// Newest orders in [`LIVE_OPEN`] states scanned for accounts to bind.
+/// Newest LIVE orders in [`LIVE_OPEN`] states scanned for accounts to
+/// bind (the database filters the mode, so an idle pass reads no row).
 const BIND_SCAN: usize = 2_000;
 
 /// Returns the Joseph account -> broker account number lookup: the sealed
@@ -141,12 +142,12 @@ impl BrokerPump {
         let accounts = store.read(|uow| {
             let query = OrderQuery {
                 states: LIVE_OPEN.to_vec(),
+                mode: Some(OrderMode::Live),
                 limit: BIND_SCAN,
                 ..OrderQuery::default()
             };
             let ids: BTreeSet<String> = OrderRepository::list(uow.orders(), &query)
                 .into_iter()
-                .filter(|o| o.mode == OrderMode::Live)
                 .map(|o| o.account_id)
                 .collect();
             ids.into_iter()

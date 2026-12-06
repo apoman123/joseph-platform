@@ -193,6 +193,32 @@ impl Api {
         self.request(Method::POST, path, &[], Some(body), headers)
     }
 
+    /// Sends `POST path` with the JSON `body` (or none) and extra
+    /// `headers`; `None` on a transport error (a service that is gone).
+    pub fn try_post(
+        &self,
+        path: &str,
+        body: Option<&Value>,
+        headers: &[(&str, &str)],
+    ) -> Option<Reply> {
+        let label = format!("POST {}{path}", self.base);
+        let mut builder = self.builder(Method::POST, path);
+        if let Some(body) = body {
+            builder = builder.json(body);
+        }
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        let response = builder.send().ok()?;
+        let status = response.status().as_u16();
+        let text = response.text().ok()?;
+        Some(Reply {
+            request: label,
+            status,
+            text,
+        })
+    }
+
     /// Sends `PUT path` with the JSON `body` and extra `headers`.
     ///
     /// # Panics

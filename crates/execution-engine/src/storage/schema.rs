@@ -250,6 +250,24 @@ pub(crate) const STATEMENTS: &[&str] = &[
 	updated_at_ms BIGINT NOT NULL,
 	PRIMARY KEY (tenant_id, account_id)
 )",
+    // simulator_orders
+    "CREATE TABLE IF NOT EXISTS simulator_orders (
+	account_id VARCHAR(128) NOT NULL,
+	client_order_id VARCHAR(64) NOT NULL,
+	mode VARCHAR(16) NOT NULL,
+	accepted_ms BIGINT NOT NULL,
+	triggered BOOLEAN NOT NULL,
+	PRIMARY KEY (account_id, client_order_id)
+)",
+    // simulator_settlements
+    "CREATE TABLE IF NOT EXISTS simulator_settlements (
+	account_id VARCHAR(128) NOT NULL,
+	exchange_fill_id VARCHAR(128) NOT NULL,
+	mode VARCHAR(16) NOT NULL,
+	amount TEXT NOT NULL,
+	settles_at_ms BIGINT NOT NULL,
+	PRIMARY KEY (account_id, exchange_fill_id)
+)",
 ];
 
 /// Names of the tables the Python service owns, in creation order.
@@ -267,6 +285,8 @@ pub const TABLES: &[&str] = &[
     "positions",
     "reservations",
     "risk_limits",
+    "simulator_orders",
+    "simulator_settlements",
 ];
 
 /// SQLite triggers that make the audit chain append-only (Python

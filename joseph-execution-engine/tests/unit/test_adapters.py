@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import decimal
 from collections.abc import Callable
@@ -23,6 +24,7 @@ from joseph_execution.adapters.venues import catalog
 from joseph_execution.domain import accounts
 from joseph_execution.domain import enums
 from joseph_execution.domain import errors
+from joseph_execution.domain import market
 from joseph_execution.platform import clock as clock_lib
 from joseph_execution.ports import trading
 from joseph_execution.testing import harness
@@ -396,3 +398,129 @@ async def test_http_gateway_parses_market_engine_contracts() -> None:
     )
     assert await gateway.quote("binance:perp:BTCUSDT") is None
     await gateway.close()
+
+
+class _CountingGateway(market_static.StaticMarketDataGateway):
+    """A static gateway that counts quote reads.
+
+    Attributes:
+        quotes: Quote reads so far.
+    """
+
+    def __init__(self, clock: clock_lib.ManualClock) -> None:
+        """Initializes the gateway.
+
+        Args:
+            clock: Time source.
+        """
+        super().__init__(clock)
+        self.quotes = 0
+
+    async def quote(self, instrument_id: str) -> market.MarketQuote | None:
+        """Counts and returns the quote.
+
+        Args:
+            instrument_id: Instrument.
+
+        Returns:
+            The static quote.
+        """
+        self.quotes += 1
+        return await super().quote(instrument_id)
+
+
+def _resting(cid: str) -> trading.VenueOrderRequest:
+    """Builds a resting BTC GTC limit buy at 90,000.
+
+    Args:
+        cid: Client order id.
+
+    Returns:
+        The request.
+    """
+    return _req(
+        cid,
+        order_type=enums.OrderType.LIMIT,
+        limit_price=_Decimal(90000),
+        time_in_force=enums.TimeInForce.GTC,
+    )
+
+
+async def test_resting_orders_share_one_quote_per_instrument() -> None:
+    """A tick reads each instrument once; ticks reuse it within the interval.
+
+    Submissions always read fresh prices (and the first tick reuses that
+    read), a quote older than the interval is read again, and without an
+    interval every tick reads once.
+    """
+    clock = clock_lib.ManualClock()
+    gateway = _CountingGateway(clock)
+    quotes = paper.QuoteCache(gateway, clock, interval_ms=3_000)
+    sim = paper.PaperTradingAdapter(gateway, clock, quotes=quotes)
+    for index in range(5):
+        await sim.submit_order(_resting(f"rest-{index}"))
+    assert gateway.quotes == 5
+    await sim.tick()
+    assert gateway.quotes == 5
+    clock.advance(3_000)
+    await sim.tick()
+    assert gateway.quotes == 6
+    clock.advance(1_000)
+    await sim.tick()
+    assert gateway.quotes == 6
+    clock.advance(2_000)
+    await sim.tick()
+    assert gateway.quotes == 7
+    every_tick = paper.PaperTradingAdapter(gateway, clock)
+    for index in range(3):
+        await every_tick.submit_order(_resting(f"each-{index}"))
+    before = gateway.quotes
+    await every_tick.tick()
+    await every_tick.tick()
+    assert gateway.quotes == before + 2
+
+
+class _SlowGateway(market_static.StaticMarketDataGateway):
+    """A static gateway whose first quote waits until released.
+
+    Attributes:
+        release: Set to let the waiting quote answer.
+    """
+
+    def __init__(self, clock: clock_lib.ManualClock) -> None:
+        """Initializes the gateway.
+
+        Args:
+            clock: Time source.
+        """
+        super().__init__(clock)
+        self.release = asyncio.Event()
+
+    async def quote(self, instrument_id: str) -> market.MarketQuote | None:
+        """Waits for the release once, then returns the quote.
+
+        Args:
+            instrument_id: Instrument.
+
+        Returns:
+            The static quote.
+        """
+        if not self.release.is_set():
+            await self.release.wait()
+        return await super().quote(instrument_id)
+
+
+async def test_a_tick_never_matches_an_order_still_being_submitted() -> None:
+    """A tick during a submission's market read does not fill it again."""
+    clock = clock_lib.ManualClock()
+    gateway = _SlowGateway(clock)
+    sim = paper.PaperTradingAdapter(gateway, clock)
+    submitting = asyncio.create_task(sim.submit_order(_req("m1")))
+    await asyncio.sleep(0)
+    ticking = asyncio.create_task(sim.tick())
+    await asyncio.sleep(0)
+    gateway.release.set()
+    result = await submitting
+    await ticking
+    assert result.state.status is _State.FILLED
+    assert len(await sim.list_recent_fills("a")) == 1

@@ -14,6 +14,7 @@
 //! All modules share one stack (one test binary), started on first use.
 
 mod anchored_studies_system;
+mod crash_recovery_system;
 mod cross_service_system;
 mod demo_stock_system;
 mod end_to_end_signal_system;

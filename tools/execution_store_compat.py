@@ -600,7 +600,50 @@ def snapshot(
             out["deployments"][tenant] = [
                 d.to_contract() for d in uow.deployments.list(tenant)
             ]
+        out["simulator"] = {
+            mode.value: _simulator_state(uow, mode)
+            for mode in (enums.OrderMode.PAPER, enums.OrderMode.SHADOW)
+        }
     return out
+
+
+def _simulator_state(uow: Any, mode: enums.OrderMode) -> dict[str, Any]:
+    """Reads the simulator state of one mode.
+
+    Args:
+        uow: Active unit of work.
+        mode: PAPER or SHADOW.
+
+    Returns:
+        Order facts by ``account|client order id``, the fill ledger and the
+        sorted venue order ids.
+    """
+    return {
+        "orders": {
+            f"{account}|{client}": {
+                "accepted_ms": record.accepted_ms,
+                "triggered": record.triggered,
+            }
+            for (account, client), record in sorted(
+                uow.simulator.orders(mode).items()
+            )
+        },
+        "ledger": [
+            {
+                "account_id": f.account_id,
+                "exchange_fill_id": f.exchange_fill_id,
+                "realized_pnl": _fmt(f.realized_pnl),
+                "settlement": None
+                if f.settlement is None
+                else {
+                    "amount": _fmt(f.settlement.amount),
+                    "settles_at_ms": f.settlement.settles_at_ms,
+                },
+            }
+            for f in uow.simulator.ledger(mode)
+        ],
+        "exchange_order_ids": sorted(uow.simulator.exchange_order_ids(mode)),
+    }
 
 
 def _all_tenants(engine: sa.Engine) -> list[str]:

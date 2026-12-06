@@ -30,7 +30,7 @@ Stocks and ETFs follow the crypto path (`OrderIntent → Risk Gateway → OMS �
 | `protection.bracket_orders` | Need stop-market, limit and GTC orders (none on SinoPac, so no brackets) |
 
 - **Limits** are in the account currency. TWD accounts multiply the USD-sized defaults and hard caps by `JOSEPH_TWD_LIMIT_FACTOR` (default 30; a sizing convention, not an FX rate). Saved limits stay but are clamped to the new caps.
-- **Paper fills** happen only in session, clamp market fills into the daily limits, and settle as unsettled cash until the T+2 (Taiwan) or T+1 (US) session opens; unsettled proceeds count as buying power. The ledger is in memory.
+- **Paper fills** happen only in session, clamp market fills into the daily limits, and settle as unsettled cash until the T+2 (Taiwan) or T+1 (US) session opens; unsettled proceeds count as buying power. The ledger survives restarts: each securities fill stores its settlement with the fill.
 - **Taiwan fees** (paper and estimates): brokerage at the statutory maximum 0.1425% (no discounts or minimums) plus the transaction tax on sales by Taipei trade date: stocks 0.3% (the 0.15% day-trade rate is never applied, since it depends on the broker agreement and the whole day's trades); ETFs 0.1%; index bond ETFs 0 through 2026-12-31 (證券交易稅條例 §2-1), then 0.1% unless extended ([Maintenance](OPERATIONS.md#maintenance)). Leveraged, inverse, futures and active bond ETFs pay 0.1%. The broker statement decides.
 
 ## Credentials

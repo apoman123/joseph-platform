@@ -184,6 +184,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_MARKET_GATEWAY`, `JOSEPH_MARKET_URL` | `static`, `http://localhost:8000` | `http`: real market data for risk and paper fills; compose: `http`, `http://market:8000` |
 | `JOSEPH_BACKGROUND_TASKS`† | `true` | Outbox, paper ticker, reconciler, broker loops |
 | `JOSEPH_TICK_INTERVAL_MS`†, `JOSEPH_RECONCILE_INTERVAL_MS`† | `1000`, `10000` | Paper tick; reconciliation |
+| `JOSEPH_SIM_QUOTE_INTERVAL_MS`† | `3000` | With the `http` market gateway, how long resting paper orders reuse a Market quote (0: every tick); limits venue load |
 | `JOSEPH_STREAM_HEARTBEAT_S`†, `JOSEPH_DEMO_WALK_BPS`† | `15`, `3` | User-stream heartbeat; DEMO price walk |
 | `JOSEPH_PAPER_STARTING_EQUITY`†, `JOSEPH_PAPER_TWD_STARTING_CASH` | `100000`, `3000000` | Paper accounts (`off` disables TWD) |
 | `JOSEPH_TWD_LIMIT_FACTOR` | `30` | TWD multiple of USD-sized limits and hard caps; saved limits are clamped to the new caps |

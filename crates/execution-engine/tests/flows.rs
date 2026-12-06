@@ -3,26 +3,39 @@
 //! OMS -> PAPER -> audit over HTTP, SHADOW recording, the LIVE gate
 //! refusing without touching any adapter, restart recovery from the
 //! database (outbox resumes, unknown ACK reconciled without a second
-//! submit), the background loops with graceful shutdown, and the user
-//! stream.
+//! submit), the PAPER simulator surviving a crash (positions, cash and
+//! every kind of working order, on SQLite and PostgreSQL), the background
+//! loops with graceful shutdown, and the user stream.
 
 mod support;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use joseph_execution_core::decimals::fmt;
+use joseph_execution_core::demo_market::DemoMarket;
 use joseph_execution_core::domain::identity::Principal;
 use joseph_execution_core::domain::intents::OrderIntentRequest;
 use joseph_execution_core::domain::kill_switch::KillSwitch;
+use joseph_execution_core::domain::market::{
+    BookView, InstrumentMeta, MarketQuote, TradingSession,
+};
 use joseph_execution_core::enums::{
-    IntentSource, KillSwitchScope, OrderMode, OrderSide, OrderState, OrderType, TimeInForce,
+    IntentSource, KillSwitchScope, OrderMode, OrderSide, OrderState, OrderType, PositionEffect,
+    TimeInForce,
 };
 use joseph_execution_core::memory::ManualClock;
 use joseph_execution_core::paper::PaperVenue;
-use joseph_execution_core::ports::{Clock, MarketData, Store};
+use joseph_execution_core::ports::{
+    Clock, MarketData, OrderQuery, PortResult, Store, TradingAdapter,
+};
+use joseph_execution_engine::app::Engine;
 use joseph_execution_engine::jobs::{Jobs, enforce_kill_switches, pump_simulators};
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, Connection, Executor};
 use support::{
     BTC, PAPER_A, SERVICE_TOKEN, START_MS, TOKEN_A, TOKEN_B, TempDir, engine, engine_with,
     engine_with_ids, serve, sqlite_url,
@@ -374,6 +387,256 @@ async fn restart_resumes_the_outbox_and_reconciles_unknown_acks() {
         2,
         "the pending SUBMIT was sent once and the unknown ACK was not resent"
     );
+}
+
+/// Market data whose quotes can be switched off (the simulator then leaves
+/// a market order ACKNOWLEDGED, as when Market fails at submission).
+struct QuietMarket {
+    /// Delegate.
+    inner: Arc<DemoMarket>,
+    /// Quotes are withheld while set.
+    quiet: AtomicBool,
+}
+
+impl MarketData for QuietMarket {
+    /// Returns the delegate's metadata.
+    fn instrument(&self, instrument_id: &str) -> PortResult<Option<InstrumentMeta>> {
+        self.inner.instrument(instrument_id)
+    }
+    /// Returns the delegate's quote unless quiet.
+    fn quote(&self, instrument_id: &str) -> PortResult<Option<MarketQuote>> {
+        if self.quiet.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.inner.quote(instrument_id)
+    }
+    /// Returns the delegate's book unless quiet.
+    fn order_book(&self, instrument_id: &str, depth: usize) -> PortResult<Option<BookView>> {
+        if self.quiet.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.inner.order_book(instrument_id, depth)
+    }
+    /// Returns the delegate's sessions.
+    fn sessions(
+        &self,
+        calendar: &str,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> PortResult<Option<Vec<TradingSession>>> {
+        self.inner.sessions(calendar, start_ms, end_ms)
+    }
+    /// Returns the delegate's previous close.
+    fn previous_close(&self, instrument_id: &str) -> PortResult<Option<Decimal>> {
+        self.inner.previous_close(instrument_id)
+    }
+}
+
+/// Returns tenant A's resting GTC BTC limit buy at `price`.
+fn limit_buy(price: &str) -> OrderIntentRequest {
+    let mut request = market_buy("0.010");
+    request.order_type = OrderType::Limit;
+    request.time_in_force = TimeInForce::Gtc;
+    request.limit_price = Some(price.parse().unwrap());
+    request
+}
+
+/// Returns the state of the order of tenant A's intent `key` on `engine`.
+fn state_of(engine: &Engine, key: &str) -> OrderState {
+    let order = engine
+        .oms
+        .lookup(&tenant_a(), key)
+        .unwrap()
+        .unwrap()
+        .orders
+        .remove(0);
+    order.state
+}
+
+/// What a client and the reconciler see of tenant A's paper account: the
+/// account summary, the simulator's balances, positions and open orders.
+fn paper_view(engine: &Engine) -> Value {
+    let snapshot = engine.paper.account_snapshot(PAPER_A).unwrap();
+    let positions: Vec<Value> = engine
+        .paper
+        .list_positions(PAPER_A)
+        .unwrap()
+        .iter()
+        .map(|p| json!([p.instrument_id, fmt(p.signed_qty), p.entry_price.map(fmt)]))
+        .collect();
+    let mut orders: Vec<Value> = engine
+        .paper
+        .list_open_orders(PAPER_A)
+        .unwrap()
+        .iter()
+        .map(|o| json!([o.client_order_id, o.status.as_str(), fmt(o.filled_base)]))
+        .collect();
+    orders.sort_by_key(Value::to_string);
+    json!({
+        "summary": engine.accounts.summary(&tenant_a(), PAPER_A).unwrap(),
+        "equity": snapshot.equity.to_string(),
+        "settled_cash": snapshot.settled_cash.map(|c| c.to_string()),
+        "positions": positions,
+        "open_orders": orders,
+    })
+}
+
+/// Runs the PAPER crash drill on the database at `url`: a first engine
+/// opens a position, rests a limit, triggers a stop-limit, leaves a cancel
+/// pending and an ACKNOWLEDGED market order, then dies; a second engine on
+/// the same database restores its simulator, reports the same state with
+/// no position mismatch, and completes every order.
+fn paper_crash_drill(url: &str) {
+    let clock = Arc::new(ManualClock::new(START_MS));
+    let quiet = Arc::new(QuietMarket {
+        inner: Arc::new(DemoMarket::new(clock.clone())),
+        quiet: AtomicBool::new(false),
+    });
+    let venue = Arc::new(PaperVenue::new(
+        quiet.clone() as Arc<dyn MarketData>,
+        clock.clone() as Arc<dyn Clock>,
+        "paper",
+    ));
+    let first = engine_with(Some(url), |_| {}, Some(venue), Some(clock.clone()));
+    let engine = &first.engine;
+    let set_mark = |mark: i64| {
+        engine
+            .demo_market
+            .as_ref()
+            .unwrap()
+            .set_mark(BTC, Decimal::from(mark), 1, None);
+        quiet.inner.set_mark(BTC, Decimal::from(mark), 1, None);
+    };
+    let submit = |key: &str, request: &OrderIntentRequest| {
+        let result = engine
+            .oms
+            .submit_intent(&tenant_a(), request, key, None, None)
+            .unwrap();
+        assert!(result.decision.allowed(), "{key}: {:?}", result.decision);
+        result.orders[0].order_id.clone()
+    };
+    submit("buy", &market_buy("0.010"));
+    submit("rest", &limit_buy("93000"));
+    let mut stop = market_buy("0.010");
+    stop.side = OrderSide::Sell;
+    stop.position_effect = PositionEffect::Close;
+    stop.reduce_only = true;
+    stop.order_type = OrderType::StopLimit;
+    stop.trigger_price = Some("94000".parse().unwrap());
+    stop.limit_price = Some("99000".parse().unwrap());
+    stop.time_in_force = TimeInForce::Gtc;
+    submit("stop", &stop);
+    set_mark(93_900);
+    pump_simulators(engine).unwrap();
+    let cancel = submit("cancel", &limit_buy("90000"));
+    engine.paper.faults(|f| f.cancel_timeout_next = 1);
+    engine.oms.cancel_order(&tenant_a(), &cancel).unwrap();
+    quiet.quiet.store(true, Ordering::SeqCst);
+    submit("acked", &market_buy("0.010"));
+    for (key, state) in [
+        ("buy", OrderState::Filled),
+        ("rest", OrderState::Acknowledged),
+        ("stop", OrderState::Acknowledged),
+        ("cancel", OrderState::CancelPending),
+        ("acked", OrderState::Acknowledged),
+    ] {
+        assert_eq!(state_of(engine, key), state, "before the crash: {key}");
+    }
+    let before = paper_view(engine);
+    // The process dies here; a new engine starts on the same database.
+    drop(first);
+    let second = engine_with_ids(Some(url), |_| {}, None, Some(clock.clone()), "restart");
+    let engine = &second.engine;
+    let market = engine.demo_market.clone().unwrap();
+    market.set_mark(BTC, Decimal::from(93_900), 1, None);
+    engine.restore_simulators().unwrap();
+    assert_eq!(paper_view(engine), before, "the restored simulator");
+    let report = engine.reconciler.run_once().unwrap();
+    assert_eq!(report.mismatches, 0);
+    pump_simulators(engine).unwrap();
+    assert_eq!(state_of(engine, "cancel"), OrderState::Canceled);
+    assert_eq!(state_of(engine, "acked"), OrderState::Filled);
+    market.set_mark(BTC, Decimal::from(99_500), 1, None);
+    pump_simulators(engine).unwrap();
+    assert_eq!(
+        state_of(engine, "stop"),
+        OrderState::Filled,
+        "the trigger survived the restart"
+    );
+    market.set_mark(BTC, Decimal::from(92_000), 1, None);
+    pump_simulators(engine).unwrap();
+    assert_eq!(state_of(engine, "rest"), OrderState::Filled);
+    let again = engine
+        .oms
+        .submit_intent(&tenant_a(), &market_buy("0.010"), "again", None, None)
+        .unwrap();
+    assert!(again.decision.allowed());
+    assert_eq!(again.orders[0].state, OrderState::Filled);
+    let (fill_ids, order_ids) = engine
+        .store
+        .read(|uow| {
+            let fills: Vec<String> = uow
+                .fills()
+                .list("tenant-a", None, None, 1_000)
+                .into_iter()
+                .map(|f| f.exchange_fill_id)
+                .collect();
+            let orders: Vec<String> = uow
+                .orders()
+                .list(&OrderQuery {
+                    tenant_id: Some("tenant-a".into()),
+                    limit: 1_000,
+                    ..OrderQuery::default()
+                })
+                .into_iter()
+                .filter_map(|o| o.exchange_order_id)
+                .collect();
+            (fills, orders)
+        })
+        .unwrap();
+    let unique = |ids: &[String]| ids.iter().collect::<std::collections::BTreeSet<_>>().len();
+    assert_eq!(fill_ids.len(), 5, "{fill_ids:?}");
+    assert_eq!(unique(&fill_ids), fill_ids.len(), "{fill_ids:?}");
+    assert_eq!(unique(&order_ids), order_ids.len(), "{order_ids:?}");
+}
+
+/// The PAPER crash drill on SQLite.
+#[tokio::test(flavor = "multi_thread")]
+async fn paper_simulator_survives_a_crash_on_sqlite() {
+    let dir = TempDir::new("paper-crash");
+    let url = sqlite_url(&dir.file("exec.db"));
+    tokio::task::spawn_blocking(move || paper_crash_drill(&url))
+        .await
+        .unwrap();
+}
+
+/// The PAPER crash drill on PostgreSQL, in a scratch schema
+/// (`JOSEPH_TEST_POSTGRES_URL`).
+#[tokio::test(flavor = "multi_thread")]
+async fn paper_simulator_survives_a_crash_on_postgres() {
+    let Ok(server) = std::env::var("JOSEPH_TEST_POSTGRES_URL") else {
+        eprintln!("skipping PostgreSQL: JOSEPH_TEST_POSTGRES_URL is unset");
+        return;
+    };
+    let schema = format!("joseph_paper_crash_{}", std::process::id());
+    let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
+    admin
+        .execute(AssertSqlSafe(format!(
+            "DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}"
+        )))
+        .await
+        .unwrap();
+    let separator = if server.contains('?') { '&' } else { '?' };
+    let url = format!("{server}{separator}options=-c%20search_path%3D{schema}");
+    let drill = tokio::task::spawn_blocking(move || paper_crash_drill(&url)).await;
+    admin
+        .execute(AssertSqlSafe(format!(
+            "DROP SCHEMA IF EXISTS {schema} CASCADE"
+        )))
+        .await
+        .unwrap();
+    admin.close().await.unwrap();
+    drill.unwrap();
 }
 
 /// The background loops fill a resting order when the market crosses it,

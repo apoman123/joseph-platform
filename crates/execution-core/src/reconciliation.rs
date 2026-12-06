@@ -14,12 +14,14 @@ use rust_decimal::Decimal;
 use serde_json::json;
 
 use crate::domain::positions::Position;
+use crate::domain::simulation::sequence_of;
 use crate::enums::OrderMode;
 use crate::memory::lock;
 use crate::oms::audit_log::{AuditEntry, AuditLog, payload};
 use crate::oms::service::Oms;
 use crate::ports::{
-    AdapterResolver, Clock, IdGenerator, Metrics, OrderQuery, PortResult, Store, VenuePosition,
+    AdapterResolver, Clock, IdGenerator, Metrics, OrderQuery, PortResult, SimulatorView, Store,
+    TradingAdapter, VenuePosition,
 };
 
 /// Summary of one reconciliation pass.
@@ -153,6 +155,16 @@ impl<S: Store> Reconciler<S> {
     /// non-terminal order among the newest 2,000 is reconciled once per
     /// order mode; an account whose adapter fails is skipped this pass.
     ///
+    /// A difference is flagged only when a second read confirms it: the
+    /// venue (a simulator ticking on another thread, a fill applied by a
+    /// request) can move between pulling its fills and listing its
+    /// positions, so a position that differs is read again, with the
+    /// fills pulled and applied once more, before it counts. A simulator is
+    /// compared exactly instead: its positions and fill ids are read under
+    /// one lock, and the comparison runs only when the database holds
+    /// exactly those fills of this process (otherwise a fill is in flight
+    /// and the account waits for the next pass).
+    ///
     /// # Errors
     ///
     /// Storage failures.
@@ -195,21 +207,31 @@ impl<S: Store> Reconciler<S> {
                 continue;
             };
             let adapter = self.resolver.resolve(account, mode);
-            // since_ms 0 asks for every fill the venue still lists; the OMS
-            // ignores fills it already recorded.
-            let Ok(fills) = adapter.list_recent_fills(&account_id, 0) else {
+            let Some((applied, mut venue_positions)) =
+                self.read_venue(adapter.as_ref(), &account_id)?
+            else {
                 continue;
             };
-            report.fills_applied += self.oms.apply_venue_fills(&account_id, &fills)?;
-            let Ok(venue_positions) = adapter.list_positions(&account_id) else {
-                continue;
-            };
+            report.fills_applied += applied;
+            let simulated = adapter
+                .reconcile_view(&account_id)
+                .map(|view| (adapter.name(), view));
+            if let Some((_, view)) = &simulated {
+                venue_positions = view.positions.clone();
+            } else if self.differs(&account_id, mode, &venue_positions)? {
+                let Some((applied, confirmed)) = self.read_venue(adapter.as_ref(), &account_id)?
+                else {
+                    continue;
+                };
+                report.fills_applied += applied;
+                venue_positions = confirmed;
+            }
             report.unmanaged += self.note_unmanaged(&account_id, &venue_positions);
             let managed: Vec<VenuePosition> = venue_positions
                 .into_iter()
                 .filter(VenuePosition::managed)
                 .collect();
-            let (found, fixed) = self.compare(&account_id, mode, &managed)?;
+            let (found, fixed) = self.compare(&account_id, mode, &managed, simulated.as_ref())?;
             report.mismatches += found;
             report.cleared += fixed;
         }
@@ -219,6 +241,59 @@ impl<S: Store> Reconciler<S> {
             self.metrics.increment("reconcile_mismatch_total", &[]);
         }
         Ok(report)
+    }
+
+    /// Pulls every fill `adapter` lists for `account_id`, applies the new
+    /// ones and then lists its positions; `None` when the venue cannot be
+    /// read (the account is skipped this pass).
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    fn read_venue(
+        &self,
+        adapter: &dyn TradingAdapter,
+        account_id: &str,
+    ) -> PortResult<Option<(usize, Vec<VenuePosition>)>> {
+        // since_ms 0 asks for every fill the venue still lists; the OMS
+        // ignores fills it already recorded.
+        let Ok(fills) = adapter.list_recent_fills(account_id, 0) else {
+            return Ok(None);
+        };
+        let applied = self.oms.apply_venue_fills(account_id, &fills)?;
+        Ok(adapter
+            .list_positions(account_id)
+            .ok()
+            .map(|positions| (applied, positions)))
+    }
+
+    /// Whether the managed `venue` positions disagree with the stored
+    /// positions of `account_id` in `mode` (a mismatch or an unexpected
+    /// holding; clearing a flag is not a disagreement).
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    fn differs(
+        &self,
+        account_id: &str,
+        mode: OrderMode,
+        venue: &[VenuePosition],
+    ) -> PortResult<bool> {
+        let managed: Vec<VenuePosition> = venue.iter().filter(|p| p.managed()).cloned().collect();
+        let local: Vec<Position> = self.store.read(|uow| {
+            uow.positions()
+                .list(None, Some(account_id), true)
+                .into_iter()
+                .filter(|p| p.mode == mode)
+                .collect()
+        })?;
+        Ok(compare_positions(&local, &managed).iter().any(|verdict| {
+            matches!(
+                verdict,
+                PositionVerdict::Mismatch { .. } | PositionVerdict::Unexpected { .. }
+            )
+        }))
     }
 
     /// Counts the unmanaged holdings of `account_id` in `venue_positions`,
@@ -236,6 +311,9 @@ impl<S: Store> Reconciler<S> {
 
     /// Compares local positions of `account_id` in `mode` with `venue`
     /// positions and applies the verdicts; returns `(mismatches, cleared)`.
+    /// For a simulator (`simulated`: its name and the view the positions
+    /// come from) nothing is compared unless the database holds exactly the
+    /// view's fills of this process.
     ///
     /// # Errors
     ///
@@ -245,9 +323,22 @@ impl<S: Store> Reconciler<S> {
         account_id: &str,
         mode: OrderMode,
         venue: &[VenuePosition],
+        simulated: Option<&(String, SimulatorView)>,
     ) -> PortResult<(usize, usize)> {
         let now = self.clock.now_ms();
         self.store.transact(|uow| {
+            if let Some((name, view)) = simulated {
+                let prefix = format!("{name}-fill-");
+                let recorded: BTreeSet<String> = uow
+                    .simulator()
+                    .fill_ids(account_id, mode)
+                    .into_iter()
+                    .filter(|id| sequence_of(Some(id), &prefix) > view.restored_fill_seq)
+                    .collect();
+                if recorded != view.fill_ids {
+                    return Ok((0, 0));
+                }
+            }
             let local: Vec<Position> = uow
                 .positions()
                 .list(None, Some(account_id), true)

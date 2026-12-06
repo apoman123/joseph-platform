@@ -423,6 +423,11 @@ class Settings:
         reconcile_interval_ms: Interval in milliseconds between
             reconciliation passes (``JOSEPH_RECONCILE_INTERVAL_MS``,
             default 10000).
+        sim_quote_interval_ms: How long resting PAPER and SHADOW orders
+            reuse a Market quote between ticks with the HTTP market gateway
+            (``JOSEPH_SIM_QUOTE_INTERVAL_MS``, default 3000; 0 reads one
+            quote per instrument and tick). Submissions always read fresh
+            prices; the DEMO gateway is always read per tick.
         stream_heartbeat_s: Heartbeat interval of the user stream in
             seconds (``JOSEPH_STREAM_HEARTBEAT_S``, default 15).
         demo_walk_bps: Random-walk step of the static DEMO gateway in basis
@@ -453,6 +458,7 @@ class Settings:
     background_tasks: bool = True
     tick_interval_ms: int = 1_000
     reconcile_interval_ms: int = 10_000
+    sim_quote_interval_ms: int = 3_000
     stream_heartbeat_s: float = 15.0
     demo_walk_bps: int = 3
     securities: SecuritiesSettings = dataclasses.field(
@@ -600,6 +606,9 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
         tick_interval_ms=int(source.get("JOSEPH_TICK_INTERVAL_MS", "1000")),
         reconcile_interval_ms=int(
             source.get("JOSEPH_RECONCILE_INTERVAL_MS", "10000")
+        ),
+        sim_quote_interval_ms=int(
+            source.get("JOSEPH_SIM_QUOTE_INTERVAL_MS", "3000")
         ),
         stream_heartbeat_s=float(source.get("JOSEPH_STREAM_HEARTBEAT_S", "15")),
         demo_walk_bps=int(source.get("JOSEPH_DEMO_WALK_BPS", "3")),

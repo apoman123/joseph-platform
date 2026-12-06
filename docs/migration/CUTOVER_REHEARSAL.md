@@ -43,11 +43,13 @@ outside the repository.
 
 Write authority moved Python -> Rust -> Python on both backends without a
 data difference, after fixing one Rust rounding bug and one Rust startup
-bug. Two things block calling the cutover done: the PAPER simulators lose
-their state on every restart in both services (gap 1), and the Rust Market
+bug. One thing still blocks calling the cutover done: the Rust Market
 service does not yet carry alert jobs or any external notification channel,
 so with its dispatcher running it dead-letters the notifications Python
-queued before the handover (gap 2).
+queued before the handover (gap 2). The PAPER simulators losing their state
+on every restart (gap 1) is fixed: a rerun of the Execution rehearsal on
+PostgreSQL flagged no position and refused no order for unknown account
+state.
 On SQLite the Rust Market candle reads miss the latency tolerances
 (gap 4).
 
@@ -231,8 +233,9 @@ every order and every simulator tick (finding 9). The
    left RESERVED or SUBMITTING), then the other service starts on the
    database. Every pending SUBMIT must be dispatched or reconciled, with one
    primary order per intent, no duplicate client order ID and no order
-   filled beyond its quantity. The drills trade on a tenant the seed never
-   used (see the PAPER-state gap).
+   filled beyond its quantity. The bursts trade on a tenant of their own,
+   so its order counts can be checked; since gap 1 was fixed the seed
+   tenants keep their positions through every restart as well.
 
 | Check | SQLite | PostgreSQL |
 | --- | --- | --- |
@@ -293,8 +296,8 @@ gate off) under the project name `rh-compose`:
 | `down -v --rmi all` | — | containers, volumes and images removed |
 
 While running on the HTTP gateway the Python Execution service appended 37
-`position.mismatch` audit events: its fresh paper simulator does not know
-the positions in the database (see the PAPER-state gap). There was no
+`position.mismatch` audit events: its fresh paper simulator did not know
+the positions in the database (gap 1, since fixed). There was no
 Compose service, image or overlay for the Rust Execution service then, so
 its cutover was rehearsed with processes only; both now exist and were
 rehearsed below (finding 6).
@@ -487,7 +490,7 @@ Against these rules, the results of this rehearsal are:
 
 | Results | Failing rules (Rust median against the bound) |
 | --- | --- |
-| Execution, SQLite | `idle.cpu_pct` 6.00 against 3.18; `loaded.cpu_pct` 19.4 against 16.5 (gap 18) |
+| Execution, SQLite | `idle.cpu_pct` 6.00 against 3.18; `loaded.cpu_pct` 19.4 against 16.5 (gap 18; idle since fixed, 1.67 % in a separate measurement, `perf.py` not rerun) |
 | Execution, PostgreSQL | none |
 | Market, SQLite | `typical_ms` p50 16.1 against 6.71, p95 18.5 against 7.46, p99 19.5 against 9.94; `large_ms.p50` 152 against 57.0 (gap 4) |
 | Market, PostgreSQL | none |
@@ -503,6 +506,8 @@ hardware; rerecord it when the benchmark machine changes.
 | Bug | Found by | Fix | Test |
 | --- | --- | --- | --- |
 | Rust Execution returned and stored prices with more digits than Python: `rust_decimal` division keeps 28 decimal places, Python's context 28 significant digits, and Python also rounds every product and sum. Position margins in `/v1/accounts` and `/v1/positions` differed after the cutover (`686.8617970370370370370370371` against `686.861797037037037037037037`), and a Rust writer stored average fill and entry prices Python would not. | Execution readback, Python -> Rust | `decimals::py_div`, `py_mul`, `py_add` and `py_round` in `execution-core` (exact long division, half-even to 28 significant digits), used for average fill and entry prices, margins, the paper venue's entry price, the preview margin and the book's fill estimate. | `decimals::tests::divides_like_python_decimal_context`, with vectors from Python's `decimal` |
+| Rust `py_mul` and `py_add` rounded twice when the exact result did not fit a `Decimal` mantissa (rust_decimal first, then to 28 digits): a short ETH position's margin read back as `579.960375675675675675675676` from Rust and `579.9603756756756756756756755` from Python. | Execution readback, Rust -> Python (rerun after gap 1) | Both form the exact product or sum in limbs and round once, half-even. | `decimals::tests::wide_products_and_sums_round_once_like_python` |
+| The Python paper simulator filled one order twice when a tick ran while the order's submission awaited market data (HTTP gateway): the OMS refused the overfill, but the simulator's cash kept the extra fee. | System test `crash_recovery_system` | Submissions, cancels and ticks take turns on an `asyncio.Lock`, as the Rust simulator's mutex makes them. | `test_a_tick_never_matches_an_order_still_being_submitted` |
 | The Rust Market service refused to start on the saved Python catalog: Binance lists five USDⓈ-M perpetuals named in Chinese characters (`binance:perp:龙虾USDT`), outside the contract ID alphabet, and one such row failed the whole `JOSEPH_RUST_INSTRUMENTS_FILE`. | Market cutover start | `Listing::parse_list_lenient` keeps the valid rows, skips the others and names them on stderr. | `api::instruments::tests::lenient_list_skips_invalid_instruments` |
 
 Both fixes are in commits `88c9d37`, `b1356d9` and `1df66b7`; `cargo fmt`,
@@ -513,22 +518,58 @@ Both fixes are in commits `88c9d37`, `b1356d9` and `1df66b7`; `cargo fmt`,
 
 Large gaps, reported rather than fixed:
 
-1. **PAPER and SHADOW simulator state lives in process memory, in both
-   services.** After any restart, cutover or rollback the fresh simulator
-   knows none of the database's positions or resting orders. The
-   reconciler then records `position.mismatch` (37 in the Compose run) and
-   the risk gateway refuses every new order of those accounts with
-   `account.state_known` ("Unknown orders or positions are being
-   reconciled"): 3,532 refusals in the SQLite run, 2,630 on PostgreSQL.
-   Market orders acknowledged just before a crash stay `ACKNOWLEDGED` and
-   never fill (979 such orders at the end of the SQLite run), cancels of
-   orders the simulator forgot stay `CANCEL_PENDING`, and `settled_cash`
-   restarts from the starting equity. The handover procedure's advice to
-   cancel resting PAPER orders first cannot cover open positions. PAPER
-   accounts need their simulator state rebuilt from the database at start
-   (or the reconciler to adopt the stored state for simulated venues)
-   before a PAPER cutover can be called seamless. The rehearsal's crash
-   drills therefore trade on a fresh tenant.
+1. **Fixed: PAPER and SHADOW simulator state lived in process memory, in
+   both services.** After any restart, cutover or rollback the fresh
+   simulator knew none of the database's positions or resting orders. The
+   reconciler then recorded `position.mismatch` (37 in the Compose run) and
+   the risk gateway refused every new order of those accounts with
+   `account.state_known`: 3,532 refusals in the SQLite run, 2,630 on
+   PostgreSQL. Market orders acknowledged just before a crash stayed
+   `ACKNOWLEDGED` (979 at the end of the SQLite run), cancels of forgotten
+   orders stayed `CANCEL_PENDING`, and `settled_cash` restarted from the
+   starting equity.
+
+   *Fix:* both services rebuild their simulators from the database at
+   start, identically, and either restores what the other wrote. The OMS
+   already stores positions, fills (with their realized PnL) and orders;
+   it now also stores, in the transaction of each change, the two facts it
+   could not derive: each securities fill's settlement time and amount
+   (`simulator_settlements`) and each working order's acceptance time and
+   stop trigger (`simulator_orders`). Restoring puts positions back as
+   stored, rebuilds equity and settled cash from the fills, keeps unsettled
+   flows pending, rests ACKNOWLEDGED and PARTIALLY_FILLED orders again,
+   completes pending cancels, and continues the simulator ids. Cash amounts
+   are kept at a fixed scale so the rebuilt cash equals the accumulated cash
+   to the last digit. The reconciler compares a simulator exactly: it
+   reads the simulator's positions and fill ids in one step and compares
+   them only when the database holds exactly those fills (a fill in flight
+   defers the account to the next pass); other venues are read a second
+   time before a difference is flagged. Design and tests:
+   [PAPER and SHADOW durability](RUST_EXECUTION.md#paper-and-shadow-durability).
+
+   *Evidence:* `rehearse.py execution --backend postgres` (seed converted
+   from the SQLite seed with `convert_seed.py`, DEMO gateway, no venue
+   called) now counts what the run adds: **0** positions flagged
+   (`position.mismatch` or `position.unexpected`) and **0**
+   `account.state_known` refusals, across the Python -> Rust handover, 245
+   s of Rust trading on the seed tenants' positions, the rollback and both
+   crash drills; the readbacks now also compare `settled_cash` and
+   `unsettled_cash` and are identical in both directions; every check
+   passes (`runs/20261206T183323Z-execution-postgres`, the final code;
+   also `runs/20261206T171036Z-execution-postgres`). Earlier reruns
+   found the remaining issues fixed above: one transient mismatch and 10
+   refusals before the confirmation read, and a 28th-digit difference in one
+   account's settled cash before the fixed-scale ledger; the system test
+   then caught a mismatch flagged during a burst, which the exact simulator
+   comparison closed, and a Python double fill (see the bugs table); a
+   later rerun found a Rust margin rounding bug (also in the table). The
+   system test
+   `crash_recovery_system` kills Market and Execution with SIGKILL in the
+   middle of a burst and restarts them Python -> Python -> Rust -> Rust ->
+   Python; the unit and engine tests cover a crash with an open position, a
+   resting limit, a triggered stop-limit, an ACKNOWLEDGED market order and a
+   CANCEL_PENDING order, and the Python -> Rust -> Python -> Rust -> Python
+   handover byte for byte, on SQLite and PostgreSQL.
 2. **The Rust Market service does not yet carry the whole Market
    service.** By default it serves market data only: the 546 (SQLite) and
    500 (PostgreSQL) deliveries Python's alert jobs had queued stayed pending
@@ -641,6 +682,17 @@ Smaller findings:
    instrument with `aggTrades` (weight 20). One hour of modest PAPER
    trading on Binance and Hyperliquid instruments exceeds their per-IP
    limits; this rehearsal got a Binance IP ban (HTTP 418) on its first try.
+   *Fixed for the Execution simulators* (both services): one tick reads
+   each instrument's quote and book at most once, shared by every order,
+   account and both simulators, and with the HTTP gateway resting orders
+   reuse a quote for `JOSEPH_SIM_QUOTE_INTERVAL_MS` (default 3,000 ms), so
+   simulator snapshot reads fall from one per open order per second to one
+   per traded instrument every three seconds; submissions still read fresh
+   prices (tests `test_resting_orders_share_one_quote_per_instrument` and
+   `resting_orders_share_one_quote_per_instrument`). Not measured against a
+   live venue: Binance banned this host again while the fix was made, so
+   every run used DEMO prices. The Market recorder's `aggTrades` backfill
+   is Market-side and still open.
 10. **Python Market deep history in a long-running process.** During the
     seed backfill the Python service reported windows more than about
     50,000 1m bars back as gaps (`JOSEPH_MAX_ANCHORED_BARS`), although a
@@ -667,8 +719,8 @@ Smaller findings:
     (`trade_count`), Python's drops it (14,500 of 96,000 compared bars);
     **fixed:** the contract field is the venue's trade count, so Python
     keeps it too (`test_public_venues.py`);
-    paper account cash and equity depend on the in-memory simulator
-    (finding 1).
+    paper account cash no longer differs (finding 1 fixed); equity still
+    depends on the DEMO marks.
 14. **Fixed: PostgreSQL driver.** Both Python services documented
     `postgresql+psycopg://` but did not depend on psycopg, so `uv sync`
     removed a manually installed driver. `psycopg[binary]` is now a locked
@@ -697,11 +749,18 @@ Smaller findings:
     Lighter keep their seeded rows. `/v1/venues` now lists every enabled
     crypto venue with its capabilities and feed health, as Python does
     (`tests/live_venues.rs`).
-18. **Rust Execution idle CPU on SQLite.** On the seed database the Rust
-    service used 6 % of a core at idle against Python's 3 %; disabling the
-    one-second loops (the simulator tick and the broker pass share
+18. **Fixed: Rust Execution idle CPU on SQLite.** On the seed database the
+    Rust service used 6 % of a core at idle against Python's 3 %; disabling
+    the one-second loops (the simulator tick and the broker pass share
     `JOSEPH_TICK_INTERVAL_MS`) brought it to 1 %, and on PostgreSQL Rust
-    used 1.8 % against Python's 3.5 %. See the benchmarks.
+    used 1.8 % against Python's 3.5 %. The cost was the broker pass: every
+    tick it decoded up to 2,000 working orders of every mode to find the
+    LIVE ones. Both services now filter the LIVE mode in the database
+    (`OrderQuery.mode`, `orders.list(mode=...)`), so an idle pass reads no
+    row: Rust idle CPU on a tmpfs copy of the SQLite seed fell from 6.07 %
+    to 1.67 % of a core (30 s samples, release build), now with the 956
+    restored resting orders ticking; the reconcile pass is most of the
+    rest (0.3 % without it).
 19. **Python lists alert jobs without an order**; on PostgreSQL the order
     changes after updates. **Fixed:** both services list a tenant's alert
     jobs newest first, then by id, and subscriptions by storage key.
@@ -739,6 +798,10 @@ $PY tools/rehearsal/rehearse.py market --backend postgres --scale medium --save-
 $PY tools/rehearsal/rehearse.py market --backend postgres --scale small --rust-scripts --port 19300
 $PY tools/rehearsal/rehearse.py execution --backend sqlite --port 19400
 $PY tools/rehearsal/rehearse.py execution --backend postgres --port 19600
+# Without the PostgreSQL seed: build it from the SQLite one, offline.
+(cd tools/rehearsal && uv run --project ../../joseph-execution-engine \
+  --with 'psycopg[binary]>=3.2,<4' python convert_seed.py \
+  /root/joseph-rehearsal-data/seed/sqlite/execution.db rh_seed_execution)
 $PY tools/rehearsal/rehearse.py execution --backend sqlite --gateway http --actions 30 --port 19800
 $PY tools/rehearsal/compose.py
 

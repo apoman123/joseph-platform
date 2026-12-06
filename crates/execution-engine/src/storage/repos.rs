@@ -23,13 +23,14 @@ use joseph_execution_core::domain::kill_switch::KillSwitch;
 use joseph_execution_core::domain::orders::{Fill, Order};
 use joseph_execution_core::domain::positions::{Position, position_id};
 use joseph_execution_core::domain::risk::RiskDecision;
+use joseph_execution_core::domain::simulation::{LedgerFill, OrderRecord, Settlement};
 use joseph_execution_core::enums::OrderMode;
 use joseph_execution_core::error::{ErrorCode, ExecutionError};
 use joseph_execution_core::ports::{
     AccountRepository, AuditRepository, CredentialRepository, DeploymentRepository, FillRepository,
     IntentRepository, KillSwitchRepository, LiveArmingRepository, OrderQuery, OrderRepository,
     OutboxItem, OutboxRepository, PortResult, PositionRepository, Reservation,
-    ReservationRepository, RiskLimitRepository, StoredIntent, UnitOfWork,
+    ReservationRepository, RiskLimitRepository, SimulatorRepository, StoredIntent, UnitOfWork,
 };
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -1208,6 +1209,9 @@ impl OrderRepository for SqlUnitOfWork<'_> {
         if let Some(parent) = &query.parent_order_id {
             stmt = filter(stmt, "parent_order_id", parent);
         }
+        if let Some(mode) = query.mode {
+            stmt = filter(stmt, "mode", mode.as_str());
+        }
         if !query.states.is_empty() {
             let marks = query
                 .states
@@ -1800,6 +1804,161 @@ impl LiveArmingRepository for SqlUnitOfWork<'_> {
     }
 }
 
+impl SimulatorRepository for SqlUnitOfWork<'_> {
+    /// Stores the facts of a working order, replacing any.
+    fn save_order(
+        &mut self,
+        account_id: &str,
+        client_order_id: &str,
+        mode: OrderMode,
+        record: OrderRecord,
+    ) {
+        self.delete_order(account_id, client_order_id);
+        let stmt = Stmt::new(format!(
+            "INSERT INTO simulator_orders (account_id, client_order_id, mode, accepted_ms, \
+             triggered) VALUES ({})",
+            placeholders(5)
+        ))
+        .text(account_id)
+        .text(client_order_id)
+        .text(mode.as_str())
+        .int(record.accepted_ms)
+        .flag(record.triggered);
+        self.execute(stmt);
+    }
+
+    /// Forgets an order that ended.
+    fn delete_order(&mut self, account_id: &str, client_order_id: &str) {
+        self.execute(
+            Stmt::new(
+                "DELETE FROM simulator_orders WHERE account_id = $1 AND client_order_id = $2",
+            )
+            .text(account_id)
+            .text(client_order_id),
+        );
+    }
+
+    /// Loads the facts of the working orders of `mode`.
+    fn orders(&self, mode: OrderMode) -> BTreeMap<(String, String), OrderRecord> {
+        let stmt = Stmt::new(
+            "SELECT account_id, client_order_id, accepted_ms, \
+             CASE WHEN triggered THEN 1 ELSE 0 END FROM simulator_orders WHERE mode = $1",
+        )
+        .text(mode.as_str());
+        self.mapped(stmt, |cells| {
+            let mut r = RowReader::new(cells, "simulator_orders");
+            Ok((
+                (r.text("account_id")?, r.text("client_order_id")?),
+                OrderRecord {
+                    accepted_ms: r.int("accepted_ms")?,
+                    triggered: r.flag("triggered")?,
+                },
+            ))
+        })
+        .into_iter()
+        .collect()
+    }
+
+    /// Stores the settlement of a securities fill (idempotent).
+    fn add_settlement(
+        &mut self,
+        account_id: &str,
+        exchange_fill_id: &str,
+        mode: OrderMode,
+        settlement: Settlement,
+    ) {
+        self.execute(
+            Stmt::new(
+                "DELETE FROM simulator_settlements WHERE account_id = $1 \
+                 AND exchange_fill_id = $2",
+            )
+            .text(account_id)
+            .text(exchange_fill_id),
+        );
+        let stmt = Stmt::new(format!(
+            "INSERT INTO simulator_settlements (account_id, exchange_fill_id, mode, amount, \
+             settles_at_ms) VALUES ({})",
+            placeholders(5)
+        ))
+        .text(account_id)
+        .text(exchange_fill_id)
+        .text(mode.as_str())
+        .text(fmt(settlement.amount))
+        .int(settlement.settles_at_ms);
+        self.execute(stmt);
+    }
+
+    /// Loads every fill of `mode` with its settlement, by time then id.
+    fn ledger(&self, mode: OrderMode) -> Vec<LedgerFill> {
+        let settlements: BTreeMap<(String, String), Settlement> = self
+            .mapped(
+                Stmt::new(
+                    "SELECT account_id, exchange_fill_id, amount, settles_at_ms \
+                     FROM simulator_settlements WHERE mode = $1",
+                )
+                .text(mode.as_str()),
+                |cells| {
+                    let mut r = RowReader::new(cells, "simulator_settlements");
+                    Ok((
+                        (r.text("account_id")?, r.text("exchange_fill_id")?),
+                        Settlement {
+                            amount: r.decimal("amount")?,
+                            settles_at_ms: r.int("settles_at_ms")?,
+                        },
+                    ))
+                },
+            )
+            .into_iter()
+            .collect();
+        self.mapped(
+            Stmt::new(
+                "SELECT account_id, exchange_fill_id, realized_pnl FROM fills WHERE mode = $1 \
+                 ORDER BY ts_ms, fill_id",
+            )
+            .text(mode.as_str()),
+            |cells| {
+                let mut r = RowReader::new(cells, "fills");
+                let account_id = r.text("account_id")?;
+                let exchange_fill_id = r.text("exchange_fill_id")?;
+                let realized_pnl = r.decimal("realized_pnl")?;
+                Ok((account_id, exchange_fill_id, realized_pnl))
+            },
+        )
+        .into_iter()
+        .map(|(account_id, exchange_fill_id, realized_pnl)| LedgerFill {
+            settlement: settlements
+                .get(&(account_id.clone(), exchange_fill_id.clone()))
+                .copied(),
+            account_id,
+            exchange_fill_id,
+            realized_pnl,
+        })
+        .collect()
+    }
+
+    /// Lists the venue fill ids of the fills of `account_id` in `mode`.
+    fn fill_ids(&self, account_id: &str, mode: OrderMode) -> Vec<String> {
+        self.mapped(
+            Stmt::new("SELECT exchange_fill_id FROM fills WHERE account_id = $1 AND mode = $2")
+                .text(account_id)
+                .text(mode.as_str()),
+            |cells| RowReader::new(cells, "fills").text("exchange_fill_id"),
+        )
+    }
+
+    /// Lists the venue order ids of every order of `mode`.
+    fn exchange_order_ids(&self, mode: OrderMode) -> Vec<String> {
+        self.mapped(
+            Stmt::new(
+                "SELECT exchange_order_id FROM orders WHERE mode = $1 \
+                 AND exchange_order_id IS NOT NULL",
+            )
+            .text(mode.as_str()),
+            |cells| RowReader::new(cells, "orders").text("exchange_order_id"),
+        )
+    }
+}
+
 impl UnitOfWork for SqlUnitOfWork<'_> {
     /// Returns the account store.
     fn accounts(&mut self) -> &mut dyn AccountRepository {
@@ -1851,6 +2010,10 @@ impl UnitOfWork for SqlUnitOfWork<'_> {
     }
     /// Returns the LIVE arming store.
     fn live_arming(&mut self) -> &mut dyn LiveArmingRepository {
+        self
+    }
+    /// Returns the simulator state store.
+    fn simulator(&mut self) -> &mut dyn SimulatorRepository {
         self
     }
 }

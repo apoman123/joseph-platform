@@ -281,6 +281,22 @@ impl EngineProcess {
         })
     }
 
+    /// Kills the process group at once with SIGKILL (a crash: no
+    /// shutdown runs) and waits for it to disappear.
+    pub fn kill(&mut self) {
+        if let Some(mut watchdog) = self.watchdog.take() {
+            let _ = watchdog.kill();
+            let _ = watchdog.wait();
+        }
+        let group = format!("-{}", self.child.id());
+        signal_group("-KILL", &group);
+        let _ = self.child.wait();
+        let deadline = Instant::now() + GROUP_EXIT_WAIT;
+        while group_alive(&group) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Stops the process group: TERM, then KILL after the grace period.
     pub fn stop(&mut self) {
         if let Some(mut watchdog) = self.watchdog.take() {
