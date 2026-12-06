@@ -20,12 +20,16 @@
 
 ## 實作進度
 
-截至 2026-12-05，階段 0 到 4 的工程大致完成，階段 5 與 6 已開始。
-各階段的發布驗收都還沒完成：需要維護者決定、正式資料、憑證、macOS 與
-Windows 機器，以及同資料的視覺對照，這些無法只靠本 repository 提供。
+截至 2026-12-06，階段 0 到 4 的工程大致完成；階段 5 已有 Rust 服務、
+venue 與券商 adapter，並完成第一次切換演練；階段 6 已在 Linux、macOS 與
+Windows 建置、執行與更新。各階段的發布驗收都還沒完成：需要維護者決定、
+憑證、簽章憑證與同資料的視覺對照，也需要解決
+[切換演練](CUTOVER_REHEARSAL.md#gaps)找到的阻礙項目。
 
-- 階段 0：逐檔權利審查完成，TradeX 快照、署名與 notices 已移除，兩個
-  有歸屬的 adapter 已 clean-room 重寫；123 個繪圖工具 ID 都有遷移對照。
+- 階段 0：逐檔權利審查完成，維護者已於 2026-12-05 核准 MIT 權利鏈；TradeX
+  快照、署名與 notices 已移除，兩個有歸屬的 adapter 已 clean-room 重寫；123
+  個繪圖工具 ID 都有遷移對照。`tools/rehearsal` 以公開行情與匿名租戶建立
+  類正式資料集，並記錄第一批效能基準與容忍值。
 - 階段 1–2：Rust 行情透過 venue router 提供 Binance、Bybit、OKX、Coinbase、
   Kraken、Hyperliquid（含 HIP-3，ID 為 `hyperliquid:perp:{dex}/{COIN}`）、
   Bitget、MEXC、Lighter、Deriv，以及 Fugle、TWSE／TPEx、Alpaca、
@@ -33,16 +37,24 @@ Windows 機器，以及同資料的視覺對照，這些無法只靠本 reposito
   L2 order book。8 個加密市場的 REST 與 WebSocket 已於 2026-12-04 實測。
 - 階段 3：Terminal 使用 Rust keymap（73 個 action）；`market-store` 與 Rust
   `/v1` API、多頻道串流已對齊 Python goldens；第一個 Leptos／Wasm Terminal
-  殼層已能顯示圖表、指標、繪圖與市場總覽。
+  殼層已能顯示圖表、指標、繪圖與市場總覽。Rust Market 另有 DEMO venue、
+  `/v1/venues`、`/metrics` 與腳本 API（catalog、執行、策略啟用、訊號、掃描）。
 - 階段 4：`joseph-indicators` 實作 102 個基準指標加 `correlation`；Python 透過
   `joseph_indicators` 呼叫同一份實作；Rust 腳本在 Wasmtime 沙箱執行四種角色；
   `market-mcp` 以相同 schema 提供 71 個 MCP 工具。
 - 階段 5：`execution-core` 與 `execution-engine` 讓 PAPER、SHADOW 端到端運作，
-  與 Python 互讀資料庫與 vault；LIVE 一律拒單，仍由 Python 負責。Rust 系統
-  測試 harness 對兩個 Python 引擎跑過 68 個跨服務案例。
+  與 Python 互讀資料庫與 vault。Binance、Bitget、MEXC、Hyperliquid、Lighter
+  與 IBKR、永豐（SinoPac）、國泰（Cathay）的 adapter 已移植，LIVE 沿用
+  Python 的同一組閘門。HTTP 行情 gateway、跨程序單一寫入鎖與 PostgreSQL
+  測試已完成；68 個跨服務案例在 Python／Rust Market 與 Execution 的所有組合、
+  SQLite 與 PostgreSQL 上全數通過。切換演練在兩種資料庫上把資料
+  Python → Rust → Python 往返且無差異；仍待解決的阻礙是 PAPER 狀態只在
+  記憶體、Rust Market 的通知管道，以及 Rust Execution 的 Compose 服務。
 - 階段 6：`terminal-desktop`（Tauri）提供系統匣、單一實例、`joseph://` 連結、
   OS keychain、簽章更新與回滾、LAN 交接和預設關閉的 agent bridge；Linux 的
-  `.deb` 與 AppImage 已建置並在虛擬顯示器上執行，macOS 與 Windows 尚未驗證。
+  `.deb` 與 AppImage、macOS 的 `.dmg`／`.app`（ad hoc 簽章）與 Windows 的
+  `.msi` 已在 GitHub 執行器上建置，並通過 keychain、啟動與更新／回滾測試。
+  尚待 Apple Developer ID、Windows 憑證與離線更新金鑰。
 
 維護者已於 2026-12-05 核可權利鏈，repository 自此改為 MIT；先前標記的
 AGPL 版本仍適用 AGPL。主要待辦：各憑證來源的實測、OANDA／Yahoo／Upstox／IBKR 等後續市場、Rust 券商與交易所下單

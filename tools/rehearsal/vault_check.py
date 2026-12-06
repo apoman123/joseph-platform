@@ -44,7 +44,7 @@ def main() -> int:
         ).all()
     for credential_id, envelope in rows:
         try:
-            fields = box.open(json.loads(envelope))
+            fields = box.open(json.loads(str(envelope)))
         except Exception:  # noqa: BLE001 - every refusal is reported.
             refused.append(credential_id)
             continue
