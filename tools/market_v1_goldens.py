@@ -665,9 +665,11 @@ def _substitute(body: Any, etags: list[list[str | None]]) -> Any:
     runs = []
     for run in body["runs"]:
         held = run.get("base_etag")
-        if isinstance(held, dict):
-            run = {**run, "base_etag": etags[held["step"]][held["index"]]}
-        runs.append(run)
+        runs.append(
+            {**run, "base_etag": etags[held["step"]][held["index"]]}
+            if isinstance(held, dict)
+            else run
+        )
     return {**body, "runs": runs}
 
 

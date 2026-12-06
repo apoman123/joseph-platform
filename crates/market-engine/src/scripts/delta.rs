@@ -283,6 +283,9 @@ pub fn python_dumps_len(value: &Value) -> usize {
     }
 }
 
+/// Encoded results by `(tenant, etag)`.
+type Results = Lru<(String, String), Arc<[u8]>>;
+
 /// Recently delivered results by tenant and etag, bounded by bytes and
 /// count (Python `delta.Delivered`): encoded JSON in an LRU.
 pub struct Delivered {
@@ -291,7 +294,7 @@ pub struct Delivered {
     /// Most results.
     max_entries: usize,
     /// Results by `(tenant, etag)`.
-    entries: Mutex<Lru<(String, String), Arc<[u8]>>>,
+    entries: Mutex<Results>,
 }
 
 impl Default for Delivered {

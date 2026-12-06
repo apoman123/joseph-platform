@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
 import os
 import signal
@@ -161,10 +162,8 @@ def _run(worker: Any, cls: type, bundle: dict[str, Any]) -> dict[str, Any]:
     raw = bundle.get("_checkpoint_enabled") == "raw"
     token = bundle.pop("_checkpoint", None)
     if raw and isinstance(token, str):
-        try:
+        with contextlib.suppress(binascii.Error, ValueError):
             bundle["_checkpoint"] = base64.b64decode(token, validate=True)
-        except (binascii.Error, ValueError):
-            pass
     result = worker.run_class(cls, bundle)
     if raw and isinstance(result.get("_checkpoint"), bytes):
         result["_checkpoint"] = base64.b64encode(result["_checkpoint"]).decode()

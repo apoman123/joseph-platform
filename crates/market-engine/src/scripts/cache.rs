@@ -266,8 +266,9 @@ impl ExecutionCache {
     /// gets the bundle with `_checkpoint_enabled` and, when a snapshot
     /// fits, `_checkpoint`; the result comes back without the private
     /// `_checkpoint` and `_evaluated_bars`. Failures are not cached: their
-    /// waiters share them and the next request runs again. A waiter that
-    /// goes away leaves the run to the others.
+    /// waiters share them and the next request runs again. When the waiter
+    /// running a shared run goes away, a remaining waiter runs it again
+    /// (Python lets the first run finish in the background).
     ///
     /// # Errors
     ///

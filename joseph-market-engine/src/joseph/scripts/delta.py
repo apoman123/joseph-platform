@@ -137,41 +137,67 @@ def _node(old: Any, new: Any) -> dict[str, Any] | None:
     if kind is not type(new):
         return {"$v": new}
     if kind is dict:
-        changes: dict[str, Any] = {}
-        for key in _changed(old, new, (key for key in new if key in old)):
-            child = _node(old[key], new[key])
-            if child is not None:
-                changes[key] = child
-        changes.update(
-            {key: {"$v": value} for key, value in new.items() if key not in old}
-        )
-        removed = sorted(key for key in old if key not in new)
-        if not changes and not removed:
-            return None
-        node: dict[str, Any] = {"$o": changes}
-        if removed:
-            node["$d"] = removed
-        return node
+        return _object_node(old, new)
     if kind is list:
-        shared = min(len(old), len(new))
-        changed = _changed(old, new, range(shared))
-        if shared > _PATCH_SHORT and len(changed) > shared * _REPLACE_ABOVE:
-            return {"$v": new}
-        if not changed and len(old) == len(new):
-            return None
-        items: dict[str, Any] = {}
-        for index in changed:
-            child = _node(old[index], new[index])
-            if child is not None:
-                items[str(index)] = child
-        items.update(
-            {
-                str(index): {"$v": new[index]}
-                for index in range(shared, len(new))
-            }
-        )
-        return {"$l": len(new), "$p": items}
+        return _list_node(old, new)
     return None if old == new else {"$v": new}
+
+
+def _object_node(
+    old: dict[str, Any], new: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Builds the patch node of two objects.
+
+    Args:
+        old: Held object.
+        new: Wanted object.
+
+    Returns:
+        An object node; None when the objects are the same JSON.
+    """
+    changes: dict[str, Any] = {}
+    for key in _changed(old, new, (key for key in new if key in old)):
+        child = _node(old[key], new[key])
+        if child is not None:
+            changes[key] = child
+    changes.update(
+        {key: {"$v": value} for key, value in new.items() if key not in old}
+    )
+    removed = sorted(key for key in old if key not in new)
+    if not changes and not removed:
+        return None
+    node: dict[str, Any] = {"$o": changes}
+    if removed:
+        node["$d"] = removed
+    return node
+
+
+def _list_node(old: list[Any], new: list[Any]) -> dict[str, Any] | None:
+    """Builds the patch node of two lists.
+
+    Args:
+        old: Held list.
+        new: Wanted list.
+
+    Returns:
+        A list node, or a replacement when most shared items changed; None
+        when the lists are the same JSON.
+    """
+    shared = min(len(old), len(new))
+    changed = _changed(old, new, range(shared))
+    if shared > _PATCH_SHORT and len(changed) > shared * _REPLACE_ABOVE:
+        return {"$v": new}
+    if not changed and len(old) == len(new):
+        return None
+    items: dict[str, Any] = {}
+    for index in changed:
+        child = _node(old[index], new[index])
+        if child is not None:
+            items[str(index)] = child
+    items.update(
+        {str(index): {"$v": new[index]} for index in range(shared, len(new))}
+    )
+    return {"$l": len(new), "$p": items}
 
 
 def apply(base: Any, patch: dict[str, Any]) -> Any:
