@@ -23,7 +23,7 @@ use joseph_market_engine::{
     },
     app_with,
     cache::{CachedMarketData, RawBasis},
-    choose,
+    choose, cors,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
@@ -216,6 +216,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(feed) = nifty_feed {
         app = with_nifty_overview(app, feed);
     }
+    // The Terminal calls this service from its own origin, as it calls the
+    // Python Market service (JOSEPH_CORS_ORIGINS, the same default).
+    let app = cors::with_cors(
+        app,
+        cors::parse_origins(env::var("JOSEPH_CORS_ORIGINS").ok().as_deref()),
+    );
     axum::serve(listener, app).await?;
     Ok(())
 }
