@@ -807,10 +807,13 @@ async def test_amend_refuses_a_given_zero_instead_of_keeping_it() -> None:
     _info({"orderStatus": open_status, "meta": META})
     exchange = _exchange()
     adapter = _adapter(known=[_known()])
-    with pytest.raises(errors.ExecutionError):
+    with pytest.raises(errors.OrderRejectedError) as price:
         await adapter.amend_order("acct", CID, _Decimal(0), None, None)
-    with pytest.raises(errors.ExecutionError):
+    assert price.value.message == "price must be positive"
+    with pytest.raises(errors.OrderRejectedError) as size:
         await adapter.amend_order("acct", CID, None, None, _Decimal(0))
+    assert size.value.message == "quantity must be positive"
+    assert size.value.code == "INVALID_LOT_SIZE"
     assert exchange.call_count == 0
 
 

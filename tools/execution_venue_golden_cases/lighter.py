@@ -974,6 +974,15 @@ def order_cases() -> list[dict[str, Any]]:
     pending = f"{CID}-tp1"
     return [
         case(
+            "amend_zero_values_are_refused",
+            [
+                step("amend_order", client_order_id=CID, limit_price="0"),
+                step("amend_order", client_order_id=CID, quantity_base="0"),
+                step("amend_order", client_order_id=CID, trigger_price="0"),
+            ],
+            known=[known()],
+        ),
+        case(
             "query_cancel_modify_by_client_index",
             [
                 step("get_order_by_client_id", client_order_id=CID),

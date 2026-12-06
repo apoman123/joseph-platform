@@ -1427,8 +1427,18 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
 
         Raises:
             OrderRejectedError: ``NOT_FOUND`` when Lighter has no such
-                order; ``VALIDATION_FAILED`` when the amendment is off the grid.
+                order; ``VALIDATION_FAILED`` when a given value is not
+                positive or the amendment is off the grid.
         """
+        for value, what in (
+            (quantity_base, "quantity"),
+            (limit_price, "price"),
+            (trigger_price, "trigger price"),
+        ):
+            if value is not None and value <= 0:
+                raise errors.OrderRejectedError(
+                    f"{what} must be positive", venue=VENUE
+                )
         payload = await self._get(
             session,
             "/api/v1/accountOrders",
@@ -1448,9 +1458,20 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             )
         row = rows[0]
         market = await self._market_of_order(session, client_order_id)
-        size = quantity_base or wire.dec(row.get("remaining_base_amount"))
-        price = limit_price or wire.dec(row.get("price"))
-        trigger = trigger_price or wire.dec(row.get("trigger_price"))
+        # A value not given keeps the order's.
+        size = (
+            wire.dec(row.get("remaining_base_amount"))
+            if quantity_base is None
+            else quantity_base
+        )
+        price = (
+            wire.dec(row.get("price")) if limit_price is None else limit_price
+        )
+        trigger = (
+            wire.dec(row.get("trigger_price"))
+            if trigger_price is None
+            else trigger_price
+        )
         base = _scaled(size, market.size_decimals)
         scaled_price = _scaled(price, market.price_decimals)
         scaled_trigger = _scaled(trigger, market.price_decimals)

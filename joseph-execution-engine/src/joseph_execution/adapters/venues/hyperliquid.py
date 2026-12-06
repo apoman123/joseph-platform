@@ -1114,7 +1114,13 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
         asset = await self._asset(session, coin)
         buy = request.side is enums.OrderSide.BUY
         size = request.quantity_base
-        if size <= 0 or size != round(size, asset.sz_decimals):
+        if size <= 0:
+            raise errors.OrderRejectedError(
+                "quantity must be positive",
+                venue=VENUE,
+                code="INVALID_LOT_SIZE",
+            )
+        if size != round(size, asset.sz_decimals):
             raise errors.OrderRejectedError(
                 f"size must have at most {asset.sz_decimals} decimals",
                 venue=VENUE,

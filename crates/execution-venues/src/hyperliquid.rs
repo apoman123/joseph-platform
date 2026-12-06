@@ -689,7 +689,15 @@ impl Hyperliquid {
         let buy = request.side == OrderSide::Buy;
         let size = request.quantity_base;
         let places = u32::try_from(asset.sz_decimals.max(0)).unwrap_or(u32::MAX);
-        if size <= Decimal::ZERO || size != size.round_dp(places) {
+        if size <= Decimal::ZERO {
+            return Err(errors::order_rejected(
+                "quantity must be positive",
+                VENUE,
+                None,
+                ErrorCode::InvalidLotSize,
+            ));
+        }
+        if size != size.round_dp(places) {
             return Err(errors::order_rejected(
                 &format!("size must have at most {} decimals", asset.sz_decimals),
                 VENUE,

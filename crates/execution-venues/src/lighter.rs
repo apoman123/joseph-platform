@@ -1619,6 +1619,20 @@ impl VenueProtocol for Lighter {
         trigger_price: Option<Decimal>,
         quantity_base: Option<Decimal>,
     ) -> PortResult<VenueOrderState> {
+        for (value, what) in [
+            (quantity_base, "quantity"),
+            (limit_price, "price"),
+            (trigger_price, "trigger price"),
+        ] {
+            if value.is_some_and(|v| v <= Decimal::ZERO) {
+                return Err(errors::order_rejected(
+                    &format!("{what} must be positive"),
+                    VENUE,
+                    None,
+                    ErrorCode::ValidationFailed,
+                ));
+            }
+        }
         let rows = self.account_orders(session, client_order_id).await?;
         let Some(row) = rows.first() else {
             return Err(errors::order_rejected(
@@ -1629,7 +1643,8 @@ impl VenueProtocol for Lighter {
             ));
         };
         let market = self.market_of_order(session, client_order_id).await?;
-        let or_row = |given: Option<Decimal>, key: &str| match given.filter(|v| !v.is_zero()) {
+        // A value not given keeps the order's.
+        let or_row = |given: Option<Decimal>, key: &str| match given {
             Some(value) => Ok(value),
             None => wire::dec(get(row, key)),
         };

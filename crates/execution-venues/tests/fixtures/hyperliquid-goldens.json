@@ -2582,7 +2582,7 @@
        "exchange_order_id": null,
        "status": "REJECTED",
        "filled_base": "0",
-       "reason": "INVALID_LOT_SIZE: size must have at most 5 decimals",
+       "reason": "INVALID_LOT_SIZE: quantity must be positive",
        "ts_ms": 1795000000000
       },
       "fills": []
@@ -4555,7 +4555,7 @@
      "error": {
       "class": "OrderRejectedError",
       "code": "INVALID_LOT_SIZE",
-      "message": "size must have at most 5 decimals",
+      "message": "quantity must be positive",
       "retryable": false,
       "details": {
        "venue": "hyperliquid",

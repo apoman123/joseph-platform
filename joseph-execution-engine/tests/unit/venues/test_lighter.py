@@ -977,3 +977,37 @@ async def test_position_without_symbol_does_no_io() -> None:
     assert pos.position is not None
     assert pos.position.instrument_id == "lighter:perp:BTC"
     assert books.call_count == 0
+
+
+@pytest.mark.parametrize(
+    ("given", "what"),
+    [
+        ({"limit_price": _Decimal(0)}, "price"),
+        ({"quantity_base": _Decimal(0)}, "quantity"),
+        ({"trigger_price": _Decimal(-1)}, "trigger price"),
+    ],
+)
+async def test_amend_refuses_a_given_non_positive_value(
+    given: dict[str, _Decimal], what: str
+) -> None:
+    """A given 0 is not "not given": it is refused before any request."""
+    adapter, signer = _adapter(known=[_known()])
+    values: dict[str, _Decimal | None] = {
+        "limit_price": None,
+        "trigger_price": None,
+        "quantity_base": None,
+        **given,
+    }
+    with respx.mock(assert_all_mocked=True) as router:
+        with pytest.raises(errors.OrderRejectedError) as caught:
+            await adapter.amend_order(
+                "acct",
+                CID,
+                values["limit_price"],
+                values["trigger_price"],
+                values["quantity_base"],
+            )
+        assert router.calls.call_count == 0
+    assert caught.value.message == f"{what} must be positive"
+    assert caught.value.code == "VALIDATION_FAILED"
+    assert signer.calls == []
