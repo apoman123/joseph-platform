@@ -190,24 +190,219 @@ pub fn py_round(value: Decimal) -> Decimal {
         .unwrap_or(value)
 }
 
-/// Multiplies like Python's default `decimal` context: the product rounded
-/// half-even to 28 significant digits.
+/// Multiplies like Python's default `decimal` context: the exact product
+/// rounded once, half-even, to 28 significant digits.
+///
+/// Plain [`Decimal`] multiplication first rounds a product that does not fit
+/// its 96-bit mantissa, and rounding that again to 28 digits can differ
+/// from Python in the last digit (`3411.531621621621621621621622 * 0.34`
+/// ends in `352` instead of `351`), so the product is formed exactly.
 ///
 /// # Panics
 ///
 /// Panics when the product overflows [`Decimal`], like `*`.
 pub fn py_mul(left: Decimal, right: Decimal) -> Decimal {
-    py_round(left * right)
+    let product = Wide::from_u128(left.mantissa().unsigned_abs())
+        .mul(&Wide::from_u128(right.mantissa().unsigned_abs()));
+    let negative = left.is_sign_negative() != right.is_sign_negative();
+    let exponent = -i64::from(left.scale()) - i64::from(right.scale());
+    round_exact(negative, product, exponent).unwrap_or_else(|| py_round(left * right))
 }
 
-/// Adds like Python's default `decimal` context: the sum rounded half-even
-/// to 28 significant digits.
+/// Adds like Python's default `decimal` context: the exact sum rounded
+/// once, half-even, to 28 significant digits (see [`py_mul`] for why the
+/// sum is formed exactly).
 ///
 /// # Panics
 ///
 /// Panics when the sum overflows [`Decimal`], like `+`.
 pub fn py_add(left: Decimal, right: Decimal) -> Decimal {
-    py_round(left + right)
+    let scale = left.scale().max(right.scale());
+    let widen = |value: Decimal| {
+        Wide::from_u128(value.mantissa().unsigned_abs()).times_pow10(scale - value.scale())
+    };
+    let (a, b) = (widen(left), widen(right));
+    let (negative, magnitude) = match (left.is_sign_negative(), right.is_sign_negative()) {
+        (false, false) => (false, a.add(&b)),
+        (true, true) => (true, a.add(&b)),
+        (left_negative, _) => {
+            if a.cmp_magnitude(&b).is_ge() {
+                (left_negative, a.sub(&b))
+            } else {
+                (!left_negative, b.sub(&a))
+            }
+        }
+    };
+    if magnitude.is_zero() {
+        return Decimal::new(0, scale);
+    }
+    round_exact(negative, magnitude, -i64::from(scale)).unwrap_or_else(|| py_round(left + right))
+}
+
+/// An unsigned integer of base-10^9 limbs, least significant first: wide
+/// enough for exact products and sums of two [`Decimal`] mantissas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Wide(Vec<u64>);
+
+/// Limb base of [`Wide`].
+const LIMB: u64 = 1_000_000_000;
+
+impl Wide {
+    /// Returns `value` as limbs.
+    fn from_u128(mut value: u128) -> Self {
+        let mut limbs = Vec::new();
+        while value > 0 {
+            limbs.push(u64::try_from(value % u128::from(LIMB)).unwrap_or(0));
+            value /= u128::from(LIMB);
+        }
+        Self(limbs)
+    }
+
+    /// Whether the value is zero.
+    fn is_zero(&self) -> bool {
+        self.0.iter().all(|limb| *limb == 0)
+    }
+
+    /// Returns the value times `10^power`.
+    fn times_pow10(&self, power: u32) -> Self {
+        let mut result = self.clone();
+        for _ in 0..power {
+            result = result.mul(&Self(vec![10]));
+        }
+        result
+    }
+
+    /// Returns the product with `other`.
+    fn mul(&self, other: &Self) -> Self {
+        let mut limbs = vec![0_u64; self.0.len() + other.0.len() + 1];
+        for (i, a) in self.0.iter().enumerate() {
+            let mut carry = 0_u64;
+            for (j, b) in other.0.iter().enumerate() {
+                let cell = limbs[i + j] + a * b + carry;
+                limbs[i + j] = cell % LIMB;
+                carry = cell / LIMB;
+            }
+            let mut k = i + other.0.len();
+            while carry > 0 {
+                let cell = limbs[k] + carry;
+                limbs[k] = cell % LIMB;
+                carry = cell / LIMB;
+                k += 1;
+            }
+        }
+        Self(limbs).trimmed()
+    }
+
+    /// Returns the sum with `other`.
+    fn add(&self, other: &Self) -> Self {
+        let mut limbs = Vec::new();
+        let mut carry = 0_u64;
+        for i in 0..self.0.len().max(other.0.len()) + 1 {
+            let cell =
+                self.0.get(i).copied().unwrap_or(0) + other.0.get(i).copied().unwrap_or(0) + carry;
+            limbs.push(cell % LIMB);
+            carry = cell / LIMB;
+        }
+        Self(limbs).trimmed()
+    }
+
+    /// Returns the difference with `other` (not larger than `self`).
+    fn sub(&self, other: &Self) -> Self {
+        let mut limbs = Vec::new();
+        let mut borrow = 0_u64;
+        for (i, a) in self.0.iter().enumerate() {
+            let b = other.0.get(i).copied().unwrap_or(0) + borrow;
+            if *a >= b {
+                limbs.push(a - b);
+                borrow = 0;
+            } else {
+                limbs.push(a + LIMB - b);
+                borrow = 1;
+            }
+        }
+        Self(limbs).trimmed()
+    }
+
+    /// Compares magnitudes.
+    fn cmp_magnitude(&self, other: &Self) -> std::cmp::Ordering {
+        self.0
+            .len()
+            .cmp(&other.0.len())
+            .then_with(|| self.0.iter().rev().cmp(other.0.iter().rev()))
+    }
+
+    /// Returns the value without leading zero limbs.
+    fn trimmed(mut self) -> Self {
+        while self.0.last() == Some(&0) {
+            self.0.pop();
+        }
+        self
+    }
+
+    /// Returns the decimal digits, most significant first.
+    fn digits(&self) -> Vec<u8> {
+        let mut text = String::new();
+        for (index, limb) in self.0.iter().rev().enumerate() {
+            if index == 0 {
+                text.push_str(&limb.to_string());
+            } else {
+                text.push_str(&format!("{limb:09}"));
+            }
+        }
+        text.bytes().map(|b| b - b'0').collect()
+    }
+}
+
+/// Builds the [`Decimal`] `±magnitude × 10^exponent` rounded half-even to
+/// 28 significant digits; `None` when it does not fit.
+fn round_exact(negative: bool, magnitude: Wide, mut exponent: i64) -> Option<Decimal> {
+    let mut digits = magnitude.digits();
+    if digits.is_empty() {
+        return Some(Decimal::ZERO);
+    }
+    let precision = usize::try_from(PYTHON_PRECISION).ok()?;
+    if digits.len() > precision {
+        let dropped = digits.split_off(precision);
+        exponent += i64::try_from(dropped.len()).ok()?;
+        let first = dropped[0];
+        let sticky = dropped[1..].iter().any(|d| *d != 0);
+        let last_odd = digits.last().is_some_and(|d| d % 2 == 1);
+        if first > 5 || (first == 5 && (sticky || last_odd)) {
+            let mut index = digits.len();
+            loop {
+                if index == 0 {
+                    digits.insert(0, 1);
+                    digits.pop();
+                    exponent += 1;
+                    break;
+                }
+                index -= 1;
+                if digits[index] == 9 {
+                    digits[index] = 0;
+                } else {
+                    digits[index] += 1;
+                    break;
+                }
+            }
+        }
+    }
+    let mut mantissa: i128 = 0;
+    for digit in &digits {
+        mantissa = mantissa * 10 + i128::from(*digit);
+    }
+    let signed = if negative { -mantissa } else { mantissa };
+    if exponent <= 0 {
+        let scale = u32::try_from(-exponent).ok().filter(|s| *s <= 28)?;
+        Decimal::try_from_i128_with_scale(signed, scale).ok()
+    } else {
+        let power = u32::try_from(exponent).ok()?;
+        Decimal::try_from_i128_with_scale(signed, 0)
+            .ok()?
+            .checked_mul(Decimal::from_i128_with_scale(
+                10_i128.checked_pow(power)?,
+                0,
+            ))
+    }
 }
 
 /// Returns the number of decimal digits of `value` (0 for 0).
@@ -233,6 +428,37 @@ fn positive_step(step: Decimal) -> Result<(), ExecutionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Checks products and sums whose exact value does not fit a
+    /// `Decimal`: rounded once, like Python (values from Python's
+    /// `decimal`).
+    #[test]
+    fn wide_products_and_sums_round_once_like_python() {
+        assert_eq!(
+            py_mul(d("3411.531621621621621621621622"), d("0.34")).to_string(),
+            "1159.920751351351351351351351"
+        );
+        assert_eq!(
+            py_div(
+                py_mul(d("3411.531621621621621621621622"), d("0.34")),
+                Decimal::TWO
+            )
+            .to_string(),
+            "579.9603756756756756756756755"
+        );
+        assert_eq!(py_mul(d("-1.5"), d("2")).to_string(), "-3.0");
+        assert_eq!(py_mul(d("0.10"), d("0.20")).to_string(), "0.0200");
+        assert_eq!(
+            py_add(d("99999.5249995"), d("0.1234567890123456789012345678")).to_string(),
+            "99999.64845628901234567890123"
+        );
+        assert_eq!(
+            py_add(d("1.0000000000000000000000000005"), d("-1")).to_string(),
+            "0.0000000000000000000000000005"
+        );
+        assert_eq!(py_add(d("2.50"), d("-2.5")).to_string(), "0.00");
+        assert_eq!(py_add(d("-3"), d("1.25")).to_string(), "-1.75");
+    }
 
     /// Builds a decimal from text in tests.
     fn d(text: &str) -> Decimal {
