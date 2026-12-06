@@ -962,13 +962,11 @@ impl VenueProtocol for Mexc {
             equity: wire::dec(get(row, "equity"))?,
             // `availableOpen`, a real 0 included; `availableBalance` only
             // when it is missing.
-            available_margin: wire::dec(
-                match get(row, "availableOpen") {
-                    None | Some(Value::Null) => get(row, "availableBalance"),
-                    Some(Value::String(s)) if s.is_empty() => get(row, "availableBalance"),
-                    open => open,
-                },
-            )?,
+            available_margin: wire::dec(match get(row, "availableOpen") {
+                None | Some(Value::Null) => get(row, "availableBalance"),
+                Some(Value::String(s)) if s.is_empty() => get(row, "availableBalance"),
+                open => open,
+            })?,
             currency: "USDT".to_owned(),
             ts_ms: self.ctx.now_ms(),
             settled_cash: None,

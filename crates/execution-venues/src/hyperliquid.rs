@@ -1311,10 +1311,7 @@ impl VenueProtocol for Hyperliquid {
         let empty = Value::Object(Map::new());
         let order = object_or_empty(get(&found, "order"), &empty)?;
         if let Some(oid) = oid_text(get(order, "oid")) {
-            session
-                .state()
-                .oids
-                .insert(oid, client_order_id.to_owned());
+            session.state().oids.insert(oid, client_order_id.to_owned());
         }
         let ts = pyjson::int_or_zero_value(get(&found, "statusTimestamp"), VENUE)?;
         session

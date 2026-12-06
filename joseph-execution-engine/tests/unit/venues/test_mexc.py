@@ -947,7 +947,11 @@ async def test_cancels_use_the_cancel_budget(
 
 
 class _SilentConnection:
-    """A connection that never answers."""
+    """A connection that never answers.
+
+    Attributes:
+        sent: Frames sent by the client, in order.
+    """
 
     def __init__(self) -> None:
         """Initializes the connection."""

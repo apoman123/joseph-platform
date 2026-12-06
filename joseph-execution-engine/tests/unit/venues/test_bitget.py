@@ -772,7 +772,11 @@ async def test_null_data_is_an_execution_error() -> None:
 
 
 class _SilentConnection:
-    """A connection that never answers."""
+    """A connection that never answers.
+
+    Attributes:
+        sent: Frames sent by the client, in order.
+    """
 
     def __init__(self) -> None:
         """Initializes the connection."""

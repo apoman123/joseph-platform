@@ -1759,9 +1759,7 @@ impl StreamDriver for LighterStream {
         connection: &'a mut dyn WsConnection,
     ) -> BoxFuture<'a, PortResult<()>> {
         Box::pin(async move {
-            self.protocol
-                .markets_of(self.session.base.sandbox)
-                .await?;
+            self.protocol.markets_of(self.session.base.sandbox).await?;
             let account = self.session.account_index;
             let token = self.protocol.token(&self.session)?;
             for channel in [
@@ -1828,12 +1826,18 @@ mod tests {
         let first = "11".repeat(40);
         let other = "22".repeat(40);
         assert!(lighter.signer(&session("acct", &first, "21")).is_ok());
-        assert!(lighter.signer(&session("same", &format!("0x{first}"), "21")).is_ok());
-        let refused = lighter
-            .signer(&session("other", &other, "21"))
-            .unwrap_err();
+        assert!(
+            lighter
+                .signer(&session("same", &format!("0x{first}"), "21"))
+                .is_ok()
+        );
+        let refused = lighter.signer(&session("other", &other, "21")).unwrap_err();
         assert_eq!(refused.code, ErrorCode::AuthScopeMissing);
-        assert!(refused.message.contains("already used with a different key"));
+        assert!(
+            refused
+                .message
+                .contains("already used with a different key")
+        );
         assert!(lighter.signer(&session("same", &other, "21")).is_ok());
         assert!(lighter.signer(&session("third", &first, "22")).is_ok());
     }
