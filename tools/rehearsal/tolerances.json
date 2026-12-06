@@ -23,6 +23,8 @@
     {"metric": "intent.stream_ack_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
     {"metric": "throughput.orders_per_s", "better": "higher", "max_ratio": 1.1, "baseline_slack": 0.2},
     {"metric": "throughput.latency_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "resting.place_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "resting.cancel_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
     {"metric": "loaded.rss_mean_mib", "better": "lower", "max_ratio": 1.0, "baseline_slack": 0.25},
     {"metric": "loaded.cpu_pct", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.5},
     {"metric": "idle.rss_mean_mib", "better": "lower", "max_ratio": 1.0, "baseline_slack": 0.25},

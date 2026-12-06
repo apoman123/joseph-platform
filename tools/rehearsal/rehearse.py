@@ -38,6 +38,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import datetime
+import gzip
 import json
 import logging
 import os
@@ -81,6 +82,13 @@ _JOB_PROGRESS = {
     "emitted",
     "last_error",
 }
+DRILL_TENANT = rh_common.Tenant(
+    tenant_id="tn-crashdrill0",
+    user_id="usr-crashdrill0",
+    token="rh_crash_drill_token_000000000000",  # noqa: S106 - local token.
+    profile="active",
+)
+"""Tenant whose fresh paper account the crash drills trade."""
 SEARCHES = ("BTC", "ETH", "SOL", "PEPE", "XBT", "DOGE", "USDC")
 """Instrument searches compared across services."""
 
@@ -458,19 +466,15 @@ def rehearse_market(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR091
             and d["stream"]["sequence_increasing"],
             d["stream"],
         )
-        stored = {
-            f"candles:{i}:{tf}": n
-            for i, tf, n in rh_common.query(
-                db,
-                "SELECT instrument_id, timeframe, COUNT(*) FROM candle_cache "  # noqa: S608 - an integer bound.
-                f"WHERE start_ms >= {live_start_ms} GROUP BY 1, 2",
-            )
-        }
-        streamed = d["stream"]["final_bars"]
+        saved = _streamed_finals_saved(
+            db, run_dir / "rust-stream.jsonl.gz", live_start_ms
+        )
         rec.check(
             "rust saved the streamed final bars",
-            all(stored.get(k, 0) >= n for k, n in streamed.items()),
-            {"streamed": streamed, "stored_since_live_start": stored},
+            saved["finals"] > 0
+            and not saved["missing"]
+            and not saved["different"],
+            saved,
         )
         digests["after_rust"] = rh_common.table_digests(db)
         diff = _digest_diff(
@@ -548,6 +552,7 @@ def rehearse_market(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR091
         rec.report["final_rows"] = rh_common.row_counts(db)
         rec.report["final_bytes"] = rh_common.size_bytes(db)
         rec.dump("digests", digests)
+        rec.save()
         if args.save_perf_db:
             # The benchmark reads this database: the seed plus the Rust
             # candle cache of the plan.
@@ -560,11 +565,64 @@ def rehearse_market(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR091
             )
             rh_common.clone(db, perf)
             rec.report["perf_db"] = perf.url
+            rec.save()
     finally:
         rh_common.stop_all()
         if not args.keep:
             rh_common.drop(db)
     return rec.report
+
+
+def _streamed_finals_saved(
+    db: rh_common.Database, stream_path: pathlib.Path, since_ms: int
+) -> dict[str, Any]:
+    """Looks up every final bar the stream delivered in the candle cache.
+
+    Only bars starting after the subscription count (a subscription first
+    repairs earlier bars), and a bar revised on the stream counts with its
+    last revision.
+
+    Args:
+        db: Market database.
+        stream_path: Recorded stream (gzip JSON lines).
+        since_ms: When the subscription started.
+
+    Returns:
+        Final bars streamed, and those missing from or different in the
+        cache, with a few examples.
+    """
+    last: dict[tuple[str, str, int], dict[str, Any]] = {}
+    with gzip.open(stream_path, "rt") as source:
+        for line in source:
+            envelope = json.loads(line).get("envelope") or {}
+            bar = envelope.get("payload") or {}
+            if envelope.get("type") != "candle.updated" or not bar.get(
+                "is_final"
+            ):
+                continue
+            if bar["start_ms"] >= since_ms:
+                key = (bar["instrument_id"], bar["timeframe"], bar["start_ms"])
+                last[key] = bar
+    missing = []
+    different = []
+    revised = sum(1 for bar in last.values() if bar.get("revision"))
+    for (instrument, tf, start), bar in sorted(last.items()):
+        rows = rh_common.query(
+            db,
+            "SELECT close, base_volume FROM candle_cache WHERE "  # noqa: S608 - checked values.
+            f"instrument_id = '{instrument}' AND timeframe = '{tf}' "
+            f"AND start_ms = {int(start)}",
+        )
+        if not rows:
+            missing.append([instrument, tf, start])
+        elif (bar["close"], bar["base_volume"]) not in rows:
+            different.append([instrument, tf, start, bar["close"], rows])
+    return {
+        "finals": len(last),
+        "revised_on_stream": revised,
+        "missing": missing[:10],
+        "different": different[:10],
+    }
 
 
 def _outbox_state(db: rh_common.Database) -> dict[str, Any]:
@@ -681,7 +739,7 @@ def _stable(section: str, value: Any) -> Any:
     if section == "alert_jobs" and isinstance(body, list):
         return [
             {k: v for k, v in job.items() if k not in _JOB_PROGRESS}
-            for job in body
+            for job in sorted(body, key=lambda j: j.get("job_id", ""))
         ]
     return value
 
@@ -850,6 +908,27 @@ def _wait_outbox(db: rh_common.Database, timeout_s: float = 120.0) -> int:
     return pending
 
 
+def _blocked_by_check(db: rh_common.Database) -> dict[str, int]:
+    """Counts the risk blocks of a database by failing check.
+
+    Args:
+        db: Execution database.
+
+    Returns:
+        Blocks by check name.
+    """
+    counts: dict[str, int] = {}
+    rows = rh_common.query(
+        db, "SELECT payload FROM audit_events WHERE action = 'risk.blocked'"
+    )
+    for (payload,) in rows:
+        checks = json.loads(payload).get("decision", {}).get("checks", [])
+        for check in checks:
+            if check.get("outcome") == "FAIL":
+                counts[check["check"]] = counts.get(check["check"], 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
+
+
 def _wait_state(db: rh_common.Database, state: str, timeout_s: float) -> int:
     """Waits until no order is in a state.
 
@@ -911,7 +990,9 @@ def _crash_drill(  # noqa: PLR0917 - rehearsal helper; arguments mirror the API 
         _release(url, tenants)
         keys = []
         sender = concurrent.futures.ThreadPoolExecutor(1)
-        future = sender.submit(rh_execution.burst, url, tenants, btc, burst, 32)
+        future = sender.submit(
+            rh_execution.burst, url, [DRILL_TENANT], btc, burst, 32
+        )
         time.sleep(1.5)
         service.kill()
         keys = future.result()
@@ -987,7 +1068,12 @@ def rehearse_execution(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR
             rh_common.read_json(seed_dir / args.backend / "catalog.json"),
             ["binance:perp:BTCUSDT"],
         )
-    env = rh_common.execution_env(db, tenants, secrets, market_url)
+    # The drills trade on a tenant the seed never used: after a restart the
+    # paper simulator has forgotten the seed's positions, the reconciler
+    # flags them and blocks those accounts (see the report's gaps).
+    env = rh_common.execution_env(
+        db, [*tenants, DRILL_TENANT], secrets, market_url
+    )
     rec = Recorder(
         run_dir,
         {
@@ -1181,6 +1267,7 @@ def rehearse_execution(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR
         rec.report["final_rows"] = rh_common.row_counts(db)
         rec.report["final_bytes"] = rh_common.size_bytes(db)
         rec.report["final_handover"] = rh_common.handover_report(env)
+        rec.report["risk_blocked_by_check"] = _blocked_by_check(db)
         rec.report["final_order_states"] = dict(
             rh_common.query(
                 db, "SELECT state, COUNT(*) FROM orders GROUP BY state"
@@ -1188,6 +1275,7 @@ def rehearse_execution(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR
         )
         digests["final"] = rh_common.table_digests(db)
         rec.dump("digests", digests)
+        rec.save()
     finally:
         rh_common.stop_all()
         if not args.keep:

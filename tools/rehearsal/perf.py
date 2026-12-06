@@ -580,6 +580,60 @@ def _intent_latency(url: str, orders: int) -> dict[str, Any]:
     }
 
 
+def _cancel_latency(url: str, orders: int) -> dict[str, Any]:
+    """Measures resting-order cancel latency.
+
+    Places resting PAPER limit buys 2 % below the DEMO mark (inside the
+    price band), then cancels each one.
+
+    Args:
+        url: Execution origin.
+        orders: Orders to place and cancel.
+
+    Returns:
+        Place and cancel latency in milliseconds.
+    """
+    account = f"acct-paper-{PERF_TENANT.tenant_id}"
+    placed: list[str] = []
+    place_ms = []
+    cancel_ms = []
+    with httpx.Client(
+        base_url=url, timeout=60.0, headers=rh_market.headers(PERF_TENANT.token)
+    ) as client:
+        preview = client.post(
+            "/v1/orders/preview", json=_order_body(account, 0)
+        ).json()
+        price = int(float(preview.get("mark_price") or 95000) * 0.98)
+        for index in range(orders):
+            body = {
+                **_order_body(account, 0),
+                "order_type": "limit",
+                "limit_price": str(price),
+                "time_in_force": "GTC",
+                "source": "CHART",
+            }
+            begin = time.perf_counter()
+            response = client.post(
+                "/v1/orders/intents",
+                json=body,
+                headers={
+                    "Idempotency-Key": f"perf-limit-{index}-{uuid.uuid4().hex}"
+                },
+            )
+            place_ms.append((time.perf_counter() - begin) * 1000)
+            if response.status_code == 201 and response.json()["orders"]:
+                placed.append(response.json()["orders"][0]["order_id"])
+        for order_id in placed:
+            begin = time.perf_counter()
+            client.post(f"/v1/orders/{order_id}/cancel")
+            cancel_ms.append((time.perf_counter() - begin) * 1000)
+    return {
+        "place_ms": rh_common.percentiles(place_ms),
+        "cancel_ms": rh_common.percentiles(cancel_ms),
+        "placed": len(placed),
+    }
+
+
 def _throughput(url: str, workers: int, per_worker: int) -> dict[str, Any]:
     """Measures concurrent order throughput.
 
@@ -709,6 +763,7 @@ def bench_execution(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:
             _intent_latency(url, 20)
             metrics["intent"] = _intent_latency(url, args.orders)
             metrics["throughput"] = _throughput(url, 8, args.orders // 8)
+            metrics["resting"] = _cancel_latency(url, args.orders // 4)
             metrics["loaded"] = _steady(url, service.pid, 30, 5)
             service.stop()
             results[name].append(metrics)
