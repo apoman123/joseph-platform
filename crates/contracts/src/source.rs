@@ -31,11 +31,23 @@ pub enum Transport {
     /// Generated in process by the deterministic DEMO venue; the label is
     /// the bare origin, `mock`, as the Python service writes it.
     Synthetic,
+    /// Seconds bars the engine built from the venue's live public trade
+    /// stream, labelled `{origin}.trades` as the Python service writes it.
+    Trades,
+    /// Seconds bars the engine built from the venue's REST trade history,
+    /// labelled `{origin}.trades.rest`.
+    TradesRest,
 }
 
 impl Transport {
     /// Every transport written as a label suffix, in label order.
-    const ALL: [Self; 3] = [Self::Rest, Self::WebSocket, Self::Csv];
+    const ALL: [Self; 5] = [
+        Self::Rest,
+        Self::WebSocket,
+        Self::Csv,
+        Self::Trades,
+        Self::TradesRest,
+    ];
 
     /// Returns the label suffix for this transport.
     pub const fn as_str(self) -> &'static str {
@@ -44,6 +56,8 @@ impl Transport {
             Self::WebSocket => "ws",
             Self::Csv => "csv",
             Self::Synthetic => "synthetic",
+            Self::Trades => "trades",
+            Self::TradesRest => "trades.rest",
         }
     }
 }
@@ -212,7 +226,14 @@ impl FromStr for Source {
         let (Some(origin), Some(transport)) = (parts.next(), parts.next()) else {
             return Err(SourceError);
         };
-        let suffixes: Vec<&str> = parts.collect();
+        let mut suffixes: Vec<&str> = parts.collect();
+        // Trade-built REST bars carry a two-token transport, `trades.rest`.
+        let transport = if transport == "trades" && suffixes.first() == Some(&"rest") {
+            suffixes.remove(0);
+            Transport::TradesRest.as_str()
+        } else {
+            transport
+        };
         let (delayed, adjusted) = match suffixes.as_slice() {
             [] => (false, false),
             [DELAYED] => (true, false),
@@ -327,6 +348,15 @@ mod tests {
             ),
             ("twse.rest", Source::new(Venue::Twse, Transport::Rest)),
             ("mock", Source::MOCK),
+            (
+                "binance.trades",
+                Source::new(Venue::Binance, Transport::Trades),
+            ),
+            (
+                "binance.trades.rest",
+                Source::new(Venue::Binance, Transport::TradesRest),
+            ),
+            ("mock.trades", Source::new(Venue::Mock, Transport::Trades)),
         ] {
             assert_eq!(text.parse::<Source>(), Ok(source));
             assert_eq!(
@@ -363,6 +393,8 @@ mod tests {
             "yahoo.delayed",
             "mock.synthetic",
             "treasury",
+            "binance.rest.trades",
+            "binance.trades.ws",
         ] {
             assert_eq!(text.parse::<Source>(), Err(SourceError), "{text}");
         }

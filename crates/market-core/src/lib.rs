@@ -9,6 +9,8 @@ pub mod overview;
 pub mod price_basis;
 mod router;
 pub mod session_bars;
+pub mod trade_bars;
+pub mod trades;
 
 pub use books::{BookPort, BookRouter, BookSettings, OrderBooks};
 pub use coverage::{CandleCoverage, Span};
