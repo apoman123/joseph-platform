@@ -38,7 +38,7 @@ jobs:
             os: ubuntu-22.04
             bundles: deb,appimage
           - name: macOS (.app, .dmg)
-            os: macos-14
+            os: macos-15
             bundles: app,dmg
           - name: Windows (.msi)
             os: windows-latest
@@ -59,6 +59,9 @@ jobs:
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libxdo-dev libssl-dev patchelf file
       - run: rustup toolchain install 1.94.1 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version 2.13.0 --locked
       - name: Shell tests (no window)
