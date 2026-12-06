@@ -276,7 +276,9 @@ impl LocalBook {
             (_, None) => return Err(OutOfSync::NoSnapshot),
             (_, Some(id)) => id,
         };
-        if delta.first > delta.last && self.rule != SequenceRule::Linked {
+        if delta.first > delta.last
+            && !matches!(self.rule, SequenceRule::Linked | SequenceRule::Unsequenced)
+        {
             return Err(OutOfSync::Gap);
         }
         match self.rule {

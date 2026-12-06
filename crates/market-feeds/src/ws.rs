@@ -42,7 +42,19 @@ pub(crate) struct Channel {
 
 /// Connects to `channel` as `open_frames` does and returns only its text frames.
 pub(crate) async fn open(channel: Channel) -> Result<TextFrames, MarketError> {
-    let frames = open_frames(channel).await?;
+    open_text(channel, MAX_MESSAGE_BYTES, Vec::new()).await
+}
+
+/// Connects to `channel` accepting messages of up to `max_bytes`, sends its
+/// subscription and then each of `more` (venues that take one channel per
+/// request), and returns only its text frames. Full order-book snapshots of
+/// deep books (Coinbase, Lighter) need more than the default bound.
+pub(crate) async fn open_text(
+    channel: Channel,
+    max_bytes: usize,
+    more: Vec<String>,
+) -> Result<TextFrames, MarketError> {
+    let frames = connect(channel, max_bytes, more).await?;
     Ok(Box::pin(frames.filter_map(|frame| async move {
         match frame {
             Ok(Frame::Text(text)) => Some(Ok(text)),
@@ -58,9 +70,19 @@ pub(crate) async fn open(channel: Channel) -> Result<TextFrames, MarketError> {
 /// protocol pings, sends the keepalive and yields Disconnected on silence or
 /// a read error. Dropping the stream closes the socket.
 pub(crate) async fn open_frames(channel: Channel) -> Result<Frames, MarketError> {
+    connect(channel, MAX_MESSAGE_BYTES, Vec::new()).await
+}
+
+/// Connects to `channel` with messages of up to `max_bytes`, sends its
+/// subscription followed by `more`, and returns its frames as `open_frames` does.
+async fn connect(
+    channel: Channel,
+    max_bytes: usize,
+    more: Vec<String>,
+) -> Result<Frames, MarketError> {
     let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES));
+        .max_message_size(Some(max_bytes))
+        .max_frame_size(Some(max_bytes));
     let (mut socket, _) = timeout(
         REQUEST_TIMEOUT,
         connect_async_with_config(channel.url.as_str(), Some(config), false),
@@ -75,7 +97,7 @@ pub(crate) async fn open_frames(channel: Channel) -> Result<Frames, MarketError>
         }
         MarketError::Unavailable
     })?;
-    if let Some(text) = channel.subscribe {
+    for text in channel.subscribe.into_iter().chain(more) {
         timeout(REQUEST_TIMEOUT, socket.send(Message::text(text)))
             .await
             .map_err(|_| MarketError::Unavailable)?

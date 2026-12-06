@@ -652,6 +652,7 @@ impl OrderBooks {
             }
             let delay = match failure {
                 Some(MarketError::InvalidRequest(reason)) => {
+                    guard(&self.rejected).insert(instrument.clone(), (Instant::now(), reason));
                     let _ = sender.send(Err(MarketError::InvalidRequest(reason)));
                     break;
                 }
