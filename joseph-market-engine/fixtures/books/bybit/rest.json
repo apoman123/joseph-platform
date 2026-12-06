@@ -1,0 +1,77 @@
+{
+  "description": "Spot GET /v5/market/orderbook replies: a book, a throttle (10006), HTTP 403, an invalid symbol (10001), another symbol and a rejected subscription.",
+  "instrument_id": "bybit:spot:S_BTCUSDT",
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000010,
+      "status": 200,
+      "text": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"s\":\"BTCUSDT\",\"b\":[[\"37000.10\",\"1.500\"],[\"37000.00\",\"0.250\"]],\"a\":[[\"37000.20\",\"0.750\"]],\"ts\":1700000000000,\"u\":77,\"seq\":9000,\"cts\":1699999999998},\"retExtInfo\":{},\"time\":1700000000005}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000020,
+      "status": 200,
+      "text": "{\"retCode\":10006,\"retMsg\":\"Too many visits.\",\"result\":{},\"retExtInfo\":{},\"time\":1700000000000}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000030,
+      "status": 403,
+      "text": ""
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000040,
+      "status": 200,
+      "text": "{\"retCode\":10001,\"retMsg\":\"params error: symbol invalid\",\"result\":{},\"retExtInfo\":{},\"time\":1700000000000}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000050,
+      "status": 200,
+      "text": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"s\":\"ETHUSDT\",\"b\":[[\"37000.10\",\"1.500\"],[\"37000.00\",\"0.250\"]],\"a\":[[\"37000.20\",\"0.750\"]],\"ts\":1700000000000,\"u\":77,\"seq\":9000,\"cts\":1699999999998},\"retExtInfo\":{},\"time\":1700000000005}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000060,
+      "text": "{\"success\":false,\"ret_msg\":\"error:handler not found\",\"conn_id\":\"synthetic\",\"op\":\"subscribe\"}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error",
+    "error",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 1,
+    "stale_after_ms": 5000,
+    "source": "bybit.rest"
+  },
+  "book": {
+    "instrument_id": "bybit:spot:S_BTCUSDT",
+    "venue_sequence": 77,
+    "snapshot_ts_ms": 1700000000000,
+    "received_at_ms": 1700000000010,
+    "bids": [
+      [
+        "37000.1",
+        "1.5"
+      ]
+    ],
+    "asks": [
+      [
+        "37000.2",
+        "0.75"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "bybit.rest",
+    "checksum_verified": null
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "description": "GET /api/v2/mix/market/orderbook replies with numeric levels, an unknown symbol (40034, HTTP 400) and a WebSocket error event (30001).",
+  "instrument_id": "bitget:perp:BTCUSDT",
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000050,
+      "status": 200,
+      "text": "{\"code\":\"00000\",\"msg\":\"success\",\"requestTime\":1700000000040,\"data\":{\"asks\":[[50000.2,7],[50001,4.50]],\"bids\":[[50000.1,12]],\"ts\":\"1700000000000\",\"scale\":\"0.1\",\"precision\":\"scale0\",\"isMaxPrecision\":\"NO\"}}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000060,
+      "status": 400,
+      "text": "{\"code\":\"40034\",\"msg\":\"Parameter BTCUSDX does not exist\",\"requestTime\":1,\"data\":null}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000070,
+      "text": "{\"event\":\"error\",\"code\":30001,\"msg\":\"instType:USDT-FUTURES,channel:books,instId:BTCUSDX doesn't exist\"}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "bitget.rest"
+  },
+  "book": {
+    "instrument_id": "bitget:perp:BTCUSDT",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000000,
+    "received_at_ms": 1700000000050,
+    "bids": [
+      [
+        "50000.1",
+        "12"
+      ]
+    ],
+    "asks": [
+      [
+        "50000.2",
+        "7"
+      ],
+      [
+        "50001",
+        "4.5"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "bitget.rest",
+    "checksum_verified": null
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "description": "l2Book subscription: every push is a snapshot; an older one is ignored, pongs and other coins are skipped and an error channel is rejected.",
+  "instrument_id": "hyperliquid:perp:BTC",
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000001,
+      "text": "{\"channel\":\"subscriptionResponse\",\"data\":{\"method\":\"subscribe\",\"subscription\":{\"type\":\"l2Book\",\"coin\":\"BTC\"}}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000010,
+      "text": "{\"channel\":\"l2Book\",\"data\":{\"coin\":\"BTC\",\"time\":1700000000000,\"levels\":[[{\"px\":\"37000.0\",\"sz\":\"1.5\",\"n\":1},{\"px\":\"36999.0\",\"sz\":\"0.25\",\"n\":1}],[{\"px\":\"37001.0\",\"sz\":\"0.75\",\"n\":1}]]}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000510,
+      "text": "{\"channel\":\"l2Book\",\"data\":{\"coin\":\"BTC\",\"time\":1700000000500,\"levels\":[[{\"px\":\"37000.0\",\"sz\":\"1.25\",\"n\":1},{\"px\":\"36999.0\",\"sz\":\"0.25\",\"n\":1}],[{\"px\":\"37001.0\",\"sz\":\"0.75\",\"n\":1},{\"px\":\"37002.5\",\"sz\":\"0.5\",\"n\":1}]]}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000520,
+      "text": "{\"channel\":\"l2Book\",\"data\":{\"coin\":\"BTC\",\"time\":1700000000200,\"levels\":[[{\"px\":\"36000.0\",\"sz\":\"9\",\"n\":1}],[{\"px\":\"38000.0\",\"sz\":\"9\",\"n\":1}]]}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000530,
+      "text": "{\"channel\":\"pong\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000540,
+      "text": "{\"channel\":\"l2Book\",\"data\":{\"coin\":\"ETH\",\"time\":1700000000530,\"levels\":[[{\"px\":\"2000.0\",\"sz\":\"1\",\"n\":1}],[{\"px\":\"2001.0\",\"sz\":\"1\",\"n\":1}]]}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000550,
+      "text": "{\"channel\":\"error\",\"data\":\"Invalid subscription\"}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "changed",
+    "changed",
+    "ignored",
+    "skipped",
+    "skipped",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000600,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "hyperliquid.ws"
+  },
+  "book": {
+    "instrument_id": "hyperliquid:perp:BTC",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000500,
+    "received_at_ms": 1700000000510,
+    "bids": [
+      [
+        "37000",
+        "1.25"
+      ],
+      [
+        "36999",
+        "0.25"
+      ]
+    ],
+    "asks": [
+      [
+        "37001",
+        "0.75"
+      ],
+      [
+        "37002.5",
+        "0.5"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "hyperliquid.ws",
+    "checksum_verified": null
+  }
+}

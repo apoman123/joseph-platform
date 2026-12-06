@@ -57,17 +57,25 @@ class HttpStatusError(errors.VenueUnavailableError):
 
     Attributes:
         status_code: HTTP status of the response.
+        response_text: Body of the response, when known.
     """
 
-    def __init__(self, message: str, status_code: int) -> None:
+    def __init__(
+        self,
+        message: str,
+        status_code: int,
+        response_text: str | None = None,
+    ) -> None:
         """Initializes the error (never retryable).
 
         Args:
             message: Explanation.
             status_code: HTTP status.
+            response_text: Body of the response, when known.
         """
         super().__init__(message, retryable=False)
         self.status_code = status_code
+        self.response_text = response_text
 
 
 class RateLimiter:
@@ -257,6 +265,59 @@ class VenueHttp:
         )
         return response.text
 
+    async def get_reply(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> tuple[int, str]:
+        """Performs a GET and returns the status and body, 4xx included.
+
+        Order-book parsers read venue error codes from 4xx bodies, as the
+        Rust adapters do.
+
+        Args:
+            path: Path appended to the base URL.
+            params: Query parameters.
+
+        Returns:
+            ``(status, body text)`` of a response below HTTP 500.
+
+        Raises:
+            errors.RateLimitedError: On HTTP 418/429.
+            errors.VenueUnavailableError: On timeouts, transport errors and
+                5xx responses.
+        """
+        try:
+            response = await self._request("GET", path, params=params)
+        except HttpStatusError as err:
+            if err.response_text is None:
+                raise
+            return err.status_code, err.response_text
+        return response.status_code, response.text
+
+    async def post_reply(
+        self, path: str, body: dict[str, Any]
+    ) -> tuple[int, str]:
+        """Performs a JSON POST and returns the status and body, 4xx included.
+
+        Args:
+            path: Path appended to the base URL.
+            body: JSON body.
+
+        Returns:
+            ``(status, body text)`` of a response below HTTP 500.
+
+        Raises:
+            errors.RateLimitedError: On HTTP 418/429.
+            errors.VenueUnavailableError: On timeouts, transport errors and
+                5xx responses.
+        """
+        try:
+            response = await self._request("POST", path, json_body=body)
+        except HttpStatusError as err:
+            if err.response_text is None:
+                raise
+            return err.status_code, err.response_text
+        return response.status_code, response.text
+
     async def post(self, path: str, body: dict[str, Any]) -> Any:
         """Performs a JSON POST and parses JSON.
 
@@ -354,6 +415,7 @@ class VenueHttp:
             raise HttpStatusError(
                 f"{name} rejected {path} with HTTP {response.status_code}",
                 response.status_code,
+                response.text,
             )
         return response
 

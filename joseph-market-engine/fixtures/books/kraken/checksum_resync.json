@@ -1,0 +1,104 @@
+{
+  "description": "Synthetic v2 book at depth 3: acks, status and heartbeats are skipped, an update truncates the book, a zero quantity removes a level, a wrong checksum loses sync and a new snapshot resyncs; other symbols are ignored and a failed subscription is an error.",
+  "instrument_id": "kraken:spot:ETHUSD",
+  "params": {
+    "symbol": "ETH/USD"
+  },
+  "live_depth": 3,
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1699999999950,
+      "text": "{\"channel\":\"status\",\"type\":\"update\",\"data\":[{\"version\":\"2.0.10\",\"system\":\"online\",\"api_version\":\"v2\",\"connection_id\":1}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1699999999960,
+      "text": "{\"method\":\"subscribe\",\"result\":{\"channel\":\"book\",\"depth\":10,\"snapshot\":true,\"symbol\":\"ETH/USD\"},\"success\":true,\"time_in\":\"2023-11-14T22:13:19.950000Z\",\"time_out\":\"2023-11-14T22:13:19.950100Z\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000010,
+      "text": "{\"channel\":\"book\",\"type\":\"snapshot\",\"data\":[{\"symbol\":\"ETH/USD\",\"bids\":[{\"price\":2000.10,\"qty\":1.50000000},{\"price\":2000.00,\"qty\":2.00000000},{\"price\":1999.50,\"qty\":0.10000000}],\"asks\":[{\"price\":2000.20,\"qty\":0.00100000},{\"price\":2000.30,\"qty\":3.00000000},{\"price\":2001.00,\"qty\":1.00000000}],\"checksum\":3469014554,\"timestamp\":\"2023-11-14T22:13:20.000123Z\"}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000020,
+      "text": "{\"channel\":\"heartbeat\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000110,
+      "text": "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"ETH/USD\",\"bids\":[{\"price\":2000.15,\"qty\":0.50000000}],\"asks\":[],\"checksum\":717880252,\"timestamp\":\"2023-11-14T22:13:20.100456Z\"}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000210,
+      "text": "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"ETH/USD\",\"bids\":[],\"asks\":[{\"price\":2000.20,\"qty\":0.00000000}],\"checksum\":3222704369,\"timestamp\":\"2023-11-14T22:13:20.200789Z\"}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000310,
+      "text": "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"ETH/USD\",\"bids\":[{\"price\":2000.00,\"qty\":2.50000000}],\"asks\":[],\"checksum\":12345,\"timestamp\":\"2023-11-14T22:13:20.300000Z\"}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000410,
+      "text": "{\"channel\":\"book\",\"type\":\"snapshot\",\"data\":[{\"symbol\":\"ETH/USD\",\"bids\":[{\"price\":2000.05,\"qty\":1.00000000}],\"asks\":[{\"price\":2000.25,\"qty\":0.20000000},{\"price\":2000.40,\"qty\":1.00000000}],\"checksum\":3172261755,\"timestamp\":\"2023-11-14T22:13:20.400000Z\"}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000460,
+      "text": "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[{\"price\":1,\"qty\":1.0}],\"asks\":[],\"checksum\":1,\"timestamp\":\"2023-11-14T22:13:20.450000Z\"}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000470,
+      "text": "{\"error\":\"Currency pair not supported ETH/XYZ\",\"method\":\"subscribe\",\"success\":false,\"symbol\":\"ETH/XYZ\",\"time_in\":\"2023-11-14T22:13:20.000000Z\",\"time_out\":\"2023-11-14T22:13:20.000100Z\"}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "skipped",
+    "changed",
+    "skipped",
+    "changed",
+    "changed",
+    "checksum",
+    "changed",
+    "skipped",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000500,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "kraken.ws"
+  },
+  "book": {
+    "instrument_id": "kraken:spot:ETHUSD",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000400,
+    "received_at_ms": 1700000000410,
+    "bids": [
+      [
+        "2000.05",
+        "1"
+      ]
+    ],
+    "asks": [
+      [
+        "2000.25",
+        "0.2"
+      ],
+      [
+        "2000.4",
+        "1"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "kraken.ws",
+    "checksum_verified": true
+  }
+}

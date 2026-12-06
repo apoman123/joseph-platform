@@ -1,0 +1,93 @@
+{
+  "description": "order_book/1 channel: the subscribed snapshot, an update whose begin_nonce links to the previous nonce, a pong, another market's push, a begin_nonce gap, then a new snapshot.",
+  "instrument_id": "lighter:perp:BTC",
+  "params": {
+    "market_id": 1
+  },
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000001,
+      "text": "{\"session_id\":\"s1\",\"type\":\"connected\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000010,
+      "text": "{\"channel\":\"order_book:1\",\"last_updated_at\":1700000000000017,\"offset\":900,\"order_book\":{\"code\":0,\"asks\":[{\"price\":\"45987.3\",\"size\":\"0.24846\"},{\"price\":\"45988.0\",\"size\":\"1.00000\"}],\"bids\":[{\"price\":\"45980.5\",\"size\":\"2.50000\"},{\"price\":\"45979.9\",\"size\":\"0.10000\"}],\"offset\":900,\"nonce\":9000,\"last_updated_at\":1700000000000017,\"begin_nonce\":0},\"timestamp\":1700000000000,\"type\":\"subscribed/order_book\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000060,
+      "text": "{\"channel\":\"order_book:1\",\"last_updated_at\":1700000000050017,\"offset\":905,\"order_book\":{\"code\":0,\"asks\":[{\"price\":\"45987.3\",\"size\":\"0.00000\"},{\"price\":\"45986.1\",\"size\":\"0.30000\"}],\"bids\":[],\"offset\":905,\"nonce\":9050,\"last_updated_at\":1700000000050017,\"begin_nonce\":9000},\"timestamp\":1700000000050,\"type\":\"update/order_book\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000070,
+      "text": "{\"type\":\"pong\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000080,
+      "text": "{\"channel\":\"order_book:2\",\"last_updated_at\":1700000000075017,\"offset\":0,\"order_book\":{\"code\":0,\"asks\":[{\"price\":\"45990.0\",\"size\":\"1.00000\"}],\"bids\":[],\"offset\":0,\"nonce\":7,\"last_updated_at\":1700000000075017,\"begin_nonce\":6},\"timestamp\":1700000000075,\"type\":\"update/order_book\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000110,
+      "text": "{\"channel\":\"order_book:1\",\"last_updated_at\":1700000000100017,\"offset\":920,\"order_book\":{\"code\":0,\"asks\":[],\"bids\":[{\"price\":\"45980.5\",\"size\":\"0.00000\"}],\"offset\":920,\"nonce\":9200,\"last_updated_at\":1700000000100017,\"begin_nonce\":9100},\"timestamp\":1700000000100,\"type\":\"update/order_book\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000120,
+      "text": "{\"channel\":\"order_book:1\",\"last_updated_at\":1700000000110017,\"offset\":921,\"order_book\":{\"code\":0,\"asks\":[],\"bids\":[{\"price\":\"45981.0\",\"size\":\"1.00000\"}],\"offset\":921,\"nonce\":9210,\"last_updated_at\":1700000000110017,\"begin_nonce\":9200},\"timestamp\":1700000000110,\"type\":\"update/order_book\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000210,
+      "text": "{\"channel\":\"order_book:1\",\"last_updated_at\":1700000000200017,\"offset\":950,\"order_book\":{\"code\":0,\"asks\":[{\"price\":\"45986.0\",\"size\":\"0.50000\"}],\"bids\":[{\"price\":\"45985.0\",\"size\":\"1.25000\"}],\"offset\":950,\"nonce\":9500,\"last_updated_at\":1700000000200017,\"begin_nonce\":0},\"timestamp\":1700000000200,\"type\":\"subscribed/order_book\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000260,
+      "text": "{\"channel\":\"order_book:1\",\"last_updated_at\":1700000000250017,\"offset\":953,\"order_book\":{\"code\":0,\"asks\":[{\"price\":\"45986.0\",\"size\":\"0.75000\"}],\"bids\":[],\"offset\":953,\"nonce\":9530,\"last_updated_at\":1700000000250017,\"begin_nonce\":9500},\"timestamp\":1700000000250,\"type\":\"update/order_book\"}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "changed",
+    "changed",
+    "skipped",
+    "skipped",
+    "gap",
+    "no_snapshot",
+    "changed",
+    "changed"
+  ],
+  "view": {
+    "now_ms": 1700000000300,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "lighter.ws"
+  },
+  "book": {
+    "instrument_id": "lighter:perp:BTC",
+    "venue_sequence": 9530,
+    "snapshot_ts_ms": 1700000000250,
+    "received_at_ms": 1700000000260,
+    "bids": [
+      [
+        "45985",
+        "1.25"
+      ]
+    ],
+    "asks": [
+      [
+        "45986",
+        "0.75"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "lighter.ws",
+    "checksum_verified": null
+  }
+}
