@@ -16,8 +16,9 @@ each request line with one reply line carrying the request ``id``:
 * ``{"id", "op": "catalog"}`` returns ``{"scripts": [...], "failures":
   [...]}``: each script is the catalog ``describe()`` plus ``source``,
   ``periods`` and ``language``.
-* ``{"id", "op": "run", "script_id", "bundle"}`` returns the worker result
-  of ``run_class``.
+* ``{"id", "op": "run", "script_id", "bundle", "timeout_s"}`` returns the
+  worker result of ``run_class``, raising ``TimeoutError`` past
+  ``timeout_s`` seconds.
 * ``{"id", "op": "ping"}`` returns ``{}``.
 
 Replies are ``{"id", "ok": true, "result"}`` or ``{"id", "ok": false,
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import sys
 from typing import Any
 
@@ -117,6 +119,20 @@ def _describe(entry: Any) -> dict[str, Any]:
     }
 
 
+def _expired(signum: int, frame: Any) -> None:
+    """Stops a run that exceeded its time limit.
+
+    Args:
+        signum: Signal number (unused).
+        frame: Interrupted frame (unused).
+
+    Raises:
+        TimeoutError: Always.
+    """
+    del signum, frame
+    raise TimeoutError("script run exceeded its time limit")
+
+
 def main() -> int:
     """Serves protocol requests until standard input closes.
 
@@ -134,7 +150,10 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - Reported to the host.
         _reply(
             protocol,
-            {"op": "failed", "error": f"{type(exc).__name__}: {str(exc)[:300]}"},
+            {
+                "op": "failed",
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+            },
         )
         return 1
     _reply(protocol, {"op": "ready"})
@@ -148,7 +167,9 @@ def main() -> int:
             op = request.get("op")
             if op == "catalog":
                 result: Any = {
-                    "scripts": [_describe(entry) for entry in catalog.entries()],
+                    "scripts": [
+                        _describe(entry) for entry in catalog.entries()
+                    ],
                     "failures": [
                         {
                             "entry_point": failure.entry_point,
@@ -160,7 +181,14 @@ def main() -> int:
                 }
             elif op == "run":
                 entry = catalog.get(str(request["script_id"]))
-                result = worker.run_class(entry.cls, request["bundle"])
+                limit = float(request.get("timeout_s") or 0)
+                if limit > 0:
+                    signal.signal(signal.SIGALRM, _expired)
+                    signal.setitimer(signal.ITIMER_REAL, limit)
+                try:
+                    result = worker.run_class(entry.cls, request["bundle"])
+                finally:
+                    signal.setitimer(signal.ITIMER_REAL, 0)
             elif op == "ping":
                 result = {}
             else:

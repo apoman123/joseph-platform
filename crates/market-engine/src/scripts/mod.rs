@@ -135,7 +135,7 @@ impl ScriptsHost {
         self.pool
             .request(
                 "run",
-                json!({"script_id": entry.script_id, "bundle": bundle}),
+                json!({"script_id": entry.script_id, "bundle": bundle, "timeout_s": self.settings.worker.timeout.as_secs_f64()}),
             )
             .await
             .map_err(|err| {

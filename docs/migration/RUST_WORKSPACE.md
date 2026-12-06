@@ -49,6 +49,12 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. The fixture source embeds a Binance catalog. |
 | `JOSEPH_RUST_DEV_TOKENS` | Unset | Comma-separated `token:tenant:user` bearer tokens, in the format of the Market service's `JOSEPH_DEV_TOKENS`. |
 | `JOSEPH_RUST_REQUIRE_AUTH` | Off | Set to `true` to require a bearer token on every `/v1/` and `/internal/` route and the market stream. Requires `JOSEPH_RUST_DEV_TOKENS`. |
+| `JOSEPH_RUST_PYTHON_WORKER` | Unset | JSON array: the command that starts the Market service's Python interpreter, such as `["joseph-market-engine/.venv/bin/python"]` or `["uv", "run", "--frozen", "--project", "joseph-market-engine", "python"]`. Enables the [scripts API](#scripts-api). |
+| `JOSEPH_SCRIPT_PROCESSES` | 2–4 by CPU count | Python worker processes (1–32). |
+| `JOSEPH_RUST_SCRIPT_TIMEOUT_S`, `JOSEPH_RUST_SCRIPT_STARTUP_S` | `60`, `120` | Longest script run; longest worker start (imports and catalog). |
+| `JOSEPH_STRATEGY_INTERVAL_S`, `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED` | `10`, `true` | Seconds between strategy activation passes; `false` stops the loop. |
+| `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between signal delivery passes. |
+| `JOSEPH_EXECUTION_URL`, `JOSEPH_SERVICE_TOKEN`, `JOSEPH_FORWARD_SIGNALS` | `http://localhost:8100`, unset, `true` | Where PAPER and SHADOW entry signals are forwarded; forwarding needs the service token. |
 | `JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS` | `30000` | Age at which `/v1/market/snapshot` reports `stale`. |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
 | `JOSEPH_RUST_TERMINAL_DIR` | unset | Output of `tools/build-terminal-app.sh`; when set, the Rust/Wasm Terminal shell is served at `/terminal/`. See [the Rust Terminal](RUST_TERMINAL.md). |
@@ -290,6 +296,40 @@ never tradable live. The synthetic public trades and the seconds bars built
 from them are not ported, because the Rust service has no trade routes or
 seconds timeframes yet. The cross-service system tests run the Rust Market
 service on this venue.
+
+## Scripts API
+
+With `JOSEPH_RUST_PYTHON_WORKER` set, the service ports the Market service's
+scripts API with its routes, models, status codes and messages. Every route
+needs a bearer token (checked before the body), and activations, signals and
+scans need `JOSEPH_RUST_DATABASE_URL`.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/scripts/catalog`, `GET /v1/scripts/catalog/{script_id}` | The built-in and plugin scripts in catalog order (`CatalogList`, `CatalogScript` with public source). |
+| `POST /v1/scripts/{script_id}/run`, `POST /v1/scripts/run-batch` | Runs an indicator, filter or alert, or backtests a strategy (`ScriptResult`, `ScriptBatchResult`). Live indicator windows, declared extra series, calendar periods, result checks and the host-side fill reconciliation follow the Python service. |
+| `/v1/strategy-activations` (list, create, get, pause, resume, delete) | `StrategyActivation` rows in the Python service's `strategy_activations` table. AUTO_LIVE is refused with `TRADE_MODE_DISABLED` and rate series with `VALIDATION_FAILED`. A loop evaluates ACTIVE activations on closed bars every `JOSEPH_STRATEGY_INTERVAL_S` and records the signals of orders queued on the newest closed bar. |
+| `GET /v1/signals` | The tenant's signals, newest bar close first (`SignalList`). |
+| `POST /v1/script-scans`, `POST /v1/scripts/{script_id}/scan`, `GET /v1/script-scans/{job_id}`, `POST …/cancel` | Filter scans of a venue's instruments in batches of 25 (`ScanJob` in `python_script_jobs`). |
+
+Built-in and plugin scripts stay Python `joseph_script` classes. A pool of
+Python worker processes runs `crates/market-engine/python/joseph_worker_driver.py`,
+which builds the Python service's catalog (built-ins, then
+`joseph.scripts` entry-point plugins) and runs each bundle the Rust service
+built with `joseph.scripts.worker.run_class`; it never executes source text.
+The Rust service owns everything else: market data, bundles, checks,
+accounting, storage, scheduling and delivery. New signals go to the tenant's
+`signals` stream channel and, for PAPER and SHADOW entries with forwarding
+on, to the Execution service's `/internal/v1/signals` through the
+`alert_outbox` with the Python dispatcher's retries and dead letters.
+
+Not ported yet: tenant-authored scripts (`/v1/scripts` authoring, import
+and validation; the Docker runner), Rust (Wasm) catalog scripts, alert jobs
+(`/v1/script-alerts`), the NDJSON batch stream, batch patches against an
+earlier result, the incremental result cache, external notification
+channels (a delivery to one is dead-lettered as "no sender configured"),
+and loading a derivative's open interest or funding for a scan when its
+snapshot lacks them.
 
 ## Storage
 

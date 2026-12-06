@@ -9,9 +9,12 @@
 //! service's catalog processes do the same). The protocol is one JSON object
 //! per line on standard input and output; see the driver.
 //!
-//! A worker handles one request at a time. A run that times out, a reply
-//! that is too large or malformed, or a worker that exits kills that worker;
-//! the next request starts a new one.
+//! A worker handles one request at a time and stops a run that exceeds the
+//! time limit itself (`TimeoutError`). A worker that does not answer within
+//! a grace period after the limit, sends a reply that is too large or
+//! malformed, or exits is killed; the next request starts a new one. Workers
+//! share the service's process group, so stopping the group stops them, and
+//! an idle worker exits when the service closes its input.
 
 use serde_json::{Value, json};
 use std::{
@@ -32,6 +35,9 @@ use tokio::{
 const DRIVER: &str = include_str!("../../python/joseph_worker_driver.py");
 /// Largest request line, as the Python worker's bundle limit.
 const MAX_REQUEST_BYTES: usize = 8_000_000;
+/// Time a worker gets past the run limit to report its own timeout before
+/// it is killed.
+const RUN_GRACE: Duration = Duration::from_secs(5);
 /// Largest reply line, as the Python worker's result limit.
 const MAX_REPLY_BYTES: usize = 16_000_000;
 
@@ -91,7 +97,6 @@ impl Worker {
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .kill_on_drop(true)
-            .process_group(0)
             .spawn()
             .map_err(|err| WorkerError::Unavailable(format!("cannot start {program}: {err}")))?;
         let stdin = child.stdin.take().expect("piped stdin");
@@ -221,7 +226,8 @@ impl WorkerPool {
             Some(worker) => worker,
             None => Worker::start(&self.settings).await?,
         };
-        let outcome = tokio::time::timeout(self.settings.timeout, worker.call(&text)).await;
+        let outcome =
+            tokio::time::timeout(self.settings.timeout + RUN_GRACE, worker.call(&text)).await;
         match outcome {
             Ok(Ok(result)) => {
                 self.release(worker);
