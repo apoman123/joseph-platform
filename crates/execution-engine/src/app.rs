@@ -21,6 +21,7 @@ use joseph_execution_core::reconciliation::Reconciler;
 use joseph_execution_core::risk::gateway::RiskGateway;
 
 use crate::config::{ClosedMarketPolicy, Settings};
+use crate::live_streams::{self, LiveStreamSupervisor};
 use crate::metrics::MetricsRegistry;
 use crate::redact;
 use crate::resolver::AdapterRegistry;
@@ -30,6 +31,7 @@ use crate::step_up::TotpStepUpVerifier;
 use crate::storage::{SqlStore, StorageError};
 use crate::streams::{DEFAULT_RETENTION, UserStreamHub};
 use crate::vault::{AesGcmVault, DEFAULT_KEY_ID, VaultError};
+use crate::venues;
 
 /// Lifetime of preview tokens (Python default).
 pub const PREVIEW_TTL_MS: i64 = 30_000;
@@ -43,6 +45,9 @@ pub enum BuildError {
     /// The vault key is invalid.
     #[error(transparent)]
     Vault(#[from] VaultError),
+    /// The live venue adapters could not start.
+    #[error("venue adapters: {0}")]
+    Venues(joseph_execution_core::error::ExecutionError),
 }
 
 /// Replaceable collaborators, for tests and restart drills.
@@ -114,6 +119,8 @@ pub struct Engine {
     pub metrics: Arc<MetricsRegistry>,
     /// Instruments the DEMO walk moves.
     pub walk_instruments: Vec<String>,
+    /// Private streams of live crypto accounts.
+    pub live_streams: Arc<LiveStreamSupervisor>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -132,6 +139,7 @@ impl Engine {
     ///
     /// A database or vault key failure.
     pub fn build(settings: Settings, overrides: Overrides) -> Result<Self, BuildError> {
+        joseph_execution_venues::log::set_logger(redact::log);
         if settings.vault_key_ephemeral {
             redact::log(
                 "WARNING",
@@ -167,16 +175,27 @@ impl Engine {
             Arc::clone(&market_port),
             Arc::clone(&clock),
         ));
-        let registry = Arc::new(AdapterRegistry::new(
-            Arc::clone(&paper),
-            Arc::clone(&shadow),
-            settings.live_trading_enabled,
-        ));
-        let resolver: Arc<dyn AdapterResolver> = registry.clone();
         let vault = Arc::new(AesGcmVault::new(
             &settings.vault_master_key,
             DEFAULT_KEY_ID,
         )?);
+        let venue_adapters = venues::build_crypto_adapters(
+            settings.live_trading_enabled,
+            &settings.venues,
+            &store,
+            vault.clone(),
+            Arc::clone(&clock),
+        )
+        .map_err(BuildError::Venues)?;
+        let registry = Arc::new(
+            AdapterRegistry::new(
+                Arc::clone(&paper),
+                Arc::clone(&shadow),
+                settings.live_trading_enabled,
+            )
+            .with_venue_adapters(venue_adapters.clone()),
+        );
+        let resolver: Arc<dyn AdapterResolver> = registry.clone();
         let hub = Arc::new(UserStreamHub::new(Arc::clone(&clock), DEFAULT_RETENTION));
         let metrics = Arc::new(MetricsRegistry::new());
         let publisher: Arc<dyn EventPublisher> = hub.clone();
@@ -205,6 +224,14 @@ impl Engine {
                 ..OmsSettings::default()
             },
         }));
+        let live_streams = Arc::new(LiveStreamSupervisor::new(
+            Arc::clone(&store),
+            Arc::clone(&oms),
+            Arc::clone(&metrics_port),
+            venue_adapters,
+            live_streams::POLL,
+            live_streams::RESTART,
+        ));
         let kill_switches = Arc::new(KillSwitchService::new(
             Arc::clone(&store),
             Arc::clone(&oms),
@@ -274,6 +301,7 @@ impl Engine {
             hub,
             metrics,
             walk_instruments: vec![MOCK_BTC.into(), MOCK_ETH.into(), MOCK_SOL.into()],
+            live_streams,
         })
     }
 }

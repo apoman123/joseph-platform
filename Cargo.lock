@@ -3243,6 +3243,7 @@ dependencies = [
  "data-encoding",
  "futures-util",
  "joseph-execution-core",
+ "joseph-execution-venues",
  "jsonschema",
  "reqwest 0.12.28",
  "ring",
