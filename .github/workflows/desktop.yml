@@ -58,15 +58,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libxdo-dev libssl-dev patchelf file
-      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: rustup toolchain install 1.94.1 --profile minimal
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version 2.13.0 --locked
       - name: Shell tests (no window)
-        run: cargo +1.88.0 test --locked -p joseph-terminal-desktop
+        run: cargo +1.94.1 test --locked -p joseph-terminal-desktop
       - name: Build the app (unsigned)
         if: ${{ !inputs.sign }}
         working-directory: crates/terminal-desktop
-        run: cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+        run: cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
       - name: Build, sign and notarize the app (macOS)
         if: ${{ inputs.sign && runner.os == 'macOS' }}
         working-directory: crates/terminal-desktop
@@ -77,7 +77,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+        run: cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
       - name: Build and sign the app (Windows)
         if: ${{ inputs.sign && runner.os == 'Windows' }}
         working-directory: crates/terminal-desktop
@@ -92,11 +92,11 @@ jobs:
           $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
           Remove-Item $pfx
           $config = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Depth 4 -Compress
-          cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} --config $config -- --locked
+          cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} --config $config -- --locked
       - name: Build the app (Linux, signed run)
         if: ${{ inputs.sign && runner.os == 'Linux' }}
         working-directory: crates/terminal-desktop
-        run: cargo +1.88.0 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+        run: cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
       - uses: actions/upload-artifact@v4
         with:
           name: joseph-terminal-desktop-${{ runner.os }}

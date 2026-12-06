@@ -26,7 +26,7 @@ jobs:
       JOSEPH_SYSTEM_STARTUP_TIMEOUT_S: '180'
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: rustup toolchain install 1.94.1 --profile minimal
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
@@ -36,12 +36,12 @@ jobs:
           (cd joseph-market-engine && uv sync --frozen)
           (cd joseph-execution-engine && uv sync --frozen)
       - name: Build the harness
-        run: cargo +1.88.0 test --locked -p joseph-system-tests --no-run
+        run: cargo +1.94.1 test --locked -p joseph-system-tests --no-run
       - name: Offline harness tests
-        run: cargo +1.88.0 test --locked -p joseph-system-tests
+        run: cargo +1.94.1 test --locked -p joseph-system-tests
       - name: Start the stack and run the system tests
         run: >
-          cargo +1.88.0 test --locked -p joseph-system-tests --test system --
+          cargo +1.94.1 test --locked -p joseph-system-tests --test system --
           --ignored --test-threads=1 --nocapture
       - uses: actions/upload-artifact@v4
         if: always()

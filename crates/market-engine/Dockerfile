@@ -1,4 +1,4 @@
-FROM rust:1.88-slim-bookworm AS build
+FROM rust:1.94-slim-bookworm AS build
 WORKDIR /source
 RUN rustup target add wasm32-unknown-unknown \
     && cargo install wasm-bindgen-cli --version 0.2.108 --locked

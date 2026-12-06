@@ -21,7 +21,7 @@ use joseph_execution_core::enums::OrderState;
 use joseph_execution_core::ports::{Clock, Store};
 use joseph_execution_engine::storage::SqlStore;
 use serde_json::{Value, json};
-use sqlx::{Connection, Executor};
+use sqlx::{AssertSqlSafe, Connection, Executor};
 use support::{
     PAPER_A, SERVICE_TOKEN, START_MS, TOKEN_A, TOKEN_B, TempDir, diff, engine_with, python,
     run_python, serve, snapshot, sqlite_url, test_vault,
@@ -38,7 +38,9 @@ async fn load_dump(path: &std::path::Path, sql: &str) {
         sqlx::SqliteConnection::connect(&format!("sqlite://{}?mode=rwc", path.display()))
             .await
             .unwrap();
-    conn.execute(sqlx::raw_sql(sql)).await.unwrap();
+    conn.execute(sqlx::raw_sql(AssertSqlSafe(sql)))
+        .await
+        .unwrap();
     conn.close().await.unwrap();
 }
 
@@ -635,7 +637,9 @@ async fn postgres_matches_sqlite_when_configured() {
     let schema = format!("joseph_exec_{}", std::process::id());
     let mut admin = sqlx::PgConnection::connect(&url).await.unwrap();
     admin
-        .execute(format!("DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}").as_str())
+        .execute(AssertSqlSafe(format!(
+            "DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}"
+        )))
         .await
         .unwrap();
     let separator = if url.contains('?') { '&' } else { '?' };
@@ -644,9 +648,43 @@ async fn postgres_matches_sqlite_when_configured() {
     let dir = TempDir::new("pg-sqlite");
     let lite = rust_scenario(&sqlite_url(&dir.file("rust.db"))).await;
     admin
-        .execute(format!("DROP SCHEMA IF EXISTS {schema} CASCADE").as_str())
+        .execute(AssertSqlSafe(format!(
+            "DROP SCHEMA IF EXISTS {schema} CASCADE"
+        )))
         .await
         .unwrap();
     admin.close().await.unwrap();
-    assert_same(&lite, &pg, "PostgreSQL vs SQLite");
+    assert_same(
+        &number_traces(lite),
+        &number_traces(pg),
+        "PostgreSQL vs SQLite",
+    );
+}
+
+/// Replaces every `trace_id` in `snap` by the order in which it first
+/// appears. Request trace IDs are random, so two runs agree only on which
+/// records share a trace.
+fn number_traces(mut snap: Value) -> Value {
+    fn walk(value: &mut Value, seen: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                for (key, child) in map.iter_mut() {
+                    match child {
+                        Value::String(trace) if key == "trace_id" => {
+                            let index = seen.iter().position(|t| t == trace).unwrap_or_else(|| {
+                                seen.push(trace.clone());
+                                seen.len() - 1
+                            });
+                            *child = Value::from(format!("trace-{index}"));
+                        }
+                        _ => walk(child, seen),
+                    }
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| walk(item, seen)),
+            _ => {}
+        }
+    }
+    walk(&mut snap, &mut Vec::new());
+    snap
 }

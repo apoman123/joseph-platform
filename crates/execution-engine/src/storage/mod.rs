@@ -43,7 +43,7 @@ use joseph_execution_core::domain::deployments::Deployment;
 use joseph_execution_core::error::{ErrorCode, ExecutionError};
 use joseph_execution_core::ports::{Clock, PortResult, Store, UnitOfWork};
 use sqlx::any::{AnyPoolOptions, install_default_drivers};
-use sqlx::{Any, AnyConnection, AnyPool, Executor, Row, Transaction};
+use sqlx::{Any, AnyConnection, AnyPool, AssertSqlSafe, Executor, Row, Transaction};
 
 use url::Target;
 
@@ -190,7 +190,7 @@ pub(crate) enum Cell {
 
 /// Runs `stmt` on `conn`; returns the rows affected.
 async fn execute_on(conn: &mut AnyConnection, stmt: &Stmt) -> Result<u64, sqlx::Error> {
-    let mut query = sqlx::query(&stmt.sql);
+    let mut query = sqlx::query(AssertSqlSafe(stmt.sql.as_str()));
     for arg in &stmt.args {
         query = match arg {
             Arg::Text(value) => query.bind(value.clone()),
@@ -203,7 +203,7 @@ async fn execute_on(conn: &mut AnyConnection, stmt: &Stmt) -> Result<u64, sqlx::
 
 /// Runs `stmt` on `conn` and decodes every row into cells.
 async fn fetch_on(conn: &mut AnyConnection, stmt: &Stmt) -> Result<Vec<Vec<Cell>>, sqlx::Error> {
-    let mut query = sqlx::query(&stmt.sql);
+    let mut query = sqlx::query(AssertSqlSafe(stmt.sql.as_str()));
     for arg in &stmt.args {
         query = match arg {
             Arg::Text(value) => query.bind(value.clone()),
@@ -382,10 +382,9 @@ impl SqlStore {
                             Box::pin(async move {
                                 conn.execute("PRAGMA journal_mode=WAL").await?;
                                 conn.execute("PRAGMA synchronous=NORMAL").await?;
-                                conn.execute(
-                                    format!("PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
-                                        .as_str(),
-                                )
+                                conn.execute(AssertSqlSafe(format!(
+                                    "PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}"
+                                )))
                                 .await?;
                                 Ok(())
                             })
@@ -440,7 +439,7 @@ impl SqlStore {
         self.block(async move {
             let mut conn = pool.acquire().await?;
             for statement in statements {
-                conn.execute(statement.as_str()).await?;
+                conn.execute(AssertSqlSafe(statement.as_str())).await?;
             }
             Ok::<(), sqlx::Error>(())
         })??;

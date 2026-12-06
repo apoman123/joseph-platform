@@ -3,7 +3,8 @@ name = "joseph-script-sdk"
 version = "0.1.0"
 description = "Rust SDK for the Indicator, Alert, Strategy and Filter script roles."
 edition.workspace = true
-rust-version.workspace = true
+# Script guests build with the script runner's pinned Rust 1.88.0.
+rust-version = "1.88"
 license.workspace = true
 # Example guest scripts form their own workspace, built for wasm32-unknown-unknown.
 exclude = ["guests/"]

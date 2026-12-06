@@ -27,8 +27,9 @@ WebView2 on Windows), so the app stays small and needs no bundled browser,
 and its shell code is Rust like the rest of the migration. It has first-party
 plugins for single instance, deep links and dialogs, and an IPC permission
 system that can limit a remote origin to named commands. The crate pins the
-Tauri 2.11 line (`~2.11` and matching plugins): Tauri 2.12 and later move to
-gtk-rs 0.19, which needs Rust 1.92, above the workspace's 1.88.
+Tauri 2.13 line (`~2.13` and matching plugins), the first on gtk-rs 0.22:
+glib 0.18, used up to Tauri 2.11, has an unsound iterator
+(RUSTSEC-2024-0429).
 
 The shell does not link the UI. The `main` window loads either:
 
@@ -71,7 +72,7 @@ do either.
 
 ## Build and run
 
-Rust 1.88 or later. Linux needs the WebKitGTK 4.1 and tray libraries:
+Rust 1.94 or later. Linux needs the WebKitGTK 4.1 and tray libraries:
 
 ```sh
 sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
@@ -100,8 +101,7 @@ instance and hands it its deep links and files.
 ## Package
 
 Install the Tauri CLI once with a current stable Rust
-(`cargo install tauri-cli --version 2.13.0 --locked`; the CLI is a separate
-tool and builds the 2.11 app),
+(`cargo install tauri-cli --version 2.13.0 --locked`),
 then from `crates/terminal-desktop`:
 
 ```sh

@@ -5,7 +5,7 @@ use crate::{PriceAdjustment, StoreError, schema, url::Target};
 use rust_decimal::Decimal;
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{
-    AnyPool, Executor,
+    AnyPool, AssertSqlSafe, Executor,
     any::{AnyPoolOptions, install_default_drivers},
 };
 use std::{str::FromStr, sync::Once, time::Duration};
@@ -88,10 +88,9 @@ impl SqlStore {
                             Box::pin(async move {
                                 conn.execute("PRAGMA journal_mode=WAL").await?;
                                 conn.execute("PRAGMA synchronous=NORMAL").await?;
-                                conn.execute(
-                                    format!("PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
-                                        .as_str(),
-                                )
+                                conn.execute(AssertSqlSafe(format!(
+                                    "PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}"
+                                )))
                                 .await?;
                                 Ok(())
                             })

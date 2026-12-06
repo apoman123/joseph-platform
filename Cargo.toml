@@ -25,7 +25,7 @@ resolver = "2"
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.94"
 license = "MIT"
 
 [workspace.dependencies]
@@ -46,12 +46,12 @@ serde = { version = "1", features = ["derive"] }
 # JSON round trip (host to Wasm guest and back) bit for bit.
 serde_json = { version = "1", features = ["arbitrary_precision", "float_roundtrip"] }
 sha2 = "0.10"
-sqlx = { version = "0.8.6", default-features = false, features = ["any", "postgres", "runtime-tokio", "sqlite", "tls-rustls-ring-webpki"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["any", "postgres", "runtime-tokio", "sqlite", "tls-rustls-ring-webpki"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
 wasm-bindgen = "=0.2.108"
-# 36.x is the Wasmtime LTS line whose MSRV (1.86) fits the workspace's 1.88.
+# 36.x is the Wasmtime LTS line whose MSRV (1.86) fits the workspace's 1.94.
 wasmtime = { version = "36.0", default-features = false, features = ["cranelift", "runtime", "std"] }
 
 # The script-runner tests compile Wasm guests with Cranelift; an unoptimized

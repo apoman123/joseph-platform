@@ -10,7 +10,7 @@ use crate::{
     sql::{from_db, from_db_opt, json_text, parse_json, to_db},
 };
 use serde_json::Value;
-use sqlx::{Row, any::AnyRow};
+use sqlx::{AssertSqlSafe, Row, any::AnyRow};
 
 /// Longest stored error text, as in the Python outbox.
 const ERROR_LEN: usize = 2_000;
@@ -112,10 +112,10 @@ fn truncate(error: &str) -> String {
 impl SqlStore {
     /// Inserts `record` unless its key or ID exists.
     async fn enqueue_delivery(&self, record: &DeliveryRecord) -> Result<bool, StoreError> {
-        let result = sqlx::query(&format!(
+        let result = sqlx::query(AssertSqlSafe(format!(
             "INSERT INTO alert_outbox ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
              $10, $11, $12) ON CONFLICT DO NOTHING"
-        ))
+        )))
         .bind(record.delivery_id.as_str())
         .bind(record.idempotency_key.as_str())
         .bind(record.tenant_id.as_str())
@@ -148,10 +148,10 @@ impl SqlStore {
         let now = to_db(now_ms, "now_ms")?;
         let lease_until = to_db(now_ms.saturating_add(lease_ms), "lease")?;
         let mut tx = self.pool.begin().await?;
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM alert_outbox WHERE status = 'PENDING' AND next_attempt_ms <= $1 \
              ORDER BY next_attempt_ms, created_at_ms, delivery_id LIMIT $2"
-        ))
+        )))
         .bind(now)
         .bind(to_db(limit, "limit")?)
         .fetch_all(&mut *tx)
@@ -221,9 +221,9 @@ impl SqlStore {
 
     /// Returns delivery `delivery_id`.
     async fn delivery(&self, delivery_id: &str) -> Result<Option<DeliveryRecord>, StoreError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM alert_outbox WHERE delivery_id = $1"
-        ))
+        )))
         .bind(delivery_id)
         .fetch_optional(&self.pool)
         .await?;
@@ -232,9 +232,9 @@ impl SqlStore {
 
     /// Lists up to `limit` dead deliveries, oldest first.
     async fn dead(&self, limit: u64) -> Result<Vec<DeliveryRecord>, StoreError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM alert_outbox WHERE status = 'DEAD' ORDER BY created_at_ms LIMIT $1"
-        ))
+        )))
         .bind(to_db(limit, "limit")?)
         .fetch_all(&self.pool)
         .await?;

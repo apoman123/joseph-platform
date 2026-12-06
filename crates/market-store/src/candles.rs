@@ -8,7 +8,7 @@ use crate::{
     sql::{adjustment_text, decimal, decimal_opt, from_db, from_db_opt, parse_token, to_db, token},
 };
 use joseph_contracts::{BuyVolumeMethod, FeedState, Source};
-use sqlx::{Any, AnyConnection, Row, any::AnyRow, query::Query};
+use sqlx::{Any, AnyConnection, AssertSqlSafe, Row, any::AnyRow, query::Query};
 use std::str::FromStr;
 
 /// Columns of `candle_cache` in insert order.
@@ -97,8 +97,8 @@ impl SeriesBinds {
     /// Binds the series columns as `$1` to `$5` of `query`.
     fn bind<'q>(
         &'q self,
-        query: Query<'q, Any, sqlx::any::AnyArguments<'q>>,
-    ) -> Query<'q, Any, sqlx::any::AnyArguments<'q>> {
+        query: Query<'q, Any, sqlx::any::AnyArguments>,
+    ) -> Query<'q, Any, sqlx::any::AnyArguments> {
         query
             .bind(self.instrument.as_str())
             .bind(self.provider.as_str())
@@ -151,7 +151,7 @@ async fn stored(
 ) -> Result<Option<Candle>, StoreError> {
     let sql = format!("SELECT {COLUMNS} FROM candle_cache WHERE {SERIES} AND start_ms = $6");
     let row = binds
-        .bind(sqlx::query(&sql))
+        .bind(sqlx::query(AssertSqlSafe(sql.as_str())))
         .bind(start_ms)
         .fetch_optional(&mut *conn)
         .await?;
@@ -181,7 +181,7 @@ async fn write(
     );
     let method = candle.taker_buy_method.as_ref().map(token).transpose()?;
     binds
-        .bind(sqlx::query(&sql))
+        .bind(sqlx::query(AssertSqlSafe(sql.as_str())))
         .bind(to_db(candle.start_ms, "start_ms")?)
         .bind(to_db(candle.end_ms, "end_ms")?)
         .bind(candle.open.to_string())
@@ -230,7 +230,7 @@ async fn merge_coverage(
          AND to_ms >= $6 AND from_ms <= $7"
     );
     let rows = binds
-        .bind(sqlx::query(&sql))
+        .bind(sqlx::query(AssertSqlSafe(sql.as_str())))
         .bind(to_db(first.from_ms, "from_ms")?)
         .bind(to_db(last.to_ms, "to_ms")?)
         .fetch_all(&mut *conn)
@@ -246,7 +246,7 @@ async fn merge_coverage(
     let delete = format!("DELETE FROM candle_cache_coverage WHERE {SERIES} AND from_ms = $6");
     for span in &touching {
         binds
-            .bind(sqlx::query(&delete))
+            .bind(sqlx::query(AssertSqlSafe(delete.as_str())))
             .bind(to_db(span.from_ms, "from_ms")?)
             .execute(&mut *conn)
             .await?;
@@ -330,7 +330,7 @@ impl SqlStore {
              AND start_ms < $7 ORDER BY start_ms"
         );
         let rows = binds
-            .bind(sqlx::query(&sql))
+            .bind(sqlx::query(AssertSqlSafe(sql.as_str())))
             .bind(to_db(from_ms, "from_ms")?)
             .bind(to_db(to_ms, "to_ms")?)
             .fetch_all(&self.pool)
@@ -354,7 +354,7 @@ impl SqlStore {
              AND to_ms > $6 AND from_ms < $7 ORDER BY from_ms"
         );
         let rows = binds
-            .bind(sqlx::query(&sql))
+            .bind(sqlx::query(AssertSqlSafe(sql.as_str())))
             .bind(to_db(from_ms, "from_ms")?)
             .bind(to_db(to_ms, "to_ms")?)
             .fetch_all(&self.pool)
@@ -375,7 +375,7 @@ impl SqlStore {
              AND start_ms < $7 AND is_final = 0"
         );
         let rows = binds
-            .bind(sqlx::query(&open))
+            .bind(sqlx::query(AssertSqlSafe(open.as_str())))
             .bind(to_db(from_ms, "from_ms")?)
             .bind(to_db(to_ms, "to_ms")?)
             .fetch_all(&self.pool)
@@ -397,7 +397,7 @@ impl SqlStore {
             "SELECT {COLUMNS} FROM candle_cache WHERE {SERIES} ORDER BY start_ms DESC LIMIT 1"
         );
         let row = binds
-            .bind(sqlx::query(&sql))
+            .bind(sqlx::query(AssertSqlSafe(sql.as_str())))
             .fetch_optional(&self.pool)
             .await?;
         row.map(|row| decode(key, &row)).transpose()
@@ -421,7 +421,7 @@ impl SqlStore {
                 "DELETE FROM {table} WHERE instrument_id = $1 AND provider = $2 \
                  AND price_adjustment = $3 AND basis_epoch_ms <> $4"
             );
-            let result = sqlx::query(&sql)
+            let result = sqlx::query(AssertSqlSafe(sql.as_str()))
                 .bind(instrument.as_str())
                 .bind(provider)
                 .bind(adjustment)

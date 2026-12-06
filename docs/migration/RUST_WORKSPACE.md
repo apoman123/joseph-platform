@@ -18,7 +18,7 @@ serve configured Binance USDT and NIFTY 500 boards to entitled tenants.
 
 ## Run locally
 
-From the repository root, use Rust 1.88 or later and wasm-bindgen CLI 0.2.108.
+From the repository root, use Rust 1.94 or later and wasm-bindgen CLI 0.2.108.
 
 ```sh
 rustup target add wasm32-unknown-unknown

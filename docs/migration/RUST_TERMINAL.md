@@ -26,7 +26,7 @@ dependency-boundary check covers it.
 
 ## Run it
 
-Use Rust 1.88 or later with the `wasm32-unknown-unknown` target and the
+Use Rust 1.94 or later with the `wasm32-unknown-unknown` target and the
 wasm-bindgen CLI 0.2.108, as for
 [the migration slice](RUST_WORKSPACE.md#run-locally).
 

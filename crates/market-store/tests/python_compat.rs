@@ -17,7 +17,7 @@ use joseph_market_store::{
 };
 use rust_decimal::Decimal;
 use serde_json::Value;
-use sqlx::{Connection, Executor};
+use sqlx::{AssertSqlSafe, Connection, Executor};
 use std::{
     path::{Path, PathBuf},
     process::Command,
@@ -465,7 +465,7 @@ async fn round_trips_on_postgres_when_configured() {
     );
     let mut admin = sqlx::PgConnection::connect(&url).await.unwrap();
     admin
-        .execute(format!("CREATE SCHEMA {schema}").as_str())
+        .execute(AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .await
         .unwrap();
     let separator = if url.contains('?') { '&' } else { '?' };
@@ -481,7 +481,7 @@ async fn round_trips_on_postgres_when_configured() {
     })
     .await;
     admin
-        .execute(format!("DROP SCHEMA {schema} CASCADE").as_str())
+        .execute(AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .await
         .unwrap();
     admin.close().await.unwrap();
