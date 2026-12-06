@@ -122,6 +122,7 @@ def create_application() -> fastapi.FastAPI:
     start_ms = int(raw) if raw else int(time.time() * 1000)
     the_clock = clock_lib.ManualClock(start_ms)
     container = bootstrap.build_container(settings, clock=the_clock)
+    bootstrap.acquire_writer_lock(container)
     app = bootstrap.build_app(container)
     app.include_router(clock_router(the_clock, settings.service_token))
     return app

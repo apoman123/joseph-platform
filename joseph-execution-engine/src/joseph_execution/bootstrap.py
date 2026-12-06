@@ -32,6 +32,7 @@ from joseph_execution.adapters.brokers import catalog as broker_catalog
 from joseph_execution.adapters.brokers import ibkr
 from joseph_execution.adapters.brokers import sinopac
 from joseph_execution.adapters.persistence import sql
+from joseph_execution.adapters.persistence import writer_lock as writer_lock_lib
 from joseph_execution.adapters.venues import catalog
 from joseph_execution.adapters.venues import credentials as venue_credentials
 from joseph_execution.adapters.venues import directory as venue_directory
@@ -77,6 +78,8 @@ class Container:
         uow_factory: Unit of work factory of the engine's database.
         brokers: Securities broker adapters by broker code.
         live_streams: Private stream supervisor of crypto venue accounts.
+        writer_lock: Cross-process writer lock of the database, once taken
+            (``acquire_writer_lock``).
     """
 
     settings: config.Settings
@@ -91,6 +94,7 @@ class Container:
         default_factory=dict
     )
     live_streams: live_streams.LiveStreamSupervisor | None = None
+    writer_lock: writer_lock_lib.WriterLock | None = None
 
 
 def broker_account_lookup(
@@ -521,6 +525,23 @@ def build_app(container: Container) -> fastapi.FastAPI:
     return api_app.create_app(container.services, jobs)
 
 
+def acquire_writer_lock(container: Container) -> None:
+    """Makes the container the only writer of its database.
+
+    Takes the cross-process writer lock shared with the Rust service and
+    keeps it on the container for the life of the process. Every serving
+    entry point calls it before the application starts.
+
+    Args:
+        container: Wired engine.
+
+    Raises:
+        writer_lock_lib.WriterLockHeldError: When another Execution process
+            (Python or Rust) is the writer of the database.
+    """
+    container.writer_lock = container.uow_factory.acquire_writer_lock()
+
+
 def create_application() -> fastapi.FastAPI:
     """Builds the application from environment settings (uvicorn factory).
 
@@ -529,4 +550,6 @@ def create_application() -> fastapi.FastAPI:
     """
     settings = config.from_env()
     _LOG.info("starting execution engine: %r", settings)
-    return build_app(build_container(settings))
+    container = build_container(settings)
+    acquire_writer_lock(container)
+    return build_app(container)

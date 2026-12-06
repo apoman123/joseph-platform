@@ -10,7 +10,7 @@ For operators: starting Joseph, settings, monitoring, maintenance, incidents and
 | `joseph-market-engine` | 8000 | notification tokens, Alpaca, Fugle and optional FRED data keys |
 | `joseph-execution-engine` | 8100 | encrypted venue credentials, vault key, broker secrets |
 
-Engines store state in SQLite (`./var/*.db`) or PostgreSQL (`postgresql+psycopg://…`, install `psycopg`). Run one execution worker per database until row leases exist.
+Engines store state in SQLite (`./var/*.db`) or PostgreSQL (`postgresql+psycopg://…`, install `psycopg`). Each database has one execution writer: the execution engine (Python or Rust) takes a writer lock at startup (a `flock` on `<database>.writer-lock` for SQLite, an advisory lock per schema for PostgreSQL) and refuses to start while another engine holds it; a PostgreSQL engine that loses its lock session stops at once ([details](migration/RUST_EXECUTION.md#single-writer-lock)).
 
 ## Start
 
@@ -165,6 +165,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | Position mismatch blocks an account | A holding Joseph did not open, or a missed fill. Resolve it at the venue, or use a dedicated account |
 | Runaway strategy or unexpected exposure | Kill switch (*Risk controls* or `POST /v1/risk/kill-switch`, GLOBAL) blocks new opening orders; tick *Cancel open orders* / *Close positions* only if intended. Then disable the deployment and pause the strategy activation |
 | Audit `chain_valid: false` | Treat as tampering: freeze writes, restore from backup, compare chains |
+| Execution engine exits with `another Execution engine is the writer of this database` | Another engine (the named pid, or PostgreSQL backend) still runs on the same database or schema; stop it first. Never delete the `.writer-lock` file to force a start |
 | Alerts not arriving | Dead letters in `alert_deliveries`, channel credentials, quiet hours |
 
 ## Live enablement

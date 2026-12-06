@@ -135,6 +135,7 @@ Known differences (all covered or documented by the tests):
 | `tests/api_goldens.rs` | the HTTP scenario against the Python goldens and the contract schemas |
 | `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
 | `tests/market_http.rs` | HTTP market gateway against a mock Market service: contract parsing (the Python gateway test), request shapes, caches, fail-closed answers (404, 500, not JSON, not an object, redirect, timeout, refused connection), and an engine with `JOSEPH_MARKET_GATEWAY=http` that refuses a preview while the Market is down and prices it once it answers |
+| `tests/writer_lock.rs` | real processes on one database: Rust+Rust, Python then Rust, Rust then Python and Python+Python on SQLite (the second refuses to start, then starts once the first is gone; lock file contents); on PostgreSQL (`JOSEPH_TEST_POSTGRES_URL`) Rust+Rust (and Python+Rust both ways when the Python environment has psycopg), one writer per schema, a terminated lock session fences the next commit and calls the loss hook, and the lock is then free |
 | `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
 
 The Python checks run when `JOSEPH_EXECUTION_PYTHON` names an interpreter
@@ -204,8 +205,39 @@ ever adds an irreversible schema change, freeze writes first and replay the
 confirmed events since the checkpoint before switching back, as the
 proposal requires; this release adds none.
 
-Never run both services as writers on one database: the process-wide
-unit-of-work lock serializes writers inside one process only.
+Both services refuse to run as a second writer of one database: see
+[single-writer lock](#single-writer-lock).
+
+### Single-writer lock
+
+Every serving process takes a cross-process writer lock on its database
+before it accepts requests (Rust `serve`; Python `create_application` and
+the system-test clocked launcher); `migrate` and `handover-report` do not,
+so the report can be read while the old writer drains. The lock is the
+same in both languages, so any mix of Python and Rust processes
+interlocks:
+
+| Database | Lock | Released |
+| --- | --- | --- |
+| SQLite file | exclusive `flock(2)` on `<realpath of the database>.writer-lock`; the file holds `<pid> <python or rust>` of the holder | when the holder exits |
+| PostgreSQL | session advisory lock `pg_try_advisory_lock(1246712645, hashtext(coalesce(current_schema(), '')))` on a dedicated connection, so each schema has its own writer | when that session ends |
+| SQLite in memory | none | — |
+
+A second process fails at startup with `another Execution engine is the
+writer of this database (<holder>)` and a non-zero exit; it never waits.
+On PostgreSQL the lock is a server session that can be lost (network,
+`pg_terminate_backend`, server restart), so it is fenced: every unit of
+work checks in its own transaction, just before it commits, that the lock
+session still holds the lock and rolls back otherwise
+(`the execution writer lock was lost`), and a monitor checks the session
+every 2 s and stops the process at once (exit 1, no drain) when it is
+gone. A supervisor that restarts the process then waits on the new
+holder. SQLite's `flock` cannot be lost while the holder runs. The lock
+does not cover NFS-mounted SQLite files, which SQLite itself does not
+support.
+
+In the cutover above, step 6 fails until the Python writer of step 5 has
+exited, and rollback step "start Python" fails until Rust has exited.
 
 ## Follow-ups
 
@@ -215,7 +247,5 @@ unit-of-work lock serializes writers inside one process only.
   (IBKR, SinoPac, Cathay) with the broker event pump and resync loop
   (`adapters/brokers`, `bootstrap.pump_brokers`). Until then LIVE stays
   fail-closed and with the Python service.
-- PostgreSQL in CI (`JOSEPH_TEST_POSTGRES_URL`) and a cross-process writer
-  lease to enforce the single-writer rule mechanically.
 - Port the Python system tests' execution cases to run against this binary
   (`crates/system-tests` URL mode) once the HTTP market gateway exists.
