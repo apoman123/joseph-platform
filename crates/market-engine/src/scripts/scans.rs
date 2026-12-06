@@ -8,8 +8,8 @@
 //! Python service's `python_script_jobs` table.
 
 use super::{
-    ScriptsHost, bar_record,
-    catalog::{CatalogEntry, check_inputs},
+    Resolved, ScriptsHost, bar_record,
+    catalog::check_inputs,
     history, ids_hex,
     models::{check_inputs_size, parse_body, parse_tf, valid_script_ref},
     require_write,
@@ -286,15 +286,16 @@ fn validate(request: &ScanInput) -> Result<Timeframe, V1Error> {
 
 /// A resolved filter with its effective inputs.
 struct Filter<'a> {
-    /// Catalog entry.
-    entry: &'a CatalogEntry,
+    /// Resolved filter.
+    entry: Resolved<'a>,
     /// Defaults plus overrides.
     inputs: Map<String, Value>,
 }
 
 /// Resolves the filters of a scan (Python `_resolve_filters`).
-fn resolve_filters<'a>(
+async fn resolve_filters<'a>(
     host: &'a ScriptsHost,
+    tenant_id: &str,
     script_id: Option<&str>,
     request: &ScanInput,
 ) -> Result<Vec<Filter<'a>>, V1Error> {
@@ -316,25 +317,35 @@ fn resolve_filters<'a>(
     if conditions.is_empty() {
         return Err(V1Error::validation("add at least one filter"));
     }
-    conditions
-        .iter()
-        .map(|condition| {
-            let entry = host.resolve(&condition.script_id)?;
-            if entry.kind != "filter" {
-                return Err(V1Error::validation(format!(
-                    "{} is not a Filter script",
-                    condition.script_id
-                )));
-            }
-            check_inputs(entry, &condition.inputs)?;
-            let mut inputs = entry.defaults();
-            inputs.extend(condition.inputs.clone());
-            inputs
-                .values_mut()
-                .for_each(super::models::normalize_numbers);
-            Ok(Filter { entry, inputs })
-        })
-        .collect()
+    let mut filters = Vec::with_capacity(conditions.len());
+    for condition in &conditions {
+        let entry = host
+            .resolve(tenant_id, &condition.script_id, condition.version)
+            .await?;
+        if entry.kind != "filter" {
+            return Err(V1Error::validation(format!(
+                "{} is not a Filter script",
+                condition.script_id
+            )));
+        }
+        if !host.runnable(&entry) {
+            return Err(V1Error::unsupported(
+                "scanning a tenant Filter script requires the enabled Docker runtime; built-in \
+                 filters run without it",
+            ));
+        }
+        // Tenant scripts check their inputs with ctx.input at run time.
+        if let Some(catalog) = entry.entry() {
+            check_inputs(catalog, &condition.inputs)?;
+        }
+        let mut inputs = entry.defaults.clone();
+        inputs.extend(condition.inputs.clone());
+        inputs
+            .values_mut()
+            .for_each(super::models::normalize_numbers);
+        filters.push(Filter { entry, inputs });
+    }
+    Ok(filters)
 }
 
 /// Returns the scan store of `host`.
@@ -353,7 +364,7 @@ pub async fn submit(
     let request: ScanInput = parse_body(body)?;
     let tf = validate(&request)?;
     require_write(principal)?;
-    let filters = resolve_filters(host, script_id, &request)?;
+    let filters = resolve_filters(host, &principal.tenant_id, script_id, &request).await?;
     let job_id = ids_hex(32);
     host.scans.reserve(&job_id)?;
     let slot = Slot {
@@ -364,9 +375,9 @@ pub async fn submit(
         .iter()
         .map(|filter| ScanConditionPin {
             script_id: filter.entry.script_id.clone(),
-            version: 0,
+            version: filter.entry.version,
             source_hash: filter.entry.source_hash.clone(),
-            title: filter.entry.title.clone(),
+            title: filter.entry.name.clone(),
             inputs: filter.inputs.clone(),
         })
         .collect();
@@ -478,14 +489,12 @@ async fn run(v1: &V1, tenant_id: &str, mut job: ScanJob, request: &ScanInput, tf
     };
     let mut previous = job.clone();
     let outcome: Result<(), V1Error> = async {
-        let filters: Vec<(&CatalogEntry, Map<String, Value>)> = job
-            .conditions
-            .iter()
-            .map(|pin| {
-                host.resolve(&pin.script_id)
-                    .map(|entry| (entry, pin.inputs.clone()))
-            })
-            .collect::<Result<_, _>>()?;
+        let mut filters: Vec<(Resolved<'_>, Map<String, Value>)> = Vec::new();
+        for pin in &job.conditions {
+            let pinned = (pin.version != 0).then_some(pin.version);
+            let entry = host.resolve(tenant_id, &pin.script_id, pinned).await?;
+            filters.push((entry, pin.inputs.clone()));
+        }
         let mut metrics: HashSet<String> = request.metrics.iter().cloned().collect();
         for (entry, _) in &filters {
             metrics.extend(entry.metrics.iter().cloned());
@@ -499,7 +508,14 @@ async fn run(v1: &V1, tenant_id: &str, mut job: ScanJob, request: &ScanInput, tf
         }
         for group in rows.chunks(BATCH) {
             previous = job.clone();
-            scan_batch(v1, host, &mut job, request, tf, &filters, group, &metrics).await?;
+            let scope = Scope {
+                tenant_id,
+                request,
+                tf,
+                filters: &filters,
+                metrics: &metrics,
+            };
+            scan_batch(v1, host, &mut job, &scope, group).await?;
             job.scanned += group.len() as i64;
             if !replace(host, tenant_id, &job, &previous).await {
                 return Ok(());
@@ -633,18 +649,29 @@ async fn candidate(
     }))
 }
 
+/// What every batch of one scan shares.
+struct Scope<'a> {
+    /// Owner.
+    tenant_id: &'a str,
+    /// Scan request.
+    request: &'a ScanInput,
+    /// History timeframe.
+    tf: Timeframe,
+    /// Filters with their effective inputs.
+    filters: &'a [(Resolved<'a>, Map<String, Value>)],
+    /// Data loaded beyond the snapshot.
+    metrics: &'a HashSet<String>,
+}
+
 /// Scans one batch of instruments (Python `_scan_batch` and `_decide`).
-#[allow(clippy::too_many_arguments)]
 async fn scan_batch(
     v1: &V1,
     host: &ScriptsHost,
     job: &mut ScanJob,
-    request: &ScanInput,
-    tf: Timeframe,
-    filters: &[(&CatalogEntry, Map<String, Value>)],
+    scope: &Scope<'_>,
     group: &[crate::api::instruments::Listing],
-    metrics: &HashSet<String>,
 ) -> Result<(), V1Error> {
+    let (request, tf, filters, metrics) = (scope.request, scope.tf, scope.filters, scope.metrics);
     let mut symbols = Vec::new();
     for row in group {
         let key = row.instrument.to_string();
@@ -687,6 +714,7 @@ async fn scan_batch(
         }
         let output = host
             .execute(
+                scope.tenant_id,
                 entry,
                 json!({"symbols": pending, "inputs": inputs, "timeframe": tf}),
             )
@@ -710,7 +738,7 @@ async fn scan_batch(
                 .collect();
             let state = outcome.get_mut(key).expect("expected symbol");
             if decision["unavailable"] == true {
-                let reason = format!("{}: {message}", entry.title);
+                let reason = format!("{}: {message}", entry.name);
                 state.1 = if state.1.is_empty() {
                     reason
                 } else {
@@ -718,7 +746,7 @@ async fn scan_batch(
                 };
                 state.0 = "unavailable";
             } else if !message.is_empty() {
-                *state = ("error", format!("{}: {message}", entry.title));
+                *state = ("error", format!("{}: {message}", entry.name));
             } else if decision["matched"] == false {
                 *state = ("excluded", String::new());
             }

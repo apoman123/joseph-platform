@@ -3,10 +3,11 @@
 //! The script catalog: the built-in and plugin `joseph_script` classes the
 //! Python worker loaded (Python `scripts/catalog.py`), in catalog order.
 
-use super::models::SeriesRequest;
+use super::{models::SeriesRequest, wasm::WasmScript};
 use crate::api::error::V1Error;
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 /// One runnable built-in or plugin script.
 #[derive(Debug, Deserialize)]
@@ -42,6 +43,9 @@ pub struct CatalogEntry {
     pub listed: String,
     /// The same with the public source.
     pub detail: String,
+    /// The module of a Wasm catalog script; None for Python classes.
+    #[serde(skip)]
+    pub wasm: Option<Arc<WasmScript>>,
 }
 
 impl CatalogEntry {
@@ -135,7 +139,7 @@ pub fn is_json(text: &str) -> bool {
 }
 
 /// Formats a JSON value like Python's `str` of the decoded value.
-fn py_str(value: &Value) -> String {
+pub(crate) fn py_str(value: &Value) -> String {
     match value {
         Value::Null => "None".into(),
         Value::Bool(true) => "True".into(),

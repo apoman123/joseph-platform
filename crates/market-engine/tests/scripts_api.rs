@@ -20,7 +20,9 @@ use joseph_market_engine::{
     },
     app_with,
     demo::{self, DemoVenue},
-    scripts::{ScriptsHost, ScriptsSettings, activations, python::WorkerSettings},
+    scripts::{
+        ScriptsHost, ScriptsSettings, activations, docker::DockerSettings, python::WorkerSettings,
+    },
 };
 use joseph_market_store::SqlStore;
 use reqwest::{Client, Method};
@@ -124,6 +126,10 @@ async fn start(command: Vec<String>) -> Served {
         service_token: None,
         forward_signals: true,
         max_bars: 2_000,
+        docker: DockerSettings::default(),
+        wasm_dir: None,
+        disabled: Vec::new(),
+        required: Vec::new(),
     };
     let host = ScriptsHost::start(settings, Some(store)).await.unwrap();
     let options = V1Options {
@@ -501,6 +507,10 @@ async fn probe_hash(command: &[String], root: &std::path::Path) -> String {
         service_token: None,
         forward_signals: false,
         max_bars: 50_000,
+        docker: DockerSettings::default(),
+        wasm_dir: None,
+        disabled: Vec::new(),
+        required: Vec::new(),
     };
     let host = ScriptsHost::start(settings, None).await.unwrap();
     let entry = host.catalog.get("plugin:hashprobe:probe").unwrap();

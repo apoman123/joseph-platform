@@ -1,7 +1,8 @@
 // Copyright 2026 apoman123
 // SPDX-License-Identifier: MIT
 //! Strategy activations: a port of the Python service's
-//! `scripts/activations.py`. An activation evaluates a catalog strategy on
+//! `scripts/activations.py`. An activation evaluates a catalog strategy, or
+//! a pinned tenant strategy version when the Docker runtime is enabled, on
 //! closed bars every `JOSEPH_STRATEGY_INTERVAL_S`, records the signals of
 //! orders queued on the newest closed bar and queues their deliveries (the
 //! tenant's UI stream; the Execution service for PAPER and SHADOW
@@ -318,11 +319,11 @@ pub fn forwarding(host: &ScriptsHost) -> bool {
 
 /// Validates an activation `request` of `principal` and resolves its
 /// strategy (Python `_check`).
-fn check<'a>(
+async fn check<'a>(
     host: &'a ScriptsHost,
     principal: &Principal,
     request: &StrategyActivationInput,
-) -> Result<&'a super::catalog::CatalogEntry, V1Error> {
+) -> Result<super::Resolved<'a>, V1Error> {
     require_write(principal)?;
     if request.mode == "AUTO_LIVE" {
         return Err(V1Error::new(
@@ -363,10 +364,17 @@ fn check<'a>(
             )));
         }
     }
-    let entry = host.resolve(&request.script_id)?;
+    let entry = host
+        .resolve(&principal.tenant_id, &request.script_id, request.version)
+        .await?;
     if entry.kind != "strategy" {
         return Err(V1Error::validation(
             "only Strategy scripts can be activated",
+        ));
+    }
+    if !host.runnable(&entry) {
+        return Err(V1Error::unsupported(
+            "tenant strategies need JOSEPH_SCRIPT_RUNTIME=docker and the runner image; see README",
         ));
     }
     Ok(entry)
@@ -431,12 +439,12 @@ pub async fn create(
         .inputs
         .values_mut()
         .for_each(super::models::normalize_numbers);
-    let entry = check(host, principal, &request)?;
+    let entry = check(host, principal, &request).await?;
     let store = store(host)?;
     let now = v1.clock.now_ms() as i64;
     let activation = StrategyActivation {
         script_id: request.script_id.clone(),
-        version: 0,
+        version: entry.version,
         instrument_ids: request.instrument_ids.clone(),
         tf: request.tf.clone(),
         inputs: request.inputs.clone(),
@@ -444,7 +452,7 @@ pub async fn create(
         channels: request.channels.clone(),
         history_bars: request.history_bars,
         activation_id: format!("act-{}", ids_hex(20)),
-        name: entry.title.clone(),
+        name: entry.name.clone(),
         source_hash: entry.source_hash.clone(),
         strategy_version_id: entry.strategy_version_id(),
         state: "ACTIVE".into(),
@@ -500,7 +508,7 @@ pub async fn set_state(
     if state == "ACTIVE" {
         let input = previous.input();
         input.validate()?;
-        let entry = check(host, principal, &input)?;
+        let entry = check(host, principal, &input).await?;
         if entry.source_hash != previous.source_hash {
             return Err(V1Error::conflict(CHANGED));
         }
@@ -562,7 +570,8 @@ async fn evaluate(
     let mut current = activation;
     let now = v1.clock.now_ms() as i64;
     current.last_checked_ms = Some(now);
-    current.last_error = match host.resolve(&current.script_id) {
+    let pinned = (current.version != 0).then_some(current.version);
+    current.last_error = match host.resolve(tenant_id, &current.script_id, pinned).await {
         Ok(entry) if entry.source_hash != current.source_hash => Some(CHANGED.to_owned()),
         Ok(_) => None,
         Err(err) => Some(clip(err.message(), 400)),
@@ -582,7 +591,7 @@ async fn evaluate(
     let limit = u64::try_from(current.history_bars).unwrap_or(500);
     let run = |instrument_id: String| {
         let request = ScriptRun {
-            version: None,
+            version: pinned.and_then(|version| u64::try_from(version).ok()),
             instrument_id,
             tf: token.clone(),
             limit,
@@ -598,7 +607,7 @@ async fn evaluate(
         let script_id = &script_id;
         async move {
             match tf {
-                Some(tf) => host.run(v1, script_id, &request, tf, None).await,
+                Some(tf) => host.run(v1, tenant_id, script_id, &request, tf, None).await,
                 None => Err(V1Error::validation("unsupported timeframe")),
             }
         }

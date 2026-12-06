@@ -40,6 +40,10 @@ const MAX_REQUEST_BYTES: usize = 8_000_000;
 const RUN_GRACE: Duration = Duration::from_secs(5);
 /// Largest reply line, as the Python worker's result limit.
 const MAX_REPLY_BYTES: usize = 16_000_000;
+/// Catalog ids that must load, read by the worker's catalog too.
+const REQUIRED_ENV: &str = "JOSEPH_SCRIPT_PLUGINS_REQUIRED";
+/// Id prefix of Wasm catalog scripts, which the worker does not load.
+const WASM_PREFIX: &str = "plugin:wasm:";
 
 /// Settings of the worker pool.
 #[derive(Clone, Debug)]
@@ -90,7 +94,18 @@ impl Worker {
             .command
             .split_first()
             .ok_or_else(|| WorkerError::Unavailable("no Python command configured".into()))?;
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        // The worker builds only the Python catalog; required Wasm ids are
+        // checked by the host after it loads the Wasm modules.
+        if let Ok(required) = std::env::var(REQUIRED_ENV) {
+            let python: Vec<&str> = required
+                .split(',')
+                .map(str::trim)
+                .filter(|id| !id.is_empty() && !id.starts_with(WASM_PREFIX))
+                .collect();
+            command.env(REQUIRED_ENV, python.join(","));
+        }
+        let mut child = command
             .args(args)
             .args(["-P", "-u", "-c", DRIVER])
             .stdin(Stdio::piped())

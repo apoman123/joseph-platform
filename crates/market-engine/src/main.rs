@@ -592,7 +592,22 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
         service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
         forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),
         max_bars: env_or("JOSEPH_MAX_ANCHORED_BARS", scripts::MAX_BARS)?.max(2_000),
+        docker: scripts::docker::DockerSettings::from_lookup(|name| env::var(name).ok())?,
+        wasm_dir: nonempty_path(scripts::wasm::DIR_ENV),
+        disabled: names("JOSEPH_SCRIPT_PLUGINS_DISABLED"),
+        required: names("JOSEPH_SCRIPT_PLUGINS_REQUIRED"),
     }))
+}
+
+/// Returns the comma-separated items of environment variable `name`.
+fn names(name: &str) -> Vec<String> {
+    env::var(name)
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.
