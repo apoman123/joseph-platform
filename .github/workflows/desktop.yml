@@ -1,9 +1,25 @@
 # Desktop packages of the Joseph Terminal shell (crates/terminal-desktop).
-# Manual only: builds the Tauri app on Linux (.deb, AppImage), macOS (.app,
-# .dmg) and Windows (.msi), runs the shell's tests on each platform and
-# uploads the packages. With `sign` on, macOS builds are signed and
-# notarized and Windows installers signed with the repository secrets
-# listed below; without it the packages are unsigned test builds.
+# Manual only. On Linux (.deb, AppImage), macOS (.dmg, .app) and Windows
+# (.msi) GitHub-hosted runners it:
+#
+# 1. runs the shell's tests;
+# 2. builds the packages: with `sign` on, macOS builds are signed with a
+#    Developer ID and notarized and Windows installers are signed, from the
+#    repository secrets below; without it they are unsigned test builds,
+#    ad-hoc signed on macOS so they run on Apple Silicon;
+# 3. smoke-tests the built app (a window on a local test page; Xvfb on
+#    Linux) and updates the installed package to a 0.2.0 test build through
+#    a local feed signed with a throwaway key, then rolls back
+#    (tests/package_smoke.rs, tests/package_update.rs);
+# 4. records a GitHub build provenance attestation for every package and
+#    uploads them.
+#
+# With `publish` on, a second job makes a GitHub Release `desktop-v<version>`
+# with the packages and the update feed (`feed.json`, signed with the
+# `desktop-release` tool) and copies the feed to the rolling `desktop-feed`
+# release, the hosted feed address. It is skipped, with a notice, unless the
+# JOSEPH_UPDATE_SIGNING_KEY secret and the JOSEPH_UPDATE_PUBLIC_KEYS
+# variable are set and the run is on main. Setup: docs/migration/DESKTOP.md.
 #
 # Repository variables (optional): JOSEPH_UPDATE_PUBLIC_KEYS (comma-separated
 # base64 Ed25519 keys pinned in the build), JOSEPH_UPDATE_FEED_URL.
@@ -11,6 +27,8 @@
 # APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID,
 # APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID,
 # WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD.
+# Secret for `publish`: JOSEPH_UPDATE_SIGNING_KEY (base64 Ed25519 seed from
+# `desktop-release keygen`).
 name: desktop
 
 on:
@@ -18,6 +36,10 @@ on:
     inputs:
       sign:
         description: Sign (and notarize on macOS) with the repository secrets
+        type: boolean
+        default: false
+      publish:
+        description: Publish a GitHub Release with the packages and the signed update feed (main only)
         type: boolean
         default: false
 
@@ -28,7 +50,13 @@ jobs:
   package:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
+    # id-token and attestations: sign and store the build provenance
+    # attestations of the packages.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -37,27 +65,35 @@ jobs:
           - name: Linux (.deb, AppImage)
             os: ubuntu-22.04
             bundles: deb,appimage
+            update_bundle: appimage
           - name: macOS (.app, .dmg)
             os: macos-15
             bundles: app,dmg
+            update_bundle: app,dmg
           - name: Windows (.msi)
             os: windows-latest
             bundles: msi
+            update_bundle: msi
     env:
       CARGO_BUILD_JOBS: '4'
+      RUSTUP_TOOLCHAIN: '1.94.1'
       JOSEPH_UPDATE_PUBLIC_KEYS: ${{ vars.JOSEPH_UPDATE_PUBLIC_KEYS }}
       JOSEPH_UPDATE_FEED_URL: ${{ vars.JOSEPH_UPDATE_FEED_URL }}
-      # linuxdeploy and appimagetool are AppImages; runners have no FUSE.
+      # linuxdeploy, appimagetool and the AppImage itself are AppImages;
+      # runners have no FUSE.
       APPIMAGE_EXTRACT_AND_RUN: '1'
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
-      - name: Install the WebKitGTK and tray libraries
+      - name: Install the WebKitGTK and tray libraries and Xvfb
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libxdo-dev libssl-dev patchelf file
+            libxdo-dev libssl-dev patchelf file xvfb dbus dbus-x11
       - run: rustup toolchain install 1.94.1 --profile minimal
       - uses: Swatinem/rust-cache@v2
         with:
@@ -65,25 +101,13 @@ jobs:
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version 2.13.0 --locked
       - name: Shell tests (no window)
-        run: cargo +1.94.1 test --locked -p joseph-terminal-desktop
-      - name: Build the app (unsigned)
-        if: ${{ !inputs.sign }}
-        working-directory: crates/terminal-desktop
-        run: cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
-      - name: Build, sign and notarize the app (macOS)
-        if: ${{ inputs.sign && runner.os == 'macOS' }}
-        working-directory: crates/terminal-desktop
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
-      - name: Build and sign the app (Windows)
+        run: cargo test --locked -p joseph-terminal-desktop
+      - name: OS keychain test (macOS Keychain, Windows Credential Manager)
+        if: runner.os != 'Linux'
+        run: cargo test --locked -p joseph-terminal-desktop --lib -- --ignored keychain
+
+      - name: Import the Windows signing certificate
         if: ${{ inputs.sign && runner.os == 'Windows' }}
-        working-directory: crates/terminal-desktop
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -94,19 +118,205 @@ jobs:
           $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
           $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
           Remove-Item $pfx
-          $config = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Depth 4 -Compress
-          cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} --config $config -- --locked
-      - name: Build the app (Linux, signed run)
-        if: ${{ inputs.sign && runner.os == 'Linux' }}
+          "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Write the build configuration
+        env:
+          SIGN: ${{ inputs.sign }}
+        run: |
+          # Unsigned macOS builds are signed ad hoc ("-"): Apple Silicon runs
+          # no unsigned code. Signed builds take the identity from the
+          # APPLE_* secrets. A Windows certificate imported above is used by
+          # thumbprint.
+          # The 0.2.0 build only serves the update test: ad hoc on macOS.
+          for version in '' 0.2.0; do
+            identity=''
+            if [ "$RUNNER_OS" = macOS ] && { [ "$SIGN" != true ] || [ -n "$version" ]; }; then
+              identity='-'
+            fi
+            jq -n --arg version "$version" --arg identity "$identity" \
+              --arg thumbprint "${WINDOWS_CERTIFICATE_THUMBPRINT:-}" '
+              (if $version != "" then {version: $version} else {} end)
+              + (if $identity != "" then {bundle: {macOS: {signingIdentity: $identity}}}
+                 elif $thumbprint != "" and $version == "" then {bundle: {windows: {certificateThumbprint: $thumbprint,
+                   timestampUrl: "http://timestamp.digicert.com"}}}
+                 else {} end)' > "$RUNNER_TEMP/tauri-${version:-release}.json"
+          done
+          cat "$RUNNER_TEMP/tauri-release.json"
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/terminal-desktop/Cargo.toml | head -1)" >> "$GITHUB_ENV"
+      - name: Build the packages
         working-directory: crates/terminal-desktop
-        run: cargo +1.94.1 tauri build --features gui --bundles ${{ matrix.bundles }} -- --locked
+        env:
+          APPLE_CERTIFICATE: ${{ inputs.sign && runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ inputs.sign && runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ inputs.sign && runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ inputs.sign && runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ inputs.sign && runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ inputs.sign && runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          # Tauri treats a set APPLE_* variable as a request to sign or
+          # notarize, so unsigned builds must not have them at all.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          cargo tauri build --features gui --bundles ${{ matrix.bundles }} \
+            --config "$RUNNER_TEMP/tauri-release.json" -- --locked
+      - name: Collect the packages
+        run: |
+          arch=$(uname -m); [ "$arch" = arm64 ] && arch=aarch64
+          base="joseph-terminal-$VERSION"
+          bundle=target/release/bundle
+          mkdir -p dist
+          case "$RUNNER_OS" in
+            Linux)
+              cp "$bundle"/appimage/*_"$VERSION"_*.AppImage "dist/$base-linux-$arch.AppImage"
+              cp "$bundle"/deb/*_"$VERSION"_*.deb "dist/$base-linux-$arch.deb"
+              echo "SMOKE_APP=$PWD/dist/$base-linux-$arch.AppImage" >> "$GITHUB_ENV"
+              echo "PACKAGE_OLD=$PWD/dist/$base-linux-$arch.AppImage" >> "$GITHUB_ENV" ;;
+            macOS)
+              cp "$bundle"/dmg/*_"$VERSION"_*.dmg "dist/$base-macos-$arch.dmg"
+              ditto -c -k --keepParent "$bundle/macos/Joseph Terminal.app" "dist/$base-macos-$arch.app.zip"
+              codesign --verify --deep --strict --verbose=2 "$bundle/macos/Joseph Terminal.app"
+              codesign -dv "$bundle/macos/Joseph Terminal.app" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier|Runtime)'
+              echo "SMOKE_APP=$PWD/$bundle/macos/Joseph Terminal.app/Contents/MacOS/joseph-desktop" >> "$GITHUB_ENV"
+              echo "PACKAGE_OLD=$PWD/dist/$base-macos-$arch.dmg" >> "$GITHUB_ENV" ;;
+            Windows)
+              cp "$bundle"/msi/*_"$VERSION"_*.msi "dist/$base-windows-$arch.msi"
+              echo "SMOKE_APP=$(cygpath -w "$PWD/target/release/joseph-desktop.exe")" >> "$GITHUB_ENV"
+              echo "PACKAGE_OLD=$(cygpath -w "$PWD/dist/$base-windows-$arch.msi")" >> "$GITHUB_ENV" ;;
+          esac
+          ls -l dist
+      - name: Smoke test of the built app
+        env:
+          JOSEPH_DESKTOP_VERSION: ${{ env.VERSION }}
+          # The macOS Keychain and the Windows Credential Manager are there
+          # on the runners; Linux runners have no Secret Service.
+          JOSEPH_SMOKE_KEYCHAIN: ${{ runner.os != 'Linux' && 'required' || '' }}
+        run: |
+          export JOSEPH_DESKTOP_APP="$SMOKE_APP"
+          run=(cargo test --locked -p joseph-terminal-desktop --test package_smoke -- --ignored --nocapture)
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- "${run[@]}"
+          else
+            "${run[@]}"
+          fi
+      - name: Build the 0.2.0 test package for the update test
+        working-directory: crates/terminal-desktop
+        run: |
+          cargo tauri build --features gui --bundles ${{ matrix.update_bundle }} \
+            --config "$RUNNER_TEMP/tauri-0.2.0.json" -- --locked
+          mkdir -p ../../update-test
+          bundle=../../target/release/bundle
+          case "$RUNNER_OS" in
+            Linux) cp "$bundle"/appimage/*_0.2.0_*.AppImage ../../update-test/new.AppImage ;;
+            macOS) cp "$bundle"/dmg/*_0.2.0_*.dmg ../../update-test/new.dmg ;;
+            Windows) cp "$bundle"/msi/*_0.2.0_*.msi ../../update-test/new.msi ;;
+          esac
+          ls -l ../../update-test
+      - name: Update the installed package from a local feed and roll back
+        env:
+          JOSEPH_DESKTOP_VERSION_OLD: ${{ env.VERSION }}
+          JOSEPH_DESKTOP_VERSION_NEW: 0.2.0
+        run: |
+          export JOSEPH_DESKTOP_PACKAGE_OLD="$PACKAGE_OLD"
+          new=$(ls "$PWD"/update-test/new.*)
+          if [ "$RUNNER_OS" = Windows ]; then new=$(cygpath -w "$new"); fi
+          export JOSEPH_DESKTOP_PACKAGE_NEW="$new"
+          run=(cargo test --locked -p joseph-terminal-desktop --test package_update -- --ignored --nocapture)
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- "${run[@]}"
+          else
+            "${run[@]}"
+          fi
+      - name: Attest the packages' build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
       - uses: actions/upload-artifact@v4
         with:
           name: joseph-terminal-desktop-${{ runner.os }}
-          path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage
-            target/release/bundle/dmg/*.dmg
-            target/release/bundle/macos/*.app
-            target/release/bundle/msi/*.msi
+          path: dist/*
           if-no-files-found: error
+
+  publish:
+    name: Publish the release and update feed
+    needs: package
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # contents: write creates the release.
+    permissions:
+      contents: write
+    env:
+      JOSEPH_UPDATE_SIGNING_KEY: ${{ secrets.JOSEPH_UPDATE_SIGNING_KEY }}
+      JOSEPH_UPDATE_PUBLIC_KEYS: ${{ vars.JOSEPH_UPDATE_PUBLIC_KEYS }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the update signing setup
+        id: setup
+        env:
+          SIGN: ${{ inputs.sign }}
+        run: |
+          skip() {
+            echo "::notice title=Release not published::$1 See 'Hosted update feed' in docs/migration/DESKTOP.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ -n "$JOSEPH_UPDATE_SIGNING_KEY" ] || skip "The JOSEPH_UPDATE_SIGNING_KEY secret is not set, so the update manifest cannot be signed."
+          [ -n "$JOSEPH_UPDATE_PUBLIC_KEYS" ] || skip "The JOSEPH_UPDATE_PUBLIC_KEYS variable is not set, so the packages pin no update key."
+          [ "$GITHUB_REF" = refs/heads/main ] || skip "Releases are published from main only, not $GITHUB_REF."
+          if [ "$SIGN" != true ]; then
+            echo "::warning::Publishing unsigned packages (sign was off): macOS Gatekeeper and Windows SmartScreen will warn on first install."
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.setup.outputs.ready == 'true'
+      - name: Download the packages
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: joseph-terminal-desktop-*
+          path: dist
+          merge-multiple: true
+      - name: Sign the update manifest
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/terminal-desktop/Cargo.toml | head -1)
+          tag="desktop-v$version"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::Release $tag exists; bump the version in crates/terminal-desktop/Cargo.toml."
+            exit 1
+          fi
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          release() { cargo +1.94.1 run --locked -q -p joseph-terminal-desktop --example desktop-release -- "$@"; }
+          release manifest --version "$version" --notes "Joseph Terminal desktop $version" \
+            --artifact linux-x86_64-appimage "$base/joseph-terminal-$version-linux-x86_64.AppImage" "dist/joseph-terminal-$version-linux-x86_64.AppImage" \
+            --artifact macos-aarch64-dmg "$base/joseph-terminal-$version-macos-aarch64.dmg" "dist/joseph-terminal-$version-macos-aarch64.dmg" \
+            --artifact windows-x86_64-msi "$base/joseph-terminal-$version-windows-x86_64.msi" "dist/joseph-terminal-$version-windows-x86_64.msi" \
+            > manifest.json
+          release sign manifest.json > feed.json
+          # The feed must verify under a key the packages pin.
+          verified=false
+          IFS=',' read -ra keys <<< "$JOSEPH_UPDATE_PUBLIC_KEYS"
+          for key in "${keys[@]}"; do
+            if release verify --public-key "$key" feed.json; then verified=true; fi
+          done
+          [ "$verified" = true ] || { echo "::error::feed.json does not verify under JOSEPH_UPDATE_PUBLIC_KEYS."; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Create the release and update the feed
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          # Platform releases (v* tags) stay "latest"; the desktop feed has a
+          # fixed address on the rolling desktop-feed prerelease:
+          # https://github.com/<repo>/releases/download/desktop-feed/feed.json
+          gh release create "$TAG" dist/* manifest.json feed.json \
+            --target "$GITHUB_SHA" --latest=false --title "Joseph Terminal desktop ${TAG#desktop-v}" \
+            --notes "Desktop packages and the signed update feed (feed.json). Build provenance: gh attestation verify <file> -R $GITHUB_REPOSITORY"
+          if ! gh release view desktop-feed > /dev/null 2>&1; then
+            gh release create desktop-feed --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Joseph Terminal desktop update feed" \
+              --notes "feed.json here is the signed update manifest of the newest desktop release. Do not delete."
+          fi
+          gh release upload desktop-feed feed.json --clobber
+          echo "Feed: https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-feed/feed.json"

@@ -18,7 +18,10 @@ local coding agent CLI. This is stage 6 of the
 - [Local agent bridge](#local-agent-bridge)
 - [Commands for the Terminal UI](#commands-for-the-terminal-ui)
 - [Verified on Linux](#verified-on-linux)
-- [Open for macOS, Windows and signing](#open-for-macos-windows-and-signing)
+- [Verified on macOS and Windows](#verified-on-macos-and-windows)
+- [Signing](#signing)
+- [Hosted update feed](#hosted-update-feed)
+- [Still open](#still-open)
 
 ## Design
 
@@ -115,12 +118,32 @@ Packages land in `target/release/bundle/`. The configuration is
 `joseph` URL scheme, icons in `icons/`). Set `APPIMAGE_EXTRACT_AND_RUN=1` on
 machines without FUSE.
 
-The manual workflow `.github/workflows/desktop.yml` builds all three on
-`ubuntu-22.04`, `macos-14` and `windows-latest`, runs the shell tests on each
-and uploads the packages. With the `sign` input it signs and notarizes on
-macOS and signs the MSI on Windows from the secrets listed at the top of the
-workflow; repository variables `JOSEPH_UPDATE_PUBLIC_KEYS` and
-`JOSEPH_UPDATE_FEED_URL` pin the update keys and feed into the build.
+The manual workflow `.github/workflows/desktop.yml` runs on GitHub-hosted
+runners (`ubuntu-22.04`, `macos-15` on Apple Silicon, `windows-latest`), one
+job per platform with `fail-fast: false`. Each job:
+
+1. runs the shell tests (`cargo test -p joseph-terminal-desktop`);
+2. builds the packages. Without the `sign` input they are unsigned test
+   builds, signed ad hoc on macOS (`signingIdentity: "-"`) because Apple
+   Silicon runs no unsigned code; with `sign` they are signed (and notarized
+   on macOS) from the secrets listed at the top of the workflow, see
+   [Signing](#signing);
+3. smoke-tests the built app (`tests/package_smoke.rs`, under Xvfb on Linux):
+   see [Verified on macOS and Windows](#verified-on-macos-and-windows);
+4. builds a 0.2.0 test package (`--config` with `"version": "0.2.0"`) and
+   runs the end-to-end update test (`tests/package_update.rs`): install the
+   0.1.0 package, update it from a local signed feed, roll back;
+5. records a [GitHub artifact attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)
+   (build provenance, `actions/attest-build-provenance`) for every package
+   and uploads them as `joseph-terminal-<version>-<os>-<arch>.<ext>`
+   (`.AppImage`, `.deb`, `.dmg`, `.app.zip`, `.msi`).
+
+Anyone can check a downloaded package with
+`gh attestation verify <file> -R apoman123/joseph-platform`. Repository
+variables `JOSEPH_UPDATE_PUBLIC_KEYS` and `JOSEPH_UPDATE_FEED_URL` pin the
+update keys and feed into the build. With the `publish` input a second job
+publishes a release and the update feed, see
+[Hosted update feed](#hosted-update-feed).
 
 ## Keyboard
 
@@ -199,16 +222,34 @@ Nothing is downloaded or installed without the user:
    `windows-x86_64-msi`, ...).
 3. Only then is an offer shown. Install asks again in a native dialog. The
    download must match the signed digest and size.
-4. On Linux AppImage the shell keeps the running AppImage, stages the new one
-   under `<data dir>/updates/versions/<version>/` and starts it as a trial with
-   a one-time token. The new version reports a healthy start once its window
-   has finished its first page load (the shell started, created its WebView
-   and reached the UI; a UI server that is down is not the new version's
-   fault, so it does not block the update). If it exits, crashes or does not report within 90
+4. The shell keeps a copy of the running version, stages the new one under
+   `<data dir>/updates/versions/<version>/` and starts it as a trial with a
+   one-time token (`update::package`):
+
+   | Installation | Kept for rollback | Trial starts | Put in place by |
+   | --- | --- | --- | --- |
+   | Linux AppImage | the AppImage | the staged AppImage | replacing the launched AppImage file |
+   | macOS app bundle | the `.app` (`ditto`) | the `.app` copied out of the `.dmg` (`hdiutil attach -readonly`) | copying it beside the bundle and swapping it in with two renames |
+   | Windows MSI | the MSI of a version that came through the updater | the app from an administrative image of the MSI (`msiexec /a`) | `msiexec /i /passive`, which runs once the old version exits |
+
+   The new version reports a healthy start once its window has finished its
+   first page load (the shell started, created its WebView and reached the
+   UI; a UI server that is down is not the new version's fault, so it does
+   not block the update). If it exits, crashes or does not report within 90
    seconds it is stopped, recorded as failed (never offered again) and the old
    version keeps running: that is the rollback on a failed start. On success
-   the new AppImage replaces the launched file and the old version exits;
-   `Installer::roll_back` can still return to the previous version.
+   the new version is put in place and the old version exits;
+   `Installer::roll_back` and `package::activate` can still return to the
+   previous version. A Windows version installed by hand has no kept MSI, so
+   the first update after a manual install cannot be rolled back by the
+   shell (reinstall the old MSI). A `.deb` install, a macOS app run from the
+   disk image or translocated by Gatekeeper, and development builds are
+   updated by their installer.
+
+The update trial, rollback and the update of real packages run on every
+platform: `tests/update_trial.rs` with a copy of the test binary as the
+fake new version (healthy, crashing, hanging) and a local signed feed, and
+`tests/package_update.rs` with the built packages in the desktop workflow.
 
 The `desktop-release` example makes and signs manifests (an example, so the
 packages do not ship it):
@@ -294,40 +335,155 @@ link to the first instance, a handoff between two running apps (the protocol
 is tested on its own), and a real AppImage replacing itself from a hosted
 feed (the same code path is tested with fake binaries).
 
-## Open for macOS, Windows and signing
+<!-- VERIFIED -->
 
-Needs a macOS machine:
+## Signing
 
-- build the `.app` and `.dmg` (`cargo tauri build --features gui --bundles app,dmg`),
-  start them, check the Cmd keymap, the menu bar, the tray (menu bar extra),
-  `joseph://` links and the Keychain (`cargo test -p joseph-terminal-desktop -- --ignored`);
-- signing and notarization: an Apple Developer ID certificate and the
-  `APPLE_*` secrets of the desktop workflow. `signingIdentity`,
-  `providerShortName` and `entitlements` in `tauri.conf.json` are left `null`
-  as placeholders;
-- update install: a staged `.dmg` must be mounted and the `.app` replaced; the
-  shell verifies and offers the update but `update_install` reports "updated by
-  its installer" on macOS today.
+GitHub's runners build, test and attest the packages, but GitHub cannot
+issue an Apple Developer ID or a Windows code-signing certificate. What runs
+without any secret:
 
-Needs a Windows machine:
+- **Build provenance attestations** for every package, made by
+  `actions/attest-build-provenance` in the `package` job (the only job with
+  `id-token: write` and `attestations: write`). They prove which workflow run
+  and commit built a file: `gh attestation verify <file> -R apoman123/joseph-platform`.
+  They do not replace OS code signing: Gatekeeper and SmartScreen do not read
+  them.
+- **Ad-hoc signing on macOS** (`signingIdentity: "-"`) for unsigned builds,
+  so they run on Apple Silicon. An ad-hoc signed app downloaded through a
+  browser is quarantined and Gatekeeper blocks it until the user allows it
+  (right-click Open, or System Settings > Privacy & Security > Open Anyway,
+  or `xattr -d com.apple.quarantine "Joseph Terminal.app"`).
 
-- build and install the `.msi`, check Ctrl keys, the tray, single instance,
-  `joseph://` links (registered by the installer) and the Credential Manager
-  (the ignored keychain test);
-- signing: a code-signing certificate (`WINDOWS_CERTIFICATE*` secrets) and a
-  timestamp server;
-- update install: running the verified `.msi` (`msiexec /i`) and rolling back
-  with the kept previous `.msi`; `update_install` reports "updated by its
-  installer" today.
+The secret-based path is unchanged: run the workflow with `sign` on once the
+secrets exist. The workflow never creates secrets or variables; the
+maintainer sets them (Settings > Secrets and variables > Actions, or
+`gh secret set` / `gh variable set`).
 
-Needs a release key and feed:
+### macOS: Apple Developer ID
 
-- generate the release key with `desktop-release keygen` on an offline
-  machine, keep the secret in the release secret store, set
-  `JOSEPH_UPDATE_PUBLIC_KEYS` and `JOSEPH_UPDATE_FEED_URL`, and host
-  `feed.json` and the artifacts over https. Builds without pinned keys report
-  "no signed update feed".
+Needs a paid Apple Developer Program membership (there is no free
+Developer ID).
 
-Also open: the Terminal UI integration listed above, `.deb` installs updating
-through the package manager only, mDNS discovery for handoff, and screenshot
-comparison of the desktop and browser Terminal at the same viewport.
+1. Enroll the maintainer (or an organization) in the Apple Developer Program.
+2. In Certificates, Identifiers & Profiles create a **Developer ID
+   Application** certificate; install it and export it with its private key
+   as a `.p12` with a password.
+3. Create an app-specific password for the Apple ID
+   (account.apple.com > Sign-In and Security) for notarization.
+4. Set the secrets: `APPLE_CERTIFICATE` (`base64 -i cert.p12`),
+   `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`
+   (`Developer ID Application: <Name> (<TEAMID>)`), `APPLE_ID`,
+   `APPLE_PASSWORD` (the app-specific password) and `APPLE_TEAM_ID`.
+5. Run `gh workflow run desktop.yml --ref main -f sign=true`. Tauri signs the
+   app with the hardened runtime, notarizes it and staples the ticket.
+
+### Windows: a certificate, or SignPath Foundation
+
+Either buy an OV or EV code-signing certificate (since 2023 these come on a
+hardware token or a cloud HSM, so a `.pfx` in a secret works only with
+providers that still issue one) and set `WINDOWS_CERTIFICATE` (base64
+`.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`, or use the free option for open
+source:
+
+[SignPath Foundation](https://signpath.org) signs releases of open-source
+projects for free with its own certificate (the publisher shown by Windows
+is "SignPath Foundation"). Joseph qualifies on license (MIT, OSI-approved)
+and on building in public CI. What the maintainer would do:
+
+1. Apply at signpath.org with the repository URL. SignPath checks that the
+   project is maintained, released publicly and has no malware or
+   potentially unwanted behavior. Expect to add a short code-signing policy
+   to the README (who may commit, who approves releases, and that the
+   binaries are built from this repository by GitHub Actions) and to use
+   multi-factor authentication on GitHub and SignPath.
+2. Once accepted, in the SignPath organization they set up: add the GitHub
+   repository as a trusted build system, create a project with an artifact
+   configuration for the MSI (signing the MSI and the `joseph-desktop.exe`
+   inside it) and a `release-signing` policy with the maintainer as
+   approver.
+3. Set the secret `SIGNPATH_API_TOKEN` and variables for the organization id
+   and project slug.
+4. Add a step after the Windows build that submits the uploaded MSI
+   artifact with SignPath's GitHub action
+   (`signpath/github-action-submit-signing-request`, inputs
+   `organization-id`, `project-slug`, `signing-policy-slug`,
+   `github-artifact-id`, `wait-for-completion`, `output-artifact-directory`)
+   and publishes the signed MSI. Each release signing request is approved
+   by hand in SignPath. Check SignPath's current documentation for the exact
+   inputs before wiring it; this repository does not include that step yet
+   because it needs the accepted project first.
+
+Until one of these is set up, Windows SmartScreen warns on the unsigned MSI
+("More info" > "Run anyway").
+
+## Hosted update feed
+
+GitHub Release assets are the hosted feed. With the `publish` input on a
+run from `main`, the `publish` job (the only job with `contents: write`):
+
+1. downloads the packages the `package` jobs built and attested;
+2. writes the manifest with `desktop-release manifest` for
+   `linux-x86_64-appimage`, `macos-aarch64-dmg` and `windows-x86_64-msi`,
+   with URLs of the release assets
+   (`https://github.com/apoman123/joseph-platform/releases/download/desktop-v<version>/<file>`);
+3. signs it with `desktop-release sign` and the `JOSEPH_UPDATE_SIGNING_KEY`
+   secret, and checks that `feed.json` verifies under one of the keys in
+   `JOSEPH_UPDATE_PUBLIC_KEYS` (the keys pinned in the packages);
+4. creates the release `desktop-v<version>` (not marked latest, so the
+   platform's `v*` releases stay latest) with the packages, `manifest.json`
+   and `feed.json`, and uploads `feed.json` to the rolling `desktop-feed`
+   prerelease, whose address never changes:
+   `https://github.com/apoman123/joseph-platform/releases/download/desktop-feed/feed.json`.
+
+Without the secret or the variable, or on another branch, the job ends
+with a notice saying why and publishes nothing. A version that already has
+a release is refused: bump `version` in `crates/terminal-desktop/Cargo.toml`
+first.
+
+One-time setup by the maintainer (the key must never be generated by CI or
+an agent):
+
+1. On an offline machine, with a checkout of the repository:
+
+   ```sh
+   cargo run --locked -p joseph-terminal-desktop --example desktop-release -- keygen release.key
+   # prints public_key=<base64> and key_id=<hex>
+   ```
+
+   `release.key` is the base64 secret seed, created owner-only. Keep an
+   offline backup; losing it means shipping a new pinned key in a release
+   signed with the old one.
+2. Set the secret and the variables:
+
+   ```sh
+   gh secret set JOSEPH_UPDATE_SIGNING_KEY -R apoman123/joseph-platform < release.key
+   gh variable set JOSEPH_UPDATE_PUBLIC_KEYS -R apoman123/joseph-platform --body '<public_key>'
+   gh variable set JOSEPH_UPDATE_FEED_URL -R apoman123/joseph-platform \
+     --body 'https://github.com/apoman123/joseph-platform/releases/download/desktop-feed/feed.json'
+   ```
+
+   Then delete `release.key` from any online machine. To rotate, add the next
+   public key to `JOSEPH_UPDATE_PUBLIC_KEYS` (comma-separated), release once,
+   then switch the secret to the next key.
+3. Release: `gh workflow run desktop.yml --ref main -f sign=true -f publish=true`
+   (or `sign=false` for unsigned packages, with a warning). Only packages
+   built with the variables set pin the key and the feed, so the first
+   release with updates is the one built after step 2; earlier builds report
+   "no signed update feed".
+
+## Still open
+
+- On macOS: the menu bar and its menu bar extra, the Cmd keymap in a real
+  session, native dialogs, a second launch handing a deep link to the first
+  instance, `joseph://` links opened by the OS, Gatekeeper on a downloaded
+  (quarantined) package, and notarization (needs the Developer ID).
+- On Windows: the tray, single instance, `joseph://` links registered by
+  the installer and opened by the OS, native dialogs, SmartScreen, a signed
+  MSI, and the UAC prompt of a per-machine `msiexec /i` started by the app
+  for a user who is not an administrator.
+- An update from the hosted feed (needs the release key); a rollback after
+  the first update of a Windows version installed by hand (no kept MSI).
+- `.deb` installs update through the package manager only; mDNS discovery
+  for handoff; screenshot comparison of the desktop and browser Terminal at
+  the same viewport.
