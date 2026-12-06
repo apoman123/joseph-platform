@@ -421,7 +421,7 @@ Against these rules, the results of this rehearsal are:
 
 | Results | Failing rules (Rust median against the bound) |
 | --- | --- |
-| Execution, SQLite | `idle.cpu_pct` 6.00 against 3.18; `loaded.cpu_pct` 19.4 against 16.5 (gap 18) |
+| Execution, SQLite | `idle.cpu_pct` 6.00 against 3.18; `loaded.cpu_pct` 19.4 against 16.5 (gap 18; idle since fixed, 1.67 % in a separate measurement, `perf.py` not rerun) |
 | Execution, PostgreSQL | none |
 | Market, SQLite | `typical_ms` p50 16.1 against 6.71, p95 18.5 against 7.46, p99 19.5 against 9.94; `large_ms.p50` 152 against 57.0 (gap 4) |
 | Market, PostgreSQL | none |
@@ -447,22 +447,51 @@ Both fixes are in commits `88c9d37`, `b1356d9` and `1df66b7`; `cargo fmt`,
 
 Large gaps, reported rather than fixed:
 
-1. **PAPER and SHADOW simulator state lives in process memory, in both
-   services.** After any restart, cutover or rollback the fresh simulator
-   knows none of the database's positions or resting orders. The
-   reconciler then records `position.mismatch` (37 in the Compose run) and
-   the risk gateway refuses every new order of those accounts with
-   `account.state_known` ("Unknown orders or positions are being
-   reconciled"): 3,532 refusals in the SQLite run, 2,630 on PostgreSQL.
-   Market orders acknowledged just before a crash stay `ACKNOWLEDGED` and
-   never fill (979 such orders at the end of the SQLite run), cancels of
-   orders the simulator forgot stay `CANCEL_PENDING`, and `settled_cash`
-   restarts from the starting equity. The handover procedure's advice to
-   cancel resting PAPER orders first cannot cover open positions. PAPER
-   accounts need their simulator state rebuilt from the database at start
-   (or the reconciler to adopt the stored state for simulated venues)
-   before a PAPER cutover can be called seamless. The rehearsal's crash
-   drills therefore trade on a fresh tenant.
+1. **Fixed: PAPER and SHADOW simulator state lived in process memory, in
+   both services.** After any restart, cutover or rollback the fresh
+   simulator knew none of the database's positions or resting orders. The
+   reconciler then recorded `position.mismatch` (37 in the Compose run) and
+   the risk gateway refused every new order of those accounts with
+   `account.state_known`: 3,532 refusals in the SQLite run, 2,630 on
+   PostgreSQL. Market orders acknowledged just before a crash stayed
+   `ACKNOWLEDGED` (979 at the end of the SQLite run), cancels of forgotten
+   orders stayed `CANCEL_PENDING`, and `settled_cash` restarted from the
+   starting equity.
+
+   *Fix:* both services rebuild their simulators from the database at
+   start, identically, and either restores what the other wrote. The OMS
+   already stores positions, fills (with their realized PnL) and orders;
+   it now also stores, in the transaction of each change, the two facts it
+   could not derive: each securities fill's settlement time and amount
+   (`simulator_settlements`) and each working order's acceptance time and
+   stop trigger (`simulator_orders`). Restoring puts positions back as
+   stored, rebuilds equity and settled cash from the fills, keeps unsettled
+   flows pending, rests ACKNOWLEDGED and PARTIALLY_FILLED orders again,
+   completes pending cancels, and continues the simulator ids. Cash amounts
+   are kept at a fixed scale so the rebuilt cash equals the accumulated cash
+   to the last digit. The reconciler also reads a differing account a second
+   time before flagging it (a simulator ticking on another thread could
+   move between the fills and the positions). Design and tests:
+   [PAPER and SHADOW durability](RUST_EXECUTION.md#paper-and-shadow-durability).
+
+   *Evidence:* `rehearse.py execution --backend postgres` (seed converted
+   from the SQLite seed with `convert_seed.py`, DEMO gateway, no venue
+   called) now counts what the run adds: **0** positions flagged
+   (`position.mismatch` or `position.unexpected`) and **0**
+   `account.state_known` refusals, across the Python -> Rust handover, 245
+   s of Rust trading on the seed tenants' positions, the rollback and both
+   crash drills; the readbacks now also compare `settled_cash` and
+   `unsettled_cash` and are identical in both directions; every check
+   passes (`runs/20261206T171036Z-execution-postgres`). Two earlier reruns
+   found the remaining issues fixed above: one transient mismatch and 10
+   refusals before the confirmation read, and a 28th-digit difference in one
+   account's settled cash before the fixed-scale ledger. The system test
+   `crash_recovery_system` kills Market and Execution with SIGKILL in the
+   middle of a burst and restarts them Python -> Python -> Rust -> Rust ->
+   Python; the unit and engine tests cover a crash with an open position, a
+   resting limit, a triggered stop-limit, an ACKNOWLEDGED market order and a
+   CANCEL_PENDING order, and the Python -> Rust -> Python -> Rust -> Python
+   handover byte for byte, on SQLite and PostgreSQL.
 2. **The Rust Market service does not yet carry the whole Market
    service.** By default it serves market data only: the 546 (SQLite) and
    500 (PostgreSQL) deliveries Python's alert jobs had queued stayed pending
@@ -512,6 +541,17 @@ Smaller findings:
    instrument with `aggTrades` (weight 20). One hour of modest PAPER
    trading on Binance and Hyperliquid instruments exceeds their per-IP
    limits; this rehearsal got a Binance IP ban (HTTP 418) on its first try.
+   *Fixed for the Execution simulators* (both services): one tick reads
+   each instrument's quote and book at most once, shared by every order,
+   account and both simulators, and with the HTTP gateway resting orders
+   reuse a quote for `JOSEPH_SIM_QUOTE_INTERVAL_MS` (default 3,000 ms), so
+   simulator snapshot reads fall from one per open order per second to one
+   per traded instrument every three seconds; submissions still read fresh
+   prices (tests `test_resting_orders_share_one_quote_per_instrument` and
+   `resting_orders_share_one_quote_per_instrument`). Not measured against a
+   live venue: Binance banned this host again while the fix was made, so
+   every run used DEMO prices. The Market recorder's `aggTrades` backfill
+   is Market-side and still open.
 10. **Python Market deep history in a long-running process.** During the
     seed backfill the Python service reported windows more than about
     50,000 1m bars back as gaps (`JOSEPH_MAX_ANCHORED_BARS`), although a
@@ -526,9 +566,9 @@ Smaller findings:
     clients connected (Rust: under 1 s).
 13. **Known differences** kept out of the pass/fail comparisons and listed
     in each report: the Rust Kraken adapter keeps Kraken's trade count
-    (`trade_count`), Python's drops it (14,500 of 96,000 compared bars);
-    paper account cash and equity depend on the in-memory simulator
-    (finding 1).
+    (`trade_count`), Python's drops it (14,500 of 96,000 compared bars).
+    Paper account cash no longer differs (finding 1 fixed); equity still
+    depends on the DEMO marks.
 14. **PostgreSQL driver.** Both Python services document
     `postgresql+psycopg://` but do not depend on psycopg; `uv sync` removes
     a manually installed driver. The Python services otherwise ran an hour
@@ -543,11 +583,18 @@ Smaller findings:
     file it was started with; during the 1.5-hour run Hyperliquid changed
     the tick size of `xyz/NBIS` and only Python, which rereads the venues,
     picked it up.
-18. **Rust Execution idle CPU on SQLite.** On the seed database the Rust
-    service used 6 % of a core at idle against Python's 3 %; disabling the
-    one-second loops (the simulator tick and the broker pass share
+18. **Fixed: Rust Execution idle CPU on SQLite.** On the seed database the
+    Rust service used 6 % of a core at idle against Python's 3 %; disabling
+    the one-second loops (the simulator tick and the broker pass share
     `JOSEPH_TICK_INTERVAL_MS`) brought it to 1 %, and on PostgreSQL Rust
-    used 1.8 % against Python's 3.5 %. See the benchmarks.
+    used 1.8 % against Python's 3.5 %. The cost was the broker pass: every
+    tick it decoded up to 2,000 working orders of every mode to find the
+    LIVE ones. Both services now filter the LIVE mode in the database
+    (`OrderQuery.mode`, `orders.list(mode=...)`), so an idle pass reads no
+    row: Rust idle CPU on a tmpfs copy of the SQLite seed fell from 6.07 %
+    to 1.67 % of a core (30 s samples, release build), now with the 956
+    restored resting orders ticking; the reconcile pass is most of the
+    rest (0.3 % without it).
 19. **Python lists alert jobs without an order**; on PostgreSQL the order
     changes after updates.
 20. **Not exercised:** Taiwan and US sessions (the rehearsal ran on a
@@ -586,6 +633,10 @@ $PY tools/rehearsal/rehearse.py market --backend postgres --scale medium --save-
 $PY tools/rehearsal/rehearse.py market --backend postgres --scale small --rust-scripts --port 19300
 $PY tools/rehearsal/rehearse.py execution --backend sqlite --port 19400
 $PY tools/rehearsal/rehearse.py execution --backend postgres --port 19600
+# Without the PostgreSQL seed: build it from the SQLite one, offline.
+(cd tools/rehearsal && uv run --project ../../joseph-execution-engine \
+  --with 'psycopg[binary]>=3.2,<4' python convert_seed.py \
+  /root/joseph-rehearsal-data/seed/sqlite/execution.db rh_seed_execution)
 $PY tools/rehearsal/rehearse.py execution --backend sqlite --gateway http --actions 30 --port 19800
 $PY tools/rehearsal/compose.py
 
