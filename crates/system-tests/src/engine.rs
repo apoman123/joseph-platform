@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
-//! One engine as a local `uvicorn` process.
+//! One engine as a local process: a Python service under `uvicorn` or a
+//! Rust service binary.
 //!
 //! Commands match `_command` and `_start` in
 //! `system-tests/tests/conftest.py`: `uv run --frozen uvicorn <app>
 //! --factory --host 127.0.0.1 --port <port> --log-level warning` from the
 //! engine's project directory, or `<venvs>/<project>/.venv/bin/python -m
 //! uvicorn ...` with this checkout's sources first on `PYTHONPATH` when
-//! `JOSEPH_SYSTEM_ENGINE_VENVS` is set.
+//! `JOSEPH_SYSTEM_ENGINE_VENVS` is set. A Rust service runs its binary
+//! (`EngineSpec::program`) from the repository root with no arguments; its
+//! listen address comes from its environment.
 //!
 //! Each engine runs in its own process group, so stopping it reaches `uv`
 //! and the Python server under it. A small `sh` watchdog per engine stops
@@ -46,6 +49,11 @@ pub struct EngineSpec {
     pub port: u16,
     /// Variables added to the inherited environment.
     pub env: Vec<(String, String)>,
+    /// Binary to run instead of `uvicorn` (a Rust service), from the
+    /// repository root; `project`, `app` and `app_dir` are then unused.
+    pub program: Option<PathBuf>,
+    /// Extra packages for `uv run --with` (the PostgreSQL driver).
+    pub uv_with: Vec<String>,
 }
 
 /// Program, arguments and `PYTHONPATH` that run one engine.
@@ -86,13 +94,26 @@ pub fn launch(
     venvs: Option<&Path>,
     base_pythonpath: Option<OsString>,
 ) -> Launch {
+    if let Some(program) = &spec.program {
+        return Launch {
+            program: program.clone(),
+            args: Vec::new(),
+            pythonpath: base_pythonpath,
+        };
+    }
     let uvicorn = uvicorn_args(spec);
     match venvs {
         None => Launch {
             program: PathBuf::from("uv"),
-            args: ["run", "--frozen", "uvicorn"]
+            args: ["run", "--frozen"]
                 .into_iter()
                 .map(String::from)
+                .chain(
+                    spec.uv_with
+                        .iter()
+                        .flat_map(|package| ["--with".to_owned(), package.clone()]),
+                )
+                .chain(std::iter::once("uvicorn".to_owned()))
                 .chain(uvicorn)
                 .collect(),
             pythonpath: base_pythonpath,
@@ -183,9 +204,14 @@ impl EngineProcess {
         let launch = launch(spec, root, venvs, base_pythonpath);
         let child = {
             let mut command = Command::new(&launch.program);
+            let cwd = if spec.program.is_some() {
+                root.to_path_buf()
+            } else {
+                root.join(&spec.project)
+            };
             command
                 .args(&launch.args)
-                .current_dir(root.join(&spec.project))
+                .current_dir(cwd)
                 // A uv environment chosen for another project must not leak
                 // into the engines, which are separate uv projects.
                 .env_remove("UV_PROJECT_ENVIRONMENT")
@@ -378,7 +404,20 @@ mod tests {
             app_dir: None,
             port: 8000,
             env: Vec::new(),
+            program: None,
+            uv_with: Vec::new(),
         }
+    }
+
+    /// Checks that a Rust service runs its binary without arguments.
+    #[test]
+    fn launches_rust_binaries_directly() {
+        let mut rust = spec();
+        rust.program = Some(PathBuf::from("/bin/joseph-market-engine"));
+        let launch = launch(&rust, Path::new("/repo"), Some(Path::new("/venvs")), None);
+        assert_eq!(launch.program, PathBuf::from("/bin/joseph-market-engine"));
+        assert!(launch.args.is_empty());
+        assert_eq!(launch.pythonpath, None);
     }
 
     /// Checks the default command: `uv run --frozen uvicorn ...`.
@@ -508,6 +547,8 @@ mod tests {
             app_dir: None,
             port: 1,
             env: vec![("PROBE".into(), "1".into())],
+            program: None,
+            uv_with: Vec::new(),
         };
         // Run `sh serve.sh` through the venvs path: `<venvs>/project/.venv/bin/python`.
         let bin = dir.join("venvs/project/.venv/bin");

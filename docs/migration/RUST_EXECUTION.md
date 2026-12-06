@@ -92,7 +92,7 @@ accepting, running passes finish, nothing in flight is cut off):
 
 | Area | Status |
 | --- | --- |
-| Schema | Identical DDL for all 13 tables, indexes and the SQLite append-only audit triggers; migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
+| Schema | Identical DDL for all 13 tables, indexes and the append-only audit triggers (SQLite, and on PostgreSQL a trigger function refusing UPDATE, DELETE and TRUNCATE); migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
 | Storage semantics | One process-wide lock per unit of work, transaction per unit, `orders.version` compare-and-set in SQL, unique constraints from the database (savepoints keep PostgreSQL transactions usable after a violation). JSON columns are written in `json.dumps` format. |
 | Python DB -> Rust | Every row of a database written by the Python service reads back identically (snapshot test); the Rust OMS resumes its pending SUBMIT and reconciles its unknown ACK, keeps its idempotency keys and extends its audit chains. |
 | Rust DB -> Python | The Python repositories read a Rust-written database to the same snapshot; chains verify and envelopes open. |
@@ -137,6 +137,27 @@ Known differences (all covered or documented by the tests):
 | `tests/market_http.rs` | HTTP market gateway against a mock Market service: contract parsing (the Python gateway test), request shapes, caches, fail-closed answers (404, 500, not JSON, not an object, redirect, timeout, refused connection), and an engine with `JOSEPH_MARKET_GATEWAY=http` that refuses a preview while the Market is down and prices it once it answers |
 | `tests/writer_lock.rs` | real processes on one database: Rust+Rust, Python then Rust, Rust then Python and Python+Python on SQLite (the second refuses to start, then starts once the first is gone; lock file contents); on PostgreSQL (`JOSEPH_TEST_POSTGRES_URL`) Rust+Rust (and Python+Rust both ways when the Python environment has psycopg), one writer per schema, a terminated lock session fences the next commit and calls the loss hook, and the lock is then free |
 | `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
+
+### System tests and PostgreSQL
+
+`crates/system-tests` runs the 68 cross-service cases against this binary
+as a real process (`JOSEPH_SYSTEM_EXECUTION_ENGINE=rust`; the clocked
+instances run `joseph-system-clocked-execution`), behind the Python or the
+Rust Market service, on SQLite or PostgreSQL
+(`JOSEPH_SYSTEM_POSTGRES_URL`). Behind the Python Market 65 of 68 pass;
+the 3 others need the broker adapters (see the
+[gap list](../../crates/system-tests/README.md#engine-mixes-and-known-gaps)).
+
+CI runs this crate's storage, compatibility and writer-lock suites on
+PostgreSQL 17 (`rust-migration.yml`, job `postgres`) and both Python
+engines' pytest suites on PostgreSQL 17 (`ci-cd.yml`, job
+`engines-postgres`, `JOSEPH_TEST_POSTGRES_URL`): every harness-built
+Python engine gets a fresh schema, and `psycopg` is added with
+`uv run --with` for that run only (it is LGPL and stays out of the
+locked dependencies). Running them found that PostgreSQL databases had no
+append-only guard on `audit_events`; both services now create the same
+`audit_append_only()` trigger function and `BEFORE UPDATE`, `BEFORE
+DELETE` and `BEFORE TRUNCATE` triggers there, as SQLite has triggers.
 
 The Python checks run when `JOSEPH_EXECUTION_PYTHON` names an interpreter
 with the Execution dependencies (this checkout's sources are put on
@@ -247,5 +268,7 @@ exited, and rollback step "start Python" fails until Rust has exited.
   (IBKR, SinoPac, Cathay) with the broker event pump and resync loop
   (`adapters/brokers`, `bootstrap.pump_brokers`). Until then LIVE stays
   fail-closed and with the Python service.
-- Port the Python system tests' execution cases to run against this binary
-  (`crates/system-tests` URL mode) once the HTTP market gateway exists.
+- Close the remaining system-test gap of this service: the three
+  `live_arming_system::test_arming_an_unverified_account_is_refused_*`
+  cases need the broker adapters' gate reasons (see
+  [the gap list](../../crates/system-tests/README.md#engine-mixes-and-known-gaps)).

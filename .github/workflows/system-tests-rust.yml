@@ -1,9 +1,11 @@
-# Rust system-test harness (crates/system-tests) against the Python engines.
-# It starts the same DEMO topology as the Python system tests (market engine
-# with the mock venue only, execution engine with LIVE off, plus the clocked
-# and LIVE-gate engines on first use) and runs the ignored cross-service
-# tests. Manual and nightly while the Python suite (ci-cd.yml, job
-# `system`) remains the blocking baseline.
+# Rust system-test harness (crates/system-tests) against every mix of the
+# Python and Rust engines. It starts the same DEMO topology as the Python
+# system tests (market engine with the mock venue only, execution engine
+# with LIVE off, plus the clocked and LIVE-gate engines on first use) and
+# runs the ignored cross-service tests. Cases with a documented gap for a
+# mix (crates/system-tests/src/gaps.rs) are skipped with their reason.
+# Manual and nightly while the Python suite (ci-cd.yml, job `system`)
+# remains the blocking baseline.
 name: system-tests-rust
 
 on:
@@ -17,13 +19,38 @@ permissions:
 
 jobs:
   system:
-    name: Rust harness — both engines over HTTP and WebSocket
+    name: Rust harness — market ${{ matrix.market }}, execution ${{ matrix.execution }}, ${{ matrix.database }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {market: python, execution: python, database: sqlite}
+          - {market: python, execution: rust, database: sqlite}
+          - {market: rust, execution: python, database: sqlite}
+          - {market: rust, execution: rust, database: sqlite}
+          - {market: python, execution: python, database: postgres}
+          - {market: python, execution: rust, database: postgres}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: joseph
+          POSTGRES_PASSWORD: joseph
+          POSTGRES_DB: joseph
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U joseph" --health-interval 5s
+          --health-timeout 5s --health-retries 10
     env:
       JOSEPH_SYSTEM_TESTS: '1'
       JOSEPH_SYSTEM_WORK_DIR: ${{ github.workspace }}/system-test-work
       JOSEPH_SYSTEM_STARTUP_TIMEOUT_S: '180'
+      JOSEPH_SYSTEM_MARKET_ENGINE: ${{ matrix.market }}
+      JOSEPH_SYSTEM_EXECUTION_ENGINE: ${{ matrix.execution }}
+      JOSEPH_SYSTEM_POSTGRES_URL: ${{ matrix.database == 'postgres' && 'postgres://joseph:joseph@127.0.0.1:5432/joseph' || '' }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.94.1 --profile minimal
@@ -35,8 +62,10 @@ jobs:
         run: |
           (cd joseph-market-engine && uv sync --frozen)
           (cd joseph-execution-engine && uv sync --frozen)
-      - name: Build the harness
-        run: cargo +1.94.1 test --locked -p joseph-system-tests --no-run
+      - name: Build the harness and the Rust service binaries
+        run: |
+          cargo +1.94.1 test --locked -p joseph-system-tests --no-run
+          cargo +1.94.1 build --locked --bins -p joseph-market-engine -p joseph-execution-engine -p joseph-system-tests
       - name: Offline harness tests
         run: cargo +1.94.1 test --locked -p joseph-system-tests
       - name: Start the stack and run the system tests
@@ -46,6 +75,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: system-tests-rust-logs
+          name: system-tests-rust-logs-${{ matrix.market }}-${{ matrix.execution }}-${{ matrix.database }}
           path: system-test-work/**/*.log
           if-no-files-found: ignore

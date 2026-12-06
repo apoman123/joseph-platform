@@ -4,18 +4,26 @@
 //!
 //! Mirrors the `services`, `clocked`, `clocked_queue` and `live` fixtures of
 //! `system-tests/tests/conftest.py`, including every environment variable.
+//! Each service runs as the Python service (default) or its Rust binary
+//! (`JOSEPH_SYSTEM_MARKET_ENGINE`, `JOSEPH_SYSTEM_EXECUTION_ENGINE`): the
+//! Rust Execution service gets the same `JOSEPH_*` variables plus
+//! `JOSEPH_EXECUTION_BIND`, and its clocked instances run
+//! `joseph-system-clocked-execution`; the Rust Market service runs its
+//! `fixture` source with the harness tokens.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use data_encoding::BASE64;
 use reqwest::blocking::Client;
 
 use crate::clock::now_ms;
-use crate::config::{ExternalUrls, SpawnConfig, Target};
+use crate::config::{ExternalUrls, Implementation, SpawnConfig, Target};
 use crate::engine::{EngineProcess, EngineSpec, free_port, wait_for_health};
 use crate::error::HarnessError;
+use crate::postgres::{PYTHON_DRIVER, Schemas};
 use crate::{
     MAX_ANCHORED_BARS, PROBE_SOURCE, SERVICE_TOKEN, STEP_UP_SECRET, TENANT_A, TENANT_B, TOKEN_A,
     TOKEN_B,
@@ -31,6 +39,18 @@ pub const MARKET_APP: &str = "joseph.bootstrap:create_application";
 pub const EXECUTION_APP: &str = "joseph_execution.bootstrap:create_application";
 /// Uvicorn factory of the clocked execution engine (in the launchers dir).
 pub const CLOCKED_APP: &str = "clocked_execution:create_application";
+/// Rust Market service binary.
+pub const RUST_MARKET_BIN: &str = "joseph-market-engine";
+/// Rust Execution service binary.
+pub const RUST_EXECUTION_BIN: &str = "joseph-execution-engine";
+/// Rust Execution service on a settable clock (this crate).
+pub const RUST_CLOCKED_BIN: &str = "joseph-system-clocked-execution";
+/// Packages whose binaries the Rust services need.
+const RUST_PACKAGES: [&str; 3] = [
+    "joseph-market-engine",
+    "joseph-execution-engine",
+    "joseph-system-tests",
+];
 
 /// Execution engines that start on first use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +102,82 @@ pub struct Stack {
     clocked_queue: OnceLock<Result<Option<String>, String>>,
     /// The LIVE-gate-open engine, once requested.
     live: OnceLock<Result<Option<String>, String>>,
+    /// Directory of the Rust service binaries, when any service is Rust.
+    rust_bin: Option<PathBuf>,
+    /// PostgreSQL schemas of the engines, when they use PostgreSQL.
+    schemas: Option<Schemas>,
+}
+
+/// Returns the cargo profile directory this process runs from
+/// (`<target>/<profile>`), for test binaries in `deps/` too.
+fn own_profile_dir() -> Result<PathBuf, HarnessError> {
+    let exe =
+        std::env::current_exe().map_err(|err| HarnessError::io("locating the test binary", err))?;
+    let mut dir = exe
+        .parent()
+        .ok_or_else(|| HarnessError::Config("the test binary has no directory".into()))?
+        .to_path_buf();
+    if dir.file_name().is_some_and(|name| name == "deps") {
+        dir.pop();
+    }
+    Ok(dir)
+}
+
+/// Returns the directory of the Rust service binaries: the configured one,
+/// or this process's own profile directory after `cargo build` has brought
+/// the binaries up to date there.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when the build fails or a binary is
+/// missing.
+pub fn rust_binaries(spawn: &SpawnConfig) -> Result<PathBuf, HarnessError> {
+    let dir = match &spawn.rust_bin_dir {
+        Some(dir) => dir.clone(),
+        None => {
+            let profile_dir = own_profile_dir()?;
+            let target = profile_dir.parent().ok_or_else(|| {
+                HarnessError::Config("the profile directory has no target directory".into())
+            })?;
+            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+            let mut command = Command::new(cargo);
+            command
+                .current_dir(&spawn.root)
+                .args(["build", "--locked", "--bins", "--target-dir"])
+                .arg(target);
+            match profile_dir.file_name().and_then(|name| name.to_str()) {
+                Some("debug") | None => {}
+                Some("release") => {
+                    command.arg("--release");
+                }
+                Some(profile) => {
+                    command.args(["--profile", profile]);
+                }
+            }
+            for package in RUST_PACKAGES {
+                command.args(["-p", package]);
+            }
+            let status = command
+                .status()
+                .map_err(|err| HarnessError::io("running cargo build", err))?;
+            if !status.success() {
+                return Err(HarnessError::Config(format!(
+                    "cargo build of the Rust services failed ({status})"
+                )));
+            }
+            profile_dir
+        }
+    };
+    for binary in [RUST_MARKET_BIN, RUST_EXECUTION_BIN, RUST_CLOCKED_BIN] {
+        if !dir.join(binary).is_file() {
+            return Err(HarnessError::Config(format!(
+                "{} is missing; build it with `cargo build --bins -p joseph-market-engine \
+                 -p joseph-execution-engine -p joseph-system-tests`",
+                dir.join(binary).display()
+            )));
+        }
+    }
+    Ok(dir)
 }
 
 /// Returns `count` random bytes, base64-encoded.
@@ -108,19 +204,16 @@ fn common_env() -> Vec<(String, String)> {
     ]
 }
 
-/// Returns the environment of an execution engine with its database at
-/// `database`, against `market_url`, with `extra` variables last.
-fn execution_env(
-    database: &Path,
+/// Returns the environment of an execution engine on `database_url`,
+/// against `market_url`, with `extra` variables last.
+fn execution_env_url(
+    database_url: &str,
     market_url: &str,
     extra: &[(&str, String)],
 ) -> Result<Vec<(String, String)>, HarnessError> {
     let mut env = common_env();
     env.extend([
-        (
-            "JOSEPH_DATABASE_URL".into(),
-            format!("sqlite:///{}", database.display()),
-        ),
+        ("JOSEPH_DATABASE_URL".into(), database_url.into()),
         ("JOSEPH_MARKET_URL".into(), market_url.into()),
         ("JOSEPH_VAULT_MASTER_KEY".into(), random_key(32)?),
         ("JOSEPH_PREVIEW_SECRET".into(), random_key(32)?),
@@ -133,6 +226,30 @@ fn execution_env(
         env.push(((*key).to_owned(), value.clone()));
     }
     Ok(env)
+}
+
+/// Returns the `uv run --with` packages of a Python engine of `spawn`: the
+/// PostgreSQL driver when the engines use PostgreSQL.
+fn python_driver(spawn: &SpawnConfig) -> Vec<String> {
+    if spawn.postgres_url.is_some() {
+        vec![PYTHON_DRIVER.to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Returns the environment of the Rust Market service on `port`: the
+/// `fixture` source (the Rust service has no `mock` venue) and the harness
+/// tokens.
+fn rust_market_env(port: u16) -> Vec<(String, String)> {
+    vec![
+        ("JOSEPH_RUST_BIND".into(), format!("127.0.0.1:{port}")),
+        ("JOSEPH_RUST_SOURCE".into(), "fixture".into()),
+        (
+            "JOSEPH_RUST_DEV_TOKENS".into(),
+            format!("{TOKEN_A}:{TENANT_A}:user-a,{TOKEN_B}:{TENANT_B}:user-b"),
+        ),
+    ]
 }
 
 /// Writes the probe plugin module and its distribution metadata to `dir`.
@@ -199,6 +316,8 @@ impl Stack {
                     target.clone(),
                     http,
                     Vec::new(),
+                    None,
+                    None,
                 ))
             }
             Target::Spawn(spawn) => Self::spawn(spawn, target.clone(), http),
@@ -212,6 +331,8 @@ impl Stack {
         target: Target,
         http: Client,
         processes: Vec<EngineProcess>,
+        rust_bin: Option<PathBuf>,
+        schemas: Option<Schemas>,
     ) -> Self {
         Self {
             market_url,
@@ -222,6 +343,8 @@ impl Stack {
             clocked: OnceLock::new(),
             clocked_queue: OnceLock::new(),
             live: OnceLock::new(),
+            rust_bin,
+            schemas,
         }
     }
 
@@ -235,12 +358,23 @@ impl Stack {
         let (market_port, exec_port) = (free_port()?, free_port()?);
         let market_url = format!("http://127.0.0.1:{market_port}");
         let exec_url = format!("http://127.0.0.1:{exec_port}");
+        let rust_bin = if spawn.uses_rust() {
+            Some(rust_binaries(spawn)?)
+        } else {
+            None
+        };
+        let rust_program = |name: &str| rust_bin.as_ref().map(|dir| dir.join(name));
+        let schemas = spawn.postgres_url.as_deref().map(Schemas::new);
+        let database = |instance: &str, file: &Path| match &schemas {
+            Some(schemas) => schemas.create(instance),
+            None => Ok(format!("sqlite:///{}", file.display())),
+        };
         let mut market_env = common_env();
         market_env.extend([
             ("PYTHONPATH".into(), pythonpath_with(&probe)),
             (
                 "JOSEPH_DATABASE_URL".into(),
-                format!("sqlite:///{}", work.join("market.db").display()),
+                database(MARKET, &work.join("market.db"))?,
             ),
             ("JOSEPH_EXECUTION_URL".into(), exec_url.clone()),
             ("JOSEPH_ENABLED_VENUES".into(), "mock".into()),
@@ -251,13 +385,42 @@ impl Stack {
                 MAX_ANCHORED_BARS.to_string(),
             ),
         ]);
-        let market = EngineSpec {
-            name: MARKET.into(),
-            project: MARKET.into(),
-            app: MARKET_APP.into(),
-            app_dir: None,
-            port: market_port,
-            env: market_env,
+        let market = match spawn.market_engine {
+            Implementation::Python => EngineSpec {
+                name: MARKET.into(),
+                project: MARKET.into(),
+                app: MARKET_APP.into(),
+                app_dir: None,
+                port: market_port,
+                env: market_env,
+                program: None,
+                uv_with: python_driver(spawn),
+            },
+            Implementation::Rust => EngineSpec {
+                name: MARKET.into(),
+                project: MARKET.into(),
+                app: String::new(),
+                app_dir: None,
+                port: market_port,
+                env: rust_market_env(market_port),
+                program: rust_program(RUST_MARKET_BIN),
+                uv_with: Vec::new(),
+            },
+        };
+        let mut exec_env = execution_env_url(
+            &database(EXECUTION, &work.join("execution.db"))?,
+            &market_url,
+            &[],
+        )?;
+        let exec_program = match spawn.execution_engine {
+            Implementation::Python => None,
+            Implementation::Rust => {
+                exec_env.push((
+                    "JOSEPH_EXECUTION_BIND".into(),
+                    format!("127.0.0.1:{exec_port}"),
+                ));
+                rust_program(RUST_EXECUTION_BIN)
+            }
         };
         let execution = EngineSpec {
             name: EXECUTION.into(),
@@ -265,7 +428,9 @@ impl Stack {
             app: EXECUTION_APP.into(),
             app_dir: None,
             port: exec_port,
-            env: execution_env(&work.join("execution.db"), &market_url, &[])?,
+            env: exec_env,
+            program: exec_program,
+            uv_with: python_driver(spawn),
         };
         let mut processes = Vec::new();
         for spec in [market, execution] {
@@ -276,7 +441,7 @@ impl Stack {
             processes.push(process);
         }
         Ok(Self::assemble(
-            market_url, exec_url, target, http, processes,
+            market_url, exec_url, target, http, processes, rust_bin, schemas,
         ))
     }
 
@@ -369,13 +534,31 @@ impl Stack {
                 ],
             ),
         };
+        let port = free_port()?;
+        let database_url = match &self.schemas {
+            Some(schemas) => schemas.create(extra.name())?,
+            None => format!("sqlite:///{}", database.display()),
+        };
+        let mut env = execution_env_url(&database_url, &self.market_url, &overrides)?;
+        let program = match (spawn.execution_engine, &self.rust_bin) {
+            (Implementation::Rust, Some(dir)) => {
+                env.push(("JOSEPH_EXECUTION_BIND".into(), format!("127.0.0.1:{port}")));
+                Some(dir.join(match extra {
+                    Extra::Clocked | Extra::ClockedQueue => RUST_CLOCKED_BIN,
+                    Extra::Live => RUST_EXECUTION_BIN,
+                }))
+            }
+            _ => None,
+        };
         let spec = EngineSpec {
             name: extra.name().into(),
             project: EXECUTION.into(),
             app: app.into(),
             app_dir,
-            port: free_port()?,
-            env: execution_env(&database, &self.market_url, &overrides)?,
+            port,
+            env,
+            program,
+            uv_with: python_driver(spawn),
         };
         let mut process =
             EngineProcess::start(&spec, &spawn.root, spawn.engine_venvs.as_deref(), &work)?;
@@ -420,6 +603,9 @@ impl Stack {
         while let Some(mut process) = processes.pop() {
             process.stop();
         }
+        if let Some(schemas) = &self.schemas {
+            schemas.drop_all();
+        }
     }
 }
 
@@ -455,8 +641,8 @@ mod tests {
     /// Checks that overrides replace the defaults of the execution engine.
     #[test]
     fn execution_env_applies_overrides() {
-        let env = execution_env(
-            Path::new("/tmp/x.db"),
+        let env = execution_env_url(
+            "sqlite:////tmp/x.db",
             "http://127.0.0.1:1",
             &[("JOSEPH_LIVE_TRADING_ENABLED", "true".into())],
         )
