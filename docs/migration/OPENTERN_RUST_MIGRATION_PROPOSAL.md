@@ -23,7 +23,7 @@
 截至 2026-12-06，階段 0 到 4 的工程大致完成；階段 5 已有 Rust 服務、
 venue 與券商 adapter，並完成第一次切換演練；階段 6 已在 Linux、macOS 與
 Windows 建置、執行與更新。各階段的發布驗收都還沒完成：需要維護者決定、
-憑證、簽章憑證與同資料的視覺對照，也需要解決
+憑證與同資料的視覺對照，也需要解決
 [切換演練](CUTOVER_REHEARSAL.md#gaps)找到的阻礙項目。
 
 - 階段 0：逐檔權利審查完成，維護者已於 2026-12-05 核准 MIT 權利鏈；TradeX
@@ -54,7 +54,8 @@ Windows 建置、執行與更新。各階段的發布驗收都還沒完成：需
   OS keychain、簽章更新與回滾、LAN 交接和預設關閉的 agent bridge；Linux 的
   `.deb` 與 AppImage、macOS 的 `.dmg`／`.app`（ad hoc 簽章）與 Windows 的
   `.msi` 已在 GitHub 執行器上建置，並通過 keychain、啟動與更新／回滾測試。
-  尚待 Apple Developer ID、Windows 憑證與離線更新金鑰。
+  維護者決定不做 OS 程式碼簽章（macOS 維持 ad hoc 簽章，Windows 安裝檔不簽章）；
+  尚待離線更新金鑰。
 
 維護者已於 2026-12-05 核可權利鏈，repository 自此改為 MIT；先前標記的
 AGPL 版本仍適用 AGPL。主要待辦：各憑證來源的實測、OANDA／Yahoo／Upstox／IBKR 等後續市場、Rust 券商與交易所下單

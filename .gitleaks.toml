@@ -9,6 +9,9 @@ useDefault = true
 description = "Fake credentials used by redaction/security tests"
 paths = [
   '''joseph-execution-engine/tests/security/test_security\.py''',
+  # Web Push encryption vector from fixed public test keys
+  # (tools/market_alerts_goldens.py); no private key is stored.
+  '''crates/market-engine/fixtures/alerts/webpush-vector\.json''',
 ]
 # Exact fake or published values only; anything else still fails the scan.
 regexes = [

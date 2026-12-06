@@ -58,6 +58,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import decimal
+import hashlib
 import importlib
 import json
 import logging
@@ -96,6 +97,10 @@ TIF_POST_ONLY = 2
 DEFAULT_EXPIRY = -1
 IOC_EXPIRY = 0
 INDEX_BITS = 48
+MAX_PRICE = 2**31 - 1
+"""Largest scaled price or trigger price: the SDK passes them to the native
+signer as ctypes ``c_int``, which would silently keep only the low bits of
+a larger value."""
 _META_TTL_S = 600.0
 # Auth token lifetime in seconds, below Lighter's 8-hour maximum.
 _TOKEN_S = 7 * 3600
@@ -113,6 +118,9 @@ _MARGIN = {21739, 21508, 21507, 21301, 21111, 21112}
 _PERMISSION = {21120, 21108, 21109, 21110, 20013, 21136, 52002}
 _RATE = {23000, 21506, 30009, 30010}
 _NONCE = {21104, 21105}
+# ``check_client`` problems that are the venue's answer about the key (not
+# registered at the index, or a different key), not a failed lookup.
+_KEY_ANSWERS = ("no api key returned for index", "does not match")
 _NOT_FOUND = {21600, 21709, 21715, 21707}
 _TICK = {21702}
 _LOT = {21701, 21706}
@@ -407,6 +415,9 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
         }
         self._http: dict[bool, http.VenueHttp] = {}
         self._markets: dict[bool, tuple[float, dict[str, Market]]] = {}
+        # (account index, API key index) -> (Joseph account, key digest)
+        # of the key the native signer holds for that pair.
+        self._signer_keys: dict[tuple[int, int], tuple[str, str]] = {}
 
     def _client(self, sandbox: bool) -> http.VenueHttp:
         """Returns the REST client of an environment.
@@ -466,7 +477,12 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             key_index = int(credentials.get("api_key_index"))
         except ValueError:
             return "account_index and api_key_index must be integers"
-        if account < 0 or not 4 <= key_index <= 254:
+        if account <= 0:
+            return (
+                "account_index must be a positive integer (Lighter's "
+                "signer refuses 0 and below)"
+            )
+        if not 4 <= key_index <= 254:
             return (
                 "api_key_index must be 4-254 (0-3 are reserved for "
                 "Lighter's own apps)"
@@ -505,13 +521,45 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
     def _signer(self, session: LighterSession) -> Signer:
         """Returns the session's native signer.
 
+        The native library keeps one signer per ``(account index, API key
+        index)`` for the whole process, so a second Joseph account with a
+        different key for the same pair would make both sign with whichever
+        key loaded last. That second key is refused; the same account may
+        replace its own key.
+
         Args:
             session: Session.
 
         Returns:
             Signer.
+
+        Raises:
+            AdapterUnavailableError: ``AUTH_SCOPE_MISSING`` when another
+                Joseph account holds a different key for the pair.
         """
         if session.signer is None:
+            pair = (session.account_index, session.api_key_index)
+            key = session.credentials.get("api_private_key")
+            digest = hashlib.sha256(
+                key.strip().lower().removeprefix("0x").encode()
+            ).hexdigest()
+            holder = self._signer_keys.get(pair)
+            if (
+                holder is not None
+                and holder[0] != session.account_id
+                and holder[1] != digest
+            ):
+                raise errors.AdapterUnavailableError(
+                    f"Lighter account {pair[0]} API key index {pair[1]} is "
+                    f"already used with a different key by account "
+                    f"{holder[0]}; the signer keeps one key per account "
+                    "and key index",
+                    code="AUTH_SCOPE_MISSING",
+                )
+            for other, (owner, _) in list(self._signer_keys.items()):
+                if owner == session.account_id and other != pair:
+                    del self._signer_keys[other]
+            self._signer_keys[pair] = (session.account_id, digest)
             session.signer = self._signer_factory(
                 self._urls[session.sandbox],
                 session.account_index,
@@ -637,19 +685,21 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             )
         return market
 
-    async def _symbol_of_market(
-        self, session: LighterSession, market_id: int
-    ) -> str:
-        """Finds the symbol of a market id.
+    def _cached_symbol(self, session: LighterSession, market_id: int) -> str:
+        """Finds the symbol of a market id in the cached markets (no I/O).
+
+        The stream's login loads the markets, so the parser never fetches
+        them; a stale cache still names old markets.
 
         Args:
             session: Session.
             market_id: Market index.
 
         Returns:
-            Symbol.
+            Symbol (the id itself when unknown).
         """
-        for market in (await self._markets_of(session.sandbox)).values():
+        cached = self._markets.get(session.sandbox)
+        for market in (cached[1] if cached is not None else {}).values():
             if market.market_id == market_id:
                 return market.symbol
         return str(market_id)
@@ -724,9 +774,11 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
                 if isinstance(error, errors.AdapterTimeoutError):
                     session.nonce = None
                     raise error
-                if code in _NONCE and attempt == 0:
+                if code in _NONCE:
+                    # Refetch: a rejected nonce is never used again.
                     session.nonce = None
-                    continue
+                    if attempt == 0:
+                        continue
                 raise error
         raise errors.AdapterUnavailableError("lighter nonce resync failed")
 
@@ -763,8 +815,12 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
 
         Raises:
             VenuePermissionError: Unregistered or mismatched key.
+            AdapterUnavailableError: ``/api/v1/apikeys`` failed on the
+                network or over HTTP, so the key could not be checked.
         """
         problem = await asyncio.to_thread(self._signer(session).check_client)
+        if problem and not any(m in problem for m in _KEY_ANSWERS):
+            await self._check_reachable(session, problem)
         if problem:
             raise errors.VenuePermissionError(
                 "permission missing: this API key is not registered for "
@@ -780,6 +836,39 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             "Leverage and margin mode are the account's market settings.",
             "Orders are accepted asynchronously; the stream confirms them.",
         )
+
+    async def _check_reachable(
+        self, session: LighterSession, problem: str
+    ) -> None:
+        """Tells a failed key lookup from a refused key.
+
+        The signer reports every ``/api/v1/apikeys`` failure the same way,
+        so the request is repeated through the adapter's client: a network
+        failure or a non-200 answer means the venue could not be asked.
+
+        Args:
+            session: Session.
+            problem: The signer's ``check_client`` problem.
+
+        Raises:
+            AdapterUnavailableError: ``VENUE_UNAVAILABLE`` when the request
+                fails on the network or over HTTP.
+        """
+        unavailable = errors.AdapterUnavailableError(
+            "lighter could not check the API key: the venue did not answer "
+            f"({problem[:120]})"
+        )
+        try:
+            reply = await self._client(session.sandbox).request(
+                "GET",
+                "/api/v1/apikeys",
+                query=f"account_index={session.account_index}",
+                costs={"requests": 1},
+            )
+        except errors.ExecutionError:
+            raise unavailable from None
+        if reply.status != 200:
+            raise unavailable
 
     # -- reads ----------------------------------------------------------
 
@@ -1146,7 +1235,7 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             scaled_trigger = _scaled(
                 request.trigger_price, market.price_decimals
             )
-            if scaled_trigger is None:
+            if scaled_trigger is None or scaled_trigger > MAX_PRICE:
                 raise errors.OrderRejectedError(
                     "trigger price is off the price grid",
                     venue=VENUE,
@@ -1170,7 +1259,11 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
                 order_type, venue_tif = ORDER_STOP_LOSS_LIMIT, TIF_GTT
             expiry = DEFAULT_EXPIRY
         scaled_price = _scaled(price, market.price_decimals)
-        if scaled_price is None or scaled_price <= 0:
+        if (
+            scaled_price is None
+            or scaled_price <= 0
+            or scaled_price > MAX_PRICE
+        ):
             raise errors.OrderRejectedError(
                 "price is off the price grid",
                 venue=VENUE,
@@ -1334,8 +1427,18 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
 
         Raises:
             OrderRejectedError: ``NOT_FOUND`` when Lighter has no such
-                order; ``VALIDATION_FAILED`` when the amendment is off the grid.
+                order; ``VALIDATION_FAILED`` when a given value is not
+                positive or the amendment is off the grid.
         """
+        for value, what in (
+            (quantity_base, "quantity"),
+            (limit_price, "price"),
+            (trigger_price, "trigger price"),
+        ):
+            if value is not None and value <= 0:
+                raise errors.OrderRejectedError(
+                    f"{what} must be positive", venue=VENUE
+                )
         payload = await self._get(
             session,
             "/api/v1/accountOrders",
@@ -1355,13 +1458,29 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             )
         row = rows[0]
         market = await self._market_of_order(session, client_order_id)
-        size = quantity_base or wire.dec(row.get("remaining_base_amount"))
-        price = limit_price or wire.dec(row.get("price"))
-        trigger = trigger_price or wire.dec(row.get("trigger_price"))
+        # A value not given keeps the order's.
+        size = (
+            wire.dec(row.get("remaining_base_amount"))
+            if quantity_base is None
+            else quantity_base
+        )
+        price = (
+            wire.dec(row.get("price")) if limit_price is None else limit_price
+        )
+        trigger = (
+            wire.dec(row.get("trigger_price"))
+            if trigger_price is None
+            else trigger_price
+        )
         base = _scaled(size, market.size_decimals)
         scaled_price = _scaled(price, market.price_decimals)
         scaled_trigger = _scaled(trigger, market.price_decimals)
-        if base is None or scaled_price is None or scaled_trigger is None:
+        if (
+            base is None
+            or scaled_price is None
+            or scaled_trigger is None
+            or max(scaled_price, scaled_trigger) > MAX_PRICE
+        ):
             raise errors.OrderRejectedError(
                 "amendment is off the market grid", venue=VENUE
             )
@@ -1432,7 +1551,7 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             for row in rows:
                 named = dict(row)
                 if "symbol" not in named:
-                    named["symbol"] = await self._symbol_of_market(
+                    named["symbol"] = self._cached_symbol(
                         session, int(named.get("market_id", -1))
                     )
                 updates.append(ws.StreamUpdate(position=self._position(named)))
@@ -1460,11 +1579,15 @@ class LighterAdapter(live.LiveVenueAdapter[LighterSession]):
             return url
 
         async def on_open(connection: ws.WsConnection) -> None:
-            """Subscribes the account channels.
+            """Loads the markets, then subscribes the account channels.
+
+            Position pushes may carry only a market id; loading the markets
+            here keeps the parser free of I/O.
 
             Args:
                 connection: Connection.
             """
+            await self._markets_of(session.sandbox)
             account = session.account_index
             token = self._token(session)
             for channel, auth in (

@@ -421,7 +421,11 @@ async fn lighter_stream_over_websocket() {
     .await;
     let account = json!({"code": 200, "accounts": [
         {"total_asset_value": "5", "available_balance": "4", "positions": []}]});
+    let books = json!({"code": 200, "order_books": [{"symbol": "BTC", "market_id": 1,
+        "market_type": "perp", "supported_size_decimals": 5, "supported_price_decimals": 1}]});
     let http = MockVenue::start_async(vec![
+        // The login loads the markets, so the stream parser needs no I/O.
+        ok("GET", "/api/v1/orderBooks", &books),
         ok("GET", "/api/v1/trades", &json!({"code": 200, "trades": []})),
         ok(
             "GET",
@@ -454,7 +458,7 @@ async fn lighter_stream_over_websocket() {
     assert_eq!(order.ts_ms, 1_795_000_001_000);
     let received = http.received();
     assert!(
-        received[..2]
+        received[1..3]
             .iter()
             .all(|r| r.headers["authorization"].starts_with("1795025200:21:4:"))
     );

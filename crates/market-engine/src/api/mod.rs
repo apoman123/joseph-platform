@@ -4,6 +4,7 @@
 //! the error envelope and bearer-token authentication.
 
 pub mod activations;
+pub mod alerts;
 pub mod auth;
 pub mod calendars;
 pub mod candles;
@@ -46,6 +47,9 @@ pub struct V1Options {
     pub metrics: Arc<MetricsRegistry>,
     /// Scripts application, when a Python script worker is configured.
     pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
+    /// Alerts application (subscriptions and the outbox dispatcher), when a
+    /// database is configured.
+    pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
 }
 
 impl Default for V1Options {
@@ -62,6 +66,7 @@ impl Default for V1Options {
             venue_status: Vec::new(),
             metrics: Arc::new(MetricsRegistry::standard()),
             scripts: None,
+            alerts: None,
         }
     }
 }
@@ -106,6 +111,8 @@ pub struct V1 {
     pub metrics: Arc<MetricsRegistry>,
     /// Scripts application, when configured.
     pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
+    /// Alerts application, when configured.
+    pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
 }
 
 impl V1 {
@@ -130,6 +137,7 @@ impl V1 {
             venue_status: options.venue_status,
             metrics: options.metrics,
             scripts: options.scripts,
+            alerts: options.alerts,
         })
     }
 

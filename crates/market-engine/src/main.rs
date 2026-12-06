@@ -16,6 +16,7 @@ use joseph_market_core::{
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
+    alerts::{self, AlertsHost, settings::AlertSettings},
     api::{
         V1Options,
         auth::{AuthPolicy, Authenticator, StaticTokens},
@@ -181,6 +182,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Some(settings) => Some(ScriptsHost::start(settings, store.clone()).await?),
             None => None,
         },
+        alerts: match &store {
+            Some(store) => Some(AlertsHost::new(AlertSettings::from_env()?, store.clone())?),
+            None => None,
+        },
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone());
@@ -197,6 +202,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     let (mut app, v1) = app_with(market, clock.clone(), wasm_dir, fixture, options);
     scripts::spawn_background(&v1);
+    alerts::spawn_background(&v1);
     if let Some(host) = v1.scripts.clone().filter(|host| host.docker.enabled()) {
         // Remove the containers created ahead of use before exiting, as the
         // Python service closes its runner on shutdown.

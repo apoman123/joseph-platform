@@ -52,6 +52,7 @@ Joseph trades UTA accounts in one-way mode only. Classic accounts report
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import decimal
 import json
@@ -79,6 +80,9 @@ CATEGORY = "USDT-FUTURES"
 REST_URL = "https://api.bitget.com"
 WS_URL = "wss://ws.bitget.com/v3/ws/private"
 DEMO_WS_URL = "wss://wspap.bitget.com/v3/ws/private"
+IDLE_TIMEOUT_S = 110.0
+"""Seconds without a frame before the private stream reconnects; the login
+waits at most this long for each answer frame."""
 # ``code`` of every successful Bitget answer.
 _OK = "00000"
 _STATUS = {
@@ -228,14 +232,16 @@ class BitgetSession(live.Session):
         order_ids: Venue order id to client id.
         venue_ids: Joseph client id to venue ``clientOid``.
         triggers: Client ids placed as trigger (strategy) orders.
-        configured: Leverage and margin mode per symbol.
+        configured: Leverage set per ``(symbol, marginMode, posSide)``;
+            ``posSide`` is empty for cross margin. Isolated margin keeps
+            one leverage per position side, so each side is set once.
     """
 
     limiter: ratelimit.WindowLimiter | None = None
     order_ids: dict[str, str] = dataclasses.field(default_factory=dict)
     venue_ids: dict[str, str] = dataclasses.field(default_factory=dict)
     triggers: set[str] = dataclasses.field(default_factory=set)
-    configured: dict[str, tuple[str, str]] = dataclasses.field(
+    configured: dict[tuple[str, str, str], str] = dataclasses.field(
         default_factory=dict
     )
 
@@ -435,11 +441,14 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
 
         Raises:
             VenuePermissionError: Classic account or refused key.
-            ExecutionError: ``UNSUPPORTED`` for hedge mode.
+            ExecutionError: ``UNSUPPORTED`` for hedge mode, ``INTERNAL``
+                when the settings are not an object.
         """
         settings = await self._private(
             session, "GET", "/api/v3/account/settings"
         )
+        if not isinstance(settings, Mapping):
+            raise http.bad_payload(VENUE, "settings")
         mode = str(settings.get("accountMode", ""))
         if mode in ("upgrading", "switching"):
             raise errors.ExecutionError(
@@ -453,11 +462,15 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
                 "mode to trade with Joseph",
             )
         for row in settings.get("symbolConfigList") or []:
-            if row.get("category") == CATEGORY:
-                session.configured[str(row["symbol"])] = (
-                    str(row.get("leverage")),
-                    str(row.get("marginMode")),
-                )
+            # The settings carry one leverage per symbol; under isolated
+            # margin the two position sides may differ, so only the cross
+            # leverage is known from them.
+            if (
+                row.get("category") == CATEGORY
+                and row.get("marginMode") == "crossed"
+            ):
+                key = (str(row["symbol"]), "crossed", "")
+                session.configured[key] = str(row.get("leverage"))
         return (
             f"Unified Trading Account ({mode or 'unified'}), one-way mode "
             "(verified).",
@@ -479,8 +492,13 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
 
         Returns:
             Snapshot in USD.
+
+        Raises:
+            ExecutionError: ``INTERNAL`` when the assets are not an object.
         """
         data = await self._private(session, "GET", "/api/v3/account/assets")
+        if not isinstance(data, Mapping):
+            raise http.bad_payload(VENUE, "assets")
         equity = wire.dec(data.get("accountEquity"))
         effective = wire.dec(data.get("effEquity") or data.get("accountEquity"))
         available = max(decimals.ZERO, effective - wire.dec(data.get("imr")))
@@ -527,21 +545,25 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
     def _cid(self, session: BitgetSession, venue_id: str, oid: object) -> str:
         """Maps a venue ``clientOid``/``orderId`` back to a client id.
 
+        The ``clientOid`` wins when the venue sends one, because one
+        ``orderId`` may carry rows of different client ids; the
+        ``orderId`` mapping only fills in a missing ``clientOid``.
+
         Args:
             session: Session.
             venue_id: ``clientOid``.
             oid: ``orderId``.
 
         Returns:
-            Client id (the venue id when unknown).
+            Client id (the venue id when unknown, empty when both are
+            missing).
         """
-        known = session.order_ids.get(str(oid))
-        if known is not None:
-            return known
-        decoded = wire.client_id_of_compact(venue_id) if venue_id else None
-        cid = decoded or venue_id
-        if oid not in (None, "") and cid:
-            session.order_ids[str(oid)] = cid
+        present = oid not in (None, "")
+        if not venue_id:
+            return session.order_ids.get(str(oid), "") if present else ""
+        cid = wire.client_id_of_compact(venue_id) or venue_id
+        if present:
+            session.order_ids.setdefault(str(oid), cid)
         return cid
 
     def _order_state(
@@ -768,7 +790,8 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             raise
         if not row:
             return None
-        session.order_ids[str(row.get("orderId"))] = client_order_id
+        if row.get("orderId") not in (None, ""):
+            session.order_ids[str(row["orderId"])] = client_order_id
         return self._order_state(session, row)
 
     # -- trading --------------------------------------------------------
@@ -794,7 +817,13 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             else "crossed"
         )
         leverage = wire.text(request.leverage)
-        if session.configured.get(symbol) == (leverage, mode):
+        pos_side = ""
+        if mode == "isolated":
+            pos_side = (
+                "long" if request.side is enums.OrderSide.BUY else "short"
+            )
+        key = (symbol, mode, pos_side)
+        if session.configured.get(key) == leverage:
             return
         body: dict[str, object] = {
             "category": CATEGORY,
@@ -802,10 +831,8 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             "leverage": leverage,
             "marginMode": mode,
         }
-        if mode == "isolated":
-            body["posSide"] = (
-                "long" if request.side is enums.OrderSide.BUY else "short"
-            )
+        if pos_side:
+            body["posSide"] = pos_side
         await self._private(
             session,
             "POST",
@@ -813,7 +840,7 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             body=body,
             trade=True,
         )
-        session.configured[symbol] = (leverage, mode)
+        session.configured[key] = leverage
 
     async def _submit(
         self, session: BitgetSession, request: trading.VenueOrderRequest
@@ -1110,7 +1137,8 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             The login carries the API key, passphrase, a timestamp in
             seconds and ``sign`` over that timestamp, ``GET`` and
             ``/user/verify``, as Bitget's WebSocket login requires. Up to
-            five frames are read for the answer.
+            five frames are read for the answer, each within the stream's
+            idle timeout.
 
             Args:
                 connection: Connection.
@@ -1118,7 +1146,7 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             Raises:
                 VenuePermissionError: Login refused.
                 AdapterUnavailableError: No login answer within five
-                    frames.
+                    frames, or no frame within the idle timeout.
             """
             timestamp = str(self._now_ms() // 1000)
             creds = session.credentials
@@ -1141,7 +1169,14 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             }
             await connection.send(json.dumps(login))
             for _ in range(5):
-                reply = await connection.recv()
+                try:
+                    reply = await asyncio.wait_for(
+                        connection.recv(), IDLE_TIMEOUT_S
+                    )
+                except TimeoutError:
+                    raise errors.AdapterUnavailableError(
+                        "bitget login timed out"
+                    ) from None
                 if reply == "pong":
                     continue
                 message = http.parse_json(
@@ -1187,5 +1222,5 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
             resync=resync,
             ping_message="ping",
             ping_interval_s=25.0,
-            idle_timeout_s=110.0,
+            idle_timeout_s=IDLE_TIMEOUT_S,
         )

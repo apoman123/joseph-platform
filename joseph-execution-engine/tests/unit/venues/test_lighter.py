@@ -749,6 +749,7 @@ async def test_stream_parser_on_documented_messages() -> None:
 @respx.mock
 async def test_account_stream_subscribes_with_auth() -> None:
     """Private channels carry the auth token; a ping keeps it alive."""
+    _get("/api/v1/orderBooks", BOOKS)
     _get("/api/v1/trades", {"code": 200, "trades": []})
     _get("/api/v1/accountActiveOrders", {"code": 200, "orders": []})
     _get(
@@ -794,3 +795,219 @@ async def test_account_stream_subscribes_with_auth() -> None:
     assert all(m["auth"] == "25200:21:4:cafe" for m in sent)
     assert events[-1].order is not None
     await adapter.aclose()
+
+
+@pytest.mark.parametrize(
+    ("account", "expected"),
+    [
+        ("0", "account_index must be a positive integer"),
+        ("-1", "account_index must be a positive integer"),
+    ],
+)
+async def test_account_index_is_validated_before_the_signer(
+    account: str, expected: str
+) -> None:
+    """Indexes the signer refuses are refused up front, with their name."""
+    adapter, _ = _adapter(fields={**KEYS, "account_index": account})
+    caps = await adapter.capabilities("acct")
+    assert caps.notes[-1].startswith(expected)
+    with pytest.raises(errors.AdapterUnavailableError) as caught:
+        await adapter.account_snapshot("acct")
+    assert expected in caught.value.message
+
+
+@respx.mock
+async def test_failed_key_lookup_is_an_unavailable_venue() -> None:
+    """A network or HTTP failure of ``apikeys`` is not a missing key."""
+    _get("/", {"status": 200, "network_id": 1, "timestamp": 1})
+    lookup = respx.get(f"{API}/api/v1/apikeys").mock(
+        side_effect=[
+            httpx.Response(502, text="upstream busy"),
+            httpx.ConnectError("refused"),
+            httpx.Response(200, json={"code": 21100, "message": "no account"}),
+        ]
+    )
+    busy = "failed to get Api Keys. err: upstream busy on api key 4"
+    for _ in range(2):
+        adapter, _ = _adapter(FakeSigner(check=busy))
+        caps = await adapter.capabilities("acct")
+        assert caps.notes[-1].startswith(
+            "VENUE_UNAVAILABLE: lighter could not check the API key"
+        )
+    answered = "failed to get Api Keys. err: no account on api key 4"
+    adapter, _ = _adapter(FakeSigner(check=answered))
+    caps = await adapter.capabilities("acct")
+    assert caps.notes[-1].startswith("AUTH_SCOPE_MISSING: permission missing")
+    missing = "failed to get Api Keys. err: no api key returned for index 4"
+    adapter, _ = _adapter(FakeSigner(check=missing))
+    caps = await adapter.capabilities("acct")
+    assert caps.notes[-1].startswith("AUTH_SCOPE_MISSING: permission missing")
+    assert lookup.call_count == 3
+    query = lookup.calls.last.request.url.query.decode()
+    assert query == "account_index=21"
+
+
+async def test_a_second_key_for_the_same_pair_is_refused() -> None:
+    """One key per (account index, key index), like the native signer."""
+    adapter, _ = _adapter()
+    other = {**KEYS, "api_private_key": "cd" * 40}
+    first = adapter._new_session("acct", credentials.from_fields(KEYS), False)
+    adapter._signer(first)
+    same_key = adapter._new_session(
+        "same", credentials.from_fields({**KEYS}), False
+    )
+    adapter._signer(same_key)
+    second = adapter._new_session(
+        "other", credentials.from_fields(other), False
+    )
+    with pytest.raises(errors.AdapterUnavailableError) as caught:
+        adapter._signer(second)
+    assert caught.value.code == "AUTH_SCOPE_MISSING"
+    assert "already used with a different key" in caught.value.message
+    rotated = adapter._new_session(
+        "same", credentials.from_fields(other), False
+    )
+    adapter._signer(rotated)
+    third = adapter._new_session(
+        "third", credentials.from_fields({**KEYS, "account_index": "22"}), False
+    )
+    adapter._signer(third)
+
+
+@respx.mock
+async def test_prices_beyond_c_int_are_off_the_grid() -> None:
+    """A scaled price or trigger above 2^31 - 1 is never signed."""
+    _get("/api/v1/orderBooks", BOOKS)
+    _get("/api/v1/nextNonce", {"code": 200, "nonce": 1})
+    respx.post(f"{API}/api/v1/sendTx").mock(
+        return_value=httpx.Response(200, json={"code": 200, "tx_hash": "h"})
+    )
+    adapter, signer = _adapter()
+    price = await adapter.submit_order(
+        _request(limit_price=_Decimal("214748364.8"))
+    )
+    assert price.state.reason is not None
+    assert price.state.reason.startswith("INVALID_TICK_SIZE")
+    trigger = await adapter.submit_order(
+        _request(
+            order_type=enums.OrderType.STOP_LIMIT,
+            limit_price=_Decimal(100),
+            trigger_price=_Decimal("214748364.8"),
+        )
+    )
+    assert trigger.state.reason is not None
+    assert "trigger price is off" in trigger.state.reason
+    assert signer.calls == []
+    edge = await adapter.submit_order(
+        _request(limit_price=_Decimal("214748364.7"))
+    )
+    assert edge.accepted and signer.calls[0][1][3] == lighter.MAX_PRICE
+
+
+@respx.mock
+async def test_amend_beyond_c_int_is_off_the_grid() -> None:
+    """A modify above 2^31 - 1 is refused before signing."""
+    _get("/api/v1/orderBooks", BOOKS)
+    _get(
+        "/api/v1/accountOrders",
+        {
+            "code": 200,
+            "orders": [
+                {
+                    "order_index": 3,
+                    "client_order_index": wire.index_of(CID, 48),
+                    "remaining_base_amount": "0.001",
+                    "price": "150000.5",
+                    "trigger_price": "0",
+                    "status": "open",
+                }
+            ],
+        },
+    )
+    adapter, signer = _adapter(known=[_known()])
+    with pytest.raises(errors.OrderRejectedError):
+        await adapter.amend_order(
+            "acct", CID, _Decimal("214748364.8"), None, None
+        )
+    assert signer.calls == []
+
+
+@respx.mock
+async def test_a_second_invalid_nonce_is_not_reused() -> None:
+    """The nonce refetched and rejected again is dropped, not kept."""
+    _get("/api/v1/orderBooks", BOOKS)
+    respx.get(f"{API}/api/v1/nextNonce").mock(
+        side_effect=[
+            httpx.Response(200, json={"code": 200, "nonce": 12}),
+            httpx.Response(200, json={"code": 200, "nonce": 13}),
+            httpx.Response(200, json={"code": 200, "nonce": 20}),
+        ]
+    )
+    respx.post(f"{API}/api/v1/sendTx").mock(
+        side_effect=[
+            httpx.Response(400, json={"code": 21105, "message": "too high"}),
+            httpx.Response(400, json={"code": 21104, "message": "invalid"}),
+            httpx.Response(200, json={"code": 200, "tx_hash": "h"}),
+        ]
+    )
+    adapter, signer = _adapter()
+    refused = await adapter.submit_order(_request())
+    assert not refused.accepted
+    accepted = await adapter.submit_order(_request(client_order_id=f"{CID}-a"))
+    assert accepted.accepted
+    assert [c[2]["nonce"] for c in signer.calls] == [12, 13, 20]
+
+
+@respx.mock(assert_all_called=False)
+async def test_position_without_symbol_does_no_io() -> None:
+    """The parser names a market from the cache and never fetches it."""
+    books = _get("/api/v1/orderBooks", BOOKS)
+    adapter, _ = _adapter()
+    session = adapter._new_session("acct", credentials.from_fields(KEYS), False)
+    positions = {
+        "type": "update/account_all_positions",
+        "positions": {"1": {"market_id": 1, "sign": 1, "position": "0.2"}},
+    }
+    (pos,) = await adapter.parse(session, json.dumps(positions))
+    assert pos.position is not None
+    assert pos.position.instrument_id == "lighter:perp:1"
+    assert books.call_count == 0
+    adapter._markets[False] = (0.0, {"BTC": lighter.Market(1, "BTC", 5, 1)})
+    (pos,) = await adapter.parse(session, json.dumps(positions))
+    assert pos.position is not None
+    assert pos.position.instrument_id == "lighter:perp:BTC"
+    assert books.call_count == 0
+
+
+@pytest.mark.parametrize(
+    ("given", "what"),
+    [
+        ({"limit_price": _Decimal(0)}, "price"),
+        ({"quantity_base": _Decimal(0)}, "quantity"),
+        ({"trigger_price": _Decimal(-1)}, "trigger price"),
+    ],
+)
+async def test_amend_refuses_a_given_non_positive_value(
+    given: dict[str, _Decimal], what: str
+) -> None:
+    """A given 0 is not "not given": it is refused before any request."""
+    adapter, signer = _adapter(known=[_known()])
+    values: dict[str, _Decimal | None] = {
+        "limit_price": None,
+        "trigger_price": None,
+        "quantity_base": None,
+        **given,
+    }
+    with respx.mock(assert_all_mocked=True) as router:
+        with pytest.raises(errors.OrderRejectedError) as caught:
+            await adapter.amend_order(
+                "acct",
+                CID,
+                values["limit_price"],
+                values["trigger_price"],
+                values["quantity_base"],
+            )
+        assert router.calls.call_count == 0
+    assert caught.value.message == f"{what} must be positive"
+    assert caught.value.code == "VALIDATION_FAILED"
+    assert signer.calls == []

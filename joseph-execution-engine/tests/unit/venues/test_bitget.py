@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import decimal
 import json
 
@@ -688,3 +689,125 @@ async def test_private_stream_logs_in_and_subscribes() -> None:
         "account",
     ]
     assert events[-1].order is not None
+
+
+@respx.mock
+async def test_isolated_leverage_is_set_per_position_side() -> None:
+    """An isolated sell sets the short side; a later buy sets the long."""
+    leverage = respx.post(f"{API}/api/v3/account/set-leverage").mock(
+        return_value=_ok({})
+    )
+    respx.post(f"{API}/api/v3/trade/place-order").mock(
+        return_value=_ok({"orderId": "1", "clientOid": CID})
+    )
+    adapter = _adapter()
+    isolated = enums.MarginMode.ISOLATED
+    await adapter.submit_order(
+        _request(side=enums.OrderSide.SELL, margin_mode=isolated)
+    )
+    await adapter.submit_order(
+        _request(client_order_id=f"{CID}-b", margin_mode=isolated)
+    )
+    await adapter.submit_order(
+        _request(client_order_id=f"{CID}-c", margin_mode=isolated)
+    )
+    sides = [
+        json.loads(call.request.content)["posSide"] for call in leverage.calls
+    ]
+    assert sides == ["short", "long"]
+
+
+@respx.mock
+async def test_query_and_fills_without_order_id_map_nothing() -> None:
+    """No ``orderId`` stores no ``"None"`` key; ``clientOid`` wins."""
+    respx.get(f"{API}/api/v3/trade/order-info").mock(
+        return_value=_ok(
+            {"clientOid": CID, "orderStatus": "live", "cumExecQty": "0"}
+        )
+    )
+    fill = {
+        "execId": "1",
+        "orderId": "9",
+        "clientOid": CID,
+        "execPrice": "1",
+        "execQty": "1",
+        "execTime": "1",
+    }
+    respx.get(f"{API}/api/v3/trade/fills").mock(
+        return_value=_ok(
+            {
+                "list": [
+                    fill,
+                    {**fill, "execId": "2", "clientOid": f"t1{CID[1:]}"},
+                    {**fill, "execId": "3", "clientOid": ""},
+                    {**fill, "execId": "4", "clientOid": "", "orderId": None},
+                ],
+                "cursor": "",
+            }
+        )
+    )
+    adapter = _adapter()
+    state = await adapter.get_order_by_client_id("acct", CID)
+    assert state is not None and state.exchange_order_id is None
+    fills = await adapter.list_recent_fills("acct", 0)
+    by_id = {f.exchange_fill_id: f.client_order_id for f in fills}
+    assert by_id == {"1": CID, "2": f"{CID}-tp1", "3": CID, "4": ""}
+
+
+@respx.mock
+async def test_null_data_is_an_execution_error() -> None:
+    """A null ``data`` in settings or assets is an ``INTERNAL`` error."""
+    respx.get(f"{API}/api/v3/market/time").mock(return_value=_ok({}))
+    respx.get(f"{API}/api/v3/account/settings").mock(return_value=_ok(None))
+    respx.get(f"{API}/api/v3/account/assets").mock(return_value=_ok(None))
+    adapter = _adapter()
+    caps = await adapter.capabilities("acct")
+    assert caps.notes[-1] == (
+        "INTERNAL: bitget sent an unreadable answer: settings"
+    )
+    with pytest.raises(errors.ExecutionError) as caught:
+        await adapter.account_snapshot("acct")
+    assert caught.value.code == "INTERNAL"
+    assert "assets" in caught.value.message
+
+
+class _SilentConnection:
+    """A connection that never answers.
+
+    Attributes:
+        sent: Frames sent by the client, in order.
+    """
+
+    def __init__(self) -> None:
+        """Initializes the connection."""
+        self.sent: list[str] = []
+
+    async def send(self, message: str) -> None:
+        """Records a frame.
+
+        Args:
+            message: Frame.
+        """
+        self.sent.append(message)
+
+    async def recv(self) -> str:
+        """Waits forever.
+
+        Returns:
+            Never.
+        """
+        await asyncio.Event().wait()
+        return ""
+
+
+async def test_login_wait_is_bounded_by_the_idle_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A login answer that never comes times out like Rust's."""
+    monkeypatch.setattr(bitget, "IDLE_TIMEOUT_S", 0.01)
+    adapter = _adapter()
+    session = adapter._new_session("acct", credentials.from_fields(KEYS), False)
+    connection = _SilentConnection()
+    with pytest.raises(errors.AdapterUnavailableError, match="timed out"):
+        await adapter._stream_spec(session).on_open(connection)
+    assert json.loads(connection.sent[0])["op"] == "login"

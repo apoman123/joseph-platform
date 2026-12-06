@@ -169,7 +169,9 @@ class ScriptJobs:
             principal: Authenticated tenant owner.
 
         Returns:
-            Owned jobs, including disabled jobs and visible evaluation errors.
+            Owned jobs, including disabled jobs and visible evaluation
+            errors, newest first (then by id), as the Rust service lists
+            them; the order does not change when a job is updated.
         """
         with self.engine.connect() as connection:
             rows = connection.execute(
@@ -178,7 +180,8 @@ class ScriptJobs:
                     JOBS.c.kind == "alert",
                 )
             )
-            return [models.AlertJob.model_validate_json(row[0]) for row in rows]
+            jobs = [models.AlertJob.model_validate_json(row[0]) for row in rows]
+        return sorted(jobs, key=lambda job: (-job.created_at_ms, job.job_id))
 
     def _insert(
         self,
@@ -931,9 +934,9 @@ class ScriptJobs:
         with self.engine.connect() as connection:
             rows = list(
                 connection.execute(
-                    sa.select(JOBS.c.tenant_id, JOBS.c.body_json).where(
-                        JOBS.c.kind == "alert"
-                    )
+                    sa.select(JOBS.c.tenant_id, JOBS.c.body_json)
+                    .where(JOBS.c.kind == "alert")
+                    .order_by(JOBS.c.tenant_id, JOBS.c.job_id)
                 )
             )
         for tenant, body in rows:

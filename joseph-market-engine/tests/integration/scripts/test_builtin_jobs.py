@@ -597,3 +597,34 @@ def test_the_scan_cap_counts_this_process_only(
         outbox=manager.outbox,
     )
     assert restarted._tasks == {}
+
+
+def test_alert_jobs_list_newest_first_after_updates(
+    app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
+) -> None:
+    """Jobs list newest first, then by id, and updates keep the order.
+
+    PostgreSQL returns unordered rows in update order, so the list sorts.
+
+    Args:
+        app: DEMO application with a controllable clock.
+    """
+    client, _, now = app
+    created = []
+    for _ in range(3):
+        response = client.post(
+            "/v1/script-alerts",
+            headers=HEADERS,
+            json=_alert_body(enabled=False),
+        )
+        assert response.status_code == 201, response.text
+        created.append(response.json()["job_id"])
+        now.advance(1_000)
+    updated = client.put(
+        f"/v1/script-alerts/{created[0]}",
+        headers=HEADERS,
+        json=_alert_body(enabled=False, history_bars=30),
+    )
+    assert updated.status_code == 200, updated.text
+    listed = client.get("/v1/script-alerts", headers=HEADERS).json()
+    assert [job["job_id"] for job in listed] == created[::-1]

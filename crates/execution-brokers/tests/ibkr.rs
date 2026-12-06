@@ -19,7 +19,7 @@ use joseph_execution_core::memory::ManualClock;
 use joseph_execution_core::ports::{Clock, TradingAdapter, VenueOrderRequest};
 use rust_decimal::Decimal;
 
-use support::mock_tws::{Ack, CancelMode, MockTws};
+use support::mock_tws::{Ack, CancelMode, MockTws, ModifyMode};
 use support::{AAPL, GOVT, SPY, cid, d, eventually, us_request};
 
 /// Joseph account of the tests.
@@ -366,14 +366,12 @@ fn cancel_paths() {
     let second = rig.cid(2, 0);
     rig.adapter.submit_order(&request(&second, |_| {})).unwrap();
     rig.tws.broker().cancel = CancelMode::Error;
-    // ib_async marks a trade Cancelled on any non-warning order error,
-    // including the cancel refusal 10148, before the adapter sees the
-    // error; the Python adapter then reports the order REJECTED instead of
-    // raising CONFLICT (its unit test fakes ib_async and misses this). The
-    // port keeps that behaviour; see the crate README.
-    let refused = rig.adapter.cancel_order(ACCOUNT, &second).unwrap();
-    assert_eq!(refused.status, OrderState::Rejected);
-    assert!(refused.reason.unwrap().contains("Error 10148"));
+    let refused = rig.adapter.cancel_order(ACCOUNT, &second).unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(
+        refused.message.contains("can not be cancelled"),
+        "{refused:?}"
+    );
     let third = rig.cid(3, 0);
     rig.adapter.submit_order(&request(&third, |_| {})).unwrap();
     rig.tws.broker().cancel = CancelMode::Hold;
@@ -396,6 +394,135 @@ fn cancel_paths() {
     assert_eq!(missing.code, ErrorCode::NotFound);
 }
 
+/// A refused cancel (10148) is a CONFLICT, never a REJECTED order: the
+/// session marks the trade `Cancelled` (as `ib_async` does) before the
+/// adapter sees the error, and the adapter puts the status back.
+#[test]
+fn cancel_refusal_is_a_conflict_not_a_rejection() {
+    let rig = Rig::new();
+    let cid = rig.cid(1, 0);
+    rig.adapter.submit_order(&request(&cid, |_| {})).unwrap();
+    let order_id = rig.last_order_id();
+    rig.adapter.drain_events(ACCOUNT);
+    rig.tws.broker().cancel = CancelMode::Error;
+    let error = rig.adapter.cancel_order(ACCOUNT, &cid).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(
+        rig.adapter
+            .drain_events(ACCOUNT)
+            .iter()
+            .all(|e| e.order.is_none())
+    );
+    assert!(
+        rig.adapter
+            .get_order_by_client_id(ACCOUNT, &cid)
+            .unwrap_err()
+            .is_timeout()
+    );
+    // IBKR's own report settles it: the order had filled.
+    rig.tws.execute(order_id, 10.0, "190.01", Some("1"));
+    assert!(eventually(|| rig
+        .adapter
+        .get_order_by_client_id(ACCOUNT, &cid)
+        .is_ok_and(
+            |s| s.is_some_and(|s| s.status == OrderState::Filled)
+        )));
+    let states: Vec<OrderState> = rig
+        .adapter
+        .drain_events(ACCOUNT)
+        .iter()
+        .filter_map(|e| e.order.as_ref().map(|o| o.status))
+        .collect();
+    assert!(!states.contains(&OrderState::Rejected), "{states:?}");
+}
+
+/// After a refused cancel, a later real cancel is CANCELED, not REJECTED.
+#[test]
+fn refused_cancel_then_cancel_reports_canceled() {
+    let rig = Rig::new();
+    let cid = rig.cid(1, 0);
+    rig.adapter.submit_order(&request(&cid, |_| {})).unwrap();
+    rig.tws.broker().cancel = CancelMode::Error;
+    assert_eq!(
+        rig.adapter.cancel_order(ACCOUNT, &cid).unwrap_err().code,
+        ErrorCode::Conflict
+    );
+    rig.tws.broker().cancel = CancelMode::Ok;
+    let state = rig.adapter.cancel_order(ACCOUNT, &cid).unwrap();
+    assert_eq!(state.status, OrderState::Canceled);
+    assert_eq!(state.reason, None);
+}
+
+/// Amend returns IBKR's answer: a refused modification is a CONFLICT with
+/// the order left working, no answer is an unknown outcome.
+#[test]
+fn amend_waits_for_ibkr_and_conflicts_on_refusal() {
+    let rig = Rig::new();
+    let cid = rig.cid(1, 0);
+    rig.adapter.submit_order(&request(&cid, |_| {})).unwrap();
+    rig.adapter.drain_events(ACCOUNT);
+    rig.tws.broker().modify =
+        ModifyMode::Reject(201, "Order rejected - reason: account DU1234567".to_owned());
+    let error = rig
+        .adapter
+        .amend_order(ACCOUNT, &cid, Some(Decimal::from(150)), None, None)
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(error.message.contains("***4567"), "{error:?}");
+    assert!(!error.message.contains("DU1234567"));
+    assert!(
+        rig.adapter
+            .drain_events(ACCOUNT)
+            .iter()
+            .all(|e| e.order.is_none())
+    );
+    let found = rig
+        .adapter
+        .get_order_by_client_id(ACCOUNT, &cid)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.status, OrderState::Acknowledged);
+    rig.tws.broker().modify = ModifyMode::Silent;
+    assert!(
+        rig.adapter
+            .amend_order(ACCOUNT, &cid, Some(Decimal::from(151)), None, None)
+            .unwrap_err()
+            .is_timeout()
+    );
+    rig.tws.broker().modify = ModifyMode::Ok;
+    let state = rig
+        .adapter
+        .amend_order(ACCOUNT, &cid, Some(Decimal::from(152)), None, None)
+        .unwrap();
+    assert_eq!(state.status, OrderState::Acknowledged);
+    assert_eq!(
+        rig.adapter.cancel_order(ACCOUNT, &cid).unwrap().status,
+        OrderState::Canceled
+    );
+}
+
+/// An amendment that leaves a `PreSubmitted` status unchanged is answered
+/// by the openOrder echo alone.
+#[test]
+fn amend_of_a_presubmitted_order_waits_for_the_echo() {
+    let rig = Rig::new();
+    rig.tws.broker().ack_status = "PreSubmitted".to_owned();
+    let stop = rig.cid(1, 0);
+    rig.adapter
+        .submit_order(&request(&stop, |r| {
+            r.order_type = OrderType::StopMarket;
+            r.limit_price = None;
+            r.trigger_price = Some(Decimal::from(180));
+        }))
+        .unwrap();
+    let state = rig
+        .adapter
+        .amend_order(ACCOUNT, &stop, None, Some(d("181.5")), None)
+        .unwrap();
+    assert_eq!(state.status, OrderState::Acknowledged);
+    assert_eq!(rig.tws.broker().placed.last().unwrap()[20], "181.5");
+}
+
 /// Amendments re-place the same IBKR order id.
 #[test]
 fn amend_modifies_the_working_order() {
@@ -413,9 +540,7 @@ fn amend_modifies_the_working_order() {
         )
         .unwrap();
     assert_eq!(state.status, OrderState::Acknowledged);
-    // The adapter returns before IBKR answers (see the README), so wait
-    // for the gateway to receive the modification.
-    assert!(eventually(|| rig.tws.broker().placed.len() == 2));
+    assert_eq!(rig.tws.broker().placed.len(), 2);
     let placed = rig.tws.broker().placed.last().unwrap().clone();
     assert_eq!(placed[1], rig.tws.broker().placed[0][1], "same order id");
     assert_eq!((placed[17].as_str(), placed[19].as_str()), ("20", "189"));
@@ -430,7 +555,7 @@ fn amend_modifies_the_working_order() {
     rig.adapter
         .amend_order(ACCOUNT, &stop, None, Some(Decimal::from(181)), None)
         .unwrap();
-    assert!(eventually(|| rig.tws.broker().placed.len() == 4));
+    assert_eq!(rig.tws.broker().placed.len(), 4);
     let placed = rig.tws.broker().placed.last().unwrap().clone();
     assert_eq!(placed[20], "181");
     rig.adapter.cancel_order(ACCOUNT, &cid).unwrap();
@@ -548,6 +673,40 @@ fn reconnect_resyncs_missed_events() {
     assert_eq!(rig.adapter.health().unwrap(), HealthState::Unavailable);
 }
 
+/// After a reconnect, cancels, amends and fills reach the session's new
+/// trades: the session clears its trades on a disconnect, so the adapter
+/// rebinds the orders it tracks.
+#[test]
+fn reconnect_rebinds_tracked_orders() {
+    let rig = Rig::new();
+    let first = rig.cid(1, 0);
+    let second = rig.cid(2, 0);
+    rig.adapter.submit_order(&request(&first, |_| {})).unwrap();
+    rig.adapter.submit_order(&request(&second, |_| {})).unwrap();
+    let second_id = rig.last_order_id();
+    rig.tws.disconnect();
+    assert!(eventually(
+        || rig.adapter.health().unwrap() == HealthState::Unavailable
+    ));
+    assert!(eventually(
+        || rig.adapter.health().unwrap() == HealthState::Healthy
+    ));
+    let state = rig.adapter.cancel_order(ACCOUNT, &first).unwrap();
+    assert_eq!(state.status, OrderState::Canceled);
+    let amended = rig
+        .adapter
+        .amend_order(ACCOUNT, &second, Some(Decimal::from(189)), None, None)
+        .unwrap();
+    assert_eq!(amended.status, OrderState::Acknowledged);
+    rig.tws.execute(second_id, 10.0, "189", Some("1"));
+    assert!(eventually(|| rig
+        .adapter
+        .get_order_by_client_id(ACCOUNT, &second)
+        .is_ok_and(
+            |s| s.is_some_and(|s| s.status == OrderState::Filled)
+        )));
+}
+
 /// Bound accounts route events of orders this process did not place.
 #[test]
 fn bound_accounts_receive_orders_placed_before_restart() {
@@ -634,15 +793,38 @@ fn account_summary_and_positions() {
         ];
     }
     let restarted = Rig::on(rig.tws.clone(), config(rig.tws.port), None);
-    // A fresh process knows no contract ids: TWS position messages carry
-    // no primary exchange, so (as in Python) nothing maps.
-    assert!(
-        restarted
-            .adapter
-            .list_positions(ACCOUNT)
-            .unwrap()
-            .is_empty()
+    // A fresh process knows no contract ids and TWS position messages carry
+    // no primary exchange: holdings are qualified by contract id.
+    let spy = rig.tws.broker().orders[0].con_id;
+    rig.tws.broker().listings = vec![
+        (spy, "SPY".into(), "ARCA".into()),
+        (2, "QQQ".into(), "NASDAQ".into()),
+    ];
+    let mut rows: Vec<(String, Decimal)> = restarted
+        .adapter
+        .list_positions(ACCOUNT)
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.instrument_id, p.signed_qty))
+        .collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            ("nasdaq:stock:QQQ".to_owned(), Decimal::from(-3)),
+            ("nyse:stock:SPY".to_owned(), Decimal::from(5)),
+        ]
     );
+    let by_id = |tws: &MockTws| {
+        tws.broker()
+            .lookups
+            .iter()
+            .filter(|(id, _)| *id != 0)
+            .count()
+    };
+    assert_eq!(by_id(&rig.tws), 2);
+    restarted.adapter.list_positions(ACCOUNT).unwrap();
+    assert_eq!(by_id(&rig.tws), 2, "qualified contracts are cached");
     restarted
         .adapter
         .submit_order(&request(&restarted.cid(2, 0), |r| {
@@ -652,10 +834,10 @@ fn account_summary_and_positions() {
         .unwrap();
     restarted.adapter.close();
     let positions = restarted.adapter.list_positions(ACCOUNT).unwrap();
-    assert_eq!(positions.len(), 1, "{positions:?}");
-    assert_eq!(positions[0].instrument_id, SPY);
-    assert_eq!(positions[0].signed_qty, Decimal::from(5));
-    assert_eq!(positions[0].entry_price, Some(d("579.5")));
+    assert_eq!(positions.len(), 2, "{positions:?}");
+    let spy_row = positions.iter().find(|p| p.instrument_id == SPY).unwrap();
+    assert_eq!(spy_row.signed_qty, Decimal::from(5));
+    assert_eq!(spy_row.entry_price, Some(d("579.5")));
 }
 
 /// A tag listed with a blank value makes the balance unavailable; an

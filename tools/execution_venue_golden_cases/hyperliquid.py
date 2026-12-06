@@ -427,6 +427,14 @@ def negotiation_cases() -> list[dict[str, Any]]:
             },
         ),
         case(
+            "non_hex_address_refused",
+            [step("capabilities"), step("account_snapshot")],
+            credentials={
+                "agent_private_key": AGENT_KEY,
+                "account_address": "0x" + "g" * 40,
+            },
+        ),
+        case(
             "unreadable_key_refused",
             [step("capabilities"), step("account_snapshot")],
             credentials={"agent_private_key": "zz", "account_address": MASTER},
@@ -711,11 +719,16 @@ def submit_cases() -> list[dict[str, Any]]:
         ),
         case(
             "odd_order_answers",
-            [step("submit_order", **request(reduce_only=True))] * 2,
+            [step("submit_order", **request(reduce_only=True))] * 7,
             http=[
                 meta(),
                 exchange(),
                 exchange({"statuses": [{"filled": {"oid": 3}}]}),
+                exchange({"statuses": ["success"]}),
+                exchange({"statuses": [{"waitingForFill": None}]}),
+                exchange({"statuses": [{"resting": {}}]}),
+                exchange({"statuses": [{"filled": {"totalSz": "0.001"}}]}),
+                exchange({"statuses": [{"filled": {"totalSz": None}}]}),
             ],
         ),
     ]
@@ -811,7 +824,6 @@ def order_cases() -> list[dict[str, Any]]:
                     "amend_order",
                     client_order_id=CID,
                     quantity_base="0.002",
-                    limit_price="0",
                 ),
                 step(
                     "amend_order",
@@ -849,6 +861,14 @@ def order_cases() -> list[dict[str, Any]]:
                 exchange({"statuses": ["success"]}),
                 status(cid="manual-7", coin="ETH", oid=96),
             ],
+        ),
+        case(
+            "amend_zero_values_are_not_missing",
+            [
+                step("amend_order", client_order_id=CID, limit_price="0"),
+                step("amend_order", client_order_id=CID, quantity_base="0"),
+            ],
+            http=[status(), meta(), status()],
         ),
         case(
             "amend_refusals",
@@ -951,6 +971,7 @@ def read_cases() -> list[dict[str, Any]]:
                         order_object(oid=91, sz="0.001"),
                         order_object(None, 97, sz="0.0004"),
                         order_object("manual-8", 98, origSz=None),
+                        order_object("manual-9", 99, timestamp=None),
                     ]
                 ),
                 info(None),

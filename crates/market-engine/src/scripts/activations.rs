@@ -5,8 +5,8 @@
 //! a pinned tenant strategy version when the Docker runtime is enabled, on
 //! closed bars every `JOSEPH_STRATEGY_INTERVAL_S`, records the signals of
 //! orders queued on the newest closed bar and queues their deliveries (the
-//! tenant's UI stream; the Execution service for PAPER and SHADOW
-//! entries). Rows live in the Python service's `strategy_activations`
+//! tenant's UI stream and subscriptions on the activation's channels; the
+//! Execution service for PAPER and SHADOW entries). Rows live in the Python service's `strategy_activations`
 //! table with the same JSON bodies and compare-and-swap updates.
 //!
 //! A pass commits each activation once, in one transaction: its new
@@ -718,18 +718,20 @@ impl Pass<'_> {
                 now as u64,
             ));
         }
-        let forward = self.forward;
-        let commits: Vec<SignalCommit> = found
-            .iter()
-            .filter_map(|signal| {
-                SignalRow::from_contract(signal.clone())
-                    .ok()
-                    .map(|row| SignalCommit {
-                        signal: row,
-                        deliveries: signals::route(signal, &current.channels, forward, now as u64),
-                    })
-            })
-            .collect();
+        let channels = current.channels.iter().cloned().collect();
+        let mut commits = Vec::with_capacity(found.len());
+        for signal in &found {
+            let Ok(row) = SignalRow::from_contract(signal.clone()) else {
+                continue;
+            };
+            let deliveries =
+                crate::alerts::route_signal(store, signal, &channels, now as u64, self.forward)
+                    .await;
+            commits.push(SignalCommit {
+                signal: row,
+                deliveries,
+            });
+        }
         let emitted = current.emitted;
         let after = |created: usize| {
             let mut next = current.clone();

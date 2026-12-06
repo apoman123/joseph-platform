@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -24,8 +25,8 @@ class SubscriptionRepository(Protocol):
             tenant_id: Owning tenant.
 
         Returns:
-            Every subscription of the tenant, enabled or not, in no
-            particular order; empty when there are none.
+            Every subscription of the tenant, enabled or not, ordered by
+            storage key; empty when there are none.
         """
         ...
 
@@ -73,7 +74,11 @@ class OutboxRepository(Protocol):
         ...
 
     def due(
-        self, now_ms: int, limit: int, lease_ms: int
+        self,
+        now_ms: int,
+        limit: int,
+        lease_ms: int,
+        channels: Collection[str] | None = None,
     ) -> Sequence[model.DeliveryRecord]:
         """Claims pending deliveries whose next attempt is due.
 
@@ -84,6 +89,8 @@ class OutboxRepository(Protocol):
             now_ms: Current time in UTC epoch ms.
             limit: Maximum records.
             lease_ms: Lease duration in ms.
+            channels: Channel names to claim; ``None`` claims every channel.
+                Deliveries on other channels stay pending and untouched.
 
         Returns:
             Due records as read before the lease, oldest due first.
