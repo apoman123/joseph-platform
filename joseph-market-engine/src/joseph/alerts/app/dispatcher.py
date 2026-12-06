@@ -205,7 +205,7 @@ class OutboxWorker:
         Args:
             outbox: Delivery outbox.
             senders: Sender per channel; records of a channel without one
-                are dead-lettered.
+                stay pending for a service that can send them.
             clock: Time source.
             max_attempts: Attempts after which a failing delivery is
                 dead-lettered.
@@ -226,31 +226,29 @@ class OutboxWorker:
         self._stopping = asyncio.Event()
 
     async def run_once(self) -> DeliveryStats:
-        """Delivers every due record once.
+        """Delivers every due record on a channel with a sender once.
 
         A ``DeliveryError`` is retried after the channel's ``Retry-After``
         or the exponential backoff, and dead-lettered when it is not
-        retryable or the attempts are used up. Any other exception from a
-        sender ends the pass; the records it had claimed become due again
-        when their lease expires.
+        retryable or the attempts are used up. Records on a channel without
+        a sender are not claimed: they stay pending, untouched, for a
+        service that has the channel's credentials. Any other exception
+        from a sender ends the pass; the records it had claimed become due
+        again when their lease expires.
 
         Returns:
             Counts of this pass.
         """
         now = self._clock.now_ms()
         delivered = retried = dead = 0
-        for record in self.outbox.due(now, self._batch_size, self._lease_ms):
+        channels = frozenset(channel.value for channel in self._senders)
+        for record in self.outbox.due(
+            now, self._batch_size, self._lease_ms, channels
+        ):
             attempts = record.attempts + 1
             sender = self._senders.get(record.channel)
             if sender is None:
-                self.outbox.mark_failed(
-                    record.delivery_id,
-                    attempts=attempts,
-                    error=f"no sender configured for {record.channel.value}",
-                    next_attempt_ms=now,
-                    dead=True,
-                )
-                dead += 1
+                # Not claimed by an outbox that honors ``channels``.
                 continue
             try:
                 await sender.send(record)

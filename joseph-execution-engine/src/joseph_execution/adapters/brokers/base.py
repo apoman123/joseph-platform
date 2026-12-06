@@ -21,6 +21,7 @@ import asyncio
 import collections
 import dataclasses
 import decimal
+import math
 import re
 import time
 from collections.abc import AsyncIterator
@@ -179,16 +180,38 @@ def to_ms(seconds: float) -> int:
     return round(seconds * 1000)
 
 
+# Largest coefficient and scale of the decimals the Rust port handles
+# (``rust_decimal``: 96-bit coefficient, at most 28 fractional digits).
+_DECIMAL_LIMIT = decimal.Decimal(2**96)
+_DECIMAL_MAX_SCALE = 28
+
+
 def exact_decimal(value: float) -> decimal.Decimal:
     """Converts a broker float (price, shares) to its shortest decimal.
+
+    Floats outside the decimal range read as zero: infinities, NaN, values
+    of 2**96 or more (such as IBKR's unset double, ``1.797...e308``) and
+    values needing more than 28 fractional digits. Both services read them
+    the same way, and none of them is a real price, quantity or fee.
 
     Args:
         value: Float from a broker SDK.
 
     Returns:
-        Decimal of the float's ``repr``.
+        Decimal of the float's ``repr``, or zero outside the decimal range.
     """
-    return decimal.Decimal(repr(float(value)))
+    number = float(value)
+    if not math.isfinite(number):
+        return decimal.Decimal(0)
+    result = decimal.Decimal(repr(number))
+    exponent = result.as_tuple().exponent
+    if (
+        not isinstance(exponent, int)
+        or exponent < -_DECIMAL_MAX_SCALE
+        or abs(result) >= _DECIMAL_LIMIT
+    ):
+        return decimal.Decimal(0)
+    return result
 
 
 def exact_float(value: decimal.Decimal) -> float:

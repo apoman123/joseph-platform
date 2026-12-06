@@ -49,7 +49,8 @@ pub struct ScriptsSettings {
     pub strategy_interval: Duration,
     /// Whether the activation loop runs.
     pub activations_enabled: bool,
-    /// Seconds between signal delivery passes.
+    /// Seconds between signal delivery passes; the dispatcher reads
+    /// `alerts::settings::AlertSettings::interval` instead.
     pub alert_interval: Duration,
     /// Execution service base URL for forwarded signals.
     pub execution_url: Option<String>,
@@ -339,9 +340,9 @@ impl ScriptsHost {
 }
 
 /// Starts the background jobs of the scripts application of `v1`, if any.
+/// The outbox dispatcher and the alert jobs run in [`crate::alerts`].
 pub fn spawn_background(v1: &Arc<V1>) {
     activations::spawn_loop(v1.clone());
-    signals::spawn_delivery(v1.clone());
 }
 
 /// Returns `digits` random lowercase hex digits for opaque ids (Python's

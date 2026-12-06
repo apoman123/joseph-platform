@@ -53,7 +53,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_SCRIPT_PROCESSES` | 2–4 by CPU count | Python worker processes (1–32). |
 | `JOSEPH_RUST_SCRIPT_TIMEOUT_S`, `JOSEPH_RUST_SCRIPT_STARTUP_S` | `60`, `120` | Longest script run; longest worker start (imports and catalog). |
 | `JOSEPH_STRATEGY_INTERVAL_S`, `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED` | `10`, `true` | Seconds between strategy activation passes (at least 1); `false` stops the loop. |
-| `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between signal delivery passes (at least 0.5). |
+| `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between alert outbox passes (at least 0.5). The notification channels read the Market service's variables; see [Alerts and notifications](#alerts-and-notifications). |
 | `JOSEPH_EXECUTION_URL`, `JOSEPH_SERVICE_TOKEN`, `JOSEPH_FORWARD_SIGNALS` | `http://localhost:8100`, unset, `true` | Where PAPER and SHADOW entry signals are forwarded; forwarding needs the service token. |
 | `JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS` | `30000` | Age at which `/v1/market/snapshot` reports `stale`. |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
@@ -319,17 +319,64 @@ which builds the Python service's catalog (built-ins, then
 built with `joseph.scripts.worker.run_class`; it never executes source text.
 The Rust service owns everything else: market data, bundles, checks,
 accounting, storage, scheduling and delivery. New signals go to the tenant's
-`signals` stream channel and, for PAPER and SHADOW entries with forwarding
-on, to the Execution service's `/internal/v1/signals` through the
-`alert_outbox` with the Python dispatcher's retries and dead letters.
+`signals` stream channel, to the tenant's subscriptions on the
+activation's channels and, for PAPER and SHADOW entries with forwarding on,
+to the Execution service's `/internal/v1/signals`, through the
+`alert_outbox` (see [Alerts and notifications](#alerts-and-notifications)).
 
 Not ported yet: tenant-authored scripts (`/v1/scripts` authoring, import
-and validation; the Docker runner), Rust (Wasm) catalog scripts, alert jobs
-(`/v1/script-alerts`), the NDJSON batch stream, batch patches against an
-earlier result, the incremental result cache, external notification
-channels (a delivery to one is dead-lettered as "no sender configured"),
-and loading a derivative's open interest or funding for a scan when its
-snapshot lacks them.
+and validation; the Docker runner), Rust (Wasm) catalog scripts, the NDJSON
+batch stream, batch patches against an earlier result, the incremental
+result cache, and loading a derivative's open interest or funding for a
+scan when its snapshot lacks them.
+
+## Alerts and notifications
+
+With `JOSEPH_RUST_DATABASE_URL` set, the service ports the Market service's
+alerts: subscriptions, signal routing, the outbox dispatcher with every
+notification channel, and (with the [scripts API](#scripts-api)) Python
+alert jobs. Routes, models, status codes and messages are the Python
+service's; `tools/market_alerts_goldens.py` records them for
+`tests/alerts_api.rs`.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/alerts/subscriptions` | The tenant's subscriptions on user channels, the configured channels and the public VAPID key (`AlertSubscriptionList`). |
+| `PUT`, `DELETE /v1/alerts/subscriptions/{subscription_id}` | Creates or replaces (`AlertSubscription`), or deletes, a Telegram, WhatsApp, Web Push, LINE, e-mail or webhook destination with kind, severity, strategy and quiet-hour filters. Browser push registrations are validated, stored and never returned. |
+| `POST /v1/alerts/subscriptions/{subscription_id}/test`, `GET /v1/alerts/deliveries/{delivery_id}` | Queues a notification-only test to an enabled, configured destination (202), and reports a delivery's status (`AlertDelivery`). |
+| `GET`, `POST /v1/script-alerts`, `PUT`, `DELETE /v1/script-alerts/{job_id}` | Alert jobs (`AlertJob` in `python_script_jobs`): a pinned alert, indicator or strategy evaluated every 10 s on new closed bars. Each condition on a bar that closed after the job's checkpoint becomes an `ALERT_ONLY` `CUSTOM_ALERT` signal for the UI and the selected subscriptions. Jobs list newest first, then by id, in both services. |
+
+The dispatcher claims due deliveries every `JOSEPH_ALERT_INTERVAL_S`, 50 at a
+time with a 30-second lease, and retries a failure after the channel's
+`Retry-After` or a backoff of 2 s doubling to 5 minutes; a permanent
+failure, or the sixth, dead-letters it. It claims only deliveries on
+channels it has a sender for, so a delivery on a channel without
+credentials stays pending, untouched, until a service (Python or Rust)
+configured for it delivers it. Either service delivers or resumes what the
+other queued (`tests/alert_handover.rs`, SQLite and PostgreSQL).
+
+| Channel | Enabled by | Sends |
+| --- | --- | --- |
+| UI | Always | The tenant's `signals` stream channel. |
+| Telegram | `JOSEPH_TELEGRAM_BOT_TOKEN` | Bot API `sendMessage` with the formatted signal. |
+| LINE | `JOSEPH_LINE_CHANNEL_TOKEN` | Messaging API push with a retry key derived from the idempotency key. |
+| Webhook | `JOSEPH_WEBHOOK_SECRET` | HTTPS POST of `{"delivery_id", "signal"}` (compact, sorted JSON) signed with `X-Joseph-Signature: sha256=` HMAC of `"{timestamp}.{body}"`. |
+| E-mail | `JOSEPH_SMTP_HOST` and `JOSEPH_SMTP_FROM`; `JOSEPH_SMTP_PORT` (587), `JOSEPH_SMTP_USERNAME`, `JOSEPH_SMTP_PASSWORD` | SMTP with STARTTLS (certificate verified against the WebPKI roots and `SSL_CERT_FILE`), AUTH PLAIN or LOGIN, and the Python service's `text/plain` message. |
+| WhatsApp | `JOSEPH_WHATSAPP_ACCESS_TOKEN`, `JOSEPH_WHATSAPP_PHONE_NUMBER_ID`, `JOSEPH_WHATSAPP_TEMPLATE`; `JOSEPH_WHATSAPP_LANGUAGE` (`en_US`), `JOSEPH_WHATSAPP_API_VERSION` (`v27.0`) | Cloud API template message with the signal as its one parameter. |
+| Web Push | `JOSEPH_WEB_PUSH_PRIVATE_KEY` (raw base64url P-256 key or PKCS#8), `JOSEPH_WEB_PUSH_PUBLIC_KEY`, `JOSEPH_WEB_PUSH_CONTACT` | RFC 8291 `aes128gcm` notification with a VAPID ES256 token; a 404 or 410 disables the device. |
+| Execution | `JOSEPH_SERVICE_TOKEN`; `JOSEPH_EXECUTION_URL`, `JOSEPH_FORWARD_SIGNALS` | PAPER and SHADOW entries to `/internal/v1/signals`. |
+
+The variables are the Market service's, so one deployment configures both
+services. Every secret (`JOSEPH_TELEGRAM_BOT_TOKEN`,
+`JOSEPH_LINE_CHANNEL_TOKEN`, `JOSEPH_WEBHOOK_SECRET`, `JOSEPH_SMTP_PASSWORD`,
+`JOSEPH_WHATSAPP_ACCESS_TOKEN`, `JOSEPH_WEB_PUSH_PRIVATE_KEY`) may instead
+name a file in `NAME_FILE`, and `JOSEPH_MARKET_ENV_FILE` may name a dotenv
+file whose alert variables fill in what the environment leaves unset.
+Credentials stay in the environment and never reach the database, errors,
+logs or responses: every channel error is redacted. Subscriptions store
+their target and, for Web Push, the browser's registration, in the Python
+JSON format. Invalid WhatsApp settings or a mismatched VAPID key pair stop
+the service at startup, as in Python.
 
 ## Storage
 
@@ -359,6 +406,7 @@ bars are stored under the `mock` provider and never mix with venue bars.
 | `instrument_catalog` | Rust | Contract `Instrument` objects with search columns. |
 | `sparse_bars`, `sparse_bar_coverage` | Shared | The Market service's recorded one-minute bars and their coverage. |
 | `alert_outbox`, `alert_subscriptions`, `signals` | Shared | Alert deliveries with deduplication and retry state, subscriptions, and deduplicated signals. |
+| `strategy_activations`, `python_script_jobs` | Shared | Strategy activations, filter scans and alert jobs as the Python service's JSON bodies, updated by compare-and-swap. |
 
 Shared tables use the names, columns, constraints and indexes that the Market
 service creates, so each service can read a database that the other wrote.
@@ -550,7 +598,15 @@ Market service to read. Set
 ```sh
 uv run --project joseph-market-engine python tools/market_v1_goldens.py
 uv run --project joseph-market-engine python tools/market_v1_goldens.py --check
+uv run --project joseph-market-engine python tools/market_alerts_goldens.py
+uv run --project joseph-market-engine python tools/market_alerts_goldens.py --check
 ```
+
+The alert tests (`tests/alert_senders.rs`) send every channel to local mock
+servers, including an SMTP server with a generated certificate; nothing
+real is contacted. `tests/alert_handover.rs` runs
+`tools/market_alerts_handover.py` to hand one database between the
+services, on PostgreSQL too when `JOSEPH_TEST_POSTGRES_URL` is set.
 
 Set `JOSEPH_RUST_URL` to test a different address. The Rust integration tests
 serve local mock venue endpoints and never contact a live venue. They check

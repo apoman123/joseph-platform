@@ -294,7 +294,7 @@ fn trade_of(case: &Value) -> Trade {
             entries
                 .iter()
                 .map(|e| LogEntry {
-                    status: status.clone(),
+                    status: e[2].as_str().unwrap_or(&status).to_owned(),
                     message: e[1].as_str().unwrap().to_owned(),
                     error_code: e[0].as_i64().unwrap(),
                 })
@@ -323,6 +323,15 @@ fn ibkr_states_and_fills_match_python() {
         let trade = trade_of(case);
         let code = case["error_code"].as_i64().unwrap_or(0);
         let state = mapping::venue_state(&trade, 1_795_000_000_000, code, ["DU1234567"]);
+        let refused = mapping::refused(&trade);
+        assert_eq!(Some(refused), vector["refused"].as_bool(), "{vector}");
+        if refused {
+            assert_eq!(
+                mapping::status_before_refusal(&trade),
+                vector["status_before_refusal"].as_str().unwrap(),
+                "{vector}"
+            );
+        }
         assert!(
             same(&vector["state"], &state_json(state.as_ref())),
             "{vector} vs {state:?}"
@@ -468,6 +477,17 @@ fn requests_match_ib_async_bytes() {
         expect(
             "req_contract_details_8",
             wire::req_contract_details(version, 8, &Contract::stock("AAPL", "NASDAQ")),
+        );
+        expect(
+            "req_contract_details_by_con_id_9",
+            wire::req_contract_details(
+                version,
+                9,
+                &Contract {
+                    con_id: 265_598,
+                    ..Contract::default()
+                },
+            ),
         );
         expect("cancel_order_12", wire::cancel_order(version, 12));
         for case in requests["place_orders"].as_array().unwrap() {

@@ -174,7 +174,7 @@ checked rather than compared.
 | Test | Covers |
 | --- | --- |
 | unit tests | codecs, signing, JSON bytes, limiter, credentials, error tables, Protobuf transcription against the vendored `.proto` files, the Hyperliquid SDK's published signing vectors, Goldilocks/GF(p^5)/ECgFp5/Schnorr arithmetic |
-| `tests/goldens.rs` | 151 cases (Binance 34, Bitget 29, Hyperliquid 27, Lighter 31, MEXC 30; 524 HTTP exchanges, 411 port calls) recorded from the Python adapters, replayed against a local mock venue: every request's method, path, signed query, headers and body (47 agent-signed Hyperliquid actions with their nonces, expiries and signatures), every WebSocket URL and frame sent, and every port outcome must match byte for byte. Lighter's 30 transactions and 45 auth tokens come from the native signer: their randomized signatures are verified, `ExpiredAt` and the 28-day expiry are checked against the clock, and the rest is compared byte for byte; the signer's own `/api/v1/apikeys` request is recorded through a local server and compared without Go's `User-Agent` |
+| `tests/goldens.rs` | 161 cases (Binance 34, Bitget 32, Hyperliquid 29, Lighter 33, MEXC 33; 547 HTTP exchanges, 435 port calls) recorded from the Python adapters, replayed against a local mock venue: every request's method, path, signed query, headers and body (52 agent-signed Hyperliquid actions with their nonces, expiries and signatures), every WebSocket URL and frame sent, and every port outcome must match byte for byte. Lighter's 31 transactions and 45 auth tokens come from the native signer: their randomized signatures are verified, `ExpiredAt` and the 28-day expiry are checked against the clock, and the rest is compared byte for byte; the signer's own `/api/v1/apikeys` request is recorded through a local server and compared without Go's `User-Agent` |
 | `tests/lighter_signer.rs` | `lighter-signer-vectors.json` from the native signer: 5 fake keys' public keys, 15 auth tokens, 13 transactions (hash, `tx_info`, signature re-made from the recovered nonce) on both chains, 21 validation errors and the key and account refusals |
 | `tests/hyperliquid_signing.rs` | the `vectors` of `hyperliquid-goldens.json`, recorded with `msgpack` and `eth-account`: key parsing and addresses, msgpack bytes, action hashes, EIP-712 digests and 548 RFC 6979 signatures (`r`, `s`, `v`) across keys, vaults, expiries and both networks, the price rule and the error mapping |
 | `tests/vectors.rs` | HMAC hex/Base64, Bitget signatures, query encoding, client id codecs and decimals from Python |
@@ -202,12 +202,8 @@ uv run --project joseph-execution-engine --extra hyperliquid --extra lighter \
   `TransportError` instead of the httpx class name.
 - Binance's spot host (`apiRestrictions`) can be overridden with the
   `sapi_url` key; Python hard-codes it.
-- A login acknowledgement that never comes ends the attempt after the
-  stream's idle timeout (Python waits for the connection to die).
 - Unreadable venue answers (Python `KeyError`/`ValueError`) are `INTERNAL`
   errors; on submit the OMS treats them as unknown outcomes, like Python.
-  For Hyperliquid this includes answers where Python fails with
-  `AttributeError`/`TypeError` (for example a string order status).
 - Hyperliquid's stream URL can be overridden with the `ws_url` and
   `testnet_ws_url` keys; by default it is derived from the REST host as in
   Python (`https://` to `wss://`, plus `/ws`).
@@ -216,11 +212,14 @@ uv run --project joseph-execution-engine --extra hyperliquid --extra lighter \
   whole instead of being sent.
 - Lighter signs in Rust instead of through the SDK's native library (see
   [Lighter signing](#lighter-signing)), so the Python credential note
-  "Lighter signing needs the optional dependency" never appears, and two
-  process-wide quirks of the native library are per adapter in Rust: its
-  cache of registered public keys (`check_client`) and its registry of
-  signers by `(account index, API key index)`, where a second key for the
-  same pair replaces the first for every Python session.
+  "Lighter signing needs the optional dependency" never appears, and the
+  native library's process-wide cache of registered public keys
+  (`check_client`) is per adapter in Rust. Its registry of signers by
+  `(account index, API key index)` holds one key per pair, so both
+  adapters refuse a second Joseph account's different key for a pair
+  (`AUTH_SCOPE_MISSING`) and let an account replace its own key; the check
+  is per adapter in both services, and the service builds one Lighter
+  adapter per process.
 - Lighter's `check_client` request goes through the adapter's HTTP client
   (Joseph's `User-Agent`, the adapter timeout, no rate budget); Go's
   error texts are reproduced for HTTP errors, `code` errors and missing or
@@ -230,6 +229,8 @@ uv run --project joseph-execution-engine --extra hyperliquid --extra lighter \
 - Lighter's stream URLs can be overridden with the `ws_url` and
   `testnet_ws_url` keys; by default they are derived from the REST hosts
   as in Python (`https://` to `wss://`, plus `/stream`).
-- Lighter integers that Python passes through ctypes keep ctypes' low
-  bits as the native signer would see them; decimal scaling that
-  overflows `rust_decimal` (beyond 28 digits) is refused as off the grid.
+- Lighter prices and trigger prices above `2^31 - 1` (ctypes `c_int` in
+  the SDK) are refused as off the grid by both adapters; the signer port
+  (`lighter_signer::CreateOrder::from_sdk_args`) still keeps ctypes' low
+  bits so the signer vectors match. Decimal scaling that overflows
+  `rust_decimal` (beyond 28 digits) is refused as off the grid.

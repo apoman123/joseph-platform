@@ -348,7 +348,7 @@
               "WEB_PUSH"
             ]
           },
-          "description": "Channels the server has credentials for; others dead-letter with a clear reason."
+          "description": "Channels the server has credentials for; deliveries on other channels stay pending until a service with credentials sends them."
         },
         "web_push_public_key": {
           "type": [

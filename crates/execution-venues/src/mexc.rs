@@ -17,8 +17,10 @@
 //! * Order placement needs KYC and the "Order Placing" key permission.
 //! * Sizes are contracts: base quantity = `vol * contractSize`;
 //!   `externalOid` holds at most 32 characters.
-//! * Limits: create/plan order 4 per 2 s, cancels and queries 20 per 2 s,
-//!   contract detail 1 per 5 s (cached).
+//! * Limits: MEXC documents 20 per 2 s for each order, plan order, cancel
+//!   and query endpoint and 1 per 5 s for contract detail (cached). Joseph
+//!   keeps creates (orders and plan orders) to 4 per 2 s and gives cancels
+//!   (orders and plan orders) and queries a 20 per 2 s budget each.
 //! * `side`: 1 open long, 2 close short, 3 open short, 4 close long; `type`
 //!   1 limit, 2 post-only, 3 IOC, 4 FOK, 5 market; `openType` 1 isolated,
 //!   2 cross; `positionMode` 2 one-way (no amend in one-way mode).
@@ -64,6 +66,9 @@ pub const WS_PROTOBUF_URL: &str = "wss://contract.mexc.com/edge?Trans-Protocol=P
 /// Lifetime of cached contract metadata in seconds (detail allows one
 /// request per 5 s; sizes rarely change).
 const DETAIL_TTL_S: f64 = 3_600.0;
+/// Seconds without a frame before the private stream reconnects; the login
+/// waits at most this long for each answer frame.
+const IDLE_TIMEOUT_S: f64 = 60.0;
 /// Seven days in milliseconds (plan order history).
 const SEVEN_DAYS_MS: i64 = 7 * 86_400_000;
 /// Margin errors.
@@ -83,10 +88,22 @@ const LOT: &[i64] = &[2011, 2015];
 /// Price errors.
 const TICK: &[i64] = &[2007];
 
-/// Returns the documented per-key budgets: `create` (4 per 2 s) and
-/// `query` (20 per 2 s); the detail budget belongs to the REST client.
+/// Returns the documented per-key budgets: `create` (4 per 2 s), `cancel`
+/// (20 per 2 s) and `query` (20 per 2 s); the detail budget belongs to
+/// the REST client.
 pub fn budgets() -> Vec<Budget> {
-    vec![Budget::new("create", 4, 2.0), Budget::new("query", 20, 2.0)]
+    vec![
+        Budget::new("create", 4, 2.0),
+        Budget::new("cancel", 20, 2.0),
+        Budget::new("query", 20, 2.0),
+    ]
+}
+
+/// Whether venue order id `oid` is real: MEXC sends `0` or `"0"` for an
+/// order id it has not assigned (a plan that has not triggered), so
+/// neither (nor a missing or empty id) is ever mapped.
+fn has_oid(oid: Option<&Value>) -> bool {
+    !none_empty_or_zero(oid) && oid.and_then(Value::as_str) != Some("0")
 }
 
 /// Maps a MEXC error answer (`status`, `payload`) to a domain error.
@@ -276,7 +293,7 @@ impl MexcSession {
     fn remember(&self, symbol: &str, cid: &str, oid: Option<&Value>) {
         let mut state = self.state();
         state.symbols.insert(cid.to_owned(), symbol.to_owned());
-        if !none_empty_or_zero(oid) {
+        if has_oid(oid) {
             state.order_ids.insert(py_str(oid), cid.to_owned());
         }
     }
@@ -301,7 +318,7 @@ impl MexcSession {
                 .filter(|c| !c.is_empty())
                 .unwrap_or(text)
         };
-        if !matches!(oid, None | Some(Value::Null)) && oid.and_then(Value::as_str) != Some("") {
+        if has_oid(oid) {
             state.order_ids.insert(key, cid.clone());
         }
         cid
@@ -310,10 +327,14 @@ impl MexcSession {
 
 /// Converts a deal `row` (REST `order_deals` or WS `order.deal`) of client
 /// order `cid` at `ts` with `contract_size` base units per contract.
+///
+/// MEXC documents `isTaker` (`order_deals`; `taker` in its `deal_details`
+/// example) as "is it taker order", so a fill is a taker fill only when the
+/// venue says so; a row with neither flag is a maker fill.
 fn fill_of(row: &Value, cid: &str, contract_size: Decimal, ts: i64) -> PortResult<VenueFill> {
     let taker = match get(row, "isTaker") {
-        Some(value) => truthy(Some(value)),
-        None => get(row, "taker").is_none_or(|v| truthy(Some(v))),
+        Some(value) if !value.is_null() => truthy(Some(value)),
+        _ => truthy(get(row, "taker")),
     };
     Ok(VenueFill {
         exchange_fill_id: py_str(get(row, "id")),
@@ -356,7 +377,7 @@ fn plan_update(session: &MexcSession, data: &Value, ts: i64) -> PortResult<Vec<S
         return Ok(Vec::new());
     };
     let oid = get(data, "orderId");
-    if !none_empty_or_zero(oid) && oid.and_then(Value::as_str) != Some("0") {
+    if has_oid(oid) {
         session.state().order_ids.insert(py_str(oid), cid.clone());
     }
     let status = plan_status(pyjson::int_field(data, "state", 1, VENUE)?);
@@ -916,7 +937,7 @@ impl VenueProtocol for Mexc {
             session,
             "/api/v1/private/order/cancel",
             &Json::Arr(vec![Json::Int(0)]),
-            "query",
+            "cancel",
         )
         .await?;
         Ok(vec![
@@ -939,10 +960,13 @@ impl VenueProtocol for Mexc {
             .unwrap_or(&empty);
         Ok(VenueAccountSnapshot {
             equity: wire::dec(get(row, "equity"))?,
-            available_margin: wire::dec(pyjson::first_truthy(&[
-                get(row, "availableOpen"),
-                get(row, "availableBalance"),
-            ]))?,
+            // `availableOpen`, a real 0 included; `availableBalance` only
+            // when it is missing.
+            available_margin: wire::dec(match get(row, "availableOpen") {
+                None | Some(Value::Null) => get(row, "availableBalance"),
+                Some(Value::String(s)) if s.is_empty() => get(row, "availableBalance"),
+                open => open,
+            })?,
             currency: "USDT".to_owned(),
             ts_ms: self.ctx.now_ms(),
             settled_cash: None,
@@ -970,7 +994,8 @@ impl VenueProtocol for Mexc {
     }
 
     /// Reads `GET /api/v1/private/position/open_positions` in base units
-    /// (short negative).
+    /// (short negative); flat rows are skipped before their contract detail
+    /// is fetched.
     async fn positions(&self, session: &MexcSession) -> PortResult<Vec<VenuePosition>> {
         let rows = self
             .get(session, "/api/v1/private/position/open_positions", &[])
@@ -978,8 +1003,12 @@ impl VenueProtocol for Mexc {
         let mut result = Vec::new();
         for row in pyjson::items_or_empty(Some(&rows), VENUE)? {
             let symbol = py_str(Some(pyjson::require(row, "symbol", VENUE)?));
+            let hold = wire::dec(get(row, "holdVol"))?;
+            if hold.is_zero() {
+                continue;
+            }
             let contract = self.contract(&symbol).await?;
-            let mut qty = wire::dec(get(row, "holdVol"))? * contract.contract_size;
+            let mut qty = hold * contract.contract_size;
             if qty.is_zero() {
                 continue;
             }
@@ -1189,7 +1218,7 @@ impl VenueProtocol for Mexc {
                     ("symbol", Json::str(symbol)),
                     ("orderId", Json::Int(numeric)),
                 ])]),
-                "query",
+                "cancel",
             )
             .await?;
             return Ok(VenueOrderState {
@@ -1217,7 +1246,7 @@ impl VenueProtocol for Mexc {
                 session,
                 "/api/v1/private/order/cancel",
                 &Json::Arr(vec![Json::Int(numeric)]),
-                "query",
+                "cancel",
             )
             .await?;
         for row in pyjson::items_or_empty(Some(&results), VENUE)? {
@@ -1241,6 +1270,11 @@ impl VenueProtocol for Mexc {
     }
 
     /// Refuses: one-way mode cannot edit limit orders (`2053`).
+    ///
+    /// `LiveVenueAdapter::amend_order` refuses before calling this, because
+    /// the catalog documents no MEXC amend; the trait requires the method,
+    /// and it refuses again should the catalog entry ever change without an
+    /// implementation.
     async fn amend(
         &self,
         _session: &MexcSession,
@@ -1296,7 +1330,7 @@ impl VenueProtocol for Mexc {
         let mut settings = StreamSettings::new("mexc private stream");
         settings.ping_message = Some(Json::obj([("method", Json::str("ping"))]).spaced());
         settings.ping_interval_s = 15.0;
-        settings.idle_timeout_s = 60.0;
+        settings.idle_timeout_s = IDLE_TIMEOUT_S;
         Arc::new(MexcStream {
             protocol,
             session,

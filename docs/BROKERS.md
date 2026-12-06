@@ -75,11 +75,12 @@ Credential fields, probes and test environments per venue: [execution engine REA
 
 ## Reconciliation and holdings
 
-LIVE broker accounts are reconciled like crypto ones. A position that differs from Joseph's (shares bought elsewhere, a missed fill) is marked unknown and blocks new exposure on that account: use a dedicated account. SinoPac holdings take their exchange from Shioaji (TSE → `twse`, OTC → `tpex`); 興櫃 (`oes:…`) and unresolvable (`unknown:…`) codes are reported as unmanaged, logged and skipped by reconciliation.
+LIVE broker accounts are reconciled like crypto ones. A position that differs from Joseph's (shares bought elsewhere, a missed fill) is marked unknown and blocks new exposure on that account: use a dedicated account. SinoPac holdings take their exchange from Shioaji (TSE → `twse`, OTC → `tpex`); 興櫃 (`oes:…`) and unresolvable (`unknown:…`) codes are reported as unmanaged, logged and skipped by reconciliation. IBKR holdings take their listing from IBKR's contract details (TWS position messages carry no primary exchange, so the adapter looks each new contract id up once); holdings outside Nasdaq, NYSE and Cboe BZX stocks are skipped.
 
 ## Known limitations
 
 - The Taiwan reference price is the previous daily close; on ex-rights or ex-dividend days the exchange's reference may differ, and the exchange decides.
 - IBKR corrections (same exec id prefix) are ignored rather than double counted; a fill before its commission report keeps fee 0.
+- IBKR refusals of a cancel or a modification (for example 10148, the order already filled) answer the call with `CONFLICT`; the order keeps its state until IBKR reports it. An amendment IBKR does not answer within the acknowledgement timeout is an unknown outcome.
 - Shioaji fills carry estimated fees and come from deal callbacks of the running process (no client order id: matched by trade id or the 6-character `custom_field`).
 - TWSE/TPEx after-hours fixed-price and odd-lot sessions are not offered.

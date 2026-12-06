@@ -12,6 +12,8 @@ import decimal
 import importlib
 import traceback
 import types
+from collections.abc import Awaitable
+from collections.abc import Callable
 from typing import Any
 from typing import NoReturn
 
@@ -56,6 +58,7 @@ class _Rig:
         config: sinopac.SinopacConfig | None = CONFIG,
         gate: str | None = None,
         market: bool = False,
+        runner: sinopac.Runner = fake_shioaji.run_inline,
     ) -> None:
         """Builds the rig.
 
@@ -64,6 +67,8 @@ class _Rig:
             gate: Reason the adapter is gated; ``None`` leaves it open.
             market: Give the adapter market data (TWSE/TPEx fixtures with
                 00679B as a BOND ETF).
+            runner: Runs SDK calls (default inline; the adapter's own
+                runs them on worker threads, like production).
         """
         self.clock = clock_lib.ManualClock(fixtures.taipei(MONDAY, 10))
         self.api = fake_shioaji.FakeShioaji()
@@ -76,7 +81,7 @@ class _Rig:
             self.clock,
             {ACCOUNT: NUMBER}.get,
             gate,
-            runner=fake_shioaji.run_inline,
+            runner=runner,
             market_data=self.market if market else None,
         )
 
@@ -383,6 +388,109 @@ async def test_submit_and_callbacks_report_order_and_deals() -> None:
     rig.api.order_cb("FDEAL", {})  # type: ignore[misc]  # order_cb is Optional; login registered it
     rig.api.order_cb("SDEAL", {"trade_id": "unknown"})  # type: ignore[misc]  # order_cb is Optional; login registered it
     await _settle()
+
+
+_RUNNERS = [
+    pytest.param(fake_shioaji.run_inline, id="inline"),
+    pytest.param(sinopac._thread_runner, id="threads"),
+]
+
+
+@pytest.mark.parametrize("runner", _RUNNERS)
+async def test_callbacks_during_place_order_are_applied(
+    runner: sinopac.Runner,
+) -> None:
+    """The acknowledgement and deals fired inside place_order are kept.
+
+    Shioaji calls back on its own threads before place_order returns, while
+    the order is not registered yet.
+    """
+    rig = _Rig(runner=runner)
+    rig.api.deal_on_place = 600.0
+    cid = rig.cid(1)
+    result = await rig.adapter.submit_order(_req(cid))
+    assert result.accepted
+    await _settle()
+    events = rig.adapter.drain_events(ACCOUNT)
+    statuses = [e.order.status for e in events if e.order]
+    assert statuses == [_State.ACKNOWLEDGED, _State.FILLED]
+    fills = [e.fill for e in events if e.fill]
+    assert [f.quantity_base for f in fills if f] == [_Decimal(2000)]
+    assert len(await rig.adapter.list_recent_fills(ACCOUNT)) == 1
+
+
+@pytest.mark.parametrize("runner", _RUNNERS)
+async def test_successful_update_callbacks_are_not_failures(
+    runner: sinopac.Runner,
+) -> None:
+    """UpdatePrice/UpdateQty callbacks with op_code 00 are not CONFLICTs."""
+    rig = _Rig(runner=runner)
+    cid = rig.cid(1)
+    await rig.adapter.submit_order(_req(cid, quantity_base=_Decimal(3000)))
+    state = await rig.adapter.amend_order(
+        ACCOUNT, cid, _Decimal(599), None, _Decimal(2000)
+    )
+    assert state.status is _State.ACKNOWLEDGED
+    await _settle()
+    again = await rig.adapter.amend_order(
+        ACCOUNT, cid, _Decimal(598), None, None
+    )
+    assert again.status is _State.ACKNOWLEDGED
+    statuses = [
+        e.order.status for e in rig.adapter.drain_events(ACCOUNT) if e.order
+    ]
+    assert statuses == [_State.ACKNOWLEDGED]
+
+
+async def test_sdk_failures_are_unknown_outcomes() -> None:
+    """SDK exceptions of cancel, update and query calls are unknown outcomes.
+
+    Only the exception's type is reported, never its text.
+    """
+    rig = _Rig()
+    cid = rig.cid(1)
+    await rig.adapter.submit_order(_req(cid))
+    rig.api.position_rows = [
+        fake_shioaji.FakeStockPosition("6488", "Buy", 1000, 590.0, 600.0)
+    ]
+    calls: dict[str, Callable[[], Awaitable[object]]] = {
+        "cancel_order": lambda: rig.adapter.cancel_order(ACCOUNT, cid),
+        "update_order": lambda: rig.adapter.amend_order(
+            ACCOUNT, cid, _Decimal(599), None, None
+        ),
+        "update_status": lambda: rig.adapter.get_order_by_client_id(
+            ACCOUNT, cid
+        ),
+        "account_balance": lambda: rig.adapter.account_snapshot(ACCOUNT),
+        "list_positions": lambda: rig.adapter.list_positions(ACCOUNT),
+        "contracts": lambda: rig.adapter.list_positions(ACCOUNT),
+    }
+    for method, call in calls.items():
+        rig.api.raises = {method: RuntimeError("account 9A95-0000001")}
+        with pytest.raises(errors.AdapterTimeoutError) as info:
+            await call()
+        name = "contract" if method == "contracts" else method
+        assert info.value.message == f"SinoPac {name} failed (RuntimeError)"
+    rig.api.raises = {"update_status": RuntimeError()}
+    assert await rig.adapter.resync() == 0
+    rig.api.raises = {"contracts": RuntimeError()}
+    with pytest.raises(errors.AdapterUnavailableError) as lookup:
+        await rig.adapter.submit_order(_req(rig.cid(2)))
+    assert (
+        lookup.value.message == "SinoPac contract lookup failed (RuntimeError)"
+    )
+    rig.api.raises = {"list_accounts": RuntimeError()}
+    with pytest.raises(errors.AdapterUnavailableError) as listing:
+        await rig.adapter.list_open_orders(ACCOUNT)
+    assert listing.value.message == "SinoPac account list failed (RuntimeError)"
+    assert await rig.adapter.resync() == 0
+    rig.api.raises = {}
+    # The failed cancel stays pending (unknown) for the grace period.
+    with pytest.raises(errors.AdapterTimeoutError):
+        await rig.adapter.get_order_by_client_id(ACCOUNT, cid)
+    rig.clock.advance(31_000)
+    state = await rig.adapter.get_order_by_client_id(ACCOUNT, cid)
+    assert state is not None and state.status is _State.ACKNOWLEDGED
 
 
 async def test_odd_lot_orders_are_in_shares() -> None:

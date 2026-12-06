@@ -662,7 +662,8 @@ def _senders(
 
     Returns:
         Sender per channel; unconfigured channels are absent and their
-        deliveries dead-letter with a clear reason.
+        deliveries stay pending until a service with credentials sends
+        them.
     """
 
     async def ui_sink(tenant_id: str, payload: Mapping[str, object]) -> None:

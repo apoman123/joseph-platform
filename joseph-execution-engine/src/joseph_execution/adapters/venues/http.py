@@ -68,6 +68,24 @@ def parse_json(text: str) -> Any:
     return json.loads(text, parse_float=decimal.Decimal)
 
 
+def bad_payload(venue: str, what: str) -> errors.ExecutionError:
+    """Returns the error of a venue answer the adapter cannot read.
+
+    The OMS treats the call as failed with an unknown outcome, like any
+    other ``INTERNAL`` error.
+
+    Args:
+        venue: Venue code.
+        what: The part of the answer that could not be read.
+
+    Returns:
+        An ``INTERNAL`` execution error.
+    """
+    return errors.ExecutionError(
+        "INTERNAL", f"{venue} sent an unreadable answer: {what}"
+    )
+
+
 def _retry_after(headers: Mapping[str, str]) -> float:
     """Reads a ``Retry-After`` header in seconds.
 
