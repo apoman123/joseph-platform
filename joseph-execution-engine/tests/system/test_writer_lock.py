@@ -204,7 +204,6 @@ def test_a_lost_fence_commits_nothing() -> None:
 )
 def test_postgres_lock_is_per_schema_and_fenced() -> None:
     """One writer per schema; a lost lock fences commits and calls back."""
-    pytest.importorskip("psycopg")
     admin_url = os.environ["JOSEPH_TEST_POSTGRES_URL"].replace(
         "postgres://", "postgresql+psycopg://", 1
     )

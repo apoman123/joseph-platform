@@ -144,7 +144,12 @@ jobs:
         run: uv run python scripts/export_openapi.py --check
       - name: Dependency licenses and vulnerabilities
         run: |
-          uv run pip-licenses --fail-on="GPL;AGPL" --partial-match
+          # psycopg, the PostgreSQL driver, is the one reviewed exception:
+          # LGPL-3.0-only, used unmodified (docs/reports/LICENSING_REPORT.md).
+          uv run pip-licenses --fail-on="GPL;AGPL" --partial-match \
+            --ignore-packages psycopg psycopg-binary
+          uv run pip-licenses --packages psycopg psycopg-binary \
+            --allow-only="LGPL-3.0-only"
           uv export --frozen --no-dev --no-hashes --no-emit-project \
             -o /tmp/requirements.txt
           uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
@@ -155,10 +160,9 @@ jobs:
           path: ${{ matrix.project }}/coverage.xml
           if-no-files-found: ignore
 
-  # Both engines' suites on PostgreSQL 17: harness-built engines (and the
-  # Market's in-memory databases) get a fresh schema per engine
-  # (tests/conftest.py). psycopg (LGPL) is added for this run only and is
-  # not a dependency, so the license check above stays unchanged.
+  # Both engines' suites on PostgreSQL 17, the database of the default
+  # deployment: harness-built engines (and the Market's in-memory
+  # databases) get a fresh schema per engine (tests/conftest.py).
   engines-postgres:
     name: Engine on PostgreSQL — ${{ matrix.project }}
     runs-on: ubuntu-latest
@@ -192,7 +196,7 @@ jobs:
           cache-dependency-glob: ${{ matrix.project }}/uv.lock
       - run: uv sync --frozen
       - name: Test suite on PostgreSQL
-        run: uv run --with "psycopg[binary]>=3.2,<4" pytest -p no:cacheprovider
+        run: uv run pytest -p no:cacheprovider
 
   system:
     name: Cross-service system tests
