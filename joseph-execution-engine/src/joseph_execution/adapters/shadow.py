@@ -57,15 +57,19 @@ class ShadowAdapter(paper.PaperTradingAdapter):
     """
 
     def __init__(
-        self, market_data: market_port.MarketDataGateway, clock: services.Clock
+        self,
+        market_data: market_port.MarketDataGateway,
+        clock: services.Clock,
+        quotes: paper.QuoteCache | None = None,
     ) -> None:
         """Initializes the adapter.
 
         Args:
             market_data: Market gateway for quotes.
             clock: Time source.
+            quotes: Quote cache shared with the paper simulator, if any.
         """
-        super().__init__(market_data, clock, name="shadow")
+        super().__init__(market_data, clock, name="shadow", quotes=quotes)
         self.records: list[ShadowRecord] = []
 
     async def capabilities(

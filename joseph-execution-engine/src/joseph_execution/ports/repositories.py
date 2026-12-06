@@ -27,6 +27,7 @@ from joseph_execution.domain import kill_switch
 from joseph_execution.domain import orders
 from joseph_execution.domain import positions
 from joseph_execution.domain import risk
+from joseph_execution.domain import simulation
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -726,6 +727,92 @@ class LiveArmingRepository(Protocol):
         ...
 
 
+class SimulatorRepository(Protocol):
+    """The durable state of the PAPER and SHADOW simulators.
+
+    The OMS writes it in the transaction that applies the venue change it
+    belongs to; the simulators are rebuilt from it at start.
+    """
+
+    def save_order(
+        self,
+        account_id: str,
+        client_order_id: str,
+        mode: enums.OrderMode,
+        record: simulation.OrderRecord,
+    ) -> None:
+        """Stores the simulator facts of a working order, replacing any.
+
+        Args:
+            account_id: Account.
+            client_order_id: Client order id.
+            mode: Order mode (PAPER or SHADOW).
+            record: Facts.
+        """
+        ...
+
+    def delete_order(self, account_id: str, client_order_id: str) -> None:
+        """Forgets an order that ended.
+
+        Args:
+            account_id: Account.
+            client_order_id: Client order id.
+        """
+        ...
+
+    def orders(
+        self, mode: enums.OrderMode
+    ) -> dict[tuple[str, str], simulation.OrderRecord]:
+        """Loads the facts of every working order of a mode.
+
+        Args:
+            mode: Order mode.
+
+        Returns:
+            Facts by ``(account_id, client_order_id)``.
+        """
+        ...
+
+    def add_settlement(
+        self,
+        account_id: str,
+        exchange_fill_id: str,
+        mode: enums.OrderMode,
+        settlement: simulation.Settlement,
+    ) -> None:
+        """Stores the settlement of a securities fill (idempotent).
+
+        Args:
+            account_id: Account.
+            exchange_fill_id: Simulator fill id.
+            mode: Order mode.
+            settlement: Settlement.
+        """
+        ...
+
+    def ledger(self, mode: enums.OrderMode) -> list[simulation.LedgerFill]:
+        """Loads every fill of a mode with its settlement.
+
+        Args:
+            mode: Order mode.
+
+        Returns:
+            Fills by time, then fill id.
+        """
+        ...
+
+    def exchange_order_ids(self, mode: enums.OrderMode) -> list[str]:
+        """Lists the venue order ids of every order of a mode.
+
+        Args:
+            mode: Order mode.
+
+        Returns:
+            Ids (orders without one are left out).
+        """
+        ...
+
+
 class UnitOfWork(Protocol):
     """A transaction boundary exposing every repository.
 
@@ -796,6 +883,11 @@ class UnitOfWork(Protocol):
     @property
     def live_arming(self) -> LiveArmingRepository:
         """The account LIVE arming repository."""
+        ...
+
+    @property
+    def simulator(self) -> SimulatorRepository:
+        """The simulator state repository."""
         ...
 
     def __enter__(self) -> UnitOfWork:

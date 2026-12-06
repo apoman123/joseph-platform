@@ -16,9 +16,11 @@ import decimal
 from collections.abc import AsyncIterator
 from collections.abc import Sequence
 from typing import Protocol
+from typing import runtime_checkable
 
 from joseph_execution.domain import accounts
 from joseph_execution.domain import enums
+from joseph_execution.domain import simulation
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -382,6 +384,98 @@ class TradingAdapter(Protocol):
 
         Returns:
             Async iterator of events.
+        """
+        ...
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class RestoredOrder:
+    """A working simulated order as the database holds it.
+
+    Attributes:
+        request: The order as it was sent (amendments applied).
+        exchange_order_id: Simulator order id, if the OMS recorded one.
+        filled_base: Filled quantity the OMS recorded.
+        cancel_pending: True when a cancel was requested and not answered;
+            the restarted simulator completes it.
+        record: Simulator facts; ``None`` for an order written before the
+            simulator state was recorded (accepted at creation, not
+            triggered).
+        created_at_ms: OMS creation time, UTC epoch milliseconds.
+        updated_at_ms: Last OMS change, UTC epoch milliseconds.
+    """
+
+    request: VenueOrderRequest
+    exchange_order_id: str | None
+    filled_base: decimal.Decimal
+    cancel_pending: bool
+    record: simulation.OrderRecord | None
+    created_at_ms: int
+    updated_at_ms: int
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class SimulatorSnapshot:
+    """What a simulator restores at start, read from the database.
+
+    Attributes:
+        orders: Working orders, oldest first.
+        positions: Non-flat positions.
+        fills: Every stored fill of the simulator's mode, oldest first.
+        last_order_seq: Highest order number among the stored simulator
+            order ids (new ids continue after it).
+        last_fill_seq: Highest number among the stored simulator fill ids.
+    """
+
+    orders: tuple[RestoredOrder, ...]
+    positions: tuple[tuple[str, VenuePosition], ...]
+    fills: tuple[simulation.LedgerFill, ...]
+    last_order_seq: int
+    last_fill_seq: int
+
+
+@runtime_checkable
+class SimulatedVenue(Protocol):
+    """A PAPER or SHADOW simulator whose state the OMS makes durable."""
+
+    @property
+    def name(self) -> str:
+        """The simulator name, the prefix of its order and fill ids."""
+        ...
+
+    def order_record(
+        self, account_id: str, client_order_id: str
+    ) -> simulation.OrderRecord | None:
+        """Returns the simulator facts of an order.
+
+        Args:
+            account_id: Account.
+            client_order_id: Client order id.
+
+        Returns:
+            Facts, or ``None`` for an order the simulator does not hold.
+        """
+        ...
+
+    def fill_settlement(
+        self, account_id: str, exchange_fill_id: str
+    ) -> simulation.Settlement | None:
+        """Returns the settlement of a securities fill.
+
+        Args:
+            account_id: Account.
+            exchange_fill_id: Simulator fill id.
+
+        Returns:
+            Settlement, or ``None`` when the fill settled at once.
+        """
+        ...
+
+    def restore(self, snapshot: SimulatorSnapshot) -> None:
+        """Rebuilds the simulator from the database at start.
+
+        Args:
+            snapshot: Stored state of the simulator's mode.
         """
         ...
 

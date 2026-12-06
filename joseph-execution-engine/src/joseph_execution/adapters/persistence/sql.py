@@ -36,6 +36,7 @@ from joseph_execution.domain import kill_switch
 from joseph_execution.domain import orders
 from joseph_execution.domain import positions
 from joseph_execution.domain import risk
+from joseph_execution.domain import simulation
 from joseph_execution.ports import repositories
 
 # Short alias: every row mapper parses several stored decimals.
@@ -1590,6 +1591,158 @@ class SqlLiveArming(_Repo):
         )
 
 
+class SqlSimulator(_Repo):
+    """Durable state of the PAPER and SHADOW simulators."""
+
+    def save_order(
+        self,
+        account_id: str,
+        client_order_id: str,
+        mode: enums.OrderMode,
+        record: simulation.OrderRecord,
+    ) -> None:
+        """Stores the simulator facts of a working order, replacing any.
+
+        Args:
+            account_id: Account.
+            client_order_id: Client order id.
+            mode: Order mode.
+            record: Facts.
+        """
+        self.delete_order(account_id, client_order_id)
+        self.conn.execute(
+            schema.simulator_orders.insert().values(
+                account_id=account_id,
+                client_order_id=client_order_id,
+                mode=mode.value,
+                accepted_ms=record.accepted_ms,
+                triggered=record.triggered,
+            )
+        )
+
+    def delete_order(self, account_id: str, client_order_id: str) -> None:
+        """Forgets an order that ended.
+
+        Args:
+            account_id: Account.
+            client_order_id: Client order id.
+        """
+        c = schema.simulator_orders.c
+        self.conn.execute(
+            schema.simulator_orders.delete().where(
+                c.account_id == account_id,
+                c.client_order_id == client_order_id,
+            )
+        )
+
+    def orders(
+        self, mode: enums.OrderMode
+    ) -> dict[tuple[str, str], simulation.OrderRecord]:
+        """Loads the facts of every working order of a mode.
+
+        Args:
+            mode: Order mode.
+
+        Returns:
+            Facts by ``(account_id, client_order_id)``.
+        """
+        c = schema.simulator_orders.c
+        rows = self.conn.execute(
+            sa.select(schema.simulator_orders).where(c.mode == mode.value)
+        )
+        return {
+            (r.account_id, r.client_order_id): simulation.OrderRecord(
+                accepted_ms=int(r.accepted_ms), triggered=bool(r.triggered)
+            )
+            for r in rows
+        }
+
+    def add_settlement(
+        self,
+        account_id: str,
+        exchange_fill_id: str,
+        mode: enums.OrderMode,
+        settlement: simulation.Settlement,
+    ) -> None:
+        """Stores the settlement of a securities fill (idempotent).
+
+        Args:
+            account_id: Account.
+            exchange_fill_id: Simulator fill id.
+            mode: Order mode.
+            settlement: Settlement.
+        """
+        c = schema.simulator_settlements.c
+        self.conn.execute(
+            schema.simulator_settlements.delete().where(
+                c.account_id == account_id,
+                c.exchange_fill_id == exchange_fill_id,
+            )
+        )
+        self.conn.execute(
+            schema.simulator_settlements.insert().values(
+                account_id=account_id,
+                exchange_fill_id=exchange_fill_id,
+                mode=mode.value,
+                amount=decimals.fmt(settlement.amount),
+                settles_at_ms=settlement.settles_at_ms,
+            )
+        )
+
+    def ledger(self, mode: enums.OrderMode) -> list[simulation.LedgerFill]:
+        """Loads every fill of a mode with its settlement.
+
+        Args:
+            mode: Order mode.
+
+        Returns:
+            Fills by time, then fill id.
+        """
+        s = schema.simulator_settlements.c
+        settlements = {
+            (r.account_id, r.exchange_fill_id): simulation.Settlement(
+                amount=_D(r.amount), settles_at_ms=int(r.settles_at_ms)
+            )
+            for r in self.conn.execute(
+                sa.select(schema.simulator_settlements).where(
+                    s.mode == mode.value
+                )
+            )
+        }
+        f = schema.fills.c
+        rows = self.conn.execute(
+            sa.select(f.account_id, f.exchange_fill_id, f.realized_pnl)
+            .where(f.mode == mode.value)
+            .order_by(f.ts_ms, f.fill_id)
+        )
+        return [
+            simulation.LedgerFill(
+                account_id=r.account_id,
+                exchange_fill_id=r.exchange_fill_id,
+                realized_pnl=_D(r.realized_pnl),
+                settlement=settlements.get((r.account_id, r.exchange_fill_id)),
+            )
+            for r in rows
+        ]
+
+    def exchange_order_ids(self, mode: enums.OrderMode) -> list[str]:
+        """Lists the venue order ids of every order of a mode.
+
+        Args:
+            mode: Order mode.
+
+        Returns:
+            Ids (orders without one are left out).
+        """
+        c = schema.orders.c
+        rows = self.conn.execute(
+            sa.select(c.exchange_order_id).where(
+                c.mode == mode.value, c.exchange_order_id.is_not(None)
+            )
+        )
+        return [r.exchange_order_id for r in rows]
+
+
 class SqlUnitOfWork:
     """One database transaction exposing every repository.
 
@@ -1607,6 +1760,7 @@ class SqlUnitOfWork:
         risk_limits: Risk limit repository.
         deployments: Deployment repository.
         live_arming: Account LIVE arming repository.
+        simulator: Simulator state repository.
     """
 
     def __init__(
@@ -1640,6 +1794,7 @@ class SqlUnitOfWork:
         self.risk_limits = SqlRiskLimits(self)
         self.deployments = SqlDeployments(self)
         self.live_arming = SqlLiveArming(self)
+        self.simulator = SqlSimulator(self)
 
     @property
     def connection(self) -> sa.Connection:
