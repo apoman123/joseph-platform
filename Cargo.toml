@@ -4,6 +4,7 @@ members = [
     "crates/chart-core",
     "crates/contracts",
     "crates/drawing-core",
+    "crates/execution-brokers",
     "crates/execution-core",
     "crates/execution-engine",
     "crates/indicators",

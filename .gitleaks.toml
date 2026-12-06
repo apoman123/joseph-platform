@@ -69,6 +69,12 @@ id = "generic-api-key"
   regexes = ['''^[0-9]{13}\.[0-9a-f]{64}$''']
 
   [[rules.allowlists]]
+  description = "Broker golden vectors: SinoPac fill ids of fake trade t0001"
+  condition = "AND"
+  paths = ['''^crates/execution\-brokers/tests/fixtures/broker\-goldens\.json$''']
+  regexes = ['''^sinopac\-t0001\-(None|1001|7)$''']
+
+  [[rules.allowlists]]
   description = "Public Hyperliquid spot token IDs in captured venue metadata"
   condition = "AND"
   paths = ['''^joseph\-market\-engine/fixtures/venues/hyperliquid/spot_meta\.json$''']
