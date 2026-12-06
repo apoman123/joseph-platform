@@ -547,10 +547,17 @@ Smaller findings:
     used 1.8 % against Python's 3.5 %. See the benchmarks.
 19. **Python lists alert jobs without an order**; on PostgreSQL the order
     changes after updates.
-20. **Not exercised:** Taiwan and US sessions (the rehearsal ran on a
-    Sunday, and Taiwan data needs a Fugle key, so `sparse_bars` stayed
-    empty), Yahoo, LIVE trading and private streams, broker adapters, and
-    a Market database with years of Python-recorded trades.
+20. **Not exercised:** Taiwan and US sessions in progress, Yahoo, LIVE
+    trading and private streams, broker adapters, and a Market database
+    with years of Python-recorded trades. *Partly covered since:* the
+    [credentialed live smoke of 2026-12-06](RUST_WORKSPACE.md#credentialed-live-smoke-2026-12-06)
+    read the closed Taiwan (Fugle) and US (Alpaca, IEX) history of both
+    Market services on PostgreSQL, bar for bar, and fixed three Rust and
+    one shared bug it found. Live sessions are still not exercised (it also
+    ran on a Sunday). A Fugle key does not fill `sparse_bars`: only the
+    Python Taiwan adapter's MIS recording during a session and SinoPac
+    kbars write it, never Fugle REST history, so the table stays empty
+    until a weekday run records a session.
 
 ## Reproduce
 

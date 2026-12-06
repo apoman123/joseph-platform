@@ -469,6 +469,105 @@ update ID, or null on Hyperliquid. Binance USDⓈ-M depth streams use the
 Use `--to-ms` for an exclusive UTC end time and `--include-open` to include a
 still-forming candle. [Python NumPy client](../../joseph-candles/README.md)
 
+## Credentialed live smoke (2026-12-06)
+
+On Sunday 2026-12-06, with the markets closed, the maintainer's Alpaca keys
+(free plan, IEX feed), Fugle key (free tier) and production vault key ran
+through the Python and Rust services on PostgreSQL 17 with
+[`tools/rehearsal/smoke.py`](../../tools/rehearsal/smoke.py). The keys lived
+only in the service processes' environments. A scan of every log and report
+found none of them. The vendor data stayed outside the repository and was
+deleted after the run. Each service paced its own vendor requests, and the
+tool ran one service at a time.
+
+```sh
+set -a; . /path/to/credentials.env; set +a   # JOSEPH_ALPACA_*, JOSEPH_FUGLE_API_KEY, JOSEPH_VAULT_MASTER_KEY
+export JOSEPH_REHEARSAL_PG=postgresql://joseph:joseph@127.0.0.1:5432/joseph
+PY=joseph-market-engine/.venv/bin/python
+$PY tools/rehearsal/smoke.py market --port 18600   # about 20 minutes
+$PY tools/rehearsal/smoke.py vault --port 18700
+```
+
+**Market.** The smoke read 126 closed windows that end on 2026-12-05. It
+used nine series: `nyse:etf:SPY`, `nasdaq:stock:AAPL`, `MSFT` and `NVDA`,
+`nyse:stock:JPM` and `BRK.B`, `twse:stock:2330`, `twse:etf:0050` and
+`tpex:stock:6488`. Each series ran at all 14 v1 timeframes, with 14 days of
+`1m` to `5m`, 35 days of `15m` and `30m`, 96 days of `1h` to `12h`, 1,100
+days of `1d`, 2,400 days of `1w` and 3,700 days of `1M`. Rust read every
+window cold, then again from its candle cache, and Python read each window
+once. The final run gave these results:
+
+| Check | Result |
+| --- | --- |
+| Python and Rust bars, receipt time excepted | 69,007 of 69,007 identical. Every one of the 126 windows had the same `complete`, `gaps`, `price_adjustment` and `feed_state` in both services. |
+| Rust cold and Rust cached | 69,007 of 69,007 identical. The cached read took 20 s, against 604 s cold (debug build, paced by the vendors) and 424 s for Python. The cache then held 69,007 bars in 210 coverage spans. |
+| Reads up to the current time (`1m` from 2026-12-03, Fugle's intraday endpoint included) | 3,144 of 3,144 bars identical. On a Sunday the endpoint returns no current session. |
+| XNYS calendar | Thanksgiving (2026-11-26) has no bars, and the early close of 2026-11-27 ends with the 12:59 minute. Labor Day and Thanksgiving are the only weekdays without bars in the last 100 days. No closed window had a gap, including BRK.B on the thin IEX tape (2,597 minutes over nine sessions). |
+| XTAI calendar | The weekdays without bars are 2026-09-25, 09-28, 10-09, 10-23 and 10-26, and none of them is a gap. 2330, 0050 and 6488 have no minute gaps, and the services agree. |
+| Corporate actions | Alpaca reports `SPLIT` and Fugle reports `ALL`, with epochs, in both services. The largest daily close change is 10 % on the Taiwan names (the price limit), so the 0050 split on 2025-06-18 is continuous. NVDA is continuous across its split on 2024-06-10. |
+| Closing prints (IEX carries no closing cross) | The `1d` close equals the last minute's close in 53 of 54 US sessions and in all 30 Taiwan sessions. The exception is NVDA on 2026-11-23, where Alpaca's IEX daily bar differs from its own minute bars, the same way in both services. |
+| Snapshots (AAPL, SPY, 2330, 6488) | All four return 200 and `LIVE` from `alpaca.rest` or `fugle.rest`. Python adds the best bid, ask and spread. Rust has no quote adapters yet, so it leaves them null. |
+| S&P 500 board (Python, membership file of six names, `JOSEPH_YAHOO_ENABLED=true` through the Rust helper) | Alpaca beats Yahoo. The provenance is the Alpaca IEX snapshots, the split-adjusted Alpaca daily bars and the licensed membership file, and the helper's Yahoo board route served no request. The entitled tenant sees 6 tiles, all 6 priced. The other tenant gets 403 `FORBIDDEN` with "S&P 500 overview is unavailable for this tenant", and its catalog lists the board as unavailable. |
+| Rust US routes with Yahoo enabled | They keep Alpaca (`alpaca.rest`). |
+| `sparse_bars` | Empty in both databases. Fugle REST history never writes this table. Only the Python Taiwan adapter's MIS recording during a session and SinoPac kbars do, so it needs a weekday run. |
+
+The first runs found four bugs, all fixed and covered by offline tests that
+use synthetic data in the vendors' documented shapes:
+
+1. **The Rust candle cache hid the venue's price basis and coverage.** On
+   a database, every equity batch said `RAW` without an epoch, each quiet
+   minute of a sparse source became a gap that was fetched again on every
+   read (7 on 6488 in one session, more on the thin Cboe ETF GOVT), and
+   adjusted bars were cached under `RAW`, so they would have survived a
+   corporate action. For more, see [Storage](#storage)
+   (`crates/market-engine/tests/cached_equities.rs`).
+2. **The Rust cache dropped the bar in progress** of a session whose bars
+   start at :30 UTC, such as the New York 1h bars. Found by reading the
+   code. The same test covers it.
+3. **Rust adjusted prices differed from Python in the last digit.** This
+   hit 156 Fugle-adjusted 2330 bars at `1h` to `12h`, from before an
+   ex-dividend date. Rust now computes each factor, scaled price and
+   scaled volume exactly and rounds once to 28 significant digits, ties to
+   even, as Python's decimal context does. It matches 20,000 generated
+   Python results. The one exception: a factor below 0.1 keeps at most 28
+   decimal places in a `Decimal`, which is fewer digits than Python keeps.
+   Covered by `factors_round_like_the_python_decimal_context` in both
+   services.
+4. **A capped Fugle fetch served a partial leading month or week as
+   final.** This bug was in both services. The 12th call of the ten-year
+   `1M` window started on 2017-01-22, and Rust then returned a January
+   2017 bar built from two sessions. Now such a period is left out and
+   stays a gap until a later fetch reads all of it. Covered by
+   `capped_fetch_leaves_out_partial_leading_periods` in both services.
+   On a second read the Rust cache fetches the missing months and the
+   window becomes complete, while Python reports the same gap again.
+
+**Known differences**, left as they are:
+
+- The batch `source` names the venue in Python (`nasdaq.rest`, `twse.rest`)
+  and the provider in Rust (`alpaca.rest`, `fugle.rest`). The bars' own
+  `source` agree. Rust partitions its cache by that provider.
+- The Rust candle route does not check the catalog. Rust served
+  `nyse:etf:GOVT` from Alpaca, where Python answers `NOT_FOUND` because
+  GOVT is a Cboe listing.
+- `price_adjustment_epoch_ms` is the epoch in which each process first
+  checked the basis, so it differs between processes.
+- On one of the three runs, a cold Rust read of the 6488 `1w` window
+  answered 503 `VENUE_UNAVAILABLE` (retryable). The next read served the
+  window.
+
+**Vault.** The Python Execution service, then the Rust one, ran on one
+scratch PostgreSQL database with the production vault key. Each sealed a
+FAKE Binance key that a tenant connected through `POST
+/v1/accounts/connect/start`. Each service then verified the other
+service's account. The Binance URLs and `JOSEPH_VENUE_SANDBOX=binance`
+pointed at a local mock of the futures testnet. With the LIVE gate on, the
+mock answered `accountConfig` and checked that each request carried the
+right FAKE key with a valid HMAC signature. Rust opened the envelope
+Python sealed, and Python opened the one Rust sealed. Both accounts reached
+`CONNECTED`, and every signature (2 per key) was valid. No request left
+the machine, and the database was dropped afterwards.
+
 ## Verify
 
 ```sh
