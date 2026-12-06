@@ -122,10 +122,7 @@ async fn serves_closed_history_from_memory_and_the_edge_cache() {
     let first = market.history(series(), newest(7)).await.unwrap();
     assert_eq!(first.candles.len(), 7);
     assert!(first.complete);
-    assert_eq!(
-        requests(&provider),
-        [(CURRENT - 6 * STEP, CURRENT + STEP)]
-    );
+    assert_eq!(requests(&provider), [(CURRENT - 6 * STEP, CURRENT + STEP)]);
     provider.bars.lock().unwrap()[0].close = "99".parse().unwrap();
     provider.requests.lock().unwrap().clear();
     // The store loses its bars: only the memory can serve them now.
@@ -220,10 +217,7 @@ async fn coalesces_concurrent_venue_fetches() {
     for read in reads {
         assert_eq!(read.await.unwrap().candles.len(), 7);
     }
-    assert_eq!(
-        requests(&provider),
-        [(CURRENT - 6 * STEP, CURRENT + STEP)]
-    );
+    assert_eq!(requests(&provider), [(CURRENT - 6 * STEP, CURRENT + STEP)]);
 }
 
 /// Serves the open bar from the live stream instead of the venue.
