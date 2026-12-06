@@ -7,4 +7,5 @@ pub mod kill_switch;
 pub mod live;
 pub mod preview;
 pub mod service;
+pub mod simulators;
 pub mod valuation;

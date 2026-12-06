@@ -10,9 +10,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use joseph_execution_core::domain::accounts::TradingCapabilities;
+use joseph_execution_core::domain::simulation::{OrderRecord, Settlement};
 use joseph_execution_core::enums::HealthState;
 use joseph_execution_core::oms::valuation::quote_or_none;
-use joseph_execution_core::paper::PaperVenue;
+use joseph_execution_core::paper::{PaperVenue, QuoteCache};
 use joseph_execution_core::ports::{
     Clock, MarketData, PortResult, TradingAdapter, VenueAccountSnapshot, VenueFill,
     VenueOrderRequest, VenueOrderState, VenuePosition, VenueSubmitResult,
@@ -92,6 +93,24 @@ impl ShadowVenue {
                 Arc::clone(&clock),
                 "shadow",
             )),
+            market,
+            clock,
+            records: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Returns a shadow venue whose simulator reads quotes through `quotes`
+    /// (shared with the paper simulator).
+    pub fn with_quotes(
+        market: Arc<dyn MarketData>,
+        clock: Arc<dyn Clock>,
+        quotes: Arc<QuoteCache>,
+    ) -> Self {
+        Self {
+            paper: Arc::new(
+                PaperVenue::new(Arc::clone(&market), Arc::clone(&clock), "shadow")
+                    .with_quotes(quotes),
+            ),
             market,
             clock,
             records: Mutex::new(Vec::new()),
@@ -207,5 +226,16 @@ impl TradingAdapter for ShadowVenue {
     ) -> PortResult<Option<VenueOrderState>> {
         self.paper
             .get_order_by_client_id(account_id, client_order_id)
+    }
+
+    /// Returns the simulator facts of a shadow order.
+    fn simulated_order(&self, account_id: &str, client_order_id: &str) -> Option<OrderRecord> {
+        self.paper.simulated_order(account_id, client_order_id)
+    }
+
+    /// Returns the settlement of a shadow securities fill.
+    fn simulated_settlement(&self, account_id: &str, exchange_fill_id: &str) -> Option<Settlement> {
+        self.paper
+            .simulated_settlement(account_id, exchange_fill_id)
     }
 }

@@ -20,6 +20,7 @@ use joseph_execution_core::ports::{
     AuditRepository, CredentialRepository, CredentialVault, DeploymentRepository, FillRepository,
     IntentRepository, KillSwitchRepository, LiveArmingRepository, OrderQuery, OrderRepository,
     OutboxRepository, PositionRepository, ReservationRepository, RiskLimitRepository,
+    SimulatorRepository,
 };
 use joseph_execution_engine::app::{Engine, Overrides};
 use joseph_execution_engine::config::Settings;
@@ -372,6 +373,41 @@ pub fn snapshot(store: &SqlStore, vault: &AesGcmVault) -> Value {
                     })
                 })
                 .collect();
+            let mut simulator = serde_json::Map::new();
+            for mode in [OrderMode::Paper, OrderMode::Shadow] {
+                let orders: serde_json::Map<String, Value> = SimulatorRepository::orders(uow, mode)
+                    .into_iter()
+                    .map(|((account, client), record)| {
+                        (
+                            format!("{account}|{client}"),
+                            json!({
+                                "accepted_ms": record.accepted_ms,
+                                "triggered": record.triggered,
+                            }),
+                        )
+                    })
+                    .collect();
+                let ledger: Vec<Value> = SimulatorRepository::ledger(uow, mode)
+                    .into_iter()
+                    .map(|f| {
+                        json!({
+                            "account_id": f.account_id,
+                            "exchange_fill_id": f.exchange_fill_id,
+                            "realized_pnl": fmt(f.realized_pnl),
+                            "settlement": f.settlement.map(|s| json!({
+                                "amount": fmt(s.amount),
+                                "settles_at_ms": s.settles_at_ms,
+                            })),
+                        })
+                    })
+                    .collect();
+                let mut ids = SimulatorRepository::exchange_order_ids(uow, mode);
+                ids.sort();
+                simulator.insert(
+                    mode.as_str().to_owned(),
+                    json!({"orders": orders, "ledger": ledger, "exchange_order_ids": ids}),
+                );
+            }
             let mut audit = serde_json::Map::new();
             let mut switches = serde_json::Map::new();
             let mut deployments = serde_json::Map::new();
@@ -432,6 +468,7 @@ pub fn snapshot(store: &SqlStore, vault: &AesGcmVault) -> Value {
                 "risk_limits": risk_limits,
                 "deployments": deployments,
                 "live_arming": live_arming,
+                "simulator": simulator,
             }))
         })
         .expect("the snapshot reads")

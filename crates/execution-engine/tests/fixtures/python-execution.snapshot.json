@@ -1,9 +1,9 @@
 {
  "accounts": [
   {
-   "account_id": "acct-binance-a15712046a03",
+   "account_id": "acct-binance-ba977205b56a",
    "created_at_ms": 1795000005000,
-   "credential_id": "01a2430b-885b-732d-9fc8-d886a3481364",
+   "credential_id": "01a24bf6-b9dc-72d8-baaf-dd0070a7000f",
    "currency": "USD",
    "is_paper": false,
    "label": "Compat binance",
@@ -58,8 +58,8 @@
      "actor": "system",
      "entity_id": "acct-paper-tenant-a",
      "entity_type": "account",
-     "event_id": "01a2430b-8658-700e-8ab7-630390533258",
-     "hash": "ddcb7c7153dbc08087394143647fa01a503807be487e1d9a8366e198ae1ae8e2",
+     "event_id": "01a24bf6-b84b-7341-bf76-03e6c635536f",
+     "hash": "bdd7b30467fbd391758bc22697a150cbea8a361c0798985ea61126879090bc20",
      "payload": {
       "starting_equity": "100000"
      },
@@ -72,10 +72,10 @@
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-876c-702a-8cca-59fc12d5748c",
+     "entity_id": "01a24bf6-b8cb-72d7-a8e5-547124dc8c02",
      "entity_type": "intent",
-     "event_id": "01a2430b-876d-7058-bbe0-dc02e1ba399e",
-     "hash": "674db9deb8dad4a6ca7e0508956717742ea29a96490ae02eec635ffbb2db570a",
+     "event_id": "01a24bf6-b8cd-736a-b253-9b7c76f7cfe4",
+     "hash": "9326ca04ebd49970fe64db9cc3eef173ee982d68660b5c9f257c465460880756",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -103,40 +103,40 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "ddcb7c7153dbc08087394143647fa01a503807be487e1d9a8366e198ae1ae8e2",
+     "prev_hash": "bdd7b30467fbd391758bc22697a150cbea8a361c0798985ea61126879090bc20",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8762-7376-899a-205286c0f66a",
+     "trace_id": "01a24bf6-b8c1-7128-b4c8-ce0735b52e1d",
      "ts_ms": 1795000000000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-876d-7059-9ea7-6c6868946324",
+     "entity_id": "01a24bf6-b8ce-72ad-b5cd-e91cd61d8d61",
      "entity_type": "order",
-     "event_id": "01a2430b-8774-7104-92ca-9d77ec85421d",
-     "hash": "615b8f1b7b5d323e0976e9e4c868b0fedc34b1bef66785a5e905d502822a2552",
+     "event_id": "01a24bf6-b8d7-703f-bea4-064fb3e801be",
+     "hash": "5be61b45d83166260257e056e31ec24dfde0054c69184a941bad776078f2f3d1",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b876c702a8cca59fc12d574",
+      "client_order_id": "j01a24bf6b8cb72d7a8e5547124dc8c",
       "mode": "PAPER"
      },
-     "prev_hash": "674db9deb8dad4a6ca7e0508956717742ea29a96490ae02eec635ffbb2db570a",
+     "prev_hash": "9326ca04ebd49970fe64db9cc3eef173ee982d68660b5c9f257c465460880756",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8762-7376-899a-205286c0f66a",
+     "trace_id": "01a24bf6-b8c1-7128-b4c8-ce0735b52e1d",
      "ts_ms": 1795000000000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-876d-7059-9ea7-6c6868946324",
+     "entity_id": "01a24bf6-b8ce-72ad-b5cd-e91cd61d8d61",
      "entity_type": "order",
-     "event_id": "01a2430b-877a-7345-8a19-668c002eae24",
-     "hash": "f383ce4cf8298141f2c181b561b808330a59e23b7292ce1080d9e6f1afb1d2d6",
+     "event_id": "01a24bf6-b8e3-705c-9ae3-c8e2b5c3e83b",
+     "hash": "da51a05effab0b4ef8c4d3a403881725878ca9177f4386d034f971b94c5788a5",
      "payload": {
-      "client_order_id": "j01a2430b876c702a8cca59fc12d574",
+      "client_order_id": "j01a24bf6b8cb72d7a8e5547124dc8c",
       "filled_base": "0.01",
       "mode": "PAPER",
       "new_fills": [
@@ -144,19 +144,19 @@
       ],
       "state": "FILLED"
      },
-     "prev_hash": "615b8f1b7b5d323e0976e9e4c868b0fedc34b1bef66785a5e905d502822a2552",
+     "prev_hash": "5be61b45d83166260257e056e31ec24dfde0054c69184a941bad776078f2f3d1",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8762-7376-899a-205286c0f66a",
+     "trace_id": "01a24bf6-b8c1-7128-b4c8-ce0735b52e1d",
      "ts_ms": 1795000000000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-8788-7232-b0b6-772cd0722cf0",
+     "entity_id": "01a24bf6-b8f4-72b6-9a4a-3fe9d56eff52",
      "entity_type": "intent",
-     "event_id": "01a2430b-8789-73c4-a6cf-5c8be9987ca0",
-     "hash": "9379b9fb760b41c0623ac92b136030633648f4779fce9cbd9adb05b238fc3e21",
+     "event_id": "01a24bf6-b8f4-72b8-96b0-e7d14b432bcb",
+     "hash": "310316e04735b92d65d5abd5cd419ceb1f42d644ac81a3ca3a438095c1406ced",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -184,79 +184,79 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "f383ce4cf8298141f2c181b561b808330a59e23b7292ce1080d9e6f1afb1d2d6",
+     "prev_hash": "da51a05effab0b4ef8c4d3a403881725878ca9177f4386d034f971b94c5788a5",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8781-731c-b5a6-cf097445d748",
+     "trace_id": "01a24bf6-b8ec-7246-9ad9-fa854d853512",
      "ts_ms": 1795000001000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8789-73c5-b5e4-10da6b21fed5",
+     "entity_id": "01a24bf6-b8f5-73fb-bd03-f8173ce2ed60",
      "entity_type": "order",
-     "event_id": "01a2430b-878d-7007-b963-e8a47c037f85",
-     "hash": "90af5f0f4e0fcdaa450e96a14323d14b543d63034f0175333644792db5d97a0d",
+     "event_id": "01a24bf6-b8fa-7164-9a33-a9208bee7b73",
+     "hash": "ddb0b4ab6a628f078f9ef9dc9b14e5b21606ba39297f3d0a2a9c7d4eeb9af23c",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b87887232b0b6772cd0722c",
+      "client_order_id": "j01a24bf6b8f472b69a4a3fe9d56eff",
       "mode": "PAPER"
      },
-     "prev_hash": "9379b9fb760b41c0623ac92b136030633648f4779fce9cbd9adb05b238fc3e21",
+     "prev_hash": "310316e04735b92d65d5abd5cd419ceb1f42d644ac81a3ca3a438095c1406ced",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8781-731c-b5a6-cf097445d748",
+     "trace_id": "01a24bf6-b8ec-7246-9ad9-fa854d853512",
      "ts_ms": 1795000001000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8789-73c5-b5e4-10da6b21fed5",
+     "entity_id": "01a24bf6-b8f5-73fb-bd03-f8173ce2ed60",
      "entity_type": "order",
-     "event_id": "01a2430b-878f-73c8-bb14-27c61c011b0d",
-     "hash": "bd5e20eb927f0684696a5efd029ff5e6373161ceccd9b8c85554d08122e54b0b",
+     "event_id": "01a24bf6-b8fe-73ce-8677-25788ccd577b",
+     "hash": "c5056cc30ea260be38cd9320d44398c9b48f2679d4ea3ef8634a1a02949e4556",
      "payload": {
-      "client_order_id": "j01a2430b87887232b0b6772cd0722c",
+      "client_order_id": "j01a24bf6b8f472b69a4a3fe9d56eff",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "ACKNOWLEDGED"
      },
-     "prev_hash": "90af5f0f4e0fcdaa450e96a14323d14b543d63034f0175333644792db5d97a0d",
+     "prev_hash": "ddb0b4ab6a628f078f9ef9dc9b14e5b21606ba39297f3d0a2a9c7d4eeb9af23c",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8781-731c-b5a6-cf097445d748",
+     "trace_id": "01a24bf6-b8ec-7246-9ad9-fa854d853512",
      "ts_ms": 1795000001000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.amended",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8789-73c5-b5e4-10da6b21fed5",
+     "entity_id": "01a24bf6-b8f5-73fb-bd03-f8173ce2ed60",
      "entity_type": "order",
-     "event_id": "01a2430b-87a1-73f0-9bb6-77534c9f371d",
-     "hash": "12618351df7e3971576118320ba07946ef91e7b837bee26c57ef9a06f0a2f3bb",
+     "event_id": "01a24bf6-b90e-723c-bfe6-775f0e50847f",
+     "hash": "8e3b98433487d775e565b92fcbc0f58e733bfb2574c7f02b2aefa54da4c16ccd",
      "payload": {
       "actor": "user:user-a",
-      "client_order_id": "j01a2430b87887232b0b6772cd0722c",
+      "client_order_id": "j01a24bf6b8f472b69a4a3fe9d56eff",
       "limit_price": "90500",
       "mode": "PAPER",
       "quantity_base": null,
       "trigger_price": null
      },
-     "prev_hash": "bd5e20eb927f0684696a5efd029ff5e6373161ceccd9b8c85554d08122e54b0b",
+     "prev_hash": "c5056cc30ea260be38cd9320d44398c9b48f2679d4ea3ef8634a1a02949e4556",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8797-7152-bab1-6b278016780c",
+     "trace_id": "01a24bf6-b905-733f-8728-ae57e2bd6bbf",
      "ts_ms": 1795000002000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-87ad-71b4-9c2b-e59f7d16fbd5",
+     "entity_id": "01a24bf6-b91a-72b0-8b51-a09e6f335ec6",
      "entity_type": "intent",
-     "event_id": "01a2430b-87ae-7084-ae64-7c72ad540e86",
-     "hash": "d07e7d59361f1271773a4e2b2fdcaefe9349419409402fe45fd1854659d68ee3",
+     "event_id": "01a24bf6-b91b-736d-90a0-61d7f448bbf4",
+     "hash": "ca508e1667feba7b14dbaf3c4588f91d690789fdbbf62c764c6b94b61829736f",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -284,96 +284,96 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "12618351df7e3971576118320ba07946ef91e7b837bee26c57ef9a06f0a2f3bb",
+     "prev_hash": "8e3b98433487d775e565b92fcbc0f58e733bfb2574c7f02b2aefa54da4c16ccd",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87a6-7192-945c-3e223dca4193",
+     "trace_id": "01a24bf6-b912-719a-9cce-fac57854dea8",
      "ts_ms": 1795000002000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87af-7202-89fa-b792762baf2b",
+     "entity_id": "01a24bf6-b91c-735f-a3ec-749715dd17b2",
      "entity_type": "order",
-     "event_id": "01a2430b-87b3-70c4-ae5f-9aab845f7413",
-     "hash": "688c015d045dcee6ab64e3050fe7bb7d0a81717b69d0884d7460429ddea05f24",
+     "event_id": "01a24bf6-b920-73fb-a000-ff1f9e3061cc",
+     "hash": "a8eb864d1749e393c18fb20d9c9f47678daae3c2a474b3fbcdc6e51a7af9b1f9",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b87ad71b49c2be59f7d16fb",
+      "client_order_id": "j01a24bf6b91a72b08b51a09e6f335e",
       "mode": "PAPER"
      },
-     "prev_hash": "d07e7d59361f1271773a4e2b2fdcaefe9349419409402fe45fd1854659d68ee3",
+     "prev_hash": "ca508e1667feba7b14dbaf3c4588f91d690789fdbbf62c764c6b94b61829736f",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87a6-7192-945c-3e223dca4193",
+     "trace_id": "01a24bf6-b912-719a-9cce-fac57854dea8",
      "ts_ms": 1795000002000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87af-7202-89fa-b792762baf2b",
+     "entity_id": "01a24bf6-b91c-735f-a3ec-749715dd17b2",
      "entity_type": "order",
-     "event_id": "01a2430b-87b6-7108-a12b-bbe5d87fca91",
-     "hash": "2fedc7663e481ef3ff8a2646c74a8fee63baca5de1a6be9c1d66e329d1219912",
+     "event_id": "01a24bf6-b924-7365-82ef-c81011ba8489",
+     "hash": "762d73952d983841a03bb994a633a9fac9b517e54e7041f9e148d5bfa14d663e",
      "payload": {
-      "client_order_id": "j01a2430b87ad71b49c2be59f7d16fb",
+      "client_order_id": "j01a24bf6b91a72b08b51a09e6f335e",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "ACKNOWLEDGED"
      },
-     "prev_hash": "688c015d045dcee6ab64e3050fe7bb7d0a81717b69d0884d7460429ddea05f24",
+     "prev_hash": "a8eb864d1749e393c18fb20d9c9f47678daae3c2a474b3fbcdc6e51a7af9b1f9",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87a6-7192-945c-3e223dca4193",
+     "trace_id": "01a24bf6-b912-719a-9cce-fac57854dea8",
      "ts_ms": 1795000002000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.cancel_requested",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87af-7202-89fa-b792762baf2b",
+     "entity_id": "01a24bf6-b91c-735f-a3ec-749715dd17b2",
      "entity_type": "order",
-     "event_id": "01a2430b-87c0-70ee-98d7-167d524aca4e",
-     "hash": "e28101307298ce8650a870f6946e391269aa20398f706276ed3e1a2d113c506b",
+     "event_id": "01a24bf6-b92e-7311-aa55-346219a0cd09",
+     "hash": "050bcea0a5fa08b045671136519d1c292aab3c3756355618f3e1fed57177c6af",
      "payload": {
       "actor": "user:user-a",
-      "client_order_id": "j01a2430b87ad71b49c2be59f7d16fb",
+      "client_order_id": "j01a24bf6b91a72b08b51a09e6f335e",
       "mode": "PAPER"
      },
-     "prev_hash": "2fedc7663e481ef3ff8a2646c74a8fee63baca5de1a6be9c1d66e329d1219912",
+     "prev_hash": "762d73952d983841a03bb994a633a9fac9b517e54e7041f9e148d5bfa14d663e",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87bc-7140-a3d9-f7d0aecee822",
+     "trace_id": "01a24bf6-b92a-72be-b372-cde4311f5329",
      "ts_ms": 1795000002000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87af-7202-89fa-b792762baf2b",
+     "entity_id": "01a24bf6-b91c-735f-a3ec-749715dd17b2",
      "entity_type": "order",
-     "event_id": "01a2430b-87c3-7198-9eac-5fa6c96860e6",
-     "hash": "81da198e4d0b801518c6339241d6427faabc9da5d027f6dee3549c647d0021c0",
+     "event_id": "01a24bf6-b931-73bc-9b26-7f9de718c84f",
+     "hash": "110b2a0e871c81480262e0de47de4980d2ae5db0b9a7a85a336c7aa9644163f9",
      "payload": {
-      "client_order_id": "j01a2430b87ad71b49c2be59f7d16fb",
+      "client_order_id": "j01a24bf6b91a72b08b51a09e6f335e",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "CANCELED"
      },
-     "prev_hash": "e28101307298ce8650a870f6946e391269aa20398f706276ed3e1a2d113c506b",
+     "prev_hash": "050bcea0a5fa08b045671136519d1c292aab3c3756355618f3e1fed57177c6af",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87bc-7140-a3d9-f7d0aecee822",
+     "trace_id": "01a24bf6-b92a-72be-b372-cde4311f5329",
      "ts_ms": 1795000002000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-87cd-7291-b06d-c9d090884f89",
+     "entity_id": "01a24bf6-b93a-7103-9705-17717c311384",
      "entity_type": "intent",
-     "event_id": "01a2430b-87ce-7373-8ae8-f7c7ac23709a",
-     "hash": "61256275d736c0dad82a47830c2b6d64feccec908d1eebfb2646aa2a89042952",
+     "event_id": "01a24bf6-b93b-7319-933b-fc981153dcbd",
+     "hash": "5b5700fcea0802e1f4b56cc3825bc1cf9bb53caf0403e801b9a52e60009baea2",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -412,76 +412,76 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "81da198e4d0b801518c6339241d6427faabc9da5d027f6dee3549c647d0021c0",
+     "prev_hash": "110b2a0e871c81480262e0de47de4980d2ae5db0b9a7a85a336c7aa9644163f9",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87ce-7374-bc5c-384c83413b21",
+     "entity_id": "01a24bf6-b93b-731a-940f-4a49068b3dac",
      "entity_type": "order",
-     "event_id": "01a2430b-87d2-7005-9cc0-2a05e8892be7",
-     "hash": "a3fb189f9fe517f5280d428b8001e6b8af344aac21961344cd0498a707e13010",
+     "event_id": "01a24bf6-b93e-71b7-825d-09b8a0dc825a",
+     "hash": "40c24a3f2950ff6ff6330397126eb6ed112ca6588627099b1589b419fe277843",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113",
       "mode": "PAPER"
      },
-     "prev_hash": "61256275d736c0dad82a47830c2b6d64feccec908d1eebfb2646aa2a89042952",
+     "prev_hash": "5b5700fcea0802e1f4b56cc3825bc1cf9bb53caf0403e801b9a52e60009baea2",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.protection_created",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87d9-73e0-8748-eab02cb44c5b",
+     "entity_id": "01a24bf6-b944-7116-aa91-d0725dbd769c",
      "entity_type": "order",
-     "event_id": "01a2430b-87db-71e7-ac71-7cbeb429d294",
-     "hash": "caed441476dc87c3395ced787b6a6c8b4da640485d787ca1c72eb2863bd14974",
+     "event_id": "01a24bf6-b945-701b-9ffa-db53dd233c36",
+     "hash": "186d7a0611dbae3bc50d604ceb1304852fc21a14d0159a607948980067c022fc",
      "payload": {
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f-sl",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113-sl",
       "mode": "PAPER",
-      "parent_order_id": "01a2430b-87ce-7374-bc5c-384c83413b21"
+      "parent_order_id": "01a24bf6-b93b-731a-940f-4a49068b3dac"
      },
-     "prev_hash": "a3fb189f9fe517f5280d428b8001e6b8af344aac21961344cd0498a707e13010",
+     "prev_hash": "40c24a3f2950ff6ff6330397126eb6ed112ca6588627099b1589b419fe277843",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.protection_created",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87d9-73e1-b7c7-5577d04a86da",
+     "entity_id": "01a24bf6-b944-7117-a798-62d5f74908a5",
      "entity_type": "order",
-     "event_id": "01a2430b-87dd-7256-9340-ca16868da9e7",
-     "hash": "ddf0cb2f61f6d27489663988d0c0c84c69deb71a7cf6d72d0321b37621a9bab4",
+     "event_id": "01a24bf6-b946-728f-9fbc-8cb135c952b2",
+     "hash": "5c17de40daa019c4de10c48a72054d407410ed5c7b95b094438b61699aa203f4",
      "payload": {
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f-tp1",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113-tp1",
       "mode": "PAPER",
-      "parent_order_id": "01a2430b-87ce-7374-bc5c-384c83413b21"
+      "parent_order_id": "01a24bf6-b93b-731a-940f-4a49068b3dac"
      },
-     "prev_hash": "caed441476dc87c3395ced787b6a6c8b4da640485d787ca1c72eb2863bd14974",
+     "prev_hash": "186d7a0611dbae3bc50d604ceb1304852fc21a14d0159a607948980067c022fc",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87ce-7374-bc5c-384c83413b21",
+     "entity_id": "01a24bf6-b93b-731a-940f-4a49068b3dac",
      "entity_type": "order",
-     "event_id": "01a2430b-87dd-7257-a177-623f2ffd285b",
-     "hash": "556dfba4e3cb4cf918541e7cdc2669b92c656a1d98adf8552c125268570329d1",
+     "event_id": "01a24bf6-b947-7289-ad6f-1f235cecf397",
+     "hash": "da0e1bdea71b393ab399a3cea519191b2dbd50d40aa17bfb21cad41b1b1b5fbc",
      "payload": {
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113",
       "filled_base": "0.01",
       "mode": "PAPER",
       "new_fills": [
@@ -489,97 +489,97 @@
       ],
       "state": "FILLED"
      },
-     "prev_hash": "ddf0cb2f61f6d27489663988d0c0c84c69deb71a7cf6d72d0321b37621a9bab4",
+     "prev_hash": "5c17de40daa019c4de10c48a72054d407410ed5c7b95b094438b61699aa203f4",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87d9-73e0-8748-eab02cb44c5b",
+     "entity_id": "01a24bf6-b944-7116-aa91-d0725dbd769c",
      "entity_type": "order",
-     "event_id": "01a2430b-87e1-7145-98c6-c61452eb1bf5",
-     "hash": "387302a366e9d564fc8c9623ae9f85479ce37ee97aa4cadbbaaa1b3b27e1139a",
+     "event_id": "01a24bf6-b94a-73fa-8dc2-166122485bf8",
+     "hash": "34a46897d487e7080a15d02509e69cd531a85633d1a37e3fc0b17511efc774fb",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f-sl",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113-sl",
       "mode": "PAPER"
      },
-     "prev_hash": "556dfba4e3cb4cf918541e7cdc2669b92c656a1d98adf8552c125268570329d1",
+     "prev_hash": "da0e1bdea71b393ab399a3cea519191b2dbd50d40aa17bfb21cad41b1b1b5fbc",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87d9-73e0-8748-eab02cb44c5b",
+     "entity_id": "01a24bf6-b944-7116-aa91-d0725dbd769c",
      "entity_type": "order",
-     "event_id": "01a2430b-87e4-7128-915d-44e607efcaee",
-     "hash": "db2728531b438cb059fa5cfb16ccadb97e318d41fb3b73e906af474964457920",
+     "event_id": "01a24bf6-b94d-73a8-9f3f-bd766cb3430b",
+     "hash": "26d3752e3e45664e26309cebb8eaebe33cde9afd924f643c1eab13846194e3af",
      "payload": {
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f-sl",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113-sl",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "ACKNOWLEDGED"
      },
-     "prev_hash": "387302a366e9d564fc8c9623ae9f85479ce37ee97aa4cadbbaaa1b3b27e1139a",
+     "prev_hash": "34a46897d487e7080a15d02509e69cd531a85633d1a37e3fc0b17511efc774fb",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87d9-73e1-b7c7-5577d04a86da",
+     "entity_id": "01a24bf6-b944-7117-a798-62d5f74908a5",
      "entity_type": "order",
-     "event_id": "01a2430b-87e6-7053-9154-24559b542d26",
-     "hash": "201113cb4f8294546cd7566009197107edd14d71a690bfd3dbf9707b5a366654",
+     "event_id": "01a24bf6-b94f-7251-8034-49290ae8457e",
+     "hash": "77aafb88c6d6c6afed90d37e35267bfd50797e6eda7989cc064b7062c65bf4d3",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f-tp1",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113-tp1",
       "mode": "PAPER"
      },
-     "prev_hash": "db2728531b438cb059fa5cfb16ccadb97e318d41fb3b73e906af474964457920",
+     "prev_hash": "26d3752e3e45664e26309cebb8eaebe33cde9afd924f643c1eab13846194e3af",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87d9-73e1-b7c7-5577d04a86da",
+     "entity_id": "01a24bf6-b944-7117-a798-62d5f74908a5",
      "entity_type": "order",
-     "event_id": "01a2430b-87e9-7180-9d37-12b5ccaa27bf",
-     "hash": "d72636b8b608cd9f6567a731f14dfca0a1004de9ab3f398e98a8e52c1263b4cb",
+     "event_id": "01a24bf6-b953-7146-933b-19e9a1d5a55f",
+     "hash": "9400bd59652c007a337ce1abd75224d9f6492309485c87e14379c8b5f3beeedc",
      "payload": {
-      "client_order_id": "j01a2430b87cd7291b06dc9d090884f-tp1",
+      "client_order_id": "j01a24bf6b93a7103970517717c3113-tp1",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "ACKNOWLEDGED"
      },
-     "prev_hash": "201113cb4f8294546cd7566009197107edd14d71a690bfd3dbf9707b5a366654",
+     "prev_hash": "77aafb88c6d6c6afed90d37e35267bfd50797e6eda7989cc064b7062c65bf4d3",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87c6-73b0-a468-1c8a9c233d94",
+     "trace_id": "01a24bf6-b934-7311-8eb4-392079cbfeeb",
      "ts_ms": 1795000003000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-87fc-72f8-aa27-9c3dd51b89d0",
+     "entity_id": "01a24bf6-b964-7108-8752-1bc0d69c942d",
      "entity_type": "intent",
-     "event_id": "01a2430b-87fd-72a3-ad8f-168b11f815ae",
-     "hash": "0d9172b4cdea82a892de3ed01b8368f744401dc651906a53be14539d9f21b3f2",
+     "event_id": "01a24bf6-b964-710a-92ed-d0cc12473179",
+     "hash": "55d2907a3d0ea71fcf01dd39362383a1374de60a74f7d140249df49ccfc18eb7",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -607,40 +607,40 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "d72636b8b608cd9f6567a731f14dfca0a1004de9ab3f398e98a8e52c1263b4cb",
+     "prev_hash": "9400bd59652c007a337ce1abd75224d9f6492309485c87e14379c8b5f3beeedc",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87f6-7224-b104-2f50ef15b613",
+     "trace_id": "01a24bf6-b95e-71f7-a56b-596e77127db7",
      "ts_ms": 1795000004000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87fe-7352-b7f3-9086a66f0ecd",
+     "entity_id": "01a24bf6-b965-703b-b9c1-0f2e7cd14a6c",
      "entity_type": "order",
-     "event_id": "01a2430b-8800-7055-a445-badfcad19aaa",
-     "hash": "fb96667358a3bae10200f2fa9ba39b175a91687c0e771fb90a7d45a4e4b32793",
+     "event_id": "01a24bf6-b967-7267-a7ba-85ba95e5ffb2",
+     "hash": "599259c64cb6c0befb7dbce583890b6df5a1ebe049bd09f7c464795026384c2e",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b87fc72f8aa279c3dd51b89",
+      "client_order_id": "j01a24bf6b964710887521bc0d69c94",
       "mode": "PAPER"
      },
-     "prev_hash": "0d9172b4cdea82a892de3ed01b8368f744401dc651906a53be14539d9f21b3f2",
+     "prev_hash": "55d2907a3d0ea71fcf01dd39362383a1374de60a74f7d140249df49ccfc18eb7",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87f6-7224-b104-2f50ef15b613",
+     "trace_id": "01a24bf6-b95e-71f7-a56b-596e77127db7",
      "ts_ms": 1795000004000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-87fe-7352-b7f3-9086a66f0ecd",
+     "entity_id": "01a24bf6-b965-703b-b9c1-0f2e7cd14a6c",
      "entity_type": "order",
-     "event_id": "01a2430b-8804-7304-9f97-80121e4a2b6b",
-     "hash": "cfdc6b1f74503cfaeec942e6b327b8fe27251024534dd2f3350440ec89089aa0",
+     "event_id": "01a24bf6-b96b-72b7-81a4-101eccdd8b22",
+     "hash": "e64de63323b1924b4e6a5d704e906ec132fcefbfc7fd950fbdf3ae497f03769f",
      "payload": {
-      "client_order_id": "j01a2430b87fc72f8aa279c3dd51b89",
+      "client_order_id": "j01a24bf6b964710887521bc0d69c94",
       "filled_base": "0.01",
       "mode": "PAPER",
       "new_fills": [
@@ -648,9 +648,9 @@
       ],
       "state": "FILLED"
      },
-     "prev_hash": "fb96667358a3bae10200f2fa9ba39b175a91687c0e771fb90a7d45a4e4b32793",
+     "prev_hash": "599259c64cb6c0befb7dbce583890b6df5a1ebe049bd09f7c464795026384c2e",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-87f6-7224-b104-2f50ef15b613",
+     "trace_id": "01a24bf6-b95e-71f7-a56b-596e77127db7",
      "ts_ms": 1795000004000
     },
     {
@@ -659,8 +659,8 @@
      "actor": "user:user-a",
      "entity_id": "ACCOUNT:acct-paper-tenant-a",
      "entity_type": "kill_switch",
-     "event_id": "01a2430b-8812-73be-8ea1-2b5f834b141f",
-     "hash": "ae4c060c297e62ed401bfed3da904b8bf431f9102586a0bd75f7c1389a1ecfec",
+     "event_id": "01a24bf6-b979-713b-a2c8-da0d2e205165",
+     "hash": "9f31e3c1ca4847c5d5ac1fc0ead76dc99384bc6fd6e9ef905c3a2c7ee7d14058",
      "payload": {
       "actor": "user:user-a",
       "cancel_open_orders": false,
@@ -671,9 +671,9 @@
       "scope": "ACCOUNT",
       "target_id": "acct-paper-tenant-a"
      },
-     "prev_hash": "cfdc6b1f74503cfaeec942e6b327b8fe27251024534dd2f3350440ec89089aa0",
+     "prev_hash": "e64de63323b1924b4e6a5d704e906ec132fcefbfc7fd950fbdf3ae497f03769f",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8809-7373-8b2a-db650f357415",
+     "trace_id": "01a24bf6-b971-72b8-a0eb-ca1099772204",
      "ts_ms": 1795000004000
     },
     {
@@ -682,8 +682,8 @@
      "actor": "user:user-a",
      "entity_id": "ACCOUNT:acct-paper-tenant-a",
      "entity_type": "kill_switch",
-     "event_id": "01a2430b-8818-7386-a949-daebaea47bb4",
-     "hash": "b0628737003930b4e5746635c9b49324827f467c7f329bbcd5a3fb5136f80463",
+     "event_id": "01a24bf6-b981-720a-83fa-1a7aa886ea57",
+     "hash": "fd1960bd5b5ac003f1d61e5bf239689fc81000e630fbccaa19436d15b68cd4c7",
      "payload": {
       "actor": "user:user-a",
       "cancel_open_orders": false,
@@ -694,9 +694,9 @@
       "scope": "ACCOUNT",
       "target_id": "acct-paper-tenant-a"
      },
-     "prev_hash": "ae4c060c297e62ed401bfed3da904b8bf431f9102586a0bd75f7c1389a1ecfec",
+     "prev_hash": "9f31e3c1ca4847c5d5ac1fc0ead76dc99384bc6fd6e9ef905c3a2c7ee7d14058",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8815-711a-bac4-bfeda16e1ef3",
+     "trace_id": "01a24bf6-b97d-71d4-8dff-2af7d24bbb32",
      "ts_ms": 1795000004000
     },
     {
@@ -705,8 +705,8 @@
      "actor": "user:user-a",
      "entity_id": "acct-paper-tenant-a",
      "entity_type": "account",
-     "event_id": "01a2430b-881e-72d4-b515-7060557a79c9",
-     "hash": "3e293a33e5a5c52218d8c0fc6d290b5a1ed446dfdeebace11ebbf273b0b0ad85",
+     "event_id": "01a24bf6-b98a-729a-88ae-875474b56123",
+     "hash": "af3eac7f0cca4dd26b2394a1b95119663bbb106e1119973847e61a4c995910b9",
      "payload": {
       "max_account_notional": "1000000",
       "max_book_age_ms": "15000",
@@ -722,23 +722,23 @@
       "reject_spike_threshold": "5",
       "reject_window_ms": "60000"
      },
-     "prev_hash": "b0628737003930b4e5746635c9b49324827f467c7f329bbcd5a3fb5136f80463",
+     "prev_hash": "fd1960bd5b5ac003f1d61e5bf239689fc81000e630fbccaa19436d15b68cd4c7",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-881c-7087-bcc4-b31dd4d21860",
+     "trace_id": "01a24bf6-b985-7222-a895-a17f479717f4",
      "ts_ms": 1795000004000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "deployment.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-8827-7254-bc9d-077ee533db02",
+     "entity_id": "01a24bf6-b995-7383-a505-06b162dd6d2c",
      "entity_type": "deployment",
-     "event_id": "01a2430b-8828-7365-8f6f-721a18547dd1",
-     "hash": "5483b3ac3ea138737cdd0fc37978374ea24a2d3f6e66e4ee43f20fe379d51b00",
+     "event_id": "01a24bf6-b996-7376-8cfa-b714b3240a41",
+     "hash": "1f16d6b99bcbf9550d2bebd6946c4bd58381c913fb74c03019e4b911e82611b9",
      "payload": {
       "account_id": "acct-paper-tenant-a",
       "created_at_ms": 1795000004000,
-      "deployment_id": "01a2430b-8827-7254-bc9d-077ee533db02",
+      "deployment_id": "01a24bf6-b995-7383-a505-06b162dd6d2c",
       "limits": {
        "allowed_instruments": [
         "mock:perp:BTCUSD"
@@ -759,19 +759,19 @@
       "tenant_id": "tenant-a",
       "updated_at_ms": 1795000004000
      },
-     "prev_hash": "3e293a33e5a5c52218d8c0fc6d290b5a1ed446dfdeebace11ebbf273b0b0ad85",
+     "prev_hash": "af3eac7f0cca4dd26b2394a1b95119663bbb106e1119973847e61a4c995910b9",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8821-70bc-b710-08b44588d4bf",
+     "trace_id": "01a24bf6-b98e-72ac-81e7-2494578737c4",
      "ts_ms": 1795000004000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:strategy-engine",
-     "entity_id": "01a2430b-8834-715c-8269-7432f7501556",
+     "entity_id": "01a24bf6-b9a5-70aa-8c92-e06fdfc7ad43",
      "entity_type": "intent",
-     "event_id": "01a2430b-8834-715e-81b7-f330483fc1b4",
-     "hash": "395592a5722b941b647689c7795dc086ff2d6d85fb9c3daa7edf2b385b2ccb7d",
+     "event_id": "01a24bf6-b9a5-70ac-9846-95df7cb53e85",
+     "hash": "9c0daccc7e647eeabff9389b16dba8e2b14088d4fb9875beef6c0c27109984ff",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -810,76 +810,76 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "5483b3ac3ea138737cdd0fc37978374ea24a2d3f6e66e4ee43f20fe379d51b00",
+     "prev_hash": "1f16d6b99bcbf9550d2bebd6946c4bd58381c913fb74c03019e4b911e82611b9",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8835-7346-9bc0-12e880f77f1e",
+     "entity_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d",
      "entity_type": "order",
-     "event_id": "01a2430b-8838-71b5-ae77-bc313b9b6483",
-     "hash": "39de54502fe8920b49f6855e93ed204fb83b862d49acc3c50314494b53e176a4",
+     "event_id": "01a24bf6-b9aa-70c3-8e5c-b0449c234c8e",
+     "hash": "c2dcf3185be665abe89d814a68130d38c1638f17c1de634d0fc1579f141926fe",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b8834715c82697432f75015",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad",
       "mode": "PAPER"
      },
-     "prev_hash": "395592a5722b941b647689c7795dc086ff2d6d85fb9c3daa7edf2b385b2ccb7d",
+     "prev_hash": "9c0daccc7e647eeabff9389b16dba8e2b14088d4fb9875beef6c0c27109984ff",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.protection_created",
      "actor": "system:oms",
-     "entity_id": "01a2430b-883b-71cc-84d2-c4378a6dc8de",
+     "entity_id": "01a24bf6-b9b1-7259-9eaa-5e080b79aec5",
      "entity_type": "order",
-     "event_id": "01a2430b-883c-7043-966c-82420e49e919",
-     "hash": "db5c3e5e6230c2e7ae346ce4907757ee48f34adfae39dabe489d3c6e22320cb5",
+     "event_id": "01a24bf6-b9b3-70bc-9ba9-52ea55a23811",
+     "hash": "aa5444a49aef814bba7e441f4711f90d5e075da541ff5b31b7bdc2f474409e14",
      "payload": {
-      "client_order_id": "j01a2430b8834715c82697432f75015-sl",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-sl",
       "mode": "PAPER",
-      "parent_order_id": "01a2430b-8835-7346-9bc0-12e880f77f1e"
+      "parent_order_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d"
      },
-     "prev_hash": "39de54502fe8920b49f6855e93ed204fb83b862d49acc3c50314494b53e176a4",
+     "prev_hash": "c2dcf3185be665abe89d814a68130d38c1638f17c1de634d0fc1579f141926fe",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.protection_created",
      "actor": "system:oms",
-     "entity_id": "01a2430b-883b-71cd-8006-2c29f20432d8",
+     "entity_id": "01a24bf6-b9b1-725a-a012-b36d6ef72bc6",
      "entity_type": "order",
-     "event_id": "01a2430b-883e-7337-8a8d-bfd0e16007f7",
-     "hash": "f97469fd02a7c0ea22b42570c59bc95ff643778999bb2e8914f4c9f7f1959172",
+     "event_id": "01a24bf6-b9b5-71b2-aca2-a4e554289119",
+     "hash": "2cc21ddd5a721e399304635c88e869a508abcb494d8ef2be3b080df9f61e99bd",
      "payload": {
-      "client_order_id": "j01a2430b8834715c82697432f75015-tp1",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-tp1",
       "mode": "PAPER",
-      "parent_order_id": "01a2430b-8835-7346-9bc0-12e880f77f1e"
+      "parent_order_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d"
      },
-     "prev_hash": "db5c3e5e6230c2e7ae346ce4907757ee48f34adfae39dabe489d3c6e22320cb5",
+     "prev_hash": "aa5444a49aef814bba7e441f4711f90d5e075da541ff5b31b7bdc2f474409e14",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8835-7346-9bc0-12e880f77f1e",
+     "entity_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d",
      "entity_type": "order",
-     "event_id": "01a2430b-883e-7338-b17c-a3e3f70d7b2e",
-     "hash": "b790b9eb9adea36789d78c03d5ce099268156ef83a50a60581ffb332d68d8829",
+     "event_id": "01a24bf6-b9b5-71b3-a5bd-65cd45d083ad",
+     "hash": "68f315a7741313f1c69767bfa22aeeface72bf14db0f7b6fe2ea064273e085ca",
      "payload": {
-      "client_order_id": "j01a2430b8834715c82697432f75015",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad",
       "filled_base": "0.002",
       "mode": "PAPER",
       "new_fills": [
@@ -887,101 +887,101 @@
       ],
       "state": "FILLED"
      },
-     "prev_hash": "f97469fd02a7c0ea22b42570c59bc95ff643778999bb2e8914f4c9f7f1959172",
+     "prev_hash": "2cc21ddd5a721e399304635c88e869a508abcb494d8ef2be3b080df9f61e99bd",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-883b-71cc-84d2-c4378a6dc8de",
+     "entity_id": "01a24bf6-b9b1-7259-9eaa-5e080b79aec5",
      "entity_type": "order",
-     "event_id": "01a2430b-8840-7102-8918-233b3f900315",
-     "hash": "06d7414e8dd0089156bf9c88bfee6524a309ee032ff8daa215ad0cdb4b4cec33",
+     "event_id": "01a24bf6-b9b8-73e9-a01d-3d8ada99aa9d",
+     "hash": "bd1705f838493c0436714a41394a3c8e9b71e381797bf3a004ba2ab41660c220",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b8834715c82697432f75015-sl",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-sl",
       "mode": "PAPER"
      },
-     "prev_hash": "b790b9eb9adea36789d78c03d5ce099268156ef83a50a60581ffb332d68d8829",
+     "prev_hash": "68f315a7741313f1c69767bfa22aeeface72bf14db0f7b6fe2ea064273e085ca",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-883b-71cc-84d2-c4378a6dc8de",
+     "entity_id": "01a24bf6-b9b1-7259-9eaa-5e080b79aec5",
      "entity_type": "order",
-     "event_id": "01a2430b-8842-7253-8a56-8b17b6f7336c",
-     "hash": "95d0e906bdbea4550338a826c2c9379326becc57935a9687ece72da5f0eae0c9",
+     "event_id": "01a24bf6-b9bc-71b7-98df-305026423013",
+     "hash": "8782d5d1a8635d1aa5507770b977698789cbb2363dcc8332b0372b71feef1311",
      "payload": {
-      "client_order_id": "j01a2430b8834715c82697432f75015-sl",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-sl",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "ACKNOWLEDGED"
      },
-     "prev_hash": "06d7414e8dd0089156bf9c88bfee6524a309ee032ff8daa215ad0cdb4b4cec33",
+     "prev_hash": "bd1705f838493c0436714a41394a3c8e9b71e381797bf3a004ba2ab41660c220",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-883b-71cd-8006-2c29f20432d8",
+     "entity_id": "01a24bf6-b9b1-725a-a012-b36d6ef72bc6",
      "entity_type": "order",
-     "event_id": "01a2430b-8844-7151-8518-9918a623c715",
-     "hash": "5e0387837036dd860fdd2fe54d7b9ddaf6e0d9ccefadcf6e7f2d544bec4a0a35",
+     "event_id": "01a24bf6-b9be-73bf-b4ed-f2960aaf5a1b",
+     "hash": "a3314c095e6e68fb77452c0a9fd7505a5fefdddb1df0fea6a373a6bac8c1c32c",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b8834715c82697432f75015-tp1",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-tp1",
       "mode": "PAPER"
      },
-     "prev_hash": "95d0e906bdbea4550338a826c2c9379326becc57935a9687ece72da5f0eae0c9",
+     "prev_hash": "8782d5d1a8635d1aa5507770b977698789cbb2363dcc8332b0372b71feef1311",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-883b-71cd-8006-2c29f20432d8",
+     "entity_id": "01a24bf6-b9b1-725a-a012-b36d6ef72bc6",
      "entity_type": "order",
-     "event_id": "01a2430b-8845-718f-97b5-caf90c5f42ee",
-     "hash": "b92541d71b4b32148e5f7ec7afa7cb5c6f828c7e210d1fda12cd289ab9ffe847",
+     "event_id": "01a24bf6-b9c1-7022-abbf-f0db4d3bae8f",
+     "hash": "40491eff183dea15a724ea95103e0755fcd57014fdc55623c359605f07a3f3ba",
      "payload": {
-      "client_order_id": "j01a2430b8834715c82697432f75015-tp1",
+      "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-tp1",
       "filled_base": "0",
       "mode": "PAPER",
       "new_fills": [],
       "state": "ACKNOWLEDGED"
      },
-     "prev_hash": "5e0387837036dd860fdd2fe54d7b9ddaf6e0d9ccefadcf6e7f2d544bec4a0a35",
+     "prev_hash": "a3314c095e6e68fb77452c0a9fd7505a5fefdddb1df0fea6a373a6bac8c1c32c",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-882c-73f8-95b5-4a6466539089",
+     "trace_id": "01a24bf6-b99b-705a-98c3-bc897ed8902f",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "deployment.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-884b-7195-9752-edc2aa133b5a",
+     "entity_id": "01a24bf6-b9c9-7051-85da-b4cee20b6a00",
      "entity_type": "deployment",
-     "event_id": "01a2430b-884c-72fa-9936-ba90c73a297c",
-     "hash": "d48366fb10ce5c617a053e5d0383cb17a7696e6b911dbdab46ba4fab06b75fd3",
+     "event_id": "01a24bf6-b9c9-7052-9a6f-c8d3dba58d1f",
+     "hash": "5e5876742e009ded96f3b27d602cb0ffba69ca58843ff93778a60fe0920fe756",
      "payload": {
       "account_id": "acct-paper-tenant-a",
       "created_at_ms": 1795000005000,
-      "deployment_id": "01a2430b-884b-7195-9752-edc2aa133b5a",
+      "deployment_id": "01a24bf6-b9c9-7051-85da-b4cee20b6a00",
       "limits": {
        "allowed_instruments": [
         "mock:perp:BTCUSD"
@@ -1002,52 +1002,52 @@
       "tenant_id": "tenant-a",
       "updated_at_ms": 1795000005000
      },
-     "prev_hash": "b92541d71b4b32148e5f7ec7afa7cb5c6f828c7e210d1fda12cd289ab9ffe847",
+     "prev_hash": "40491eff183dea15a724ea95103e0755fcd57014fdc55623c359605f07a3f3ba",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8849-701f-98ab-5531161ae6a0",
+     "trace_id": "01a24bf6-b9c6-7068-863d-6bef179c44e6",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "live_consent.denied",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-884b-7195-9752-edc2aa133b5a",
+     "entity_id": "01a24bf6-b9c9-7051-85da-b4cee20b6a00",
      "entity_type": "deployment",
-     "event_id": "01a2430b-8850-7297-88ed-880968d6f8f3",
-     "hash": "0c2a6d3e7a351fe1e6fa5cda58df8b5794fde70397eb1a61e5185348c4a4df72",
+     "event_id": "01a24bf6-b9d0-723e-a8ba-6f68b6c8065d",
+     "hash": "c89687b346406098c93adb2655b20507661bdfa9ea0f99aeffa6c3d0b22dbefe",
      "payload": {
       "code": "LIVE_TRADING_DISABLED",
       "reason": "live trading is disabled on this deployment"
      },
-     "prev_hash": "d48366fb10ce5c617a053e5d0383cb17a7696e6b911dbdab46ba4fab06b75fd3",
+     "prev_hash": "5e5876742e009ded96f3b27d602cb0ffba69ca58843ff93778a60fe0920fe756",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-884e-7141-91c5-004a40e0b8d2",
+     "trace_id": "01a24bf6-b9cd-7359-8e77-be9bac69d351",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "deployment.disabled",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-8827-7254-bc9d-077ee533db02",
+     "entity_id": "01a24bf6-b995-7383-a505-06b162dd6d2c",
      "entity_type": "deployment",
-     "event_id": "01a2430b-8856-70a6-9ec2-991d43c13847",
-     "hash": "6e3a74ba9565fe77e13c9c7df5c1bfeed5ea0a4d0fc19df94f62bb8be427562b",
+     "event_id": "01a24bf6-b9d7-7061-b89c-8bf0987d7c24",
+     "hash": "05c7a7c33977171e2e395d731d4c9529ba94962c9f79f9ec0ea4ff3e6d4b37bf",
      "payload": {
       "previous_state": "ENABLED"
      },
-     "prev_hash": "0c2a6d3e7a351fe1e6fa5cda58df8b5794fde70397eb1a61e5185348c4a4df72",
+     "prev_hash": "c89687b346406098c93adb2655b20507661bdfa9ea0f99aeffa6c3d0b22dbefe",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8853-7018-9f58-f18bea2de33b",
+     "trace_id": "01a24bf6-b9d4-7061-957e-204383600397",
      "ts_ms": 1795000005000
     },
     {
-     "account_id": "acct-binance-a15712046a03",
+     "account_id": "acct-binance-ba977205b56a",
      "action": "credential.stored",
      "actor": "user:user-a",
-     "entity_id": "acct-binance-a15712046a03",
+     "entity_id": "acct-binance-ba977205b56a",
      "entity_type": "account",
-     "event_id": "01a2430b-885c-7299-9386-859aa0ad344e",
-     "hash": "3d808a66364bf0f8cf24e5c4ddb5489ca08fa7292344445dfd103ed569994cdc",
+     "event_id": "01a24bf6-b9dd-72bb-b097-f190539e8ede",
+     "hash": "e084e9c2711a8af978b086ad9c16081cebda28985c905b93e9ee59e0e0efb828",
      "payload": {
       "fields": [
        "api_key",
@@ -1056,36 +1056,36 @@
       "venue": "binance",
       "withdrawal_disabled": true
      },
-     "prev_hash": "6e3a74ba9565fe77e13c9c7df5c1bfeed5ea0a4d0fc19df94f62bb8be427562b",
+     "prev_hash": "05c7a7c33977171e2e395d731d4c9529ba94962c9f79f9ec0ea4ff3e6d4b37bf",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8859-7342-94c6-c5678788a6f7",
+     "trace_id": "01a24bf6-b9da-713a-bbc5-03f72e393a87",
      "ts_ms": 1795000005000
     },
     {
-     "account_id": "acct-binance-a15712046a03",
+     "account_id": "acct-binance-ba977205b56a",
      "action": "account.verified",
      "actor": "user:user-a",
-     "entity_id": "acct-binance-a15712046a03",
+     "entity_id": "acct-binance-ba977205b56a",
      "entity_type": "account",
-     "event_id": "01a2430b-8865-70a5-b2e9-e8c06509a662",
-     "hash": "31a53077025e3a91da9825eca37d87f7d59ed44e57e9efcdb574d4158b5b9ddf",
+     "event_id": "01a24bf6-b9e5-7145-b39d-93f2b359f424",
+     "hash": "5f1e1918e3fee14d3f39f3cd3cfcd346165d392be2c02d50d8e70c9d1013e596",
      "payload": {
       "status": "TRADING_UNAVAILABLE",
       "trading": "TRADING_UNAVAILABLE"
      },
-     "prev_hash": "3d808a66364bf0f8cf24e5c4ddb5489ca08fa7292344445dfd103ed569994cdc",
+     "prev_hash": "e084e9c2711a8af978b086ad9c16081cebda28985c905b93e9ee59e0e0efb828",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-8862-7010-a867-416ce5a91a73",
+     "trace_id": "01a24bf6-b9e2-7031-9e82-c874606e555b",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-8884-71d5-b52a-bdd2392d3af3",
+     "entity_id": "01a24bf6-ba1a-7112-aa62-31c0a68db719",
      "entity_type": "intent",
-     "event_id": "01a2430b-8884-71d7-af1d-cb1d80949879",
-     "hash": "20cb614452ba56be4e9aadbab018a6e79e36a8f87d0453dd1e8abbcf17a19115",
+     "event_id": "01a24bf6-ba1a-7114-8542-aad0f0576d40",
+     "hash": "4a4c6f6cdc06358692b3857ab38f5ad9746450f82b9682af8c180d7861b2c8e5",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -1113,19 +1113,19 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "31a53077025e3a91da9825eca37d87f7d59ed44e57e9efcdb574d4158b5b9ddf",
+     "prev_hash": "5f1e1918e3fee14d3f39f3cd3cfcd346165d392be2c02d50d8e70c9d1013e596",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-887f-71bc-813b-140ccacd457d",
+     "trace_id": "01a24bf6-ba12-70c9-bd9b-9d14586f323d",
      "ts_ms": 1795000006000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "intent.created",
      "actor": "user:user-a",
-     "entity_id": "01a2430b-8894-70a0-9785-6ee88708516d",
+     "entity_id": "01a24bf6-ba29-7295-bc40-da4feb8cdd34",
      "entity_type": "intent",
-     "event_id": "01a2430b-8895-7169-9084-76f2200d927f",
-     "hash": "2e4f9e37fbdb72cd3345ee7e2859df4522cd2eb7238c84b8a2bf68f813d02fc9",
+     "event_id": "01a24bf6-ba2a-71a0-b516-e5330bc19cb9",
+     "hash": "1ce9739c878b03d6ec4a4d48e8f465c9663126c07b90b3b4897ae761b4f69421",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -1153,46 +1153,46 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "20cb614452ba56be4e9aadbab018a6e79e36a8f87d0453dd1e8abbcf17a19115",
+     "prev_hash": "4a4c6f6cdc06358692b3857ab38f5ad9746450f82b9682af8c180d7861b2c8e5",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-888b-73b9-8aab-d186fd500c99",
+     "trace_id": "01a24bf6-ba23-723c-b385-48602585a8a7",
      "ts_ms": 1795000006000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8895-716a-a9d5-172b4fa703c7",
+     "entity_id": "01a24bf6-ba2b-7178-a700-2fa010124888",
      "entity_type": "order",
-     "event_id": "01a2430b-889a-735f-8259-a317b264e407",
-     "hash": "7f855c9c16b53cca7fb25a3cd775fe0c8ad383a57e427edf14c3956874cbfb48",
+     "event_id": "01a24bf6-ba2e-72a4-af29-a25ec7f6fd97",
+     "hash": "3b69357064add533f29aa551729598fede5c49ea5db97f278cae9de3a912de61",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b889470a097856ee8870851",
+      "client_order_id": "j01a24bf6ba297295bc40da4feb8cdd",
       "mode": "PAPER"
      },
-     "prev_hash": "2e4f9e37fbdb72cd3345ee7e2859df4522cd2eb7238c84b8a2bf68f813d02fc9",
+     "prev_hash": "1ce9739c878b03d6ec4a4d48e8f465c9663126c07b90b3b4897ae761b4f69421",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-888b-73b9-8aab-d186fd500c99",
+     "trace_id": "01a24bf6-ba23-723c-b385-48602585a8a7",
      "ts_ms": 1795000006000
     },
     {
      "account_id": "acct-paper-tenant-a",
      "action": "order.unknown",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8895-716a-a9d5-172b4fa703c7",
+     "entity_id": "01a24bf6-ba2b-7178-a700-2fa010124888",
      "entity_type": "order",
-     "event_id": "01a2430b-889d-7220-8343-83fb40896280",
-     "hash": "6edd4022d3f9cc102ab92ad3bc82d833b8a7a23c8c2f87d131bf28ad4db340d3",
+     "event_id": "01a24bf6-ba31-7134-8b08-b4ce7e309e86",
+     "hash": "aa91725fe0772afb15fe5839bbf873d39a94b338ca1408397c9227d38071a0c7",
      "payload": {
-      "client_order_id": "j01a2430b889470a097856ee8870851",
+      "client_order_id": "j01a24bf6ba297295bc40da4feb8cdd",
       "mode": "PAPER",
       "reason": "submit outcome unknown: ORDER_UNKNOWN: ACK lost after acceptance"
      },
-     "prev_hash": "7f855c9c16b53cca7fb25a3cd775fe0c8ad383a57e427edf14c3956874cbfb48",
+     "prev_hash": "3b69357064add533f29aa551729598fede5c49ea5db97f278cae9de3a912de61",
      "tenant_id": "tenant-a",
-     "trace_id": "01a2430b-888b-73b9-8aab-d186fd500c99",
+     "trace_id": "01a24bf6-ba23-723c-b385-48602585a8a7",
      "ts_ms": 1795000006000
     }
    ],
@@ -1206,8 +1206,8 @@
      "actor": "system",
      "entity_id": "acct-paper-tenant-b",
      "entity_type": "account",
-     "event_id": "01a2430b-865f-7139-8864-38c53914b017",
-     "hash": "9ebdabbb4be9dc23a6dddb92d55ff47d2fae7b14c448caf39e3382be10d9a205",
+     "event_id": "01a24bf6-b84d-7095-bb9a-1dbac4d680b7",
+     "hash": "e2c9a6e96747ae7f5cb4d26722408e86c3e9c3955a9a51746d17ce7189c6b748",
      "payload": {
       "starting_equity": "100000"
      },
@@ -1220,10 +1220,10 @@
      "account_id": "acct-paper-tenant-b",
      "action": "intent.created",
      "actor": "user:user-b",
-     "entity_id": "01a2430b-8871-73d3-9352-ee288285c8b5",
+     "entity_id": "01a24bf6-b9f5-70e9-a4e9-ea47bdfc575e",
      "entity_type": "intent",
-     "event_id": "01a2430b-8871-73d5-8472-74d57c9dbe25",
-     "hash": "e45103213cbe4a565257bfadd6ebabfa9a4d0f4f0b72f641930971583070c9ce",
+     "event_id": "01a24bf6-b9f6-726a-9886-b92cdd54f3ed",
+     "hash": "96ddfb3ccc3fcf28b33963f6786dfc10aa76a844859b7c62a4ab19458362216a",
      "payload": {
       "decision": "ALLOW",
       "failed_checks": [],
@@ -1251,40 +1251,40 @@
        "trigger_price": null
       }
      },
-     "prev_hash": "9ebdabbb4be9dc23a6dddb92d55ff47d2fae7b14c448caf39e3382be10d9a205",
+     "prev_hash": "e2c9a6e96747ae7f5cb4d26722408e86c3e9c3955a9a51746d17ce7189c6b748",
      "tenant_id": "tenant-b",
-     "trace_id": "01a2430b-886b-7146-9065-4be87878e9ee",
+     "trace_id": "01a24bf6-b9eb-7218-82b6-c45000fa2a77",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-b",
      "action": "order.submitted",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8872-7285-bdcd-8310f3765978",
+     "entity_id": "01a24bf6-b9f7-713b-a7f8-7b46a02d09f5",
      "entity_type": "order",
-     "event_id": "01a2430b-8874-71eb-b01c-343560f64949",
-     "hash": "c8b303f120a90b9f4ff475bd95a770a60a2fe7af9a780c08b82026ee44ae741f",
+     "event_id": "01a24bf6-b9fe-734e-af5f-fa2f6a9209ad",
+     "hash": "e627465e0d554b6b72feaed2e4aae538c1c7e0b3aedd578088398dd12393843c",
      "payload": {
       "adapter_mode": "PAPER",
       "attempt": 1,
-      "client_order_id": "j01a2430b887173d39352ee288285c8",
+      "client_order_id": "j01a24bf6b9f570e9a4e9ea47bdfc57",
       "mode": "PAPER"
      },
-     "prev_hash": "e45103213cbe4a565257bfadd6ebabfa9a4d0f4f0b72f641930971583070c9ce",
+     "prev_hash": "96ddfb3ccc3fcf28b33963f6786dfc10aa76a844859b7c62a4ab19458362216a",
      "tenant_id": "tenant-b",
-     "trace_id": "01a2430b-886b-7146-9065-4be87878e9ee",
+     "trace_id": "01a24bf6-b9eb-7218-82b6-c45000fa2a77",
      "ts_ms": 1795000005000
     },
     {
      "account_id": "acct-paper-tenant-b",
      "action": "order.updated",
      "actor": "system:oms",
-     "entity_id": "01a2430b-8872-7285-bdcd-8310f3765978",
+     "entity_id": "01a24bf6-b9f7-713b-a7f8-7b46a02d09f5",
      "entity_type": "order",
-     "event_id": "01a2430b-8878-72f5-b7fd-1a04de8bbae2",
-     "hash": "29217ff01b9efac4a1b7d24bd2cd7757e27cd35d105d8c8aa9c3aa522f1ea705",
+     "event_id": "01a24bf6-ba07-72d0-b7a6-8b34bc066bac",
+     "hash": "bd35ad970d0f1769080acb126e3a3ef9e3f9235567f11ccfcd74a4be204714e5",
      "payload": {
-      "client_order_id": "j01a2430b887173d39352ee288285c8",
+      "client_order_id": "j01a24bf6b9f570e9a4e9ea47bdfc57",
       "filled_base": "0.01",
       "mode": "PAPER",
       "new_fills": [
@@ -1292,9 +1292,9 @@
       ],
       "state": "FILLED"
      },
-     "prev_hash": "c8b303f120a90b9f4ff475bd95a770a60a2fe7af9a780c08b82026ee44ae741f",
+     "prev_hash": "e627465e0d554b6b72feaed2e4aae538c1c7e0b3aedd578088398dd12393843c",
      "tenant_id": "tenant-b",
-     "trace_id": "01a2430b-886b-7146-9065-4be87878e9ee",
+     "trace_id": "01a24bf6-b9eb-7218-82b6-c45000fa2a77",
      "ts_ms": 1795000005000
     }
    ],
@@ -1302,7 +1302,7 @@
   }
  },
  "credentials": {
-  "01a2430b-885b-732d-9fc8-d886a3481364": {
+  "01a24bf6-b9dc-72d8-baaf-dd0070a7000f": {
    "api_key": "ak-compat-0001",
    "api_secret": "sk-compat-0002"
   }
@@ -1312,7 +1312,7 @@
    {
     "account_id": "acct-paper-tenant-a",
     "created_at_ms": 1795000004000,
-    "deployment_id": "01a2430b-8827-7254-bc9d-077ee533db02",
+    "deployment_id": "01a24bf6-b995-7383-a505-06b162dd6d2c",
     "limits": {
      "allowed_instruments": [
       "mock:perp:BTCUSD"
@@ -1336,7 +1336,7 @@
    {
     "account_id": "acct-paper-tenant-a",
     "created_at_ms": 1795000005000,
-    "deployment_id": "01a2430b-884b-7195-9752-edc2aa133b5a",
+    "deployment_id": "01a24bf6-b9c9-7051-85da-b4cee20b6a00",
     "limits": {
      "allowed_instruments": [
       "mock:perp:BTCUSD"
@@ -1366,11 +1366,11 @@
    "exchange_fill_id": "paper-fill-1",
    "fee": "0.4750005",
    "fee_asset": "USD",
-   "fill_id": "01a2430b-8776-70fc-a4e5-a46307f220ff",
+   "fill_id": "01a24bf6-b8db-7066-a3ed-7351c818a28e",
    "instrument_id": "mock:perp:BTCUSD",
    "liquidity": "taker",
    "mode": "PAPER",
-   "order_id": "01a2430b-876d-7059-9ea7-6c6868946324",
+   "order_id": "01a24bf6-b8ce-72ad-b5cd-e91cd61d8d61",
    "price": "95000.1",
    "quantity_base": "0.01",
    "realized_pnl": "-0.4750005",
@@ -1382,11 +1382,11 @@
    "exchange_fill_id": "paper-fill-2",
    "fee": "0.4750005",
    "fee_asset": "USD",
-   "fill_id": "01a2430b-87d4-72b4-a7da-76825b7742ec",
+   "fill_id": "01a24bf6-b93f-7176-b5df-d9b80bf47a41",
    "instrument_id": "mock:perp:BTCUSD",
    "liquidity": "taker",
    "mode": "PAPER",
-   "order_id": "01a2430b-87ce-7374-bc5c-384c83413b21",
+   "order_id": "01a24bf6-b93b-731a-940f-4a49068b3dac",
    "price": "95000.1",
    "quantity_base": "0.01",
    "realized_pnl": "-0.4750005",
@@ -1398,11 +1398,11 @@
    "exchange_fill_id": "paper-fill-3",
    "fee": "0.4749995",
    "fee_asset": "USD",
-   "fill_id": "01a2430b-8802-73de-9004-9c08eb24b3ed",
+   "fill_id": "01a24bf6-b969-72e9-92a4-744f3cb4166f",
    "instrument_id": "mock:perp:BTCUSD",
    "liquidity": "taker",
    "mode": "PAPER",
-   "order_id": "01a2430b-87fe-7352-b7f3-9086a66f0ecd",
+   "order_id": "01a24bf6-b965-703b-b9c1-0f2e7cd14a6c",
    "price": "94999.9",
    "quantity_base": "0.01",
    "realized_pnl": "-0.4769995",
@@ -1414,11 +1414,11 @@
    "exchange_fill_id": "paper-fill-4",
    "fee": "0.0950001",
    "fee_asset": "USD",
-   "fill_id": "01a2430b-8839-7129-aeaa-cb6b70184379",
+   "fill_id": "01a24bf6-b9ad-7390-9c5e-4742aba9c12a",
    "instrument_id": "mock:perp:BTCUSD",
    "liquidity": "taker",
    "mode": "PAPER",
-   "order_id": "01a2430b-8835-7346-9bc0-12e880f77f1e",
+   "order_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d",
    "price": "95000.1",
    "quantity_base": "0.002",
    "realized_pnl": "-0.0950001",
@@ -1430,11 +1430,11 @@
    "exchange_fill_id": "paper-fill-5",
    "fee": "0.4749995",
    "fee_asset": "USD",
-   "fill_id": "01a2430b-8876-728c-9316-53d2b831f1f1",
+   "fill_id": "01a24bf6-ba01-72c1-9d25-14b6fb481244",
    "instrument_id": "mock:perp:BTCUSD",
    "liquidity": "taker",
    "mode": "PAPER",
-   "order_id": "01a2430b-8872-7285-bdcd-8310f3765978",
+   "order_id": "01a24bf6-b9f7-713b-a7f8-7b46a02d09f5",
    "price": "94999.9",
    "quantity_base": "0.01",
    "realized_pnl": "-0.4749995",
@@ -1712,14 +1712,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000000000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-876c-702b-96d6-1582d4cf774d"
+    "reservation_id": "01a24bf6-b8cb-72d8-9581-a95dccba2c6f"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b876c702a8cca59fc12d574",
+    "client_order_id": "j01a24bf6b8cb72d7a8e5547124dc8c",
     "created_at_ms": 1795000000000,
     "idempotency_key": "k-market",
-    "intent_id": "01a2430b-876c-702a-8cca-59fc12d5748c",
+    "intent_id": "01a24bf6-b8cb-72d7-a8e5-547124dc8c02",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": null,
@@ -2015,14 +2015,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000001000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-8788-7233-99df-aa60166225e7"
+    "reservation_id": "01a24bf6-b8f4-72b7-b706-fdf7ba0265e5"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b87887232b0b6772cd0722c",
+    "client_order_id": "j01a24bf6b8f472b69a4a3fe9d56eff",
     "created_at_ms": 1795000001000,
     "idempotency_key": "k-limit",
-    "intent_id": "01a2430b-8788-7232-b0b6-772cd0722cf0",
+    "intent_id": "01a24bf6-b8f4-72b6-9a4a-3fe9d56eff52",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": null,
@@ -2318,14 +2318,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000002000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-87ad-71b5-a33a-e00ce6a00698"
+    "reservation_id": "01a24bf6-b91a-72b1-b0a3-7797b0985bc2"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b87ad71b49c2be59f7d16fb",
+    "client_order_id": "j01a24bf6b91a72b08b51a09e6f335e",
     "created_at_ms": 1795000002000,
     "idempotency_key": "k-cancel",
-    "intent_id": "01a2430b-87ad-71b4-9c2b-e59f7d16fbd5",
+    "intent_id": "01a24bf6-b91a-72b0-8b51-a09e6f335ec6",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": null,
@@ -2621,14 +2621,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000003000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-87cd-7292-b95e-ae37cb5daf7f"
+    "reservation_id": "01a24bf6-b93a-7104-9216-437848d24f91"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b87cd7291b06dc9d090884f",
+    "client_order_id": "j01a24bf6b93a7103970517717c3113",
     "created_at_ms": 1795000003000,
     "idempotency_key": "k-bracket",
-    "intent_id": "01a2430b-87cd-7291-b06d-c9d090884f89",
+    "intent_id": "01a24bf6-b93a-7103-9705-17717c311384",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": {
@@ -2935,14 +2935,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000004000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-87fc-72f9-be6e-ef5cafa7ae75"
+    "reservation_id": "01a24bf6-b964-7109-8634-65220019d08b"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b87fc72f8aa279c3dd51b89",
+    "client_order_id": "j01a24bf6b964710887521bc0d69c94",
     "created_at_ms": 1795000004000,
     "idempotency_key": "k-close",
-    "intent_id": "01a2430b-87fc-72f8-aa27-9c3dd51b89d0",
+    "intent_id": "01a24bf6-b964-7108-8752-1bc0d69c942d",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": null,
@@ -3238,14 +3238,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000005000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-8834-715d-abe3-07d6f230bfa0"
+    "reservation_id": "01a24bf6-b9a5-70ab-967a-413621a0904d"
    },
-   "deployment_id": "01a2430b-8827-7254-bc9d-077ee533db02",
+   "deployment_id": "01a24bf6-b995-7383-a505-06b162dd6d2c",
    "intent": {
-    "client_order_id": "j01a2430b8834715c82697432f75015",
+    "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad",
     "created_at_ms": 1795000005000,
-    "idempotency_key": "signal:sig-compat-1:01a2430b-8827-7254-bc9d-077ee533db02",
-    "intent_id": "01a2430b-8834-715c-8269-7432f7501556",
+    "idempotency_key": "signal:sig-compat-1:01a24bf6-b995-7383-a505-06b162dd6d2c",
+    "intent_id": "01a24bf6-b9a5-70aa-8c92-e06fdfc7ad43",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": {
@@ -3552,14 +3552,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000005000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-8871-73d4-8fc9-8b36cd74835f"
+    "reservation_id": "01a24bf6-b9f5-70ea-b0eb-6440ec39d7d9"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b887173d39352ee288285c8",
+    "client_order_id": "j01a24bf6b9f570e9a4e9ea47bdfc57",
     "created_at_ms": 1795000005000,
     "idempotency_key": "k-b-short",
-    "intent_id": "01a2430b-8871-73d3-9352-ee288285c8b5",
+    "intent_id": "01a24bf6-b9f5-70e9-a4e9-ea47bdfc575e",
     "request": {
      "account_id": "acct-paper-tenant-b",
      "bracket": null,
@@ -3855,14 +3855,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000006000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-8884-71d6-9973-2b3d51ca5972"
+    "reservation_id": "01a24bf6-ba1a-7113-b18f-d5c418055132"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b888471d5b52abdd2392d3a",
+    "client_order_id": "j01a24bf6ba1a7112aa6231c0a68db7",
     "created_at_ms": 1795000006000,
     "idempotency_key": "k-pending",
-    "intent_id": "01a2430b-8884-71d5-b52a-bdd2392d3af3",
+    "intent_id": "01a24bf6-ba1a-7112-aa62-31c0a68db719",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": null,
@@ -4158,14 +4158,14 @@
     "decision": "ALLOW",
     "evaluated_at_ms": 1795000006000,
     "policy_version": "risk-policy-2026.11.1",
-    "reservation_id": "01a2430b-8894-70a1-ae87-d5e37a3dbedf"
+    "reservation_id": "01a24bf6-ba29-7296-be4e-77c90ec7f410"
    },
    "deployment_id": null,
    "intent": {
-    "client_order_id": "j01a2430b889470a097856ee8870851",
+    "client_order_id": "j01a24bf6ba297295bc40da4feb8cdd",
     "created_at_ms": 1795000006000,
     "idempotency_key": "k-unknown",
-    "intent_id": "01a2430b-8894-70a0-9785-6ee88708516d",
+    "intent_id": "01a24bf6-ba29-7295-bc40-da4feb8cdd34",
     "request": {
      "account_id": "acct-paper-tenant-a",
      "bracket": null,
@@ -4209,15 +4209,15 @@
   "tenant-b": []
  },
  "live_arming": {
-  "tenant-a|acct-binance-a15712046a03": {
-   "account_id": "acct-binance-a15712046a03",
+  "tenant-a|acct-binance-ba977205b56a": {
+   "account_id": "acct-binance-ba977205b56a",
    "acknowledgement": "Manual LIVE orders on this account use real money until the arming expires or is revoked.",
    "expires_at_ms": 1795003605000,
    "granted_at_ms": 1795000005000,
    "granted_by": "user:user-a",
    "revoked_at_ms": null,
    "revoked_by": null,
-   "scope_hash": "sha256:9ededb499bc79e2da3907fefba8f9e127ef10d7fd7e698c6e40e02bc4f94e00e",
+   "scope_hash": "sha256:2ee9971f64cab8f284e1aad758f81a1643811bb7d759f512821e778c55d2513b",
    "tenant_id": "tenant-a"
   },
   "tenant-a|acct-paper-tenant-a": null,
@@ -4227,7 +4227,7 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": "95000.1",
-   "client_order_id": "j01a2430b876c702a8cca59fc12d574",
+   "client_order_id": "j01a24bf6b8cb72d7a8e5547124dc8c",
    "created_at_ms": 1795000000000,
    "exchange_order_id": "paper-1",
    "fill_ids": [
@@ -4235,11 +4235,11 @@
    ],
    "filled_base": "0.01",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-876c-702a-8cca-59fc12d5748c",
+   "intent_id": "01a24bf6-b8cb-72d7-a8e5-547124dc8c02",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-876d-7059-9ea7-6c6868946324",
+   "order_id": "01a24bf6-b8ce-72ad-b5cd-e91cd61d8d61",
    "order_type": "market",
    "outbox": [
     {
@@ -4273,17 +4273,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b87887232b0b6772cd0722c",
+   "client_order_id": "j01a24bf6b8f472b69a4a3fe9d56eff",
    "created_at_ms": 1795000001000,
    "exchange_order_id": "paper-4",
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-8788-7232-b0b6-772cd0722cf0",
+   "intent_id": "01a24bf6-b8f4-72b6-9a4a-3fe9d56eff52",
    "limit_price": "90500",
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-8789-73c5-b5e4-10da6b21fed5",
+   "order_id": "01a24bf6-b8f5-73fb-bd03-f8173ce2ed60",
    "order_type": "limit",
    "outbox": [
     {
@@ -4317,17 +4317,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b87ad71b49c2be59f7d16fb",
+   "client_order_id": "j01a24bf6b91a72b08b51a09e6f335e",
    "created_at_ms": 1795000002000,
    "exchange_order_id": "paper-6",
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-87ad-71b4-9c2b-e59f7d16fbd5",
+   "intent_id": "01a24bf6-b91a-72b0-8b51-a09e6f335ec6",
    "limit_price": "89000",
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-87af-7202-89fa-b792762baf2b",
+   "order_id": "01a24bf6-b91c-735f-a3ec-749715dd17b2",
    "order_type": "limit",
    "outbox": [
     {
@@ -4361,7 +4361,7 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": "95000.1",
-   "client_order_id": "j01a2430b87cd7291b06dc9d090884f",
+   "client_order_id": "j01a24bf6b93a7103970517717c3113",
    "created_at_ms": 1795000003000,
    "exchange_order_id": "paper-9",
    "fill_ids": [
@@ -4369,11 +4369,11 @@
    ],
    "filled_base": "0.01",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-87cd-7291-b06d-c9d090884f89",
+   "intent_id": "01a24bf6-b93a-7103-9705-17717c311384",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-87ce-7374-bc5c-384c83413b21",
+   "order_id": "01a24bf6-b93b-731a-940f-4a49068b3dac",
    "order_type": "market",
    "outbox": [
     {
@@ -4407,17 +4407,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b87cd7291b06dc9d090884f-sl",
+   "client_order_id": "j01a24bf6b93a7103970517717c3113-sl",
    "created_at_ms": 1795000003000,
    "exchange_order_id": "paper-12",
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-87cd-7291-b06d-c9d090884f89",
+   "intent_id": "01a24bf6-b93a-7103-9705-17717c311384",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-87d9-73e0-8748-eab02cb44c5b",
+   "order_id": "01a24bf6-b944-7116-aa91-d0725dbd769c",
    "order_type": "stop_market",
    "outbox": [
     {
@@ -4430,7 +4430,7 @@
      "status": "DONE"
     }
    ],
-   "parent_order_id": "01a2430b-87ce-7374-bc5c-384c83413b21",
+   "parent_order_id": "01a24bf6-b93b-731a-940f-4a49068b3dac",
    "quantity_base": "0.01",
    "reduce_only": true,
    "reservation": "0",
@@ -4451,17 +4451,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b87cd7291b06dc9d090884f-tp1",
+   "client_order_id": "j01a24bf6b93a7103970517717c3113-tp1",
    "created_at_ms": 1795000003000,
    "exchange_order_id": "paper-14",
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-87cd-7291-b06d-c9d090884f89",
+   "intent_id": "01a24bf6-b93a-7103-9705-17717c311384",
    "limit_price": "99000",
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-87d9-73e1-b7c7-5577d04a86da",
+   "order_id": "01a24bf6-b944-7117-a798-62d5f74908a5",
    "order_type": "limit",
    "outbox": [
     {
@@ -4474,7 +4474,7 @@
      "status": "DONE"
     }
    ],
-   "parent_order_id": "01a2430b-87ce-7374-bc5c-384c83413b21",
+   "parent_order_id": "01a24bf6-b93b-731a-940f-4a49068b3dac",
    "quantity_base": "0.01",
    "reduce_only": true,
    "reservation": "0",
@@ -4495,7 +4495,7 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": "94999.9",
-   "client_order_id": "j01a2430b87fc72f8aa279c3dd51b89",
+   "client_order_id": "j01a24bf6b964710887521bc0d69c94",
    "created_at_ms": 1795000004000,
    "exchange_order_id": "paper-16",
    "fill_ids": [
@@ -4503,11 +4503,11 @@
    ],
    "filled_base": "0.01",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-87fc-72f8-aa27-9c3dd51b89d0",
+   "intent_id": "01a24bf6-b964-7108-8752-1bc0d69c942d",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-87fe-7352-b7f3-9086a66f0ecd",
+   "order_id": "01a24bf6-b965-703b-b9c1-0f2e7cd14a6c",
    "order_type": "market",
    "outbox": [
     {
@@ -4541,7 +4541,7 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": "95000.1",
-   "client_order_id": "j01a2430b8834715c82697432f75015",
+   "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad",
    "created_at_ms": 1795000005000,
    "exchange_order_id": "paper-19",
    "fill_ids": [
@@ -4549,11 +4549,11 @@
    ],
    "filled_base": "0.002",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-8834-715c-8269-7432f7501556",
+   "intent_id": "01a24bf6-b9a5-70aa-8c92-e06fdfc7ad43",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-8835-7346-9bc0-12e880f77f1e",
+   "order_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d",
    "order_type": "market",
    "outbox": [
     {
@@ -4587,17 +4587,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b8834715c82697432f75015-sl",
+   "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-sl",
    "created_at_ms": 1795000005000,
    "exchange_order_id": "paper-22",
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-8834-715c-8269-7432f7501556",
+   "intent_id": "01a24bf6-b9a5-70aa-8c92-e06fdfc7ad43",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-883b-71cc-84d2-c4378a6dc8de",
+   "order_id": "01a24bf6-b9b1-7259-9eaa-5e080b79aec5",
    "order_type": "stop_market",
    "outbox": [
     {
@@ -4610,7 +4610,7 @@
      "status": "DONE"
     }
    ],
-   "parent_order_id": "01a2430b-8835-7346-9bc0-12e880f77f1e",
+   "parent_order_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d",
    "quantity_base": "0.002",
    "reduce_only": true,
    "reservation": "0",
@@ -4631,17 +4631,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b8834715c82697432f75015-tp1",
+   "client_order_id": "j01a24bf6b9a570aa8c92e06fdfc7ad-tp1",
    "created_at_ms": 1795000005000,
    "exchange_order_id": "paper-24",
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-8834-715c-8269-7432f7501556",
+   "intent_id": "01a24bf6-b9a5-70aa-8c92-e06fdfc7ad43",
    "limit_price": "97000",
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-883b-71cd-8006-2c29f20432d8",
+   "order_id": "01a24bf6-b9b1-725a-a012-b36d6ef72bc6",
    "order_type": "limit",
    "outbox": [
     {
@@ -4654,7 +4654,7 @@
      "status": "DONE"
     }
    ],
-   "parent_order_id": "01a2430b-8835-7346-9bc0-12e880f77f1e",
+   "parent_order_id": "01a24bf6-b9a6-729a-b0ee-19a2d803be1d",
    "quantity_base": "0.002",
    "reduce_only": true,
    "reservation": "0",
@@ -4675,7 +4675,7 @@
   {
    "account_id": "acct-paper-tenant-b",
    "avg_fill_price": "94999.9",
-   "client_order_id": "j01a2430b887173d39352ee288285c8",
+   "client_order_id": "j01a24bf6b9f570e9a4e9ea47bdfc57",
    "created_at_ms": 1795000005000,
    "exchange_order_id": "paper-26",
    "fill_ids": [
@@ -4683,11 +4683,11 @@
    ],
    "filled_base": "0.01",
    "instrument_id": "mock:perp:BTCUSD",
-   "intent_id": "01a2430b-8871-73d3-9352-ee288285c8b5",
+   "intent_id": "01a24bf6-b9f5-70e9-a4e9-ea47bdfc575e",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-8872-7285-bdcd-8310f3765978",
+   "order_id": "01a24bf6-b9f7-713b-a7f8-7b46a02d09f5",
    "order_type": "market",
    "outbox": [
     {
@@ -4721,17 +4721,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b888471d5b52abdd2392d3a",
+   "client_order_id": "j01a24bf6ba1a7112aa6231c0a68db7",
    "created_at_ms": 1795000006000,
    "exchange_order_id": null,
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:ETHUSD",
-   "intent_id": "01a2430b-8884-71d5-b52a-bdd2392d3af3",
+   "intent_id": "01a24bf6-ba1a-7112-aa62-31c0a68db719",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-8885-71f3-b32b-ea38f2846abb",
+   "order_id": "01a24bf6-ba1b-71b3-8ca4-d04bf35995b2",
    "order_type": "market",
    "outbox": [
     {
@@ -4765,17 +4765,17 @@
   {
    "account_id": "acct-paper-tenant-a",
    "avg_fill_price": null,
-   "client_order_id": "j01a2430b889470a097856ee8870851",
+   "client_order_id": "j01a24bf6ba297295bc40da4feb8cdd",
    "created_at_ms": 1795000006000,
    "exchange_order_id": null,
    "fill_ids": [],
    "filled_base": "0",
    "instrument_id": "mock:perp:SOLUSD",
-   "intent_id": "01a2430b-8894-70a0-9785-6ee88708516d",
+   "intent_id": "01a24bf6-ba29-7295-bc40-da4feb8cdd34",
    "limit_price": null,
    "manual_intervention": false,
    "mode": "PAPER",
-   "order_id": "01a2430b-8895-716a-a9d5-172b4fa703c7",
+   "order_id": "01a24bf6-ba2b-7178-a700-2fa010124888",
    "order_type": "market",
    "outbox": [
     {
@@ -4838,12 +4838,12 @@
   }
  ],
  "realized": {
-  "acct-binance-a15712046a03": "0",
+  "acct-binance-ba977205b56a": "0",
   "acct-paper-tenant-a": "-1.5220006",
   "acct-paper-tenant-b": "-0.4749995"
  },
  "reservations": {
-  "acct-binance-a15712046a03": {
+  "acct-binance-ba977205b56a": {
    "ALL": "0",
    "LIVE": "0",
    "PAPER": "0",
@@ -4863,7 +4863,7 @@
   }
  },
  "risk_limits": {
-  "tenant-a|acct-binance-a15712046a03": null,
+  "tenant-a|acct-binance-ba977205b56a": null,
   "tenant-a|acct-paper-tenant-a": {
    "max_account_notional": "1000000",
    "max_book_age_ms": "15000",
@@ -4880,5 +4880,81 @@
    "reject_window_ms": "60000"
   },
   "tenant-b|acct-paper-tenant-b": null
+ },
+ "simulator": {
+  "PAPER": {
+   "exchange_order_ids": [
+    "paper-1",
+    "paper-12",
+    "paper-14",
+    "paper-16",
+    "paper-19",
+    "paper-22",
+    "paper-24",
+    "paper-26",
+    "paper-4",
+    "paper-6",
+    "paper-9"
+   ],
+   "ledger": [
+    {
+     "account_id": "acct-paper-tenant-a",
+     "exchange_fill_id": "paper-fill-1",
+     "realized_pnl": "-0.4750005",
+     "settlement": null
+    },
+    {
+     "account_id": "acct-paper-tenant-a",
+     "exchange_fill_id": "paper-fill-2",
+     "realized_pnl": "-0.4750005",
+     "settlement": null
+    },
+    {
+     "account_id": "acct-paper-tenant-a",
+     "exchange_fill_id": "paper-fill-3",
+     "realized_pnl": "-0.4769995",
+     "settlement": null
+    },
+    {
+     "account_id": "acct-paper-tenant-a",
+     "exchange_fill_id": "paper-fill-4",
+     "realized_pnl": "-0.0950001",
+     "settlement": null
+    },
+    {
+     "account_id": "acct-paper-tenant-b",
+     "exchange_fill_id": "paper-fill-5",
+     "realized_pnl": "-0.4749995",
+     "settlement": null
+    }
+   ],
+   "orders": {
+    "acct-paper-tenant-a|j01a24bf6b8f472b69a4a3fe9d56eff": {
+     "accepted_ms": 1795000001000,
+     "triggered": false
+    },
+    "acct-paper-tenant-a|j01a24bf6b93a7103970517717c3113-sl": {
+     "accepted_ms": 1795000003000,
+     "triggered": false
+    },
+    "acct-paper-tenant-a|j01a24bf6b93a7103970517717c3113-tp1": {
+     "accepted_ms": 1795000003000,
+     "triggered": false
+    },
+    "acct-paper-tenant-a|j01a24bf6b9a570aa8c92e06fdfc7ad-sl": {
+     "accepted_ms": 1795000005000,
+     "triggered": false
+    },
+    "acct-paper-tenant-a|j01a24bf6b9a570aa8c92e06fdfc7ad-tp1": {
+     "accepted_ms": 1795000005000,
+     "triggered": false
+    }
+   }
+  },
+  "SHADOW": {
+   "exchange_order_ids": [],
+   "ledger": [],
+   "orders": {}
+  }
  }
 }

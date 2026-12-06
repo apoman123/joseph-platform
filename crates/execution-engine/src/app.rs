@@ -7,15 +7,17 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use joseph_execution_core::demo_market::{DemoMarket, MOCK_BTC, MOCK_ETH, MOCK_SOL};
+use joseph_execution_core::enums::OrderMode;
 use joseph_execution_core::memory::{SystemClock, Uuid7Ids};
 use joseph_execution_core::oms::kill_switch::KillSwitchService;
 use joseph_execution_core::oms::live::LiveGate;
 use joseph_execution_core::oms::preview::PreviewSigner;
 use joseph_execution_core::oms::service::{Oms, OmsDeps, OmsSettings};
-use joseph_execution_core::paper::PaperVenue;
+use joseph_execution_core::oms::simulators;
+use joseph_execution_core::paper::{PaperVenue, QuoteCache};
 use joseph_execution_core::ports::{
     AdapterResolver, Clock, CredentialVault, EventPublisher, IdGenerator, MarketData, Metrics,
-    StepUpVerifier,
+    PortResult, StepUpVerifier,
 };
 use joseph_execution_core::reconciliation::Reconciler;
 use joseph_execution_core::risk::gateway::RiskGateway;
@@ -144,6 +146,23 @@ impl std::fmt::Debug for Engine {
 }
 
 impl Engine {
+    /// Rebuilds the PAPER and SHADOW simulators from the database (Python
+    /// `bootstrap.restore_simulators`). Called once at start, after the
+    /// writer lock is held and before any loop or request runs.
+    ///
+    /// # Errors
+    ///
+    /// A storage failure while reading.
+    pub fn restore_simulators(&self) -> PortResult<()> {
+        simulators::restore(
+            self.store.as_ref(),
+            &[
+                (OrderMode::Paper, self.paper.as_ref()),
+                (OrderMode::Shadow, self.shadow.simulator().as_ref()),
+            ],
+        )
+    }
+
     /// Builds the engine from `settings` with `overrides`.
     ///
     /// # Errors
@@ -180,6 +199,19 @@ impl Engine {
             Some(market) => market.clone(),
             None => Arc::new(HttpMarketData::new(&settings.market_url)?),
         };
+        // Both simulators share one quote cache. Real prices cost venue
+        // requests, so resting orders reuse a recent quote; DEMO prices are
+        // free and walk every tick.
+        let quote_interval_ms = if demo_market.is_none() {
+            i64::try_from(settings.sim_quote_interval_ms).unwrap_or(i64::MAX)
+        } else {
+            0
+        };
+        let quotes = Arc::new(QuoteCache::new(
+            Arc::clone(&market_port),
+            Arc::clone(&clock),
+            quote_interval_ms,
+        ));
         let paper = overrides.paper.unwrap_or_else(|| {
             let cash: HashMap<String, rust_decimal::Decimal> = settings
                 .paper_twd_starting_cash
@@ -187,12 +219,14 @@ impl Engine {
                 .unwrap_or_default();
             Arc::new(
                 PaperVenue::new(Arc::clone(&market_port), Arc::clone(&clock), "paper")
-                    .with_equity(settings.paper_starting_equity, cash),
+                    .with_equity(settings.paper_starting_equity, cash)
+                    .with_quotes(Arc::clone(&quotes)),
             )
         });
-        let shadow = Arc::new(ShadowVenue::new(
+        let shadow = Arc::new(ShadowVenue::with_quotes(
             Arc::clone(&market_port),
             Arc::clone(&clock),
+            quotes,
         ));
         let vault = Arc::new(AesGcmVault::new(
             &settings.vault_master_key,
