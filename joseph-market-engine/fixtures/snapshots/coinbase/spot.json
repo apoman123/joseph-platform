@@ -1,0 +1,42 @@
+{
+  "description": "Ticker of BTC-USD; Coinbase's ticker has no 24-hour reference, so no change.",
+  "instrument_id": "coinbase:spot:BTC-USD",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.exchange.coinbase.com/products",
+      "status": 200,
+      "body": "[{\"id\":\"BTC-USD\",\"base_currency\":\"BTC\",\"quote_currency\":\"USD\",\"quote_increment\":\"0.01\",\"base_increment\":\"0.00000001\",\"display_name\":\"BTC-USD\",\"min_market_funds\":\"1\",\"status\":\"online\",\"trading_disabled\":false}]"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.exchange.coinbase.com/products/BTC-USD/ticker",
+      "status": 200,
+      "body": "{\"ask\":\"45990.21\",\"bid\":\"45990.20\",\"volume\":\"10234.56789012\",\"trade_id\":912345678,\"price\":\"45990.20\",\"size\":\"0.00012000\",\"time\":\"2026-12-06T14:59:59.876543Z\",\"rfq_volume\":\"12.5\"}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "coinbase:spot:BTC-USD",
+    "last": "45990.2",
+    "mark": null,
+    "index": null,
+    "best_bid": "45990.2",
+    "best_ask": "45990.21",
+    "spread_pct": "0.000022",
+    "turnover_24h_quote": null,
+    "volume_24h_base": "10234.56789012",
+    "change_24h_pct": null,
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "coinbase.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.exchange.coinbase.com/products/BTC-USD/ticker?",
+    "GET api.exchange.coinbase.com/products?"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "description": "Captured USDT-FUTURES contracts and BTCUSDT ticker: mark, index, funding, open interest and 24h statistics.",
+  "instrument_id": "bitget:perp:BTCUSDT",
+  "now_ms": 1795277531500,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES",
+      "status": 200,
+      "body": "{\"code\":\"00000\",\"data\":[{\"baseCoin\":\"BTC\",\"buyLimitPriceRatio\":\"0.05\",\"deliveryPeriod\":\"\",\"deliveryStartTime\":\"\",\"deliveryTime\":\"\",\"feeRateUpRatio\":\"0.005\",\"fundInterval\":\"8\",\"isRwa\":\"NO\",\"launchTime\":\"\",\"limitOpenTime\":\"-1\",\"maintainTime\":\"\",\"makerFeeRate\":\"0.0002\",\"maxLever\":\"150\",\"maxMarketOrderQty\":\"220\",\"maxOrderQty\":\"1200\",\"maxPositionNum\":\"200\",\"maxProductOrderNum\":\"1000\",\"maxSymbolOrderNum\":\"200\",\"minLever\":\"1\",\"minTradeNum\":\"0.0001\",\"minTradeUSDT\":\"5\",\"offTime\":\"-1\",\"openCostUpRatio\":\"0.01\",\"openTime\":\"\",\"posLimit\":\"0.2\",\"priceEndStep\":\"1\",\"pricePlace\":\"1\",\"quoteCoin\":\"USDT\",\"sellLimitPriceRatio\":\"0.05\",\"sizeMultiplier\":\"0.0001\",\"supportMarginCoins\":[\"USDT\"],\"symbol\":\"BTCUSDT\",\"symbolStatus\":\"normal\",\"symbolType\":\"perpetual\",\"takerFeeRate\":\"0.0006\",\"volumePlace\":\"4\"},{\"baseCoin\":\"ETH\",\"buyLimitPriceRatio\":\"0.05\",\"deliveryPeriod\":\"\",\"deliveryStartTime\":\"\",\"deliveryTime\":\"\",\"feeRateUpRatio\":\"0.005\",\"fundInterval\":\"8\",\"isRwa\":\"NO\",\"launchTime\":\"\",\"limitOpenTime\":\"-1\",\"maintainTime\":\"\",\"makerFeeRate\":\"0.0002\",\"maxLever\":\"150\",\"maxMarketOrderQty\":\"1900\",\"maxOrderQty\":\"9900\",\"maxPositionNum\":\"200\",\"maxProductOrderNum\":\"1000\",\"maxSymbolOrderNum\":\"200\",\"minLever\":\"1\",\"minTradeNum\":\"0.01\",\"minTradeUSDT\":\"5\",\"offTime\":\"-1\",\"openCostUpRatio\":\"0.01\",\"openTime\":\"\",\"posLimit\":\"0.1\",\"priceEndStep\":\"1\",\"pricePlace\":\"2\",\"quoteCoin\":\"USDT\",\"sellLimitPriceRatio\":\"0.05\",\"sizeMultiplier\":\"0.01\",\"supportMarginCoins\":[\"USDT\"],\"symbol\":\"ETHUSDT\",\"symbolStatus\":\"normal\",\"symbolType\":\"perpetual\",\"takerFeeRate\":\"0.0006\",\"volumePlace\":\"2\"},{\"baseCoin\":\"PAXG\",\"buyLimitPriceRatio\":\"0.07\",\"deliveryPeriod\":\"\",\"deliveryStartTime\":\"\",\"deliveryTime\":\"\",\"feeRateUpRatio\":\"0.005\",\"fundInterval\":\"4\",\"isRwa\":\"YES\",\"launchTime\":\"\",\"limitOpenTime\":\"-1\",\"maintainTime\":\"\",\"makerFeeRate\":\"0.0002\",\"maxLever\":\"50\",\"maxMarketOrderQty\":\"110\",\"maxOrderQty\":\"890\",\"maxPositionNum\":\"200\",\"maxProductOrderNum\":\"1000\",\"maxSymbolOrderNum\":\"200\",\"minLever\":\"1\",\"minTradeNum\":\"0.001\",\"minTradeUSDT\":\"5\",\"offTime\":\"-1\",\"openCostUpRatio\":\"0.01\",\"openTime\":\"1719652800000\",\"posLimit\":\"0.15\",\"priceEndStep\":\"1\",\"pricePlace\":\"2\",\"quoteCoin\":\"USDT\",\"sellLimitPriceRatio\":\"0.07\",\"sizeMultiplier\":\"0.001\",\"supportMarginCoins\":[\"USDT\"],\"symbol\":\"PAXGUSDT\",\"symbolStatus\":\"normal\",\"symbolType\":\"perpetual\",\"takerFeeRate\":\"0.0006\",\"volumePlace\":\"3\"}],\"msg\":\"success\",\"requestTime\":1795277530792}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bitget.com/api/v2/mix/market/ticker?productType=USDT-FUTURES&symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\"code\":\"00000\",\"data\":[{\"askPr\":\"59774.9\",\"askSz\":\"4.4802\",\"baseVolume\":\"105632.5326\",\"bidPr\":\"59774.8\",\"bidSz\":\"1.5791\",\"change24h\":\"0.00077\",\"changeUtc24h\":\"0.01446\",\"deliveryStartTime\":null,\"deliveryStatus\":\"\",\"deliveryTime\":null,\"fundingRate\":\"-0.000008\",\"high24h\":\"60972\",\"holdingAmount\":\"34241.126799999977\",\"indexPrice\":\"59812.4556521739130431\",\"lastPr\":\"59774.9\",\"low24h\":\"55098.5\",\"markPrice\":\"59774.9\",\"open24h\":\"59729\",\"openUtc\":\"58920.1\",\"quoteVolume\":\"6144376687.95089\",\"symbol\":\"BTCUSDT\",\"ts\":\"1795277530934\",\"usdtVolume\":\"6144376687.95089\"}],\"msg\":\"success\",\"requestTime\":1795277530933}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "bitget:perp:BTCUSDT",
+    "last": "59774.9",
+    "mark": "59774.9",
+    "index": "59812.4556521739130431",
+    "best_bid": "59774.8",
+    "best_ask": "59774.9",
+    "spread_pct": "0.000167",
+    "turnover_24h_quote": "6144376687.95089",
+    "volume_24h_base": "105632.5326",
+    "change_24h_pct": "0.077",
+    "funding": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "rate": "-0.000008",
+      "interval_hours": 8.0,
+      "normalized_8h_pct": "-0.0008",
+      "kind": "PREDICTED",
+      "effective_time_ms": 1795277530934,
+      "next_funding_ms": null,
+      "source": "bitget.rest",
+      "as_of_ms": 1795277530934
+    },
+    "open_interest": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "base_quantity": "34241.126799999977",
+      "notional_usd": "2046759930.3573186251773",
+      "mark_price": "59774.9",
+      "source": "bitget.rest",
+      "as_of_ms": 1795277530934
+    },
+    "feed_state": "LIVE",
+    "source": "bitget.rest",
+    "as_of_ms": 1795277530934,
+    "data_age_ms": 566,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES",
+    "GET api.bitget.com/api/v2/mix/market/ticker?productType=USDT-FUTURES&symbol=BTCUSDT"
+  ]
+}

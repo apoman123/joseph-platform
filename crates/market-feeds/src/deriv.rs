@@ -150,7 +150,7 @@ pub struct Deriv {
 
 /// Returns the Deriv underlying symbol of `instrument`. Returns
 /// InvalidRequest for other venues, market types or symbol syntax.
-fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
     let invalid = MarketError::InvalidRequest("invalid Deriv market ID");
     if instrument.venue() != Venue::Deriv || instrument.market_type() != MarketType::Spot {
         return Err(invalid);
@@ -519,7 +519,7 @@ enum Failure {
 /// `MAX_CONNECTIONS` requests run at once, each on its own connection;
 /// a connection returns to the pool after a complete reply and is dropped
 /// after a transport error, a timeout or `IDLE_REUSE` of inactivity.
-struct Pool {
+pub(crate) struct Pool {
     /// Public WebSocket URL.
     url: String,
     /// Connections free for reuse, most recently used last.
@@ -532,7 +532,7 @@ struct Pool {
 
 impl Pool {
     /// Creates an empty pool for `url`.
-    fn new(url: String) -> Self {
+    pub(crate) fn new(url: String) -> Self {
         Self {
             url,
             idle: Mutex::new(Vec::new()),
@@ -546,7 +546,7 @@ impl Pool {
     /// to be closed is replaced once by a new connection. Returns
     /// RateLimited for a throttled handshake and Unavailable for transport
     /// failures or a timeout.
-    async fn request(&self, mut request: Value) -> Result<String, MarketError> {
+    pub(crate) async fn request(&self, mut request: Value) -> Result<String, MarketError> {
         let _permit = self
             .permits
             .acquire()
@@ -712,7 +712,7 @@ struct Ohlc {
 /// Maps a Deriv error `code`: throttles return RateLimited, rejected
 /// symbols or parameters return InvalidRequest and anything else returns
 /// Unavailable.
-fn venue_error(code: &str) -> MarketError {
+pub(crate) fn venue_error(code: &str) -> MarketError {
     match code {
         "RateLimit" => MarketError::RateLimited,
         "InvalidSymbol" | "InputValidationFailed" | "ValidationError" | "NotFound" => {
@@ -723,7 +723,7 @@ fn venue_error(code: &str) -> MarketError {
 }
 
 /// Parses a Deriv price written as a decimal string or a JSON number.
-fn price(raw: &Value) -> Result<Decimal, MarketError> {
+pub(crate) fn price(raw: &Value) -> Result<Decimal, MarketError> {
     match raw {
         Value::String(text) => exact_decimal(text),
         Value::Number(number) => number_decimal(number),

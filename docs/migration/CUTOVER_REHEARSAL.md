@@ -518,14 +518,17 @@ Large gaps, reported rather than fixed:
    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
    | Python / Python | filled | filled, filled | filled | filled | filled | filled | filled | filled | filled | refused (no book) |
    | Python / Rust (`JOSEPH_MARKET_GATEWAY=http`) | filled | filled, filled | filled | filled | filled | filled | filled | filled | filled | refused (no book) |
+   | Rust / Rust | filled | filled, filled | filled | filled | filled | filled | filled | filled | filled | refused (no book) |
+   | Rust / Python | filled | filled, filled | filled | filled | filled | filled | filled | filled | filled | refused (no book) |
 
    Every book came from the venue WebSocket (`*.ws`, not stale, 0.2–3.4 s
    for the first request, Coinbase slowest for its ~4 MB snapshot; Kraken
    `checksum_verified: true`), from both Market services, including the
-   Rust-only Binance spot, OKX swap and Bitget spot books. Against the Rust
-   Market service the same orders are refused by `liquidity.spread`
-   ("Spread unknown"): its live `/v1/market/snapshot` carries no best bid
-   and ask, a snapshot gap outside the order book.
+   Rust-only Binance spot, OKX swap and Bitget spot books. The Rust rows
+   needed the Rust Market snapshot to carry what the Python one does: the
+   Rust service now builds `/v1/market/snapshot` from the same venue ticker
+   endpoints as Python (replayed against Python goldens), and both services
+   take the best bid and ask from the instrument's open live book.
 6. **No Compose service or image for the Rust Execution service**, so its
    cutover cannot yet be rehearsed through `deploy/`.
 7. **SQLite on a slow disk.** On this host's root disk the services

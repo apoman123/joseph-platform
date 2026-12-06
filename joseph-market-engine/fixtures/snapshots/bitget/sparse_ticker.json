@@ -1,0 +1,52 @@
+{
+  "description": "PAXGUSDT (4 h funding) with an empty mark, change and time: no open interest, the receipt time as observation time.",
+  "instrument_id": "bitget:perp:PAXGUSDT",
+  "now_ms": 1795277531500,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES",
+      "status": 200,
+      "body": "{\"code\":\"00000\",\"data\":[{\"baseCoin\":\"BTC\",\"buyLimitPriceRatio\":\"0.05\",\"deliveryPeriod\":\"\",\"deliveryStartTime\":\"\",\"deliveryTime\":\"\",\"feeRateUpRatio\":\"0.005\",\"fundInterval\":\"8\",\"isRwa\":\"NO\",\"launchTime\":\"\",\"limitOpenTime\":\"-1\",\"maintainTime\":\"\",\"makerFeeRate\":\"0.0002\",\"maxLever\":\"150\",\"maxMarketOrderQty\":\"220\",\"maxOrderQty\":\"1200\",\"maxPositionNum\":\"200\",\"maxProductOrderNum\":\"1000\",\"maxSymbolOrderNum\":\"200\",\"minLever\":\"1\",\"minTradeNum\":\"0.0001\",\"minTradeUSDT\":\"5\",\"offTime\":\"-1\",\"openCostUpRatio\":\"0.01\",\"openTime\":\"\",\"posLimit\":\"0.2\",\"priceEndStep\":\"1\",\"pricePlace\":\"1\",\"quoteCoin\":\"USDT\",\"sellLimitPriceRatio\":\"0.05\",\"sizeMultiplier\":\"0.0001\",\"supportMarginCoins\":[\"USDT\"],\"symbol\":\"BTCUSDT\",\"symbolStatus\":\"normal\",\"symbolType\":\"perpetual\",\"takerFeeRate\":\"0.0006\",\"volumePlace\":\"4\"},{\"baseCoin\":\"ETH\",\"buyLimitPriceRatio\":\"0.05\",\"deliveryPeriod\":\"\",\"deliveryStartTime\":\"\",\"deliveryTime\":\"\",\"feeRateUpRatio\":\"0.005\",\"fundInterval\":\"8\",\"isRwa\":\"NO\",\"launchTime\":\"\",\"limitOpenTime\":\"-1\",\"maintainTime\":\"\",\"makerFeeRate\":\"0.0002\",\"maxLever\":\"150\",\"maxMarketOrderQty\":\"1900\",\"maxOrderQty\":\"9900\",\"maxPositionNum\":\"200\",\"maxProductOrderNum\":\"1000\",\"maxSymbolOrderNum\":\"200\",\"minLever\":\"1\",\"minTradeNum\":\"0.01\",\"minTradeUSDT\":\"5\",\"offTime\":\"-1\",\"openCostUpRatio\":\"0.01\",\"openTime\":\"\",\"posLimit\":\"0.1\",\"priceEndStep\":\"1\",\"pricePlace\":\"2\",\"quoteCoin\":\"USDT\",\"sellLimitPriceRatio\":\"0.05\",\"sizeMultiplier\":\"0.01\",\"supportMarginCoins\":[\"USDT\"],\"symbol\":\"ETHUSDT\",\"symbolStatus\":\"normal\",\"symbolType\":\"perpetual\",\"takerFeeRate\":\"0.0006\",\"volumePlace\":\"2\"},{\"baseCoin\":\"PAXG\",\"buyLimitPriceRatio\":\"0.07\",\"deliveryPeriod\":\"\",\"deliveryStartTime\":\"\",\"deliveryTime\":\"\",\"feeRateUpRatio\":\"0.005\",\"fundInterval\":\"4\",\"isRwa\":\"YES\",\"launchTime\":\"\",\"limitOpenTime\":\"-1\",\"maintainTime\":\"\",\"makerFeeRate\":\"0.0002\",\"maxLever\":\"50\",\"maxMarketOrderQty\":\"110\",\"maxOrderQty\":\"890\",\"maxPositionNum\":\"200\",\"maxProductOrderNum\":\"1000\",\"maxSymbolOrderNum\":\"200\",\"minLever\":\"1\",\"minTradeNum\":\"0.001\",\"minTradeUSDT\":\"5\",\"offTime\":\"-1\",\"openCostUpRatio\":\"0.01\",\"openTime\":\"1719652800000\",\"posLimit\":\"0.15\",\"priceEndStep\":\"1\",\"pricePlace\":\"2\",\"quoteCoin\":\"USDT\",\"sellLimitPriceRatio\":\"0.07\",\"sizeMultiplier\":\"0.001\",\"supportMarginCoins\":[\"USDT\"],\"symbol\":\"PAXGUSDT\",\"symbolStatus\":\"normal\",\"symbolType\":\"perpetual\",\"takerFeeRate\":\"0.0006\",\"volumePlace\":\"3\"}],\"msg\":\"success\",\"requestTime\":1795277530792}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bitget.com/api/v2/mix/market/ticker?productType=USDT-FUTURES&symbol=PAXGUSDT",
+      "status": 200,
+      "body": "{\"code\":\"00000\",\"msg\":\"success\",\"requestTime\":1795277530933,\"data\":[{\"symbol\":\"PAXGUSDT\",\"lastPr\":\"4021.37\",\"askPr\":\"4021.5\",\"bidPr\":\"4021.2\",\"markPrice\":\"\",\"indexPrice\":\"4020.9\",\"fundingRate\":\"0.0001\",\"change24h\":\"\",\"baseVolume\":\"0\",\"quoteVolume\":\"0\",\"ts\":\"\"}]}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "bitget:perp:PAXGUSDT",
+    "last": "4021.37",
+    "mark": null,
+    "index": "4020.9",
+    "best_bid": "4021.2",
+    "best_ask": "4021.5",
+    "spread_pct": "0.00746",
+    "turnover_24h_quote": "0",
+    "volume_24h_base": "0",
+    "change_24h_pct": null,
+    "funding": {
+      "instrument_id": "bitget:perp:PAXGUSDT",
+      "rate": "0.0001",
+      "interval_hours": 4.0,
+      "normalized_8h_pct": "0.02",
+      "kind": "PREDICTED",
+      "effective_time_ms": 1795277531500,
+      "next_funding_ms": null,
+      "source": "bitget.rest",
+      "as_of_ms": 1795277531500
+    },
+    "open_interest": null,
+    "feed_state": "LIVE",
+    "source": "bitget.rest",
+    "as_of_ms": 1795277531500,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES",
+    "GET api.bitget.com/api/v2/mix/market/ticker?productType=USDT-FUTURES&symbol=PAXGUSDT"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "description": "An unlisted pair: Python finds no catalog row, Kraken answers EQuery:Unknown asset pair.",
+  "instrument_id": "kraken:spot:NOPEUSD",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.kraken.com/0/public/AssetPairs",
+      "status": 200,
+      "body": "{\"error\":[],\"result\":{\"XXBTZUSD\":{\"altname\":\"XBTUSD\",\"wsname\":\"XBT/USD\",\"base\":\"XXBT\",\"quote\":\"ZUSD\",\"pair_decimals\":1,\"lot_decimals\":8,\"ordermin\":\"0.00005\",\"costmin\":\"0.5\",\"tick_size\":\"0.1\",\"status\":\"online\"}}}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.kraken.com/0/public/Ticker?pair=NOPEUSD",
+      "status": 200,
+      "body": "{\"error\":[\"EQuery:Unknown asset pair\"]}"
+    }
+  ],
+  "expected": {
+    "error": "NOT_FOUND"
+  },
+  "python_requests": [
+    "GET api.kraken.com/0/public/AssetPairs?"
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "description": "Latest frxEURUSD tick of ticks_history: last only, POLL from deriv.history.",
+  "instrument_id": "deriv:spot:frxEURUSD",
+  "now_ms": 1795277533000,
+  "ws": [
+    {
+      "request": {
+        "active_symbols": "brief"
+      },
+      "reply": {
+        "echo_req": {
+          "active_symbols": "brief"
+        },
+        "msg_type": "active_symbols",
+        "active_symbols": [
+          {
+            "exchange_is_open": 1,
+            "is_trading_suspended": 0,
+            "market": "forex",
+            "pip_size": 1e-05,
+            "submarket": "major_pairs",
+            "underlying_symbol": "frxEURUSD",
+            "underlying_symbol_name": "EUR/USD"
+          },
+          {
+            "exchange_is_open": 1,
+            "is_trading_suspended": 0,
+            "market": "cryptocurrency",
+            "pip_size": 0.01,
+            "submarket": "non_stable_coin",
+            "underlying_symbol": "cryBTCUSD",
+            "underlying_symbol_name": "BTC/USD"
+          },
+          {
+            "exchange_is_open": 1,
+            "is_trading_suspended": 0,
+            "market": "synthetic_index",
+            "pip_size": 0.01,
+            "submarket": "random_index",
+            "underlying_symbol": "R_100",
+            "underlying_symbol_name": "Volatility 100 Index"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "ticks_history": "frxEURUSD",
+        "style": "ticks",
+        "end": "latest",
+        "count": 1
+      },
+      "reply": {
+        "echo_req": {
+          "ticks_history": "frxEURUSD",
+          "style": "ticks",
+          "end": "latest",
+          "count": 1
+        },
+        "msg_type": "history",
+        "pip_size": 5,
+        "history": {
+          "prices": [
+            1.08123
+          ],
+          "times": [
+            1795277532
+          ]
+        }
+      }
+    }
+  ],
+  "expected": {
+    "instrument_id": "deriv:spot:frxEURUSD",
+    "last": "1.08123",
+    "mark": null,
+    "index": null,
+    "best_bid": null,
+    "best_ask": null,
+    "spread_pct": null,
+    "turnover_24h_quote": null,
+    "volume_24h_base": null,
+    "change_24h_pct": null,
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "deriv.history",
+    "as_of_ms": 1795277533000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "WS {\"active_symbols\":\"brief\"}",
+    "WS {\"count\":1,\"end\":\"latest\",\"style\":\"ticks\",\"ticks_history\":\"frxEURUSD\"}"
+  ]
+}

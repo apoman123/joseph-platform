@@ -25,3 +25,9 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+joseph-contracts = { path = "../contracts" }
+joseph-market-core = { path = "../market-core" }
+joseph-market-engine = { path = "../market-engine" }
+joseph-market-feeds = { path = "../market-feeds" }

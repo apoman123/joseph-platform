@@ -1,0 +1,42 @@
+{
+  "description": "Spot ticker of BTC-USDT; the change comes from open24h.",
+  "instrument_id": "okx:spot:BTC-USDT",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://www.okx.com/api/v5/public/instruments?instType=SPOT",
+      "status": 200,
+      "body": "{\"code\":\"0\",\"msg\":\"\",\"data\":[{\"instType\":\"SPOT\",\"instId\":\"BTC-USDT\",\"baseCcy\":\"BTC\",\"quoteCcy\":\"USDT\",\"state\":\"live\",\"tickSz\":\"0.1\",\"lotSz\":\"0.00000001\",\"minSz\":\"0.00001\"}]}"
+    },
+    {
+      "method": "GET",
+      "url": "https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT",
+      "status": 200,
+      "body": "{\"code\":\"0\",\"msg\":\"\",\"data\":[{\"instType\":\"SPOT\",\"instId\":\"BTC-USDT\",\"last\":\"45990.1\",\"lastSz\":\"0.0001\",\"askPx\":\"45990.2\",\"askSz\":\"0.5\",\"bidPx\":\"45990.1\",\"bidSz\":\"1.25\",\"open24h\":\"45312.7\",\"high24h\":\"46210\",\"low24h\":\"45100\",\"volCcy24h\":\"390123456.78901234\",\"vol24h\":\"8512.34567891\",\"ts\":\"1796569999880\",\"sodUtc0\":\"45500\",\"sodUtc8\":\"45600\"}]}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "okx:spot:BTC-USDT",
+    "last": "45990.1",
+    "mark": null,
+    "index": null,
+    "best_bid": "45990.1",
+    "best_ask": "45990.2",
+    "spread_pct": "0.000217",
+    "turnover_24h_quote": "390123456.78901234",
+    "volume_24h_base": "8512.34567891",
+    "change_24h_pct": "1.494945125759444923829301719",
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "okx.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET www.okx.com/api/v5/market/ticker?instId=BTC-USDT",
+    "GET www.okx.com/api/v5/public/instruments?instType=SPOT"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "description": "An unlisted pair: Python finds no catalog row, OKX answers 51001.",
+  "instrument_id": "okx:spot:NOPE-USDT",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://www.okx.com/api/v5/public/instruments?instType=SPOT",
+      "status": 200,
+      "body": "{\"code\":\"0\",\"msg\":\"\",\"data\":[{\"instType\":\"SPOT\",\"instId\":\"BTC-USDT\",\"baseCcy\":\"BTC\",\"quoteCcy\":\"USDT\",\"state\":\"live\",\"tickSz\":\"0.1\",\"lotSz\":\"0.00000001\",\"minSz\":\"0.00001\"}]}"
+    },
+    {
+      "method": "GET",
+      "url": "https://www.okx.com/api/v5/market/ticker?instId=NOPE-USDT",
+      "status": 200,
+      "body": "{\"code\":\"51001\",\"msg\":\"\",\"data\":[]}"
+    }
+  ],
+  "expected": {
+    "error": "NOT_FOUND"
+  },
+  "python_requests": [
+    "GET www.okx.com/api/v5/public/instruments?instType=SPOT"
+  ]
+}

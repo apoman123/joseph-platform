@@ -37,6 +37,9 @@ pub struct V1Options {
     pub instruments: Arc<dyn instruments::InstrumentDirectory>,
     /// Snapshot source, or `None` to derive snapshots from candles.
     pub snapshots: Option<Arc<dyn snapshot::SnapshotPort>>,
+    /// Venue ticker snapshots; other venues derive snapshots from candles.
+    /// Unused when `snapshots` is set.
+    pub venue_snapshots: Vec<(Venue, Arc<dyn snapshot::SnapshotPort>)>,
     /// Age at which a snapshot is flagged stale, in milliseconds.
     pub stale_after_ms: u64,
     /// Stream retention and per-client queue bounds.
@@ -61,6 +64,7 @@ impl Default for V1Options {
             auth: auth::AuthPolicy::default(),
             instruments: Arc::new(instruments::StaticDirectory::default()),
             snapshots: None,
+            venue_snapshots: Vec::new(),
             stale_after_ms: DEFAULT_STALE_AFTER_MS,
             stream: stream::HubLimits::default(),
             venue_status: Vec::new(),
@@ -119,8 +123,19 @@ impl V1 {
     /// Assembles the handlers' services from `market`, `clock` and `options`.
     pub fn new(market: Market, clock: Arc<dyn Clock>, options: V1Options) -> Arc<Self> {
         let snapshots = options.snapshots.unwrap_or_else(|| {
-            Arc::new(snapshot::CandleSnapshots::new(
-                market.clone(),
+            let candles: Arc<dyn snapshot::SnapshotPort> = Arc::new(
+                snapshot::CandleSnapshots::new(market.clone(), clock.clone()),
+            );
+            if options.venue_snapshots.is_empty() {
+                return candles;
+            }
+            let router = options.venue_snapshots.into_iter().fold(
+                joseph_market_core::snapshot::SnapshotRouter::new(candles),
+                |router, (venue, provider)| router.route(venue, provider),
+            );
+            Arc::new(joseph_market_core::snapshot::BookTopSnapshots::new(
+                Arc::new(router),
+                market.books().cloned(),
                 clock.clone(),
             ))
         });

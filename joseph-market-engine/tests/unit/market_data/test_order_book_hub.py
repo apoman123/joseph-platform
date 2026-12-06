@@ -274,3 +274,18 @@ async def test_validates_requests() -> None:
     with pytest.raises(errors.ValidationFailedError):
         await hub.snapshot(okx, 10)
     assert feed.opened == 0
+
+
+async def test_reports_the_top_of_open_books_only() -> None:
+    """Reports the top of an open, fresh book and never opens one."""
+    feed = _Scripted([[_snapshot(1, 100), _delta(2, 101)]])
+    hub = _hub(feed, idle_s=60, wait_s=5)
+    assert hub.live_top(_BYBIT) is None
+    assert feed.opened == 0
+    await hub.snapshot(_BYBIT, 10)
+    assert hub.live_top(_BYBIT) == (
+        decimal.Decimal(101),
+        decimal.Decimal(1_000),
+    )
+    await hub.close()
+    assert hub.live_top(_BYBIT) is None

@@ -1,0 +1,75 @@
+{
+  "description": "A listed symbol that ticks_history rejects as invalid.",
+  "instrument_id": "deriv:spot:cryBTCUSD",
+  "now_ms": 1795277533000,
+  "ws": [
+    {
+      "request": {
+        "active_symbols": "brief"
+      },
+      "reply": {
+        "echo_req": {
+          "active_symbols": "brief"
+        },
+        "msg_type": "active_symbols",
+        "active_symbols": [
+          {
+            "exchange_is_open": 1,
+            "is_trading_suspended": 0,
+            "market": "forex",
+            "pip_size": 1e-05,
+            "submarket": "major_pairs",
+            "underlying_symbol": "frxEURUSD",
+            "underlying_symbol_name": "EUR/USD"
+          },
+          {
+            "exchange_is_open": 1,
+            "is_trading_suspended": 0,
+            "market": "cryptocurrency",
+            "pip_size": 0.01,
+            "submarket": "non_stable_coin",
+            "underlying_symbol": "cryBTCUSD",
+            "underlying_symbol_name": "BTC/USD"
+          },
+          {
+            "exchange_is_open": 1,
+            "is_trading_suspended": 0,
+            "market": "synthetic_index",
+            "pip_size": 0.01,
+            "submarket": "random_index",
+            "underlying_symbol": "R_100",
+            "underlying_symbol_name": "Volatility 100 Index"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "ticks_history": "cryBTCUSD",
+        "style": "ticks",
+        "end": "latest",
+        "count": 1
+      },
+      "reply": {
+        "echo_req": {
+          "ticks_history": "cryBTCUSD",
+          "style": "ticks",
+          "end": "latest",
+          "count": 1
+        },
+        "msg_type": "history",
+        "error": {
+          "code": "InvalidSymbol",
+          "message": "Symbol cryBTCUSD is invalid."
+        }
+      }
+    }
+  ],
+  "expected": {
+    "error": "NOT_FOUND"
+  },
+  "python_requests": [
+    "WS {\"active_symbols\":\"brief\"}",
+    "WS {\"count\":1,\"end\":\"latest\",\"style\":\"ticks\",\"ticks_history\":\"cryBTCUSD\"}"
+  ]
+}

@@ -143,7 +143,7 @@ const MAX_DEX: usize = 16;
 /// Returns InvalidRequest for other venues or market types and for names
 /// other than 1–32 ASCII letters and digits, optionally preceded by a dex of
 /// 1–16 lowercase ASCII letters and digits and a slash.
-fn coin(instrument: &Instrument) -> Result<String, MarketError> {
+pub(crate) fn coin(instrument: &Instrument) -> Result<String, MarketError> {
     let id = instrument.venue_market_id();
     let (dex, name) = match id.split_once('/') {
         Some((dex, name)) => (Some(dex), name),
@@ -174,7 +174,7 @@ fn coin(instrument: &Instrument) -> Result<String, MarketError> {
 
 /// Returns the `metaAndAssetCtxs` request of the dex listing `instrument`:
 /// the main dex sends no `dex` parameter, a HIP-3 coin names its dex.
-fn contexts_request(instrument: &Instrument) -> Value {
+pub(crate) fn contexts_request(instrument: &Instrument) -> Value {
     match instrument.venue_market_id().split_once('/') {
         Some((dex, _)) => json!({"type": "metaAndAssetCtxs", "dex": dex}),
         None => json!({"type": "metaAndAssetCtxs"}),

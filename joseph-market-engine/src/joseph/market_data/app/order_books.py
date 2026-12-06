@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
+import decimal
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -230,6 +231,33 @@ class OrderBookHub:
             for feed in self._live.values()
             if feed.task is not None and not feed.task.done()
         )
+
+    def live_top(
+        self, instrument: instruments.InstrumentId
+    ) -> tuple[decimal.Decimal, decimal.Decimal] | None:
+        """Returns the best bid and ask of an open, synced, fresh live book.
+
+        Never opens a book.
+
+        Args:
+            instrument: Instrument.
+
+        Returns:
+            ``(best_bid, best_ask)``, or ``None``.
+        """
+        live = self._live.get(instrument)
+        if live is None or live.task is None or live.task.done():
+            return None
+        view = live.book.view(
+            instrument,
+            live.capabilities.live_source,
+            1,
+            self._clock.now_ms(),
+            self._settings.stale_after_ms,
+        )
+        if view.stale or not view.bids or not view.asks:
+            return None
+        return view.bids[0].price, view.asks[0].price
 
     def _feed_of(self, instrument: instruments.InstrumentId) -> BookFeed:
         """Returns the routed feed of ``instrument``.

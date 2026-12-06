@@ -6,7 +6,9 @@ r"""Records Python venue snapshots as goldens for the Rust ticker adapters.
 Each case in ``joseph-market-engine/fixtures/snapshots/{venue}/*.json``
 lists the venue REST ``responses`` a snapshot needs (``method``, full
 ``url`` with its query, optional POST ``json`` body, ``status`` and the
-``body`` text), an ``instrument_id`` and a fixed ``now_ms``. This tool runs
+``body`` text), an ``instrument_id`` and a fixed ``now_ms``; a WebSocket
+venue (Deriv) lists ``ws`` request/``reply`` pairs instead, matched on the
+request without its ``req_id``. This tool runs
 the Python adapter's ``fetch_snapshot`` against those responses only (no
 network) at ``now_ms`` and writes, under ``expected``, the contract
 ``MarketSnapshot`` (stale after 30 s) or the error code, and under
@@ -25,9 +27,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import pathlib
 import sys
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -64,6 +68,58 @@ def request_key(method: str, url: httpx.URL | str, body: Any) -> str:
     return text
 
 
+def ws_key(payload: Any) -> str:
+    """Returns the lookup key of a WebSocket request.
+
+    Args:
+        payload: Request object; ``req_id`` is ignored.
+
+    Returns:
+        ``WS`` and the compact, key-sorted request.
+    """
+    fields = {k: v for k, v in payload.items() if k != "req_id"}
+    return "WS " + json.dumps(fields, sort_keys=True, separators=(",", ":"))
+
+
+class _Replay:
+    """WebSocket connection answering requests from recorded replies."""
+
+    def __init__(self, replies: dict[str, Any], made: list[str]) -> None:
+        """Initializes the connection.
+
+        Args:
+            replies: Recorded reply per request key.
+            made: Request keys seen, appended to.
+        """
+        self._replies = replies
+        self._made = made
+        self._queue: asyncio.Queue[str] = asyncio.Queue()
+
+    async def send(self, message: str) -> None:
+        """Queues the recorded reply of ``message`` with its ``req_id``.
+
+        Args:
+            message: Request text.
+        """
+        payload = json.loads(message)
+        key = ws_key(payload)
+        self._made.append(key)
+        reply = self._replies.get(
+            key, {"error": {"code": "Unexpected", "message": key}}
+        )
+        await self._queue.put(
+            json.dumps({**reply, "req_id": payload.get("req_id")})
+        )
+
+    async def recv(self) -> str:
+        """Returns the next queued reply.
+
+        Returns:
+            Reply text.
+        """
+        return await self._queue.get()
+
+
 async def _run(case: dict[str, Any]) -> dict[str, Any]:
     """Runs one case through the Python adapter.
 
@@ -75,9 +131,25 @@ async def _run(case: dict[str, Any]) -> dict[str, Any]:
     """
     responses = {
         request_key(item["method"], item["url"], item.get("json")): item
-        for item in case["responses"]
+        for item in case.get("responses", [])
     }
     made: list[str] = []
+    replies = {
+        ws_key(item["request"]): item["reply"] for item in case.get("ws", [])
+    }
+
+    @contextlib.asynccontextmanager
+    async def connect(url: str) -> AsyncIterator[_Replay]:
+        """Opens a replaying connection.
+
+        Args:
+            url: Ignored endpoint.
+
+        Yields:
+            The connection.
+        """
+        del url  # Unused.
+        yield _Replay(replies, made)
 
     def handler(request: httpx.Request) -> httpx.Response:
         """Serves the recorded response of ``request``.
@@ -104,6 +176,7 @@ async def _run(case: dict[str, Any]) -> dict[str, Any]:
             [instrument.venue],
             clock.ManualClock(case["now_ms"]),
             client=client,
+            connect=connect,
         )
         adapter = adapters[instrument.venue]
         try:

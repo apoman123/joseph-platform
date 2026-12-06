@@ -13,6 +13,7 @@
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
     BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    snapshot::SnapshotPort,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
@@ -85,6 +86,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut overview = None;
     let mut yahoo_overview: Option<Arc<YahooOverview>> = None;
     let mut books = None;
+    let mut tickers = Vec::new();
     let mut venues = vec![Venue::Binance];
     let mut demo_venue = None;
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
@@ -133,6 +135,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 let (router, routed) = live_router(&list, binance, yahoo, clock.clone())?;
                 venues = routed;
                 books = Some(live_books(&list, clock.clone())?);
+                tickers = live_tickers(&list, clock.clone())?;
                 (clock, Arc::new(router), false)
             }
             _ => {
@@ -174,6 +177,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map(|demo| demo as Arc<dyn joseph_market_engine::api::venues::VenueStatusPort>)
             .into_iter()
             .collect(),
+        venue_snapshots: tickers,
         stale_after_ms: match env::var("JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS") {
             Ok(value) => value.parse()?,
             Err(_) => joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
@@ -486,6 +490,66 @@ fn live_books(venues: &str, clock: Arc<dyn Clock>) -> Result<BookRouter, Box<dyn
         }
     }
     Ok(books)
+}
+
+/// A venue and its ticker snapshot provider.
+type VenueSnapshots = (Venue, Arc<dyn SnapshotPort>);
+
+/// Returns the ticker snapshot provider of each crypto venue in the
+/// comma-separated, already validated `venues` list, timestamping data with
+/// `clock`. Their instruments get the Python service's snapshot (last, mark,
+/// best bid and ask, 24-hour statistics, funding and open interest); other
+/// venues keep the candle-derived snapshot.
+fn live_tickers(
+    venues: &str,
+    clock: Arc<dyn Clock>,
+) -> Result<Vec<VenueSnapshots>, Box<dyn Error>> {
+    use joseph_market_feeds::{
+        binance_ticker::{BinanceTicker, BinanceTickerEndpoints},
+        bitget_ticker::{BitgetTicker, BitgetTickerEndpoints},
+        bybit_ticker::{BybitTicker, BybitTickerEndpoints},
+        coinbase_ticker::{CoinbaseTicker, CoinbaseTickerEndpoints},
+        deriv_ticker::DerivTicker,
+        hyperliquid_ticker::{HyperliquidTicker, HyperliquidTickerEndpoints},
+        kraken_ticker::{KrakenTicker, KrakenTickerEndpoints},
+        lighter_ticker::{LighterTicker, LighterTickerEndpoints},
+        mexc_ticker::{MexcTicker, MexcTickerEndpoints},
+        okx_ticker::{OkxTicker, OkxTickerEndpoints},
+    };
+    let mut routes: Vec<VenueSnapshots> = Vec::new();
+    for name in venues.split(',').map(str::trim) {
+        let venue: Venue = name
+            .parse()
+            .map_err(|_| format!("unknown venue {name:?}"))?;
+        let clock = clock.clone();
+        let provider: Arc<dyn SnapshotPort> = match venue {
+            Venue::Binance => Arc::new(BinanceTicker::new(
+                BinanceTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Bybit => Arc::new(BybitTicker::new(BybitTickerEndpoints::default(), clock)?),
+            Venue::Okx => Arc::new(OkxTicker::new(OkxTickerEndpoints::default(), clock)?),
+            Venue::Coinbase => Arc::new(CoinbaseTicker::new(
+                CoinbaseTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Kraken => Arc::new(KrakenTicker::new(KrakenTickerEndpoints::default(), clock)?),
+            Venue::Hyperliquid => Arc::new(HyperliquidTicker::new(
+                HyperliquidTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Bitget => Arc::new(BitgetTicker::new(BitgetTickerEndpoints::default(), clock)?),
+            Venue::Mexc => Arc::new(MexcTicker::new(MexcTickerEndpoints::default(), clock)?),
+            Venue::Lighter => Arc::new(LighterTicker::new(
+                LighterTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Deriv => Arc::new(DerivTicker::new(DerivEndpoints::default(), clock)?),
+            _ => continue,
+        };
+        routes.push((venue, provider));
+    }
+    Ok(routes)
 }
 
 /// Equity and rate providers that serve several venues, built on first use.

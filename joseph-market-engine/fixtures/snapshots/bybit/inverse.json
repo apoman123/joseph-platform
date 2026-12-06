@@ -1,0 +1,56 @@
+{
+  "description": "Inverse perpetual I_BTCUSD: Bybit's volume is contracts (USD) and turnover is base coin, so they swap.",
+  "instrument_id": "bybit:perp:I_BTCUSD",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"spot\",\"list\":[{\"symbol\":\"BTCUSDT\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"status\":\"Trading\",\"lotSizeFilter\":{\"basePrecision\":\"0.000001\",\"minOrderQty\":\"0.000048\",\"maxOrderQty\":\"71.73956243\",\"minOrderAmt\":\"1\"},\"priceFilter\":{\"tickSize\":\"0.01\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"list\":[{\"symbol\":\"BTCUSDT\",\"contractType\":\"LinearPerpetual\",\"status\":\"Trading\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"settleCoin\":\"USDT\",\"fundingInterval\":480,\"priceFilter\":{\"tickSize\":\"0.10\"},\"lotSizeFilter\":{\"qtyStep\":\"0.001\",\"minOrderQty\":\"0.001\",\"maxOrderQty\":\"1190.000\",\"minNotionalValue\":\"5\"},\"leverageFilter\":{\"maxLeverage\":\"100.00\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"inverse\",\"list\":[{\"symbol\":\"BTCUSD\",\"contractType\":\"InversePerpetual\",\"status\":\"Trading\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USD\",\"settleCoin\":\"BTC\",\"fundingInterval\":480,\"priceFilter\":{\"tickSize\":\"0.50\"},\"lotSizeFilter\":{\"qtyStep\":\"1\",\"minOrderQty\":\"1\",\"maxOrderQty\":\"1000000\"},\"leverageFilter\":{\"maxLeverage\":\"100.00\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/tickers?category=inverse&symbol=BTCUSD",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"inverse\",\"list\":[{\"symbol\":\"BTCUSD\",\"lastPrice\":\"45975.5\",\"indexPrice\":\"45992.31\",\"markPrice\":\"45976.12\",\"price24hPcnt\":\"0.002\",\"turnover24h\":\"1234.56789012\",\"volume24h\":\"56789012\",\"bid1Price\":\"45975.0\",\"ask1Price\":\"45975.5\"}]},\"retExtInfo\":{},\"time\":1796570000000}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "bybit:perp:I_BTCUSD",
+    "last": "45975.5",
+    "mark": "45976.12",
+    "index": "45992.31",
+    "best_bid": "45975",
+    "best_ask": "45975.5",
+    "spread_pct": "0.001088",
+    "turnover_24h_quote": "56789012",
+    "volume_24h_base": "1234.56789012",
+    "change_24h_pct": "0.2",
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "bybit.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+    "GET api.bybit.com/v5/market/instruments-info?category=linear&limit=1000",
+    "GET api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",
+    "GET api.bybit.com/v5/market/tickers?category=inverse&symbol=BTCUSD"
+  ]
+}

@@ -1024,6 +1024,63 @@ mod tests {
         assert_eq!(books.held_feeds(), 0);
     }
 
+    /// Venue snapshot with a fixed top of book.
+    struct Ticker;
+
+    impl crate::snapshot::SnapshotPort for Ticker {
+        /// Returns a snapshot whose best bid and ask are 1 and 2.
+        fn snapshot<'a>(
+            &'a self,
+            instrument: &'a Instrument,
+        ) -> BoxFuture<'a, Result<crate::snapshot::MarketSnapshot, MarketError>> {
+            Box::pin(ready(Ok(crate::snapshot::MarketSnapshot {
+                instrument: instrument.clone(),
+                feed_state: joseph_contracts::FeedState::Poll,
+                source: "bybit.rest".into(),
+                as_of_ms: 0,
+                last: None,
+                mark: None,
+                index: None,
+                best_bid: Some(Decimal::ONE),
+                best_ask: Some(Decimal::TWO),
+                turnover_24h_quote: None,
+                volume_24h_base: None,
+                change_24h_pct: None,
+                funding: None,
+                open_interest: None,
+            })))
+        }
+    }
+
+    /// Takes the top of book from an open live book, never opening one.
+    #[tokio::test]
+    async fn overlays_the_live_top_on_snapshots() {
+        use crate::snapshot::{BookTopSnapshots, SnapshotPort};
+        let (books, port) = on_demand(
+            vec![vec![snapshot(1, 100), delta(2, 101)]],
+            Duration::from_secs(60),
+            Duration::from_secs(5),
+        );
+        let instrument: Instrument = "bybit:perp:BTCUSDT".parse().unwrap();
+        let snapshots = BookTopSnapshots::new(
+            Arc::new(Ticker),
+            Some(books.clone()),
+            Arc::new(ManualClock::default()),
+        );
+        let before = snapshots.snapshot(&instrument).await.unwrap();
+        assert_eq!(
+            (before.best_bid, before.best_ask),
+            (Some(1.into()), Some(2.into()))
+        );
+        assert_eq!(port.opened.load(Ordering::SeqCst), 0);
+        books.snapshot(instrument.clone(), 10).await.unwrap();
+        let after = snapshots.snapshot(&instrument).await.unwrap();
+        assert_eq!(
+            (after.best_bid, after.best_ask),
+            (Some(101.into()), Some(1_000.into()))
+        );
+    }
+
     /// Forwards a router rejection without opening a connection.
     #[tokio::test]
     async fn routes_books_by_venue() {

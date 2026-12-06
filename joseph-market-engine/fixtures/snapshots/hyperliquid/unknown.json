@@ -1,0 +1,32 @@
+{
+  "description": "A coin the main dex does not list.",
+  "instrument_id": "hyperliquid:perp:NOPE",
+  "now_ms": 1795277530000,
+  "responses": [
+    {
+      "method": "POST",
+      "url": "https://api.hyperliquid.xyz/info",
+      "json": {
+        "type": "metaAndAssetCtxs"
+      },
+      "status": 200,
+      "body": "[\n {\n  \"collateralToken\": 0,\n  \"universe\": [\n   {\n    \"marginTableId\": 56,\n    \"maxLeverage\": 40,\n    \"name\": \"BTC\",\n    \"szDecimals\": 5\n   },\n   {\n    \"marginTableId\": 55,\n    \"maxLeverage\": 25,\n    \"name\": \"ETH\",\n    \"szDecimals\": 4\n   },\n   {\n    \"marginTableId\": 5,\n    \"maxLeverage\": 5,\n    \"name\": \"ATOM\",\n    \"szDecimals\": 2\n   },\n   {\n    \"isDelisted\": true,\n    \"marginTableId\": 20,\n    \"maxLeverage\": 20,\n    \"name\": \"MATIC\",\n    \"szDecimals\": 1\n   },\n   {\n    \"isDelisted\": true,\n    \"marginTableId\": 20,\n    \"maxLeverage\": 20,\n    \"name\": \"MATIC\",\n    \"szDecimals\": 1\n   }\n  ]\n },\n [\n  {\n   \"dayBaseVlm\": \"113384.3346499998\",\n   \"dayNtlVlm\": \"6599452424.107172966\",\n   \"funding\": \"-0.0000057114\",\n   \"impactPxs\": [\n    \"59780.0\",\n    \"59781.0\"\n   ],\n   \"markPx\": \"59782.0\",\n   \"midPx\": \"59780.5\",\n   \"openInterest\": \"37552.1251\",\n   \"oraclePx\": \"59814.0\",\n   \"premium\": \"-0.0005517103\",\n   \"prevDayPx\": \"59680.0\"\n  },\n  {\n   \"dayBaseVlm\": \"1362490.6808000007\",\n   \"dayNtlVlm\": \"2203970845.3805303574\",\n   \"funding\": \"-0.0000123391\",\n   \"impactPxs\": [\n    \"1677.63\",\n    \"1677.8\"\n   ],\n   \"markPx\": \"1677.8\",\n   \"midPx\": \"1677.75\",\n   \"openInterest\": \"588565.8139999999\",\n   \"oraclePx\": \"1678.88\",\n   \"premium\": \"-0.000643286\",\n   \"prevDayPx\": \"1653.2\"\n  },\n  {\n   \"dayBaseVlm\": \"316604.8800000002\",\n   \"dayNtlVlm\": \"377330.9316860001\",\n   \"funding\": \"-0.0000225522\",\n   \"impactPxs\": [\n    \"1.1791\",\n    \"1.1821\"\n   ],\n   \"markPx\": \"1.1803\",\n   \"midPx\": \"1.1801\",\n   \"openInterest\": \"3054530.7799999998\",\n   \"oraclePx\": \"1.183\",\n   \"premium\": \"-0.0007607777\",\n   \"prevDayPx\": \"1.2172\"\n  },\n  {\n   \"dayBaseVlm\": \"0.0\",\n   \"dayNtlVlm\": \"0.0\",\n   \"funding\": \"0.0\",\n   \"impactPxs\": null,\n   \"markPx\": \"0.37621\",\n   \"midPx\": null,\n   \"openInterest\": \"0.0\",\n   \"oraclePx\": \"0.3754\",\n   \"premium\": null,\n   \"prevDayPx\": \"0.37621\"\n  },\n  {\n   \"dayBaseVlm\": \"0.0\",\n   \"dayNtlVlm\": \"0.0\",\n   \"funding\": \"0.0\",\n   \"impactPxs\": null,\n   \"markPx\": \"0.37621\",\n   \"midPx\": null,\n   \"openInterest\": \"0.0\",\n   \"oraclePx\": \"0.3754\",\n   \"premium\": null,\n   \"prevDayPx\": \"0.37621\"\n  }\n ]\n]\n"
+    },
+    {
+      "method": "POST",
+      "url": "https://api.hyperliquid.xyz/info",
+      "json": {
+        "type": "perpDexs"
+      },
+      "status": 200,
+      "body": "[null]"
+    }
+  ],
+  "expected": {
+    "error": "NOT_FOUND"
+  },
+  "python_requests": [
+    "POST api.hyperliquid.xyz/info? {\"type\":\"metaAndAssetCtxs\"}",
+    "POST api.hyperliquid.xyz/info? {\"type\":\"perpDexs\"}"
+  ]
+}
