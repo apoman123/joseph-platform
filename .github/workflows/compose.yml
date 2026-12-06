@@ -1,0 +1,128 @@
+# Compose smoke test of the default deployment on PostgreSQL: builds the
+# engine images from this checkout (Python, then the Rust Market and Rust
+# Execution images), starts postgres + market + execution, hands both
+# services over to Rust on the same databases and back to Python, and
+# checks health, the per-engine databases and the data each engine serves.
+# The Terminal image is built and tested by ci-cd.yml. Offline venues only:
+# the Python Market runs DEMO-only and the Rust Market the DEMO venue.
+name: compose
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - 'Cargo.*'
+      - 'crates/**'
+      - 'joseph-market-engine/**'
+      - 'joseph-execution-engine/**'
+      - '.github/workflows/compose.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/**'
+      - 'Cargo.*'
+      - 'crates/**'
+      - 'joseph-market-engine/**'
+      - 'joseph-execution-engine/**'
+      - '.github/workflows/compose.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  postgres-stack:
+    name: Compose on PostgreSQL — Python, Rust and back
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_PROJECT_NAME: joseph-ci
+      BASE: -f deploy/docker-compose.yml --env-file deploy/.env
+      RUST: -f deploy/docker-compose.rust-market-service.yml -f deploy/docker-compose.rust-execution.yml
+    steps:
+      - uses: actions/checkout@v7
+      # Generated for this run only; nothing is stored or published.
+      - name: Create deploy/.env
+        run: |
+          python3 - <<'PY'
+          import base64, pathlib, secrets
+          token = secrets.token_urlsafe(24)
+          settings = {
+              "IMAGE_REGISTRY": "joseph-ci",
+              "IMAGE_TAG": "smoke",
+              "JOSEPH_ENV": "production",
+              "JOSEPH_DEV_TOKENS": f"{token}:tenant-01:user-01",
+              "JOSEPH_SERVICE_TOKEN": secrets.token_urlsafe(24),
+              "JOSEPH_VAULT_MASTER_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
+              "JOSEPH_PREVIEW_SECRET": secrets.token_urlsafe(24),
+              "POSTGRES_PASSWORD": secrets.token_hex(32),
+              "JOSEPH_MARKET_DB_PASSWORD": secrets.token_hex(32),
+              "JOSEPH_EXECUTION_DB_PASSWORD": secrets.token_hex(32),
+              "JOSEPH_LIVE_TRADING_ENABLED": "false",
+              "JOSEPH_DEMO_ONLY": "true",
+              "JOSEPH_ENABLED_VENUES": "mock",
+              "JOSEPH_RUST_SOURCE": "mock",
+              "EXECUTION_UV_EXTRAS": "",
+              "JOSEPH_SECRETS_DIR": "/tmp/joseph-secrets",
+              "IBKR_PASSWORD_FILE": "/tmp/joseph-secrets/ibkr_password",
+          }
+          pathlib.Path("/tmp/joseph-secrets").mkdir()
+          pathlib.Path("/tmp/joseph-secrets/ibkr_password").touch()
+          pathlib.Path("deploy/.env").write_text(
+              "".join(f"{k}={v}\n" for k, v in settings.items()))
+          pathlib.Path("/tmp/token").write_text(token)
+          PY
+      - name: Python services on PostgreSQL
+        run: |
+          docker compose $BASE up -d --build --wait --wait-timeout 300 postgres market execution
+          docker compose $BASE exec -T postgres psql -U postgres -Atc \
+            "SELECT datname FROM pg_database WHERE datname LIKE 'joseph_%' ORDER BY 1"
+          for db in joseph_market joseph_execution; do
+            tables=$(docker compose $BASE exec -T postgres psql -U postgres -d "$db" -Atc \
+              "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
+            echo "$db: $tables tables"; test "$tables" -gt 0
+          done
+          docker compose $BASE exec -T postgres psql -U postgres -d joseph_execution -Atc \
+            "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1" | grep -c audit_no_ | grep -qx 3
+          auth="Authorization: Bearer $(cat /tmp/token)"
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8100/health
+          curl -fsS -H "$auth" http://127.0.0.1:8100/v1/accounts > /tmp/accounts-python.json
+          curl -fsS -H "$auth" "http://127.0.0.1:8000/v1/instruments?venue=mock" > /dev/null
+      - name: Build the Rust service images
+        run: docker compose $BASE $RUST build market execution
+      - name: Hand over to the Rust services on the same databases
+        run: |
+          docker compose $BASE -f deploy/docker-compose.rust-execution.yml \
+            run --rm --no-deps -T execution handover-report | tee /tmp/report.json
+          python3 -c "import json; assert json.load(open('/tmp/report.json'))['ready_to_hand_over']"
+          docker compose $BASE $RUST up -d --wait --wait-timeout 300 market execution
+          docker compose $BASE $RUST ps
+          auth="Authorization: Bearer $(cat /tmp/token)"
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8100/health
+          curl -fsS -H "$auth" http://127.0.0.1:8100/v1/accounts > /tmp/accounts-rust.json
+          curl -fsS -H "$auth" "http://127.0.0.1:8000/v1/candles?instrument_id=mock:perp:BTCUSD&tf=1m&limit=5" > /dev/null
+          python3 -c "import json; a, b = (json.load(open(f'/tmp/accounts-{n}.json'))['accounts'] for n in ('python', 'rust')); assert [x['account_id'] for x in a] == [x['account_id'] for x in b], (a, b)"
+          # The Rust image carries the Shioaji sidecar (without the SDK here).
+          docker compose $BASE $RUST exec -T execution sh -c \
+            'echo | $JOSEPH_SINOPAC_SIDECAR' | grep '"sdk_available":false'
+      - name: Back to the Python services
+        run: |
+          docker compose $BASE up -d --wait --wait-timeout 300 market execution
+          auth="Authorization: Bearer $(cat /tmp/token)"
+          curl -fsS -H "$auth" http://127.0.0.1:8100/v1/accounts > /tmp/accounts-back.json
+          curl -fsS -H "$auth" "http://127.0.0.1:8100/v1/audit/events?limit=5" | python3 -c "import json, sys; assert json.load(sys.stdin)['chain_valid']"
+          python3 -c "import json; a, b = (json.load(open(f'/tmp/accounts-{n}.json'))['accounts'] for n in ('python', 'back')); assert [x['account_id'] for x in a] == [x['account_id'] for x in b]"
+      - name: Logs
+        if: failure()
+        run: docker compose $BASE $RUST logs --no-color --tail 200
+      - name: Clean up
+        if: always()
+        run: |
+          docker compose $BASE $RUST down -v --remove-orphans
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^joseph-ci/' | xargs -r docker image rm

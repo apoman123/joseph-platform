@@ -14,7 +14,8 @@ service runs on either database::
     uv run --project joseph-market-engine python tools/sqlite_to_postgres.py \
         market --source var/market.db --target postgresql+psycopg://...
 
-In Compose the engine images carry the same environment
+In Compose the Python engine images carry the same environment, and
+``--target`` defaults to the container's ``JOSEPH_DATABASE_URL``
 (docs/OPERATIONS.md#move-from-sqlite-to-postgresql).
 
 What it does, in one PostgreSQL transaction that commits only after the
@@ -1223,6 +1224,9 @@ def parse_args(
 
     Returns:
         Options, and the report file if one was asked for.
+
+    Raises:
+        MigrationError: When there is no target or no valid vault key.
     """
     parser = argparse.ArgumentParser(
         description=(__doc__ or "").splitlines()[0],
@@ -1232,9 +1236,10 @@ def parse_args(
     parser.add_argument("--source", required=True, type=pathlib.Path)
     parser.add_argument(
         "--target",
-        required=True,
-        help="PostgreSQL URL; ?options=-c%%20search_path%%3D<schema> "
-        "selects a schema",
+        default=os.environ.get("JOSEPH_DATABASE_URL"),
+        help="PostgreSQL URL (default: JOSEPH_DATABASE_URL, as the "
+        "service's container sets it); "
+        "?options=-c%%20search_path%%3D<schema> selects a schema",
     )
     parser.add_argument(
         "--replace",
@@ -1255,6 +1260,8 @@ def parse_args(
     )
     parser.add_argument("--report", type=pathlib.Path)
     args = parser.parse_args(argv)
+    if not args.target:
+        raise MigrationError("give --target or set JOSEPH_DATABASE_URL")
     return Options(
         service=SERVICES[args.service],
         source=args.source,
