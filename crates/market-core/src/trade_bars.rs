@@ -39,7 +39,7 @@ pub const DEFAULT_DEDUPE_CAPACITY: usize = 50_000;
 
 /// Bar arithmetic of one instrument: the UTC grid or a session calendar.
 #[derive(Clone, Copy)]
-enum Grid {
+pub(crate) enum Grid {
     /// A continuous market on the UTC grid.
     Utc(Timeframe),
     /// An exchange-listed instrument on its session calendar.
@@ -48,7 +48,7 @@ enum Grid {
 
 impl Grid {
     /// Returns the grid of `instrument` at `timeframe`.
-    fn of(instrument: &Instrument, timeframe: Timeframe) -> Self {
+    pub(crate) fn of(instrument: &Instrument, timeframe: Timeframe) -> Self {
         match calendar::for_instrument(instrument) {
             Some(calendar) => Self::Sessions(calendar, timeframe),
             None => Self::Utc(timeframe),
@@ -56,15 +56,23 @@ impl Grid {
     }
 
     /// Returns the start of the bar at or before `ts_ms`.
-    fn floor(self, ts_ms: u64) -> Option<u64> {
+    pub(crate) fn floor(self, ts_ms: u64) -> Option<u64> {
         match self {
             Self::Utc(tf) => tf.floor(ts_ms),
             Self::Sessions(calendar, tf) => calendar.floor(tf, ts_ms),
         }
     }
 
+    /// Returns the first bar start at or after `ts_ms`.
+    pub(crate) fn ceil(self, ts_ms: u64) -> Option<u64> {
+        match self {
+            Self::Utc(tf) => tf.ceil(ts_ms),
+            Self::Sessions(calendar, tf) => calendar.ceil(tf, ts_ms),
+        }
+    }
+
     /// Returns the exclusive end of the bar starting at `start_ms`.
-    fn end_of(self, start_ms: u64) -> Option<u64> {
+    pub(crate) fn end_of(self, start_ms: u64) -> Option<u64> {
         match self {
             Self::Utc(tf) => tf.end_of(start_ms),
             Self::Sessions(calendar, tf) => calendar.end_of(tf, start_ms),
@@ -72,7 +80,7 @@ impl Grid {
     }
 
     /// Moves the bar start `start_ms` by `bars` bars.
-    fn shift(self, start_ms: u64, bars: i64) -> Option<u64> {
+    pub(crate) fn shift(self, start_ms: u64, bars: i64) -> Option<u64> {
         match self {
             Self::Utc(tf) => tf.shift(start_ms, bars),
             Self::Sessions(calendar, tf) => calendar.shift(tf, start_ms, bars),
@@ -80,7 +88,7 @@ impl Grid {
     }
 
     /// Counts the bar starts in `[start_ms, end_ms)`.
-    fn bars_between(self, start_ms: u64, end_ms: u64) -> u64 {
+    pub(crate) fn bars_between(self, start_ms: u64, end_ms: u64) -> u64 {
         match self {
             Self::Utc(tf) => tf.count(start_ms, end_ms).unwrap_or(0),
             Self::Sessions(calendar, tf) => calendar.bars_between(tf, start_ms, end_ms),

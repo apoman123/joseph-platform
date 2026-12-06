@@ -8,6 +8,7 @@ pub mod coverage;
 pub mod overview;
 pub mod price_basis;
 mod router;
+pub mod seconds;
 pub mod session_bars;
 pub mod trade_bars;
 pub mod trades;
