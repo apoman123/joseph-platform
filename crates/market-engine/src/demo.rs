@@ -811,7 +811,7 @@ fn minute_trades(priced: &Priced, instrument: &Instrument, minute: u64) -> Vec<T
         let high = slot(17);
         let mut low = slot(18);
         if low == high {
-            low = if high + 1 <= count - 2 {
+            low = if high < count - 2 {
                 high + 1
             } else {
                 high - 1
