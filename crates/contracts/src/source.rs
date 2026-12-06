@@ -7,9 +7,11 @@
 //! The optional `.delayed` suffix marks a source that publishes with a delay
 //! (Yahoo Finance), so its data is never presented as real time. The optional
 //! `.adjusted` suffix marks historical OHLC normalized for corporate actions,
-//! as the Python service labels it.
+//! as the Python service labels it. The optional `.agg{timeframe}` suffix,
+//! last, marks bars the engine folded from shorter native bars of that
+//! timeframe, such as `coinbase.rest.agg1h` for Coinbase's `4h`.
 
-use crate::instrument::Venue;
+use crate::{instrument::Venue, timeframe::Timeframe};
 use serde::{Deserialize, Serialize, Serializer};
 use std::fmt::{self, Display};
 use std::str::FromStr;
@@ -18,6 +20,8 @@ use std::str::FromStr;
 const ADJUSTED: &str = "adjusted";
 /// Suffix of a label whose source publishes with a delay.
 const DELAYED: &str = "delayed";
+/// Prefix of the suffix naming the child timeframe of aggregated bars.
+const AGGREGATED: &str = "agg";
 
 /// Venue interface that delivered an observation.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -113,7 +117,7 @@ impl Origin {
 /// Reason a string is not a supported provenance label.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[error(
-    "expected a {{origin}}.rest, {{origin}}.ws or {{origin}}.csv source label, optionally with .delayed and .adjusted"
+    "expected a {{origin}}.rest, {{origin}}.ws or {{origin}}.csv source label, optionally with .delayed, .adjusted and .agg{{timeframe}}"
 )]
 pub struct SourceError;
 
@@ -130,6 +134,8 @@ pub struct Source {
     adjusted: bool,
     /// Whether the source publishes its data with a delay.
     delayed: bool,
+    /// Native timeframe the engine folded these bars from, if any.
+    aggregated: Option<Timeframe>,
 }
 
 impl Source {
@@ -151,6 +157,7 @@ impl Source {
             transport,
             adjusted: false,
             delayed: false,
+            aggregated: None,
         }
     }
 
@@ -161,6 +168,7 @@ impl Source {
             transport,
             adjusted: false,
             delayed: false,
+            aggregated: None,
         }
     }
 
@@ -180,6 +188,22 @@ impl Source {
             delayed: true,
             ..self
         }
+    }
+
+    /// Returns this label marked as bars the engine folded from native
+    /// bars of `child`, as Python's `aggregated_source` labels them.
+    #[must_use]
+    pub const fn aggregated(self, child: Timeframe) -> Self {
+        Self {
+            aggregated: Some(child),
+            ..self
+        }
+    }
+
+    /// Returns the native timeframe these bars were folded from, or None
+    /// for bars the source published itself.
+    pub const fn aggregated_from(self) -> Option<Timeframe> {
+        self.aggregated
     }
 
     /// Returns whether the source publishes its data with a delay.
@@ -216,8 +240,9 @@ impl FromStr for Source {
     type Err = SourceError;
 
     /// Parses `value` as `{origin}.{transport}` with optional `.delayed` and
-    /// `.adjusted` suffixes in that order, where the origin is a v1 venue or a
-    /// known data provider, or as the DEMO venue's bare `mock` label.
+    /// `.adjusted` suffixes in that order and an optional last
+    /// `.agg{timeframe}`, where the origin is a v1 venue or a known data
+    /// provider, or as the DEMO venue's bare `mock` label.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value == Venue::Mock.as_str() {
             return Ok(Self::MOCK);
@@ -233,6 +258,18 @@ impl FromStr for Source {
             Transport::TradesRest.as_str()
         } else {
             transport
+        };
+        let aggregated = match suffixes
+            .last()
+            .and_then(|last| last.strip_prefix(AGGREGATED))
+        {
+            Some(child) => {
+                let child =
+                    serde_json::from_value::<Timeframe>(child.into()).map_err(|_| SourceError)?;
+                suffixes.pop();
+                Some(child)
+            }
+            None => None,
         };
         let (delayed, adjusted) = match suffixes.as_slice() {
             [] => (false, false),
@@ -259,6 +296,7 @@ impl FromStr for Source {
             transport,
             adjusted,
             delayed,
+            aggregated,
         })
     }
 }
@@ -289,6 +327,9 @@ impl Display for Source {
         }
         if self.adjusted {
             write!(formatter, ".{ADJUSTED}")?;
+        }
+        if let Some(child) = self.aggregated {
+            write!(formatter, ".{AGGREGATED}{child}")?;
         }
         Ok(())
     }
@@ -357,6 +398,20 @@ mod tests {
                 Source::new(Venue::Binance, Transport::TradesRest),
             ),
             ("mock.trades", Source::new(Venue::Mock, Transport::Trades)),
+            (
+                "coinbase.rest.agg1h",
+                Source::new(Venue::Coinbase, Transport::Rest).aggregated(Timeframe::Hour),
+            ),
+            (
+                "binance.ws.agg5m",
+                Source::BINANCE_WS.aggregated(Timeframe::FiveMinutes),
+            ),
+            (
+                "yahoo.rest.delayed.agg1d",
+                Source::provider(Provider::Yahoo, Transport::Rest)
+                    .delayed()
+                    .aggregated(Timeframe::Day),
+            ),
         ] {
             assert_eq!(text.parse::<Source>(), Ok(source));
             assert_eq!(
@@ -395,6 +450,10 @@ mod tests {
             "treasury",
             "binance.rest.trades",
             "binance.trades.ws",
+            "binance.rest.agg7m",
+            "binance.rest.agg1h.adjusted",
+            "binance.agg1h",
+            "binance.rest.agg",
         ] {
             assert_eq!(text.parse::<Source>(), Err(SourceError), "{text}");
         }

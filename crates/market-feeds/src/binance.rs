@@ -19,7 +19,9 @@ use std::{sync::Arc, time::Duration};
 
 /// Longest silence tolerated on a kline stream.
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
-/// Every kline interval of the v1 grid; Binance publishes all of them.
+/// The kline intervals served natively, as in the Python adapter: `8h`,
+/// like `10m` and `45m`, is folded from shorter bars by the engine, so both
+/// services label and build it alike.
 const TIMEFRAMES: &[Timeframe] = &[
     Timeframe::Minute,
     Timeframe::ThreeMinutes,
@@ -30,7 +32,6 @@ const TIMEFRAMES: &[Timeframe] = &[
     Timeframe::TwoHours,
     Timeframe::FourHours,
     Timeframe::SixHours,
-    Timeframe::EightHours,
     Timeframe::TwelveHours,
     Timeframe::Day,
     Timeframe::Week,

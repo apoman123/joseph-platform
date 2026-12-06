@@ -12,7 +12,7 @@
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
-    BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    Aggregated, BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
@@ -156,6 +156,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             clock.clone(),
         )),
         None => provider,
+    };
+    // Timeframes a live venue does not publish are folded from shorter
+    // native bars above the cache, which then serves the child bars.
+    let provider: Arc<dyn MarketDataPort> = if fixture {
+        provider
+    } else {
+        Arc::new(Aggregated::new(provider, clock.clone()))
     };
     let instruments = match &demo_venue {
         Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
