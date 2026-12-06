@@ -25,6 +25,7 @@ pub mod hyperliquid;
 mod hyperliquid_trades;
 pub mod kraken;
 pub mod lighter;
+pub mod listings;
 pub mod mexc;
 mod normalize;
 pub mod okx;

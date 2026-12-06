@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod cache;
+pub mod catalog;
 pub mod demo;
 pub mod fixture;
 pub mod metrics;

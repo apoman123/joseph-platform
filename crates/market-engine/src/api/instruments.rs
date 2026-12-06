@@ -2,9 +2,10 @@
 //! `GET /v1/instruments`: exact-venue instrument search with the Python
 //! registry's filters, ranking, limits and errors.
 //!
-//! Instruments come from an [`InstrumentDirectory`] port. The Rust helper
-//! has no venue metadata adapters yet, so the directory is the market-store
-//! catalog cache or a contract `InstrumentList` loaded at startup.
+//! Instruments come from an [`InstrumentDirectory`] port: the market-store
+//! catalog cache or an in-memory catalog, seeded from a contract
+//! `InstrumentList` at startup and, in live mode, refreshed from the venues
+//! by [`crate::catalog::CatalogRefresher`].
 
 use super::{
     V1,
