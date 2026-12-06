@@ -8,6 +8,8 @@ How the GitHub Actions pipeline of the public repository tests, publishes and de
 |---|---|---|
 | `ci-cd.yml` | every push, `v*` tags, pull requests, manual | All test tiers; then, on `main` and `v*` tags, images and deploys |
 | `security.yml` | push to `main`, pull requests, weekly, manual | CodeQL, gitleaks (full history), dependency review on pull requests (blocks high severity, GPL and AGPL), npm and Python audits |
+| `rust-migration.yml` | pull requests and `main` pushes touching the Rust workspace | Rust format, clippy and tests (also the storage suites on PostgreSQL 17), the Rust slice in three browsers |
+| `compose.yml` | pull requests and `main` pushes touching `deploy/`, the engines or the Rust workspace | [Compose smoke test](#compose-smoke-test) on PostgreSQL: Python stack, handover to the Rust services, and back |
 | `nightly.yml` | daily, manual | Live public-venue network tests and connectivity probe |
 | `redeploy.yml` | manual | Deploy a published image tag (rollback) |
 
@@ -19,8 +21,8 @@ A newer `ci-cd` run cancels an older one on the same branch or pull request, exc
 |---|---|
 | `terminal` | Contract generation check, format, lint (ESLint and stylelint), types, Vitest with coverage, boundaries, secret scan, licences, `pnpm audit`, build |
 | `terminal-e2e` | DEMO browser tests and accessibility |
-| `engines` (×2) | ruff format, ruff, pydoclint and the Google-style checks ([standards](standards/CODING_STANDARDS.md)), `mypy --strict`, pytest with coverage, OpenAPI drift, licences, `pip-audit` |
-| `engines-postgres` (×2) | Each engine's pytest suite on a PostgreSQL 17 service (`JOSEPH_TEST_POSTGRES_URL`): every test engine gets a fresh schema; `psycopg` is added with `uv run --with` for this run only |
+| `engines` (×2) | ruff format, ruff, pydoclint and the Google-style checks ([standards](standards/CODING_STANDARDS.md)), `mypy --strict`, pytest with coverage, OpenAPI drift, licences (no GPL or AGPL; `psycopg`, LGPL-3.0-only, is the one reviewed exception), `pip-audit` |
+| `engines-postgres` (×2) | Each engine's pytest suite on a PostgreSQL 17 service, the database of the default deployment (`JOSEPH_TEST_POSTGRES_URL`): every test engine gets a fresh schema. Then the style checks, `mypy --strict` and tests of [`tools/sqlite_to_postgres.py`](OPERATIONS.md#move-from-sqlite-to-postgresql) with that engine's environment |
 | `system` | Python style checks and `mypy --strict` of `system-tests`, then both engines as real processes over HTTP and WebSocket |
 | `fullstack` | Browser tests against the terminal and both engines |
 | `images` (×3) | After all test jobs, for pushes to `main` and `v*` tags |
@@ -28,9 +30,13 @@ A newer `ci-cd` run cancels an older one on the same branch or pull request, exc
 | `release` | `v*` tags: GitHub release with notes and the API contracts bundle |
 | `deploy-production` | `v*` tags → `production` |
 
+### Compose smoke test
+
+`compose.yml` runs the default deployment the way an operator does, with a generated `deploy/.env` and offline venues (the Python Market DEMO-only, the Rust Market on its DEMO venue): it builds the engine images from the checkout, starts `postgres`, `market` and `execution`, checks the two engine databases, their tables and the audit triggers, then builds the Rust Market and Rust Execution images (`crates/market-engine/Dockerfile.service`, `crates/execution-engine/Dockerfile`), checks `handover-report`, recreates both services from the Rust overlays on the same databases, checks that they serve the same accounts and that the image's Shioaji sidecar starts, and returns to the Python services. It needs no secrets and removes its containers, volumes and images.
+
 ## Images
 
-`ghcr.io/<owner>/joseph-{market-engine,execution-engine,terminal}`, tagged `sha-<commit>`, `latest` (main) and `vX.Y.Z` / `X.Y.Z` / `X.Y` (tags); non-root with health checks, SBOM and provenance (plus artifact attestations on a public repository). The terminal image bakes `NEXT_PUBLIC_*` from the repository variables `PUBLIC_MARKET_API_URL`, `PUBLIC_MARKET_WS_URL`, `PUBLIC_EXECUTION_API_URL`, `PUBLIC_EXECUTION_WS_URL`; unset means DEMO only. The market image has the built-in indicators plus any [plugin packages](#script-plugins-in-the-market-image) in `MARKET_PLUGIN_REQUIREMENTS`. Locally: `make images`.
+`ghcr.io/<owner>/joseph-{market-engine,execution-engine,terminal}`, tagged `sha-<commit>`, `latest` (main) and `vX.Y.Z` / `X.Y.Z` / `X.Y` (tags); non-root with health checks, SBOM and provenance (plus artifact attestations on a public repository). The terminal image bakes `NEXT_PUBLIC_*` from the repository variables `PUBLIC_MARKET_API_URL`, `PUBLIC_MARKET_WS_URL`, `PUBLIC_EXECUTION_API_URL`, `PUBLIC_EXECUTION_WS_URL`; unset means DEMO only. The market image has the built-in indicators plus any [plugin packages](#script-plugins-in-the-market-image) in `MARKET_PLUGIN_REQUIREMENTS`. Locally: `make images`. The Rust service images (`joseph-rust-market-engine`, `joseph-rust-execution-engine`) are built by the Compose overlays and by `compose.yml`, not published: GHCR creates a new package with the repository's public visibility, so the first push of an image with plugin packages would be public before the privacy guard could stop it.
 
 **Privacy guard:** engine packages must stay private: the market-engine image may contain script plugin packages under their own licences, and engines built with the `sinopac` extra contain SinoPac's SDK, which may not be redistributed. `.github/actions/private-image` fails when GHCR serves an engine image anonymously, with or without plugins; `images` runs it before publishing and after the push (a first push creates the package). Fix: package settings → *Change visibility* → private. The terminal package may be public.
 
@@ -75,7 +81,7 @@ Only the `images` job installs plugin packages; every test job uses the built-in
 
 ## Servers
 
-On each host (Docker with compose), as the deploy user: create a deploy directory, copy `deploy/.env.example` to `.env` there, fill every `change-me`, and point `*_DEPLOY_DIR` at it. A deploy copies `deploy/docker-compose.yml`, pulls the commit's images with the workflow token, runs `docker compose up -d --wait` and polls the health URLs. Put TLS and domains in a reverse proxy in front of ports 3000/8000/8100.
+On each host (Docker with compose), as the deploy user: create a deploy directory, copy `deploy/.env.example` to `.env` there, fill every `change-me` (the database passwords included), copy `deploy/postgres/` next to it (the compose file mounts `./postgres/initdb` into the `postgres` service), and point `*_DEPLOY_DIR` at it. A host that ran on SQLite moves its data first ([procedure](OPERATIONS.md#move-from-sqlite-to-postgresql)). A deploy copies `deploy/docker-compose.yml`, pulls the commit's images with the workflow token, runs `docker compose up -d --wait` and polls the health URLs. Put TLS and domains in a reverse proxy in front of ports 3000/8000/8100.
 
 ## Release and rollback
 

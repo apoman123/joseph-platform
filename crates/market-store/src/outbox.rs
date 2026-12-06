@@ -10,7 +10,7 @@ use crate::{
     sql::{from_db, from_db_opt, json_text, parse_json, to_db},
 };
 use serde_json::Value;
-use sqlx::{AssertSqlSafe, Row, any::AnyRow};
+use sqlx::{AnyConnection, AssertSqlSafe, Row, any::AnyRow};
 
 /// Longest stored error text, as in the Python outbox.
 const ERROR_LEN: usize = 2_000;
@@ -109,53 +109,76 @@ fn truncate(error: &str) -> String {
     error.chars().take(ERROR_LEN).collect()
 }
 
+/// Inserts `record` on `conn` unless its key or ID exists; returns whether
+/// it was new. Joins the transaction open on `conn`, if any.
+pub(crate) async fn enqueue_on(
+    conn: &mut AnyConnection,
+    record: &DeliveryRecord,
+) -> Result<bool, StoreError> {
+    let result = sqlx::query(AssertSqlSafe(format!(
+        "INSERT INTO alert_outbox ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
+             $10, $11, $12) ON CONFLICT DO NOTHING"
+    )))
+    .bind(record.delivery_id.as_str())
+    .bind(record.idempotency_key.as_str())
+    .bind(record.tenant_id.as_str())
+    .bind(record.channel.as_str())
+    .bind(record.target.as_str())
+    .bind(json_text(&record.payload)?)
+    .bind(record.status.as_str())
+    .bind(i64::from(record.attempts))
+    .bind(to_db(record.next_attempt_ms, "next_attempt_ms")?)
+    .bind(record.last_error.as_deref())
+    .bind(to_db(record.created_at_ms, "created_at_ms")?)
+    .bind(
+        record
+            .delivered_at_ms
+            .map(|ms| to_db(ms, "delivered_at_ms"))
+            .transpose()?,
+    )
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 impl SqlStore {
     /// Inserts `record` unless its key or ID exists.
     async fn enqueue_delivery(&self, record: &DeliveryRecord) -> Result<bool, StoreError> {
-        let result = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO alert_outbox ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
-             $10, $11, $12) ON CONFLICT DO NOTHING"
-        )))
-        .bind(record.delivery_id.as_str())
-        .bind(record.idempotency_key.as_str())
-        .bind(record.tenant_id.as_str())
-        .bind(record.channel.as_str())
-        .bind(record.target.as_str())
-        .bind(json_text(&record.payload)?)
-        .bind(record.status.as_str())
-        .bind(i64::from(record.attempts))
-        .bind(to_db(record.next_attempt_ms, "next_attempt_ms")?)
-        .bind(record.last_error.as_deref())
-        .bind(to_db(record.created_at_ms, "created_at_ms")?)
-        .bind(
-            record
-                .delivered_at_ms
-                .map(|ms| to_db(ms, "delivered_at_ms"))
-                .transpose()?,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() == 1)
+        let mut conn = self.pool.acquire().await?;
+        enqueue_on(&mut conn, record).await
     }
 
     /// Claims due deliveries at `now_ms` for `lease_ms`, up to `limit`.
+    /// Claims due deliveries at `now_ms` for `lease_ms`, up to `limit`, on
+    /// `channels` only when given.
     async fn claim_due(
         &self,
         now_ms: u64,
         limit: u64,
         lease_ms: u64,
+        channels: Option<&[&str]>,
     ) -> Result<Vec<DeliveryRecord>, StoreError> {
+        if channels.is_some_and(<[&str]>::is_empty) {
+            return Ok(Vec::new());
+        }
         let now = to_db(now_ms, "now_ms")?;
         let lease_until = to_db(now_ms.saturating_add(lease_ms), "lease")?;
+        let filter = channels.map_or_else(String::new, |channels| {
+            let marks: Vec<String> = (0..channels.len()).map(|i| format!("${}", i + 3)).collect();
+            format!(" AND channel IN ({})", marks.join(", "))
+        });
         let mut tx = self.pool.begin().await?;
-        let rows = sqlx::query(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM alert_outbox WHERE status = 'PENDING' AND next_attempt_ms <= $1 \
-             ORDER BY next_attempt_ms, created_at_ms, delivery_id LIMIT $2"
-        )))
-        .bind(now)
-        .bind(to_db(limit, "limit")?)
-        .fetch_all(&mut *tx)
-        .await?;
+        let sql = format!(
+            "SELECT {COLUMNS} FROM alert_outbox WHERE status = 'PENDING' AND next_attempt_ms <= $1\
+             {filter} ORDER BY next_attempt_ms, created_at_ms, delivery_id LIMIT $2"
+        );
+        let mut query = sqlx::query(AssertSqlSafe(sql.as_str()))
+            .bind(now)
+            .bind(to_db(limit, "limit")?);
+        for channel in channels.unwrap_or_default() {
+            query = query.bind(*channel);
+        }
+        let rows = query.fetch_all(&mut *tx).await?;
         let records = rows.iter().map(decode).collect::<Result<Vec<_>, _>>()?;
         for record in &records {
             sqlx::query(
@@ -250,7 +273,18 @@ impl AlertOutbox for SqlStore {
 
     /// Claims due deliveries at `now_ms` for `lease_ms`, up to `limit`.
     fn due(&self, now_ms: u64, limit: u64, lease_ms: u64) -> StoreFuture<'_, Vec<DeliveryRecord>> {
-        Box::pin(self.claim_due(now_ms, limit, lease_ms))
+        Box::pin(self.claim_due(now_ms, limit, lease_ms, None))
+    }
+
+    /// Claims due deliveries on `channels` only.
+    fn due_on<'a>(
+        &'a self,
+        now_ms: u64,
+        limit: u64,
+        lease_ms: u64,
+        channels: &'a [&'a str],
+    ) -> StoreFuture<'a, Vec<DeliveryRecord>> {
+        Box::pin(self.claim_due(now_ms, limit, lease_ms, Some(channels)))
     }
 
     /// Marks `delivery_id` delivered at `now_ms` after `attempts`.
@@ -326,6 +360,28 @@ mod tests {
             ["d3", "d1"]
         );
         assert!(store.due(500, 10, 1_000).await.unwrap().is_empty());
+        assert!(store.enqueue(&record("d4", "k4", 6)).await.unwrap());
+        assert!(
+            store
+                .due_on(1_200, 10, 1_000, &["EMAIL"])
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            store
+                .due_on(1_200, 10, 1_000, &[])
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let unclaimed = store.get("d4").await.unwrap().unwrap();
+        assert_eq!(unclaimed.next_attempt_ms, 0);
+        let claimed = store
+            .due_on(1_200, 10, 1_000, &["UI", "WEBHOOK"])
+            .await
+            .unwrap();
+        assert_eq!(claimed.len(), 3);
         let long = "x".repeat(3_000);
         store
             .mark_failed("d1", 1, &long, 2_000, false)

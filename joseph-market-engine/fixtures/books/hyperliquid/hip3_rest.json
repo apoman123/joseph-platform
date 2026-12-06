@@ -1,0 +1,57 @@
+{
+  "description": "POST /info l2Book replies for the HIP-3 coin xyz:TSLA: a book, HTTP 422 and a reply for another coin.",
+  "instrument_id": "hyperliquid:perp:xyz/TSLA",
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000020,
+      "status": 200,
+      "text": "{\"coin\":\"xyz:TSLA\",\"time\":1700000000000,\"levels\":[[{\"px\":\"431.5\",\"sz\":\"2.0\",\"n\":1},{\"px\":\"431\",\"sz\":\"4\",\"n\":1}],[{\"px\":\"432\",\"sz\":\"3\",\"n\":1}]]}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000030,
+      "status": 422,
+      "text": "Failed to deserialize the JSON body"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000040,
+      "status": 200,
+      "text": "{\"coin\":\"TSLA\",\"time\":1700000000000,\"levels\":[[{\"px\":\"431.5\",\"sz\":\"2.0\",\"n\":1},{\"px\":\"431\",\"sz\":\"4\",\"n\":1}],[{\"px\":\"432\",\"sz\":\"3\",\"n\":1}]]}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 1,
+    "stale_after_ms": 5000,
+    "source": "hyperliquid.rest"
+  },
+  "book": {
+    "instrument_id": "hyperliquid:perp:xyz/TSLA",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000000,
+    "received_at_ms": 1700000000020,
+    "bids": [
+      [
+        "431.5",
+        "2"
+      ]
+    ],
+    "asks": [
+      [
+        "432",
+        "3"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "hyperliquid.rest",
+    "checksum_verified": null
+  }
+}

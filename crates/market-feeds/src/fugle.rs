@@ -712,7 +712,7 @@ impl MarketDataPort for Fugle {
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         symbol(instrument)?;
         Ok(Capabilities {
-            timeframes: &Timeframe::ALL,
+            timeframes: &Timeframe::KLINES,
             history_page: HISTORY_PAGE,
             live: LiveMode::Polling {
                 interval: self.poll_interval,
@@ -1157,7 +1157,7 @@ mod tests {
                 )
             }))
             .await;
-            for timeframe in Timeframe::ALL {
+            for timeframe in Timeframe::KLINES {
                 seen.lock().unwrap().clear();
                 let fugle = source(&origin, true, tpe("2026-11-25", 13, 35));
                 let fetched = fetch(

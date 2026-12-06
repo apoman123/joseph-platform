@@ -498,10 +498,11 @@ def query(db: Database, sql: str) -> list[tuple[Any, ...]]:
 
 
 def ensure_psycopg(project: pathlib.Path) -> None:
-    """Installs the PostgreSQL driver into a service environment.
+    """Makes sure a service environment has the PostgreSQL driver.
 
-    The services document ``postgresql+psycopg://`` URLs but do not depend
-    on psycopg; ``uv sync`` removes it again.
+    Both services depend on psycopg since the cutover rehearsal (finding
+    14), so ``uv sync --frozen`` installs it; this only installs it into an
+    environment synced from an older lock file.
 
     Args:
         project: Service project directory with a synced ``.venv``.

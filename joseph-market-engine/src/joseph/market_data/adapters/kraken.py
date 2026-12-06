@@ -137,11 +137,14 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
         VENUE: Venue served.
         REST_SOURCE: Provenance label of REST candles and snapshots.
         WS_SOURCE: Provenance label of streamed bars.
+        SETTLE_MS: Live bars are polled, so a REST bar is final only
+            ``public_venue.POLL_SETTLE_MS`` after it ends.
     """
 
     VENUE = instruments.Venue.KRAKEN
     REST_SOURCE = "kraken.rest"
     WS_SOURCE = "kraken.ws"
+    SETTLE_MS = public_venue.POLL_SETTLE_MS
 
     def capabilities(self) -> capabilities.VenueCapabilities:
         """Returns what this adapter serves.
@@ -164,6 +167,7 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
                 "Weekly bars open on Thursdays and are not offered.",
             ),
             docs_url=DOCS_URL,
+            settle_ms=self.SETTLE_MS,
         )
 
     async def _result(
@@ -253,13 +257,15 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
             timeframe: Resolution.
 
         Returns:
-            Display-grade candle; the newest row is the open bar.
+            Display-grade candle with Kraken's trade count; the newest row
+            is the open bar. The VWAP is not a turnover and is dropped.
         """
         return self.rest_candle(
             instrument,
             timeframe,
             int(row[0]) * 1000,
             (row[1], row[2], row[3], row[4], row[6]),
+            trade_count=int(row[7]),
         )
 
     async def fetch_snapshot(
@@ -280,8 +286,25 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
         row = _single(result)
         return self.snapshot(
             instrument,
-            last=(row.get("c") or [None])[0],
-            best_bid=(row.get("b") or [None])[0],
-            best_ask=(row.get("a") or [None])[0],
-            volume_24h_base=(row.get("v") or [None, None])[1],
+            last=_item(row, "c", 0),
+            best_bid=_item(row, "b", 0),
+            best_ask=_item(row, "a", 0),
+            volume_24h_base=_item(row, "v", 1),
         )
+
+
+def _item(row: Mapping[str, Any], name: str, index: int) -> object:
+    """Returns item ``index`` of the ticker list ``name``, if present.
+
+    Args:
+        row: Ticker row.
+        name: Field such as ``v`` (today's and 24-hour volume).
+        index: Position in the list.
+
+    Returns:
+        The item, or ``None`` when the list is missing or shorter.
+    """
+    values = row.get(name)
+    if isinstance(values, list) and index < len(values):
+        return values[index]
+    return None

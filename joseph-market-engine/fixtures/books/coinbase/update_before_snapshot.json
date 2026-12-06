@@ -1,0 +1,54 @@
+{
+  "description": "An update before any snapshot needs a snapshot; venue time is the newest event_time of the event.",
+  "instrument_id": "coinbase:spot:BTC-USD",
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000005,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.000000Z\",\"sequence_num\":0,\"events\":[{\"type\":\"update\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.000000Z\",\"price_level\":\"1\",\"new_quantity\":\"1\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000035,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.030000Z\",\"sequence_num\":1,\"events\":[{\"type\":\"snapshot\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.010000Z\",\"price_level\":\"100\",\"new_quantity\":\"1\"},{\"side\":\"offer\",\"event_time\":\"2023-11-14T22:13:20.020900Z\",\"price_level\":\"101\",\"new_quantity\":\"1\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000050,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.045000Z\",\"sequence_num\":2,\"events\":[{\"type\":\"update\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.040000Z\",\"price_level\":\"100\",\"new_quantity\":\"2.50\"}]}]}"
+    }
+  ],
+  "outcomes": [
+    "no_snapshot",
+    "changed",
+    "changed"
+  ],
+  "view": {
+    "now_ms": 1700000000060,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "coinbase.ws"
+  },
+  "book": {
+    "instrument_id": "coinbase:spot:BTC-USD",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000040,
+    "received_at_ms": 1700000000050,
+    "bids": [
+      [
+        "100",
+        "2.5"
+      ]
+    ],
+    "asks": [
+      [
+        "101",
+        "1"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "coinbase.ws",
+    "checksum_verified": null
+  }
+}

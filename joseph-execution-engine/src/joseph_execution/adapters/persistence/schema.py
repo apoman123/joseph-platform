@@ -255,6 +255,35 @@ account_live_arming = sa.Table(
     sa.Column("revoked_by", sa.String(160)),
 )
 
+# Durable state of the PAPER and SHADOW simulators that the order, fill and
+# position tables do not hold. The OMS writes it in the transaction that
+# applies the venue change it belongs to, and both services rebuild their
+# simulators from it at start. New tables, so ``create_all`` adds them to
+# existing databases.
+simulator_orders = sa.Table(
+    # One row per working simulated order: when the simulator accepted it
+    # and whether its stop has triggered. Deleted when the order ends.
+    "simulator_orders",
+    METADATA,
+    sa.Column("account_id", sa.String(128), primary_key=True),
+    sa.Column("client_order_id", sa.String(64), primary_key=True),
+    sa.Column("mode", sa.String(16), nullable=False),
+    sa.Column("accepted_ms", _MS, nullable=False),
+    sa.Column("triggered", sa.Boolean, nullable=False),
+)
+
+simulator_settlements = sa.Table(
+    # One row per simulated securities fill: its cash flow net of fees and
+    # when that flow settles (T+n). Fills without a row settle at once.
+    "simulator_settlements",
+    METADATA,
+    sa.Column("account_id", sa.String(128), primary_key=True),
+    sa.Column("exchange_fill_id", sa.String(128), primary_key=True),
+    sa.Column("mode", sa.String(16), nullable=False),
+    sa.Column("amount", _TEXT, nullable=False),
+    sa.Column("settles_at_ms", _MS, nullable=False),
+)
+
 # SQLite triggers that make the audit chain append-only: any UPDATE or
 # DELETE of an audit row aborts.
 SQLITE_AUDIT_TRIGGERS = (

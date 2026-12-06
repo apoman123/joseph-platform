@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import pathlib
@@ -99,8 +98,7 @@ def postgres_harness(
 ) -> Iterator[str | None]:
     """Runs harness-built engines on PostgreSQL when it is configured.
 
-    With ``JOSEPH_TEST_POSTGRES_URL`` (a ``postgres://`` URL) set and
-    ``psycopg`` importable (``uv run --with "psycopg[binary]"``), every
+    With ``JOSEPH_TEST_POSTGRES_URL`` (a ``postgres://`` URL) set, every
     ``testing.harness`` engine that does not choose its own database uses a
     fresh schema of that server per settings call, dropped after the test;
     engines the test builds are disposed first. Otherwise the test is
@@ -113,7 +111,7 @@ def postgres_harness(
         The server SQLAlchemy URL, or ``None`` when PostgreSQL is off.
     """
     server = os.environ.get("JOSEPH_TEST_POSTGRES_URL")
-    if not server or importlib.util.find_spec("psycopg") is None:
+    if not server:
         yield None
         return
     admin_url = server.replace("postgres://", "postgresql+psycopg://", 1)

@@ -47,6 +47,7 @@ from joseph_execution.oms import kill_switch
 from joseph_execution.oms import preview
 from joseph_execution.oms import service as oms_service
 from joseph_execution.oms import signal_intake
+from joseph_execution.oms import simulators
 from joseph_execution.platform import clock as clock_lib
 from joseph_execution.platform import config
 from joseph_execution.platform import logging as log_lib
@@ -202,7 +203,8 @@ async def pump_brokers(container: Container) -> int:
     """Binds accounts with working LIVE orders and applies broker events.
 
     Accounts with a LIVE order in a ``_LIVE_OPEN`` state (among the newest
-    2,000 orders in those states) are bound to their broker adapter first,
+    2,000 LIVE orders in those states; the database filters the mode, so
+    an idle pass reads no row) are bound to their broker adapter first,
     so the adapter collects their events; then every queued event is
     applied through the order management service (OMS).
 
@@ -216,8 +218,10 @@ async def pump_brokers(container: Container) -> int:
     if not brokers:
         return 0
     with container.uow_factory() as uow:
-        working = uow.orders.list(states=_LIVE_OPEN, limit=2000)
-        ids = {o.account_id for o in working if o.mode is enums.OrderMode.LIVE}
+        working = uow.orders.list(
+            states=_LIVE_OPEN, mode=enums.OrderMode.LIVE, limit=2000
+        )
+        ids = {o.account_id for o in working}
         found = [uow.accounts.get(account_id) for account_id in sorted(ids)]
     for account in found:
         if account is not None and account.venue in brokers:
@@ -266,13 +270,24 @@ def build_container(
     else:
         gateway = market_static.StaticMarketDataGateway(the_clock)
     twd_cash = settings.securities.paper_twd_starting_cash
+    # Both simulators share one quote cache. Real prices cost venue
+    # requests, so resting orders reuse a recent quote; DEMO prices are
+    # free and walk every tick.
+    quotes = paper.QuoteCache(
+        gateway,
+        the_clock,
+        settings.sim_quote_interval_ms
+        if isinstance(gateway, market_http.HttpMarketDataGateway)
+        else 0,
+    )
     paper_adapter = paper.PaperTradingAdapter(
         gateway,
         the_clock,
         starting_equity=settings.paper_starting_equity,
         starting_cash={} if twd_cash is None else {"TWD": twd_cash},
+        quotes=quotes,
     )
-    shadow_adapter = shadow.ShadowAdapter(gateway, the_clock)
+    shadow_adapter = shadow.ShadowAdapter(gateway, the_clock, quotes=quotes)
     credential_vault = vault.AesGcmVault(
         settings.vault_master_key, on_secret=log_lib.SECRETS.add
     )
@@ -542,6 +557,26 @@ def acquire_writer_lock(container: Container) -> None:
     container.writer_lock = container.uow_factory.acquire_writer_lock()
 
 
+def restore_simulators(container: Container) -> None:
+    """Rebuilds the PAPER and SHADOW simulators from the database.
+
+    Called once at start, after the writer lock is held and before any loop
+    or request runs: the simulators then hold the stored positions, cash,
+    pending settlements and working orders again, and pending cancels
+    complete on the first tick.
+
+    Args:
+        container: Wired engine.
+    """
+    simulators.restore(
+        container.uow_factory,
+        {
+            enums.OrderMode.PAPER: container.paper,
+            enums.OrderMode.SHADOW: container.shadow,
+        },
+    )
+
+
 def create_application() -> fastapi.FastAPI:
     """Builds the application from environment settings (uvicorn factory).
 
@@ -552,4 +587,5 @@ def create_application() -> fastapi.FastAPI:
     _LOG.info("starting execution engine: %r", settings)
     container = build_container(settings)
     acquire_writer_lock(container)
+    restore_simulators(container)
     return build_app(container)

@@ -4,6 +4,7 @@
 //! the error envelope and bearer-token authentication.
 
 pub mod activations;
+pub mod alerts;
 pub mod auth;
 pub mod calendars;
 pub mod candles;
@@ -36,6 +37,9 @@ pub struct V1Options {
     pub instruments: Arc<dyn instruments::InstrumentDirectory>,
     /// Snapshot source, or `None` to derive snapshots from candles.
     pub snapshots: Option<Arc<dyn snapshot::SnapshotPort>>,
+    /// Venue ticker snapshots; other venues derive snapshots from candles.
+    /// Unused when `snapshots` is set.
+    pub venue_snapshots: Vec<(Venue, Arc<dyn snapshot::SnapshotPort>)>,
     /// Age at which a snapshot is flagged stale, in milliseconds.
     pub stale_after_ms: u64,
     /// Stream retention and per-client queue bounds.
@@ -46,6 +50,12 @@ pub struct V1Options {
     pub metrics: Arc<MetricsRegistry>,
     /// Scripts application, when a Python script worker is configured.
     pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
+    /// Alerts application (subscriptions and the outbox dispatcher), when a
+    /// database is configured.
+    pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
+    /// Browser origins that may open the market stream from another origin
+    /// (`JOSEPH_CORS_ORIGINS`; `*` allows any). Same-origin pages always may.
+    pub stream_origins: Vec<String>,
 }
 
 impl Default for V1Options {
@@ -57,11 +67,14 @@ impl Default for V1Options {
             auth: auth::AuthPolicy::default(),
             instruments: Arc::new(instruments::StaticDirectory::default()),
             snapshots: None,
+            venue_snapshots: Vec::new(),
             stale_after_ms: DEFAULT_STALE_AFTER_MS,
             stream: stream::HubLimits::default(),
             venue_status: Vec::new(),
             metrics: Arc::new(MetricsRegistry::standard()),
             scripts: None,
+            alerts: None,
+            stream_origins: Vec::new(),
         }
     }
 }
@@ -106,14 +119,29 @@ pub struct V1 {
     pub metrics: Arc<MetricsRegistry>,
     /// Scripts application, when configured.
     pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
+    /// Alerts application, when configured.
+    pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
+    /// Cross-origin browser origins allowed on the market stream.
+    pub stream_origins: Vec<String>,
 }
 
 impl V1 {
     /// Assembles the handlers' services from `market`, `clock` and `options`.
     pub fn new(market: Market, clock: Arc<dyn Clock>, options: V1Options) -> Arc<Self> {
         let snapshots = options.snapshots.unwrap_or_else(|| {
-            Arc::new(snapshot::CandleSnapshots::new(
-                market.clone(),
+            let candles: Arc<dyn snapshot::SnapshotPort> = Arc::new(
+                snapshot::CandleSnapshots::new(market.clone(), clock.clone()),
+            );
+            if options.venue_snapshots.is_empty() {
+                return candles;
+            }
+            let router = options.venue_snapshots.into_iter().fold(
+                joseph_market_core::snapshot::SnapshotRouter::new(candles),
+                |router, (venue, provider)| router.route(venue, provider),
+            );
+            Arc::new(joseph_market_core::snapshot::BookTopSnapshots::new(
+                Arc::new(router),
+                market.books().cloned(),
                 clock.clone(),
             ))
         });
@@ -130,6 +158,8 @@ impl V1 {
             venue_status: options.venue_status,
             metrics: options.metrics,
             scripts: options.scripts,
+            alerts: options.alerts,
+            stream_origins: options.stream_origins,
         })
     }
 

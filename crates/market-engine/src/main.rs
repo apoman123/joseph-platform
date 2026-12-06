@@ -9,25 +9,39 @@
 //! US stock routes when no Alpaca keys are configured, the `nse` venue, the
 //! private S&P 500 board and, without the Upstox files, the NIFTY 500 board.
 //! A configured credentialed source always wins over Yahoo.
+//!
+//! With `JOSEPH_RUST_DATABASE_URL` the candle cache also keeps recent closed
+//! windows in memory, at most `JOSEPH_RUST_CANDLE_MEMORY_BARS` bars (250,000
+//! by default; 0 turns the memory off).
+//!
+//! In live mode the instrument catalog (seeded from
+//! `JOSEPH_RUST_INSTRUMENTS_FILE` or the store's cache) is refreshed from the
+//! venues like the Python registry: every `JOSEPH_RUST_INSTRUMENT_REFRESH_S`
+//! seconds (60 by default; 0 turns the refresh off) each venue listed more
+//! than five minutes ago, or whose last listing failed, is listed again.
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
-    BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
-    price_basis::BasisTracker,
+    Aggregated, BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    price_basis::BasisTracker, seconds::SecondsBars, snapshot::SnapshotPort,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
+    alerts::{self, AlertsHost, settings::AlertSettings},
     api::{
         V1Options,
         auth::{AuthPolicy, Authenticator, StaticTokens},
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
+        venues::VenueStatusPort,
     },
     app_with,
-    cache::{CachedMarketData, TrackedBasis},
-    choose,
+    cache::{self, CachedMarketData, TrackedBasis},
+    catalog::{self, CatalogRefresher, CatalogSink, SharedDirectory, StoreSink},
+    choose, cors,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
+    venue_status::{LiveVenue, Tracked, VenueHealth},
     with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
 };
 use joseph_market_feeds::{
@@ -49,6 +63,14 @@ use joseph_market_feeds::{
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+
+/// The live router, its venues in list order and each venue's health with
+/// its routed market types.
+type LiveRoutes = (
+    MarketRouter,
+    Vec<Venue>,
+    Vec<(Arc<VenueHealth>, Vec<MarketType>)>,
+);
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
 const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken,hyperliquid";
@@ -85,8 +107,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut overview = None;
     let mut yahoo_overview: Option<Arc<YahooOverview>> = None;
     let mut books = None;
+    let mut tickers = Vec::new();
     let mut venues = vec![Venue::Binance];
     let mut demo_venue = None;
+    let mut live_venues: Vec<Arc<dyn VenueStatusPort>> = Vec::new();
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -130,10 +154,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     None
                 };
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
-                let (router, routed) = live_router(&list, binance, yahoo, clock.clone())?;
+                let (router, routed, healths) = live_router(&list, binance, yahoo, clock.clone())?;
                 venues = routed;
-                books = Some(live_books(&list, clock.clone())?);
-                (clock, Arc::new(router), false)
+                let book_router = live_books(&list, clock.clone())?;
+                let booked: Vec<Venue> = book_router.routes().into_iter().map(|(v, _)| v).collect();
+                books = Some(book_router);
+                tickers = live_tickers(&list, clock.clone())?;
+                let router: Arc<dyn MarketDataPort> = Arc::new(router);
+                live_venues = healths
+                    .into_iter()
+                    .filter_map(|(health, market_types)| {
+                        let book = booked.contains(&health.venue());
+                        LiveVenue::new(health, market_types, router.clone())
+                            .map(|venue| venue.with_book(book))
+                    })
+                    .map(|venue| Arc::new(venue) as Arc<dyn VenueStatusPort>)
+                    .collect();
+                (clock, router, false)
             }
             _ => {
                 return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
@@ -153,18 +190,44 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let provider: Arc<dyn MarketDataPort> = match &store {
         // DEMO bars are a pure function of time; caching them adds nothing.
         Some(_) if demo_venue.is_some() => provider,
-        Some(store) => Arc::new(CachedMarketData::new(
-            provider.clone(),
-            store.clone(),
-            Arc::new(TrackedBasis::new(provider, bases.clone())),
-            clock.clone(),
-        )),
+        Some(store) => Arc::new(
+            CachedMarketData::new(
+                provider.clone(),
+                store.clone(),
+                Arc::new(TrackedBasis::new(provider, bases.clone())),
+                clock.clone(),
+            )
+            .with_memory_bars(env_or(
+                "JOSEPH_RUST_CANDLE_MEMORY_BARS",
+                cache::DEFAULT_MEMORY_BARS,
+            )?),
+        ),
         None => provider,
+    };
+    // Timeframes a live venue does not publish are folded from shorter
+    // native bars above the cache, which then serves the child bars.
+    let provider: Arc<dyn MarketDataPort> = if fixture {
+        provider
+    } else {
+        Arc::new(Aggregated::new(provider, clock.clone()))
     };
     let instruments = match &demo_venue {
         Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
-        None => instrument_directory(store.as_ref(), fixture).await?,
+        None => {
+            let (directory, sink) = instrument_directory(store.as_ref(), fixture).await?;
+            // Live venues re-list their instruments like the Python registry.
+            let tick: u64 = env_or("JOSEPH_RUST_INSTRUMENT_REFRESH_S", 60)?;
+            if !fixture && tick > 0 {
+                let sources = catalog::live_sources(&venues, &clock)?;
+                Arc::new(CatalogRefresher::new(sources, sink, clock.clone()))
+                    .spawn(Duration::from_secs(tick));
+            }
+            directory
+        }
     };
+    // The Terminal calls this service from its own origin, as it calls the
+    // Python Market service (JOSEPH_CORS_ORIGINS, the same default).
+    let cors_origins = cors::parse_origins(env::var("JOSEPH_CORS_ORIGINS").ok().as_deref());
     let options = V1Options {
         venues,
         auth: auth_policy()?,
@@ -174,9 +237,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map(|demo| demo as Arc<dyn joseph_market_engine::api::snapshot::SnapshotPort>),
         venue_status: demo_venue
             .clone()
-            .map(|demo| demo as Arc<dyn joseph_market_engine::api::venues::VenueStatusPort>)
+            .map(|demo| demo as Arc<dyn VenueStatusPort>)
             .into_iter()
+            .chain(live_venues)
             .collect(),
+        venue_snapshots: tickers,
         stale_after_ms: match env::var("JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS") {
             Ok(value) => value.parse()?,
             Err(_) => joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
@@ -185,11 +250,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Some(settings) => Some(ScriptsHost::start(settings, store.clone()).await?),
             None => None,
         },
+        alerts: match &store {
+            Some(store) => Some(AlertsHost::new(AlertSettings::from_env()?, store.clone())?),
+            None => None,
+        },
+        stream_origins: cors_origins.clone(),
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone()).with_bases(bases);
     if let Some(books) = books {
-        market = market.with_books(Arc::new(books), BookSettings::default());
+        market = market.with_books(Arc::new(books), book_settings()?);
     }
     if let Some(demo) = &demo_venue {
         market = market.with_books(demo.clone(), BookSettings::default());
@@ -201,6 +271,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     let (mut app, v1) = app_with(market, clock.clone(), wasm_dir, fixture, options);
     scripts::spawn_background(&v1);
+    alerts::spawn_background(&v1);
+    if let Some(host) = v1.scripts.clone().filter(|host| host.docker.enabled()) {
+        // Remove the containers created ahead of use before exiting, as the
+        // Python service closes its runner on shutdown.
+        tokio::spawn(async move {
+            stop_signal().await;
+            host.docker.close().await;
+            std::process::exit(0);
+        });
+    }
     if let Some(overview) = overview {
         app = with_binance_spot_overview(app, overview);
     }
@@ -220,26 +300,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(feed) = nifty_feed {
         app = with_nifty_overview(app, feed);
     }
+    let app = cors::with_cors(app, cors_origins);
     axum::serve(listener, app).await?;
     Ok(())
 }
 
 /// Routes each venue in the comma-separated `venues` list to its public
 /// adapter, reusing `binance` and the optional opt-in `yahoo` source and
-/// timestamping data with `clock`. Returns the router and the venues in list
-/// order, or an error for an unknown, duplicate or empty list entry.
+/// timestamping data with `clock`. Every venue's provider records its feed
+/// health. Returns the router, the venues in list order and each venue's
+/// health with its routed market types, or an error for an unknown,
+/// duplicate or empty list entry.
 fn live_router(
     venues: &str,
     binance: Arc<Binance>,
     yahoo: Option<Arc<Yahoo>>,
     clock: Arc<dyn Clock>,
-) -> Result<(MarketRouter, Vec<Venue>), Box<dyn Error>> {
+) -> Result<LiveRoutes, Box<dyn Error>> {
     let mut router = MarketRouter::new();
     let mut shared = SharedSources {
         yahoo,
         ..SharedSources::default()
     };
     let mut seen = Vec::new();
+    let mut healths = Vec::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
             .parse()
@@ -249,10 +333,14 @@ fn live_router(
         }
         seen.push(venue);
         let routes: Vec<(MarketType, Arc<dyn MarketDataPort>)> = match venue {
-            Venue::Binance => vec![
-                (MarketType::Spot, binance.clone()),
-                (MarketType::Perp, binance.clone()),
-            ],
+            Venue::Binance => {
+                // Seconds bars of the perpetuals are built from aggTrades.
+                let binance = Arc::new(SecondsBars::new(binance.clone(), clock.clone()));
+                vec![
+                    (MarketType::Spot, binance.clone()),
+                    (MarketType::Perp, binance),
+                ]
+            }
             Venue::Bybit => {
                 let bybit = Arc::new(Bybit::new(BybitEndpoints::default(), clock.clone())?);
                 vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
@@ -275,10 +363,14 @@ fn live_router(
             )],
             Venue::Hyperliquid => vec![(
                 MarketType::Perp,
-                Arc::new(Hyperliquid::new(
-                    HyperliquidEndpoints::default(),
+                // Seconds bars are built from the live trade stream.
+                Arc::new(SecondsBars::new(
+                    Arc::new(Hyperliquid::new(
+                        HyperliquidEndpoints::default(),
+                        clock.clone(),
+                    )?),
                     clock.clone(),
-                )?),
+                )),
             )],
             Venue::Bitget => {
                 let bitget = Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?);
@@ -326,11 +418,20 @@ fn live_router(
             Venue::Treasury => vec![(MarketType::Rate, shared.treasury(&clock)?)],
             _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
         };
+        let health = Arc::new(VenueHealth::new(
+            venue,
+            clock.clone(),
+            joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
+        ));
+        let mut market_types = Vec::new();
         for (market_type, provider) in routes {
-            router = router.route(venue, market_type, provider);
+            market_types.push(market_type);
+            let tracked = Arc::new(Tracked::new(provider, health.clone()));
+            router = router.route(venue, market_type, tracked);
         }
+        healths.push((health, market_types));
     }
-    Ok((router, seen))
+    Ok((router, seen, healths))
 }
 
 /// Builds the bearer-token policy from `JOSEPH_RUST_DEV_TOKENS` and
@@ -353,10 +454,11 @@ fn auth_policy() -> Result<AuthPolicy, Box<dyn Error>> {
 /// `JOSEPH_RUST_INSTRUMENTS_FILE`, else the embedded catalog in `fixture`
 /// mode. With a `store` the listings replace each venue's cached rows and
 /// the directory reads the cache; otherwise they are served from memory.
+/// Also returns the sink through which refreshed listings replace them.
 async fn instrument_directory(
     store: Option<&Arc<SqlStore>>,
     fixture: bool,
-) -> Result<Arc<dyn InstrumentDirectory>, Box<dyn Error>> {
+) -> Result<(Arc<dyn InstrumentDirectory>, Arc<dyn CatalogSink>), Box<dyn Error>> {
     let seed = match nonempty_path("JOSEPH_RUST_INSTRUMENTS_FILE") {
         Some(path) => {
             let (listings, skipped) =
@@ -374,7 +476,8 @@ async fn instrument_directory(
         None => None,
     };
     let Some(store) = store else {
-        return Ok(Arc::new(StaticDirectory::new(seed.unwrap_or_default())));
+        let directory = Arc::new(SharedDirectory::new(seed.unwrap_or_default()));
+        return Ok((directory.clone(), directory));
     };
     if let Some(listings) = seed {
         let mut by_venue: Vec<(Venue, Vec<CatalogEntry>)> = Vec::new();
@@ -391,37 +494,92 @@ async fn instrument_directory(
         }
     }
     let catalog: Arc<dyn InstrumentCatalog> = store.clone();
-    Ok(Arc::new(CatalogDirectory::new(catalog)))
+    Ok((
+        Arc::new(CatalogDirectory::new(catalog.clone())),
+        Arc::new(StoreSink(catalog)),
+    ))
+}
+
+/// Returns the live order-book settings, reading how long a book opened
+/// by snapshot requests stays open from `JOSEPH_RUST_ORDERBOOK_IDLE_S`.
+fn book_settings() -> Result<BookSettings, Box<dyn Error>> {
+    let mut settings = BookSettings::default();
+    if let Ok(value) = env::var("JOSEPH_RUST_ORDERBOOK_IDLE_S") {
+        settings.idle_after = Duration::try_from_secs_f64(value.parse()?)
+            .map_err(|_| "JOSEPH_RUST_ORDERBOOK_IDLE_S must be a nonnegative number")?;
+    }
+    Ok(settings)
 }
 
 /// Routes the order books of each venue in the comma-separated, already
 /// validated `venues` list that has a book adapter, timestamping data with
-/// `clock`. Venues without one are left out.
+/// `clock`. Venues without one (Deriv publishes no book) are left out.
 fn live_books(venues: &str, clock: Arc<dyn Clock>) -> Result<BookRouter, Box<dyn Error>> {
+    use joseph_market_feeds::{
+        bitget_book::{BitgetBook, BitgetBookEndpoints},
+        coinbase_book::{CoinbaseBook, CoinbaseBookEndpoints},
+        kraken_book::{KrakenBook, KrakenBookEndpoints},
+        lighter_book::{LighterBook, LighterBookEndpoints},
+        mexc_book::{MexcBook, MexcBookEndpoints},
+        okx_book::{OkxBook, OkxBookEndpoints},
+    };
     let mut books = BookRouter::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
             .parse()
             .map_err(|_| format!("unknown venue {name:?}"))?;
+        let both = |provider: Arc<dyn BookPort>| {
+            vec![
+                (MarketType::Spot, provider.clone()),
+                (MarketType::Perp, provider),
+            ]
+        };
         let routes: Vec<(MarketType, Arc<dyn BookPort>)> = match venue {
-            Venue::Binance => {
-                let binance = Arc::new(BinanceBook::new(
-                    BinanceBookEndpoints::default(),
+            Venue::Binance => both(Arc::new(BinanceBook::new(
+                BinanceBookEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Bybit => both(Arc::new(BybitBook::new(
+                BybitEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Okx => both(Arc::new(OkxBook::new(
+                OkxBookEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Bitget => both(Arc::new(BitgetBook::new(
+                BitgetBookEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Coinbase => vec![(
+                MarketType::Spot,
+                Arc::new(CoinbaseBook::new(
+                    CoinbaseBookEndpoints::default(),
                     clock.clone(),
-                )?);
-                vec![
-                    (MarketType::Spot, binance.clone()),
-                    (MarketType::Perp, binance),
-                ]
-            }
-            Venue::Bybit => {
-                let bybit = Arc::new(BybitBook::new(BybitEndpoints::default(), clock.clone())?);
-                vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
-            }
+                )?),
+            )],
+            Venue::Kraken => vec![(
+                MarketType::Spot,
+                Arc::new(KrakenBook::new(
+                    KrakenBookEndpoints::default(),
+                    clock.clone(),
+                )?),
+            )],
             Venue::Hyperliquid => vec![(
                 MarketType::Perp,
                 Arc::new(Hyperliquid::new(
                     HyperliquidEndpoints::default(),
+                    clock.clone(),
+                )?),
+            )],
+            Venue::Mexc => vec![(
+                MarketType::Perp,
+                Arc::new(MexcBook::new(MexcBookEndpoints::default(), clock.clone())?),
+            )],
+            Venue::Lighter => vec![(
+                MarketType::Perp,
+                Arc::new(LighterBook::new(
+                    LighterBookEndpoints::default(),
                     clock.clone(),
                 )?),
             )],
@@ -432,6 +590,66 @@ fn live_books(venues: &str, clock: Arc<dyn Clock>) -> Result<BookRouter, Box<dyn
         }
     }
     Ok(books)
+}
+
+/// A venue and its ticker snapshot provider.
+type VenueSnapshots = (Venue, Arc<dyn SnapshotPort>);
+
+/// Returns the ticker snapshot provider of each crypto venue in the
+/// comma-separated, already validated `venues` list, timestamping data with
+/// `clock`. Their instruments get the Python service's snapshot (last, mark,
+/// best bid and ask, 24-hour statistics, funding and open interest); other
+/// venues keep the candle-derived snapshot.
+fn live_tickers(
+    venues: &str,
+    clock: Arc<dyn Clock>,
+) -> Result<Vec<VenueSnapshots>, Box<dyn Error>> {
+    use joseph_market_feeds::{
+        binance_ticker::{BinanceTicker, BinanceTickerEndpoints},
+        bitget_ticker::{BitgetTicker, BitgetTickerEndpoints},
+        bybit_ticker::{BybitTicker, BybitTickerEndpoints},
+        coinbase_ticker::{CoinbaseTicker, CoinbaseTickerEndpoints},
+        deriv_ticker::DerivTicker,
+        hyperliquid_ticker::{HyperliquidTicker, HyperliquidTickerEndpoints},
+        kraken_ticker::{KrakenTicker, KrakenTickerEndpoints},
+        lighter_ticker::{LighterTicker, LighterTickerEndpoints},
+        mexc_ticker::{MexcTicker, MexcTickerEndpoints},
+        okx_ticker::{OkxTicker, OkxTickerEndpoints},
+    };
+    let mut routes: Vec<VenueSnapshots> = Vec::new();
+    for name in venues.split(',').map(str::trim) {
+        let venue: Venue = name
+            .parse()
+            .map_err(|_| format!("unknown venue {name:?}"))?;
+        let clock = clock.clone();
+        let provider: Arc<dyn SnapshotPort> = match venue {
+            Venue::Binance => Arc::new(BinanceTicker::new(
+                BinanceTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Bybit => Arc::new(BybitTicker::new(BybitTickerEndpoints::default(), clock)?),
+            Venue::Okx => Arc::new(OkxTicker::new(OkxTickerEndpoints::default(), clock)?),
+            Venue::Coinbase => Arc::new(CoinbaseTicker::new(
+                CoinbaseTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Kraken => Arc::new(KrakenTicker::new(KrakenTickerEndpoints::default(), clock)?),
+            Venue::Hyperliquid => Arc::new(HyperliquidTicker::new(
+                HyperliquidTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Bitget => Arc::new(BitgetTicker::new(BitgetTickerEndpoints::default(), clock)?),
+            Venue::Mexc => Arc::new(MexcTicker::new(MexcTickerEndpoints::default(), clock)?),
+            Venue::Lighter => Arc::new(LighterTicker::new(
+                LighterTickerEndpoints::default(),
+                clock,
+            )?),
+            Venue::Deriv => Arc::new(DerivTicker::new(DerivEndpoints::default(), clock)?),
+            _ => continue,
+        };
+        routes.push((venue, provider));
+    }
+    Ok(routes)
 }
 
 /// Equity and rate providers that serve several venues, built on first use.
@@ -595,7 +813,37 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
         execution_url: nonempty("JOSEPH_EXECUTION_URL"),
         service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
         forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),
+        docker: scripts::docker::DockerSettings::from_lookup(|name| env::var(name).ok())?,
+        wasm_dir: nonempty_path(scripts::wasm::DIR_ENV),
+        disabled: names("JOSEPH_SCRIPT_PLUGINS_DISABLED"),
+        required: names("JOSEPH_SCRIPT_PLUGINS_REQUIRED"),
     }))
+}
+
+/// Waits for SIGTERM or SIGINT.
+async fn stop_signal() {
+    let mut terminate =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = async {
+            match terminate.as_mut() {
+                Some(signal) => { signal.recv().await; }
+                None => std::future::pending::<()>().await,
+            }
+        } => {}
+    }
+}
+
+/// Returns the comma-separated items of environment variable `name`.
+fn names(name: &str) -> Vec<String> {
+    env::var(name)
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.

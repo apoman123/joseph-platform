@@ -192,6 +192,22 @@ class InstrumentId:
         )
 
 
+def is_canonical(instrument_id: InstrumentId) -> bool:
+    """Checks that an instrument id matches the contract ``InstrumentId``.
+
+    Adapters build ids from native venue symbols, which may fall outside
+    the contract alphabet (Binance lists perpetuals named in Chinese
+    characters). Such ids cannot be requested back through the API.
+
+    Args:
+        instrument_id: Identifier built by an adapter.
+
+    Returns:
+        True when ``str(instrument_id)`` matches the contract pattern.
+    """
+    return _ID_PATTERN.match(str(instrument_id)) is not None
+
+
 _HYPERLIQUID_DEX_ALIAS = re.compile(
     r"^HYPERLIQUID:([A-Za-z0-9]{1,16}):([A-Za-z0-9]{1,32})$", re.IGNORECASE
 )

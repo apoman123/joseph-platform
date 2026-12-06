@@ -92,13 +92,13 @@ impl Default for HyperliquidEndpoints {
 
 /// Bounded `POST /info` client shared by history and live confirmation.
 #[derive(Clone)]
-struct Info {
+pub(crate) struct Info {
     /// Shared bounded HTTP client.
     http: reqwest::Client,
     /// Full `/info` URL.
     url: String,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl Info {
@@ -128,9 +128,9 @@ impl Info {
 /// Converts Hyperliquid candles, funding and books to Joseph v1 objects.
 pub struct Hyperliquid {
     /// REST client.
-    info: Info,
+    pub(crate) info: Info,
     /// Configured venue endpoints.
-    endpoints: HyperliquidEndpoints,
+    pub(crate) endpoints: HyperliquidEndpoints,
 }
 
 /// Longest coin name accepted, on the main dex or after a HIP-3 dex.
@@ -143,7 +143,7 @@ const MAX_DEX: usize = 16;
 /// Returns InvalidRequest for other venues or market types and for names
 /// other than 1–32 ASCII letters and digits, optionally preceded by a dex of
 /// 1–16 lowercase ASCII letters and digits and a slash.
-fn coin(instrument: &Instrument) -> Result<String, MarketError> {
+pub(crate) fn coin(instrument: &Instrument) -> Result<String, MarketError> {
     let id = instrument.venue_market_id();
     let (dex, name) = match id.split_once('/') {
         Some((dex, name)) => (Some(dex), name),
@@ -174,7 +174,7 @@ fn coin(instrument: &Instrument) -> Result<String, MarketError> {
 
 /// Returns the `metaAndAssetCtxs` request of the dex listing `instrument`:
 /// the main dex sends no `dex` parameter, a HIP-3 coin names its dex.
-fn contexts_request(instrument: &Instrument) -> Value {
+pub(crate) fn contexts_request(instrument: &Instrument) -> Value {
     match instrument.venue_market_id().split_once('/') {
         Some((dex, _)) => json!({"type": "metaAndAssetCtxs", "dex": dex}),
         None => json!({"type": "metaAndAssetCtxs"}),
@@ -194,7 +194,7 @@ fn interval(timeframe: Timeframe) -> Result<&'static str, MarketError> {
         Timeframe::FourHours => "4h",
         Timeframe::TwelveHours => "12h",
         Timeframe::Day => "1d",
-        Timeframe::SixHours | Timeframe::EightHours | Timeframe::Week | Timeframe::Month => {
+        _ => {
             return Err(MarketError::InvalidRequest(
                 "timeframe is not offered by the venue",
             ));
@@ -289,18 +289,7 @@ impl Hyperliquid {
             .post(&json!({"type": "l2Book", "coin": coin}))
             .await?;
         let now_ms = self.info.clock.now_ms();
-        match reply.status {
-            200 => {}
-            400 | 422 => {
-                return Err(MarketError::InvalidRequest(
-                    "instrument is not listed by the venue",
-                ));
-            }
-            _ => return Err(MarketError::Unavailable),
-        }
-        let book: L2Book =
-            serde_json::from_slice(&reply.body).map_err(|_| MarketError::Unavailable)?;
-        let snapshot = book.snapshot(&coin, now_ms)?;
+        let snapshot = parse_book_reply(reply.status, &reply.body, &coin, now_ms)?;
         Ok(rest_book(&instrument, REST, snapshot, depth))
     }
 
@@ -577,8 +566,31 @@ impl L2Book {
             sequence: None,
             venue_ts_ms: self.time.unwrap_or(now_ms),
             received_at_ms: now_ms,
+            checksum: None,
         })
     }
+}
+
+/// Parses a REST `l2Book` reply with HTTP `status` and `body` for `coin`
+/// received at `now_ms`. HTTP 400 and 422 return InvalidRequest; other
+/// failures, another coin and malformed levels return Unavailable.
+pub(crate) fn parse_book_reply(
+    status: u16,
+    body: &[u8],
+    coin: &str,
+    now_ms: u64,
+) -> Result<BookSnapshot, MarketError> {
+    match status {
+        200 => {}
+        400 | 422 => {
+            return Err(MarketError::InvalidRequest(
+                "instrument is not listed by the venue",
+            ));
+        }
+        _ => return Err(MarketError::Unavailable),
+    }
+    let book: L2Book = serde_json::from_slice(body).map_err(|_| MarketError::Unavailable)?;
+    book.snapshot(coin, now_ms)
 }
 
 /// Parses a WebSocket text `raw` for `coin` at receipt time `now_ms` into a
@@ -952,5 +964,38 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// Decodes the `l2Book` pushes of one coin for the fixture replay.
+    struct FixtureDecoder {
+        /// Native coin.
+        coin: String,
+    }
+
+    impl crate::depth::Decode for FixtureDecoder {
+        /// Converts one push into a snapshot.
+        fn frame(&mut self, raw: &str, now_ms: u64) -> Result<Vec<BookUpdate>, MarketError> {
+            Ok(parse_book_frame(raw, &self.coin, now_ms)?
+                .into_iter()
+                .collect())
+        }
+    }
+
+    /// Replays the shared Hyperliquid fixtures.
+    #[test]
+    fn replays_shared_fixtures() {
+        for (name, case) in crate::depth::fixtures::cases("hyperliquid") {
+            let instrument: Instrument = case["instrument_id"].as_str().unwrap().parse().unwrap();
+            let coin = coin(&instrument).unwrap();
+            let mut decoder = FixtureDecoder { coin: coin.clone() };
+            crate::depth::fixtures::replay(
+                &name,
+                &case,
+                &mut decoder,
+                &|status, body, now_ms| parse_book_reply(status, body, &coin, now_ms),
+                SequenceRule::SnapshotsOnly,
+                BOOK_LEVELS,
+            );
+        }
     }
 }

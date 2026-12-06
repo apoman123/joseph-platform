@@ -29,7 +29,7 @@ Adapters are the last line of defence: with the gate off they negotiate nothing 
 | `binance` | `api_key`, `api_secret` | `accountConfig` (canTrade, one-way); on mainnet `apiRestrictions` (futures on, withdrawals off) | USDⓈ-M testnet (`demo-fapi.binance.com`) |
 | `bitget` | `api_key`, `api_secret`, `passphrase` | `account/settings`: UTA in one-way mode (Classic accounts must upgrade) | Demo trading (`paptrading: 1`, demo key) |
 | `hyperliquid` | `agent_private_key` (approved API wallet), `account_address` (master) | The agent's `userRole` is `agent` for that account | Testnet |
-| `lighter` | `api_private_key`, `account_index`, `api_key_index` (4–254) | Native `check_client` | Testnet (`api.testnet.lighter.xyz`, chain 300) |
+| `lighter` | `api_private_key`, `account_index` (1 or more), `api_key_index` (4–254; one key per account and key index) | Native `check_client` | Testnet (`api.testnet.lighter.xyz`, chain 300) |
 | `mexc` | `api_key`, `api_secret` | One-way mode and a no-op cancel proving "Order Placing" (KYC required) | None |
 
 - Credentials also take `environment`: `mainnet` (default) or `testnet`.

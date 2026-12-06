@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import smtplib
+import ssl
 import time
 import urllib.parse
 import uuid
@@ -36,7 +37,11 @@ _RETRYABLE_STATUS = frozenset({408, 425, 429})
 
 
 def _status_error(
-    channel: str, response: httpx.Response, secrets: tuple[str, ...]
+    channel: str,
+    response: httpx.Response,
+    secrets: tuple[str, ...],
+    *,
+    retry: frozenset[int] = frozenset(),
 ) -> model.DeliveryError:
     """Maps a non-success HTTP response to a delivery error.
 
@@ -44,19 +49,22 @@ def _status_error(
         channel: Channel name for the message.
         response: HTTP response.
         secrets: Values to redact.
+        retry: Further statuses this channel retries.
 
     Returns:
         Error with at most 200 characters of the redacted body; 5xx, 408,
-        425 and 429 are retryable, and a ``Retry-After`` in seconds becomes
-        ``retry_after_ms``.
+        425, 429 and ``retry`` are retryable, and a ``Retry-After`` in
+        seconds becomes ``retry_after_ms``.
     """
     retry_after: int | None = None
     header = response.headers.get("retry-after")
     # Only the delta-seconds form; an HTTP-date falls back to the backoff.
     if header and header.isdigit():
         retry_after = int(header) * 1000
-    retryable = response.status_code >= 500 or (
-        response.status_code in _RETRYABLE_STATUS
+    retryable = (
+        response.status_code >= 500
+        or response.status_code in _RETRYABLE_STATUS
+        or response.status_code in retry
     )
     body = model.redact(response.text[:200], secrets)
     return model.DeliveryError(
@@ -383,8 +391,11 @@ class ExecutionForwarder:
     async def send(self, record: model.DeliveryRecord) -> None:
         """Posts the contract signal to ``/internal/v1/signals``.
 
-        The signal id is sent as ``Idempotency-Key``; 200, 201, 202 and
-        409 (a conflict with an earlier delivery) count as delivered.
+        The signal id is sent as ``Idempotency-Key``; 200, 201 and 202
+        count as delivered. The execution engine answers a redelivered
+        signal with 202 and the intents it already created, so a 409 never
+        means "duplicate": it is a real conflict (such as a concurrent
+        write), retried with backoff until the attempts run out.
 
         Args:
             record: Delivery whose payload is the signal.
@@ -407,9 +418,11 @@ class ExecutionForwarder:
             )
         except httpx.HTTPError as err:
             raise _transport_error("execution", err, secrets) from None
-        if response.status_code in (200, 201, 202, 409):
+        if response.status_code in (200, 201, 202):
             return
-        raise _status_error("execution", response, secrets)
+        raise _status_error(
+            "execution", response, secrets, retry=frozenset({409})
+        )
 
 
 SmtpFactory: TypeAlias = Callable[[], smtplib.SMTP]
@@ -475,7 +488,9 @@ class EmailSender:
         message.set_content(model.format_text(payload))
         with self._factory() as smtp:
             if self._starttls:
-                smtp.starttls()
+                # smtplib's default context verifies nothing; check the
+                # server certificate and name like any TLS client.
+                smtp.starttls(context=ssl.create_default_context())
             if self._username and self._password:
                 smtp.login(self._username, self._password)
             smtp.send_message(message)

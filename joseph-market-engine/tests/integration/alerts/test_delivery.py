@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import logging
+import ssl
 import typing
 import uuid
 from collections.abc import Mapping
@@ -153,9 +154,18 @@ class _FakeSmtp:
             *args: Exception info (ignored).
         """
 
-    def starttls(self) -> None:
-        """Records STARTTLS."""
-        self.calls.append("starttls")
+    def starttls(self, context: ssl.SSLContext | None = None) -> None:
+        """Records STARTTLS and whether the certificate is verified.
+
+        Args:
+            context: TLS context; the sender must pass a verifying one.
+        """
+        verified = (
+            context is not None
+            and context.verify_mode is ssl.CERT_REQUIRED
+            and context.check_hostname
+        )
+        self.calls.append("starttls" if verified else "starttls-unverified")
 
     def login(self, user: str, password: str) -> None:
         """Records LOGIN.
@@ -359,7 +369,11 @@ async def test_client_errors_dead_letter_immediately(
     outbox: ports.OutboxRepository,
     manual_clock: clock.ManualClock,
 ) -> None:
-    """Client errors, unsafe URLs and missing senders dead-letter at once."""
+    """Client errors and unsafe URLs dead-letter at once.
+
+    A delivery on a channel without a sender is not claimed: it stays
+    pending, untouched, for a service with that channel's credentials.
+    """
     bad = model.new_delivery(_signal(), C.EXECUTION, "x", manual_clock.now_ms())
     insecure = model.new_delivery(
         _signal(),
@@ -388,10 +402,10 @@ async def test_client_errors_dead_letter_immediately(
                 manual_clock,
             )
             stats = await worker.run_once()
-    assert stats.dead == 3
+    assert stats.dead == 2
     dead = {d.delivery_id: d for d in outbox.dead_letters(10)}
     assert "https" in (dead[insecure.delivery_id].last_error or "")
-    assert "no sender" in (dead[unconfigured.delivery_id].last_error or "")
+    assert outbox.get(unconfigured.delivery_id) == unconfigured
 
 
 async def test_localhost_webhook_allowed_in_development(
@@ -668,3 +682,33 @@ def test_sql_migration_of_retired_kinds(engine: sa.Engine) -> None:
         "signal kind retired with the declarative strategies"
     )
     assert done.payload == legacy["dlv-done"][1]
+
+
+async def test_execution_conflicts_are_retried_not_delivered(
+    outbox: ports.OutboxRepository,
+    manual_clock: clock.ManualClock,
+) -> None:
+    """An execution 409 is a real conflict, never a delivered duplicate."""
+    record = model.new_delivery(
+        _signal(), C.EXECUTION, "execution-engine", manual_clock.now_ms()
+    )
+    outbox.enqueue(record)
+    async with httpx.AsyncClient() as client:
+        with respx.mock() as mock:
+            mock.post("http://exec.local/internal/v1/signals").mock(
+                return_value=httpx.Response(409, json={"code": "CONFLICT"})
+            )
+            forwarder = channels.ExecutionForwarder(
+                client, "http://exec.local", SERVICE_TOKEN
+            )
+            with pytest.raises(model.DeliveryError) as raised:
+                await forwarder.send(record)
+            assert raised.value.retryable
+            worker = dispatcher.OutboxWorker(
+                outbox, {C.EXECUTION: forwarder}, manual_clock
+            )
+            stats = await worker.run_once()
+    assert stats.delivered == 0
+    stored = outbox.get(record.delivery_id)
+    assert stored is not None
+    assert stored.status is model.DeliveryStatus.PENDING

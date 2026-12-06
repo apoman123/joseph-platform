@@ -1,30 +1,45 @@
 // Copyright 2026 apoman123
 // SPDX-License-Identifier: MIT
 //! Strategy activations: a port of the Python service's
-//! `scripts/activations.py`. An activation evaluates a catalog strategy on
+//! `scripts/activations.py`. An activation evaluates a catalog strategy, or
+//! a pinned tenant strategy version when the Docker runtime is enabled, on
 //! closed bars every `JOSEPH_STRATEGY_INTERVAL_S`, records the signals of
 //! orders queued on the newest closed bar and queues their deliveries (the
-//! tenant's UI stream; the Execution service for PAPER and SHADOW
-//! entries). Rows live in the Python service's `strategy_activations`
+//! tenant's UI stream and subscriptions on the activation's channels; the
+//! Execution service for PAPER and SHADOW entries). Rows live in the Python service's `strategy_activations`
 //! table with the same JSON bodies and compare-and-swap updates.
+//!
+//! A pass commits each activation once, in one transaction: its new
+//! signals, their deliveries and its checkpoints, only while the row is
+//! still the body read before the pass. A pause, resume, change or delete
+//! meanwhile discards the pass, and a deleted or changed activation is not
+//! evaluated on its remaining instruments. Passes start on a fixed cadence,
+//! and one activation's failure (even a panic) never stops the others.
 
 use super::{
     ScriptsHost, duration_ms, ids_hex,
-    models::{ScriptRun, check_inputs_size, parse_tf, valid_instrument_id, valid_script_ref},
+    models::{
+        ScriptResult, ScriptRun, check_inputs_size, parse_tf, valid_instrument_id, valid_script_ref,
+    },
     require_write, signals,
 };
 use crate::api::{V1, auth::Principal, error::V1Error};
 use axum::http::StatusCode;
-use joseph_market_store::{
-    AlertOutbox, BodyRow, BodyStore, BodyTable, SignalRow, SignalStore, SqlStore,
-};
+use futures_util::FutureExt;
+use joseph_market_store::{BodyRow, BodyStore, BodyTable, SignalCommit, SignalRow, SqlStore};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
     de::{MapAccess, Visitor},
     ser::SerializeMap,
 };
 use serde_json::{Map, Value};
-use std::{fmt, sync::Arc};
+use std::{
+    fmt,
+    future::Future,
+    panic::AssertUnwindSafe,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// Channels an activation may notify.
 const NOTIFY_CHANNELS: [&str; 7] = [
@@ -33,6 +48,28 @@ const NOTIFY_CHANNELS: [&str; 7] = [
 /// Error of an activation whose pinned catalog code is no longer installed.
 const CHANGED: &str = "the strategy's installed code changed since activation; create a new \
                        activation to adopt it";
+/// Start of the `last_error` of an instrument whose newest bar was stale.
+pub const STALE_PREFIX: &str = "skipped the stale bar";
+
+/// Describes a newest bar closed at `close_ms` that the pass evaluated
+/// `age_ms` after its close, later than `window_ms` (Python
+/// `stale_error`).
+pub fn stale_error(close_ms: i64, age_ms: i64, window_ms: i64) -> String {
+    format!(
+        "{STALE_PREFIX} closed at {close_ms}: evaluated {age_ms} ms after its close, later than \
+         {window_ms} ms; no signal was sent"
+    )
+}
+
+/// Returns when the pass after one that started at `started` begins, on
+/// a fixed cadence of `interval` (Python `next_pass_at`): the next slot
+/// after `now`, skipping slots a long pass overran.
+pub fn next_pass_at(started: Instant, interval: Duration, now: Instant) -> Instant {
+    let elapsed = now.saturating_duration_since(started);
+    let interval = interval.max(Duration::from_millis(1));
+    let missed = (elapsed.as_nanos() / interval.as_nanos()) as u32;
+    started + interval * (missed + 1)
+}
 
 /// Evaluation progress of one activated instrument.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -164,6 +201,7 @@ impl StrategyActivationInput {
         if self.channels.len() > 8 {
             return invalid("body.channels", "List should have at most 8 items");
         }
+        // Inclusive: 50 bars is the smallest warmup, as in Python.
         if !(50..=2_000).contains(&self.history_bars) {
             return invalid("body.history_bars", "Input should be between 50 and 2000");
         }
@@ -281,11 +319,11 @@ pub fn forwarding(host: &ScriptsHost) -> bool {
 
 /// Validates an activation `request` of `principal` and resolves its
 /// strategy (Python `_check`).
-fn check<'a>(
+async fn check<'a>(
     host: &'a ScriptsHost,
     principal: &Principal,
     request: &StrategyActivationInput,
-) -> Result<&'a super::catalog::CatalogEntry, V1Error> {
+) -> Result<super::Resolved<'a>, V1Error> {
     require_write(principal)?;
     if request.mode == "AUTO_LIVE" {
         return Err(V1Error::new(
@@ -326,10 +364,17 @@ fn check<'a>(
             )));
         }
     }
-    let entry = host.resolve(&request.script_id)?;
+    let entry = host
+        .resolve(&principal.tenant_id, &request.script_id, request.version)
+        .await?;
     if entry.kind != "strategy" {
         return Err(V1Error::validation(
             "only Strategy scripts can be activated",
+        ));
+    }
+    if !host.runnable(&entry) {
+        return Err(V1Error::unsupported(
+            "tenant strategies need JOSEPH_SCRIPT_RUNTIME=docker and the runner image; see README",
         ));
     }
     Ok(entry)
@@ -394,12 +439,12 @@ pub async fn create(
         .inputs
         .values_mut()
         .for_each(super::models::normalize_numbers);
-    let entry = check(host, principal, &request)?;
+    let entry = check(host, principal, &request).await?;
     let store = store(host)?;
     let now = v1.clock.now_ms() as i64;
     let activation = StrategyActivation {
         script_id: request.script_id.clone(),
-        version: 0,
+        version: entry.version,
         instrument_ids: request.instrument_ids.clone(),
         tf: request.tf.clone(),
         inputs: request.inputs.clone(),
@@ -407,7 +452,7 @@ pub async fn create(
         channels: request.channels.clone(),
         history_bars: request.history_bars,
         activation_id: format!("act-{}", ids_hex(20)),
-        name: entry.title.clone(),
+        name: entry.name.clone(),
         source_hash: entry.source_hash.clone(),
         strategy_version_id: entry.strategy_version_id(),
         state: "ACTIVE".into(),
@@ -463,7 +508,7 @@ pub async fn set_state(
     if state == "ACTIVE" {
         let input = previous.input();
         input.validate()?;
-        let entry = check(host, principal, &input)?;
+        let entry = check(host, principal, &input).await?;
         if entry.source_hash != previous.source_hash {
             return Err(V1Error::conflict(CHANGED));
         }
@@ -525,7 +570,8 @@ async fn evaluate(
     let mut current = activation;
     let now = v1.clock.now_ms() as i64;
     current.last_checked_ms = Some(now);
-    current.last_error = match host.resolve(&current.script_id) {
+    let pinned = (current.version != 0).then_some(current.version);
+    current.last_error = match host.resolve(tenant_id, &current.script_id, pinned).await {
         Ok(entry) if entry.source_hash != current.source_hash => Some(CHANGED.to_owned()),
         Ok(_) => None,
         Err(err) => Some(clip(err.message(), 400)),
@@ -536,95 +582,198 @@ async fn evaluate(
             .await;
         return 0;
     }
-    let mut created = Vec::new();
     let tf = parse_tf(&current.tf, "tf").ok();
-    for instrument_id in current.instrument_ids.clone() {
+    let (script_id, token, inputs) = (
+        current.script_id.clone(),
+        current.tf.clone(),
+        current.inputs.clone(),
+    );
+    let limit = u64::try_from(current.history_bars).unwrap_or(500);
+    let run = |instrument_id: String| {
         let request = ScriptRun {
-            version: None,
-            instrument_id: instrument_id.clone(),
-            tf: current.tf.clone(),
-            limit: u64::try_from(current.history_bars).unwrap_or(500),
+            version: pinned.and_then(|version| u64::try_from(version).ok()),
+            instrument_id,
+            tf: token.clone(),
+            limit,
             from_ms: None,
             to_ms: None,
             window_from_ms: None,
             include_open: false,
-            inputs: current.inputs.clone(),
+            inputs: inputs.clone(),
             initial_equity: 10_000.0,
             commission_bps: 0.0,
             slippage_bps: 0.0,
         };
-        let outcome = match tf {
-            Some(tf) => host.run(v1, &current.script_id, &request, tf, None).await,
-            None => Err(V1Error::validation("unsupported timeframe")),
-        };
-        let status = current.instruments.entry(
-            &instrument_id,
-            InstrumentStatus {
-                last_processed_ms: now,
-                last_error: None,
-            },
-        );
-        let result = match outcome {
-            Ok(result) => result,
-            Err(err) => {
-                status.last_error = Some(clip(err.message(), 400));
+        let script_id = &script_id;
+        async move {
+            match tf {
+                Some(tf) => host.run(v1, tenant_id, script_id, &request, tf, None).await,
+                None => Err(V1Error::validation("unsupported timeframe")),
+            }
+        }
+    };
+    let pass = Pass {
+        store,
+        tenant_id,
+        text,
+        now,
+        tf,
+        forward: forwarding(host),
+    };
+    pass.run(current, run).await
+}
+
+/// One evaluation pass of an activation, apart from running the strategy.
+pub struct Pass<'a> {
+    /// Activation store.
+    pub store: &'a SqlStore,
+    /// Owner.
+    pub tenant_id: &'a str,
+    /// Stored body read before the pass.
+    pub text: &'a str,
+    /// Evaluation time.
+    pub now: i64,
+    /// Signal timeframe.
+    pub tf: Option<joseph_contracts::Timeframe>,
+    /// Whether PAPER/SHADOW entries are forwarded to Execution.
+    pub forward: bool,
+}
+
+impl Pass<'_> {
+    /// Evaluates `current` on each instrument with `run` (the strategy on
+    /// that instrument's closed bars), then commits the new signals, their
+    /// deliveries and the checkpoints at once (Python `evaluate` and
+    /// `_commit`). Stops before an instrument once the stored body is no
+    /// longer the one read. Returns the number of new signals.
+    pub async fn run<F, Fut>(&self, mut current: StrategyActivation, run: F) -> usize
+    where
+        F: Fn(String) -> Fut,
+        Fut: Future<Output = Result<ScriptResult, V1Error>>,
+    {
+        let (store, tenant_id, text, now, tf) =
+            (self.store, self.tenant_id, self.text, self.now, self.tf);
+        let mut found = Vec::new();
+        for instrument_id in current.instrument_ids.clone() {
+            match store
+                .body(BodyTable::Activations, tenant_id, &current.activation_id)
+                .await
+            {
+                Ok(Some(row)) if row.body == text => {}
+                Ok(_) => {
+                    eprintln!(
+                        "activation {} changed during evaluation; pass stopped",
+                        current.activation_id
+                    );
+                    return 0;
+                }
+                Err(err) => {
+                    eprintln!("activation store failed: {err}");
+                    return 0;
+                }
+            }
+            let outcome = run(instrument_id.clone()).await;
+            let status = current.instruments.entry(
+                &instrument_id,
+                InstrumentStatus {
+                    last_processed_ms: now,
+                    last_error: None,
+                },
+            );
+            let result = match outcome {
+                Ok(result) => result,
+                Err(err) => {
+                    status.last_error = Some(clip(err.message(), 400));
+                    continue;
+                }
+            };
+            let newest = result
+                .bar_closes
+                .values()
+                .copied()
+                .max()
+                .unwrap_or(status.last_processed_ms);
+            if newest <= status.last_processed_ms {
+                // A stale-bar notice stays until the next bar is evaluated.
+                if !status
+                    .last_error
+                    .as_deref()
+                    .is_some_and(|error| error.starts_with(STALE_PREFIX))
+                {
+                    status.last_error = None;
+                }
                 continue;
             }
-        };
-        status.last_error = None;
-        let newest = result
-            .bar_closes
-            .values()
-            .copied()
-            .max()
-            .unwrap_or(status.last_processed_ms);
-        if newest <= status.last_processed_ms {
-            continue;
+            status.last_error = None;
+            let window = tf.map_or(0, |tf| 2 * duration_ms(tf) as i64).max(120_000);
+            status.last_processed_ms = newest;
+            if now - newest > window {
+                status.last_error = Some(stale_error(newest, now - newest, window));
+                continue;
+            }
+            found.extend(signals::build_signals(
+                &current,
+                tenant_id,
+                &instrument_id,
+                &result,
+                now as u64,
+            ));
         }
-        let window = tf.map_or(0, |tf| 2 * duration_ms(tf) as i64).max(120_000);
-        let fresh = now - newest <= window;
-        status.last_processed_ms = newest;
-        if !fresh {
-            continue;
-        }
-        for signal in
-            signals::build_signals(&current, tenant_id, &instrument_id, &result, now as u64)
-        {
-            let recorded = match SignalRow::from_contract(signal.clone()) {
-                Ok(row) => store.insert(&row).await.unwrap_or_else(|err| {
-                    eprintln!("signal store failed: {err}");
-                    false
-                }),
-                Err(_) => false,
+        let channels = current.channels.iter().cloned().collect();
+        let mut commits = Vec::with_capacity(found.len());
+        for signal in &found {
+            let Ok(row) = SignalRow::from_contract(signal.clone()) else {
+                continue;
             };
-            if recorded {
-                created.push(signal);
+            let deliveries =
+                crate::alerts::route_signal(store, signal, &channels, now as u64, self.forward)
+                    .await;
+            commits.push(SignalCommit {
+                signal: row,
+                deliveries,
+            });
+        }
+        let emitted = current.emitted;
+        let after = |created: usize| {
+            let mut next = current.clone();
+            next.emitted = emitted + created as i64;
+            next.row(tenant_id)
+        };
+        match store
+            .commit_evaluation(BodyTable::Activations, text, &commits, &after)
+            .await
+        {
+            Ok(Some(created)) => created.len(),
+            Ok(None) => {
+                eprintln!(
+                    "activation {} changed during evaluation; pass discarded",
+                    current.activation_id
+                );
+                0
+            }
+            Err(err) => {
+                eprintln!("activation store failed: {err}");
+                0
             }
         }
     }
-    current.emitted += created.len() as i64;
-    match store
-        .replace_body(BodyTable::Activations, &current.row(tenant_id), text)
-        .await
-    {
-        Ok(true) => {}
-        // Recorded signals are delivered even when the activation was paused
-        // meanwhile: they describe bars evaluated while active.
-        Ok(false) => eprintln!(
-            "activation {} changed during evaluation",
-            current.activation_id
-        ),
-        Err(err) => eprintln!("activation store failed: {err}"),
-    }
-    let forward = forwarding(host);
-    for signal in &created {
-        for record in signals::route(signal, &current.channels, forward, now as u64) {
-            if let Err(err) = store.enqueue(&record).await {
-                eprintln!("outbox enqueue failed: {err}");
-            }
+}
+
+/// Runs `pass` on every item and sums its results, isolating each item:
+/// one whose pass panics is logged and skipped, and the others still run.
+pub async fn isolated<T, F, Fut>(items: Vec<T>, pass: F) -> usize
+where
+    T: fmt::Display + Clone,
+    F: Fn(T) -> Fut,
+    Fut: Future<Output = usize>,
+{
+    let mut count = 0;
+    for item in items {
+        match AssertUnwindSafe(pass(item.clone())).catch_unwind().await {
+            Ok(found) => count += found,
+            Err(_) => eprintln!("strategy activation {item} failed; the pass goes on"),
         }
     }
-    created.len()
+    count
 }
 
 /// Evaluates every ACTIVE activation once, tenant by tenant (Python
@@ -646,18 +795,30 @@ pub async fn run_once(v1: &V1) -> usize {
             return 0;
         }
     };
-    let mut count = 0;
-    for row in rows {
+    let rows: Vec<Row> = rows.into_iter().map(Row).collect();
+    isolated(rows, |Row(row)| async move {
         let Ok(activation) = serde_json::from_str::<StrategyActivation>(&row.body) else {
             eprintln!("activation {} has an unreadable body", row.id);
-            continue;
+            return 0;
         };
-        count += evaluate(v1, host, store, &row.tenant_id, activation, &row.body).await;
-    }
-    count
+        evaluate(v1, host, store, &row.tenant_id, activation, &row.body).await
+    })
+    .await
 }
 
-/// Runs the activation loop of `v1` every strategy interval when enabled.
+/// An activation row, named by its owner and id in logs.
+#[derive(Clone)]
+struct Row(BodyRow);
+
+impl fmt::Display for Row {
+    /// Writes `tenant/activation`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}/{}", self.0.tenant_id, self.0.id)
+    }
+}
+
+/// Runs the activation loop of `v1` when enabled: passes start every
+/// strategy interval, however long a pass takes.
 pub fn spawn_loop(v1: Arc<V1>) {
     let Some(settings) = v1.scripts.as_ref().map(|host| host.settings.clone()) else {
         return;
@@ -668,8 +829,235 @@ pub fn spawn_loop(v1: Arc<V1>) {
     }
     tokio::spawn(async move {
         loop {
+            let started = Instant::now();
             run_once(&v1).await;
-            tokio::time::sleep(settings.strategy_interval).await;
+            let next = next_pass_at(started, settings.strategy_interval, Instant::now());
+            tokio::time::sleep_until(next.into()).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use joseph_market_store::{AlertOutbox, SignalFilter, SignalStore};
+    use serde_json::json;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Close of the newest bar the stub strategy evaluates.
+    const CLOSE_MS: i64 = 120_000;
+
+    /// Stores an ACTIVE PAPER activation on `instruments`; returns it and
+    /// its stored text.
+    async fn stored(store: &SqlStore, instruments: &[&str]) -> (StrategyActivation, String) {
+        let statuses: Map<String, Value> = instruments
+            .iter()
+            .map(|id| ((*id).to_owned(), json!({"last_processed_ms": 0})))
+            .collect();
+        let activation: StrategyActivation = serde_json::from_value(json!({
+            "script_id": "builtin:x", "instrument_ids": instruments, "tf": "1m",
+            "mode": "PAPER", "activation_id": "act-1", "name": "X", "source_hash": "h",
+            "strategy_version_id": "builtin:x:vh", "state": "ACTIVE",
+            "created_at_ms": 0, "updated_at_ms": 0, "instruments": statuses,
+        }))
+        .unwrap();
+        let row = activation.row("t1");
+        store
+            .insert_body(BodyTable::Activations, &row)
+            .await
+            .unwrap();
+        (activation, row.body)
+    }
+
+    /// Returns a result whose newest closed bar queued a long entry.
+    fn entry() -> ScriptResult {
+        serde_json::from_value(json!({
+            "script_id": "builtin:x", "version": 0, "kind": "strategy",
+            "source_hash": "h", "instrument_id": "mock:perp:BTCUSD", "tf": "1m",
+            "bars_count": 1, "feed_state": "DEMO", "data_source": "mock",
+            "complete": true, "overlay": true, "plots": [], "fills": [],
+            "equity_curve": [], "metrics": {},
+            "orders": [{"time_ms": 60_000, "action": "long", "quantity": 1.0,
+                "reference": 100.0, "status": "pending"}],
+            "bar_closes": {"60000": CLOSE_MS},
+        }))
+        .unwrap()
+    }
+
+    /// Returns an in-memory store.
+    async fn memory() -> SqlStore {
+        let store = SqlStore::connect("sqlite://").await.unwrap();
+        store.migrate().await.unwrap();
+        store
+    }
+
+    /// Returns the pass of `text` at `now`.
+    fn pass<'a>(store: &'a SqlStore, text: &'a str, now: i64) -> Pass<'a> {
+        Pass {
+            store,
+            tenant_id: "t1",
+            text,
+            now,
+            tf: Some(joseph_contracts::Timeframe::Minute),
+            forward: true,
+        }
+    }
+
+    /// Counts the stored signals and the due deliveries.
+    async fn stored_counts(store: &SqlStore) -> (usize, usize) {
+        let all = SignalFilter {
+            limit: 10,
+            ..SignalFilter::default()
+        };
+        let signals = store.query("t1", &all).await.unwrap().len();
+        let deliveries = store.due(i64::MAX as u64 / 2, 10, 0).await.unwrap().len();
+        (signals, deliveries)
+    }
+
+    /// Records a fresh entry with its UI and Execution deliveries.
+    #[tokio::test]
+    async fn a_pass_commits_signals_with_their_deliveries() {
+        let store = memory().await;
+        let (activation, text) = stored(&store, &["mock:perp:BTCUSD"]).await;
+        let created = pass(&store, &text, CLOSE_MS)
+            .run(activation, |_| async { Ok(entry()) })
+            .await;
+        assert_eq!(created, 1);
+        assert_eq!(stored_counts(&store).await, (1, 2));
+        let row = store
+            .body(BodyTable::Activations, "t1", "act-1")
+            .await
+            .unwrap()
+            .unwrap();
+        let after: StrategyActivation = serde_json::from_str(&row.body).unwrap();
+        assert_eq!(after.emitted, 1);
+    }
+
+    /// Discards the pass of an activation paused while it ran.
+    #[tokio::test]
+    async fn a_pause_during_the_pass_discards_its_signals() {
+        let store = memory().await;
+        let (activation, text) = stored(&store, &["mock:perp:BTCUSD"]).await;
+        let mut paused = activation.clone();
+        paused.state = "PAUSED".into();
+        let created = pass(&store, &text, CLOSE_MS)
+            .run(activation, |_| async {
+                store
+                    .replace_body(BodyTable::Activations, &paused.row("t1"), &text)
+                    .await
+                    .unwrap();
+                Ok(entry())
+            })
+            .await;
+        assert_eq!(created, 0);
+        assert_eq!(stored_counts(&store).await, (0, 0));
+    }
+
+    /// Stops a pass whose activation was deleted before its next instrument.
+    #[tokio::test]
+    async fn deleting_an_activation_stops_its_running_pass() {
+        let store = memory().await;
+        let (activation, text) = stored(&store, &["mock:perp:BTCUSD", "mock:perp:ETHUSD"]).await;
+        let runs = AtomicUsize::new(0);
+        let created = pass(&store, &text, CLOSE_MS)
+            .run(activation, |_| async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                store
+                    .delete_body(BodyTable::Activations, "t1", "act-1")
+                    .await
+                    .unwrap();
+                Ok(entry())
+            })
+            .await;
+        assert_eq!((created, runs.load(Ordering::SeqCst)), (0, 1));
+        assert_eq!(stored_counts(&store).await, (0, 0));
+    }
+
+    /// Moves the checkpoint past a stale bar and says so in last_error.
+    #[tokio::test]
+    async fn a_skipped_stale_bar_is_reported() {
+        let store = memory().await;
+        let (activation, text) = stored(&store, &["mock:perp:BTCUSD"]).await;
+        let late = CLOSE_MS + 3_600_000;
+        let created = pass(&store, &text, late)
+            .run(activation, |_| async { Ok(entry()) })
+            .await;
+        assert_eq!(created, 0);
+        let row = store
+            .body(BodyTable::Activations, "t1", "act-1")
+            .await
+            .unwrap()
+            .unwrap();
+        let after: StrategyActivation = serde_json::from_str(&row.body).unwrap();
+        let status = &after.instruments.0[0].1;
+        assert_eq!(status.last_processed_ms, CLOSE_MS);
+        assert!(
+            status
+                .last_error
+                .as_deref()
+                .is_some_and(|error| error.starts_with(STALE_PREFIX))
+        );
+        let created = pass(&store, &row.body, late + 1)
+            .run(after, |_| async { Ok(entry()) })
+            .await;
+        assert_eq!(created, 0);
+        let kept = store
+            .body(BodyTable::Activations, "t1", "act-1")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(kept.body.contains(STALE_PREFIX));
+    }
+
+    /// Returns a request for history `bars`.
+    fn request(bars: i64) -> StrategyActivationInput {
+        StrategyActivationInput {
+            script_id: "builtin:x".into(),
+            version: None,
+            instrument_ids: vec!["mock:perp:BTCUSD".into()],
+            tf: "1m".into(),
+            inputs: Map::new(),
+            mode: "PAPER".into(),
+            channels: vec!["UI".into()],
+            history_bars: bars,
+        }
+    }
+
+    /// Accepts the 50-bar warmup minimum and refuses 49.
+    #[test]
+    fn history_bars_accepts_the_warmup_minimum() {
+        assert!(request(50).validate().is_ok());
+        let refused = request(49).validate().unwrap_err();
+        assert_eq!(refused.code(), "VALIDATION_FAILED");
+    }
+
+    /// Starts passes on a fixed cadence, skipping overrun slots.
+    #[test]
+    fn passes_start_on_a_fixed_cadence() {
+        let start = Instant::now();
+        let second = Duration::from_secs(1);
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        assert_eq!(next_pass_at(start, 10 * second, at(3_000)), at(10_000));
+        assert_eq!(next_pass_at(start, 10 * second, at(10_000)), at(20_000));
+        assert_eq!(next_pass_at(start, 10 * second, at(25_000)), at(30_000));
+    }
+
+    /// Isolates a panicking activation; the others still count.
+    #[tokio::test]
+    async fn one_failing_activation_does_not_stop_the_pass() {
+        let count = isolated(vec![1_usize, 2, 3], |item| async move {
+            assert_ne!(item, 2, "activation 2 fails");
+            item
+        })
+        .await;
+        assert_eq!(count, 4);
+    }
+
+    /// Names a skipped stale bar.
+    #[test]
+    fn describes_a_stale_bar() {
+        let text = stale_error(120_000, 3_600_000, 120_000);
+        assert!(text.starts_with(STALE_PREFIX));
+        assert!(text.contains("120000") && text.contains("3600000"));
+    }
 }

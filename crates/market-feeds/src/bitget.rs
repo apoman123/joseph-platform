@@ -714,7 +714,7 @@ mod tests {
                 spot,
                 symbol: "BTCUSDT",
             };
-            for timeframe in Timeframe::ALL {
+            for timeframe in Timeframe::KLINES {
                 assert_eq!(
                     line.timeframes().contains(&timeframe),
                     interval(spot, timeframe).is_some()

@@ -19,6 +19,7 @@ use crate::domain::kill_switch::KillSwitch;
 use crate::domain::market::{BookView, InstrumentMeta, MarketQuote, TradingSession};
 use crate::domain::orders::{Fill, Order};
 use crate::domain::positions::Position;
+use crate::domain::simulation::{LedgerFill, OrderRecord, Settlement};
 use crate::enums::OrderMode;
 use crate::error::{ErrorCode, ExecutionError};
 use crate::ports::{
@@ -26,8 +27,8 @@ use crate::ports::{
     CredentialVault, DeploymentRepository, EventPublisher, FillRepository, IdGenerator,
     IntentRepository, KillSwitchRepository, LiveArmingRepository, MarketData, Metrics, OrderQuery,
     OrderRepository, OutboxItem, OutboxRepository, PortResult, PositionRepository, Reservation,
-    ReservationRepository, RiskLimitRepository, StepUpVerifier, Store, StoredIntent,
-    TradingAdapter, UnitOfWork, outbox_status,
+    ReservationRepository, RiskLimitRepository, SimulatorRepository, StepUpVerifier, Store,
+    StoredIntent, TradingAdapter, UnitOfWork, outbox_status,
 };
 
 /// Locks `mutex`, recovering the data of a poisoned lock.
@@ -432,6 +433,10 @@ pub struct MemoryState {
     deployments: BTreeMap<String, Deployment>,
     /// Armings by (tenant, account).
     armings: BTreeMap<(String, String), LiveArming>,
+    /// Simulator facts of working orders by (account, client order id).
+    sim_orders: BTreeMap<(String, String), (OrderMode, OrderRecord)>,
+    /// Settlements of simulated securities fills by (account, fill id).
+    sim_settlements: BTreeMap<(String, String), (OrderMode, Settlement)>,
 }
 
 impl AccountRepository for MemoryState {
@@ -608,6 +613,7 @@ impl OrderRepository for MemoryState {
                         .parent_order_id
                         .as_ref()
                         .is_none_or(|p| o.parent_order_id.as_ref() == Some(p))
+                    && query.mode.is_none_or(|m| o.mode == m)
             })
             .collect();
         rows.sort_by(|a, b| {
@@ -929,6 +935,93 @@ impl LiveArmingRepository for MemoryState {
     }
 }
 
+impl SimulatorRepository for MemoryState {
+    /// Stores the facts of a working order.
+    fn save_order(
+        &mut self,
+        account_id: &str,
+        client_order_id: &str,
+        mode: OrderMode,
+        record: OrderRecord,
+    ) {
+        self.sim_orders.insert(
+            (account_id.to_owned(), client_order_id.to_owned()),
+            (mode, record),
+        );
+    }
+
+    /// Forgets an order.
+    fn delete_order(&mut self, account_id: &str, client_order_id: &str) {
+        self.sim_orders
+            .remove(&(account_id.to_owned(), client_order_id.to_owned()));
+    }
+
+    /// Loads the facts of a mode's working orders.
+    fn orders(&self, mode: OrderMode) -> BTreeMap<(String, String), OrderRecord> {
+        self.sim_orders
+            .iter()
+            .filter(|(_, (m, _))| *m == mode)
+            .map(|(key, (_, record))| (key.clone(), *record))
+            .collect()
+    }
+
+    /// Stores a settlement.
+    fn add_settlement(
+        &mut self,
+        account_id: &str,
+        exchange_fill_id: &str,
+        mode: OrderMode,
+        settlement: Settlement,
+    ) {
+        self.sim_settlements.insert(
+            (account_id.to_owned(), exchange_fill_id.to_owned()),
+            (mode, settlement),
+        );
+    }
+
+    /// Loads a mode's fills with their settlements.
+    fn ledger(&self, mode: OrderMode) -> Vec<LedgerFill> {
+        let mut fills: Vec<&Fill> = self
+            .fills
+            .iter()
+            .map(|(_, f)| f)
+            .filter(|f| f.mode == mode)
+            .collect();
+        fills.sort_by(|a, b| (a.ts_ms, &a.fill_id).cmp(&(b.ts_ms, &b.fill_id)));
+        fills
+            .into_iter()
+            .map(|f| LedgerFill {
+                account_id: f.account_id.clone(),
+                exchange_fill_id: f.exchange_fill_id.clone(),
+                realized_pnl: f.realized_pnl,
+                settlement: self
+                    .sim_settlements
+                    .get(&(f.account_id.clone(), f.exchange_fill_id.clone()))
+                    .map(|(_, s)| *s),
+            })
+            .collect()
+    }
+
+    /// Lists an account's venue fill ids of a mode.
+    fn fill_ids(&self, account_id: &str, mode: OrderMode) -> Vec<String> {
+        self.fills
+            .iter()
+            .map(|(_, f)| f)
+            .filter(|f| f.account_id == account_id && f.mode == mode)
+            .map(|f| f.exchange_fill_id.clone())
+            .collect()
+    }
+
+    /// Lists a mode's venue order ids.
+    fn exchange_order_ids(&self, mode: OrderMode) -> Vec<String> {
+        self.orders
+            .values()
+            .filter(|row| row.order.mode == mode)
+            .filter_map(|row| row.order.exchange_order_id.clone())
+            .collect()
+    }
+}
+
 impl UnitOfWork for MemoryState {
     /// Returns the account store.
     fn accounts(&mut self) -> &mut dyn AccountRepository {
@@ -980,6 +1073,10 @@ impl UnitOfWork for MemoryState {
     }
     /// Returns the LIVE arming store.
     fn live_arming(&mut self) -> &mut dyn LiveArmingRepository {
+        self
+    }
+    /// Returns the simulator state store.
+    fn simulator(&mut self) -> &mut dyn SimulatorRepository {
         self
     }
 }

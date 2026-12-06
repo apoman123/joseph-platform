@@ -44,6 +44,7 @@ from joseph_execution.domain import market
 from joseph_execution.domain import orders
 from joseph_execution.domain import positions
 from joseph_execution.domain import risk
+from joseph_execution.domain import simulation
 from joseph_execution.oms import equity_inputs
 from joseph_execution.oms import preview as preview_lib
 from joseph_execution.oms import valuation
@@ -1530,7 +1531,9 @@ class OmsService:
         finishes its outbox items (an ACKNOWLEDGED or PARTIALLY_FILLED one
         only finishes them); protective children are spawned and the
         change is audited. Fills, order and position are published after
-        commit.
+        commit. For a simulated order (PAPER or SHADOW) the simulator facts
+        the change carries (acceptance, trigger, securities settlement) are
+        stored in the same transaction (``_record_simulation``).
 
         Args:
             order_id: Order.
@@ -1566,6 +1569,8 @@ class OmsService:
             changed = (order.state, order.filled_base) != before or bool(
                 new_fills
             )
+            if changed or state is not None:
+                self._record_simulation(uow, order, new_fills)
             if not changed:
                 return False, []
             uow.orders.save(order, version)
@@ -1597,6 +1602,56 @@ class OmsService:
         if new_fills:
             self._publish_position(order)
         return True, [order, *children]
+
+    def _record_simulation(
+        self,
+        uow: repositories.UnitOfWork,
+        order: orders.Order,
+        new_fills: Sequence[orders.Fill],
+    ) -> None:
+        """Stores the simulator facts of a simulated order's change.
+
+        Each new securities fill stores its settlement; a working order
+        stores its acceptance time and trigger flag, and an order that
+        ended is forgotten. Other modes and adapters store nothing.
+
+        Args:
+            uow: Unit of work of the change.
+            order: Order after the change.
+            new_fills: Fills the change recorded.
+        """
+        if order.mode not in simulation.SIMULATED_MODES:
+            return
+        account = uow.accounts.get(order.account_id)
+        if account is None:
+            return
+        adapter = self._resolver.resolve(account, order.mode)
+        if not isinstance(adapter, trading.SimulatedVenue):
+            return
+        for fill in new_fills:
+            settlement = adapter.fill_settlement(
+                order.account_id, fill.exchange_fill_id
+            )
+            if settlement is not None:
+                uow.simulator.add_settlement(
+                    order.account_id,
+                    fill.exchange_fill_id,
+                    order.mode,
+                    settlement,
+                )
+        if order.state in simulation.RESTORED_STATES:
+            record = adapter.order_record(
+                order.account_id, order.client_order_id
+            )
+            if record is not None:
+                uow.simulator.save_order(
+                    order.account_id,
+                    order.client_order_id,
+                    order.mode,
+                    record,
+                )
+        elif order.state.is_terminal:
+            uow.simulator.delete_order(order.account_id, order.client_order_id)
 
     def _record_fill(
         self,

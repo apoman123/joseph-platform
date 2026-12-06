@@ -22,6 +22,7 @@ use crate::domain::market::{BookView, InstrumentMeta, MarketQuote, TradingSessio
 use crate::domain::orders::{Fill, Order};
 use crate::domain::positions::Position;
 use crate::domain::risk::RiskDecision;
+use crate::domain::simulation::{LedgerFill, OrderRecord, Settlement};
 use crate::enums::{
     HealthState, MarginMode, OrderMode, OrderSide, OrderState, OrderType, PriceBasis, TimeInForce,
 };
@@ -348,6 +349,77 @@ pub trait TradingAdapter: Send + Sync {
         account_id: &str,
         client_order_id: &str,
     ) -> PortResult<Option<VenueOrderState>>;
+    /// Returns the simulator facts of `client_order_id` on `account_id`
+    /// (acceptance time, stop trigger) that the OMS stores durably; `None`
+    /// for adapters that are not simulators and orders a simulator does
+    /// not hold.
+    fn simulated_order(&self, _account_id: &str, _client_order_id: &str) -> Option<OrderRecord> {
+        None
+    }
+    /// Returns the settlement of simulated securities fill
+    /// `exchange_fill_id` on `account_id`; `None` for adapters that are not
+    /// simulators and fills that settled at once.
+    fn simulated_settlement(
+        &self,
+        _account_id: &str,
+        _exchange_fill_id: &str,
+    ) -> Option<Settlement> {
+        None
+    }
+    /// Reads the positions of `account_id` and the ids of the fills behind
+    /// them in one step, for reconciliation; `None` for adapters that are
+    /// not simulators.
+    fn reconcile_view(&self, _account_id: &str) -> Option<SimulatorView> {
+        None
+    }
+}
+
+/// A simulator's positions and the fills behind them, read at once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SimulatorView {
+    /// Non-flat positions.
+    pub positions: Vec<VenuePosition>,
+    /// Ids of the fills this process produced so far.
+    pub fill_ids: std::collections::BTreeSet<String>,
+    /// Number of the last fill restored from the database (this process's
+    /// fills are numbered after it).
+    pub restored_fill_seq: u64,
+}
+
+/// A working simulated order as the database holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestoredOrder {
+    /// The order as it was sent (amendments applied).
+    pub request: VenueOrderRequest,
+    /// Simulator order id, if the OMS recorded one.
+    pub exchange_order_id: Option<String>,
+    /// Filled quantity the OMS recorded.
+    pub filled_base: Decimal,
+    /// A cancel was requested and not answered; the restarted simulator
+    /// completes it.
+    pub cancel_pending: bool,
+    /// Simulator facts; `None` for an order written before they were
+    /// recorded (accepted at creation, not triggered).
+    pub record: Option<OrderRecord>,
+    /// OMS creation time.
+    pub created_at_ms: i64,
+    /// Last OMS change.
+    pub updated_at_ms: i64,
+}
+
+/// What a simulator restores at start, read from the database.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SimulatorSnapshot {
+    /// Working orders, oldest first.
+    pub orders: Vec<RestoredOrder>,
+    /// Non-flat positions with their account.
+    pub positions: Vec<(String, VenuePosition)>,
+    /// Every stored fill of the simulator's mode, oldest first.
+    pub fills: Vec<LedgerFill>,
+    /// Highest order number among the stored simulator order ids.
+    pub last_order_seq: u64,
+    /// Highest number among the stored simulator fill ids.
+    pub last_fill_seq: u64,
 }
 
 /// Resolver of the adapter for an account and order mode.
@@ -422,6 +494,8 @@ pub struct OrderQuery {
     pub intent_id: Option<String>,
     /// Parent filter.
     pub parent_order_id: Option<String>,
+    /// Order mode filter.
+    pub mode: Option<OrderMode>,
     /// Maximum rows.
     pub limit: usize,
 }
@@ -435,6 +509,7 @@ impl Default for OrderQuery {
             states: Vec::new(),
             intent_id: None,
             parent_order_id: None,
+            mode: None,
             limit: 500,
         }
     }
@@ -653,6 +728,38 @@ pub trait LiveArmingRepository {
     fn put(&mut self, arming: LiveArming);
 }
 
+/// The durable state of the PAPER and SHADOW simulators (written by the
+/// OMS in the transaction of each venue change, read at start).
+pub trait SimulatorRepository {
+    /// Stores the facts of a working order, replacing any.
+    fn save_order(
+        &mut self,
+        account_id: &str,
+        client_order_id: &str,
+        mode: OrderMode,
+        record: OrderRecord,
+    );
+    /// Forgets an order that ended.
+    fn delete_order(&mut self, account_id: &str, client_order_id: &str);
+    /// Loads the facts of every working order of `mode` by
+    /// `(account_id, client_order_id)`.
+    fn orders(&self, mode: OrderMode) -> BTreeMap<(String, String), OrderRecord>;
+    /// Stores the settlement of a securities fill (idempotent).
+    fn add_settlement(
+        &mut self,
+        account_id: &str,
+        exchange_fill_id: &str,
+        mode: OrderMode,
+        settlement: Settlement,
+    );
+    /// Loads every fill of `mode` with its settlement, by time then fill id.
+    fn ledger(&self, mode: OrderMode) -> Vec<LedgerFill>;
+    /// Lists the venue order ids of every order of `mode`.
+    fn exchange_order_ids(&self, mode: OrderMode) -> Vec<String>;
+    /// Lists the venue fill ids of the fills of `account_id` in `mode`.
+    fn fill_ids(&self, account_id: &str, mode: OrderMode) -> Vec<String>;
+}
+
 /// One transaction over every repository.
 pub trait UnitOfWork {
     /// Returns the account store.
@@ -681,6 +788,8 @@ pub trait UnitOfWork {
     fn deployments(&mut self) -> &mut dyn DeploymentRepository;
     /// Returns the LIVE arming store.
     fn live_arming(&mut self) -> &mut dyn LiveArmingRepository;
+    /// Returns the simulator state store.
+    fn simulator(&mut self) -> &mut dyn SimulatorRepository;
 }
 
 /// Transactional storage: runs closures in one unit of work.

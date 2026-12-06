@@ -5,8 +5,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from collections.abc import Sequence
 from typing import Protocol
+
+import sqlalchemy as sa
 
 from joseph.alerts.domain import model
 from joseph.signals.domain import signal as signal_domain
@@ -22,8 +25,8 @@ class SubscriptionRepository(Protocol):
             tenant_id: Owning tenant.
 
         Returns:
-            Every subscription of the tenant, enabled or not, in no
-            particular order; empty when there are none.
+            Every subscription of the tenant, enabled or not, ordered by
+            storage key; empty when there are none.
         """
         ...
 
@@ -51,11 +54,19 @@ class SubscriptionRepository(Protocol):
 class OutboxRepository(Protocol):
     """A durable at-least-once delivery outbox."""
 
-    def enqueue(self, record: model.DeliveryRecord) -> bool:
+    def enqueue(
+        self,
+        record: model.DeliveryRecord,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Adds a delivery unless its idempotency key exists.
 
         Args:
             record: Pending delivery.
+            connection: Open transaction of the same database to join, so
+                the delivery commits with the signal it delivers; None
+                adds it in its own transaction. Outboxes that are not SQL
+                ignore it.
 
         Returns:
             True when added, False for a duplicate.
@@ -63,7 +74,11 @@ class OutboxRepository(Protocol):
         ...
 
     def due(
-        self, now_ms: int, limit: int, lease_ms: int
+        self,
+        now_ms: int,
+        limit: int,
+        lease_ms: int,
+        channels: Collection[str] | None = None,
     ) -> Sequence[model.DeliveryRecord]:
         """Claims pending deliveries whose next attempt is due.
 
@@ -74,6 +89,8 @@ class OutboxRepository(Protocol):
             now_ms: Current time in UTC epoch ms.
             limit: Maximum records.
             lease_ms: Lease duration in ms.
+            channels: Channel names to claim; ``None`` claims every channel.
+                Deliveries on other channels stay pending and untouched.
 
         Returns:
             Due records as read before the lease, oldest due first.

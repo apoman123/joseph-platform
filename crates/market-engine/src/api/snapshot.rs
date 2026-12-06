@@ -16,209 +16,21 @@ use axum::{
     extract::{Query, State},
 };
 use futures_util::future::BoxFuture;
-use joseph_contracts::{FeedState, Instrument, Timeframe};
+use joseph_contracts::{Instrument, Timeframe};
+pub use joseph_market_core::snapshot::{
+    Funding, FundingKind, MarketSnapshot, OpenInterest, SNAPSHOT_TTL_MS, SnapshotPort,
+    format_decimal,
+};
 use joseph_market_core::{Clock, HistoryQuery, Market, MarketError, Series};
 use rust_decimal::{Decimal, RoundingStrategy};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
 
-/// How long a fetched snapshot is reused, as in the Python service.
-pub const SNAPSHOT_TTL_MS: u64 = 1_000;
 /// Five-minute bars in a rolling 24-hour window.
 const DAY_OF_FIVE_MINUTE_BARS: u64 = 288;
-
-/// Formats `value` as a contract `DecimalString` like Python's
-/// `decimals.format_decimal`: no trailing zeros, no exponent, `0` for zero.
-pub fn format_decimal(value: Decimal) -> String {
-    if value.is_zero() {
-        return "0".to_owned();
-    }
-    value.normalize().to_string()
-}
-
-/// Formats an optional decimal `value`, preserving `None` as JSON null.
-fn format_optional(value: Option<Decimal>) -> Value {
-    value.map_or(Value::Null, |value| Value::String(format_decimal(value)))
-}
-
-/// Contract `FundingKind`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum FundingKind {
-    /// A projected rate for the current period.
-    Predicted,
-    /// A settled payment.
-    Settled,
-}
-
-/// Funding rate observation of a perpetual.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Funding {
-    /// Exact venue instrument.
-    pub instrument: Instrument,
-    /// Rate per interval as a decimal fraction (0.0001 = 0.01%).
-    pub rate: Decimal,
-    /// Funding interval length in hours.
-    pub interval_hours: f64,
-    /// Predicted or settled.
-    pub kind: FundingKind,
-    /// Time the rate applies to, UTC epoch milliseconds.
-    pub effective_time_ms: u64,
-    /// Optional next settlement time, UTC epoch milliseconds.
-    pub next_funding_ms: Option<u64>,
-    /// Data origin such as `binance.rest`.
-    pub source: String,
-    /// Observation time, UTC epoch milliseconds.
-    pub as_of_ms: u64,
-}
-
-impl Funding {
-    /// Returns the rate in percent per eight hours, `rate * 100 * 8 / interval`.
-    pub fn normalized_8h_pct(&self) -> Option<Decimal> {
-        let interval = Decimal::try_from(self.interval_hours).ok()?;
-        if interval.is_zero() {
-            return None;
-        }
-        Some(self.rate * Decimal::ONE_HUNDRED * Decimal::from(8) / interval)
-    }
-
-    /// Serializes the contract `Funding` object.
-    pub fn to_contract(&self) -> Value {
-        json!({
-            "instrument_id": self.instrument,
-            "rate": format_decimal(self.rate),
-            "interval_hours": self.interval_hours,
-            "normalized_8h_pct": format_optional(self.normalized_8h_pct()),
-            "kind": match self.kind {
-                FundingKind::Predicted => "PREDICTED",
-                FundingKind::Settled => "SETTLED",
-            },
-            "effective_time_ms": self.effective_time_ms,
-            "next_funding_ms": self.next_funding_ms,
-            "source": self.source,
-            "as_of_ms": self.as_of_ms,
-        })
-    }
-}
-
-/// Open interest observation of a derivative.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OpenInterest {
-    /// Exact venue instrument.
-    pub instrument: Instrument,
-    /// Open interest in base units.
-    pub base_quantity: Decimal,
-    /// Open interest notional in US dollars.
-    pub notional_usd: Decimal,
-    /// Optional mark price used for the notional.
-    pub mark_price: Option<Decimal>,
-    /// Data origin such as `binance.rest`.
-    pub source: String,
-    /// Observation time, UTC epoch milliseconds.
-    pub as_of_ms: u64,
-}
-
-impl OpenInterest {
-    /// Serializes the contract `OpenInterest` object.
-    pub fn to_contract(&self) -> Value {
-        json!({
-            "instrument_id": self.instrument,
-            "base_quantity": format_decimal(self.base_quantity),
-            "notional_usd": format_decimal(self.notional_usd),
-            "mark_price": format_optional(self.mark_price),
-            "source": self.source,
-            "as_of_ms": self.as_of_ms,
-        })
-    }
-}
-
-/// Latest market state of one instrument. Missing values stay `None`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MarketSnapshot {
-    /// Exact venue instrument.
-    pub instrument: Instrument,
-    /// Provenance of the snapshot.
-    pub feed_state: FeedState,
-    /// Data origin such as `binance.rest`.
-    pub source: String,
-    /// Observation time, UTC epoch milliseconds.
-    pub as_of_ms: u64,
-    /// Last traded price.
-    pub last: Option<Decimal>,
-    /// Mark price.
-    pub mark: Option<Decimal>,
-    /// Index price.
-    pub index: Option<Decimal>,
-    /// Best bid.
-    pub best_bid: Option<Decimal>,
-    /// Best ask.
-    pub best_ask: Option<Decimal>,
-    /// Rolling 24-hour quote turnover.
-    pub turnover_24h_quote: Option<Decimal>,
-    /// Rolling 24-hour base volume.
-    pub volume_24h_base: Option<Decimal>,
-    /// Rolling 24-hour price change in percent.
-    pub change_24h_pct: Option<Decimal>,
-    /// Latest funding observation.
-    pub funding: Option<Funding>,
-    /// Latest open interest observation.
-    pub open_interest: Option<OpenInterest>,
-}
-
-impl MarketSnapshot {
-    /// Returns the spread in percent of the mid, `(ask - bid) / mid * 100`,
-    /// or `None` without both sides or with a mid that is not positive.
-    pub fn spread_pct(&self) -> Option<Decimal> {
-        let (bid, ask) = (self.best_bid?, self.best_ask?);
-        let mid = (bid + ask) / Decimal::TWO;
-        if mid <= Decimal::ZERO {
-            return None;
-        }
-        Some((ask - bid) / mid * Decimal::ONE_HUNDRED)
-    }
-
-    /// Serializes the contract `MarketSnapshot` at `now_ms`, flagging it
-    /// stale when older than `stale_after_ms`.
-    pub fn to_contract(&self, now_ms: u64, stale_after_ms: u64) -> Value {
-        let age = now_ms.saturating_sub(self.as_of_ms);
-        let spread = self
-            .spread_pct()
-            .map(|value| value.round_dp_with_strategy(6, RoundingStrategy::MidpointNearestEven));
-        json!({
-            "instrument_id": self.instrument,
-            "last": format_optional(self.last),
-            "mark": format_optional(self.mark),
-            "index": format_optional(self.index),
-            "best_bid": format_optional(self.best_bid),
-            "best_ask": format_optional(self.best_ask),
-            "spread_pct": format_optional(spread),
-            "turnover_24h_quote": format_optional(self.turnover_24h_quote),
-            "volume_24h_base": format_optional(self.volume_24h_base),
-            "change_24h_pct": format_optional(self.change_24h_pct),
-            "funding": self.funding.as_ref().map_or(Value::Null, Funding::to_contract),
-            "open_interest": self
-                .open_interest
-                .as_ref()
-                .map_or(Value::Null, OpenInterest::to_contract),
-            "feed_state": self.feed_state,
-            "source": self.source,
-            "as_of_ms": self.as_of_ms,
-            "data_age_ms": age,
-            "stale": age > stale_after_ms,
-        })
-    }
-}
-
-/// Port returning the latest snapshot of an instrument.
-pub trait SnapshotPort: Send + Sync {
-    /// Returns the snapshot of `instrument` or the provider's error.
-    fn snapshot<'a>(
-        &'a self,
-        instrument: &'a Instrument,
-    ) -> BoxFuture<'a, Result<MarketSnapshot, MarketError>>;
-}
 
 /// Snapshots derived from the newest 24 hours of five-minute candles.
 pub struct CandleSnapshots {
@@ -336,6 +148,12 @@ pub async fn snapshot(
     params.finish()?;
     let instrument = parse_instrument(&raw.unwrap_or_default())?;
     v1.check_venue(instrument.venue())?;
+    // Like the Python adapters, answer an instrument the venue's refreshed
+    // catalog does not list with NOT_FOUND, without asking the venue.
+    let listed = v1.instruments.listings(Some(instrument.venue())).await?;
+    if !listed.is_empty() && !listed.iter().any(|row| row.instrument == instrument) {
+        return Err(MarketError::NotFound("instrument is not listed by the venue").into());
+    }
     let snapshot = v1.snapshots.snapshot(&instrument).await?;
     Ok(Json(
         snapshot.to_contract(v1.clock.now_ms(), v1.stale_after_ms),
@@ -345,6 +163,7 @@ pub async fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use joseph_contracts::FeedState;
 
     /// Formats decimals like Python's `format_decimal`.
     #[test]

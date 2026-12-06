@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import types
 from typing import Any
+
+import pytest
 
 from joseph_execution.adapters.brokers import shioaji_sidecar
 from joseph_execution.testing import fake_shioaji
@@ -222,8 +225,12 @@ def test_errors_carry_type_names_only() -> None:
     assert missing[1]["error"] == {"type": "ImportError"}
 
 
-def test_session_events_and_values() -> None:
-    """Session events pass through; SDK values become JSON."""
+def test_session_events_and_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Session events pass through; SDK values become JSON.
+
+    Args:
+        monkeypatch: Hides an installed ``shioaji`` from ``load_sdk``.
+    """
     api = fake_shioaji.FakeShioaji()
     output = io.StringIO()
     sidecar = shioaji_sidecar.Sidecar(_sdk(api), output)
@@ -251,4 +258,56 @@ def test_session_events_and_values() -> None:
     info = types.SimpleNamespace(base=types.SimpleNamespace(exchange="OTC"))
     assert shioaji_sidecar.exchange_of(info) == "OTC"
     assert shioaji_sidecar.exchange_of(None) == ""
+    # The sinopac extra may install the real SDK; load_sdk must still
+    # report a missing one as None.
+    monkeypatch.setitem(sys.modules, "shioaji", None)
     assert shioaji_sidecar.load_sdk() is None
+
+
+def test_callbacks_inside_place_order_precede_its_result() -> None:
+    """Callbacks fired inside place_order are forwarded, none dropped.
+
+    They precede the call's result and carry no trade view (the trade is
+    not known yet); the Rust adapter applies them after it registers the
+    order from the result. Successful update callbacks pass unchanged.
+    """
+    api = fake_shioaji.FakeShioaji()
+    api.deal_on_place = 600.0
+    out = _run(
+        api,
+        ("client", {"simulation": True}),
+        (
+            "place_order",
+            {
+                "contract": {"code": "2330", "group": "TSE"},
+                "order": {
+                    "action": "Buy",
+                    "price": 600.0,
+                    "quantity": 2,
+                    "price_type": "LMT",
+                    "time_in_force": "ROD",
+                    "order_lot": "Common",
+                    "order_cond": "Cash",
+                    "custom_field": "ABC123",
+                },
+                "account": ACCOUNT,
+                "timeout": 4000,
+            },
+        ),
+        ("update_order", {"trade_id": "t0001", "qty": 1}),
+    )
+    kinds = [(m["type"], m.get("state"), m.get("id")) for m in out[1:]]
+    assert kinds == [
+        ("result", None, 1),
+        ("order", "SORDER", None),
+        ("order", "SDEAL", None),
+        ("result", None, 2),
+        ("order", "SORDER", None),
+        ("result", None, 3),
+    ]
+    placed = [m for m in out if m["type"] == "order"]
+    assert placed[0]["trade"] is None and placed[1]["trade"] is None
+    assert placed[1]["event"]["quantity"] == 2
+    update = placed[2]["event"]["operation"]
+    assert (update["op_type"], update["op_code"]) == ("UpdateQty", "00")
+    assert placed[2]["trade"]["quantity"] == 1

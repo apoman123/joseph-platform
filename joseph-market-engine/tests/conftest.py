@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import importlib.util
 import json
 import os
 import pathlib
@@ -808,8 +807,7 @@ def postgres_databases(
 ) -> Iterator[str | None]:
     """Runs in-memory platform databases on PostgreSQL when configured.
 
-    With ``JOSEPH_TEST_POSTGRES_URL`` (a ``postgres://`` URL) set and
-    ``psycopg`` importable (``uv run --with "psycopg[binary]"``), every
+    With ``JOSEPH_TEST_POSTGRES_URL`` (a ``postgres://`` URL) set, every
     ``db.create_engine("sqlite://")`` (the engine's own database in every
     app the tests build, and the outbox, inbox and archive tests) gets a
     fresh schema of that server instead, as each in-memory SQLite engine is
@@ -824,7 +822,7 @@ def postgres_databases(
         The server SQLAlchemy URL, or ``None`` when PostgreSQL is off.
     """
     server = os.environ.get("JOSEPH_TEST_POSTGRES_URL")
-    if not server or importlib.util.find_spec("psycopg") is None:
+    if not server:
         yield None
         return
     admin_url = server.replace("postgres://", "postgresql+psycopg://", 1)

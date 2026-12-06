@@ -97,7 +97,7 @@ const CLOSED_POLL_INTERVAL: Duration = Duration::from_secs(60);
 /// Provenance label for history and polled bars.
 const REST: Source = Source::provider(Provider::Alpaca, Transport::Rest);
 /// Every v1 timeframe from one minute to one month.
-const TIMEFRAMES: &[Timeframe] = &Timeframe::ALL;
+const TIMEFRAMES: &[Timeframe] = &Timeframe::KLINES;
 /// Error message without configured credentials.
 const MISSING_KEYS: &str =
     "market data comes from Alpaca: configure JOSEPH_ALPACA_KEY_ID and JOSEPH_ALPACA_SECRET_KEY";

@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from collections.abc import Iterator
 from typing import Any
+from typing import cast
 
 import fastapi
 import pytest
@@ -560,3 +561,70 @@ def test_alert_requests_are_validated(
     )
     assert response.status_code == 422, response.text
     assert fragment in response.text
+
+
+def test_the_scan_cap_counts_this_process_only(
+    app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
+) -> None:
+    """Four running scans refuse a fifth; a restart starts from zero.
+
+    Args:
+        app: DEMO application.
+    """
+    client, container, _ = app
+    manager = _manager(client)
+    body = {
+        "venue": "mock",
+        "conditions": [{"script_id": "builtin:liquidity-qualification"}],
+    }
+    running = dict(manager._tasks)
+    manager._tasks.update(
+        {f"busy-{index}": cast("Any", None) for index in range(4)}
+    )
+    try:
+        refused = client.post("/v1/script-scans", headers=HEADERS, json=body)
+    finally:
+        manager._tasks.clear()
+        manager._tasks.update(running)
+    assert refused.status_code == 409
+    assert "four scans" in refused.text
+    restarted = jobs.ScriptJobs(
+        manager.scripts,
+        manager.universe,
+        container.engine,
+        history=manager.signals,
+        subscriptions=manager.subscriptions,
+        outbox=manager.outbox,
+    )
+    assert restarted._tasks == {}
+
+
+def test_alert_jobs_list_newest_first_after_updates(
+    app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
+) -> None:
+    """Jobs list newest first, then by id, and updates keep the order.
+
+    PostgreSQL returns unordered rows in update order, so the list sorts.
+
+    Args:
+        app: DEMO application with a controllable clock.
+    """
+    client, _, now = app
+    created = []
+    for _ in range(3):
+        response = client.post(
+            "/v1/script-alerts",
+            headers=HEADERS,
+            json=_alert_body(enabled=False),
+        )
+        assert response.status_code == 201, response.text
+        created.append(response.json()["job_id"])
+        now.advance(1_000)
+    updated = client.put(
+        f"/v1/script-alerts/{created[0]}",
+        headers=HEADERS,
+        json=_alert_body(enabled=False, history_bars=30),
+    )
+    assert updated.status_code == 200, updated.text
+    listed = client.get("/v1/script-alerts", headers=HEADERS).json()
+    assert [job["job_id"] for job in listed] == created[::-1]

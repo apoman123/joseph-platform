@@ -15,4 +15,5 @@ pub mod market;
 pub mod orders;
 pub mod positions;
 pub mod risk;
+pub mod simulation;
 pub mod wire;

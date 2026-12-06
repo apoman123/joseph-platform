@@ -146,6 +146,16 @@ fn object_or_empty<'a>(value: Option<&'a Value>, empty: &'a Value) -> PortResult
     }
 }
 
+/// Whether venue order id `oid` is present (not missing, null or empty).
+fn has_oid(oid: Option<&Value>) -> bool {
+    !matches!(oid, None | Some(Value::Null)) && oid.and_then(Value::as_str) != Some("")
+}
+
+/// Returns venue order id `oid` as text, `None` when it is missing.
+fn oid_text(oid: Option<&Value>) -> Option<String> {
+    has_oid(oid).then(|| py_str(oid))
+}
+
 /// Returns the first member of `data.get("statuses") or [default]`.
 ///
 /// # Errors
@@ -270,11 +280,17 @@ impl HyperliquidSession {
     }
 
     /// Maps a `cloid`/`oid` to a client id (`oid:<id>` for foreign
-    /// orders), remembering the mapping.
+    /// orders), remembering the mapping; a missing `oid` is never
+    /// remembered.
     fn cid_of(&self, cloid: Option<&Value>, oid: Option<&Value>) -> String {
         let key = py_str(oid);
+        let present = has_oid(oid);
         let mut state = self.state();
-        let mut cid = state.oids.get(&key).cloned();
+        let mut cid = if present {
+            state.oids.get(&key).cloned()
+        } else {
+            None
+        };
         if cid.is_none()
             && let Some(Value::String(text)) = cloid
         {
@@ -283,7 +299,9 @@ impl HyperliquidSession {
         let cid = cid
             .filter(|c| !c.is_empty())
             .unwrap_or_else(|| format!("oid:{key}"));
-        state.oids.insert(key, cid.clone());
+        if present {
+            state.oids.insert(key, cid.clone());
+        }
         cid
     }
 
@@ -303,7 +321,7 @@ impl HyperliquidSession {
         };
         Ok(VenueOrderState {
             client_order_id: self.cid_of(get(order, "cloid"), get(order, "oid")),
-            exchange_order_id: Some(py_str(get(order, "oid"))),
+            exchange_order_id: oid_text(get(order, "oid")),
             status: mapped,
             filled_base: filled,
             reason: (mapped == OrderState::Rejected).then(|| status.to_owned()),
@@ -671,7 +689,15 @@ impl Hyperliquid {
         let buy = request.side == OrderSide::Buy;
         let size = request.quantity_base;
         let places = u32::try_from(asset.sz_decimals.max(0)).unwrap_or(u32::MAX);
-        if size <= Decimal::ZERO || size != size.round_dp(places) {
+        if size <= Decimal::ZERO {
+            return Err(errors::order_rejected(
+                "quantity must be positive",
+                VENUE,
+                None,
+                ErrorCode::InvalidLotSize,
+            ));
+        }
+        if size != size.round_dp(places) {
             return Err(errors::order_rejected(
                 &format!("size must have at most {} decimals", asset.sz_decimals),
                 VENUE,
@@ -711,6 +737,14 @@ impl Hyperliquid {
                 let trigger = request
                     .trigger_price
                     .ok_or_else(|| missing("a trigger price"))?;
+                if trigger <= Decimal::ZERO {
+                    return Err(errors::order_rejected(
+                        "trigger price must be positive",
+                        VENUE,
+                        None,
+                        ErrorCode::InvalidTickSize,
+                    ));
+                }
                 if !valid_price(trigger, asset.sz_decimals) {
                     return Err(errors::order_rejected(
                         "trigger price breaks the 5-significant-figure rule",
@@ -735,6 +769,14 @@ impl Hyperliquid {
                 (price, Json::obj([("trigger", spec)]))
             }
         };
+        if price <= Decimal::ZERO {
+            return Err(errors::order_rejected(
+                "price must be positive",
+                VENUE,
+                None,
+                ErrorCode::InvalidTickSize,
+            ));
+        }
         if !valid_price(price, asset.sz_decimals) {
             return Err(errors::order_rejected(
                 "price breaks the 5-significant-figure rule",
@@ -800,9 +842,16 @@ impl Hyperliquid {
 
     /// Converts the first order `status` of an `order` answer to a result.
     ///
+    /// Only the documented shapes are accepted; anything else (no status, a
+    /// plain string, an object without `resting`/`filled`/`error`, a
+    /// `filled` without `totalSz`) is unreadable, which the OMS treats as an
+    /// unknown outcome and resolves by cloid. A missing `oid` leaves the
+    /// exchange order id unset.
+    ///
     /// # Errors
     ///
-    /// The mapped venue error of an `error` status.
+    /// The mapped venue error of an `error` status; `INTERNAL` for an
+    /// unreadable status.
     fn result(
         &self,
         session: &HyperliquidSession,
@@ -817,14 +866,21 @@ impl Hyperliquid {
         if let Some(error) = get(status, "error") {
             return Err(map_error(&py_str(Some(error))));
         }
-        let empty = Value::Object(Map::new());
         let (status, filled, oid) = if let Some(filled) = get(status, "filled") {
             if !pyjson::is_mapping(filled) {
                 return Err(errors::bad_payload(VENUE, "filled status"));
             }
-            let oid = py_str(get(filled, "oid"));
-            session.state().oids.insert(oid.clone(), cid.clone());
-            let total = wire::dec(get(filled, "totalSz"))?;
+            let total = get(filled, "totalSz");
+            if matches!(total, None | Some(Value::Null))
+                || total.and_then(Value::as_str) == Some("")
+            {
+                return Err(errors::bad_payload(VENUE, "filled status without totalSz"));
+            }
+            let oid = oid_text(get(filled, "oid"));
+            if let Some(oid) = &oid {
+                session.state().oids.insert(oid.clone(), cid.clone());
+            }
+            let total = wire::dec(total)?;
             let status = if total >= request.quantity_base {
                 OrderState::Filled
             } else {
@@ -832,16 +888,20 @@ impl Hyperliquid {
             };
             (status, total, oid)
         } else {
-            let resting = object_or_empty(get(status, "resting"), &empty)?;
-            let oid = py_str(get(resting, "oid"));
-            session.state().oids.insert(oid.clone(), cid.clone());
+            let Some(resting) = get(status, "resting").filter(|r| pyjson::is_mapping(r)) else {
+                return Err(errors::bad_payload(VENUE, "order status"));
+            };
+            let oid = oid_text(get(resting, "oid"));
+            if let Some(oid) = &oid {
+                session.state().oids.insert(oid.clone(), cid.clone());
+            }
             (OrderState::Acknowledged, Decimal::ZERO, oid)
         };
         Ok(VenueSubmitResult {
             accepted: true,
             state: VenueOrderState {
                 client_order_id: cid,
-                exchange_order_id: Some(oid),
+                exchange_order_id: oid,
                 status,
                 filled_base: filled,
                 reason: None,
@@ -936,7 +996,10 @@ impl VenueProtocol for Hyperliquid {
     /// is refused, so the adapter never signs with the master key.
     fn extra_credential_problem(&self, credentials: &VenueCredentials) -> Option<String> {
         let address = credentials.get("account_address").to_lowercase();
-        if !(address.starts_with("0x") && address.chars().count() == 42) {
+        let hex = address
+            .strip_prefix("0x")
+            .is_some_and(|digits| digits.chars().all(|c| c.is_ascii_hexdigit()));
+        if !(hex && address.chars().count() == 42) {
             return Some("account_address must be a 0x-prefixed 20-byte address".to_owned());
         }
         let Ok(agent) = AgentKey::parse(&credentials.get("agent_private_key")) else {
@@ -1012,7 +1075,7 @@ impl VenueProtocol for Hyperliquid {
             .await?;
         let mut result = Vec::new();
         for row in pyjson::items_or_empty(Some(&rows), VENUE)? {
-            let ts = pyjson::int_field(row, "timestamp", 0, VENUE)?;
+            let ts = pyjson::int_or_zero_value(get(row, "timestamp"), VENUE)?;
             result.push(session.order(row, "open", ts)?);
         }
         Ok(result)
@@ -1078,7 +1141,7 @@ impl VenueProtocol for Hyperliquid {
                 ]),
             )
             .await?;
-        let status = first_status(&data, Value::Object(Map::new()))?;
+        let status = first_status(&data, Value::Null)?;
         let mut result = self.result(session, request, &status)?;
         if request.order_type == OrderType::Market
             && result.state.status == OrderState::PartiallyFilled
@@ -1185,17 +1248,17 @@ impl VenueProtocol for Hyperliquid {
             Some(Value::String(t)) if t == "Alo" => TimeInForce::PostOnly,
             Some(_) => TimeInForce::Ioc,
         };
-        // Python's `new or current`: a zero (falsy) value keeps the venue's.
-        let nonzero = |value: Option<Decimal>| value.filter(|v| !v.is_zero());
-        let quantity = match nonzero(quantity_base) {
+        // A value not given keeps the venue's; a given zero is sent (and
+        // refused by the order checks).
+        let quantity = match quantity_base {
             Some(q) => q,
             None => wire::dec(get(current, "sz"))?,
         };
-        let limit = match nonzero(limit_price) {
+        let limit = match limit_price {
             Some(p) => Some(p),
             None => wire::opt_dec(get(current, "limitPx"))?,
         };
-        let trigger = match nonzero(trigger_price) {
+        let trigger = match trigger_price {
             Some(p) => Some(p),
             None => wire::opt_dec(get(current, "triggerPx"))?,
         };
@@ -1255,10 +1318,9 @@ impl VenueProtocol for Hyperliquid {
         };
         let empty = Value::Object(Map::new());
         let order = object_or_empty(get(&found, "order"), &empty)?;
-        session
-            .state()
-            .oids
-            .insert(py_str(get(order, "oid")), client_order_id.to_owned());
+        if let Some(oid) = oid_text(get(order, "oid")) {
+            session.state().oids.insert(oid, client_order_id.to_owned());
+        }
         let ts = pyjson::int_or_zero_value(get(&found, "statusTimestamp"), VENUE)?;
         session
             .order(order, &py_str(get(&found, "status")), ts)

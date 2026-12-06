@@ -17,6 +17,7 @@ hooks (`base::BrokerAdapter`); the service wires them in
 - [Module map](#module-map)
 - [IBKR: why a native protocol client](#ibkr-why-a-native-protocol-client)
 - [SinoPac sidecar protocol](#sinopac-sidecar-protocol)
+- [IBKR order answers](#ibkr-order-answers)
 - [Tests and fixtures](#tests-and-fixtures)
 - [Known differences](#known-differences)
 
@@ -116,7 +117,46 @@ sidecar and logs in again.
 
 Callback events are applied in arrival order between adapter operations
 and right after each SDK call returns — after a placed order is
-registered, so its own acknowledgement and deals are never dropped.
+registered, so its own acknowledgement and deals are never dropped. The
+sidecar forwards every callback as it fires; one fired inside
+`place_order` precedes the call's result and carries `trade: null`. A
+successful `UpdatePrice`/`UpdateQty` callback changes no state; a failed
+one makes the amendment a `CONFLICT`. The Python adapter does the same:
+it holds callbacks that arrive while `place_order` runs and applies them
+once the order is registered.
+
+## IBKR order answers
+
+Both services (Python through `ib_async`, Rust through `ibkr::session`,
+which reproduces it) handle these the same way:
+
+- **Refusals.** `ib_async` marks a trade `Cancelled` on any non-warning
+  order error. When the error refuses a cancel (135, 161, 10147, 10148) or
+  answers a modification (the log entry before it, fills and warnings
+  aside, is `Modify`), IBKR left the order as it was: `map_status`
+  reports no state for it, the adapter puts back the status before the
+  refusal (`PendingCancel` after a cancel request, the working status
+  after a modification) and the waiting cancel or amend raises
+  `CONFLICT` with the masked TWS text. Refusals never count as the error
+  that ended an order, nor as its reason.
+- **Amend.** `placeOrder` logs `Modify` at once, so the adapter waits for
+  what follows it: a status entry (`Modified` or a change), or the
+  `openOrder` echo with the requested values (the only answer when an
+  unchanged `PreSubmitted` status is not logged). No answer within the
+  acknowledgement timeout is an unknown outcome (`AdapterTimeoutError`).
+- **Positions.** TWS position messages carry no primary exchange. A
+  holding this process has not qualified is looked up by contract id
+  (paced like every request); stocks are cached by contract id, other
+  listings are remembered as unmanaged, and a failed lookup fails the
+  call instead of hiding the holding.
+- **Reconnect.** `ib_async` clears its trades on a disconnect and learns
+  the open and completed orders again as new trade objects. After every
+  connect and resync the adapter rebinds the orders it tracks to the
+  session's trades, by `orderRef`.
+- **Bounded waits.** Resync requests, contract lookups and the account
+  summary wait at most 30 s; a timeout or a dropped connection is a
+  refusal (`IBKR contract lookup failed (<Type>)`, `IBKR account summary
+  failed (<Type>)`) or, for a resync, a logged failure.
 
 ## Tests and fixtures
 
@@ -127,7 +167,7 @@ contacted):
 | --- | --- |
 | unit tests | Python float `repr`, client ids, event buffer, pacer, framing, masking, tags, settings |
 | `tests/goldens.rs` | `tests/fixtures/broker-goldens.json`: capabilities, gate reasons and refusals; IBKR order fields, contracts, statuses, fills; every request the adapter sends equals `ib_async`'s bytes (server versions 176 and 178), recorded server messages decode as `ib_async` decodes them, and modifying a decoded order sends `ib_async`'s bytes; SinoPac order fields, tags, states, masking, listings and fill ids |
-| `tests/ibkr.rs` | the Python IBKR unit cases against a mock IB Gateway (`tests/support/mock_tws.rs`) built from the recorded server messages: gating, capabilities, read-only and unreachable gateways, submit, idempotency, rejections, unknown outcomes, commissions, cancels, amendments, lookups, connectivity codes, reconnect with resync, restart, balances, positions, masking |
+| `tests/ibkr.rs` | the Python IBKR unit cases against a mock IB Gateway (`tests/support/mock_tws.rs`) built from the recorded server messages: gating, capabilities, read-only and unreachable gateways, submit, idempotency, rejections, unknown outcomes, commissions, cancels, amendments, lookups, connectivity codes, reconnect with resync and rebinding, restart, balances, positions qualified by contract id, refused cancels and modifications, amend answers (status, `openOrder` echo, none), masking |
 | `tests/sinopac.rs` | the Python SinoPac unit cases against a fake sidecar (`tests/support/fake_sidecar.rs`): gating, login and CA, production signing, SDK errors, board and odd lots, TPEx contracts, unmanaged holdings, tax windows, cancels, amendments, restarts, balances, session events, sidecar failures |
 | `tests/sidecar_python.rs` | the real sidecar hosting a fake `shioaji` package (`tests/fixtures/fake_sdk`) end to end (runs with an Execution Python; `JOSEPH_REQUIRE_PYTHON_COMPAT=1` makes it mandatory) |
 
@@ -143,45 +183,25 @@ uv run --project joseph-execution-engine --extra ibkr python \
 ## Known differences
 
 Python behaviours kept on purpose (they follow from porting `ib_async`
-faithfully; each is a candidate fix for both services):
+faithfully):
 
-- **IBKR amend does not wait.** `ib_async.placeOrder` logs `Modify` before
-  the adapter's wait starts, so `len(trade.log) > marker` holds at once:
-  amend returns the current state without IBKR's answer and never sees a
-  modification error.
-- **IBKR cancel refusals become REJECTED.** `ib_async` marks a trade
-  `Cancelled` on any non-warning order error, including 10148/161; the
-  adapter's wait then succeeds and the order is reported `REJECTED` instead
-  of raising `CONFLICT` (the Python unit test fakes `ib_async` and misses
-  this).
-- **IBKR positions need a qualified contract.** TWS position messages carry
-  no primary exchange, so only contracts qualified by this process map to
-  an instrument; after a restart `list_positions` omits other holdings.
-- **IBKR tracked trades go stale after a reconnect.** `ib_async` clears its
-  trades on disconnect and the adapter keeps references to the old ones;
-  cancels and waits on such orders time out until the OMS reconciles them.
 - A failed connect after the handshake starts the background reconnect
   loop (`ib_async` emits `disconnectedEvent`), and an explicit call after
   `close` connects again.
 
 Deliberate differences:
 
-- **SinoPac update callbacks.** Python records a *successful*
-  `UpdatePrice`/`UpdateQty` callback as a failure, which turns a successful
-  amendment into `CONFLICT` whenever the callback arrives before the check
-  (the real thread runner); the port ignores successful updates.
-- **SinoPac callback race.** Python drops callbacks that arrive while
-  `place_order` is still running (the order is not tracked yet); the port
-  applies them after the order is registered.
-- Waits Python leaves unbounded (resync requests, contract lookups, the
-  account summary) are bounded at 30 s; a socket closed during the
-  handshake fails at once (`ConnectionResetError`) instead of after the
-  connect timeout; a contract lookup cut by a disconnect is a refusal
-  before sending (Python raises `ConnectionError`).
+- A socket closed during the handshake fails at once
+  (`ConnectionResetError`) instead of after the connect timeout.
 - `ib_async`'s startup `reqAccountUpdates`/`reqAccountUpdatesMulti`
   subscriptions are not sent: the adapter never reads them.
-- SDK exceptions of cancel, update and query calls, which Python lets
-  propagate, are reported as unknown outcomes (`SinoPac <call> failed
-  (<Type>)`); sidecar failures as described above.
-- Broker floats beyond the decimal range (e.g. IBKR's unset double) read
-  as zero.
+- Sidecar failures (exit, no answer in time) are reported as described in
+  [SinoPac sidecar protocol](#sinopac-sidecar-protocol); the Python
+  adapter has no sidecar.
+
+Shared behaviour that used to differ: SDK exceptions of SinoPac cancel,
+update and query calls are unknown outcomes (`SinoPac <call> failed
+(<Type>)`) and a failed account list or contract lookup is a refusal, in
+both services; broker floats beyond the decimal range (infinities, NaN,
+2**96 or more such as IBKR's unset double, more than 28 fractional digits)
+read as zero in both (`base.exact_decimal`, `pyfloat::to_decimal`).

@@ -30,7 +30,7 @@ Stocks and ETFs follow the crypto path (`OrderIntent → Risk Gateway → OMS �
 | `protection.bracket_orders` | Need stop-market, limit and GTC orders (none on SinoPac, so no brackets) |
 
 - **Limits** are in the account currency. TWD accounts multiply the USD-sized defaults and hard caps by `JOSEPH_TWD_LIMIT_FACTOR` (default 30; a sizing convention, not an FX rate). Saved limits stay but are clamped to the new caps.
-- **Paper fills** happen only in session, clamp market fills into the daily limits, and settle as unsettled cash until the T+2 (Taiwan) or T+1 (US) session opens; unsettled proceeds count as buying power. The ledger is in memory.
+- **Paper fills** happen only in session, clamp market fills into the daily limits, and settle as unsettled cash until the T+2 (Taiwan) or T+1 (US) session opens; unsettled proceeds count as buying power. The ledger survives restarts: each securities fill stores its settlement with the fill.
 - **Taiwan fees** (paper and estimates): brokerage at the statutory maximum 0.1425% (no discounts or minimums) plus the transaction tax on sales by Taipei trade date: stocks 0.3% (the 0.15% day-trade rate is never applied, since it depends on the broker agreement and the whole day's trades); ETFs 0.1%; index bond ETFs 0 through 2026-12-31 (證券交易稅條例 §2-1), then 0.1% unless extended ([Maintenance](OPERATIONS.md#maintenance)). Leveraged, inverse, futures and active bond ETFs pay 0.1%. The broker statement decides.
 
 ## Credentials
@@ -75,11 +75,12 @@ Credential fields, probes and test environments per venue: [execution engine REA
 
 ## Reconciliation and holdings
 
-LIVE broker accounts are reconciled like crypto ones. A position that differs from Joseph's (shares bought elsewhere, a missed fill) is marked unknown and blocks new exposure on that account: use a dedicated account. SinoPac holdings take their exchange from Shioaji (TSE → `twse`, OTC → `tpex`); 興櫃 (`oes:…`) and unresolvable (`unknown:…`) codes are reported as unmanaged, logged and skipped by reconciliation.
+LIVE broker accounts are reconciled like crypto ones. A position that differs from Joseph's (shares bought elsewhere, a missed fill) is marked unknown and blocks new exposure on that account: use a dedicated account. SinoPac holdings take their exchange from Shioaji (TSE → `twse`, OTC → `tpex`); 興櫃 (`oes:…`) and unresolvable (`unknown:…`) codes are reported as unmanaged, logged and skipped by reconciliation. IBKR holdings take their listing from IBKR's contract details (TWS position messages carry no primary exchange, so the adapter looks each new contract id up once); holdings outside Nasdaq, NYSE and Cboe BZX stocks are skipped.
 
 ## Known limitations
 
 - The Taiwan reference price is the previous daily close; on ex-rights or ex-dividend days the exchange's reference may differ, and the exchange decides.
 - IBKR corrections (same exec id prefix) are ignored rather than double counted; a fill before its commission report keeps fee 0.
+- IBKR refusals of a cancel or a modification (for example 10148, the order already filled) answer the call with `CONFLICT`; the order keeps its state until IBKR reports it. An amendment IBKR does not answer within the acknowledgement timeout is an unknown outcome.
 - Shioaji fills carry estimated fees and come from deal callbacks of the running process (no client order id: matched by trade id or the 6-character `custom_field`).
 - TWSE/TPEx after-hours fixed-price and odd-lot sessions are not offered.

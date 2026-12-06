@@ -32,12 +32,23 @@ pub enum Ack {
     Reject(i64, String),
 }
 
+/// How the mock answers a modification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModifyMode {
+    /// openOrder echo + orderStatus (unchanged status).
+    Ok,
+    /// TWS error `code` with `message` (the order stays as it was).
+    Reject(i64, String),
+    /// No answer.
+    Silent,
+}
+
 /// How the mock answers a cancel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelMode {
     /// orderStatus Cancelled + error 202.
     Ok,
-    /// error 10148 (cannot cancel).
+    /// error 10148 (cannot cancel: the order is filled).
     Error,
     /// No answer.
     Hold,
@@ -108,8 +119,17 @@ pub struct Broker {
     pub summary: Vec<(String, String, String, String)>,
     /// Symbols without a security definition.
     pub unknown_symbols: BTreeSet<String>,
+    /// Contracts by id, for lookups by contract id: (conId, symbol,
+    /// primary exchange).
+    pub listings: Vec<(i64, String, String)>,
+    /// Contract-details requests received: (conId, symbol).
+    pub lookups: Vec<(i64, String)>,
     /// Answer to the next new order.
     pub ack: Ack,
+    /// Status of acknowledged new orders (`Submitted`, `PreSubmitted`).
+    pub ack_status: String,
+    /// Answer to modifications.
+    pub modify: ModifyMode,
     /// Answer to cancels.
     pub cancel: CancelMode,
     /// Connections to close right after accepting them.
@@ -384,9 +404,20 @@ impl Broker {
             }
             9 => {
                 let req_id = int(2);
-                let symbol = fields.get(4).cloned().unwrap_or_default();
-                let primary = fields.get(11).cloned().unwrap_or_default();
-                if self.unknown_symbols.contains(&symbol) {
+                let mut symbol = fields.get(4).cloned().unwrap_or_default();
+                let mut primary = fields.get(11).cloned().unwrap_or_default();
+                let by_id = int(3);
+                self.lookups.push((by_id, symbol.clone()));
+                if symbol.is_empty() {
+                    match self.listings.iter().find(|l| l.0 == by_id) {
+                        Some((_, listed, exchange)) => {
+                            symbol.clone_from(listed);
+                            primary.clone_from(exchange);
+                        }
+                        None => symbol = "?".to_owned(),
+                    }
+                }
+                if self.unknown_symbols.contains(&symbol) || symbol == "?" {
                     self.send(&message(
                         "error",
                         &[
@@ -400,7 +431,11 @@ impl Broker {
                     ));
                     return;
                 }
-                let con_id = 100_000 + i64::from(symbol.bytes().map(u32::from).sum::<u32>());
+                let con_id = if by_id != 0 {
+                    by_id
+                } else {
+                    100_000 + i64::from(symbol.bytes().map(u32::from).sum::<u32>())
+                };
                 self.send(&message(
                     "contract_data",
                     &[
@@ -432,12 +467,25 @@ impl Broker {
         let order_id: i64 = fields[1].parse().unwrap_or(0);
         let get = |i: usize| fields.get(i).cloned().unwrap_or_default();
         if let Some(existing) = self.orders.iter_mut().find(|o| o.order_id == order_id) {
-            existing.quantity = get(17);
-            existing.lmt = get(19);
-            existing.aux = get(20);
-            let order = existing.clone();
-            self.send(&order.open_order());
-            self.send(&order.order_status());
+            match self.modify.clone() {
+                ModifyMode::Ok => {
+                    existing.quantity = get(17);
+                    existing.lmt = get(19);
+                    existing.aux = get(20);
+                    let order = existing.clone();
+                    self.send(&order.open_order());
+                    self.send(&order.order_status());
+                }
+                ModifyMode::Reject(code, text) => self.send(&message(
+                    "error",
+                    &[
+                        ("reqId", order_id.to_string()),
+                        ("code", code.to_string()),
+                        ("message", text),
+                    ],
+                )),
+                ModifyMode::Silent => {}
+            }
             return;
         }
         let perm_id = 900_000 + i64::try_from(self.orders.len()).unwrap() + 1;
@@ -454,7 +502,7 @@ impl Broker {
             tif: get(21),
             account: get(23),
             order_ref: get(26),
-            status: "Submitted".to_owned(),
+            status: self.ack_status.clone(),
             filled: 0.0,
         };
         match self.ack.clone() {
@@ -533,7 +581,11 @@ impl MockTws {
             positions: Vec::new(),
             summary: Vec::new(),
             unknown_symbols: BTreeSet::new(),
+            listings: Vec::new(),
+            lookups: Vec::new(),
             ack: Ack::Submitted,
+            ack_status: "Submitted".to_owned(),
+            modify: ModifyMode::Ok,
             cancel: CancelMode::Ok,
             refuse: 0,
             connections: 0,

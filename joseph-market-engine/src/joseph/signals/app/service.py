@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
+
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.signals.app import ports
@@ -31,16 +33,22 @@ class SignalService:
         """
         self.repository = repository
 
-    def record(self, signal: signal_domain.Signal) -> bool:
+    def record(
+        self,
+        signal: signal_domain.Signal,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Stores a signal once.
 
         Args:
             signal: Signal to store.
+            connection: Open transaction to join (see
+                ``SignalRepository.add``), or None.
 
         Returns:
             True when new, False when its dedupe key already existed.
         """
-        return self.repository.add(signal)
+        return self.repository.add(signal, connection)
 
     def query(
         self, principal: identity.Principal, filters: ports.SignalFilter

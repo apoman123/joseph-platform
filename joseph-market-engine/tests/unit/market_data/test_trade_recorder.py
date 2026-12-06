@@ -9,6 +9,7 @@ import asyncio
 import datetime
 import decimal
 import pathlib
+import time
 from collections.abc import AsyncGenerator
 from collections.abc import Callable
 from collections.abc import Sequence
@@ -305,6 +306,73 @@ async def test_live_recording_archives_complete_seconds() -> None:
     assert [b.base_volume for b in bars] == [_D(3), 0, _D(3), 0]
     await recorder.stop()
     assert not recorder.recording(_HL)
+
+
+class _StallingArchive(trade_archive.MemoryTradeArchive):
+    """Memory archive whose writes wait like a locked database.
+
+    Attributes:
+        stall_s: Seconds each ``put`` blocks its thread.
+    """
+
+    def __init__(self, stall_s: float) -> None:
+        """Initializes the archive.
+
+        Args:
+            stall_s: Seconds each ``put`` blocks its thread.
+        """
+        super().__init__()
+        self.stall_s = stall_s
+
+    def put(
+        self,
+        instrument: instruments.InstrumentId,
+        seconds: Sequence[market.Candle],
+        covered: Sequence[recorded_trades.Interval],
+    ) -> None:
+        """Blocks, then stores like the memory archive.
+
+        Args:
+            instrument: Instrument the trades belong to.
+            seconds: Final 1s aggregates.
+            covered: Coverage intervals.
+        """
+        time.sleep(self.stall_s)
+        super().put(instrument, seconds, covered)
+
+
+async def _max_loop_gap(seconds: float) -> float:
+    """Measures the longest stall of the event loop over a period.
+
+    Args:
+        seconds: How long to measure.
+
+    Returns:
+        The longest time between two 5 ms ticks, in seconds.
+    """
+    longest = 0.0
+    last = time.monotonic()
+    deadline = last + seconds
+    while (now := time.monotonic()) < deadline:
+        longest = max(longest, now - last)
+        last = now
+        await asyncio.sleep(0.005)
+    return max(longest, time.monotonic() - last)
+
+
+async def test_archive_writes_never_block_the_event_loop() -> None:
+    """A write waiting for the database leaves streams and requests alone."""
+    clock = clock_lib.ManualClock(_T0 + 6_000)
+    port = FakePort(
+        instruments.Venue.HYPERLIQUID, streams=[_live_script(_HL, _T0)]
+    )
+    archive = _StallingArchive(stall_s=0.4)
+    recorder = _recorder({port.venue: port}, clock, archive=archive)
+    recorder.start()
+    recorder.touch(_HL)
+    assert await _max_loop_gap(0.6) < 0.2
+    await recorder.stop()
+    assert archive.coverage(_HL, 0, _T0 + 10_000) == [(_T0, _T0 + 4_000)]
 
 
 async def test_unprimed_stream_starts_coverage_after_the_first_trade() -> None:

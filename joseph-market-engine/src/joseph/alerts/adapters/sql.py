@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
@@ -15,6 +16,7 @@ from typing import Any
 import sqlalchemy as sa
 
 from joseph.alerts.domain import model
+from joseph.platform import db
 from joseph.signals.domain import signal as signal_domain
 
 METADATA = sa.MetaData()
@@ -176,42 +178,51 @@ class SqlOutbox:
         """
         self.engine = engine
 
-    def enqueue(self, record: model.DeliveryRecord) -> bool:
+    def enqueue(
+        self,
+        record: model.DeliveryRecord,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Adds a delivery unless its idempotency key exists.
 
         Args:
             record: Pending delivery.
+            connection: Open transaction on this database to join, or None
+                for a transaction of its own.
 
         Returns:
             True when added, False when the idempotency key or delivery id
             already exists.
         """
+        values = {
+            "delivery_id": record.delivery_id,
+            "idempotency_key": record.idempotency_key,
+            "tenant_id": record.tenant_id,
+            "channel": record.channel.value,
+            "target": record.target,
+            "payload_json": json.dumps(dict(record.payload), sort_keys=True),
+            "status": record.status.value,
+            "attempts": record.attempts,
+            "next_attempt_ms": record.next_attempt_ms,
+            "last_error": record.last_error,
+            "created_at_ms": record.created_at_ms,
+            "delivered_at_ms": record.delivered_at_ms,
+        }
+        if connection is not None:
+            return db.insert_or_ignore(connection, OUTBOX, values)
         try:
             with self.engine.begin() as conn:
-                conn.execute(
-                    OUTBOX.insert().values(
-                        delivery_id=record.delivery_id,
-                        idempotency_key=record.idempotency_key,
-                        tenant_id=record.tenant_id,
-                        channel=record.channel.value,
-                        target=record.target,
-                        payload_json=json.dumps(
-                            dict(record.payload), sort_keys=True
-                        ),
-                        status=record.status.value,
-                        attempts=record.attempts,
-                        next_attempt_ms=record.next_attempt_ms,
-                        last_error=record.last_error,
-                        created_at_ms=record.created_at_ms,
-                        delivered_at_ms=record.delivered_at_ms,
-                    )
-                )
+                conn.execute(OUTBOX.insert().values(**values))
         except sa.exc.IntegrityError:
             return False
         return True
 
     def due(
-        self, now_ms: int, limit: int, lease_ms: int
+        self,
+        now_ms: int,
+        limit: int,
+        lease_ms: int,
+        channels: Collection[str] | None = None,
     ) -> Sequence[model.DeliveryRecord]:
         """Claims due deliveries inside one transaction.
 
@@ -223,16 +234,23 @@ class SqlOutbox:
             now_ms: Current time in UTC epoch ms.
             limit: Maximum records.
             lease_ms: Lease duration in ms.
+            channels: Channel names to claim; ``None`` claims every channel.
+                Deliveries on other channels stay pending and untouched.
 
         Returns:
             Claimed records as read before the lease, oldest due first.
         """
+        if channels is not None and not channels:
+            return []
+        conditions = [
+            OUTBOX.c.status == model.DeliveryStatus.PENDING.value,
+            OUTBOX.c.next_attempt_ms <= now_ms,
+        ]
+        if channels is not None:
+            conditions.append(OUTBOX.c.channel.in_(sorted(channels)))
         query = (
             sa.select(OUTBOX)
-            .where(
-                OUTBOX.c.status == model.DeliveryStatus.PENDING.value,
-                OUTBOX.c.next_attempt_ms <= now_ms,
-            )
+            .where(*conditions)
             .order_by(
                 OUTBOX.c.next_attempt_ms,
                 OUTBOX.c.created_at_ms,
@@ -478,10 +496,13 @@ class SqlSubscriptionRepository:
             tenant_id: Owning tenant.
 
         Returns:
-            The tenant's subscriptions in no particular order.
+            The tenant's subscriptions ordered by storage key, the order
+            the Rust Market service lists them in.
         """
-        query = sa.select(SUBSCRIPTIONS.c.body_json).where(
-            SUBSCRIPTIONS.c.tenant_id == tenant_id
+        query = (
+            sa.select(SUBSCRIPTIONS.c.body_json)
+            .where(SUBSCRIPTIONS.c.tenant_id == tenant_id)
+            .order_by(SUBSCRIPTIONS.c.subscription_id)
         )
         with self.engine.connect() as conn:
             return [

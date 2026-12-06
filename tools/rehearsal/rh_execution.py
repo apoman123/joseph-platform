@@ -793,9 +793,6 @@ _VOLATILE = {
     "as_of_ms",
     "updated_at_ms_read",
     "last_sync_ms",
-    # Paper simulator cash lives in process memory (see the report gaps).
-    "settled_cash",
-    "unsettled_cash",
 }
 
 

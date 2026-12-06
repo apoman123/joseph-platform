@@ -70,10 +70,12 @@ from joseph.market_data.adapters import taiwan_open_data
 from joseph.market_data.adapters import trade_archive_sql
 from joseph.market_data.adapters import us_equities
 from joseph.market_data.adapters import ws
+from joseph.market_data.adapters.depth import registry as depth_registry
 from joseph.market_data.app import candle_store
 from joseph.market_data.app import derived_bars
 from joseph.market_data.app import feed_router
 from joseph.market_data.app import heatmap as heatmap_service
+from joseph.market_data.app import order_books
 from joseph.market_data.app import ports
 from joseph.market_data.app import registry
 from joseph.market_data.app import service as market_service
@@ -389,6 +391,18 @@ def build_container(
         stale_after_ms=settings.snapshot_stale_after_ms,
     )
     instrument_registry = registry.InstrumentRegistry(adapters)
+    book_feeds, book_clients = depth_registry.build_feeds(
+        settings.active_venues,
+        clock,
+        client=http_client,
+        timeout_s=settings.http_timeout_s,
+        connect=connect,
+    )
+    book_hub = order_books.OrderBookHub(
+        book_feeds,
+        clock,
+        order_books.BookSettings(idle_after_s=settings.orderbook_idle_s),
+    )
     market_data = market_service.MarketDataService(
         adapters,
         instrument_registry,
@@ -399,6 +413,7 @@ def build_container(
         stale_after_ms=settings.snapshot_stale_after_ms,
         max_refresh_bars=settings.max_anchored_bars + 10_000,
         recorded=recorder,
+        order_books=book_hub,
     )
     container = Container(
         settings=settings,
@@ -418,6 +433,8 @@ def build_container(
         replay=replay,
         recorder=recorder,
     )
+    container.stoppers.append(book_hub.close)
+    container.closers.extend(book.close for book in book_clients)
     if archive_engine is not None:
         container.closers.append(archive_engine.dispose)
     if not settings.demo_only:
@@ -662,7 +679,8 @@ def _senders(
 
     Returns:
         Sender per channel; unconfigured channels are absent and their
-        deliveries dead-letter with a clear reason.
+        deliveries stay pending until a service with credentials sends
+        them.
     """
 
     async def ui_sink(tenant_id: str, payload: Mapping[str, object]) -> None:

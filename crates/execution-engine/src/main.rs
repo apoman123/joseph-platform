@@ -73,6 +73,11 @@ async fn serve(settings: Settings) -> Result<(), String> {
             .store
             .acquire_writer_lock("rust", MONITOR_INTERVAL, Arc::new(writer_lock_lost))
             .map_err(|err| err.to_string())?;
+        // The simulators resume from the database before any loop or
+        // request runs.
+        engine
+            .restore_simulators()
+            .map_err(|err| format!("cannot restore the simulators: {}", err.message))?;
         Ok::<_, String>((engine, lock))
     })
     .await

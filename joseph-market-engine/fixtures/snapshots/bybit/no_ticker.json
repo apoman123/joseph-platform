@@ -1,0 +1,40 @@
+{
+  "description": "A listed symbol whose ticker list is empty.",
+  "instrument_id": "bybit:perp:BTCUSDT",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"spot\",\"list\":[{\"symbol\":\"BTCUSDT\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"status\":\"Trading\",\"lotSizeFilter\":{\"basePrecision\":\"0.000001\",\"minOrderQty\":\"0.000048\",\"maxOrderQty\":\"71.73956243\",\"minOrderAmt\":\"1\"},\"priceFilter\":{\"tickSize\":\"0.01\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"list\":[{\"symbol\":\"BTCUSDT\",\"contractType\":\"LinearPerpetual\",\"status\":\"Trading\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"settleCoin\":\"USDT\",\"fundingInterval\":480,\"priceFilter\":{\"tickSize\":\"0.10\"},\"lotSizeFilter\":{\"qtyStep\":\"0.001\",\"minOrderQty\":\"0.001\",\"maxOrderQty\":\"1190.000\",\"minNotionalValue\":\"5\"},\"leverageFilter\":{\"maxLeverage\":\"100.00\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"inverse\",\"list\":[{\"symbol\":\"BTCUSD\",\"contractType\":\"InversePerpetual\",\"status\":\"Trading\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USD\",\"settleCoin\":\"BTC\",\"fundingInterval\":480,\"priceFilter\":{\"tickSize\":\"0.50\"},\"lotSizeFilter\":{\"qtyStep\":\"1\",\"minOrderQty\":\"1\",\"maxOrderQty\":\"1000000\"},\"leverageFilter\":{\"maxLeverage\":\"100.00\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"list\":[]},\"retExtInfo\":{},\"time\":1796570000000}"
+    }
+  ],
+  "expected": {
+    "error": "MISSING_DATA"
+  },
+  "python_requests": [
+    "GET api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+    "GET api.bybit.com/v5/market/instruments-info?category=linear&limit=1000",
+    "GET api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",
+    "GET api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT"
+  ]
+}

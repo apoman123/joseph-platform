@@ -398,3 +398,18 @@ async def test_registry_warmup_shares_inflight_metadata(
     assert await search == []
     assert len(calls) == 1
     await catalog.close()
+
+
+async def test_mock_change_is_rounded_to_four_decimals() -> None:
+    """DEMO change_24h_pct has at most four decimals, like a venue's."""
+    adapter = mock.MockAdapter(clock_lib.ManualClock(_NOW))
+    for symbol in ("mock:perp:BTCUSD", "mock:stock:ACME"):
+        snapshot = await adapter.fetch_snapshot(
+            instruments.InstrumentId.parse(symbol)
+        )
+        change = snapshot.change_24h_pct
+        if change is None:
+            continue
+        exponent = change.as_tuple().exponent
+        assert isinstance(exponent, int)
+        assert exponent >= -4, change

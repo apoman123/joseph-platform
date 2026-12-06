@@ -345,6 +345,40 @@ def apply_declarations(
         ) from None
 
 
+def imported_script(
+    script: models.ScriptInput, described: Mapping[str, Any]
+) -> models.ScriptInput:
+    """Applies an imported class's declarations and its id.
+
+    Args:
+        script: Declared script before its declarations apply.
+        described: What the runner read from its class.
+
+    Returns:
+        The script under its class ``ID`` ("_" becomes "-").
+
+    Raises:
+        errors.ValidationFailedError: If the class failed to load or its
+            declarations or id are invalid.
+    """
+    if described.get("error"):
+        raise errors.ValidationFailedError(
+            f"failed to load: {described['error']}"
+        )
+    declared = apply_declarations(script, described.get("declarations"))
+    slug = catalog_lib.check_declarations(
+        described["declarations"], kind=script.kind, name=script.name
+    ).slug.replace("_", "-")[:63]
+    try:
+        return models.ScriptInput.model_validate(
+            {**declared.model_dump(), "script_id": slug}, strict=False
+        )
+    except pydantic.ValidationError:
+        raise errors.ValidationFailedError(
+            f"class ID {slug} is not a valid script id"
+        ) from None
+
+
 class ScriptService:
     """Coordinates private script versions and an isolated simulation runtime.
 
@@ -941,39 +975,6 @@ class ScriptService:
             files=len(body.files),
         )
 
-    def _imported_script(
-        self, script: models.ScriptInput, described: Mapping[str, Any]
-    ) -> models.ScriptInput:
-        """Applies an imported class's declarations and its id.
-
-        Args:
-            script: Declared script before its declarations apply.
-            described: What the runner read from its class.
-
-        Returns:
-            The script under its class ``ID`` ("_" becomes "-").
-
-        Raises:
-            errors.ValidationFailedError: If the class failed to load or its
-                declarations or id are invalid.
-        """
-        if described.get("error"):
-            raise errors.ValidationFailedError(
-                f"failed to load: {described['error']}"
-            )
-        declared = apply_declarations(script, described.get("declarations"))
-        slug = catalog_lib.check_declarations(
-            described["declarations"], kind=script.kind, name=script.name
-        ).slug.replace("_", "-")[:63]
-        try:
-            return models.ScriptInput.model_validate(
-                {**declared.model_dump(), "script_id": slug}, strict=False
-            )
-        except pydantic.ValidationError:
-            raise errors.ValidationFailedError(
-                f"class ID {slug} is not a valid script id"
-            ) from None
-
     def _save_imported(
         self,
         principal: identity.Principal,
@@ -1000,7 +1001,7 @@ class ScriptService:
             modules=len(script.modules),
         )
         try:
-            declared = self._imported_script(script, described)
+            declared = imported_script(script, described)
             outcome = outcome.model_copy(
                 update={"script_id": declared.script_id, "name": declared.name}
             )
@@ -1047,6 +1048,12 @@ class ScriptService:
         Live indicator requests (provisional bar, no explicit range) fetch
         up to ANCHOR_SLACK more bars and start at the previous refresh's
         first bar, so they may hold more than ``limit`` bars.
+
+        A run reads at most ``MAX_LIMIT`` (5,000) bars, the newest of its
+        window; ``JOSEPH_MAX_ANCHORED_BARS`` does not apply here. It sizes
+        the candle store (at least 20,000 bars per series), which therefore
+        always holds a whole run, and an anchor further back than the run's
+        bars is reported by the script as outside the loaded bars.
 
         Args:
             request: Instrument, resolution and range.

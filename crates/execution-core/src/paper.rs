@@ -8,6 +8,19 @@
 //! Exchange-listed securities fill only in session, round to the tick
 //! ladder inside the daily limits, are long-only cash in shares, pay Taiwan
 //! fees and tax, and settle T+n as unsettled cash. No real order is sent.
+//!
+//! Durability: the simulator works in memory, and the OMS records what it
+//! needs to rebuild it ([`TradingAdapter::simulated_order`],
+//! [`TradingAdapter::simulated_settlement`]) in the transaction that
+//! applies each venue change. At start [`PaperVenue::restore`] reloads the
+//! working orders, positions, cash and pending settlements from the
+//! database (see `oms::simulators`); a cancel that was pending completes.
+//!
+//! Market reads: one tick reads each instrument's quote and order book at
+//! most once, and resting orders reuse a quote younger than the
+//! [`QuoteCache`] interval (shared by the simulators that share the
+//! cache), so the venue load grows with the instruments traded, not with
+//! the open orders. Submissions always read fresh prices.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,15 +31,17 @@ use rust_decimal::Decimal;
 use crate::decimals::{self, BPS};
 use crate::domain::accounts::{TradingCapabilities, paper_currency};
 use crate::domain::equities;
-use crate::domain::market::{InstrumentMeta, MarketQuote};
+use crate::domain::market::{BookView, InstrumentMeta, MarketQuote};
+use crate::domain::simulation::{OrderRecord, Settlement, ledger_amount};
 use crate::enums::{
     HealthState, OrderSide, OrderState, OrderType, PriceBasis, TimeInForce, TradingStatus,
 };
 use crate::error::{ErrorCode, ExecutionError};
 use crate::memory::lock;
 use crate::ports::{
-    Clock, MarketData, PortResult, TradingAdapter, VenueAccountSnapshot, VenueEvent, VenueFill,
-    VenueOrderRequest, VenueOrderState, VenuePosition, VenueSubmitResult,
+    Clock, MarketData, PortResult, SimulatorSnapshot, SimulatorView, TradingAdapter,
+    VenueAccountSnapshot, VenueEvent, VenueFill, VenueOrderRequest, VenueOrderState, VenuePosition,
+    VenueSubmitResult,
 };
 
 /// One UTC day in milliseconds.
@@ -82,6 +97,97 @@ impl Default for FaultPlan {
             query_fails_next: 0,
             partial_fill_fraction: None,
         }
+    }
+}
+
+/// Reads of one quote cache.
+#[derive(Debug, Default)]
+struct QuoteState {
+    /// Current tick number.
+    tick: u64,
+    /// Latest quote by instrument: tick read in, read time, quote.
+    quotes: HashMap<String, (u64, i64, Option<MarketQuote>)>,
+    /// Book read in the current tick by instrument.
+    books: HashMap<String, Option<BookView>>,
+}
+
+/// Quotes and books one or more simulators read while ticking (Python
+/// `QuoteCache`): within one tick ([`QuoteCache::begin_tick`]) each
+/// instrument is read at most once; across ticks a quote younger than the
+/// interval is reused.
+pub struct QuoteCache {
+    /// Market gateway.
+    market: Arc<dyn MarketData>,
+    /// Time source.
+    clock: Arc<dyn Clock>,
+    /// How long a resting order may reuse a quote (0: one per tick).
+    interval_ms: i64,
+    /// Reads so far.
+    state: Mutex<QuoteState>,
+}
+
+impl std::fmt::Debug for QuoteCache {
+    /// Writes the interval.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QuoteCache")
+            .field("interval_ms", &self.interval_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+impl QuoteCache {
+    /// Returns a cache reading `market` at `clock` that lets resting orders
+    /// reuse a quote for `interval_ms` (0 reads one per tick).
+    pub fn new(market: Arc<dyn MarketData>, clock: Arc<dyn Clock>, interval_ms: i64) -> Self {
+        Self {
+            market,
+            clock,
+            interval_ms,
+            state: Mutex::new(QuoteState::default()),
+        }
+    }
+
+    /// Starts a tick: later reads may not reuse an older tick's book.
+    pub fn begin_tick(&self) {
+        let mut state = lock(&self.state);
+        state.tick += 1;
+        state.books.clear();
+    }
+
+    /// Returns the quote of `instrument_id` (failures map to `None`),
+    /// reading the market when `fresh` (submission) or when no recent
+    /// quote is cached.
+    pub fn quote(&self, instrument_id: &str, fresh: bool) -> Option<MarketQuote> {
+        let now = self.clock.now_ms();
+        let tick = {
+            let state = lock(&self.state);
+            if !fresh
+                && let Some((read_tick, read_ms, quote)) = state.quotes.get(instrument_id)
+                && (*read_tick == state.tick
+                    || (self.interval_ms > 0 && now - read_ms < self.interval_ms))
+            {
+                return quote.clone();
+            }
+            state.tick
+        };
+        let quote = self.market.quote(instrument_id).ok().flatten();
+        lock(&self.state)
+            .quotes
+            .insert(instrument_id.to_owned(), (tick, now, quote.clone()));
+        quote
+    }
+
+    /// Returns the 50-level book of `instrument_id` (failures map to
+    /// `None`), reading the market when `fresh` or not yet read this tick.
+    pub fn order_book(&self, instrument_id: &str, fresh: bool) -> Option<BookView> {
+        if !fresh && let Some(book) = lock(&self.state).books.get(instrument_id) {
+            return book.clone();
+        }
+        let book = self.market.order_book(instrument_id, 50).ok().flatten();
+        lock(&self.state)
+            .books
+            .insert(instrument_id.to_owned(), book.clone());
+        book
     }
 }
 
@@ -158,6 +264,8 @@ struct SimAccount {
     pending: Vec<Pending>,
     /// Extra holdings appended to `list_positions` (test hook).
     extra_positions: Vec<VenuePosition>,
+    /// Settlement of each securities fill by fill id.
+    settlements: HashMap<String, Settlement>,
 }
 
 impl SimAccount {
@@ -178,6 +286,8 @@ struct Inner {
     seq: u64,
     /// Fill sequence.
     fill_seq: u64,
+    /// Number of the last fill restored from the database.
+    restored_fill_seq: u64,
     /// Fault plan.
     faults: FaultPlan,
 }
@@ -269,6 +379,8 @@ pub struct PaperVenue {
     starting_equity: Decimal,
     /// Starting cash by currency of non-USD paper accounts.
     starting_cash: HashMap<String, Decimal>,
+    /// Quote cache (shared with the other simulator when wired so).
+    quotes: Arc<QuoteCache>,
     /// Simulator state.
     inner: Mutex<Inner>,
     /// Submit calls received (for tests).
@@ -288,9 +400,11 @@ impl PaperVenue {
     /// Returns a simulator named `name` pricing from `market` at `clock`,
     /// with 2/5 bps maker/taker fees and 100,000 starting equity.
     pub fn new(market: Arc<dyn MarketData>, clock: Arc<dyn Clock>, name: &str) -> Self {
+        let quotes = Arc::new(QuoteCache::new(Arc::clone(&market), Arc::clone(&clock), 0));
         Self {
             market,
             clock,
+            quotes,
             name: name.to_owned(),
             maker_bps: Decimal::from(2),
             taker_bps: Decimal::from(5),
@@ -320,6 +434,102 @@ impl PaperVenue {
         self.starting_equity = starting_equity;
         self.starting_cash = starting_cash;
         self
+    }
+
+    /// Returns the simulator reading its quotes through `quotes` (shared
+    /// with another simulator, or with a reuse interval).
+    #[must_use]
+    pub fn with_quotes(mut self, quotes: Arc<QuoteCache>) -> Self {
+        self.quotes = quotes;
+        self
+    }
+
+    /// Returns the simulator name, the prefix of its order and fill ids.
+    pub fn simulator_name(&self) -> &str {
+        &self.name
+    }
+
+    /// Rebuilds the simulator from `snapshot`, read from the database at
+    /// start (Python `restore`).
+    ///
+    /// Positions and their entry prices come back as stored; equity is the
+    /// starting cash plus the realized PnL of every stored fill; settled
+    /// cash adds the fills that settled at once and the securities flows
+    /// whose settlement time has passed, the others stay pending. Working
+    /// orders rest again with their fill, acceptance time and trigger; an
+    /// order whose cancel was pending is canceled and reported, so the OMS
+    /// completes the cancel. Order and fill ids continue after the stored
+    /// ones.
+    pub fn restore(&self, snapshot: SimulatorSnapshot) {
+        let now = self.clock.now_ms();
+        let mut inner = lock(&self.inner);
+        for (account_id, position) in snapshot.positions {
+            inner.acct(&account_id).positions.insert(
+                position.instrument_id,
+                (position.signed_qty, position.entry_price),
+            );
+        }
+        for fill in snapshot.fills {
+            let acct = inner.acct(&fill.account_id);
+            let realized = ledger_amount(fill.realized_pnl);
+            acct.realized += realized;
+            match fill.settlement {
+                None => acct.cash_delta += realized,
+                Some(settlement) => {
+                    acct.pending.push(Pending {
+                        settles_at_ms: settlement.settles_at_ms,
+                        amount: settlement.amount,
+                    });
+                    acct.settlements.insert(fill.exchange_fill_id, settlement);
+                }
+            }
+        }
+        inner.seq = inner.seq.max(snapshot.last_order_seq);
+        inner.fill_seq = inner.fill_seq.max(snapshot.last_fill_seq);
+        inner.restored_fill_seq = inner.fill_seq;
+        for restored in snapshot.orders {
+            let request = restored.request;
+            let account_id = request.account_id.clone();
+            let record = restored.record.unwrap_or(OrderRecord {
+                accepted_ms: restored.created_at_ms,
+                triggered: false,
+            });
+            let order = SimOrder {
+                exchange_order_id: restored
+                    .exchange_order_id
+                    .unwrap_or_else(|| format!("{}-{}", self.name, request.client_order_id)),
+                status: if restored.filled_base > Decimal::ZERO {
+                    OrderState::PartiallyFilled
+                } else {
+                    OrderState::Acknowledged
+                },
+                filled: restored.filled_base,
+                triggered: record.triggered,
+                reason: None,
+                ts_ms: restored.updated_at_ms,
+                accepted_ms: record.accepted_ms,
+                expires_at_ms: None,
+                request,
+            };
+            let acct = inner.acct(&account_id);
+            let index = match acct.index(&order.request.client_order_id) {
+                Some(index) => {
+                    acct.orders[index] = order;
+                    index
+                }
+                None => {
+                    acct.orders.push(order);
+                    acct.orders.len() - 1
+                }
+            };
+            if restored.cancel_pending {
+                let order = &mut inner.acct(&account_id).orders[index];
+                order.status = OrderState::Canceled;
+                order.reason = Some("canceled by user".to_owned());
+                order.ts_ms = now;
+                inner.emit_order(&account_id, index);
+            }
+        }
     }
 
     /// Runs `edit` on the fault plan and returns its result.
@@ -408,6 +618,7 @@ impl PaperVenue {
     /// number of fills produced.
     pub fn tick(&self) -> usize {
         let mut produced = 0;
+        self.quotes.begin_tick();
         for account_id in self.accounts_with_open_orders() {
             let mut inner = lock(&self.inner);
             let count = inner.acct(&account_id).orders.len();
@@ -420,9 +631,10 @@ impl PaperVenue {
         produced
     }
 
-    /// Fetches a quote, mapping failures to `None`.
-    fn quote(&self, instrument_id: &str) -> Option<MarketQuote> {
-        self.market.quote(instrument_id).ok().flatten()
+    /// Fetches a quote, mapping failures to `None`; a tick (`fresh`
+    /// false) may reuse a recent one.
+    fn quote(&self, instrument_id: &str, fresh: bool) -> Option<MarketQuote> {
+        self.quotes.quote(instrument_id, fresh)
     }
 
     /// Fetches instrument metadata, mapping failures to `None`.
@@ -468,13 +680,14 @@ impl PaperVenue {
                 return Vec::new();
             }
         }
-        let Some(quote) = self.quote(&req.instrument_id) else {
+        let Some(quote) = self.quote(&req.instrument_id, initial) else {
             if initial {
                 inner.emit_order(account_id, index);
             }
             return Vec::new();
         };
         let mut produced = Vec::new();
+        let mut triggered_now = false;
         let filled = inner.acct(account_id).orders[index].filled;
         let mut remaining = req.quantity_base - filled;
         let cap = Self::reduce_cap(inner.acct(account_id), &req);
@@ -517,10 +730,13 @@ impl PaperVenue {
                 return Vec::new();
             }
             inner.acct(account_id).orders[index].triggered = true;
+            // A trigger is reported (and so recorded durably) even when
+            // the order does not fill yet.
+            triggered_now = true;
         }
         let triggered = inner.acct(account_id).orders[index].triggered;
         if kind == OrderType::Market || (kind == OrderType::StopMarket && triggered) {
-            let mut price = self.walk_price(&req, remaining, &quote);
+            let mut price = self.walk_price(&req, remaining, &quote, initial);
             if let (Some(raw), Some(meta)) = (price, meta.as_ref()) {
                 price = Some(self.exchange_price(meta, raw));
             }
@@ -588,7 +804,7 @@ impl PaperVenue {
         let order = &mut inner.acct(account_id).orders[index];
         order.ts_ms = now;
         let open = order.open();
-        if initial || !produced.is_empty() || !open {
+        if initial || !produced.is_empty() || triggered_now || !open {
             inner.emit_order(account_id, index);
         }
         produced
@@ -628,16 +844,17 @@ impl PaperVenue {
         })
     }
 
-    /// Prices a taker fill of `quantity` for `req` by walking the book,
-    /// falling back to the best opposite price, then the reference price
-    /// of `quote`.
+    /// Prices a taker fill of `quantity` for `req` by walking the book
+    /// (read again when `fresh`, on submission), falling back to the best
+    /// opposite price, then the reference price of `quote`.
     fn walk_price(
         &self,
         req: &VenueOrderRequest,
         quantity: Decimal,
         quote: &MarketQuote,
+        fresh: bool,
     ) -> Option<Decimal> {
-        if let Ok(Some(book)) = self.market.order_book(&req.instrument_id, 50)
+        if let Some(book) = self.quotes.order_book(&req.instrument_id, fresh)
             && !book.stale
             && let Some(price) = book.walk(req.side, quantity)
         {
@@ -786,7 +1003,9 @@ impl PaperVenue {
         let now = self.clock.now_ms();
         let sequence = inner.next_seq();
         let acct = inner.acct(account_id);
-        let realized_before = acct.realized;
+        // PnL realized by this fill net of its fee, computed like the OMS
+        // position (`Position::apply_fill`).
+        let mut fill_realized = -fee;
         let order = &mut acct.orders[index];
         let req = order.request.clone();
         let fill = VenueFill {
@@ -832,7 +1051,7 @@ impl PaperVenue {
             } else {
                 Decimal::NEGATIVE_ONE
             };
-            acct.realized += (price - entry.unwrap_or(price)) * closing * direction;
+            fill_realized += (price - entry.unwrap_or(price)) * closing * direction;
             let new_qty = qty + delta;
             let new_entry = if new_qty.is_zero() {
                 None
@@ -844,9 +1063,13 @@ impl PaperVenue {
             acct.positions
                 .insert(req.instrument_id.clone(), (new_qty, new_entry));
         }
-        acct.realized -= fee;
+        // The ledger adds each fill's amounts at a fixed scale, exactly and
+        // in any order, so a simulator restored from the stored fills (by
+        // either service) reports the same cash, byte for byte.
+        let realized = ledger_amount(fill_realized);
+        acct.realized += realized;
         match terms.settles_at_ms {
-            None => acct.cash_delta += acct.realized - realized_before,
+            None => acct.cash_delta += realized,
             Some(settles_at_ms) => {
                 let gross = quantity * price;
                 let flow = if req.side == OrderSide::Buy {
@@ -854,10 +1077,16 @@ impl PaperVenue {
                 } else {
                     gross
                 };
+                let settlement = Settlement {
+                    amount: ledger_amount(flow - fee),
+                    settles_at_ms,
+                };
                 acct.pending.push(Pending {
                     settles_at_ms,
-                    amount: flow - fee,
+                    amount: settlement.amount,
                 });
+                acct.settlements
+                    .insert(fill.exchange_fill_id.clone(), settlement);
             }
         }
         acct.fills.push(fill.clone());
@@ -1066,7 +1295,7 @@ impl TradingAdapter for PaperVenue {
             inner.faults.fill_before_cancel_next -= 1;
             let request = inner.acct(account_id).orders[index].request.clone();
             let price = request.limit_price.or_else(|| {
-                self.quote(&request.instrument_id)
+                self.quote(&request.instrument_id, true)
                     .and_then(|q| q.reference_price())
             });
             if let Some(price) = price {
@@ -1151,5 +1380,52 @@ impl TradingAdapter for PaperVenue {
         }
         let acct = inner.acct(account_id);
         Ok(acct.index(client_order_id).map(|i| acct.orders[i].state()))
+    }
+
+    /// Returns the acceptance time and trigger flag of a held order.
+    fn simulated_order(&self, account_id: &str, client_order_id: &str) -> Option<OrderRecord> {
+        let inner = lock(&self.inner);
+        let (_, acct) = inner.accounts.iter().find(|(id, _)| id == account_id)?;
+        let order = &acct.orders[acct.index(client_order_id)?];
+        Some(OrderRecord {
+            accepted_ms: order.accepted_ms,
+            triggered: order.triggered,
+        })
+    }
+
+    /// Reads the positions (extra holdings included) and fill ids of
+    /// `account_id` under one lock.
+    fn reconcile_view(&self, account_id: &str) -> Option<SimulatorView> {
+        let mut inner = lock(&self.inner);
+        let restored_fill_seq = inner.restored_fill_seq;
+        let acct = inner.acct(account_id);
+        let mut positions: Vec<VenuePosition> = acct
+            .positions
+            .iter()
+            .filter(|(_, (q, _))| !q.is_zero())
+            .map(|(instrument_id, (q, e))| VenuePosition {
+                instrument_id: instrument_id.clone(),
+                signed_qty: *q,
+                entry_price: *e,
+                unmanaged_note: None,
+            })
+            .collect();
+        positions.extend(acct.extra_positions.iter().cloned());
+        Some(SimulatorView {
+            positions,
+            fill_ids: acct
+                .fills
+                .iter()
+                .map(|f| f.exchange_fill_id.clone())
+                .collect(),
+            restored_fill_seq,
+        })
+    }
+
+    /// Returns the settlement of a securities fill.
+    fn simulated_settlement(&self, account_id: &str, exchange_fill_id: &str) -> Option<Settlement> {
+        let inner = lock(&self.inner);
+        let (_, acct) = inner.accounts.iter().find(|(id, _)| id == account_id)?;
+        acct.settlements.get(exchange_fill_id).copied()
     }
 }

@@ -6,6 +6,13 @@
 //! [`LocalBook`], publishes at most one view per `publish_every`, publishes a
 //! stale view when the book ages out, loses sync or disconnects, and resyncs
 //! by reconnecting, which starts again from a venue snapshot.
+//!
+//! A snapshot request opens the same shared feed on demand and keeps it for
+//! `idle_after` past the last request, so polling clients such as the paper
+//! simulator read the live book instead of the venue's REST endpoint. A
+//! request waits up to `sync_wait` for a fresh live view; only then, or when
+//! it asks for more levels than the live feed keeps, does it fall back to one
+//! REST snapshot per instrument and `rest_every`, shared by concurrent callers.
 
 use crate::{
     Clock, MarketError,
@@ -16,6 +23,7 @@ use futures_util::{
     future::{BoxFuture, ready},
 };
 use joseph_contracts::{Instrument, MarketType, OrderBook, Source, Venue};
+use rust_decimal::Decimal;
 use std::{
     collections::HashMap,
     pin::Pin,
@@ -23,9 +31,9 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::broadcast,
+    sync::{Mutex as AsyncMutex, broadcast},
     task::AbortHandle,
-    time::{Instant, interval_at, sleep, sleep_until},
+    time::{Instant, interval_at, sleep, sleep_until, timeout_at},
 };
 
 /// Normalized venue book messages of one connection, ending on disconnect.
@@ -45,6 +53,10 @@ const THROTTLE_RETRY: Duration = Duration::from_secs(60);
 const STABLE_CONNECTION: Duration = Duration::from_secs(30);
 /// Views buffered per subscriber; a lagging subscriber skips to newer views.
 const SUBSCRIBER_BUFFER: usize = 64;
+/// Time an instrument the venue rejected is answered from memory.
+const REJECTED_FOR: Duration = Duration::from_secs(60);
+/// Age after which an unused REST fallback entry is pruned.
+const REST_ENTRY_TTL: Duration = Duration::from_secs(60);
 
 /// What a provider offers for one instrument's order book.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -168,16 +180,28 @@ pub struct BookSettings {
     pub publish_every: Duration,
     /// Levels per side in each published view.
     pub stream_depth: usize,
+    /// Time a book opened by snapshot requests stays open after the last
+    /// one. Zero serves snapshots from running streams only.
+    pub idle_after: Duration,
+    /// Longest wait of a snapshot request for a fresh live view.
+    pub sync_wait: Duration,
+    /// Shortest interval between two REST fallback snapshots of one instrument.
+    pub rest_every: Duration,
 }
 
 impl Default for BookSettings {
     /// Uses the Python service's five-second age limit, at most ten views
-    /// a second and the v1 endpoint's default depth of 50.
+    /// a second and the v1 endpoint's default depth of 50; on-demand books
+    /// stay open a minute, requests wait 3 s for them and fall back to at
+    /// most one REST snapshot per instrument a second.
     fn default() -> Self {
         Self {
             stale_after: Duration::from_secs(5),
             publish_every: Duration::from_millis(100),
             stream_depth: 50,
+            idle_after: Duration::from_secs(60),
+            sync_wait: Duration::from_secs(3),
+            rest_every: Duration::from_secs(1),
         }
     }
 }
@@ -193,6 +217,46 @@ pub struct OrderBooks {
     settings: BookSettings,
     /// One feed task per instrument, leased by its active subscribers.
     feeds: Arc<Mutex<HashMap<Instrument, Weak<SharedBook>>>>,
+    /// Feeds held open for snapshot requests, with their expiry.
+    held: Arc<Mutex<HashMap<Instrument, Held>>>,
+    /// Last REST fallback per instrument; its lock makes callers share one request.
+    rest: Arc<Mutex<HashMap<Instrument, RestSlot>>>,
+    /// Instruments a feed rejected as invalid, with the time and reason.
+    rejected: Arc<Mutex<HashMap<Instrument, (Instant, &'static str)>>>,
+}
+
+/// A feed kept open by snapshot requests.
+struct Held {
+    /// Lease on the running feed; holding it keeps the feed open.
+    _lease: Arc<SharedBook>,
+    /// Time after which the lease is released.
+    until: Instant,
+}
+
+/// The last REST fallback of one instrument; its lock serializes fetches.
+type RestSlot = Arc<AsyncMutex<Option<RestEntry>>>;
+
+/// A REST fallback snapshot and when it was fetched.
+struct RestEntry {
+    /// Fetch time.
+    at: Instant,
+    /// Levels per side requested.
+    depth: usize,
+    /// The venue's book.
+    book: OrderBook,
+}
+
+/// Returns `book` with at most `depth` levels per side.
+fn truncated(mut book: OrderBook, depth: usize) -> OrderBook {
+    book.bids.truncate(depth);
+    book.asks.truncate(depth);
+    book.depth = book.bids.len().max(book.asks.len()) as u64;
+    book
+}
+
+/// Locks `map`, recovering the state if a holder panicked.
+fn guard<T>(map: &Mutex<T>) -> MutexGuard<'_, T> {
+    map.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A lease on a running book feed. Only the feed task owns the sender.
@@ -228,6 +292,9 @@ impl OrderBooks {
             clock,
             settings,
             feeds: Arc::default(),
+            held: Arc::default(),
+            rest: Arc::default(),
+            rejected: Arc::default(),
         }
     }
 
@@ -256,10 +323,36 @@ impl OrderBooks {
             .and_then(Weak::upgrade)
     }
 
-    /// Returns at most `depth` levels per side of `instrument`'s book. A
-    /// synced, fresh live book serves the request when it keeps enough
-    /// levels; otherwise a REST snapshot capped at the venue's limit does.
-    /// Returns InvalidRequest unless `depth` is 1 to 1,000.
+    /// Returns the best bid and ask of `instrument`'s live book while one is
+    /// open, synced and fresh, without opening one.
+    pub fn live_top(&self, instrument: &Instrument) -> Option<(Decimal, Decimal)> {
+        let feed = self.active(instrument)?;
+        let view = lock(&feed.book).view(
+            instrument,
+            feed.capabilities.live_source,
+            1,
+            self.clock.now_ms(),
+            self.stale_after_ms(),
+        );
+        match (view.stale, view.bids.first(), view.asks.first()) {
+            (false, Some(bid), Some(ask)) => Some((bid.0, ask.0)),
+            _ => None,
+        }
+    }
+
+    /// Returns the number of instruments held open by snapshot requests.
+    pub fn held_feeds(&self) -> usize {
+        guard(&self.held).len()
+    }
+
+    /// Returns at most `depth` levels per side of `instrument`'s book from
+    /// within the Tokio runtime. A synced, fresh live book serves the
+    /// request when it keeps enough levels (or the REST endpoint keeps no
+    /// more); the request opens or keeps that book open and waits up to
+    /// `sync_wait` for it. Otherwise a paced REST snapshot capped at the
+    /// venue's limit serves it; a provider without a live feed (live depth
+    /// 0) serves every request itself. Returns InvalidRequest unless `depth` is 1
+    /// to 1,000, or when the venue rejected the instrument.
     pub async fn snapshot(
         &self,
         instrument: Instrument,
@@ -271,35 +364,187 @@ impl OrderBooks {
             ));
         }
         let capabilities = self.port.book_capabilities(&instrument)?;
-        if let Some(feed) = self.active(&instrument)
-            && depth <= feed.capabilities.live_depth
+        if let Some((at, reason)) = guard(&self.rejected).get(&instrument).copied()
+            && at.elapsed() < REJECTED_FOR
         {
+            return Err(MarketError::InvalidRequest(reason));
+        }
+        if (depth <= capabilities.live_depth
+            || capabilities.live_depth >= capabilities.snapshot_depth)
+            && let Some(view) = self.live_view(&instrument, capabilities, depth).await?
+        {
+            return Ok(view);
+        }
+        let depth = depth.min(capabilities.snapshot_depth);
+        if capabilities.live_depth == 0 {
+            // A provider without a live feed (the DEMO venue) is no venue
+            // to pace: it computes every book.
+            return self.port.book_snapshot(instrument, depth).await;
+        }
+        self.rest_snapshot(instrument, depth).await
+    }
+
+    /// Returns a fresh live view of `instrument` with `depth` levels per
+    /// side, holding its feed open and waiting for it when on-demand books
+    /// are enabled, or None when no fresh view arrives in time.
+    async fn live_view(
+        &self,
+        instrument: &Instrument,
+        capabilities: BookCapabilities,
+        depth: usize,
+    ) -> Result<Option<OrderBook>, MarketError> {
+        let (feed, mut events) = if self.settings.idle_after.is_zero() {
+            let Some(feed) = self.active(instrument) else {
+                return Ok(None);
+            };
+            (feed, None)
+        } else {
+            let (feed, events) = self.feed(instrument, capabilities);
+            self.hold(instrument, feed.clone());
+            (feed, Some(events))
+        };
+        let deadline = Instant::now() + self.settings.sync_wait;
+        loop {
             let view = lock(&feed.book).view(
-                &instrument,
+                instrument,
                 feed.capabilities.live_source,
                 depth,
                 self.clock.now_ms(),
                 self.stale_after_ms(),
             );
             if !view.stale {
-                return Ok(view);
+                return Ok(Some(view));
+            }
+            let Some(events) = events.as_mut() else {
+                return Ok(None);
+            };
+            match timeout_at(deadline, events.recv()).await {
+                Ok(Ok(Err(MarketError::InvalidRequest(reason)))) => {
+                    guard(&self.rejected).insert(instrument.clone(), (Instant::now(), reason));
+                    guard(&self.held).remove(instrument);
+                    return Err(MarketError::InvalidRequest(reason));
+                }
+                Ok(Ok(_) | Err(broadcast::error::RecvError::Lagged(_))) => {}
+                Ok(Err(broadcast::error::RecvError::Closed)) | Err(_) => return Ok(None),
             }
         }
-        self.port
-            .book_snapshot(instrument, depth.min(capabilities.snapshot_depth))
-            .await
+    }
+
+    /// Keeps `feed` of `instrument` open until `idle_after` from now; a
+    /// reaper task releases it once no request has renewed it.
+    fn hold(&self, instrument: &Instrument, feed: Arc<SharedBook>) {
+        let until = Instant::now() + self.settings.idle_after;
+        let reap = {
+            let mut held = guard(&self.held);
+            let reap = !held.contains_key(instrument);
+            held.insert(
+                instrument.clone(),
+                Held {
+                    _lease: feed,
+                    until,
+                },
+            );
+            reap
+        };
+        if !reap {
+            return;
+        }
+        let held = Arc::downgrade(&self.held);
+        let instrument = instrument.clone();
+        tokio::spawn(async move {
+            loop {
+                let Some(held) = held.upgrade() else { break };
+                let until = {
+                    let mut entries = guard(&held);
+                    match entries.get(&instrument) {
+                        None => break,
+                        Some(entry) if entry.until <= Instant::now() => {
+                            entries.remove(&instrument);
+                            break;
+                        }
+                        Some(entry) => entry.until,
+                    }
+                };
+                drop(held);
+                sleep_until(until).await;
+            }
+        });
+    }
+
+    /// Fetches a REST book of `instrument` with `depth` levels per side,
+    /// reusing a snapshot of at least that depth fetched within `rest_every`.
+    /// Concurrent callers wait for one request.
+    async fn rest_snapshot(
+        &self,
+        instrument: Instrument,
+        depth: usize,
+    ) -> Result<OrderBook, MarketError> {
+        let slot = {
+            let mut rest = guard(&self.rest);
+            rest.retain(|_, slot| {
+                Arc::strong_count(slot) > 1
+                    || slot.try_lock().is_ok_and(|entry| {
+                        entry
+                            .as_ref()
+                            .is_some_and(|entry| entry.at.elapsed() < REST_ENTRY_TTL)
+                    })
+            });
+            rest.entry(instrument.clone()).or_default().clone()
+        };
+        let mut entry = slot.lock().await;
+        if let Some(cached) = entry.as_ref()
+            && cached.depth >= depth
+            && cached.at.elapsed() < self.settings.rest_every
+        {
+            return Ok(truncated(cached.book.clone(), depth));
+        }
+        let book = self.port.book_snapshot(instrument, depth).await?;
+        *entry = Some(RestEntry {
+            at: Instant::now(),
+            depth,
+            book: book.clone(),
+        });
+        Ok(book)
     }
 
     /// Subscribes to the shared live book of `instrument` from within the
     /// Tokio runtime. The stream starts with the current view when the book
-    /// has one. Dropping the last stream cancels the upstream connection.
-    /// Returns InvalidRequest for an instrument that no provider serves.
+    /// has one. Dropping the last stream (and the expiry of any snapshot
+    /// hold) cancels the upstream connection. Returns InvalidRequest for an
+    /// instrument that no provider serves.
     pub fn subscribe(&self, instrument: Instrument) -> Result<OrderBookStream, MarketError> {
         let capabilities = self.port.book_capabilities(&instrument)?;
-        let (feed, mut events) = {
+        let (feed, mut events) = self.feed(&instrument, capabilities);
+        let initial = {
+            let book = lock(&feed.book);
+            (!book.is_empty()).then(|| self.view(&book, &instrument, feed.capabilities))
+        };
+        Ok(Box::pin(async_stream::stream! {
+            if let Some(view) = initial {
+                yield Ok(view);
+            }
+            loop {
+                match events.recv().await {
+                    Ok(event) => yield event,
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            drop(feed);
+        }))
+    }
+
+    /// Returns a lease on the running feed of `instrument` and a receiver of
+    /// its events, starting the feed with `capabilities` when none runs.
+    fn feed(
+        &self,
+        instrument: &Instrument,
+        capabilities: BookCapabilities,
+    ) -> (Arc<SharedBook>, broadcast::Receiver<BookEvent>) {
+        {
             let mut feeds = self.feeds.lock().unwrap_or_else(PoisonError::into_inner);
             let active = feeds
-                .get(&instrument)
+                .get(instrument)
                 .and_then(Weak::upgrade)
                 .and_then(|feed| {
                     let events = feed.events.upgrade()?.subscribe();
@@ -328,24 +573,7 @@ impl OrderBooks {
                 feeds.insert(instrument.clone(), Arc::downgrade(&feed));
                 (feed, receiver)
             })
-        };
-        let initial = {
-            let book = lock(&feed.book);
-            (!book.is_empty()).then(|| self.view(&book, &instrument, feed.capabilities))
-        };
-        Ok(Box::pin(async_stream::stream! {
-            if let Some(view) = initial {
-                yield Ok(view);
-            }
-            loop {
-                match events.recv().await {
-                    Ok(event) => yield event,
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(broadcast::error::RecvError::Closed) => break,
-                }
-            }
-            drop(feed);
-        }))
+        }
     }
 
     /// Returns the age limit in milliseconds.
@@ -450,6 +678,7 @@ impl OrderBooks {
             }
             let delay = match failure {
                 Some(MarketError::InvalidRequest(reason)) => {
+                    guard(&self.rejected).insert(instrument.clone(), (Instant::now(), reason));
                     let _ = sender.send(Err(MarketError::InvalidRequest(reason)));
                     break;
                 }
@@ -550,6 +779,9 @@ mod tests {
             _instrument: Instrument,
         ) -> BoxFuture<'_, Result<BookStream, MarketError>> {
             let index = self.opened.fetch_add(1, Ordering::SeqCst);
+            if self.sessions.is_empty() {
+                return Box::pin(ready(Err(MarketError::InvalidRequest("unlisted"))));
+            }
             let messages = self.sessions[index.min(self.sessions.len() - 1)].clone();
             let lease = Lease(self.closed.clone());
             Box::pin(async move {
@@ -573,6 +805,7 @@ mod tests {
             sequence: Some(sequence),
             venue_ts_ms: 1,
             received_at_ms: 1,
+            ..BookSnapshot::default()
         })
     }
 
@@ -596,6 +829,7 @@ mod tests {
         });
         let settings = BookSettings {
             publish_every: Duration::ZERO,
+            idle_after: Duration::ZERO,
             ..BookSettings::default()
         };
         let books = OrderBooks::new(port.clone(), Arc::new(ManualClock::default()), settings);
@@ -696,6 +930,7 @@ mod tests {
             stale_after: Duration::from_millis(40),
             publish_every: Duration::ZERO,
             stream_depth: 5,
+            ..BookSettings::default()
         };
         let books = OrderBooks::new(port, clock.clone(), settings);
         let mut stream = books
@@ -706,6 +941,144 @@ mod tests {
         clock.0.store(1_000, Ordering::SeqCst);
         let aged = until(&mut stream, |view| view.stale).await;
         assert_eq!(aged.last().unwrap().venue_sequence, Some(1));
+    }
+
+    /// Builds the service over `sessions` with on-demand books held `idle`
+    /// and requests waiting `wait` for them.
+    fn on_demand(
+        sessions: Vec<Vec<BookUpdate>>,
+        idle: Duration,
+        wait: Duration,
+    ) -> (OrderBooks, Arc<Scripted>) {
+        let port = Arc::new(Scripted {
+            sessions,
+            opened: AtomicUsize::new(0),
+            closed: Arc::default(),
+            snapshots: AtomicUsize::new(0),
+        });
+        let settings = BookSettings {
+            publish_every: Duration::ZERO,
+            idle_after: idle,
+            sync_wait: wait,
+            ..BookSettings::default()
+        };
+        let books = OrderBooks::new(port.clone(), Arc::new(ManualClock::default()), settings);
+        (books, port)
+    }
+
+    /// Opens one live book for repeated snapshots and closes it once idle.
+    #[tokio::test]
+    async fn opens_books_on_demand_and_closes_them_when_idle() {
+        let (books, port) = on_demand(
+            vec![vec![snapshot(1, 100), delta(2, 101)]],
+            Duration::from_millis(100),
+            Duration::from_secs(5),
+        );
+        let instrument: Instrument = "bybit:perp:BTCUSDT".parse().unwrap();
+        let first = books.snapshot(instrument.clone(), 10).await.unwrap();
+        assert_eq!(first.source.to_string(), "bybit.ws");
+        assert!(!first.stale);
+        let second = books.snapshot(instrument.clone(), 10).await.unwrap();
+        assert_eq!(second.source.to_string(), "bybit.ws");
+        assert_eq!(port.opened.load(Ordering::SeqCst), 1);
+        assert_eq!(port.snapshots.load(Ordering::SeqCst), 0);
+        assert_eq!((books.held_feeds(), books.live_feeds()), (1, 1));
+        tokio::time::timeout(Duration::from_secs(2), port.closed.notified())
+            .await
+            .unwrap();
+        assert_eq!((books.held_feeds(), books.live_feeds()), (0, 0));
+    }
+
+    /// Falls back to one paced REST snapshot when the live book is late or too shallow.
+    #[tokio::test]
+    async fn paces_rest_fallbacks() {
+        let (books, port) = on_demand(
+            vec![vec![]],
+            Duration::from_secs(60),
+            Duration::from_millis(30),
+        );
+        let instrument: Instrument = "bybit:perp:BTCUSDT".parse().unwrap();
+        let late = books.snapshot(instrument.clone(), 10).await.unwrap();
+        assert_eq!(late.source.to_string(), "bybit.rest");
+        books.snapshot(instrument.clone(), 10).await.unwrap();
+        assert_eq!(port.snapshots.load(Ordering::SeqCst), 1);
+        books.snapshot(instrument.clone(), 400).await.unwrap();
+        books.snapshot(instrument.clone(), 300).await.unwrap();
+        assert_eq!(port.snapshots.load(Ordering::SeqCst), 2);
+        assert_eq!(port.opened.load(Ordering::SeqCst), 1);
+    }
+
+    /// Remembers an instrument the venue rejected instead of reconnecting.
+    #[tokio::test]
+    async fn remembers_rejected_instruments() {
+        let (books, port) = on_demand(Vec::new(), Duration::from_secs(60), Duration::from_secs(5));
+        let instrument: Instrument = "bybit:perp:NOPEUSDT".parse().unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                books.snapshot(instrument.clone(), 10).await,
+                Err(MarketError::InvalidRequest("unlisted"))
+            ));
+        }
+        assert_eq!(port.opened.load(Ordering::SeqCst), 1);
+        assert_eq!(port.snapshots.load(Ordering::SeqCst), 0);
+        assert_eq!(books.held_feeds(), 0);
+    }
+
+    /// Venue snapshot with a fixed top of book.
+    struct Ticker;
+
+    impl crate::snapshot::SnapshotPort for Ticker {
+        /// Returns a snapshot whose best bid and ask are 1 and 2.
+        fn snapshot<'a>(
+            &'a self,
+            instrument: &'a Instrument,
+        ) -> BoxFuture<'a, Result<crate::snapshot::MarketSnapshot, MarketError>> {
+            Box::pin(ready(Ok(crate::snapshot::MarketSnapshot {
+                instrument: instrument.clone(),
+                feed_state: joseph_contracts::FeedState::Poll,
+                source: "bybit.rest".into(),
+                as_of_ms: 0,
+                last: None,
+                mark: None,
+                index: None,
+                best_bid: Some(Decimal::ONE),
+                best_ask: Some(Decimal::TWO),
+                turnover_24h_quote: None,
+                volume_24h_base: None,
+                change_24h_pct: None,
+                funding: None,
+                open_interest: None,
+            })))
+        }
+    }
+
+    /// Takes the top of book from an open live book, never opening one.
+    #[tokio::test]
+    async fn overlays_the_live_top_on_snapshots() {
+        use crate::snapshot::{BookTopSnapshots, SnapshotPort};
+        let (books, port) = on_demand(
+            vec![vec![snapshot(1, 100), delta(2, 101)]],
+            Duration::from_secs(60),
+            Duration::from_secs(5),
+        );
+        let instrument: Instrument = "bybit:perp:BTCUSDT".parse().unwrap();
+        let snapshots = BookTopSnapshots::new(
+            Arc::new(Ticker),
+            Some(books.clone()),
+            Arc::new(ManualClock::default()),
+        );
+        let before = snapshots.snapshot(&instrument).await.unwrap();
+        assert_eq!(
+            (before.best_bid, before.best_ask),
+            (Some(1.into()), Some(2.into()))
+        );
+        assert_eq!(port.opened.load(Ordering::SeqCst), 0);
+        books.snapshot(instrument.clone(), 10).await.unwrap();
+        let after = snapshots.snapshot(&instrument).await.unwrap();
+        assert_eq!(
+            (after.best_bid, after.best_ask),
+            (Some(101.into()), Some(1_000.into()))
+        );
     }
 
     /// Forwards a router rejection without opening a connection.

@@ -31,6 +31,7 @@ use crate::domain::market::{InstrumentMeta, MarketQuote};
 use crate::domain::orders::{self, Fill, NewOrder, Order};
 use crate::domain::positions::Position;
 use crate::domain::risk::{DEFAULT_TWD_LIMIT_FACTOR, RiskDecision};
+use crate::domain::simulation::{RESTORED_STATES, SIMULATED_MODES};
 use crate::enums::{
     CheckOutcome, IntentSource, OrderMode, OrderRole, OrderSide, OrderState, OrderType,
     PositionEffect, RiskDomain, TimeInForce, TradingStatus,
@@ -1544,7 +1545,9 @@ impl<S: Store> Oms<S> {
     /// submit). On a change the order is saved, a terminal order releases
     /// its reservation and finishes its outbox items (a working one only
     /// finishes them), protective children are spawned and the change is
-    /// audited; fills, order and position are published after commit.
+    /// audited; fills, order and position are published after commit. For
+    /// a simulated order (PAPER or SHADOW) the simulator facts the change
+    /// carries are stored in the same transaction (`record_simulation`).
     /// Returns whether it changed and the orders to act on.
     ///
     /// # Errors
@@ -1580,7 +1583,11 @@ impl<S: Store> Oms<S> {
             if let Some(state) = state {
                 self.apply_status(&mut order, state, now, rejected)?;
             }
-            if (order.state, order.filled_base) == before && new_fills.is_empty() {
+            let changed = (order.state, order.filled_base) != before || !new_fills.is_empty();
+            if changed || state.is_some() {
+                self.record_simulation(uow, &order, &new_fills);
+            }
+            if !changed {
                 return Ok(None);
             }
             uow.orders().save(&order, version)?;
@@ -1626,6 +1633,47 @@ impl<S: Store> Oms<S> {
         let mut followups = vec![order];
         followups.extend(children);
         Ok((true, followups))
+    }
+
+    /// Stores in `uow` the simulator facts of a change of simulated `order`
+    /// that recorded `new_fills` (Python `_record_simulation`): each new
+    /// securities fill stores its settlement; a working order stores its
+    /// acceptance time and trigger flag, and an order that ended is
+    /// forgotten. Other modes and adapters store nothing.
+    fn record_simulation(&self, uow: &mut dyn UnitOfWork, order: &Order, new_fills: &[Fill]) {
+        if !SIMULATED_MODES.contains(&order.mode) {
+            return;
+        }
+        let Some(account) = uow.accounts().get(&order.account_id) else {
+            return;
+        };
+        let adapter = self.resolver.resolve(&account, order.mode);
+        for fill in new_fills {
+            if let Some(settlement) =
+                adapter.simulated_settlement(&order.account_id, &fill.exchange_fill_id)
+            {
+                uow.simulator().add_settlement(
+                    &order.account_id,
+                    &fill.exchange_fill_id,
+                    order.mode,
+                    settlement,
+                );
+            }
+        }
+        if RESTORED_STATES.contains(&order.state) {
+            if let Some(record) = adapter.simulated_order(&order.account_id, &order.client_order_id)
+            {
+                uow.simulator().save_order(
+                    &order.account_id,
+                    &order.client_order_id,
+                    order.mode,
+                    record,
+                );
+            }
+        } else if order.state.is_terminal() {
+            uow.simulator()
+                .delete_order(&order.account_id, &order.client_order_id);
+        }
     }
 
     /// Records `venue_fill` of `order` at `now_ms` in `uow` and nets it into

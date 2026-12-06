@@ -7,12 +7,20 @@
 
 mod harness;
 
+use std::sync::{Arc, Mutex};
+
 use harness::{BTC, PAPER_A, build, build_with, d, limit, req, sized, tenant_a};
 use joseph_execution_core::ErrorCode;
-use joseph_execution_core::enums::{Decision, OrderState};
+use joseph_execution_core::domain::accounts::TradingCapabilities;
+use joseph_execution_core::enums::{Decision, HealthState, OrderMode, OrderState};
+use joseph_execution_core::memory::{ModeResolver, SequentialIds};
 use joseph_execution_core::oms::service::OmsSettings;
-use joseph_execution_core::paper::FaultPlan;
-use joseph_execution_core::ports::{Clock, Store};
+use joseph_execution_core::paper::{FaultPlan, PaperVenue};
+use joseph_execution_core::ports::{
+    Clock, PortResult, SimulatorView, Store, TradingAdapter, VenueAccountSnapshot, VenueFill,
+    VenueOrderRequest, VenueOrderState, VenuePosition, VenueSubmitResult,
+};
+use joseph_execution_core::reconciliation::Reconciler;
 use rust_decimal::Decimal;
 use serde_json::Value;
 
@@ -377,4 +385,179 @@ fn resubmit_budget_is_bounded() {
     assert_eq!(last.state, OrderState::Failed);
     assert_eq!(last.submit_attempts, 3);
     assert_eq!(h.paper.submit_calls(), 3);
+}
+
+/// The paper venue seen through a moving window: the next position
+/// listing shows `skew` more of every position (a fill landing between
+/// pulling the fills and listing the positions), and with `hide_fills` the
+/// next fill listing is empty (a fill still in flight). Only as a
+/// `simulator` does it offer the simulator's reconciliation view.
+struct Blink {
+    /// The simulator.
+    inner: Arc<PaperVenue>,
+    /// Quantity added to the next listing.
+    skew: Mutex<Option<Decimal>>,
+    /// Hide the fills from the next listing.
+    hide_fills: Mutex<bool>,
+    /// Offer the simulator's reconciliation view.
+    simulator: bool,
+}
+
+impl TradingAdapter for Blink {
+    /// Returns the simulator's name.
+    fn name(&self) -> String {
+        self.inner.name()
+    }
+    /// Returns the simulator's capabilities.
+    fn capabilities(&self, account_id: &str) -> PortResult<TradingCapabilities> {
+        self.inner.capabilities(account_id)
+    }
+    /// Returns the simulator's health.
+    fn health(&self) -> PortResult<HealthState> {
+        self.inner.health()
+    }
+    /// Returns the simulator's balances.
+    fn account_snapshot(&self, account_id: &str) -> PortResult<VenueAccountSnapshot> {
+        self.inner.account_snapshot(account_id)
+    }
+    /// Lists the simulator's open orders.
+    fn list_open_orders(&self, account_id: &str) -> PortResult<Vec<VenueOrderState>> {
+        self.inner.list_open_orders(account_id)
+    }
+    /// Lists the positions, skewed once.
+    fn list_positions(&self, account_id: &str) -> PortResult<Vec<VenuePosition>> {
+        let mut positions = self.inner.list_positions(account_id)?;
+        if let Some(skew) = self.skew.lock().unwrap().take() {
+            for position in &mut positions {
+                position.signed_qty += skew;
+            }
+        }
+        Ok(positions)
+    }
+    /// Lists the simulator's fills, none once when hidden.
+    fn list_recent_fills(&self, account_id: &str, since_ms: i64) -> PortResult<Vec<VenueFill>> {
+        if std::mem::take(&mut *self.hide_fills.lock().unwrap()) {
+            return Ok(Vec::new());
+        }
+        self.inner.list_recent_fills(account_id, since_ms)
+    }
+    /// Reads the simulator's view when acting as a simulator.
+    fn reconcile_view(&self, account_id: &str) -> Option<SimulatorView> {
+        if self.simulator {
+            self.inner.reconcile_view(account_id)
+        } else {
+            None
+        }
+    }
+    /// Submits to the simulator.
+    fn submit_order(&self, request: &VenueOrderRequest) -> PortResult<VenueSubmitResult> {
+        self.inner.submit_order(request)
+    }
+    /// Cancels on the simulator.
+    fn cancel_order(&self, account_id: &str, client_order_id: &str) -> PortResult<VenueOrderState> {
+        self.inner.cancel_order(account_id, client_order_id)
+    }
+    /// Amends on the simulator.
+    fn amend_order(
+        &self,
+        account_id: &str,
+        client_order_id: &str,
+        limit_price: Option<Decimal>,
+        trigger_price: Option<Decimal>,
+        quantity_base: Option<Decimal>,
+    ) -> PortResult<VenueOrderState> {
+        self.inner.amend_order(
+            account_id,
+            client_order_id,
+            limit_price,
+            trigger_price,
+            quantity_base,
+        )
+    }
+    /// Queries the simulator.
+    fn get_order_by_client_id(
+        &self,
+        account_id: &str,
+        client_order_id: &str,
+    ) -> PortResult<Option<VenueOrderState>> {
+        self.inner
+            .get_order_by_client_id(account_id, client_order_id)
+    }
+}
+
+/// A simulator fill not yet recorded makes the comparison wait (Python
+/// `test_reconciler_waits_for_fills_in_flight`): the simulator's positions
+/// and fill ids are read in one step and compared only when the database
+/// holds exactly those fills; a lasting drift is flagged.
+#[test]
+fn reconciler_waits_for_fills_in_flight() {
+    let h = build();
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &limit("94000"), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    h.set_mark(BTC, "93000");
+    h.paper.tick();
+    h.paper.drain_events(PAPER_A);
+    let blink = Arc::new(Blink {
+        inner: Arc::clone(&h.paper),
+        skew: Mutex::new(None),
+        hide_fills: Mutex::new(true),
+        simulator: true,
+    });
+    let reconciler = Reconciler::new(
+        Arc::clone(&h.store),
+        Arc::new(ModeResolver::new(blink.clone()).with(OrderMode::Paper, blink.clone())),
+        Arc::clone(&h.oms),
+        h.clock.clone(),
+        Arc::new(SequentialIds::new("late")),
+        h.metrics.clone(),
+    );
+    let report = reconciler.run_once().unwrap();
+    assert_eq!((report.mismatches, report.fills_applied), (0, 0));
+    let report = reconciler.run_once().unwrap();
+    assert_eq!((report.mismatches, report.fills_applied), (0, 1));
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Filled
+    );
+    let (qty, entry) = h.paper.position(PAPER_A, BTC).expect("simulated position");
+    h.paper
+        .set_position(PAPER_A, BTC, qty * Decimal::TWO, entry);
+    let report = reconciler.run_once().unwrap();
+    assert_eq!(report.mismatches, 1);
+}
+
+/// A difference a second read does not confirm (the venue moved between
+/// the fills and the positions) is not flagged; one that persists is.
+#[test]
+fn reconciler_flags_only_confirmed_differences() {
+    let h = build();
+    h.oms
+        .submit_intent(&tenant_a(), &req(), "k", None, None)
+        .unwrap();
+    let blink = Arc::new(Blink {
+        inner: Arc::clone(&h.paper),
+        skew: Mutex::new(None),
+        hide_fills: Mutex::new(false),
+        simulator: false,
+    });
+    let reconciler = Reconciler::new(
+        Arc::clone(&h.store),
+        Arc::new(ModeResolver::new(blink.clone()).with(OrderMode::Paper, blink.clone())),
+        Arc::clone(&h.oms),
+        h.clock.clone(),
+        Arc::new(SequentialIds::new("blink")),
+        h.metrics.clone(),
+    );
+    *blink.skew.lock().unwrap() = Some(d("0.001"));
+    let report = reconciler.run_once().unwrap();
+    assert_eq!(report.mismatches, 0, "a transient difference");
+    let (qty, entry) = h.paper.position(PAPER_A, BTC).expect("simulated position");
+    h.paper
+        .set_position(PAPER_A, BTC, qty * Decimal::TWO, entry);
+    let report = reconciler.run_once().unwrap();
+    assert_eq!(report.mismatches, 1, "a lasting difference");
 }

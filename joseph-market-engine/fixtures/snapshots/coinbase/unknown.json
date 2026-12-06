@@ -1,0 +1,25 @@
+{
+  "description": "An unlisted product: Python finds no catalog row, Coinbase answers 404 NotFound.",
+  "instrument_id": "coinbase:spot:NOPE-USD",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.exchange.coinbase.com/products",
+      "status": 200,
+      "body": "[{\"id\":\"BTC-USD\",\"base_currency\":\"BTC\",\"quote_currency\":\"USD\",\"quote_increment\":\"0.01\",\"base_increment\":\"0.00000001\",\"display_name\":\"BTC-USD\",\"min_market_funds\":\"1\",\"status\":\"online\",\"trading_disabled\":false}]"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.exchange.coinbase.com/products/NOPE-USD/ticker",
+      "status": 404,
+      "body": "{\"message\":\"NotFound\"}"
+    }
+  ],
+  "expected": {
+    "error": "NOT_FOUND"
+  },
+  "python_requests": [
+    "GET api.exchange.coinbase.com/products?"
+  ]
+}

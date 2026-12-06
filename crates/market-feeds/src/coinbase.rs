@@ -9,7 +9,8 @@
 use crate::{
     http::{self, MAX_RESPONSE_BYTES},
     normalize::{
-        Ohlcv, Receipt, candle, number_decimal, page_backward, rest_final, rfc3339, seconds_to_ms,
+        Ohlcv, Receipt, candle, number_decimal, page_backward, rfc3339, seconds_to_ms,
+        settled_final,
     },
 };
 use futures_util::future::BoxFuture;
@@ -17,7 +18,8 @@ use joseph_contracts::{
     Candle, FeedState, Instrument, MarketType, Source, Timeframe, Transport, Venue,
 };
 use joseph_market_core::{
-    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError, Series,
+    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError,
+    POLL_SETTLE_MS, Series,
 };
 use serde::Deserialize;
 use serde_json::Number;
@@ -74,7 +76,7 @@ struct Rest {
 
 /// Returns the product ID of `instrument` after checking that it is a
 /// Coinbase spot `BASE-QUOTE` ID. Others return InvalidRequest.
-fn product(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn product(instrument: &Instrument) -> Result<&str, MarketError> {
     let id = instrument.venue_market_id();
     let valid = instrument.venue() == Venue::Coinbase
         && instrument.market_type() == MarketType::Spot
@@ -213,6 +215,11 @@ impl MarketDataPort for Coinbase {
         })
     }
 
+    /// Returns [`POLL_SETTLE_MS`]: the venue's REST candles lag the bar's end.
+    fn settle_ms(&self, _instrument: &Instrument) -> u64 {
+        POLL_SETTLE_MS
+    }
+
     /// Reports live REST provenance for Coinbase history.
     fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
         (FeedState::Live, REST)
@@ -289,7 +296,7 @@ pub(crate) fn parse_candles(
                     feed_state,
                     received_at_ms: now_ms,
                     event_ts_ms: None,
-                    is_final: rest_final(end_ms, now_ms),
+                    is_final: settled_final(end_ms, now_ms),
                 },
             )
         })
@@ -353,6 +360,19 @@ mod tests {
         assert!(candles[1].is_final);
         assert!(!candles[2].is_final);
         assert_eq!(candles[2].source.to_string(), "coinbase.rest");
+    }
+
+    /// Keeps a closed bar open until Coinbase's lagging candles have settled,
+    /// fifteen seconds after its end.
+    #[test]
+    fn finalizes_bars_once_settled() {
+        let series = series("coinbase:spot:BTC-USD", Timeframe::Minute);
+        let body = include_bytes!("../fixtures/coinbase/candles_1m.json");
+        let end = parse_candles(200, body, &series, FeedState::Poll, 0).unwrap()[1].end_ms;
+        let at = |now_ms| parse_candles(200, body, &series, FeedState::Poll, now_ms).unwrap();
+        assert!(!at(end + 5_000)[1].is_final);
+        assert!(!at(end + 14_999)[1].is_final);
+        assert!(at(end + 15_000)[1].is_final);
     }
 
     /// Maps throttles and unknown products and rejects malformed rows.

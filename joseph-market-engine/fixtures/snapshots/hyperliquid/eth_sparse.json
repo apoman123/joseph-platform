@@ -1,0 +1,76 @@
+{
+  "description": "ETH with a zero prevDayPx, no oracle price or notional volume, and an l2Book without bids.",
+  "instrument_id": "hyperliquid:perp:ETH",
+  "now_ms": 1795277531234,
+  "responses": [
+    {
+      "method": "POST",
+      "url": "https://api.hyperliquid.xyz/info",
+      "json": {
+        "type": "metaAndAssetCtxs"
+      },
+      "status": 200,
+      "body": "[{\"collateralToken\":0,\"universe\":[{\"marginTableId\":56,\"maxLeverage\":40,\"name\":\"BTC\",\"szDecimals\":5},{\"marginTableId\":55,\"maxLeverage\":25,\"name\":\"ETH\",\"szDecimals\":4},{\"marginTableId\":5,\"maxLeverage\":5,\"name\":\"ATOM\",\"szDecimals\":2},{\"isDelisted\":true,\"marginTableId\":20,\"maxLeverage\":20,\"name\":\"MATIC\",\"szDecimals\":1},{\"isDelisted\":true,\"marginTableId\":20,\"maxLeverage\":20,\"name\":\"MATIC\",\"szDecimals\":1}]},[{\"dayBaseVlm\":\"113384.3346499998\",\"dayNtlVlm\":\"6599452424.107172966\",\"funding\":\"-0.0000057114\",\"impactPxs\":[\"59780.0\",\"59781.0\"],\"markPx\":\"59782.0\",\"midPx\":\"59780.5\",\"openInterest\":\"37552.1251\",\"oraclePx\":\"59814.0\",\"premium\":\"-0.0005517103\",\"prevDayPx\":\"59680.0\"},{\"dayBaseVlm\":\"1362490.6808000007\",\"funding\":\"-0.0000123391\",\"impactPxs\":[\"1677.63\",\"1677.8\"],\"markPx\":\"1677.8\",\"midPx\":\"1677.75\",\"openInterest\":\"588565.8139999999\",\"premium\":\"-0.000643286\",\"prevDayPx\":\"0.0\"},{\"dayBaseVlm\":\"316604.8800000002\",\"dayNtlVlm\":\"377330.9316860001\",\"funding\":\"-0.0000225522\",\"impactPxs\":[\"1.1791\",\"1.1821\"],\"markPx\":\"1.1803\",\"midPx\":\"1.1801\",\"openInterest\":\"3054530.7799999998\",\"oraclePx\":\"1.183\",\"premium\":\"-0.0007607777\",\"prevDayPx\":\"1.2172\"},{\"dayBaseVlm\":\"0.0\",\"dayNtlVlm\":\"0.0\",\"funding\":\"0.0\",\"impactPxs\":null,\"markPx\":\"0.37621\",\"midPx\":null,\"openInterest\":\"0.0\",\"oraclePx\":\"0.3754\",\"premium\":null,\"prevDayPx\":\"0.37621\"},{\"dayBaseVlm\":\"0.0\",\"dayNtlVlm\":\"0.0\",\"funding\":\"0.0\",\"impactPxs\":null,\"markPx\":\"0.37621\",\"midPx\":null,\"openInterest\":\"0.0\",\"oraclePx\":\"0.3754\",\"premium\":null,\"prevDayPx\":\"0.37621\"}]]"
+    },
+    {
+      "method": "POST",
+      "url": "https://api.hyperliquid.xyz/info",
+      "json": {
+        "type": "perpDexs"
+      },
+      "status": 200,
+      "body": "[null]"
+    },
+    {
+      "method": "POST",
+      "url": "https://api.hyperliquid.xyz/info",
+      "json": {
+        "type": "l2Book",
+        "coin": "ETH"
+      },
+      "status": 200,
+      "body": "{\"coin\":\"ETH\",\"time\":1795277529900,\"levels\":[[],[{\"px\":\"2510.5\",\"sz\":\"3\",\"n\":1}]]}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "hyperliquid:perp:ETH",
+    "last": null,
+    "mark": "1677.8",
+    "index": null,
+    "best_bid": null,
+    "best_ask": "2510.5",
+    "spread_pct": null,
+    "turnover_24h_quote": null,
+    "volume_24h_base": "1362490.6808000007",
+    "change_24h_pct": null,
+    "funding": {
+      "instrument_id": "hyperliquid:perp:ETH",
+      "rate": "-0.0000123391",
+      "interval_hours": 1.0,
+      "normalized_8h_pct": "-0.00987128",
+      "kind": "PREDICTED",
+      "effective_time_ms": 1795280400000,
+      "next_funding_ms": 1795280400000,
+      "source": "hyperliquid.rest",
+      "as_of_ms": 1795277531234
+    },
+    "open_interest": {
+      "instrument_id": "hyperliquid:perp:ETH",
+      "base_quantity": "588565.8139999999",
+      "notional_usd": "987495722.72919983222",
+      "mark_price": "1677.8",
+      "source": "hyperliquid.rest",
+      "as_of_ms": 1795277531234
+    },
+    "feed_state": "LIVE",
+    "source": "hyperliquid.rest",
+    "as_of_ms": 1795277531234,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "POST api.hyperliquid.xyz/info? {\"coin\":\"ETH\",\"type\":\"l2Book\"}",
+    "POST api.hyperliquid.xyz/info? {\"type\":\"metaAndAssetCtxs\"}",
+    "POST api.hyperliquid.xyz/info? {\"type\":\"perpDexs\"}"
+  ]
+}

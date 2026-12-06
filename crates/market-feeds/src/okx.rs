@@ -85,7 +85,7 @@ pub struct Okx {
 
 /// Resolves `instrument` to its `instId` and whether it is a swap. Spot IDs
 /// are `BASE-QUOTE`; perpetual IDs are `BASE-USDT-SWAP`. Others return InvalidRequest.
-fn inst_id(instrument: &Instrument) -> Result<(&str, bool), MarketError> {
+pub(crate) fn inst_id(instrument: &Instrument) -> Result<(&str, bool), MarketError> {
     let invalid = MarketError::InvalidRequest("invalid OKX instrument ID");
     let id = instrument.venue_market_id();
     let swap = match (instrument.venue(), instrument.market_type()) {
@@ -128,7 +128,7 @@ fn bar(timeframe: Timeframe) -> Option<&'static str> {
         Timeframe::Day => "1Dutc",
         Timeframe::Week => "1Wutc",
         Timeframe::Month => "1Mutc",
-        Timeframe::EightHours => return None,
+        _ => return None,
     })
 }
 

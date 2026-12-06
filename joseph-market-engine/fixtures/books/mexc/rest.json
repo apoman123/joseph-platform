@@ -1,0 +1,66 @@
+{
+  "description": "Contract depth replies: a book, an unknown contract (1001), a throttle (510) and a WebSocket rs.error.",
+  "instrument_id": "mexc:perp:BTC_USDT",
+  "params": {
+    "contract_size": "0.0001"
+  },
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000020,
+      "status": 200,
+      "text": "{\"success\":true,\"code\":0,\"data\":{\"asks\":[[50000.5,1000,2],[50001.0,2500,1]],\"bids\":[[50000.0,30000,4],[49999.5,500,1]],\"version\":100,\"timestamp\":1700000000000}}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000030,
+      "status": 200,
+      "text": "{\"success\":false,\"code\":1001,\"message\":\"contract not exist\"}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000040,
+      "status": 200,
+      "text": "{\"success\":false,\"code\":510,\"message\":\"Requests are too frequent!\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000050,
+      "text": "{\"channel\":\"rs.error\",\"data\":\"contract not exist\",\"ts\":1700000000050}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 1,
+    "stale_after_ms": 5000,
+    "source": "mexc.rest"
+  },
+  "book": {
+    "instrument_id": "mexc:perp:BTC_USDT",
+    "venue_sequence": 100,
+    "snapshot_ts_ms": 1700000000000,
+    "received_at_ms": 1700000000020,
+    "bids": [
+      [
+        "50000",
+        "3"
+      ]
+    ],
+    "asks": [
+      [
+        "50000.5",
+        "0.1"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "mexc.rest",
+    "checksum_verified": null
+  }
+}

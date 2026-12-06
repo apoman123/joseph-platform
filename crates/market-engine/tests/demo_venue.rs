@@ -20,7 +20,7 @@ use joseph_market_engine::{
     demo::{self, DemoVenue},
     router_with,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use support::{Contracts, TestClock, serve};
 
@@ -53,38 +53,6 @@ async fn start(now_ms: u64) -> String {
     format!("http://{addr}")
 }
 
-/// Applies the documented differences to a Python `/v1/venues` body.
-fn rust_venues(mut body: Value) -> Value {
-    for venue in body["venues"].as_array_mut().unwrap() {
-        let capabilities = &mut venue["capabilities"];
-        capabilities["market_data"]["native_ws_trades"] = json!(false);
-        capabilities["market_data"]["trades_history"] = json!(false);
-        capabilities["trade_built_timeframes"] = json!([]);
-        let served: Vec<Value> = capabilities["timeframes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|tf| {
-                !matches!(
-                    tf.as_str(),
-                    Some("1s" | "5s" | "15s" | "30s" | "10m" | "45m")
-                )
-            })
-            .cloned()
-            .collect();
-        capabilities["timeframes"] = json!(served);
-        let notes: Vec<Value> = capabilities["notes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|note| !note.as_str().unwrap().starts_with("Synthetic trades"))
-            .cloned()
-            .collect();
-        capabilities["notes"] = json!(notes);
-    }
-    body
-}
-
 /// Replays every golden case at each recorded clock.
 #[tokio::test]
 async fn demo_venue_matches_python_goldens() {
@@ -113,12 +81,7 @@ async fn demo_venue_matches_python_goldens() {
             let label = format!("{clock} {route} {}", case["query"]);
             assert_eq!(status, case["status"], "{label}: {body}");
             contracts.assert_valid("market", definition(route), &body);
-            let expected = if route == "/v1/venues" {
-                rust_venues(case["body"].clone())
-            } else {
-                case["body"].clone()
-            };
-            assert_eq!(body, expected, "{label}");
+            assert_eq!(body, case["body"], "{label}");
         }
     }
 }
@@ -166,4 +129,55 @@ async fn demo_stream_closes_bars_on_the_clock() {
         .unwrap();
     assert_eq!(closed, expected);
     assert_eq!(closed.source.to_string(), "mock");
+}
+
+/// Streams DEMO seconds bars folded from the synthetic trades, each final
+/// bar equal to the history the venue serves for it afterwards.
+#[tokio::test]
+async fn demo_streams_seconds_bars_from_trades() {
+    let start_ms = 1_795_538_820_000;
+    let clock = TestClock::at(start_ms + 20_500);
+    let venue = Arc::new(DemoVenue::new(clock.clone(), Duration::from_millis(5)));
+    let market = Market::new(venue.clone(), clock.clone());
+    let series = Series {
+        instrument: "mock:perp:BTCUSD".parse().unwrap(),
+        timeframe: joseph_contracts::Timeframe::FiveSeconds,
+    };
+    let mut stream = market.subscribe(series).unwrap();
+    let first = tokio::time::timeout(Duration::from_secs(10), stream.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(first.source.to_string(), "mock.trades");
+    clock
+        .0
+        .store(start_ms + 31_000, std::sync::atomic::Ordering::SeqCst);
+    let mut finals = Vec::new();
+    while finals.len() < 2 {
+        let bar = tokio::time::timeout(Duration::from_secs(10), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        if bar.is_final && bar.start_ms >= start_ms + 20_000 {
+            finals.push(bar);
+        }
+    }
+    for bar in finals {
+        let history = venue
+            .candles(
+                &bar.instrument_id,
+                bar.timeframe,
+                bar.start_ms,
+                bar.end_ms,
+                None,
+                start_ms + 31_000,
+            )
+            .unwrap();
+        assert_eq!(history[0].close, bar.close);
+        assert_eq!(history[0].base_volume, bar.base_volume);
+        assert_eq!(history[0].taker_buy_base_volume, bar.taker_buy_base_volume);
+        assert_eq!(history[0].source.to_string(), "mock.trades");
+    }
 }

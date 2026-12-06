@@ -34,6 +34,7 @@ or missing one refuses), while the default `static` DEMO market refuses
 every LIVE order (`data.quote_fresh`: DEMO is not live data).
 
 - [Run it](#run-it)
+- [Container image and Compose](#container-image-and-compose)
 - [Module map](#module-map)
 - [Parity status](#parity-status)
 - [Tests and fixtures](#tests-and-fixtures)
@@ -81,8 +82,12 @@ and an ephemeral vault key, every other environment must set
 | `JOSEPH_BACKGROUND_TASKS` | `true` | Runs the loops below. |
 | `JOSEPH_TICK_INTERVAL_MS`, `JOSEPH_OUTBOX_INTERVAL_MS`, `JOSEPH_RECONCILE_INTERVAL_MS`, `JOSEPH_KILL_SWITCH_INTERVAL_MS` | 1000, 500, 10000, 5000 | Loop intervals (outbox and kill switch are new names; Python hard-codes 500 ms and has no enforcement loop). |
 | `JOSEPH_STREAM_HEARTBEAT_S`, `JOSEPH_DEMO_WALK_BPS` | 15, 3 | Stream heartbeat; DEMO mark walk. |
+| `JOSEPH_SIM_QUOTE_INTERVAL_MS` | 3000 | With the `http` gateway, how long resting PAPER and SHADOW orders reuse a Market quote between ticks (0: one quote per instrument and tick). Submissions always read fresh prices; the DEMO market is read every tick. Same variable in Python. |
 | `JOSEPH_MARKET_GATEWAY` | `static` | `static` (the built-in DEMO market) or `http` (the Market service). |
 | `JOSEPH_MARKET_URL` | `http://localhost:8000` | Market service base URL of the `http` gateway. |
+
+PostgreSQL is the database of the default deployment; SQLite stays for
+development and tests.
 
 Background loops (graceful shutdown on SIGINT/SIGTERM: the server stops
 accepting, running passes finish, nothing in flight is cut off):
@@ -93,8 +98,59 @@ accepting, running passes finish, nothing in flight is cut off):
 | outbox | `Oms::dispatch_pending(50)`: pending SUBMITs and due RECONCILE items |
 | reconcile | `Reconciler::run_once` |
 | kill switch | re-cancels ACKNOWLEDGED/PARTIALLY_FILLED opening orders still covered by an engaged switch with `cancel_open_orders` (new: covers switches engaged by another writer or orders whose first cancel failed) |
-| brokers | every tick: periodic broker resync, binding of accounts with working LIVE orders, broker events into the OMS (`bootstrap.pump_brokers`) |
+| brokers | every tick: periodic broker resync, binding of accounts with working LIVE orders (the database filters the LIVE mode, so an idle pass reads no row), broker events into the OMS (`bootstrap.pump_brokers`) |
 | live streams | only with `JOSEPH_LIVE_TRADING_ENABLED` and `JOSEPH_LIVE_STREAMS`: every 10 s, one private stream per live crypto account with working orders or open positions; order and fill events go to `Oms::apply_venue_events`, failed streams restart after 15 s (`reconciliation/live_streams.py`) |
+
+## Container image and Compose
+
+[`crates/execution-engine/Dockerfile`](../../crates/execution-engine/Dockerfile)
+builds the image from the repository root with Rust 1.94, like the Rust
+Market image:
+
+```sh
+docker build -f crates/execution-engine/Dockerfile -t joseph-rust-execution-engine .
+```
+
+It runs `joseph-execution-engine serve` as the non-root user 10001 (the
+Python image's, so both can own the `/app/var` volume) on
+`JOSEPH_EXECUTION_BIND=0.0.0.0:8100`, with the Python image's `/health`
+healthcheck; `migrate` and `handover-report` are its other commands. It
+also carries a Python runtime with the Shioaji sidecar
+(`/opt/joseph/shioaji_sidecar.py`, started through
+`JOSEPH_SINOPAC_SIDECAR`), so SinoPac works from this image. SinoPac's
+`shioaji` SDK is proprietary and its wheels carry no licence or
+redistribution grant, so the image does not ship it by default: the build
+argument `UV_EXTRAS="--extra sinopac"` (Compose passes
+`EXECUTION_UV_EXTRAS`, as for the Python image) installs the version and
+hashes locked in `joseph-execution-engine/uv.lock` at build time. Without
+it a SinoPac account fails closed (the sidecar reports
+`sdk_available: false`). Keep an image built with it private, as CI does
+for the engine images ([licensing](../reports/LICENSING_REPORT.md)).
+
+[`deploy/docker-compose.rust-execution.yml`](../../deploy/docker-compose.rust-execution.yml)
+swaps the Python Execution service for this one. It keeps the service
+name, environment (`JOSEPH_DATABASE_URL` on the same PostgreSQL database,
+`JOSEPH_VAULT_MASTER_KEY`, `JOSEPH_PREVIEW_SECRET`, tokens, broker
+settings and `*_FILE` secrets), volume, port and dependents, so the
+Terminal and the Market service reach it unchanged:
+
+```sh
+compose="docker compose -f deploy/docker-compose.yml --env-file deploy/.env"
+# Pause and drain the Python writer (steps 3-4 below), then:
+$compose -f deploy/docker-compose.rust-execution.yml run --rm --no-deps execution handover-report
+$compose -f deploy/docker-compose.rust-execution.yml up -d --build --wait execution
+# Exit path: pause and drain the Rust writer, then
+$compose up -d --wait execution
+```
+
+Recreating `execution` stops the old container (SIGTERM, a 30 s grace
+period for running passes) before the new one starts, and the new one
+refuses to start while the old process still holds the
+[writer lock](#single-writer-lock), so the two never write at once.
+`make compose-up-rust` also swaps in the Rust Market service
+([full Rust stack](RUST_WORKSPACE.md#full-rust-stack-in-compose)). The
+handover through Compose, both ways on PostgreSQL, is recorded in
+[the cutover rehearsal](CUTOVER_REHEARSAL.md#sqlite-to-postgresql-and-compose).
 
 ## Module map
 
@@ -124,7 +180,7 @@ accepting, running passes finish, nothing in flight is cut off):
 
 | Area | Status |
 | --- | --- |
-| Schema | Identical DDL for all 13 tables, indexes and the append-only audit triggers (SQLite, and on PostgreSQL a trigger function refusing UPDATE, DELETE and TRUNCATE); migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
+| Schema | Identical DDL for all 15 tables, indexes and the append-only audit triggers (SQLite, and on PostgreSQL a trigger function refusing UPDATE, DELETE and TRUNCATE); migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
 | Storage semantics | One process-wide lock per unit of work, transaction per unit, `orders.version` compare-and-set in SQL, unique constraints from the database (savepoints keep PostgreSQL transactions usable after a violation). JSON columns are written in `json.dumps` format. |
 | Python DB -> Rust | Every row of a database written by the Python service reads back identically (snapshot test); the Rust OMS resumes its pending SUBMIT and reconciles its unknown ACK, keeps its idempotency keys and extends its audit chains. |
 | Rust DB -> Python | The Python repositories read a Rust-written database to the same snapshot; chains verify and envelopes open. |
@@ -132,7 +188,7 @@ accepting, running passes finish, nothing in flight is cut off):
 | HTTP routes | All 29 operations of the OpenAPI document plus `WS /v1/stream/user`, with the same auth (bearer dev tokens, service token, paper provisioning on every authenticated request), status codes (Python `STATUS_BY_CODE`), error envelope, `X-Trace-Id` and CORS policy. |
 | Responses | 75-step golden scenario against the Python service: equal up to id allocation order (see below); 2xx bodies validate against `execution.schema.json`, errors against `ErrorResponse`. |
 | Validation | Pydantic rules and messages of `api/schemas.py` (extra fields, patterns, lengths, literals, lax booleans and integers, `body.<path>` locations, JSON decode position). |
-| PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). |
+| PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). Both survive a restart, cutover or rollback the same way (see [PAPER and SHADOW durability](#paper-and-shadow-durability)); either service restores the state the other wrote. |
 | LIVE | Same gates as Python (preview token, global gate, verification, arming, consent, Risk Gateway, kill switch). Binance, Bitget, Hyperliquid and MEXC adapters send requests byte-identical to Python's (signing goldens; Hyperliquid's EIP-712 signatures included). Lighter sends Python's requests with transactions and auth tokens signed like the SDK's native signer (randomized Schnorr signatures verified, every other byte compared; signer vectors re-signed byte for byte). IBKR sends `ib_async`'s bytes and decodes TWS messages as `ib_async` does (wire goldens); SinoPac maps orders, tags, fees and states as Python and drives Shioaji through the sidecar. Cathay fails closed. |
 | Market gateway | `static` (DEMO) and `http`. The HTTP gateway sends the Python requests (`/v1/instruments?venue=&q=<native>` with an exact id match, `/v1/market/snapshot`, `/v1/market/orderbook?depth=`, `/v1/calendars/{id}/sessions?from_ms=&to_ms=`, `/v1/candles?tf=1d&limit=5`) without credentials, with a 5 s timeout and no redirects, and keeps the Python caches (instrument metadata 300 s, sessions 1 h per calendar and window hours, previous close 5 min, failures never cached). A transport error, timeout, non-200 status, body that is not JSON or JSON that is not an object answers `None`, so risk sees UNKNOWN and fails closed. |
 | Metrics, user stream | Same Prometheus text and stream envelopes, sequencing, filters, replay window and `snapshot_required`. |
@@ -168,13 +224,13 @@ Known differences (all covered or documented by the tests):
 | Test | Covers |
 | --- | --- |
 | `tests/storage.rs` | unique constraints, CAS, rollback, row round trips, append-only audit, concurrent units of work |
-| `tests/python_compat.rs` | DDL equality and no-op migration; committed Python database read + resumed by Rust; fresh Python database (with Python); Python reads a Rust database (with Python); PostgreSQL vs SQLite (`JOSEPH_TEST_POSTGRES_URL`) |
+| `tests/python_compat.rs` | DDL equality and no-op migration; committed Python database read + resumed by Rust; fresh Python database (with Python); Python reads a Rust database (with Python); PostgreSQL vs SQLite (`JOSEPH_TEST_POSTGRES_URL`); the PAPER simulator handover Python -> Rust -> Python -> Rust -> Python on SQLite and PostgreSQL (`tools/execution_simulator_handover.py`): after every crash the next engine reports the previous one's positions, settled and unsettled cash, simulated positions and open orders byte for byte, with no reconciliation mismatch |
 | `tests/vault_vectors.rs` | Python envelopes open, byte-identical sealing, opaque failures, Python opens Rust envelopes (with Python) |
 | `tests/api_goldens.rs` | the HTTP scenario against the Python goldens and the contract schemas |
 | `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
 | `tests/market_http.rs` | HTTP market gateway against a mock Market service: contract parsing (the Python gateway test), request shapes, caches, fail-closed answers (404, 500, not JSON, not an object, redirect, timeout, refused connection), and an engine with `JOSEPH_MARKET_GATEWAY=http` that refuses a preview while the Market is down and prices it once it answers |
 | `tests/writer_lock.rs` | real processes on one database: Rust+Rust, Python then Rust, Rust then Python and Python+Python on SQLite (the second refuses to start, then starts once the first is gone; lock file contents); on PostgreSQL (`JOSEPH_TEST_POSTGRES_URL`) Rust+Rust (and Python+Rust both ways when the Python environment has psycopg), one writer per schema, a terminated lock session fences the next commit and calls the loss hook, and the lock is then free |
-| `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
+| `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); the PAPER crash drill on SQLite and PostgreSQL (an open position, a resting limit, a triggered stop-limit, an ACKNOWLEDGED market order and a CANCEL_PENDING order survive a crash and complete); background loops and graceful shutdown; user stream auth, filters and replay |
 | `tests/venues.rs` | a vault-stored Binance key against a local mock of the Binance API that checks every signature: unverified and unarmed accounts and unpreviewed orders are refused, a verified, armed, previewed LIVE order is sent signed and acknowledged, a kill switch blocks new exposure before the adapter, the gate off sends nothing; the stream supervisor applies a venue fill; the resolver's documented capabilities equal the venue catalog; with `JOSEPH_MARKET_GATEWAY=http` and a mock Market service a fresh LIVE snapshot passes `data.quote_fresh` and the order reaches the venue, while a stale or DEMO snapshot refuses it before the adapter |
 | `tests/hyperliquid_live.rs` | a vault-stored Hyperliquid API wallet key against a local mock of the Hyperliquid API that recovers the EIP-712 signer of every action: unverified accounts are refused; a verified, armed, previewed LIVE order sends an agent-signed `updateLeverage` and `order` and is acknowledged |
 
@@ -205,9 +261,8 @@ CI runs this crate's storage, compatibility and writer-lock suites on
 PostgreSQL 17 (`rust-migration.yml`, job `postgres`) and both Python
 engines' pytest suites on PostgreSQL 17 (`ci-cd.yml`, job
 `engines-postgres`, `JOSEPH_TEST_POSTGRES_URL`): every harness-built
-Python engine gets a fresh schema, and `psycopg` is added with
-`uv run --with` for that run only (it is LGPL and stays out of the
-locked dependencies). Running them found that PostgreSQL databases had no
+Python engine gets a fresh schema. Both Python services depend on
+`psycopg` (LGPL-3.0, the reviewed licence exception). Running them found that PostgreSQL databases had no
 append-only guard on `audit_events`; both services now create the same
 `audit_append_only()` trigger function and `BEFORE UPDATE`, `BEFORE
 DELETE` and `BEFORE TRUNCATE` triggers there, as SQLite has triggers.
@@ -255,10 +310,10 @@ ported (see follow-ups).
    UNKNOWN_RECONCILING orders are listed in `unknown_ack_orders` and stay for
    the new writer to reconcile by client order id; never resubmit them by
    hand.
-   PAPER and SHADOW simulators keep their resting orders and fill
-   numbering in process memory (in both services, as across a Python
-   restart): cancel resting PAPER/SHADOW orders now, and expect the new
-   writer to resubmit PAPER unknown ACKs to a fresh simulator.
+   PAPER and SHADOW need nothing: the new writer restores its simulators
+   from the database (positions, cash, resting and ACKNOWLEDGED orders,
+   triggers and id numbering), completes cancels left pending and
+   resubmits PAPER unknown ACKs within the budget.
 5. **Freeze and record.** Stop the Python service (it is now not a writer)
    and save the final `handover-report`: table counts, open orders by state,
    open positions, idempotency key count and every tenant's audit head.
@@ -282,6 +337,67 @@ proposal requires; this release adds none.
 
 Both services refuse to run as a second writer of one database: see
 [single-writer lock](#single-writer-lock).
+
+### PAPER and SHADOW durability
+
+The simulators work in memory, but nothing they hold is lost when the
+process dies (SIGKILL, power loss, cutover, rollback). Their state is the
+database's, written in the same transaction as the order, fill or position
+change it belongs to:
+
+| Simulator state | Stored in | Written by |
+| --- | --- | --- |
+| Positions and entry prices | `positions` | the OMS, with each fill |
+| Realized PnL (equity) and cash settled at once | `fills.realized_pnl` | the OMS, with each fill |
+| Securities cash flows and their T+n settlement time | `simulator_settlements` | the OMS, with each securities fill (the simulator computed the settlement from the calendar) |
+| Working orders, fill quantity, amendments | `orders` | the OMS |
+| Acceptance time (DAY expiry) and stop trigger | `simulator_orders` | the OMS, with each status report of the order; deleted when it ends |
+| Order and fill id numbering | the stored `paper-N`, `paper-fill-N` ids | — |
+
+At start, after the writer lock (Python `bootstrap.restore_simulators`,
+Rust `Engine::restore_simulators`), each simulator reads one consistent
+snapshot of its mode (`oms/simulators`) and rebuilds itself: positions as
+stored; equity from every fill's realized PnL; settled cash from the fills
+that settled at once plus the securities flows whose settlement time has
+passed, the others pending; ACKNOWLEDGED, PARTIALLY_FILLED and
+CANCEL_PENDING orders resting again with their fill, acceptance time and
+trigger. A CANCEL_PENDING order is canceled and reported on the first tick,
+so the cancel completes. SUBMITTING and UNKNOWN_RECONCILING orders are left
+to the OMS, which finds the simulator has no record and resubmits within
+its budget (a submit is idempotent by client id) or fails them. New ids
+continue after the stored ones, so a new fill can never be mistaken for a
+recorded one. A stop that triggers is reported even before it fills, so
+the trigger is stored. Cash amounts are kept as the
+database stores them (no trailing zeros), so a restored simulator reports
+the same `settled_cash` text as the one that wrote it: each fill's
+realized PnL and settlement flow is rounded half-even to 12 decimals, so
+the sums are exact in any order and in both languages.
+
+Reconciliation compares a simulator exactly: its positions and fill ids
+are read in one step (`reconcile_view`, Python synchronously, Rust under
+the simulator lock), and inside the comparing transaction the database
+must hold exactly those fills of this process; otherwise a fill is in
+flight (a request or the ticker produced it and has not recorded it yet)
+and the account waits for the next pass. Other venues are read a second
+time, fills pulled and applied again, before a difference is flagged.
+
+Why not a separate simulator table with the whole simulator state: a
+second copy written outside the OMS transaction could disagree with the
+orders, fills and positions after a crash, and the reconciler would then
+flag the difference. Rebuilding from the OMS's own records, plus the two
+facts the OMS cannot derive (settlement times and triggers, written in the
+same transaction), keeps one source of truth, needs no migration of
+existing rows (old databases restore without the new rows: orders count
+as accepted at creation and untriggered, securities fills as settled) and
+behaves the same in both services by construction. What a crash can lose
+is only what no transaction committed: a fill the simulator produced but
+the OMS never applied, which the restored simulator simply produces again.
+
+Tests: `tests/flows.rs` (crash drill), `tests/python_compat.rs`
+(handover both ways, SQLite and PostgreSQL), Python
+`tests/integration/test_simulator_restart.py`, and the system test
+`crash_recovery_system` (both services killed mid-burst, every
+Python/Rust handover).
 
 ### Single-writer lock
 
@@ -318,7 +434,6 @@ exited, and rollback step "start Python" fails until Rust has exited.
 
 - A Cathay adapter once Cathay publishes an SDK (it stays fail-closed,
   `CATHAY_AWAITING_SDK`, exactly as in Python).
-- Deployment of the Shioaji sidecar next to the Rust service (an image with
-  Python and the `sinopac` extra, or `JOSEPH_SINOPAC_SIDECAR` pointing at
-  one), and a paper-account run of both brokers like the Python
-  `tests/brokers` opt-in suites.
+- A paper-account run of both brokers like the Python `tests/brokers`
+  opt-in suites (the image carries the Shioaji sidecar; see
+  [Container image and Compose](#container-image-and-compose)).

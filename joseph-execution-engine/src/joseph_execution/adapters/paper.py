@@ -22,10 +22,21 @@ Exchange-listed securities (``stock``/``etf``) follow exchange semantics:
   rates.
 * Settlement is modelled as unsettled cash: each fill's cash flow becomes
   settled at the open of the T+n session (TWSE/TPEx T+2, US T+1), falling
-  back to weekdays when no calendar is available. The ledger lives in
-  memory (like the simulator's orders), so a restart treats pending
-  amounts as settled. Unsettled sale proceeds count as buying power, as
-  both markets allow; no funding applies to securities.
+  back to weekdays when no calendar is available. Unsettled sale proceeds
+  count as buying power, as both markets allow; no funding applies to
+  securities.
+
+Durability: the simulator works in memory, and the OMS records what it
+needs to rebuild it (``order_record``, ``fill_settlement``) in the
+transaction that applies each venue change. At start ``restore`` reloads
+the working orders, positions, cash and pending settlements from the
+database (see ``SimulatorSnapshot``); a cancel that was pending completes.
+
+Market reads: one tick reads each instrument's quote and order book at most
+once, and resting orders reuse a quote younger than the cache interval
+(shared by the simulators that share a ``QuoteCache``), so the venue load
+grows with the instruments traded, not with the open orders. Submissions
+always read fresh prices.
 """
 
 from __future__ import annotations
@@ -43,6 +54,7 @@ from joseph_execution.domain import enums
 from joseph_execution.domain import equities
 from joseph_execution.domain import errors
 from joseph_execution.domain import market
+from joseph_execution.domain import simulation
 from joseph_execution.ports import market as market_port
 from joseph_execution.ports import services
 from joseph_execution.ports import trading
@@ -144,6 +156,93 @@ class _SimOrder:
         return self.status in (_State.ACKNOWLEDGED, _State.PARTIALLY_FILLED)
 
 
+class QuoteCache:
+    """Quotes and books one or more simulators read while ticking.
+
+    Within one tick (``begin_tick``) each instrument is read at most once;
+    across ticks a quote younger than the interval is reused.
+    """
+
+    def __init__(
+        self,
+        market_data: market_port.MarketDataGateway,
+        clock: services.Clock,
+        interval_ms: int = 0,
+    ) -> None:
+        """Initializes the cache.
+
+        Args:
+            market_data: Market gateway.
+            clock: Time source.
+            interval_ms: How long a resting order may reuse a quote; 0 reads
+                one per tick.
+        """
+        self._market = market_data
+        self._clock = clock
+        self._interval = interval_ms
+        self._tick = 0
+        self._quotes: dict[str, tuple[int, int, market.MarketQuote | None]] = {}
+        self._books: dict[str, tuple[int, market.BookView | None]] = {}
+
+    def begin_tick(self) -> None:
+        """Starts a tick: later reads may not reuse an older tick's book."""
+        self._tick += 1
+        self._books.clear()
+
+    async def quote(
+        self, instrument_id: str, fresh: bool
+    ) -> market.MarketQuote | None:
+        """Returns a quote, mapping failures to ``None``.
+
+        Args:
+            instrument_id: Instrument.
+            fresh: Read the market even if a recent quote is cached (on
+                submission).
+
+        Returns:
+            Quote or ``None``.
+        """
+        now = self._clock.now_ms()
+        cached = self._quotes.get(instrument_id)
+        if (
+            not fresh
+            and cached is not None
+            and (
+                cached[0] == self._tick
+                or (self._interval > 0 and now - cached[1] < self._interval)
+            )
+        ):
+            return cached[2]
+        try:
+            quote = await self._market.quote(instrument_id)
+        except errors.ExecutionError:
+            quote = None
+        self._quotes[instrument_id] = (self._tick, now, quote)
+        return quote
+
+    async def order_book(
+        self, instrument_id: str, fresh: bool
+    ) -> market.BookView | None:
+        """Returns a 50-level book, mapping failures to ``None``.
+
+        Args:
+            instrument_id: Instrument.
+            fresh: Read the market even if this tick read it already.
+
+        Returns:
+            Book or ``None``.
+        """
+        cached = self._books.get(instrument_id)
+        if not fresh and cached is not None and cached[0] == self._tick:
+            return cached[1]
+        try:
+            book = await self._market.order_book(instrument_id, 50)
+        except errors.ExecutionError:
+            book = None
+        self._books[instrument_id] = (self._tick, book)
+        return book
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class _Pending:
     """A securities cash flow awaiting settlement.
@@ -170,6 +269,7 @@ class _SimAccount:
         realized: Realized PnL net of fees.
         cash_delta: Settled cash change since the start.
         pending: Securities cash flows awaiting settlement.
+        settlements: Settlement of each securities fill by fill id.
     """
 
     orders: dict[str, _SimOrder] = dataclasses.field(default_factory=dict)
@@ -181,6 +281,9 @@ class _SimAccount:
     realized: decimal.Decimal = decimals.ZERO
     cash_delta: decimal.Decimal = decimals.ZERO
     pending: list[_Pending] = dataclasses.field(default_factory=list)
+    settlements: dict[str, simulation.Settlement] = dataclasses.field(
+        default_factory=dict
+    )
 
 
 def _sim_currency(account_id: str) -> str:
@@ -219,6 +322,7 @@ class PaperTradingAdapter:
         taker_bps: decimal.Decimal = decimal.Decimal(5),
         starting_equity: decimal.Decimal = decimal.Decimal(100_000),
         starting_cash: Mapping[str, decimal.Decimal] | None = None,
+        quotes: QuoteCache | None = None,
     ) -> None:
         """Initializes the simulator.
 
@@ -231,6 +335,8 @@ class PaperTradingAdapter:
             starting_equity: Equity reported by ``account_snapshot``.
             starting_cash: Starting cash by currency of non-USD paper
                 accounts (e.g. ``{"TWD": 3000000}``).
+            quotes: Quote cache to share with other simulators; ``None``
+                reads one quote per instrument and tick.
         """
         self._market = market_data
         self._clock = clock
@@ -239,9 +345,15 @@ class PaperTradingAdapter:
         self._taker = taker_bps
         self._starting = starting_equity
         self._starting_cash = dict(starting_cash or {})
+        self._quotes = quotes or QuoteCache(market_data, clock)
+        # Matching awaits market data, so submissions, cancels and ticks
+        # take turns (as the Rust simulator's lock makes them): a tick must
+        # not match an order whose submission is still matching it.
+        self._matching = asyncio.Lock()
         self._accounts: dict[str, _SimAccount] = {}
         self._seq = 0
         self._fill_seq = 0
+        self._restored_fill_seq = 0
         self.faults = FaultPlan()
         self.submit_calls = 0
 
@@ -440,6 +552,24 @@ class PaperTradingAdapter:
             AdapterUnavailableError: When the simulator is down.
             AdapterTimeoutError: For injected timeouts.
         """
+        async with self._matching:
+            return await self._submit(request)
+
+    async def _submit(
+        self, request: trading.VenueOrderRequest
+    ) -> trading.VenueSubmitResult:
+        """Implements ``submit_order`` while holding the matching lock.
+
+        Args:
+            request: Order.
+
+        Returns:
+            Result.
+
+        Raises:
+            AdapterUnavailableError: When the simulator is down.
+            AdapterTimeoutError: For injected timeouts.
+        """
         self.submit_calls += 1
         faults = self.faults
         if faults.unavailable:
@@ -489,6 +619,25 @@ class PaperTradingAdapter:
         self, account_id: str, client_order_id: str
     ) -> trading.VenueOrderState:
         """Cancels an open order (venue truth decides races).
+
+        Args:
+            account_id: Account.
+            client_order_id: Client id.
+
+        Returns:
+            State after the cancel.
+
+        Raises:
+            ExecutionError: ``NOT_FOUND`` for unknown orders.
+            AdapterTimeoutError: For injected cancel timeouts.
+        """
+        async with self._matching:
+            return await self._cancel(account_id, client_order_id)
+
+    async def _cancel(
+        self, account_id: str, client_order_id: str
+    ) -> trading.VenueOrderState:
+        """Implements ``cancel_order`` while holding the matching lock.
 
         Args:
             account_id: Account.
@@ -635,13 +784,157 @@ class PaperTradingAdapter:
         """
         return list(self._accounts)
 
+    def order_record(
+        self, account_id: str, client_order_id: str
+    ) -> simulation.OrderRecord | None:
+        """Returns the simulator facts of an order.
+
+        Args:
+            account_id: Account.
+            client_order_id: Client order id.
+
+        Returns:
+            Acceptance time and trigger flag, or ``None`` for an order the
+            simulator does not hold.
+        """
+        state = self._accounts.get(account_id)
+        order = None if state is None else state.orders.get(client_order_id)
+        if order is None:
+            return None
+        return simulation.OrderRecord(
+            accepted_ms=order.accepted_ms, triggered=order.triggered
+        )
+
+    def fill_settlement(
+        self, account_id: str, exchange_fill_id: str
+    ) -> simulation.Settlement | None:
+        """Returns the settlement of a securities fill.
+
+        Args:
+            account_id: Account.
+            exchange_fill_id: Simulator fill id.
+
+        Returns:
+            Settlement, or ``None`` when the fill settled at once.
+        """
+        state = self._accounts.get(account_id)
+        return (
+            None if state is None else state.settlements.get(exchange_fill_id)
+        )
+
+    def restore(self, snapshot: trading.SimulatorSnapshot) -> None:
+        """Rebuilds the simulator from the database at start.
+
+        Positions and their entry prices come back as stored; equity is the
+        starting cash plus the realized PnL of every stored fill; settled
+        cash adds the fills that settled at once and the securities flows
+        whose settlement time has passed, the others stay pending. Working
+        orders rest again with their fill, acceptance time and trigger; an
+        order whose cancel was pending is canceled and reported, so the OMS
+        completes the cancel. Order and fill ids continue after the stored
+        ones.
+
+        Args:
+            snapshot: Stored state of the simulator's mode.
+        """
+        for account_id, position in snapshot.positions:
+            self._acct(account_id).positions[position.instrument_id] = (
+                position.signed_qty,
+                position.entry_price,
+            )
+        for fill in snapshot.fills:
+            state = self._acct(fill.account_id)
+            realized = simulation.ledger_amount(fill.realized_pnl)
+            state.realized += realized
+            if fill.settlement is None:
+                state.cash_delta += realized
+            else:
+                state.pending.append(
+                    _Pending(
+                        fill.settlement.settles_at_ms, fill.settlement.amount
+                    )
+                )
+                state.settlements[fill.exchange_fill_id] = fill.settlement
+        self._seq = max(self._seq, snapshot.last_order_seq)
+        self._fill_seq = max(self._fill_seq, snapshot.last_fill_seq)
+        self._restored_fill_seq = self._fill_seq
+        now = self._clock.now_ms()
+        for restored in snapshot.orders:
+            request = restored.request
+            record = restored.record or simulation.OrderRecord(
+                accepted_ms=restored.created_at_ms, triggered=False
+            )
+            order = _SimOrder(
+                request=request,
+                exchange_order_id=restored.exchange_order_id
+                or f"{self._name}-{request.client_order_id}",
+                status=_State.PARTIALLY_FILLED
+                if restored.filled_base > 0
+                else _State.ACKNOWLEDGED,
+                filled=restored.filled_base,
+                triggered=record.triggered,
+                reason=None,
+                ts_ms=restored.updated_at_ms,
+                accepted_ms=record.accepted_ms,
+            )
+            self._acct(request.account_id).orders[request.client_order_id] = (
+                order
+            )
+            if restored.cancel_pending:
+                order.status = _State.CANCELED
+                order.reason = "canceled by user"
+                order.ts_ms = now
+                self._emit(
+                    request.account_id,
+                    [
+                        trading.VenueEvent(
+                            request.account_id,
+                            self._next_seq(),
+                            order=order.state(),
+                        )
+                    ],
+                )
+
+    def reconcile_view(self, account_id: str) -> trading.SimulatorView:
+        """Reads an account's positions and fill ids in one step.
+
+        Args:
+            account_id: Account.
+
+        Returns:
+            Non-flat positions, the ids of the fills this process produced
+            and the number of the last restored fill.
+        """
+        state = self._acct(account_id)
+        return trading.SimulatorView(
+            positions=tuple(
+                trading.VenuePosition(
+                    instrument_id=i, signed_qty=q, entry_price=e
+                )
+                for i, (q, e) in state.positions.items()
+                if q != 0
+            ),
+            fill_ids=frozenset(f.exchange_fill_id for f in state.fills),
+            restored_fill_seq=self._restored_fill_seq,
+        )
+
     async def tick(self) -> int:
         """Evaluates every open order against current quotes.
 
         Returns:
             Number of fills produced.
         """
+        async with self._matching:
+            return await self._tick()
+
+    async def _tick(self) -> int:
+        """Implements ``tick`` while holding the matching lock.
+
+        Returns:
+            Number of fills produced.
+        """
         produced = 0
+        self._quotes.begin_tick()
         for account_id in self.accounts_with_open_orders():
             state = self._acct(account_id)
             for order in list(state.orders.values()):
@@ -651,19 +944,20 @@ class PaperTradingAdapter:
                     )
         return produced
 
-    async def _quote(self, instrument_id: str) -> market.MarketQuote | None:
+    async def _quote(
+        self, instrument_id: str, fresh: bool = True
+    ) -> market.MarketQuote | None:
         """Fetches a quote, mapping failures to ``None``.
 
         Args:
             instrument_id: Instrument.
+            fresh: Read the market (on submission); a tick passes False to
+                reuse a recent quote.
 
         Returns:
             Quote or ``None``.
         """
-        try:
-            return await self._market.quote(instrument_id)
-        except errors.ExecutionError:
-            return None
+        return await self._quotes.quote(instrument_id, fresh)
 
     async def _process(  # noqa: PLR0912, PLR0915 - one matching pass whose checks must run in this order
         self, account_id: str, order: _SimOrder, initial: bool
@@ -690,7 +984,7 @@ class PaperTradingAdapter:
             meta = await self._instrument(req.instrument_id)
             if not await self._in_session(account_id, order, meta, initial):
                 return []
-        quote = await self._quote(req.instrument_id)
+        quote = await self._quote(req.instrument_id, fresh=initial)
         if quote is None:
             if initial:
                 self._emit(
@@ -703,6 +997,7 @@ class PaperTradingAdapter:
                 )
             return []
         produced: list[trading.VenueFill] = []
+        triggered_now = False
         remaining = req.quantity_base - order.filled
         cap = self._reduce_cap(account_id, req)
         if cap is not None and cap <= 0:
@@ -755,10 +1050,13 @@ class PaperTradingAdapter:
                     )
                 return []
             order.triggered = True
+            # A trigger is reported (and so recorded durably) even when
+            # the order does not fill yet.
+            triggered_now = True
         if kind is enums.OrderType.MARKET or (
             kind is enums.OrderType.STOP_MARKET and order.triggered
         ):
-            price = await self._walk_price(req, remaining, quote)
+            price = await self._walk_price(req, remaining, quote, initial)
             if price is not None and meta is not None:
                 price = await self._exchange_price(meta, price)
             if price is None:
@@ -815,7 +1113,7 @@ class PaperTradingAdapter:
                 order.status = _State.CANCELED
                 order.reason = "IOC limit did not cross"
         order.ts_ms = self._clock.now_ms()
-        if initial or produced or not order.open:
+        if initial or produced or triggered_now or not order.open:
             self._emit(
                 account_id,
                 [
@@ -886,6 +1184,7 @@ class PaperTradingAdapter:
         req: trading.VenueOrderRequest,
         quantity: decimal.Decimal,
         quote: market.MarketQuote,
+        fresh: bool,
     ) -> decimal.Decimal | None:
         """Prices a taker fill by walking the book.
 
@@ -896,14 +1195,12 @@ class PaperTradingAdapter:
             req: Request.
             quantity: Quantity in base units.
             quote: Quote used for the fallback.
+            fresh: Read the book even if this tick read it (submission).
 
         Returns:
             Average price, or ``None`` when no price is known.
         """
-        try:
-            book = await self._market.order_book(req.instrument_id, 50)
-        except errors.ExecutionError:
-            book = None
+        book = await self._quotes.order_book(req.instrument_id, fresh)
         if book is not None and not book.stale:
             price = book.walk(req.side, quantity)
             if price is not None:
@@ -1132,7 +1429,9 @@ class PaperTradingAdapter:
         if fee is None:
             rate = self._maker if maker else self._taker
             fee = quantity * price * rate / decimals.BPS
-        realized_before = state.realized
+        # PnL realized by this fill net of its fee, computed like the OMS
+        # position (``Position.apply_fill``).
+        fill_realized = -fee
         fill = trading.VenueFill(
             exchange_fill_id=f"{self._name}-fill-{self._fill_seq}",
             client_order_id=req.client_order_id,
@@ -1163,7 +1462,7 @@ class PaperTradingAdapter:
         else:
             closing = min(abs(qty), quantity)
             direction = decimals.ONE if qty > 0 else -decimals.ONE
-            state.realized += (price - (entry or price)) * closing * direction
+            fill_realized += (price - (entry or price)) * closing * direction
             new_qty = qty + delta
             new_entry = (
                 None
@@ -1171,13 +1470,24 @@ class PaperTradingAdapter:
                 else (entry if abs(delta) <= abs(qty) else price)
             )
             state.positions[req.instrument_id] = (new_qty, new_entry)
-        state.realized -= fee
+        # The ledger adds each fill's amounts at a fixed scale, exactly and
+        # in any order, so a simulator restored from the stored fills (by
+        # either service) reports the same cash, byte for byte.
+        realized = simulation.ledger_amount(fill_realized)
+        state.realized += realized
         if settles_at_ms is None:
-            state.cash_delta += state.realized - realized_before
+            state.cash_delta += realized
         else:
             gross = quantity * price
             flow = -gross if req.side is enums.OrderSide.BUY else gross
-            state.pending.append(_Pending(settles_at_ms, flow - fee))
+            settlement = simulation.Settlement(
+                amount=simulation.ledger_amount(flow - fee),
+                settles_at_ms=settles_at_ms,
+            )
+            state.pending.append(
+                _Pending(settlement.settles_at_ms, settlement.amount)
+            )
+            state.settlements[fill.exchange_fill_id] = settlement
         state.fills.append(fill)
         self._emit(
             account_id,

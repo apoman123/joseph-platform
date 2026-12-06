@@ -33,7 +33,7 @@ pub async fn list(
     let found = activations::list(host, &principal).await?;
     Ok(Json(json!({
         "activations": found,
-        "runtime_enabled": false,
+        "runtime_enabled": host.docker.enabled(),
         "forwarding_enabled": activations::forwarding(host),
     })))
 }

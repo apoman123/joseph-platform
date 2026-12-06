@@ -10,6 +10,14 @@ mismatch marks the position unknown, which the Risk Gateway treats as a
 block on new exposure until it matches again. LIVE accounts are reconciled
 against their venue adapter the same way (an adapter without credentials
 refuses and the account is skipped for that pass).
+A difference is flagged only when a second read confirms it: the venue (a
+simulator filling on its tick, a fill applied by a request) can move
+between pulling its fills and listing its positions, so a position that
+differs is read again, with the fills pulled and applied once more. A
+simulator is compared exactly instead: its positions and fill ids are read
+in one step, and the comparison runs only when the database holds exactly
+those fills of this process (otherwise a fill is in flight and the account
+waits for the next pass).
 Holdings the adapter reports as unmanaged (``VenuePosition.managed`` is
 False, e.g. emerging-board stocks in a SinoPac account) are not compared:
 Joseph can neither trade nor match them, so they must not block the
@@ -26,6 +34,7 @@ from joseph_execution.audit import service as audit_service
 from joseph_execution.domain import enums
 from joseph_execution.domain import errors
 from joseph_execution.domain import positions
+from joseph_execution.domain import simulation
 from joseph_execution.oms import service as oms_service
 from joseph_execution.ports import repositories
 from joseph_execution.ports import services
@@ -119,20 +128,27 @@ class Reconciler:
             if account is None:
                 continue
             adapter = self._resolver.resolve(account, mode)
+            simulated: tuple[str, trading.SimulatorView] | None = None
             try:
-                # since_ms=0 asks for every fill the venue still lists; the
-                # OMS ignores fills it already recorded.
-                fills = await adapter.list_recent_fills(account_id, 0)
-                fills_applied += await self._oms.apply_venue_fills(
-                    account_id, fills
+                applied, venue_positions = await self._read_venue(
+                    adapter, account_id
                 )
-                venue_positions = await adapter.list_positions(account_id)
+                fills_applied += applied
+                if isinstance(adapter, trading.SimulatedVenue):
+                    view = adapter.reconcile_view(account_id)
+                    simulated = (adapter.name, view)
+                    venue_positions = view.positions
+                elif self._differs(account_id, mode, venue_positions):
+                    applied, venue_positions = await self._read_venue(
+                        adapter, account_id
+                    )
+                    fills_applied += applied
             except errors.ExecutionError as err:
                 _LOG.warning("reconcile of %s failed: %s", account_id, err.code)
                 continue
             managed = [p for p in venue_positions if p.managed]
             unmanaged += self._note_unmanaged(account_id, venue_positions)
-            found, fixed = self._compare(account_id, mode, managed)
+            found, fixed = self._compare(account_id, mode, managed, simulated)
             mismatches += found
             cleared += fixed
         self._metrics.gauge("reconcile_lag_ms", float(lag))
@@ -141,6 +157,56 @@ class Reconciler:
         return ReconcileReport(
             processed, fills_applied, mismatches, cleared, lag, unmanaged
         )
+
+    async def _read_venue(
+        self, adapter: trading.TradingAdapter, account_id: str
+    ) -> tuple[int, Sequence[trading.VenuePosition]]:
+        """Applies the venue's new fills, then lists its positions.
+
+        Args:
+            adapter: Venue adapter of the account and mode.
+            account_id: Account.
+
+        Returns:
+            ``(fills applied, venue positions)``.
+        """
+        # since_ms=0 asks for every fill the venue still lists; the OMS
+        # ignores fills it already recorded.
+        fills = await adapter.list_recent_fills(account_id, 0)
+        applied = await self._oms.apply_venue_fills(account_id, fills)
+        return applied, await adapter.list_positions(account_id)
+
+    def _differs(
+        self,
+        account_id: str,
+        mode: enums.OrderMode,
+        venue_positions: Sequence[trading.VenuePosition],
+    ) -> bool:
+        """Tells whether managed venue positions disagree with stored ones.
+
+        Args:
+            account_id: Account.
+            mode: Order mode of the stored positions.
+            venue_positions: Positions the venue reported.
+
+        Returns:
+            True for a quantity mismatch or a venue holding with no stored
+            position (clearing a flag is not a disagreement).
+        """
+        venue = {
+            p.instrument_id: p.signed_qty for p in venue_positions if p.managed
+        }
+        with self._uow() as uow:
+            local = {
+                p.instrument_id: p.signed_qty
+                for p in uow.positions.list(
+                    account_id=account_id, include_flat=True
+                )
+                if p.mode is mode
+            }
+        if any(qty != venue.get(i, 0) for i, qty in local.items()):
+            return True
+        return any(qty != 0 and i not in local for i, qty in venue.items())
 
     def _note_unmanaged(
         self, account_id: str, venue_positions: Sequence[trading.VenuePosition]
@@ -175,6 +241,7 @@ class Reconciler:
         account_id: str,
         mode: enums.OrderMode,
         venue_positions: Sequence[trading.VenuePosition],
+        simulated: tuple[str, trading.SimulatorView] | None = None,
     ) -> tuple[int, int]:
         """Compares local and venue positions and flags differences.
 
@@ -188,6 +255,9 @@ class Reconciler:
             account_id: Account to compare.
             mode: Order mode of the local positions to compare.
             venue_positions: Managed positions reported by the venue.
+            simulated: For a simulator, its name and the view the positions
+                come from; nothing is compared unless the database holds
+                exactly the view's fills of this process.
 
         Returns:
             ``(mismatches, cleared)``: positions newly flagged unknown, and
@@ -197,6 +267,16 @@ class Reconciler:
         mismatches = cleared = 0
         now = self._clock.now_ms()
         with self._uow() as uow:
+            if simulated is not None:
+                name, view = simulated
+                recorded = {
+                    i
+                    for i in uow.simulator.fill_ids(account_id, mode)
+                    if simulation.sequence_of(i, f"{name}-fill-")
+                    > view.restored_fill_seq
+                }
+                if recorded != view.fill_ids:
+                    return 0, 0
             local = [
                 p
                 for p in uow.positions.list(

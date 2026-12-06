@@ -408,9 +408,10 @@ class FeedRouter:
             session.history.append(SessionState.STOPPED)
 
     async def close(self) -> None:
-        """Stops every session."""
-        for session in list(self._sessions.values()):
-            await self._stop(session)
+        """Stops every session, all at once so shutdown stays prompt."""
+        await asyncio.gather(
+            *(self._stop(session) for session in list(self._sessions.values()))
+        )
 
     def session(
         self,

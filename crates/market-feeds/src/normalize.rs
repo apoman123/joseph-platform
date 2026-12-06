@@ -3,6 +3,7 @@
 
 use jiff::Timestamp;
 use joseph_contracts::{Candle, FeedState, Source};
+use joseph_market_core::POLL_SETTLE_MS;
 use joseph_market_core::{HistoryWindow, MarketError, Series};
 use rust_decimal::Decimal;
 use serde_json::Number;
@@ -73,6 +74,12 @@ pub(crate) fn rfc3339(ms: u64) -> Result<String, MarketError> {
 /// Returns whether a REST bar ending at `end_ms` has closed by `now_ms`.
 pub(crate) const fn rest_final(end_ms: u64, now_ms: u64) -> bool {
     end_ms <= now_ms
+}
+
+/// Returns whether a REST bar ending at `end_ms` of a polled venue has
+/// settled by `now_ms`, [`POLL_SETTLE_MS`] after its end.
+pub(crate) const fn settled_final(end_ms: u64, now_ms: u64) -> bool {
+    end_ms.saturating_add(POLL_SETTLE_MS) <= now_ms
 }
 
 /// Returns whether a pushed bar ending at `end_ms` is final at receipt time

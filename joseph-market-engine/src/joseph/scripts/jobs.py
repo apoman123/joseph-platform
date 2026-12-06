@@ -169,7 +169,9 @@ class ScriptJobs:
             principal: Authenticated tenant owner.
 
         Returns:
-            Owned jobs, including disabled jobs and visible evaluation errors.
+            Owned jobs, including disabled jobs and visible evaluation
+            errors, newest first (then by id), as the Rust service lists
+            them; the order does not change when a job is updated.
         """
         with self.engine.connect() as connection:
             rows = connection.execute(
@@ -178,7 +180,8 @@ class ScriptJobs:
                     JOBS.c.kind == "alert",
                 )
             )
-            return [models.AlertJob.model_validate_json(row[0]) for row in rows]
+            jobs = [models.AlertJob.model_validate_json(row[0]) for row in rows]
+        return sorted(jobs, key=lambda job: (-job.created_at_ms, job.job_id))
 
     def _insert(
         self,
@@ -301,6 +304,11 @@ class ScriptJobs:
         request: models.ScanInput,
     ) -> models.ScanJob:
         """Pins every filter and starts an asynchronous real-market scan.
+
+        At most four scans run at once. The cap counts this process's scan
+        tasks and needs no storage: scans run only in the process that
+        accepted them, and a restart marks every scan that was still
+        pending or running as failed, so none outlives the count.
 
         Args:
             principal: Authenticated author.
@@ -926,9 +934,9 @@ class ScriptJobs:
         with self.engine.connect() as connection:
             rows = list(
                 connection.execute(
-                    sa.select(JOBS.c.tenant_id, JOBS.c.body_json).where(
-                        JOBS.c.kind == "alert"
-                    )
+                    sa.select(JOBS.c.tenant_id, JOBS.c.body_json)
+                    .where(JOBS.c.kind == "alert")
+                    .order_by(JOBS.c.tenant_id, JOBS.c.job_id)
                 )
             )
         for tenant, body in rows:
@@ -1012,8 +1020,9 @@ def check_inputs(
 
     Raises:
         errors.ValidationFailedError: For an undeclared input, a value of
-            another JSON type, a number outside its bounds or a value outside
-            its options.
+            another JSON type (boolean, number, string, list or object, as
+            the default), a number outside its bounds or a value outside its
+            options.
     """
     if script.entry is None:
         return
@@ -1028,10 +1037,17 @@ def check_inputs(
         numeric = isinstance(value, (int, float)) and not isinstance(
             value, bool
         )
-        if isinstance(default, bool) != isinstance(value, bool) or (
-            isinstance(default, (int, float))
-            and not isinstance(default, bool)
-            and not numeric
+        if (
+            isinstance(default, bool) != isinstance(value, bool)
+            or (
+                isinstance(default, (int, float))
+                and not isinstance(default, bool)
+                and not numeric
+            )
+            or any(
+                isinstance(default, kind) and not isinstance(value, kind)
+                for kind in (str, list, dict)
+            )
         ):
             raise errors.ValidationFailedError(
                 f"{name} must be a {type(default).__name__}"

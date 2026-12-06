@@ -267,8 +267,19 @@ async fn session_bar_in_progress_is_served_through_the_store() {
     assert!(!last.is_final);
     assert!(batch.complete, "{:?}", batch.gaps);
     provider.requests.lock().unwrap().clear();
-    let again = market.history(series, query()).await.unwrap();
+    let again = market.history(series.clone(), query()).await.unwrap();
     assert_eq!(again.candles, batch.candles);
+    assert!(
+        provider.requests.lock().unwrap().is_empty(),
+        "memory and the fresh live edge serve a repeated read"
+    );
+    // Once the edge is stale, only the part after the last closed bar
+    // reaches the venue.
+    clock
+        .0
+        .fetch_add(11_000, std::sync::atomic::Ordering::SeqCst);
+    let later = market.history(series, query()).await.unwrap();
+    assert_eq!(later.candles, batch.candles);
     let close = NY_PREVIOUS_OPEN + 6 * HOUR + HOUR / 2;
     assert_eq!(
         *provider.requests.lock().unwrap(),

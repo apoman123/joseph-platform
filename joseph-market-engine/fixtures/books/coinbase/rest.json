@@ -1,0 +1,61 @@
+{
+  "description": "Exchange GET /products/{id}/book?level=2 replies: a book with its sequence and time (the replayed unsequenced book drops the sequence; one-shot REST views keep it), an unknown product (404) and a rejected request.",
+  "instrument_id": "coinbase:spot:BTC-USD",
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000070,
+      "status": 200,
+      "text": "{\"bids\":[[\"45960.34\",\"0.03279765\",3],[\"45960\",\"1.50000000\",1]],\"asks\":[[\"45961.26\",\"0.02148111\",1]],\"sequence\":98765432101,\"auction_mode\":false,\"auction\":null,\"time\":\"2023-11-14T22:13:20.000321Z\"}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000080,
+      "status": 404,
+      "text": "{\"message\":\"NotFound\"}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000090,
+      "status": 400,
+      "text": "{\"message\":\"Invalid product_id\"}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "coinbase.rest"
+  },
+  "book": {
+    "instrument_id": "coinbase:spot:BTC-USD",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000000,
+    "received_at_ms": 1700000000070,
+    "bids": [
+      [
+        "45960.34",
+        "0.03279765"
+      ],
+      [
+        "45960",
+        "1.5"
+      ]
+    ],
+    "asks": [
+      [
+        "45961.26",
+        "0.02148111"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "coinbase.rest",
+    "checksum_verified": null
+  }
+}

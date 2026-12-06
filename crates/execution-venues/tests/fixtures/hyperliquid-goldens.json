@@ -442,6 +442,78 @@
    "http": []
   },
   {
+   "name": "non_hex_address_refused",
+   "venue": "hyperliquid",
+   "credentials": {
+    "agent_private_key": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "account_address": "0xgggggggggggggggggggggggggggggggggggggggg"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "hyperliquid",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "POST /exchange signed by a user-approved API (agent) wallet; cloid for idempotency; market orders are aggressive IOC limits.",
+       "account_address must be a 0x-prefixed 20-byte address"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "account_address must be a 0x-prefixed 20-byte address; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
    "name": "unreadable_key_refused",
    "venue": "hyperliquid",
    "credentials": {
@@ -2510,7 +2582,7 @@
        "exchange_order_id": null,
        "status": "REJECTED",
        "filled_base": "0",
-       "reason": "INVALID_LOT_SIZE: size must have at most 5 decimals",
+       "reason": "INVALID_LOT_SIZE: quantity must be positive",
        "ts_ms": 1795000000000
       },
       "fills": []
@@ -3079,17 +3151,12 @@
       "leverage": "5",
       "margin_mode": "cross"
      },
-     "result": {
-      "accepted": true,
-      "state": {
-       "client_order_id": "j0123456789abcdef0123456789abcd",
-       "exchange_order_id": "None",
-       "status": "ACKNOWLEDGED",
-       "filled_base": "0",
-       "reason": null,
-       "ts_ms": 1795000000000
-      },
-      "fills": []
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "hyperliquid sent an unreadable answer: order status",
+      "retryable": false,
+      "details": {}
      }
     }
    ],
@@ -3319,11 +3386,99 @@
       "leverage": "5",
       "margin_mode": "cross"
      },
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "hyperliquid sent an unreadable answer: order status",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "hyperliquid:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": "50000",
+      "leverage": "5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "hyperliquid sent an unreadable answer: filled status without totalSz",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "hyperliquid:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": "50000",
+      "leverage": "5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "hyperliquid sent an unreadable answer: order status",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "hyperliquid:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": "50000",
+      "leverage": "5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "hyperliquid sent an unreadable answer: order status",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "hyperliquid:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": "50000",
+      "leverage": "5",
+      "margin_mode": "cross"
+     },
      "result": {
       "accepted": true,
       "state": {
        "client_order_id": "j0123456789abcdef0123456789abcd",
-       "exchange_order_id": "None",
+       "exchange_order_id": null,
        "status": "ACKNOWLEDGED",
        "filled_base": "0",
        "reason": null,
@@ -3350,13 +3505,35 @@
       "accepted": true,
       "state": {
        "client_order_id": "j0123456789abcdef0123456789abcd",
-       "exchange_order_id": "3",
-       "status": "PARTIALLY_FILLED",
-       "filled_base": "0",
+       "exchange_order_id": null,
+       "status": "FILLED",
+       "filled_base": "0.001",
        "reason": null,
        "ts_ms": 1795000000000
       },
       "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "hyperliquid:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": "50000",
+      "leverage": "5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "hyperliquid sent an unreadable answer: filled status without totalSz",
+      "retryable": false,
+      "details": {}
      }
     }
    ],
@@ -3404,6 +3581,81 @@
       "status": 200,
       "headers": {},
       "body": "{\"status\": \"ok\", \"response\": {\"type\": \"order\", \"data\": {\"statuses\": [{\"filled\": {\"oid\": 3}}]}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/exchange",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"action\": {\"type\": \"order\", \"orders\": [{\"a\": 0, \"b\": true, \"p\": \"50000\", \"s\": \"0.001\", \"r\": true, \"t\": {\"limit\": {\"tif\": \"Gtc\"}}, \"c\": \"0x000123456789abcdef0123456789abcd\"}], \"grouping\": \"na\"}, \"nonce\": 1795000000002, \"signature\": {\"r\": \"0xe8d0d9afcba66c57bff13ba26cb5e1fb780d9534c3c4d55149f7b25764945ea2\", \"s\": \"0xbee16528163e6d77634ce0b3493a4997d1bf177086dfde243f2e19c0a5934c1\", \"v\": 28}, \"vaultAddress\": null, \"expiresAfter\": 1795000060002}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"ok\", \"response\": {\"type\": \"order\", \"data\": {\"statuses\": [\"success\"]}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/exchange",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"action\": {\"type\": \"order\", \"orders\": [{\"a\": 0, \"b\": true, \"p\": \"50000\", \"s\": \"0.001\", \"r\": true, \"t\": {\"limit\": {\"tif\": \"Gtc\"}}, \"c\": \"0x000123456789abcdef0123456789abcd\"}], \"grouping\": \"na\"}, \"nonce\": 1795000000003, \"signature\": {\"r\": \"0xba6fda03893c9ee5c0ad3bfacfae78356d675e05a5bb2309bdcc952b0e3e79f9\", \"s\": \"0xd40410072197c31d20572c01b8df21278053376d608a8ed376f1d2cd6a91d6e\", \"v\": 27}, \"vaultAddress\": null, \"expiresAfter\": 1795000060003}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"ok\", \"response\": {\"type\": \"order\", \"data\": {\"statuses\": [{\"waitingForFill\": null}]}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/exchange",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"action\": {\"type\": \"order\", \"orders\": [{\"a\": 0, \"b\": true, \"p\": \"50000\", \"s\": \"0.001\", \"r\": true, \"t\": {\"limit\": {\"tif\": \"Gtc\"}}, \"c\": \"0x000123456789abcdef0123456789abcd\"}], \"grouping\": \"na\"}, \"nonce\": 1795000000004, \"signature\": {\"r\": \"0xc167fec4516b06182a75846816ff397234ff93ea47fb07e0ceeabd44a757d033\", \"s\": \"0x3eee5e62b991aee7bbf7ca018747ee1ab20ffb824ad933a5a71de972168079c\", \"v\": 28}, \"vaultAddress\": null, \"expiresAfter\": 1795000060004}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"ok\", \"response\": {\"type\": \"order\", \"data\": {\"statuses\": [{\"resting\": {}}]}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/exchange",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"action\": {\"type\": \"order\", \"orders\": [{\"a\": 0, \"b\": true, \"p\": \"50000\", \"s\": \"0.001\", \"r\": true, \"t\": {\"limit\": {\"tif\": \"Gtc\"}}, \"c\": \"0x000123456789abcdef0123456789abcd\"}], \"grouping\": \"na\"}, \"nonce\": 1795000000005, \"signature\": {\"r\": \"0x7c8ac1e58ebeb4618a542f7f2df05b2654c5d330cc14f15d22a320ea13a2760e\", \"s\": \"0x644955268979624d5073d655e8853ec294b8dbd966a41d6993b1df546ad37d42\", \"v\": 27}, \"vaultAddress\": null, \"expiresAfter\": 1795000060005}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"ok\", \"response\": {\"type\": \"order\", \"data\": {\"statuses\": [{\"filled\": {\"totalSz\": \"0.001\"}}]}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/exchange",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"action\": {\"type\": \"order\", \"orders\": [{\"a\": 0, \"b\": true, \"p\": \"50000\", \"s\": \"0.001\", \"r\": true, \"t\": {\"limit\": {\"tif\": \"Gtc\"}}, \"c\": \"0x000123456789abcdef0123456789abcd\"}], \"grouping\": \"na\"}, \"nonce\": 1795000000006, \"signature\": {\"r\": \"0xf9e8eb8b881a04dc55a132061e2e8f833b8e9f6377f6c21834354bdebb8d9f72\", \"s\": \"0x77f1c49a58275bcf1e764712b294ab79b01b77b305ff3cc07d2adfc58e9de8b8\", \"v\": 28}, \"vaultAddress\": null, \"expiresAfter\": 1795000060006}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"ok\", \"response\": {\"type\": \"order\", \"data\": {\"statuses\": [{\"filled\": {\"totalSz\": null}}]}}}"
      }
     }
    ]
@@ -4025,8 +4277,7 @@
      "op": "amend_order",
      "args": {
       "client_order_id": "j0123456789abcdef0123456789abcd",
-      "quantity_base": "0.002",
-      "limit_price": "0"
+      "quantity_base": "0.002"
      },
      "result": {
       "client_order_id": "j0123456789abcdef0123456789abcd",
@@ -4262,6 +4513,101 @@
       "status": 200,
       "headers": {},
       "body": "{\"status\": \"order\", \"order\": {\"order\": {\"coin\": \"ETH\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0006\", \"oid\": 96, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": \"0xff3d8362bba153cc0977741147adc7db\"}, \"status\": \"open\", \"statusTimestamp\": 1795000000500}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "amend_zero_values_are_not_missing",
+   "venue": "hyperliquid",
+   "credentials": {
+    "agent_private_key": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "account_address": "0xabababababababababababababababababababab"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "0"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "INVALID_TICK_SIZE",
+      "message": "price must be positive",
+      "retryable": false,
+      "details": {
+       "venue": "hyperliquid",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "quantity_base": "0"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "INVALID_LOT_SIZE",
+      "message": "quantity must be positive",
+      "retryable": false,
+      "details": {
+       "venue": "hyperliquid",
+       "venue_code": null
+      }
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/info",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"type\": \"orderStatus\", \"user\": \"0xabababababababababababababababababababab\", \"oid\": \"0x000123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"order\", \"order\": {\"order\": {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0006\", \"oid\": 91, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": \"0x000123456789abcdef0123456789abcd\"}, \"status\": \"open\", \"statusTimestamp\": 1795000000500}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/info",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"type\": \"meta\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"universe\": [{\"name\": \"BTC\", \"szDecimals\": 5, \"maxLeverage\": 40}, {\"name\": \"ETH\", \"szDecimals\": 4, \"maxLeverage\": 25}, {\"name\": \"kPEPE\", \"szDecimals\": 0, \"maxLeverage\": 10}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/info",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/json"
+     },
+     "body": "{\"type\": \"orderStatus\", \"user\": \"0xabababababababababababababababababababab\", \"oid\": \"0x000123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": \"order\", \"order\": {\"order\": {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0006\", \"oid\": 91, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": \"0x000123456789abcdef0123456789abcd\"}, \"status\": \"open\", \"statusTimestamp\": 1795000000500}}"
      }
     }
    ]
@@ -4599,6 +4945,14 @@
        "filled_base": "0",
        "reason": null,
        "ts_ms": 1795000000000
+      },
+      {
+       "client_order_id": "oid:99",
+       "exchange_order_id": "99",
+       "status": "PARTIALLY_FILLED",
+       "filled_base": "0.0004",
+       "reason": null,
+       "ts_ms": 0
       }
      ]
     },
@@ -4613,6 +4967,16 @@
       "since_ms": 0
      },
      "result": [
+      {
+       "exchange_fill_id": "1",
+       "client_order_id": "oid:99",
+       "price": "50000",
+       "quantity_base": "0.0004",
+       "fee": "-0.001",
+       "fee_asset": "USDC",
+       "liquidity": "maker",
+       "ts_ms": 1795000000100
+      },
       {
        "exchange_fill_id": "2",
        "client_order_id": "j0123456789abcdef0123456789abcd-sl",
@@ -4712,7 +5076,7 @@
      "response": {
       "status": 200,
       "headers": {},
-      "body": "[{\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.001\", \"oid\": 91, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": \"0x000123456789abcdef0123456789abcd\"}, {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0004\", \"oid\": 97, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": null}, {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0006\", \"oid\": 98, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": null, \"tif\": \"Gtc\", \"cloid\": \"0xff7826290cd73e91ce9e14417eec17a2\"}]"
+      "body": "[{\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.001\", \"oid\": 91, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": \"0x000123456789abcdef0123456789abcd\"}, {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0004\", \"oid\": 97, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": null}, {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0006\", \"oid\": 98, \"timestamp\": 1795000000000, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": null, \"tif\": \"Gtc\", \"cloid\": \"0xff7826290cd73e91ce9e14417eec17a2\"}, {\"coin\": \"BTC\", \"side\": \"B\", \"limitPx\": \"50000\", \"sz\": \"0.0006\", \"oid\": 99, \"timestamp\": null, \"triggerCondition\": \"N/A\", \"isTrigger\": false, \"triggerPx\": \"0.0\", \"children\": [], \"isPositionTpsl\": false, \"reduceOnly\": false, \"orderType\": \"Limit\", \"origSz\": \"0.001\", \"tif\": \"Gtc\", \"cloid\": \"0xffa9caf22384a971d27f19edf586edab\"}]"
      }
     },
     {

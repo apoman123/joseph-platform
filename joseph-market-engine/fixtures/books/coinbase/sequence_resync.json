@@ -1,0 +1,88 @@
+{
+  "description": "Advanced Trade level2 with heartbeats on one connection: a snapshot, skipped subscription and heartbeat messages, an update, another product, a skipped sequence_num (an error that ends the connection), then a new snapshot and update.",
+  "instrument_id": "coinbase:spot:BTC-USD",
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000010,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.000571Z\",\"sequence_num\":0,\"events\":[{\"type\":\"snapshot\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:19.800500Z\",\"price_level\":\"45960.34\",\"new_quantity\":\"0.03279765\"},{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:19.800500Z\",\"price_level\":\"45960.00\",\"new_quantity\":\"1.5\"},{\"side\":\"offer\",\"event_time\":\"2023-11-14T22:13:19.800500Z\",\"price_level\":\"45961.26\",\"new_quantity\":\"0.02148111\"},{\"side\":\"offer\",\"event_time\":\"2023-11-14T22:13:19.800500Z\",\"price_level\":\"45970\",\"new_quantity\":\"2\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000011,
+      "text": "{\"channel\":\"subscriptions\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.005000Z\",\"sequence_num\":1,\"events\":[{\"subscriptions\":{\"level2\":[\"BTC-USD\"]}}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000012,
+      "text": "{\"channel\":\"heartbeats\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.006000Z\",\"sequence_num\":2,\"events\":[{\"current_time\":\"2023-11-14 22:13:20.005 +0000 UTC m=+1.0\",\"heartbeat_counter\":1}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000110,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.100001Z\",\"sequence_num\":3,\"events\":[{\"type\":\"update\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.090001Z\",\"price_level\":\"45960.34\",\"new_quantity\":\"0\"},{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.095999Z\",\"price_level\":\"45960.50\",\"new_quantity\":\"0.25\"},{\"side\":\"offer\",\"event_time\":\"2023-11-14T22:13:20.080000Z\",\"price_level\":\"45961.26\",\"new_quantity\":\"0.5000\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000160,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.150000Z\",\"sequence_num\":4,\"events\":[{\"type\":\"update\",\"product_id\":\"ETH-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.150000Z\",\"price_level\":\"2000\",\"new_quantity\":\"1\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000260,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.250000Z\",\"sequence_num\":6,\"events\":[{\"type\":\"update\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.250000Z\",\"price_level\":\"45950\",\"new_quantity\":\"1\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000310,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.305000Z\",\"sequence_num\":7,\"events\":[{\"type\":\"snapshot\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"bid\",\"event_time\":\"2023-11-14T22:13:20.300000Z\",\"price_level\":\"45955.5\",\"new_quantity\":\"1.25\"},{\"side\":\"offer\",\"event_time\":\"2023-11-14T22:13:20.301000Z\",\"price_level\":\"45956\",\"new_quantity\":\"0.75\"}]}]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000410,
+      "text": "{\"channel\":\"l2_data\",\"client_id\":\"\",\"timestamp\":\"2023-11-14T22:13:20.401000Z\",\"sequence_num\":8,\"events\":[{\"type\":\"update\",\"product_id\":\"BTC-USD\",\"updates\":[{\"side\":\"offer\",\"event_time\":\"2023-11-14T22:13:20.400250Z\",\"price_level\":\"45956.50\",\"new_quantity\":\"3\"}]}]}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "skipped",
+    "skipped",
+    "changed",
+    "skipped",
+    "error",
+    "changed",
+    "changed"
+  ],
+  "view": {
+    "now_ms": 1700000000500,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "coinbase.ws"
+  },
+  "book": {
+    "instrument_id": "coinbase:spot:BTC-USD",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000400,
+    "received_at_ms": 1700000000410,
+    "bids": [
+      [
+        "45955.5",
+        "1.25"
+      ]
+    ],
+    "asks": [
+      [
+        "45956",
+        "0.75"
+      ],
+      [
+        "45956.5",
+        "3"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "coinbase.ws",
+    "checksum_verified": null
+  }
+}

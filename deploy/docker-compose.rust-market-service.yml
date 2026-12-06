@@ -1,0 +1,52 @@
+# Opt-in Rust Market service in place of the Python one. Use together with
+# docker-compose.yml, the same project name and the same deploy/.env; with
+# docker-compose.rust-execution.yml as well it runs the full Rust stack
+# (make compose-up-rust):
+#   docker compose -f deploy/docker-compose.yml \
+#     -f deploy/docker-compose.rust-market-service.yml \
+#     -f deploy/docker-compose.rust-execution.yml --env-file deploy/.env up -d --build
+# It keeps the Python service's name, settings (notification channels,
+# script plugins, tokens, the execution URL and service token), volume,
+# secrets mount, port and dependents, and runs on the same database, whose
+# shared tables it reads and writes in the Python service's format. Run one
+# Market service per database: recreating `market` stops the old container
+# first. The exit path back to Python is `up -d market` with
+# docker-compose.yml alone. What the Rust service does not carry yet is in
+# docs/migration/RUST_WORKSPACE.md#full-rust-stack-in-compose. Not for use
+# with docker-compose.rust-market.yml, whose helper shares the Python
+# service's network namespace.
+services:
+  market:
+    image: ${IMAGE_REGISTRY:-ghcr.io/joseph}/joseph-rust-market-engine:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: crates/market-engine/Dockerfile.service
+    environment:
+      JOSEPH_RUST_BIND: 0.0.0.0:8000
+      # live: the public venue feeds; mock: the DEMO venue only.
+      JOSEPH_RUST_SOURCE: ${JOSEPH_RUST_SOURCE:-live}
+      JOSEPH_RUST_VENUES: ${JOSEPH_RUST_VENUES:-binance,bybit,okx,coinbase,kraken,hyperliquid}
+      # The Python service's database URL (JOSEPH_DATABASE_URL), under the
+      # Rust service's name.
+      JOSEPH_RUST_DATABASE_URL: ${JOSEPH_MARKET_DATABASE_URL:-postgresql+psycopg://joseph_market:${JOSEPH_MARKET_DB_PASSWORD:-}@postgres:5432/joseph_market}
+      JOSEPH_RUST_DEV_TOKENS: ${JOSEPH_DEV_TOKENS:-}
+      JOSEPH_RUST_REQUIRE_AUTH: ${JOSEPH_RUST_REQUIRE_AUTH:-false}
+      # Seeds the instrument catalog of a fresh database: a contract
+      # InstrumentList (a saved Python /v1/instruments response) under
+      # /app/var, e.g. /app/var/instruments.json.
+      JOSEPH_RUST_INSTRUMENTS_FILE: ${JOSEPH_RUST_INSTRUMENTS_FILE:-}
+      # Scripts API: the image's Python Market environment runs the built-in
+      # and plugin scripts (JOSEPH_SCRIPT_PROCESSES workers, the base file's
+      # plugin settings); tenant scripts run in the isolated runner when
+      # docker-compose.scripts.yml is added, as for the Python service.
+      JOSEPH_RUST_PYTHON_WORKER: '["/app/.venv/bin/python"]'
+      # Rust (Wasm) catalog scripts: a directory of *.wasm modules, e.g.
+      # copied to /app/var/wasm-scripts on the market-data volume.
+      JOSEPH_SCRIPT_WASM_DIR: ${JOSEPH_SCRIPT_WASM_DIR:-}
+      JOSEPH_RUST_SCRIPT_TIMEOUT_S: ${JOSEPH_RUST_SCRIPT_TIMEOUT_S:-60}
+      JOSEPH_RUST_SCRIPT_STARTUP_S: ${JOSEPH_RUST_SCRIPT_STARTUP_S:-120}
+      # Alerts and notification channels: the base file's settings (the
+      # alerts module starts because JOSEPH_RUST_DATABASE_URL is set). An
+      # internal SMTP CA: a PEM bundle under /run/joseph-secrets, added to
+      # the trusted roots of the e-mail sender.
+      SSL_CERT_FILE: ${JOSEPH_SMTP_CA_FILE:-}

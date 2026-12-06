@@ -144,7 +144,12 @@ jobs:
         run: uv run python scripts/export_openapi.py --check
       - name: Dependency licenses and vulnerabilities
         run: |
-          uv run pip-licenses --fail-on="GPL;AGPL" --partial-match
+          # psycopg, the PostgreSQL driver, is the one reviewed exception:
+          # LGPL-3.0-only, used unmodified (docs/reports/LICENSING_REPORT.md).
+          uv run pip-licenses --fail-on="GPL;AGPL" --partial-match \
+            --ignore-packages psycopg psycopg-binary
+          uv run pip-licenses --packages psycopg psycopg-binary \
+            --allow-only="LGPL-3.0-only"
           uv export --frozen --no-dev --no-hashes --no-emit-project \
             -o /tmp/requirements.txt
           uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
@@ -155,10 +160,9 @@ jobs:
           path: ${{ matrix.project }}/coverage.xml
           if-no-files-found: ignore
 
-  # Both engines' suites on PostgreSQL 17: harness-built engines (and the
-  # Market's in-memory databases) get a fresh schema per engine
-  # (tests/conftest.py). psycopg (LGPL) is added for this run only and is
-  # not a dependency, so the license check above stays unchanged.
+  # Both engines' suites on PostgreSQL 17, the database of the default
+  # deployment: harness-built engines (and the Market's in-memory
+  # databases) get a fresh schema per engine (tests/conftest.py).
   engines-postgres:
     name: Engine on PostgreSQL — ${{ matrix.project }}
     runs-on: ubuntu-latest
@@ -192,7 +196,16 @@ jobs:
           cache-dependency-glob: ${{ matrix.project }}/uv.lock
       - run: uv sync --frozen
       - name: Test suite on PostgreSQL
-        run: uv run --with "psycopg[binary]>=3.2,<4" pytest -p no:cacheprovider
+        run: uv run pytest -p no:cacheprovider
+      # tools/sqlite_to_postgres.py moves a SQLite deployment to PostgreSQL
+      # with the service's own schema; each engine runs its own cases.
+      - name: SQLite to PostgreSQL migration tool
+        run: |
+          uv run ruff format --check --config pyproject.toml ../tools/sqlite_to_postgres.py ../tools/tests
+          uv run ruff check --config pyproject.toml ../tools/sqlite_to_postgres.py ../tools/tests
+          uv run pydoclint --config=pyproject.toml -q ../tools/sqlite_to_postgres.py ../tools/tests
+          uv run mypy --strict ../tools/sqlite_to_postgres.py ../tools/tests/test_sqlite_to_postgres.py
+          uv run pytest -p no:cacheprovider -c pyproject.toml --rootdir .. ../tools/tests
 
   system:
     name: Cross-service system tests
@@ -287,7 +300,8 @@ jobs:
     # Forks never publish or deploy.
     if: github.event_name == 'push' && !github.event.repository.fork && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The Rust images compile the workspace in release mode.
+    timeout-minutes: 60
     # packages: push to GHCR; id-token and attestations: sign and store
     # the build provenance attestation.
     permissions:
@@ -301,6 +315,7 @@ jobs:
         include:
           - image: joseph-market-engine
             context: joseph-market-engine
+            plugins: true
           - image: joseph-execution-engine
             context: joseph-execution-engine
           - image: joseph-terminal
@@ -335,14 +350,15 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-          # A market image with plugin packages takes the SPDX expression
+          # A market image (Python or Rust) with plugin packages takes the SPDX expression
           # in MARKET_IMAGE_LICENSES in addition to MIT.
           labels: |
-            org.opencontainers.image.licenses=${{ matrix.image == 'joseph-market-engine' && vars.MARKET_IMAGE_LICENSES && format('MIT AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT' }}
+            org.opencontainers.image.licenses=${{ matrix.plugins && vars.MARKET_IMAGE_LICENSES && format('MIT AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT' }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
+          file: ${{ matrix.file || format('{0}/Dockerfile', matrix.context) }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -350,15 +366,15 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           provenance: mode=max
           sbom: true
-          # Market image only: the optional git token for plugin packages
+          # Market images only: the optional git token for plugin packages
           # reaches only `RUN --mount=type=secret`, never an image layer or
           # the build cache. No secret is passed while it is unset.
-          secrets: ${{ matrix.image == 'joseph-market-engine' && secrets.PLUGIN_GIT_TOKEN != '' && format('plugin_git_token={0}', secrets.PLUGIN_GIT_TOKEN) || '' }}
+          secrets: ${{ matrix.plugins && secrets.PLUGIN_GIT_TOKEN != '' && format('plugin_git_token={0}', secrets.PLUGIN_GIT_TOKEN) || '' }}
           # PLUGIN_REQUIREMENTS: script plugin packages for the market
           # image; empty builds it with the built-ins only. Only the
           # terminal Dockerfile declares the NEXT_PUBLIC_* arguments.
           build-args: |
-            PLUGIN_REQUIREMENTS=${{ matrix.image == 'joseph-market-engine' && vars.MARKET_PLUGIN_REQUIREMENTS || '' }}
+            PLUGIN_REQUIREMENTS=${{ matrix.plugins && vars.MARKET_PLUGIN_REQUIREMENTS || '' }}
             NEXT_PUBLIC_MARKET_API_URL=${{ vars.PUBLIC_MARKET_API_URL }}
             NEXT_PUBLIC_MARKET_WS_URL=${{ vars.PUBLIC_MARKET_WS_URL }}
             NEXT_PUBLIC_EXECUTION_API_URL=${{ vars.PUBLIC_EXECUTION_API_URL }}

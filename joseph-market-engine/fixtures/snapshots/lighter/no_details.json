@@ -1,0 +1,40 @@
+{
+  "description": "orderBookDetails returns no row.",
+  "instrument_id": "lighter:perp:BTC",
+  "now_ms": 1795277530000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/orderBooks",
+      "status": 200,
+      "body": "{\n \"code\": 200,\n \"order_books\": [\n  {\n   \"base_asset_id\": 0,\n   \"created_at\": \"1737098461107\",\n   \"default_price\": 0,\n   \"end_timestamp\": 0,\n   \"fee_collector_account_index\": 0,\n   \"is_frozen\": false,\n   \"is_maker_fee_enabled\": true,\n   \"is_taker_fee_enabled\": true,\n   \"liquidation_fee\": \"1.0000\",\n   \"maker_fee\": \"0.0000\",\n   \"market_deployer\": \"lighter\",\n   \"market_id\": 1,\n   \"market_type\": \"perp\",\n   \"min_base_amount\": \"0.00007\",\n   \"min_quote_amount\": \"10.000000\",\n   \"multiplier\": \"1.000000000000000000\",\n   \"open_interest\": \"415.596692\",\n   \"open_interest_limit\": \"1205115.54072\",\n   \"open_interest_usd\": \"248498145.644252\",\n   \"operator_account_index\": 1,\n   \"order_quote_limit\": \"281474976.710655\",\n   \"outcome\": 0,\n   \"quote_asset_id\": 0,\n   \"settlement_cap\": 0,\n   \"settlement_price\": 0,\n   \"settlement_type\": 0,\n   \"start_timestamp\": 0,\n   \"status\": \"active\",\n   \"supported_price_decimals\": 1,\n   \"supported_quote_decimals\": 6,\n   \"supported_size_decimals\": 5,\n   \"symbol\": \"BTC\",\n   \"taker_fee\": \"0.0000\"\n  },\n  {\n   \"base_asset_id\": 0,\n   \"created_at\": \"1737098461100\",\n   \"default_price\": 0,\n   \"end_timestamp\": 0,\n   \"fee_collector_account_index\": 0,\n   \"is_frozen\": false,\n   \"is_maker_fee_enabled\": true,\n   \"is_taker_fee_enabled\": true,\n   \"liquidation_fee\": \"1.0000\",\n   \"maker_fee\": \"0.0000\",\n   \"market_deployer\": \"lighter\",\n   \"market_id\": 0,\n   \"market_type\": \"perp\",\n   \"min_base_amount\": \"0.0020\",\n   \"min_quote_amount\": \"10.000000\",\n   \"multiplier\": \"1.000000000000000000\",\n   \"open_interest\": \"676.144214\",\n   \"open_interest_limit\": \"42952786.1456\",\n   \"open_interest_usd\": \"113429953.340640\",\n   \"operator_account_index\": 1,\n   \"order_quote_limit\": \"281474976.710655\",\n   \"outcome\": 0,\n   \"quote_asset_id\": 0,\n   \"settlement_cap\": 0,\n   \"settlement_price\": 0,\n   \"settlement_type\": 0,\n   \"start_timestamp\": 0,\n   \"status\": \"active\",\n   \"supported_price_decimals\": 2,\n   \"supported_quote_decimals\": 6,\n   \"supported_size_decimals\": 4,\n   \"symbol\": \"ETH\",\n   \"taker_fee\": \"0.0000\"\n  },\n  {\n   \"base_asset_id\": 0,\n   \"created_at\": \"1739641276377\",\n   \"default_price\": 0,\n   \"end_timestamp\": 0,\n   \"fee_collector_account_index\": 0,\n   \"is_frozen\": false,\n   \"is_maker_fee_enabled\": true,\n   \"is_taker_fee_enabled\": true,\n   \"liquidation_fee\": \"1.0000\",\n   \"maker_fee\": \"0.0000\",\n   \"market_deployer\": \"lighter\",\n   \"market_id\": 22,\n   \"market_type\": \"perp\",\n   \"min_base_amount\": \"20.0\",\n   \"min_quote_amount\": \"10.000000\",\n   \"multiplier\": \"1.000000000000000000\",\n   \"open_interest\": \"0.000000\",\n   \"open_interest_limit\": \"0.0\",\n   \"open_interest_usd\": \"0.000000\",\n   \"operator_account_index\": 0,\n   \"order_quote_limit\": \"281474976.710655\",\n   \"outcome\": 0,\n   \"quote_asset_id\": 0,\n   \"settlement_cap\": 0,\n   \"settlement_price\": 0,\n   \"settlement_type\": 0,\n   \"start_timestamp\": 0,\n   \"status\": \"inactive\",\n   \"supported_price_decimals\": 5,\n   \"supported_quote_decimals\": 6,\n   \"supported_size_decimals\": 1,\n   \"symbol\": \"AI16Z\",\n   \"taker_fee\": \"0.0000\"\n  }\n ]\n}\n"
+    },
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails?market_id=1",
+      "status": 200,
+      "body": "{\"code\":200,\"order_book_details\":[]}"
+    },
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?market_id=1&limit=1",
+      "status": 200,
+      "body": "{\"asks\":[{\"initial_base_amount\":\"0.00438\",\"order_expiry\":1797869530251,\"order_id\":\"562953945117934\",\"order_index\":562953945117934,\"owner_account_index\":0,\"price\":\"59792.7\",\"remaining_base_amount\":\"0.00438\",\"transaction_time\":0}],\"bids\":[{\"initial_base_amount\":\"0.00159\",\"order_expiry\":1795277886980,\"order_id\":\"844420886412838\",\"order_index\":844420886412838,\"owner_account_index\":0,\"price\":\"59791.4\",\"remaining_base_amount\":\"0.00092\",\"transaction_time\":0}],\"code\":200,\"total_asks\":1,\"total_bids\":1}"
+    },
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/fundings?market_id=1&resolution=1h&start_timestamp=1795255930000&end_timestamp=1795277530000&count_back=6",
+      "status": 200,
+      "body": "{\n \"code\": 200,\n \"fundings\": [\n  {\n   \"direction\": \"long\",\n   \"rate\": \"0.0012\",\n   \"timestamp\": 1795269600,\n   \"value\": \"0.72697320\"\n  },\n  {\n   \"direction\": \"long\",\n   \"rate\": \"0.0004\",\n   \"timestamp\": 1795273200,\n   \"value\": \"0.24135360\"\n  },\n  {\n   \"direction\": \"long\",\n   \"rate\": \"0.0012\",\n   \"timestamp\": 1795276800,\n   \"value\": \"0.71924280\"\n  }\n ],\n \"resolution\": \"1h\"\n}\n"
+    }
+  ],
+  "expected": {
+    "error": "MISSING_DATA"
+  },
+  "python_requests": [
+    "GET mainnet.zklighter.elliot.ai/api/v1/fundings?count_back=6&end_timestamp=1795277530000&market_id=1&resolution=1h&start_timestamp=1795255930000",
+    "GET mainnet.zklighter.elliot.ai/api/v1/orderBookDetails?market_id=1",
+    "GET mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?limit=1&market_id=1",
+    "GET mainnet.zklighter.elliot.ai/api/v1/orderBooks?"
+  ]
+}

@@ -86,6 +86,10 @@ pub struct Settings {
     pub tick_interval_ms: u64,
     /// Reconciliation interval.
     pub reconcile_interval_ms: u64,
+    /// How long resting PAPER and SHADOW orders reuse a Market quote
+    /// between ticks with the HTTP market gateway (0: one quote per
+    /// instrument and tick; the DEMO market is always read per tick).
+    pub sim_quote_interval_ms: u64,
     /// Outbox delivery interval.
     pub outbox_interval_ms: u64,
     /// Kill-switch enforcement interval.
@@ -329,6 +333,7 @@ impl Settings {
             inline_dispatch: true,
             tick_interval_ms: millis("JOSEPH_TICK_INTERVAL_MS", 1_000)?,
             reconcile_interval_ms: millis("JOSEPH_RECONCILE_INTERVAL_MS", 10_000)?,
+            sim_quote_interval_ms: millis("JOSEPH_SIM_QUOTE_INTERVAL_MS", 3_000)?,
             outbox_interval_ms: millis("JOSEPH_OUTBOX_INTERVAL_MS", 500)?,
             kill_switch_interval_ms: millis("JOSEPH_KILL_SWITCH_INTERVAL_MS", 5_000)?,
             stream_heartbeat_ms: seconds_to_ms(heartbeat_s),
@@ -403,6 +408,7 @@ impl Settings {
             inline_dispatch: true,
             tick_interval_ms: 1_000,
             reconcile_interval_ms: 10_000,
+            sim_quote_interval_ms: 3_000,
             outbox_interval_ms: 500,
             kill_switch_interval_ms: 5_000,
             stream_heartbeat_ms: 200,

@@ -560,9 +560,10 @@ async fn coinbase_history_pages_by_time_range() {
 }
 
 /// Serves Kraken's retained bars, reports older windows as gaps and maps errors.
+/// A REST bar is final once Kraken's data has settled, 15 s after its end.
 #[tokio::test]
 async fn kraken_history_serves_retained_bars() {
-    let harness = setup(FIRST + 10 * ONE_MINUTE + 1_000).await;
+    let harness = setup(FIRST + 10 * ONE_MINUTE + 15_000).await;
     let (status, body) = candles(
         harness.api,
         "instrument_id=kraken:spot:XBTUSD&tf=1m&limit=5",
@@ -741,11 +742,24 @@ async fn coinbase_streams_by_polling() {
     assert_eq!(polled["payload"]["feed_state"], "POLL");
     assert_eq!(polled["payload"]["source"], "coinbase.rest");
     assert_eq!(polled["payload"]["is_final"], false);
+    // The bar closes only once Coinbase's lagging candles have settled.
     harness
         .venues
         .now
         .store(FIRST + ONE_MINUTE + 1, Ordering::SeqCst);
-    let closed = next_event(&mut socket).await;
+    let next = next_event(&mut socket).await;
+    assert!(next["payload"]["start_ms"] != FIRST || next["payload"]["is_final"] == false);
+    harness
+        .venues
+        .now
+        .store(FIRST + ONE_MINUTE + 15_000, Ordering::SeqCst);
+    let mut closed = next_event(&mut socket).await;
+    for _ in 0..4 {
+        if closed["payload"]["start_ms"] == FIRST {
+            break;
+        }
+        closed = next_event(&mut socket).await;
+    }
     assert_eq!(closed["payload"]["start_ms"], FIRST);
     assert_eq!(closed["payload"]["is_final"], true);
 }

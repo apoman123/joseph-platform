@@ -1,0 +1,68 @@
+{
+  "description": "GET /0/public/Depth replies: a book (venue time from the newest level), an unknown pair and a throttle.",
+  "instrument_id": "kraken:spot:ETHUSD",
+  "params": {
+    "symbol": "ETH/USD"
+  },
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000003000,
+      "status": 200,
+      "text": "{\"error\":[],\"result\":{\"XETHZUSD\":{\"asks\":[[\"2000.20000\",\"0.500\",1700000001],[\"2000.30000\",\"1.000\",1699999990]],\"bids\":[[\"2000.10000\",\"2.000\",1700000002],[\"1999.90000\",\"0.250\",1699999000]]}}}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000003100,
+      "status": 200,
+      "text": "{\"error\":[\"EQuery:Unknown asset pair\"]}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000003200,
+      "status": 200,
+      "text": "{\"error\":[\"EAPI:Rate limit exceeded\"]}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000003300,
+    "depth": 2,
+    "stale_after_ms": 5000,
+    "source": "kraken.rest"
+  },
+  "book": {
+    "instrument_id": "kraken:spot:ETHUSD",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000002000,
+    "received_at_ms": 1700000003000,
+    "bids": [
+      [
+        "2000.1",
+        "2"
+      ],
+      [
+        "1999.9",
+        "0.25"
+      ]
+    ],
+    "asks": [
+      [
+        "2000.2",
+        "0.5"
+      ],
+      [
+        "2000.3",
+        "1"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "kraken.rest",
+    "checksum_verified": null
+  }
+}

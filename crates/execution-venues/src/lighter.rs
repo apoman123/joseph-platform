@@ -43,6 +43,7 @@ use joseph_execution_core::ports::{
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::catalog;
 use crate::errors;
@@ -95,6 +96,13 @@ const PERMISSION: &[i64] = &[21120, 21108, 21109, 21110, 20013, 21136, 52002];
 const RATE: &[i64] = &[23000, 21506, 30009, 30010];
 /// Invalid-nonce errors (refetch and re-sign once).
 const NONCE: &[i64] = &[21104, 21105];
+/// `check_client` problems that are the venue's answer about the key (not
+/// registered at the index, or a different key), not a failed lookup.
+const KEY_ANSWERS: &[&str] = &["no api key returned for index", "does not match"];
+/// Largest scaled price or trigger price: Python's SDK passes them to the
+/// native signer as ctypes `c_int`, which would silently keep only the low
+/// bits of a larger value, so both services refuse them.
+pub const MAX_PRICE: i128 = (1 << 31) - 1;
 /// Unknown-order errors.
 const NOT_FOUND: &[i64] = &[21600, 21709, 21715, 21707];
 /// Price errors.
@@ -294,6 +302,9 @@ pub struct Lighter {
     /// Registered public keys by `(account, key index)`: the native
     /// signer's cache of `/api/v1/apikeys` answers.
     api_keys: Mutex<HashMap<(i64, u8), String>>,
+    /// The Joseph account and key digest signing for each `(account, key
+    /// index)`, like Python's native signer registry (one key per pair).
+    signer_keys: Mutex<HashMap<(i64, u8), (String, String)>>,
 }
 
 impl std::fmt::Debug for Lighter {
@@ -330,6 +341,7 @@ impl Lighter {
             clients: Mutex::new(HashMap::new()),
             markets: Mutex::new(HashMap::new()),
             api_keys: Mutex::new(HashMap::new()),
+            signer_keys: Mutex::new(HashMap::new()),
         }
     }
 
@@ -357,13 +369,47 @@ impl Lighter {
 
     /// Returns the native signer of `session`, creating it on first use.
     ///
+    /// Python's native library keeps one signer per `(account index, API
+    /// key index)` for the whole process, so a second Joseph account with a
+    /// different key for the same pair is refused (the same account may
+    /// replace its own key); Rust refuses it the same way.
+    ///
     /// # Errors
     ///
     /// `AUTH_SCOPE_MISSING` when the signer refuses the key or account
-    /// index (Python reports the SDK's exception class only).
+    /// index (Python reports the SDK's exception class only), or when
+    /// another Joseph account holds a different key for the pair.
     fn signer(&self, session: &LighterSession) -> PortResult<Arc<TxSigner>> {
         if let Some(signer) = session.state().signer.as_ref() {
             return Ok(Arc::clone(signer));
+        }
+        let pair = (session.account_index, session.api_key_index);
+        let key = session.base.credentials.get("api_private_key");
+        let normalized = key.trim().to_lowercase();
+        let digest = data_encoding::HEXLOWER.encode(&Sha256::digest(
+            normalized
+                .strip_prefix("0x")
+                .unwrap_or(&normalized)
+                .as_bytes(),
+        ));
+        {
+            let mut keys = lock(&self.signer_keys);
+            if let Some((owner, held)) = keys.get(&pair)
+                && *owner != session.base.account_id
+                && *held != digest
+            {
+                return Err(ExecutionError::adapter_unavailable(
+                    ErrorCode::AuthScopeMissing,
+                    format!(
+                        "Lighter account {} API key index {} is already used with a different \
+                         key by account {owner}; the signer keeps one key per account and key \
+                         index",
+                        pair.0, pair.1
+                    ),
+                ));
+            }
+            keys.retain(|other, (owner, _)| *owner != session.base.account_id || *other == pair);
+            keys.insert(pair, (session.base.account_id.clone(), digest));
         }
         let chain = if session.base.sandbox {
             TESTNET_CHAIN_ID
@@ -523,18 +569,15 @@ impl Lighter {
             })
     }
 
-    /// Finds the symbol of `market_id` (the id itself when unknown).
-    async fn symbol_of_market(
-        &self,
-        session: &LighterSession,
-        market_id: i64,
-    ) -> PortResult<String> {
-        Ok(self
-            .markets_of(session.base.sandbox)
-            .await?
-            .iter()
-            .find(|m| m.market_id == market_id)
-            .map_or_else(|| market_id.to_string(), |m| m.symbol.clone()))
+    /// Finds the symbol of `market_id` in the cached markets, without I/O
+    /// (the id itself when unknown). The stream's login loads the markets,
+    /// so the parser never fetches them; a stale cache still names old
+    /// markets.
+    fn cached_symbol(&self, session: &LighterSession, market_id: i64) -> String {
+        lock(&self.markets)
+            .get(&session.base.sandbox)
+            .and_then(|(_, markets)| markets.iter().find(|m| m.market_id == market_id))
+            .map_or_else(|| market_id.to_string(), |m| m.symbol.clone())
     }
 
     /// Signs with the next nonce and posts `/api/v1/sendTx`; returns the
@@ -622,9 +665,12 @@ impl Lighter {
                 *nonce_slot = None;
                 return Err(error);
             }
-            if number_in(code, NONCE) && attempt == 0 {
+            if number_in(code, NONCE) {
+                // Refetch: a rejected nonce is never used again.
                 *nonce_slot = None;
-                continue;
+                if attempt == 0 {
+                    continue;
+                }
             }
             return Err(error);
         }
@@ -725,6 +771,40 @@ impl Lighter {
                  on api key {index}"
             )),
         }
+    }
+
+    /// Tells a failed key lookup from a refused key: the signer reports
+    /// every `/api/v1/apikeys` failure the same way, so the request is
+    /// repeated through the adapter's client.
+    ///
+    /// # Errors
+    ///
+    /// `VENUE_UNAVAILABLE` when the request fails on the network or over
+    /// HTTP (a non-200 answer).
+    async fn check_reachable(&self, session: &LighterSession, problem: &str) -> PortResult<()> {
+        let unavailable = || {
+            errors::unavailable(format!(
+                "lighter could not check the API key: the venue did not answer ({})",
+                pyjson::head(problem, 120)
+            ))
+        };
+        let query = format!("account_index={}", session.account_index);
+        let costs = [("requests", 1)];
+        let reply = self
+            .client(session.base.sandbox)?
+            .request(Request {
+                method: "GET",
+                path: "/api/v1/apikeys",
+                query: &query,
+                costs: &costs,
+                ..Request::default()
+            })
+            .await
+            .map_err(|_| unavailable())?;
+        if reply.status != 200 {
+            return Err(unavailable());
+        }
+        Ok(())
     }
 
     /// Reads `GET /api/v1/account?by=index` of `session`.
@@ -980,6 +1060,7 @@ impl Lighter {
                     .trigger_price
                     .ok_or_else(|| missing("a trigger price"))?;
                 trigger = scaled(trigger_price, market.price_decimals)
+                    .filter(|t| *t <= MAX_PRICE)
                     .ok_or_else(|| off_grid("trigger price"))?;
                 if stop == OrderType::StopMarket {
                     let worst = trigger_price * band(self.ctx.options().market_slippage_bps, buy);
@@ -1004,7 +1085,7 @@ impl Lighter {
         };
         let scaled_price = price
             .and_then(|p| scaled(p, market.price_decimals))
-            .filter(|p| *p > 0)
+            .filter(|p| *p > 0 && *p <= MAX_PRICE)
             .ok_or_else(|| off_grid("price"))?;
         Ok((
             scaled_price,
@@ -1106,7 +1187,7 @@ impl Lighter {
                 let mut named = fields.clone();
                 if !named.contains_key("symbol") {
                     let market = pyjson::int_field(row, "market_id", -1, VENUE)?;
-                    let symbol = self.symbol_of_market(session, market).await?;
+                    let symbol = self.cached_symbol(session, market);
                     named.insert("symbol".to_owned(), Value::String(symbol));
                 }
                 updates.push(StreamUpdate::position(
@@ -1287,7 +1368,13 @@ impl VenueProtocol for Lighter {
         ) else {
             return Some("account_index and api_key_index must be integers".to_owned());
         };
-        if account < 0 || !(4..=254).contains(&key_index) {
+        if account <= 0 {
+            return Some(
+                "account_index must be a positive integer (Lighter's signer refuses 0 and below)"
+                    .to_owned(),
+            );
+        }
+        if !(4..=254).contains(&key_index) {
             return Some(
                 "api_key_index must be 4-254 (0-3 are reserved for Lighter's own apps)".to_owned(),
             );
@@ -1318,6 +1405,9 @@ impl VenueProtocol for Lighter {
     async fn probe_permissions(&self, session: &LighterSession) -> PortResult<Vec<String>> {
         let signer = self.signer(session)?;
         if let Some(problem) = self.check_client(session, &signer).await {
+            if !KEY_ANSWERS.iter().any(|answer| problem.contains(answer)) {
+                self.check_reachable(session, &problem).await?;
+            }
             return Err(errors::venue_permission(
                 &format!(
                     "permission missing: this API key is not registered for account {} at index \
@@ -1529,6 +1619,20 @@ impl VenueProtocol for Lighter {
         trigger_price: Option<Decimal>,
         quantity_base: Option<Decimal>,
     ) -> PortResult<VenueOrderState> {
+        for (value, what) in [
+            (quantity_base, "quantity"),
+            (limit_price, "price"),
+            (trigger_price, "trigger price"),
+        ] {
+            if value.is_some_and(|v| v <= Decimal::ZERO) {
+                return Err(errors::order_rejected(
+                    &format!("{what} must be positive"),
+                    VENUE,
+                    None,
+                    ErrorCode::ValidationFailed,
+                ));
+            }
+        }
         let rows = self.account_orders(session, client_order_id).await?;
         let Some(row) = rows.first() else {
             return Err(errors::order_rejected(
@@ -1539,7 +1643,8 @@ impl VenueProtocol for Lighter {
             ));
         };
         let market = self.market_of_order(session, client_order_id).await?;
-        let or_row = |given: Option<Decimal>, key: &str| match given.filter(|v| !v.is_zero()) {
+        // A value not given keeps the order's.
+        let or_row = |given: Option<Decimal>, key: &str| match given {
             Some(value) => Ok(value),
             None => wire::dec(get(row, key)),
         };
@@ -1548,8 +1653,8 @@ impl VenueProtocol for Lighter {
         let trigger = or_row(trigger_price, "trigger_price")?;
         let (Some(base), Some(scaled_price), Some(scaled_trigger)) = (
             scaled(size, market.size_decimals),
-            scaled(price, market.price_decimals),
-            scaled(trigger, market.price_decimals),
+            scaled(price, market.price_decimals).filter(|p| *p <= MAX_PRICE),
+            scaled(trigger, market.price_decimals).filter(|t| *t <= MAX_PRICE),
         ) else {
             return Err(errors::order_rejected(
                 "amendment is off the market grid",
@@ -1661,12 +1766,15 @@ impl StreamDriver for LighterStream {
         Box::pin(std::future::ready(Ok(url)))
     }
 
-    /// Subscribes the account channels with the auth token.
+    /// Loads the markets (position pushes may carry only a market id, and
+    /// the parser does no I/O), then subscribes the account channels with
+    /// the auth token.
     fn on_open<'a>(
         &'a self,
         connection: &'a mut dyn WsConnection,
     ) -> BoxFuture<'a, PortResult<()>> {
         Box::pin(async move {
+            self.protocol.markets_of(self.session.base.sandbox).await?;
             let account = self.session.account_index;
             let token = self.protocol.token(&self.session)?;
             for channel in [
@@ -1700,6 +1808,54 @@ impl StreamDriver for LighterStream {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Like Python's native signer registry, a second Joseph account with
+    /// a different key for the same `(account index, key index)` is
+    /// refused; the same key, the holder's own new key and another pair
+    /// are accepted.
+    #[test]
+    fn one_key_per_signer_pair() {
+        let lighter = Lighter::new(VenueDeps::new(
+            Arc::new(crate::credentials::StaticCredentials::single("acct", &[])),
+            Arc::new(joseph_execution_core::memory::ManualClock::new(
+                1_795_000_000_000,
+            )),
+            crate::runtime::VenueRuntime::new().unwrap(),
+        ));
+        let session = |account: &str, key: &str, index: &str| {
+            let fields = [
+                ("api_private_key", key),
+                ("account_index", index),
+                ("api_key_index", "4"),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+            lighter.new_session(SessionBase {
+                account_id: account.to_owned(),
+                credentials: crate::credentials::VenueCredentials::new(fields, None),
+                sandbox: false,
+                stream: Arc::default(),
+            })
+        };
+        let first = "11".repeat(40);
+        let other = "22".repeat(40);
+        assert!(lighter.signer(&session("acct", &first, "21")).is_ok());
+        assert!(
+            lighter
+                .signer(&session("same", &format!("0x{first}"), "21"))
+                .is_ok()
+        );
+        let refused = lighter.signer(&session("other", &other, "21")).unwrap_err();
+        assert_eq!(refused.code, ErrorCode::AuthScopeMissing);
+        assert!(
+            refused
+                .message
+                .contains("already used with a different key")
+        );
+        assert!(lighter.signer(&session("same", &other, "21")).is_ok());
+        assert!(lighter.signer(&session("third", &first, "22")).is_ok());
+    }
 
     /// Maps every error family like Python.
     #[test]

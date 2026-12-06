@@ -46,8 +46,10 @@ Protocol facts this module relies on:
   are reported as ``permission missing``.
 * Sizes are contracts: base quantity = ``vol * contractSize`` (contract
   ``detail``); ``externalOid`` holds at most 32 characters.
-* Limits: create/plan order 4 per 2 s, cancels and queries 20 per 2 s,
-  contract detail 1 per 5 s (cached).
+* Limits: MEXC documents 20 per 2 s for each order, plan order, cancel and
+  query endpoint and 1 per 5 s for contract detail (cached). Joseph keeps
+  creates (orders and plan orders) to 4 per 2 s and gives cancels (orders
+  and plan orders) and queries a 20 per 2 s budget each.
 * ``side``: 1 open long, 2 close short, 3 open short, 4 close long; ``type``
   1 limit, 2 post-only, 3 IOC, 4 FOK, 5 market; ``openType`` 1 isolated,
   2 cross; ``positionMode`` 2 one-way. One-way mode does not support limit
@@ -59,6 +61,7 @@ Protocol facts this module relies on:
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import decimal
 import json
@@ -90,6 +93,9 @@ WS_PROTOBUF_URL = f"{WS_URL}?Trans-Protocol=Protobuf"
 """Protobuf endpoint (requests, acks and errors stay JSON text)."""
 # Contract detail allows one request per 5 s; sizes rarely change.
 _DETAIL_TTL_S = 3600.0
+IDLE_TIMEOUT_S = 60.0
+"""Seconds without a frame before the private stream reconnects; the login
+waits at most this long for each answer frame."""
 # MEXC order ``state`` values; any other value (5, invalid) counts as
 # rejected.
 _STATUS = {
@@ -143,13 +149,30 @@ def budgets() -> list[ratelimit.Budget]:
     """Returns the documented per-key budgets.
 
     Returns:
-        ``create`` (4/2 s) and ``query`` (20/2 s). The contract detail
-        budget (1/5 s) belongs to the shared REST client.
+        ``create`` (4/2 s), ``cancel`` (20/2 s) and ``query`` (20/2 s).
+        The contract detail budget (1/5 s) belongs to the shared REST
+        client.
     """
     return [
         ratelimit.Budget("create", 4, 2.0),
+        ratelimit.Budget("cancel", 20, 2.0),
         ratelimit.Budget("query", 20, 2.0),
     ]
+
+
+def _has_oid(oid: object) -> bool:
+    """Tells whether a venue order id is real.
+
+    MEXC sends ``0`` or ``"0"`` for an order id it has not assigned (a
+    plan that has not triggered), so neither is ever mapped.
+
+    Args:
+        oid: ``orderId`` value.
+
+    Returns:
+        False for ``None``, ``""``, ``0`` and ``"0"``.
+    """
+    return oid not in (None, "", 0, "0")
 
 
 def map_error(  # noqa: PLR0911 - one return per error family.
@@ -268,9 +291,13 @@ def _fill(
         ts: Deal time, UTC epoch milliseconds.
 
     Returns:
-        Fill (fee positive when paid).
+        Fill (fee positive when paid). MEXC documents ``isTaker``
+        (``order_deals``; ``taker`` in its ``deal_details`` example) as
+        "is it taker order", so a fill is a taker fill only when the
+        venue says so; a row with neither flag is a maker fill.
     """
-    taker = row.get("isTaker", row.get("taker", True))
+    flag = row.get("isTaker")
+    taker = row.get("taker") if flag is None else flag
     return trading.VenueFill(
         exchange_fill_id=str(row.get("id")),
         client_order_id=cid,
@@ -328,7 +355,7 @@ def _plan_update(
     if cid is None:
         return []
     oid = data.get("orderId")
-    if oid not in (None, "", 0, "0"):
+    if _has_oid(oid):
         session.order_ids[str(oid)] = cid
     status = _PLAN_STATUS.get(int(data.get("state", 1)), _State.REJECTED)
     if status is _State.ACKNOWLEDGED:
@@ -484,7 +511,7 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             path: Path.
             params: GET parameters (sorted for signing).
             body: POST JSON body (object or array).
-            budget: ``create`` or ``query``.
+            budget: ``create``, ``cancel`` or ``query``.
 
         Returns:
             ``data``.
@@ -570,7 +597,7 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             oid: Venue order id.
         """
         session.symbols[cid] = symbol
-        if oid not in (None, "", 0):
+        if _has_oid(oid):
             session.order_ids[str(oid)] = cid
 
     def _cid(self, session: MexcSession, external: object, oid: object) -> str:
@@ -589,7 +616,7 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             return known
         text = str(external or "")
         cid = (wire.client_id_of_compact(text) or text) if text else str(oid)
-        if oid not in (None, ""):
+        if _has_oid(oid):
             session.order_ids[str(oid)] = cid
         return cid
 
@@ -663,7 +690,11 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
                 "mode to trade with Joseph",
             )
         await self._private(
-            session, "POST", "/api/v1/private/order/cancel", body=[0]
+            session,
+            "POST",
+            "/api/v1/private/order/cancel",
+            body=[0],
+            budget="cancel",
         )
         return (
             "One-way position mode (verified); API order permission granted.",
@@ -683,7 +714,8 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             session: Session.
 
         Returns:
-            Snapshot.
+            Snapshot; available margin is ``availableOpen`` (a real ``0``
+            included), ``availableBalance`` only when it is missing.
         """
         rows = await self._private(
             session, "GET", "/api/v1/private/account/assets"
@@ -691,11 +723,12 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
         row: Mapping[str, Any] = next(
             (r for r in rows or [] if r.get("currency") == "USDT"), {}
         )
+        available = row.get("availableOpen")
+        if available in (None, ""):
+            available = row.get("availableBalance")
         return trading.VenueAccountSnapshot(
             equity=wire.dec(row.get("equity")),
-            available_margin=wire.dec(
-                row.get("availableOpen") or row.get("availableBalance")
-            ),
+            available_margin=wire.dec(available),
             currency="USDT",
             ts_ms=self._now_ms(),
         )
@@ -709,7 +742,8 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             session: Session.
 
         Returns:
-            Positions in base units (short negative).
+            Positions in base units (short negative); flat rows are
+            skipped before their contract detail is fetched.
         """
         rows = await self._private(
             session, "GET", "/api/v1/private/position/open_positions"
@@ -717,8 +751,11 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
         result = []
         for row in rows or []:
             symbol = str(row["symbol"])
+            hold = wire.dec(row.get("holdVol"))
+            if hold == 0:
+                continue
             contract = await self.contract(symbol)
-            qty = wire.dec(row.get("holdVol")) * contract.contract_size
+            qty = hold * contract.contract_size
             if qty == 0:
                 continue
             if int(row.get("positionType", 1)) == 2:
@@ -966,7 +1003,9 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
 
         Raises:
             VenuePermissionError: The contract disallows API trading.
-            OrderRejectedError: Size not a whole number of contracts.
+            OrderRejectedError: Size not a whole number of contracts
+                (``INVALID_LOT_SIZE``, also when the contract size is
+                missing or zero).
             AdapterUnavailableError: ``UNSUPPORTED_ORDER_TYPE`` for a
                 post-only market order.
         """
@@ -977,7 +1016,8 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
                 f"permission missing: MEXC disallows API trading on {symbol}",
                 venue=VENUE,
             )
-        vol = request.quantity_base / contract.contract_size
+        size = contract.contract_size
+        vol = request.quantity_base / size if size > 0 else decimals.ZERO
         step = contract.vol_unit
         if vol <= 0 or not decimals.is_multiple(vol, step):
             raise errors.OrderRejectedError(
@@ -1139,6 +1179,7 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
                 "POST",
                 "/api/v1/private/planorder/cancel",
                 body=[{"symbol": symbol, "orderId": int(plan_id)}],
+                budget="cancel",
             )
             return trading.VenueOrderState(
                 client_order_id,
@@ -1160,6 +1201,7 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             "POST",
             "/api/v1/private/order/cancel",
             body=[int(current.exchange_order_id)],
+            budget="cancel",
         )
         for row in results or []:
             code = int(row.get("errorCode", 0))
@@ -1187,6 +1229,11 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
         quantity_base: decimal.Decimal | None,
     ) -> trading.VenueOrderState:
         """Not offered: one-way mode cannot edit limit orders (``2053``).
+
+        ``LiveVenueAdapter.amend_order`` refuses before calling this,
+        because the catalog documents no MEXC amend. The method stays
+        because ``_amend`` is abstract, and it refuses again should the
+        catalog entry ever change without an implementation.
 
         Args:
             session: Session.
@@ -1305,7 +1352,8 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             milliseconds) with HMAC-SHA256 under the API secret, as
             lowercase hex, which MEXC's WebSocket login requires. After it,
             MEXC pushes every personal channel without a subscription. Up
-            to five frames are read for the answer.
+            to five frames are read for the answer, each within the
+            stream's idle timeout.
 
             Args:
                 connection: Connection.
@@ -1313,7 +1361,7 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             Raises:
                 VenuePermissionError: Login refused.
                 AdapterUnavailableError: No login answer within five
-                    frames.
+                    frames, or no frame within the idle timeout.
             """
             key = session.credentials.get("api_key")
             now = str(self._now_ms())
@@ -1333,7 +1381,15 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
                 )
             )
             for _ in range(5):
-                reply = mexc_protobuf.loads(await connection.recv())
+                try:
+                    frame = await asyncio.wait_for(
+                        connection.recv(), IDLE_TIMEOUT_S
+                    )
+                except TimeoutError:
+                    raise errors.AdapterUnavailableError(
+                        "mexc login timed out"
+                    ) from None
+                reply = mexc_protobuf.loads(frame)
                 if not isinstance(reply, Mapping):
                     continue
                 channel = reply.get("channel")
@@ -1358,5 +1414,5 @@ class MexcFuturesAdapter(live.LiveVenueAdapter[MexcSession]):
             resync=resync,
             ping_message=json.dumps({"method": "ping"}),
             ping_interval_s=15.0,
-            idle_timeout_s=60.0,
+            idle_timeout_s=IDLE_TIMEOUT_S,
         )

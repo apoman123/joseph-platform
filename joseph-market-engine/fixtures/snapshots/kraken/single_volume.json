@@ -1,0 +1,42 @@
+{
+  "description": "Ticker of XBTUSD keyed by Kraken's own pair name; volume is today's rolling 24 hours. The ticker's v is set to [\"123.4\"].",
+  "instrument_id": "kraken:spot:XBTUSD",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.kraken.com/0/public/AssetPairs",
+      "status": 200,
+      "body": "{\"error\":[],\"result\":{\"XXBTZUSD\":{\"altname\":\"XBTUSD\",\"wsname\":\"XBT/USD\",\"base\":\"XXBT\",\"quote\":\"ZUSD\",\"pair_decimals\":1,\"lot_decimals\":8,\"ordermin\":\"0.00005\",\"costmin\":\"0.5\",\"tick_size\":\"0.1\",\"status\":\"online\"}}}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
+      "status": 200,
+      "body": "{\"error\":[],\"result\":{\"XXBTZUSD\":{\"a\":[\"45990.20000\",\"1\",\"1.000\"],\"b\":[\"45990.10000\",\"3\",\"3.000\"],\"c\":[\"45990.10000\",\"0.00150000\"],\"v\":[\"123.4\"],\"p\":[\"45800.12345\",\"45700.54321\"],\"t\":[12345,23456],\"l\":[\"45100.00000\",\"45000.00000\"],\"h\":[\"46200.00000\",\"46300.00000\"],\"o\":\"45312.70000\"}}}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "kraken:spot:XBTUSD",
+    "last": "45990.1",
+    "mark": null,
+    "index": null,
+    "best_bid": "45990.1",
+    "best_ask": "45990.2",
+    "spread_pct": "0.000217",
+    "turnover_24h_quote": null,
+    "volume_24h_base": null,
+    "change_24h_pct": null,
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "kraken.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.kraken.com/0/public/AssetPairs?",
+    "GET api.kraken.com/0/public/Ticker?pair=XBTUSD"
+  ]
+}
