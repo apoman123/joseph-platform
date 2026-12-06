@@ -140,7 +140,11 @@ fn burst(api: &Api, price: &str, stop: &AtomicBool) {
     let mut round = 0_u32;
     while !stop.load(Ordering::SeqCst) {
         round += 1;
-        let side = if round.is_multiple_of(2) { "sell" } else { "buy" };
+        let side = if round.is_multiple_of(2) {
+            "sell"
+        } else {
+            "buy"
+        };
         let _ = submit(api, &order(MOCK_BTC, side, "0.001", None));
         if let Some(body) = submit(api, &order(MOCK_BTC, "buy", "0.001", Some(price)))
             && let Some(id) = body["orders"][0]["order_id"].as_str()

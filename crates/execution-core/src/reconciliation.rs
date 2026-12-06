@@ -19,7 +19,8 @@ use crate::memory::lock;
 use crate::oms::audit_log::{AuditEntry, AuditLog, payload};
 use crate::oms::service::Oms;
 use crate::ports::{
-    AdapterResolver, Clock, IdGenerator, Metrics, OrderQuery, PortResult, Store, VenuePosition,
+    AdapterResolver, Clock, IdGenerator, Metrics, OrderQuery, PortResult, Store, TradingAdapter,
+    VenuePosition,
 };
 
 /// Summary of one reconciliation pass.
@@ -153,6 +154,12 @@ impl<S: Store> Reconciler<S> {
     /// non-terminal order among the newest 2,000 is reconciled once per
     /// order mode; an account whose adapter fails is skipped this pass.
     ///
+    /// A difference is flagged only when a second read confirms it: the
+    /// venue (a simulator ticking on another thread, a fill applied by a
+    /// request) can move between pulling its fills and listing its
+    /// positions, so a position that differs is read again, with the
+    /// fills pulled and applied once more, before it counts.
+    ///
     /// # Errors
     ///
     /// Storage failures.
@@ -195,15 +202,20 @@ impl<S: Store> Reconciler<S> {
                 continue;
             };
             let adapter = self.resolver.resolve(account, mode);
-            // since_ms 0 asks for every fill the venue still lists; the OMS
-            // ignores fills it already recorded.
-            let Ok(fills) = adapter.list_recent_fills(&account_id, 0) else {
+            let Some((applied, mut venue_positions)) =
+                self.read_venue(adapter.as_ref(), &account_id)?
+            else {
                 continue;
             };
-            report.fills_applied += self.oms.apply_venue_fills(&account_id, &fills)?;
-            let Ok(venue_positions) = adapter.list_positions(&account_id) else {
-                continue;
-            };
+            report.fills_applied += applied;
+            if self.differs(&account_id, mode, &venue_positions)? {
+                let Some((applied, confirmed)) = self.read_venue(adapter.as_ref(), &account_id)?
+                else {
+                    continue;
+                };
+                report.fills_applied += applied;
+                venue_positions = confirmed;
+            }
             report.unmanaged += self.note_unmanaged(&account_id, &venue_positions);
             let managed: Vec<VenuePosition> = venue_positions
                 .into_iter()
@@ -219,6 +231,59 @@ impl<S: Store> Reconciler<S> {
             self.metrics.increment("reconcile_mismatch_total", &[]);
         }
         Ok(report)
+    }
+
+    /// Pulls every fill `adapter` lists for `account_id`, applies the new
+    /// ones and then lists its positions; `None` when the venue cannot be
+    /// read (the account is skipped this pass).
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    fn read_venue(
+        &self,
+        adapter: &dyn TradingAdapter,
+        account_id: &str,
+    ) -> PortResult<Option<(usize, Vec<VenuePosition>)>> {
+        // since_ms 0 asks for every fill the venue still lists; the OMS
+        // ignores fills it already recorded.
+        let Ok(fills) = adapter.list_recent_fills(account_id, 0) else {
+            return Ok(None);
+        };
+        let applied = self.oms.apply_venue_fills(account_id, &fills)?;
+        Ok(adapter
+            .list_positions(account_id)
+            .ok()
+            .map(|positions| (applied, positions)))
+    }
+
+    /// Whether the managed `venue` positions disagree with the stored
+    /// positions of `account_id` in `mode` (a mismatch or an unexpected
+    /// holding; clearing a flag is not a disagreement).
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    fn differs(
+        &self,
+        account_id: &str,
+        mode: OrderMode,
+        venue: &[VenuePosition],
+    ) -> PortResult<bool> {
+        let managed: Vec<VenuePosition> = venue.iter().filter(|p| p.managed()).cloned().collect();
+        let local: Vec<Position> = self.store.read(|uow| {
+            uow.positions()
+                .list(None, Some(account_id), true)
+                .into_iter()
+                .filter(|p| p.mode == mode)
+                .collect()
+        })?;
+        Ok(compare_positions(&local, &managed).iter().any(|verdict| {
+            matches!(
+                verdict,
+                PositionVerdict::Mismatch { .. } | PositionVerdict::Unexpected { .. }
+            )
+        }))
     }
 
     /// Counts the unmanaged holdings of `account_id` in `venue_positions`,

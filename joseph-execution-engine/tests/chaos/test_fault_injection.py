@@ -9,12 +9,16 @@ unless the venue confirms that it does not have the order.
 
 from __future__ import annotations
 
+import dataclasses
 import decimal
+
+import pytest
 
 from joseph_execution import bootstrap
 from joseph_execution.adapters import paper
 from joseph_execution.domain import enums
 from joseph_execution.domain import intents
+from joseph_execution.ports import trading
 from joseph_execution.testing import harness
 
 _Decimal = decimal.Decimal
@@ -211,6 +215,50 @@ async def test_reconciler_applies_missed_fills_and_flags_mismatch() -> None:
     assert report.cleared == 1
     allowed = await oms.submit_intent(_TENANT_A, _req(), "after-fix")
     assert allowed.decision.allowed
+
+
+async def test_reconciler_flags_only_confirmed_differences(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A difference a second read does not confirm is not flagged.
+
+    The venue can move between pulling its fills and listing its positions
+    (a fill lands in between); the reconciler reads it again before it
+    flags a position. A lasting difference is flagged.
+    """
+    h = harness.build()
+    oms = h.container.services.oms
+    await oms.submit_intent(_TENANT_A, _req(), "k")
+    sim = h.container.paper
+    listed = sim.list_positions
+    skew = [_Decimal("0.001")]
+
+    async def blinking(account_id: str) -> list[trading.VenuePosition]:
+        """Lists positions, skewed once.
+
+        Args:
+            account_id: Account.
+
+        Returns:
+            The simulator's positions, the first time with more of each.
+        """
+        positions = list(await listed(account_id))
+        if skew:
+            extra = skew.pop()
+            positions = [
+                dataclasses.replace(p, signed_qty=p.signed_qty + extra)
+                for p in positions
+            ]
+        return positions
+
+    monkeypatch.setattr(sim, "list_positions", blinking)
+    report = await h.container.services.reconciler.run_once()
+    assert report.mismatches == 0
+    state = sim._acct(harness.PAPER_A)
+    qty, entry = state.positions[harness.BTC]
+    state.positions[harness.BTC] = (qty * 2, entry)
+    report = await h.container.services.reconciler.run_once()
+    assert report.mismatches == 1
 
 
 async def test_cancel_timeout_is_resolved_by_reconciliation() -> None:
