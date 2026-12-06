@@ -114,6 +114,79 @@ pub fn quantum(value: Decimal) -> Decimal {
     Decimal::new(1, scale)
 }
 
+/// Significant digits of Python's default `decimal` context.
+const PYTHON_PRECISION: u32 = 28;
+
+/// Divides like Python's default `decimal` context: the exact quotient
+/// rounded half-even to 28 significant digits.
+///
+/// Plain [`Decimal`] division keeps up to 28 decimal *places*, so a
+/// repeating quotient above 1 gets more significant digits than Python
+/// gives (`10 / 3` is `3.3333333333333333333333333333`, Python
+/// `3.333333333333333333333333333`). Values the services store or serve
+/// (average prices, margins) use this division so both services write and
+/// return the same text. A quotient that needs more than 28 decimal places
+/// or overflows falls back to plain division, the nearest [`Decimal`] can
+/// represent.
+///
+/// # Panics
+///
+/// Panics when `denominator` is zero, like `/`.
+pub fn py_div(numerator: Decimal, denominator: Decimal) -> Decimal {
+    assert!(!denominator.is_zero(), "division by zero");
+    if numerator.is_zero() {
+        return Decimal::ZERO;
+    }
+    let negative = numerator.is_sign_negative() != denominator.is_sign_negative();
+    let divisor = denominator.mantissa().unsigned_abs();
+    let mut remainder = numerator.mantissa().unsigned_abs();
+    // The quotient is digits * 10^exponent.
+    let mut exponent = i64::from(denominator.scale()) - i64::from(numerator.scale());
+    let mut digits = remainder / divisor;
+    remainder %= divisor;
+    // One digit beyond the precision decides the rounding.
+    while remainder != 0 && digit_count(digits) <= PYTHON_PRECISION {
+        remainder *= 10;
+        digits = digits * 10 + remainder / divisor;
+        remainder %= divisor;
+        exponent -= 1;
+    }
+    let mut round_digit = 0;
+    let mut sticky = remainder != 0;
+    while digit_count(digits) > PYTHON_PRECISION {
+        sticky |= round_digit != 0;
+        round_digit = digits % 10;
+        digits /= 10;
+        exponent += 1;
+    }
+    if round_digit > 5 || (round_digit == 5 && (sticky || digits % 2 == 1)) {
+        digits += 1;
+        if digit_count(digits) > PYTHON_PRECISION {
+            digits /= 10;
+            exponent += 1;
+        }
+    }
+    let exact = i128::try_from(digits).ok().and_then(|value| {
+        let signed = if negative { -value } else { value };
+        if exponent <= 0 {
+            let scale = u32::try_from(-exponent).ok().filter(|s| *s <= 28)?;
+            Decimal::try_from_i128_with_scale(signed, scale).ok()
+        } else {
+            let power = u32::try_from(exponent).ok()?;
+            Decimal::from_i128_with_scale(signed, 0).checked_mul(Decimal::from_i128_with_scale(
+                10_i128.checked_pow(power)?,
+                0,
+            ))
+        }
+    });
+    exact.unwrap_or_else(|| numerator / denominator)
+}
+
+/// Returns the number of decimal digits of `value` (0 for 0).
+fn digit_count(value: u128) -> u32 {
+    if value == 0 { 0 } else { value.ilog10() + 1 }
+}
+
 /// Rejects a non-positive `step`.
 ///
 /// # Errors
@@ -191,5 +264,32 @@ mod tests {
         assert_eq!(quantum(d("0.010")), d("0.01"));
         assert_eq!(quantum(d("5")), Decimal::ONE);
         assert_eq!(quantum(d("500")), Decimal::ONE);
+    }
+
+    /// Divides to Python's 28 significant digits, half-even, with the
+    /// quotients `str(Decimal(a) / Decimal(b))` gives in Python.
+    #[test]
+    fn divides_like_python_decimal_context() {
+        let cases = [
+            ("10", "3", "3.333333333333333333333333333"),
+            ("2", "3", "0.6666666666666666666666666667"),
+            (
+                "6557.550393991416309012875536",
+                "3",
+                "2185.850131330472103004291845",
+            ),
+            ("95010.3", "7", "13572.9"),
+            ("1", "4", "0.25"),
+            ("-200.5", "3", "-66.83333333333333333333333333"),
+            ("123456789.123456789", "0.0003", "411522630411.52263"),
+            ("5", "6", "0.8333333333333333333333333333"),
+            ("2.675", "1", "2.675"),
+            ("0", "7", "0"),
+        ];
+        for (a, b, expected) in cases {
+            assert_eq!(fmt(py_div(d(a), d(b))), expected, "{a} / {b}");
+        }
+        // Beyond 28 decimal places Decimal falls back to plain division.
+        assert_eq!(py_div(d("0.01"), d("3")), d("0.01") / d("3"));
     }
 }

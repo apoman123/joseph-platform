@@ -820,7 +820,7 @@ impl PaperVenue {
             let new_qty = qty + delta;
             acct.positions.insert(
                 req.instrument_id.clone(),
-                (new_qty, Some(cost / new_qty.abs())),
+                (new_qty, Some(decimals::py_div(cost, new_qty.abs()))),
             );
         } else {
             let closing = qty.abs().min(quantity);

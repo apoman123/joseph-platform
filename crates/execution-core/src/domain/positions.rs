@@ -6,7 +6,7 @@
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use crate::decimals::{fmt, fmt_optional};
+use crate::decimals::{fmt, fmt_optional, py_div};
 use crate::enums::{OrderMode, OrderSide};
 use crate::ids;
 
@@ -109,7 +109,7 @@ impl Position {
         if current.is_zero() || (current > Decimal::ZERO) == (delta > Decimal::ZERO) {
             let cost = self.entry_price.unwrap_or(Decimal::ZERO) * current.abs();
             let new_qty = current + delta;
-            self.entry_price = Some((cost + price * quantity) / new_qty.abs());
+            self.entry_price = Some(py_div(cost + price * quantity, new_qty.abs()));
             self.signed_qty = new_qty;
             if let Some(lev) = leverage {
                 self.leverage = lev;
@@ -154,7 +154,7 @@ impl Position {
     /// Returns the margin in use: entry notional / leverage, 0 when flat.
     pub fn margin(&self) -> Decimal {
         self.entry_price.map_or(Decimal::ZERO, |entry| {
-            entry * self.quantity() / self.leverage
+            py_div(entry * self.quantity(), self.leverage)
         })
     }
 

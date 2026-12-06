@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use crate::decimals::{fmt, fmt_optional};
+use crate::decimals::{fmt, fmt_optional, py_div};
 use crate::enums::{
     OrderMode, OrderRole, OrderSide, OrderState, OrderType, PriceBasis, TimeInForce,
 };
@@ -375,7 +375,10 @@ impl Order {
             ));
         }
         let previous_cost = self.avg_fill_price.unwrap_or(Decimal::ZERO) * self.filled_base;
-        self.avg_fill_price = Some((previous_cost + fill.price * fill.quantity_base) / new_filled);
+        self.avg_fill_price = Some(py_div(
+            previous_cost + fill.price * fill.quantity_base,
+            new_filled,
+        ));
         self.filled_base = new_filled;
         self.fill_ids.insert(fill.exchange_fill_id.clone());
         if self.state.is_terminal() {
