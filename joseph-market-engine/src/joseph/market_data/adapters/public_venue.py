@@ -165,6 +165,7 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
         ohlcv: tuple[object, object, object, object, object],
         *,
         quote_turnover: object = None,
+        trade_count: int | None = None,
         is_final: bool | None = None,
     ) -> market.Candle:
         """Builds a display-grade candle from one REST row.
@@ -175,6 +176,7 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
             start_ms: Bar start, UTC epoch milliseconds.
             ohlcv: Open, high, low, close and base volume as published.
             quote_turnover: Optional quote turnover as published.
+            trade_count: Optional number of trades as published.
             is_final: Venue finality flag, if the row carries one.
 
         Returns:
@@ -191,6 +193,7 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
             close=base.dec(close),
             base_volume=base.dec(volume),
             quote_turnover=base.opt_dec(quote_turnover),
+            trade_count=trade_count,
             now_ms=self._clock.now_ms(),
             source=self.REST_SOURCE,
             feed_state=quality.FeedState.POLL,

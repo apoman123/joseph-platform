@@ -253,13 +253,15 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
             timeframe: Resolution.
 
         Returns:
-            Display-grade candle; the newest row is the open bar.
+            Display-grade candle with Kraken's trade count; the newest row
+            is the open bar. The VWAP is not a turnover and is dropped.
         """
         return self.rest_candle(
             instrument,
             timeframe,
             int(row[0]) * 1000,
             (row[1], row[2], row[3], row[4], row[6]),
+            trade_count=int(row[7]),
         )
 
     async def fetch_snapshot(
