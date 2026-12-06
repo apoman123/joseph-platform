@@ -13,7 +13,7 @@ dependencies = [
   "websockets>=13,<18",
   "sqlalchemy>=2.0,<3",
   # AES-GCM credential vault.
-  "cryptography>=49.0.0,<51",
+  "cryptography>=49.0.0,<52",
   # MEXC futures WebSocket Protobuf pushes (BSD-3-Clause; decoded with
   # runtime-built descriptors, no generated code).
   "protobuf>=6.31.1,<8",
