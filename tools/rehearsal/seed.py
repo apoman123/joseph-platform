@@ -796,6 +796,111 @@ def run(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR0915 - one scri
     return manifest
 
 
+def leave_loose_ends(
+    execution_url: str, tenants: Sequence[rh_common.Tenant]
+) -> None:
+    """Engages a GLOBAL switch on one tenant and an ACCOUNT one on another.
+
+    Args:
+        execution_url: Execution origin.
+        tenants: Tenants.
+    """
+    rh_execution.kill_switch(
+        execution_url, tenants[0], "GLOBAL", None, True, False, "left engaged"
+    )
+    rh_execution.kill_switch(
+        execution_url,
+        tenants[1],
+        "ACCOUNT",
+        f"acct-paper-{tenants[1].tenant_id}",
+        True,
+        False,
+        "left engaged",
+    )
+
+
+def finish(args: argparse.Namespace) -> dict[str, Any]:
+    """Runs the steps after the live period on an existing dataset.
+
+    For a seed whose live period completed but whose script stopped before
+    the bulk DEMO phase: the databases keep everything written so far.
+
+    Args:
+        args: Command line.
+
+    Returns:
+        Manifest.
+    """
+    paths = _paths(args.backend)
+    out: pathlib.Path = paths["out"]
+    tenants = rh_common.load_tenants(paths["seed"] / "tenants.json")
+    keys = rh_common.read_json(paths["seed"] / "secrets.json")
+    execution_db: rh_common.Database = paths["execution"]
+    catalog = rh_common.read_json(out / "catalog.json")
+    manifest: dict[str, Any] = {
+        "backend": args.backend,
+        "scale": args.scale,
+        "tenants": len(tenants),
+        "finished_separately": args.note,
+        "catalog": {v: len(i) for v, i in catalog.items()},
+        "catalog_total": sum(len(i) for i in catalog.values()),
+        "history_end_ms": rh_common.now_ms() // 86_400_000 * 86_400_000,
+    }
+    if (out / "real_fills.json").exists():
+        manifest["real_fills"] = rh_common.read_json(out / "real_fills.json")
+    execution_url = f"http://127.0.0.1:{args.port + 100}"
+    begin = time.monotonic()
+    execution = rh_common.python_execution(
+        args.port + 100,
+        rh_common.execution_env(execution_db, tenants, keys, None),
+        out / "logs" / "python-execution.log",
+        args.backend,
+    )
+    market = rh_common.python_market(
+        args.port,
+        paths["market"],
+        tenants,
+        out / "logs" / "python-market.log",
+        {"JOSEPH_STRATEGY_INTERVAL_S": "30"},
+    )
+    market.start()
+    execution.start()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            stream = pool.submit(
+                rh_market.record_stream,
+                f"http://127.0.0.1:{args.port}",
+                tenants[0].token,
+                STREAMED,
+                args.live_minutes * 60,
+                out / "stream.jsonl.gz",
+            )
+            manifest["bulk"] = bulk_demo(
+                execution_url, tenants, args.bulk_actions
+            )
+            manifest["stream"] = stream.result()
+        leave_loose_ends(execution_url, tenants)
+        snap = rh_execution.snapshot(execution_url, tenants)
+        manifest["execution_api"] = rh_execution.summarize(snap)
+    finally:
+        rh_common.stop_all()
+    manifest["workspaces"] = len(list((paths["seed"] / "workspaces").glob("*")))
+    manifest["seconds"] = round(time.monotonic() - begin, 1)
+    manifest["venue_requests"] = rh_common.venue_requests(
+        out / "logs" / "python-market.log"
+    )
+    manifest["rows"] = {
+        "market": rh_common.row_counts(paths["market"]),
+        "execution": rh_common.row_counts(execution_db),
+    }
+    manifest["bytes"] = {
+        "market": rh_common.size_bytes(paths["market"]),
+        "execution": rh_common.size_bytes(execution_db),
+    }
+    rh_common.write_json(out / "manifest.json", manifest)
+    return manifest
+
+
 def main() -> int:
     """Parses arguments and builds the dataset.
 
@@ -829,12 +934,18 @@ def main() -> int:
         action="store_true",
         help="do not backfill the reference history (it is shared)",
     )
+    parser.add_argument(
+        "--finish-only",
+        action="store_true",
+        help="run only the steps after the live period on existing data",
+    )
+    parser.add_argument("--note", default="", help="manifest note")
     args = parser.parse_args()
     rh_common.exit_on_sigterm()
     rh_common.setup_logging(
         rh_common.DATA_ROOT / "seed" / args.backend / "logs" / "seed.log"
     )
-    manifest = run(args)
+    manifest = finish(args) if args.finish_only else run(args)
     sys.stdout.write(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     return 0
 

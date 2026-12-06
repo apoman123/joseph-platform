@@ -793,7 +793,11 @@ async def _record(
     seconds: float,
     sink: list[dict[str, Any]],
 ) -> None:
-    """Records envelopes of one socket until the time is up.
+    """Records envelopes until the time is up, resuming dropped sockets.
+
+    A dropped socket reconnects and resubscribes with the last sequence
+    seen, as the Terminal does; each drop is recorded as a ``{"recv_ms",
+    "dropped"}`` row.
 
     Args:
         ws_url: Stream URL with token.
@@ -802,18 +806,35 @@ async def _record(
         sink: Receives ``{"recv_ms", "envelope"}`` rows.
     """
     deadline = time.monotonic() + seconds
-    async with websockets.connect(ws_url, max_size=2**24) as socket:
-        await socket.send(
-            json.dumps({"action": "subscribe", "channels": list(channels)})
-        )
-        while (left := deadline - time.monotonic()) > 0:
-            try:
-                raw = await asyncio.wait_for(socket.recv(), timeout=left)
-            except TimeoutError:
-                break
-            sink.append(
-                {"recv_ms": rh_common.now_ms(), "envelope": json.loads(raw)}
-            )
+    last_sequence = None
+    while deadline - time.monotonic() > 0:
+        try:
+            async with websockets.connect(ws_url, max_size=2**24) as socket:
+                await socket.send(
+                    json.dumps(
+                        {
+                            "action": "subscribe",
+                            "channels": list(channels),
+                            "last_sequence": last_sequence,
+                        }
+                    )
+                )
+                while (left := deadline - time.monotonic()) > 0:
+                    try:
+                        raw = await asyncio.wait_for(
+                            socket.recv(), timeout=left
+                        )
+                    except TimeoutError:
+                        break
+                    envelope = json.loads(raw)
+                    if envelope.get("sequence"):
+                        last_sequence = envelope["sequence"]
+                    sink.append(
+                        {"recv_ms": rh_common.now_ms(), "envelope": envelope}
+                    )
+        except (websockets.exceptions.WebSocketException, OSError) as err:
+            sink.append({"recv_ms": rh_common.now_ms(), "dropped": str(err)})
+            await asyncio.sleep(1.0)
 
 
 def record_stream(
@@ -853,7 +874,10 @@ def record_stream(
     types: dict[str, int] = {}
     finals: dict[str, int] = {}
     sequences = []
+    drops = [row["dropped"] for row in rows if "dropped" in row]
     for row in rows:
+        if "dropped" in row:
+            continue
         envelope = row["envelope"]
         kind = envelope.get("type", "?")
         types[kind] = types.get(kind, 0) + 1
@@ -870,4 +894,5 @@ def record_stream(
         "sequence_first": min(sequences, default=0),
         "sequence_last": max(sequences, default=0),
         "sequence_increasing": sequences == sorted(sequences),
+        "drops": drops,
     }
