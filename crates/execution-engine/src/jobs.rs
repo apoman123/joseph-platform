@@ -67,18 +67,21 @@ pub fn pump_simulators(engine: &Engine) -> PortResult<usize> {
 }
 
 /// Moves every DEMO mark by a random step of at most `max_bps` basis
-/// points either way (Python `StaticMarketDataGateway.walk`).
+/// points either way (Python `StaticMarketDataGateway.walk`); does nothing
+/// with the HTTP gateway.
 pub fn walk(engine: &Engine, max_bps: i64) {
+    let Some(market) = engine.demo_market.as_ref() else {
+        return;
+    };
     if max_bps <= 0 {
         return;
     }
     let random = SystemRandom::new();
     for instrument_id in &engine.walk_instruments {
-        let Some(mark) = joseph_execution_core::oms::valuation::quote_or_none(
-            engine.market.as_ref(),
-            instrument_id,
-        )
-        .and_then(|q| q.mark) else {
+        let Some(mark) =
+            joseph_execution_core::oms::valuation::quote_or_none(market.as_ref(), instrument_id)
+                .and_then(|q| q.mark)
+        else {
             continue;
         };
         let mut bytes = [0u8; 8];
@@ -88,9 +91,7 @@ pub fn walk(engine: &Engine, max_bps: i64) {
         let span = u64::try_from(2 * max_bps + 1).unwrap_or(1);
         let offset = i64::try_from(u64::from_le_bytes(bytes) % span).unwrap_or(0);
         let step = Decimal::from(offset - max_bps) / Decimal::from(10_000);
-        engine
-            .market
-            .set_mark(instrument_id, mark * (Decimal::ONE + step), 1, None);
+        market.set_mark(instrument_id, mark * (Decimal::ONE + step), 1, None);
     }
 }
 

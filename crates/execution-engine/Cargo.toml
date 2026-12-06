@@ -19,6 +19,7 @@ axum.workspace = true
 data-encoding.workspace = true
 futures-util.workspace = true
 joseph-execution-core = { path = "../execution-core" }
+reqwest.workspace = true
 ring.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
@@ -29,5 +30,4 @@ tokio = { workspace = true, features = ["signal"] }
 
 [dev-dependencies]
 jsonschema = { workspace = true, features = ["arbitrary-precision"] }
-reqwest.workspace = true
 tokio-tungstenite.workspace = true

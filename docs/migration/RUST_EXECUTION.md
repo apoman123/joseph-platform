@@ -56,7 +56,8 @@ and an ephemeral vault key, every other environment must set
 | `JOSEPH_BACKGROUND_TASKS` | `true` | Runs the loops below. |
 | `JOSEPH_TICK_INTERVAL_MS`, `JOSEPH_OUTBOX_INTERVAL_MS`, `JOSEPH_RECONCILE_INTERVAL_MS`, `JOSEPH_KILL_SWITCH_INTERVAL_MS` | 1000, 500, 10000, 5000 | Loop intervals (outbox and kill switch are new names; Python hard-codes 500 ms and has no enforcement loop). |
 | `JOSEPH_STREAM_HEARTBEAT_S`, `JOSEPH_DEMO_WALK_BPS` | 15, 3 | Stream heartbeat; DEMO mark walk. |
-| `JOSEPH_MARKET_GATEWAY` | `static` | Only `static` (the DEMO market) is ported; `http` is refused at startup. |
+| `JOSEPH_MARKET_GATEWAY` | `static` | `static` (the built-in DEMO market) or `http` (the Market service). |
+| `JOSEPH_MARKET_URL` | `http://localhost:8000` | Market service base URL of the `http` gateway. |
 
 Background loops (graceful shutdown on SIGINT/SIGTERM: the server stops
 accepting, running passes finish, nothing in flight is cut off):
@@ -75,6 +76,8 @@ accepting, running passes finish, nothing in flight is cut off):
 | `adapters/persistence/{schema,sql}.py` | `storage` (`schema`, `repos`, `url`, `pyjson`) |
 | `adapters/vault.py` | `vault` |
 | `adapters/step_up.py` | `step_up` |
+| `adapters/market_http.py` | `market_http` |
+| `adapters/market_static.py` | `joseph_execution_core::demo_market` |
 | `adapters/shadow.py` | `shadow` |
 | `adapters/resolver.py`, `adapters/venues/base.FailClosedVenueAdapter`, venue `DOCUMENTED` capabilities | `resolver` |
 | `api/{app,auth,errors,schemas}.py`, `api/routers/*.py` | `api` (`mod`, `error`, `validate`, `routes`, `stream`) |
@@ -99,6 +102,7 @@ accepting, running passes finish, nothing in flight is cut off):
 | Validation | Pydantic rules and messages of `api/schemas.py` (extra fields, patterns, lengths, literals, lax booleans and integers, `body.<path>` locations, JSON decode position). |
 | PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). |
 | LIVE | Gates only: preview token, global gate, arming, consent; all adapters fail closed. |
+| Market gateway | `static` (DEMO) and `http`. The HTTP gateway sends the Python requests (`/v1/instruments?venue=&q=<native>` with an exact id match, `/v1/market/snapshot`, `/v1/market/orderbook?depth=`, `/v1/calendars/{id}/sessions?from_ms=&to_ms=`, `/v1/candles?tf=1d&limit=5`) without credentials, with a 5 s timeout and no redirects, and keeps the Python caches (instrument metadata 300 s, sessions 1 h per calendar and window hours, previous close 5 min, failures never cached). A transport error, timeout, non-200 status, body that is not JSON or JSON that is not an object answers `None`, so risk sees UNKNOWN and fails closed. |
 | Metrics, user stream | Same Prometheus text and stream envelopes, sequencing, filters, replay window and `snapshot_required`. |
 
 Known differences (all covered or documented by the tests):
@@ -109,8 +113,13 @@ Known differences (all covered or documented by the tests):
 - Repeating quotients in risk-check `observed` texts carry 28 decimals in
   Rust instead of Python's 28 significant digits (core README).
 - `INTERNAL` errors return `internal error` instead of the storage message.
-- `JOSEPH_MARKET_GATEWAY=http`, real venue/broker adapters, private streams
-  and the broker resync loop are not ported (see follow-ups).
+- Real venue/broker adapters, private streams and the broker resync loop
+  are not ported (see follow-ups).
+- A Market response that is JSON but breaks the contract (missing
+  precision field, bad decimal, unknown status or feed state) makes the
+  HTTP gateway return an error where Python raises; the core treats both
+  as unknown market data. httpx's 5 s timeout applies per phase, the Rust
+  one to the whole request.
 - The user stream sends heartbeats when the connection is idle in both
   directions (Python: when no event was sent).
 
@@ -125,6 +134,7 @@ Known differences (all covered or documented by the tests):
 | `tests/vault_vectors.rs` | Python envelopes open, byte-identical sealing, opaque failures, Python opens Rust envelopes (with Python) |
 | `tests/api_goldens.rs` | the HTTP scenario against the Python goldens and the contract schemas |
 | `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
+| `tests/market_http.rs` | HTTP market gateway against a mock Market service: contract parsing (the Python gateway test), request shapes, caches, fail-closed answers (404, 500, not JSON, not an object, redirect, timeout, refused connection), and an engine with `JOSEPH_MARKET_GATEWAY=http` that refuses a preview while the Market is down and prices it once it answers |
 | `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
 
 The Python checks run when `JOSEPH_EXECUTION_PYTHON` names an interpreter
@@ -205,8 +215,6 @@ unit-of-work lock serializes writers inside one process only.
   (IBKR, SinoPac, Cathay) with the broker event pump and resync loop
   (`adapters/brokers`, `bootstrap.pump_brokers`). Until then LIVE stays
   fail-closed and with the Python service.
-- The HTTP market gateway (`adapters/market_http.py`) so the Rust service
-  can price from the Market service instead of the DEMO market.
 - PostgreSQL in CI (`JOSEPH_TEST_POSTGRES_URL`) and a cross-process writer
   lease to enforce the single-writer rule mechanically.
 - Port the Python system tests' execution cases to run against this binary

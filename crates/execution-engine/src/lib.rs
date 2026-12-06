@@ -15,6 +15,7 @@
 //! * [`shadow`], [`resolver`] — the SHADOW recorder and the adapter
 //!   registry (PAPER and SHADOW simulate; LIVE resolves only to fail-closed
 //!   adapters, so nothing here can place a real order);
+//! * [`market_http`] — the HTTP market gateway (`JOSEPH_MARKET_GATEWAY=http`);
 //! * [`jobs`] — background loops (simulator pump, outbox delivery,
 //!   reconciliation, kill-switch enforcement) with graceful shutdown.
 
@@ -23,6 +24,7 @@ pub mod app;
 pub mod config;
 pub mod handover;
 pub mod jobs;
+pub mod market_http;
 pub mod metrics;
 pub mod redact;
 pub mod resolver;
