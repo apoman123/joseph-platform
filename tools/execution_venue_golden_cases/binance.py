@@ -944,13 +944,17 @@ def stream_cases() -> list[dict[str, Any]]:
             "user_stream_with_resync_and_reconnect",
             [step("stream", count=12)],
             http=[
-                answer("POST", "/fapi/v1/listenKey", {"listenKey": "fake-lk-1"}),
+                answer(
+                    "POST", "/fapi/v1/listenKey", {"listenKey": "fake-lk-1"}
+                ),
                 time(),
                 answer("GET", "/fapi/v1/openOrders", []),
                 answer("GET", "/fapi/v1/openAlgoOrders", []),
                 positions,
                 snapshot,
-                answer("POST", "/fapi/v1/listenKey", {"listenKey": "fake-lk-2"}),
+                answer(
+                    "POST", "/fapi/v1/listenKey", {"listenKey": "fake-lk-2"}
+                ),
                 answer(
                     "GET",
                     "/fapi/v1/userTrades",

@@ -1,7 +1,7 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Records request and signing goldens of the Python live venue adapters.
+r"""Records request and signing goldens of the Python live venue adapters.
 
 The Rust venue adapters (``crates/execution-venues``) must send the same
 bytes as the Python adapters (``joseph_execution.adapters.venues``). This
@@ -24,7 +24,7 @@ and every credential is fake.
 
 Run it from the repository root::
 
-    uv run --project joseph-execution-engine python \\
+    uv run --project joseph-execution-engine python \
         tools/execution_venue_goldens.py crates/execution-venues/tests/fixtures
 """
 
@@ -40,6 +40,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+
 from joseph_execution.adapters.venues import binance
 from joseph_execution.adapters.venues import bitget
 from joseph_execution.adapters.venues import catalog
@@ -49,6 +50,7 @@ from joseph_execution.adapters.venues import live
 from joseph_execution.adapters.venues import mexc
 from joseph_execution.adapters.venues import signing
 from joseph_execution.adapters.venues import wire
+from joseph_execution.adapters.venues import ws
 from joseph_execution.domain import decimals
 from joseph_execution.domain import enums
 from joseph_execution.domain import errors
@@ -65,6 +67,11 @@ DROPPED_HEADERS = frozenset(
 )
 """Transport headers whose values differ between HTTP stacks."""
 VENUES = ("binance", "bitget", "mexc")
+JITTER = 0.5
+"""Backoff jitter of every stream (the Rust replay uses the same value).
+
+Reconnect delays move the manual monotonic clock, which rate limits and
+ping schedules read, so a random jitter would make the goldens vary."""
 """Venues with goldens."""
 _ADAPTERS: dict[str, Callable[..., live.LiveVenueAdapter[Any]]] = {
     "binance": binance.BinanceFuturesAdapter,
@@ -165,7 +172,10 @@ class Venue:
                 f"unscripted {request.method} {request.url.path}"
             )
         entry = self._script.pop(0)
-        if (request.method, request.url.path) != (entry["method"], entry["path"]):
+        if (request.method, request.url.path) != (
+            entry["method"],
+            entry["path"],
+        ):
             raise AssertionError(
                 f"expected {entry['method']} {entry['path']}, got "
                 f"{request.method} {request.url.path}"
@@ -426,9 +436,7 @@ async def run_step(  # noqa: PLR0911, PLR0912 - one branch per port call.
                 }
             }
         if op == "cancel_order":
-            state = await adapter.cancel_order(
-                ACCOUNT, args["client_order_id"]
-            )
+            state = await adapter.cancel_order(ACCOUNT, args["client_order_id"])
             return {"result": state_json(state)}
         if op == "amend_order":
             state = await adapter.amend_order(
@@ -588,7 +596,7 @@ def vectors() -> dict[str, Any]:
     Returns:
         Vectors by helper.
     """
-    secret = "fake-secret"
+    secret = "fake-secret"  # noqa: S105 - fake test key, never a real secret
     payloads = [
         "",
         "symbol=BTCUSDT&side=BUY&timestamp=1795000000000",
@@ -699,8 +707,11 @@ def main(argv: list[str]) -> int:
         Exit status.
     """
     if not argv:
-        print(__doc__)
+        sys.stderr.write(f"{__doc__}\n")
         return 2
+    defaults = ws.run_private_stream.__kwdefaults__ or {}
+    defaults["jitter"] = lambda: JITTER
+    ws.run_private_stream.__kwdefaults__ = defaults
     out = pathlib.Path(argv[0])
     out.mkdir(parents=True, exist_ok=True)
     tools = pathlib.Path(__file__).resolve().parent

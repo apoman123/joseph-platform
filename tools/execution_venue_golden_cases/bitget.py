@@ -405,7 +405,9 @@ def negotiation_cases() -> list[dict[str, Any]]:
         case(
             "unhealthy_venue",
             [step("capabilities"), step("health")],
-            http=[answer("GET", "/api/v3/market/time", "<html>busy</html>", 502)],
+            http=[
+                answer("GET", "/api/v3/market/time", "<html>busy</html>", 502)
+            ],
         ),
     ]
 
@@ -503,7 +505,9 @@ def submit_cases() -> list[dict[str, Any]]:
                     ),
                 )
             ],
-            http=[ok("POST", strategy, {"orderId": "77", "clientOid": SL_VENUE})],
+            http=[
+                ok("POST", strategy, {"orderId": "77", "clientOid": SL_VENUE})
+            ],
         ),
         case(
             "stop_limit_on_last_configures",
@@ -693,7 +697,9 @@ def order_cases() -> list[dict[str, Any]]:
                     limit_price="49000.5",
                     quantity_base="0.003",
                 ),
-                step("amend_order", client_order_id="manual-3", limit_price="1"),
+                step(
+                    "amend_order", client_order_id="manual-3", limit_price="1"
+                ),
                 step("amend_order", client_order_id=CID, trigger_price="1"),
                 step("amend_order", client_order_id=SL, limit_price="1"),
             ],
@@ -937,7 +943,9 @@ def stream_cases() -> list[dict[str, Any]]:
         case(
             "private_stream_login_refused",
             [step("stream", count=1)],
-            ws=[{"frames": [{"event": "error", "code": "30005", "msg": "bad"}]}],
+            ws=[
+                {"frames": [{"event": "error", "code": "30005", "msg": "bad"}]}
+            ],
         ),
         case(
             "private_stream_gives_up_without_login",

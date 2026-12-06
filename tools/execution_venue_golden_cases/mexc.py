@@ -352,9 +352,7 @@ def negotiation_cases() -> list[dict[str, Any]]:
             http=[
                 PING,
                 mode(2),
-                fail(
-                    "POST", CANCEL, 702, "Please enable API Key write access"
-                ),
+                fail("POST", CANCEL, 702, "Please enable API Key write access"),
             ],
         ),
         case(
@@ -365,7 +363,11 @@ def negotiation_cases() -> list[dict[str, Any]]:
                 answer(
                     "GET",
                     "/api/v1/private/position/position_mode",
-                    {"success": False, "code": 402, "message": "API key expired"},
+                    {
+                        "success": False,
+                        "code": 402,
+                        "message": "API key expired",
+                    },
                     401,
                 ),
             ],
@@ -888,7 +890,11 @@ def stream_cases() -> list[dict[str, Any]]:
         ok("GET", DEALS, []),
         ok("GET", OPEN, {"resultList": []}),
         ok("GET", POSITIONS, []),
-        ok("GET", ASSETS, [{"currency": "USDT", "equity": 1, "availableOpen": 1}]),
+        ok(
+            "GET",
+            ASSETS,
+            [{"currency": "USDT", "equity": 1, "availableOpen": 1}],
+        ),
     ]
     return [
         case(
@@ -976,7 +982,13 @@ def stream_cases() -> list[dict[str, Any]]:
         case(
             "private_stream_login_refused",
             [step("stream", count=5)],
-            ws=[{"frames": ['{"channel":"rs.error","data":"Invalid signature"}']}],
+            ws=[
+                {
+                    "frames": [
+                        '{"channel":"rs.error","data":"Invalid signature"}'
+                    ]
+                }
+            ],
         ),
         case(
             "private_stream_login_never_acknowledged",
