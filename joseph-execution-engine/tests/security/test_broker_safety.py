@@ -357,21 +357,20 @@ async def test_ibkr_account_numbers_never_reach_orders_audit_or_logs(
     hold = ib.cancelOrder
 
     def _refuse(order: fake_ib.FakeOrder) -> fake_ib.FakeTrade | None:
-        """Leaves the order PendingCancel and refuses the cancel.
+        """Refuses the cancel with a TWS text naming the account.
 
         Args:
             order: Order to cancel.
 
         Returns:
-            The trade, still pending cancel.
+            The trade (ib_async marks it Cancelled with error 10148).
         """
         ib.cancel_mode = "hold"
         trade = hold(order)
-        ib.errorEvent.emit(
+        ib.error(
             order.orderId,
             10148,
             "OrderId cannot be cancelled for account DU1234567.",
-            None,
         )
         return trade
 

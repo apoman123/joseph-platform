@@ -17,11 +17,17 @@
 //! * Orders: MKT, LMT, STP, STP LMT; TIF DAY/GTC/IOC; `outsideRth`; the
 //!   Joseph client order id travels in `orderRef` and is used to find the
 //!   order again after a timeout or restart.
-//! * Events: order status, executions, commission reports (fills wait
-//!   briefly for their commission), errors (201 rejected, 202 canceled,
-//!   1100/1101/1102 connectivity, 100 pacing) and disconnects (jittered
-//!   reconnect followed by a resync of open/completed orders and
-//!   executions).
+//! * Events: order status, open orders (answers to modifications),
+//!   executions, commission reports (fills wait briefly for their
+//!   commission), errors (201 rejected, 202 canceled, refused cancels and
+//!   modifications, 1100/1101/1102 connectivity, 100 pacing) and
+//!   disconnects (jittered reconnect followed by a resync of
+//!   open/completed orders and executions, which rebinds tracked orders to
+//!   the new session's trades).
+//! * Refusals: like `ib_async`, the session marks a trade `Cancelled` on
+//!   any non-warning order error, including IBKR's refusal of a cancel or
+//!   a modification, which leaves the order as it was. The adapter
+//!   recognizes those errors, reports `CONFLICT` and puts the status back.
 //! * Pacing: at most `max_messages_per_s` order-path requests per second
 //!   (IBKR allows 50 messages/s; the client also throttles at 45/s).
 //!
@@ -38,7 +44,7 @@ pub mod session;
 pub mod wire;
 
 use std::collections::hash_map::RandomState;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -158,6 +164,15 @@ struct Inner {
     order_errors: HashMap<i64, (i64, String)>,
     /// Cancel refusals by IBKR order id (masked message).
     cancel_errors: HashMap<i64, String>,
+    /// Modification refusals by IBKR order id (masked message).
+    amend_errors: HashMap<i64, String>,
+    /// Modifications waiting for IBKR's answer: the requested order
+    /// fields as floats, by IBKR order id.
+    amending: HashMap<i64, Vec<(&'static str, f64)>>,
+    /// Modifications IBKR echoed with the requested values.
+    amend_echoes: HashSet<i64>,
+    /// Contract ids of positions outside Nasdaq/NYSE/Cboe BZX stocks.
+    unlisted: HashSet<i64>,
     /// Cancel request times by client order id.
     cancel_requested: HashMap<String, i64>,
     /// Fills waiting for their commission, with their deadline.
@@ -270,6 +285,10 @@ impl IbkrAdapter {
                     instruments: HashMap::new(),
                     order_errors: HashMap::new(),
                     cancel_errors: HashMap::new(),
+                    amend_errors: HashMap::new(),
+                    amending: HashMap::new(),
+                    amend_echoes: HashSet::new(),
+                    unlisted: HashSet::new(),
                     cancel_requested: HashMap::new(),
                     pending_fills: Ordered::default(),
                     events: EventBuffer::new(),
@@ -342,7 +361,8 @@ impl Shared {
         Ok(number)
     }
 
-    /// Connects when needed; a new connection is followed by a resync.
+    /// Connects when needed; a new connection rebinds tracked orders to
+    /// the session's trades and is followed by a resync.
     fn connected(self: &Arc<Self>) -> PortResult<()> {
         {
             let _guard = lock(&self.connect_lock);
@@ -357,7 +377,11 @@ impl Shared {
                     self.config.host, self.config.port
                 )));
             }
-            self.lock().health = HealthState::Healthy;
+            // The new session's trades (open and completed orders) replace
+            // the old ones before any call can use them.
+            let mut inner = self.lock();
+            inner.rebind();
+            inner.health = HealthState::Healthy;
         }
         self.resync_now();
         Ok(())
@@ -544,7 +568,8 @@ impl Shared {
     }
 
     /// Re-reads open and completed orders and executions and buffers
-    /// changes (`_resync`); 0 when the requests fail (logged).
+    /// changes (`_resync`); 0 when the requests fail (logged). Tracked
+    /// orders are rebound to the session's trades ([`Inner::rebind`]).
     fn resync_now(&self) -> usize {
         let mut step = 0;
         let outcome = loop {
@@ -561,9 +586,11 @@ impl Shared {
         };
         if let Err(name) = outcome {
             log("WARNING", &format!("IBKR resync failed: {name}"));
+            self.lock().rebind();
             return 0;
         }
         let mut inner = self.lock();
+        inner.rebind();
         let now = self.now_ms();
         let mut emitted = 0;
         for trade in inner.session.trade_list() {
@@ -604,6 +631,7 @@ impl Shared {
         for event in emitted {
             match event {
                 Emitted::Status(trade) => inner.emit_state(&trade, self.now_ms()),
+                Emitted::OpenOrder(trade) => inner.on_open_order(&trade),
                 Emitted::Exec(_, fill) => {
                     let exec_id = lock(&fill).execution.exec_id.clone();
                     let deadline = Instant::now() + self.config.commission_wait;
@@ -657,6 +685,7 @@ impl Shared {
             100 | 2110 => inner.health = HealthState::Degraded,
             // Cannot connect, not connected, socket port reset.
             502 | 504 | 1300 => inner.health = HealthState::Unavailable,
+            _ if inner.undo_refusal(req_id, code, &message) => {}
             _ if CANCEL_ERRORS.contains(&code) => {
                 inner.cancel_errors.insert(req_id, message.clone());
             }
@@ -706,28 +735,7 @@ impl Shared {
             &parts.venue,
         )?;
         let request = Contract::stock(&mapping::ib_symbol(&parts.symbol), &primary);
-        self.pacer.acquire();
-        let server_version = self.lock().session.server_version;
-        let details = self
-            .request_with_id(|id| wire::req_contract_details(server_version, id, &request))
-            .map_err(|name| {
-                base::unavailable_error(format!("IBKR contract lookup failed ({name})"))
-            })?;
-        let found = match details.as_slice() {
-            [] => None,
-            [one] => Some(session::qualified(&request, one)),
-            many => {
-                let matching: Vec<&Contract> = many
-                    .iter()
-                    .filter(|c| c.sec_type == request.sec_type)
-                    .collect();
-                match matching.as_slice() {
-                    [one] => Some(session::qualified(&request, one)),
-                    _ => None,
-                }
-            }
-        };
-        let contract = found.ok_or_else(|| {
+        let contract = self.qualify(&request)?.ok_or_else(|| {
             ExecutionError::adapter_unavailable(
                 ErrorCode::Unsupported,
                 format!("IBKR could not identify {instrument_id} on {primary}"),
@@ -743,19 +751,88 @@ impl Shared {
         Ok(contract)
     }
 
+    /// Qualifies `request` (paced, bounded by the request timeout): the
+    /// qualified contract, `None` when IBKR does not know it or the answer
+    /// is ambiguous (`qualifyContractsAsync`).
+    fn qualify(&self, request: &Contract) -> PortResult<Option<Contract>> {
+        self.pacer.acquire();
+        let server_version = self.lock().session.server_version;
+        let details = self
+            .request_with_id(|id| wire::req_contract_details(server_version, id, request))
+            .map_err(|name| {
+                base::unavailable_error(format!("IBKR contract lookup failed ({name})"))
+            })?;
+        Ok(match details.as_slice() {
+            [] => None,
+            [one] => Some(session::qualified(request, one)),
+            _ if request.sec_type.is_empty() => None,
+            many => {
+                let matching: Vec<&Contract> = many
+                    .iter()
+                    .filter(|c| c.sec_type == request.sec_type)
+                    .collect();
+                match matching.as_slice() {
+                    [one] => Some(session::qualified(request, one)),
+                    _ => None,
+                }
+            }
+        })
+    }
+
+    /// Maps the contract of a position, qualifying it by contract id when
+    /// it has no primary exchange (TWS position messages carry none);
+    /// results are cached. `None` for non-stock contracts, unknown
+    /// contract ids and listings outside Nasdaq/NYSE/Cboe BZX.
+    fn position_instrument(&self, contract: &Contract) -> PortResult<Option<String>> {
+        let con_id = contract.con_id;
+        {
+            let inner = self.lock();
+            if let Some(known) = inner.instruments.get(&con_id) {
+                return Ok(Some(known.clone()));
+            }
+            if contract.sec_type != "STK" || inner.unlisted.contains(&con_id) {
+                return Ok(None);
+            }
+        }
+        let mut contract = contract.clone();
+        if con_id != 0 && contract.primary_exchange.is_empty() {
+            let request = Contract {
+                con_id,
+                ..Contract::default()
+            };
+            match self.qualify(&request)? {
+                Some(qualified) => contract = qualified,
+                None => return Ok(None),
+            }
+        }
+        let mut inner = self.lock();
+        let found = inner.instrument_for(&contract);
+        if con_id != 0 {
+            match &found {
+                Some(id) => {
+                    inner.instruments.insert(con_id, id.clone());
+                }
+                None => {
+                    inner.unlisted.insert(con_id);
+                }
+            }
+        }
+        Ok(found)
+    }
+
     /// Waits until `done` holds for `trade` (true) or the acknowledgement
     /// timeout passes (false); `failed` returning a problem stops the wait
     /// with `CONFLICT`.
     fn await_trade(
         &self,
         trade: &TradeRef,
-        done: impl Fn(&Trade) -> bool,
+        done: impl Fn(&Inner, &Trade) -> bool,
         failed: impl Fn(&Inner) -> Option<String>,
     ) -> PortResult<bool> {
         let deadline = Instant::now() + self.config.ack_timeout;
         let mut inner = self.lock();
         loop {
-            if done(&lock(trade)) {
+            if done(&inner, &lock(trade)) {
                 return Ok(true);
             }
             if let Some(problem) = failed(&inner) {
@@ -892,6 +969,71 @@ impl Inner {
             .collect();
         for exec_id in expired {
             self.flush_fill(&exec_id);
+        }
+    }
+
+    /// Handles `openOrderEvent`: IBKR's echo of a modified order answers
+    /// the modification when it carries the requested values (the session
+    /// copied them into the trade's order). For an order whose status the
+    /// modification leaves unchanged, such as a `PreSubmitted` stop, the
+    /// echo is the only answer.
+    fn on_open_order(&mut self, trade: &TradeRef) {
+        let guard = lock(trade);
+        let order_id = guard.order.int("orderId");
+        let Some(wanted) = self.amending.get(&order_id) else {
+            return;
+        };
+        let echoed = wanted
+            .iter()
+            .all(|(name, value)| guard.order.get(name).as_float() == *value);
+        drop(guard);
+        if echoed {
+            self.amend_echoes.insert(order_id);
+        }
+    }
+
+    /// Puts back the status of tracked order `order_id` when error `code`
+    /// refused a cancel or a modification ([`mapping::refused`]: the
+    /// session has just marked it `Cancelled`, but IBKR left the order as
+    /// it was) and records the refusal for the waiting call; false for
+    /// any other error.
+    fn undo_refusal(&mut self, order_id: i64, code: i64, message: &str) -> bool {
+        let Some(trade) = self.trade_by_order_id(order_id) else {
+            return false;
+        };
+        {
+            let mut guard = lock(&trade);
+            let latest = guard.log.last().map_or(0, |entry| entry.error_code);
+            if !mapping::refused(&guard) || latest != code {
+                return false;
+            }
+            guard.status.status = mapping::status_before_refusal(&guard);
+        }
+        if CANCEL_ERRORS.contains(&code) {
+            self.cancel_errors.insert(order_id, message.to_owned());
+        } else {
+            self.amend_errors.insert(order_id, message.to_owned());
+        }
+        true
+    }
+
+    /// Points tracked orders at the session's trade objects: the session
+    /// clears its trades on a disconnect and builds new ones from the open
+    /// and completed orders after the reconnect, and the old ones never
+    /// change again. An order the session does not know keeps its old
+    /// trade.
+    fn rebind(&mut self) {
+        let mut current: HashMap<String, TradeRef> = HashMap::new();
+        for trade in self.session.trade_list() {
+            let order_ref = lock(&trade).order.text("orderRef");
+            current.entry(order_ref).or_insert(trade);
+        }
+        for (cid, tracked) in &mut self.tracked {
+            if let Some(fresh) = current.get(cid)
+                && !Arc::ptr_eq(fresh, &tracked.trade)
+            {
+                tracked.trade = Arc::clone(fresh);
+            }
         }
     }
 
@@ -1139,26 +1281,26 @@ impl TradingAdapter for IbkrAdapter {
 
     /// Lists the account's stock positions in shares on Nasdaq/NYSE/Cboe
     /// BZX (ETFs traded through Joseph keep their `etf` id; others default
-    /// to `stock`).
+    /// to `stock`); holdings this process never qualified are looked up by
+    /// contract id, and a failed lookup fails the call.
     fn list_positions(&self, account_id: &str) -> PortResult<Vec<VenuePosition>> {
         let shared = &self.shared;
         let number = shared.session("list_positions", account_id)?;
-        let inner = shared.lock();
+        let positions = shared.lock().session.positions_of(&number);
         let decimal = |v: f64| pyfloat::to_decimal(v).unwrap_or(Decimal::ZERO);
-        Ok(inner
-            .session
-            .positions_of(&number)
-            .into_iter()
-            .filter_map(|pos| {
-                let instrument_id = inner.instrument_for(&pos.contract)?;
-                Some(VenuePosition {
-                    instrument_id,
-                    signed_qty: decimal(pos.position),
-                    entry_price: Some(decimal(pos.avg_cost)),
-                    unmanaged_note: None,
-                })
-            })
-            .collect())
+        let mut result = Vec::new();
+        for pos in positions {
+            let Some(instrument_id) = shared.position_instrument(&pos.contract)? else {
+                continue;
+            };
+            result.push(VenuePosition {
+                instrument_id,
+                signed_qty: decimal(pos.position),
+                entry_price: Some(decimal(pos.avg_cost)),
+                unmanaged_note: None,
+            });
+        }
+        Ok(result)
     }
 
     /// Lists the fills of the account's Joseph orders at or after
@@ -1227,7 +1369,7 @@ impl TradingAdapter for IbkrAdapter {
             trade
         };
         let acknowledged =
-            shared.await_trade(&trade, |t| t.status.status != "PendingSubmit", |_| None)?;
+            shared.await_trade(&trade, |_, t| t.status.status != "PendingSubmit", |_| None)?;
         let mut inner = shared.lock();
         let state = inner.state(&trade, shared.now_ms(), 0);
         let Some(state) = state.filter(|_| acknowledged) else {
@@ -1275,7 +1417,7 @@ impl TradingAdapter for IbkrAdapter {
             }
             let settled = shared.await_trade(
                 &trade,
-                |t| DONE.contains(&t.status.status.as_str()),
+                |_, t| DONE.contains(&t.status.status.as_str()),
                 |inner| inner.cancel_errors.get(&order_id).cloned(),
             )?;
             if !settled {
@@ -1296,8 +1438,10 @@ impl TradingAdapter for IbkrAdapter {
     }
 
     /// Modifies a working order (re-placed with the same order id after
-    /// changing the tracked order in place); returns the state after the
-    /// modification, or the current state when IBKR has not answered.
+    /// changing the tracked order in place); returns the state once IBKR
+    /// has answered: a status change or `Modified` entry in the trade log,
+    /// or an `openOrder` echo with the requested values. A refusal is a
+    /// `CONFLICT`; no answer in time is an unknown outcome.
     fn amend_order(
         &self,
         account_id: &str,
@@ -1312,7 +1456,7 @@ impl TradingAdapter for IbkrAdapter {
             .lock()
             .find(client_order_id)
             .ok_or_else(|| ExecutionError::new(ErrorCode::NotFound, "unknown IBKR order"))?;
-        let (contract, order, marker) = {
+        let (contract, order, wanted) = {
             let _inner = shared.lock();
             let mut guard = lock(&trade);
             if !WORKING.contains(&guard.status.status.as_str()) {
@@ -1321,37 +1465,61 @@ impl TradingAdapter for IbkrAdapter {
                     "IBKR order is not working",
                 ));
             }
+            let mut wanted: Vec<(&'static str, f64)> = Vec::new();
             if let Some(price) = limit_price {
                 guard.order.set("lmtPrice", mapping::plain(price));
+                wanted.push(("lmtPrice", pyfloat::from_decimal(price)));
             }
             if let Some(price) = trigger_price {
                 guard.order.set("auxPrice", mapping::plain(price));
+                wanted.push(("auxPrice", pyfloat::from_decimal(price)));
             }
             if let Some(quantity) = quantity_base {
                 let shares: i64 = quantity.trunc().to_string().parse().unwrap_or(0);
                 guard.order.set("totalQuantity", Py::Int(shares));
+                wanted.push(("totalQuantity", shares as f64));
             }
-            (guard.contract.clone(), guard.order.clone(), guard.log.len())
+            (guard.contract.clone(), guard.order.clone(), wanted)
         };
         let order_id = order.int("orderId");
-        shared.lock().order_errors.remove(&order_id);
-        shared.pacer.acquire();
         {
             let mut inner = shared.lock();
-            inner
-                .session
-                .place_order(&contract, order)
-                .map_err(|name| {
-                    base::unavailable_error(format!("IBKR placeOrder raised {name}"))
-                })?;
+            inner.amend_errors.remove(&order_id);
+            inner.amend_echoes.remove(&order_id);
         }
-        // The re-placed order's "Modify" log entry already satisfies the
-        // wait, exactly as in Python (see the crate README).
-        shared.await_trade(
+        shared.pacer.acquire();
+        let marker = {
+            // The session logs "Modify" synchronously, at this index;
+            // IBKR's answer is whatever follows it.
+            let mut inner = shared.lock();
+            let marker = lock(&trade).log.len();
+            inner.amending.insert(order_id, wanted);
+            if let Err(name) = inner.session.place_order(&contract, order) {
+                inner.amending.remove(&order_id);
+                return Err(base::unavailable_error(format!(
+                    "IBKR placeOrder raised {name}"
+                )));
+            }
+            marker
+        };
+        let answered = shared.await_trade(
             &trade,
-            |t| t.log.len() > marker,
-            |inner| inner.order_errors.get(&order_id).map(|e| e.1.clone()),
-        )?;
+            |inner, t| {
+                !inner.amend_errors.contains_key(&order_id)
+                    && (inner.amend_echoes.contains(&order_id) || mapping::answered(t, marker))
+            },
+            |inner| inner.amend_errors.get(&order_id).cloned(),
+        );
+        {
+            let mut inner = shared.lock();
+            inner.amending.remove(&order_id);
+            inner.amend_echoes.remove(&order_id);
+        }
+        if !answered? {
+            return Err(ExecutionError::adapter_timeout(
+                "IBKR did not answer the modification in time",
+            ));
+        }
         shared
             .lock()
             .state(&trade, shared.now_ms(), 0)

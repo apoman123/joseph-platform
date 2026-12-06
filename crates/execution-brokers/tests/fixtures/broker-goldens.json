@@ -1025,6 +1025,31 @@
     "reported": true,
     "shares": "0.30000000000000004",
     "time_ms": 1767641401000
+   },
+   {
+    "commission": "1.7976931348623157e+308",
+    "currency": "USD",
+    "fill": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_fill_id": "ibkr-0000e0d5.65f1a2b3.01",
+     "fee": {
+      "decimal": "0"
+     },
+     "fee_asset": "USD",
+     "liquidity": "taker",
+     "price": {
+      "decimal": "190.0"
+     },
+     "quantity_base": {
+      "decimal": "5.0"
+     },
+     "ts_ms": 1767641401000
+    },
+    "last_liquidity": 2,
+    "price": "190.0",
+    "reported": true,
+    "shares": "5.0",
+    "time_ms": 1767641401000
    }
   ],
   "venue_states": [
@@ -1038,6 +1063,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1047,7 +1073,8 @@
      "reason": null,
      "status": "ACKNOWLEDGED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1059,6 +1086,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1068,7 +1096,8 @@
      "reason": null,
      "status": "ACKNOWLEDGED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1080,6 +1109,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1089,7 +1119,8 @@
      "reason": null,
      "status": "PARTIALLY_FILLED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1101,6 +1132,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1110,7 +1142,8 @@
      "reason": null,
      "status": "FILLED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1128,6 +1161,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1137,7 +1171,8 @@
      "reason": "Error 201, reqId 5: rejected for ***4567",
      "status": "REJECTED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1155,6 +1190,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1164,7 +1200,8 @@
      "reason": "Error 202, reqId 5: Order Canceled",
      "status": "CANCELED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1177,6 +1214,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1186,7 +1224,8 @@
      "reason": null,
      "status": "REJECTED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1204,6 +1243,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1213,7 +1253,8 @@
      "reason": "late",
      "status": "CANCELED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1225,6 +1266,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1234,7 +1276,8 @@
      "reason": null,
      "status": "CANCELED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1252,6 +1295,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": "900001",
@@ -1261,7 +1305,8 @@
      "reason": "inactive",
      "status": "REJECTED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1273,7 +1318,9 @@
     "known": [
      "DU1234567"
     ],
-    "state": null
+    "refused": false,
+    "state": null,
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1285,7 +1332,9 @@
     "known": [
      "DU1234567"
     ],
-    "state": null
+    "refused": false,
+    "state": null,
+    "status_before_refusal": null
    },
    {
     "case": {
@@ -1299,6 +1348,7 @@
     "known": [
      "DU1234567"
     ],
+    "refused": false,
     "state": {
      "client_order_id": "j0193f0a0b1c2777777777777777777",
      "exchange_order_id": null,
@@ -1308,7 +1358,215 @@
      "reason": null,
      "status": "ACKNOWLEDGED",
      "ts_ms": 1795000000000
-    }
+    },
+    "status_before_refusal": null
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       0,
+       "",
+       "Submitted"
+      ],
+      [
+       0,
+       "",
+       "PendingCancel"
+      ],
+      [
+       10148,
+       "Error 10148, reqId 12: cannot cancel",
+       "Cancelled"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "refused": true,
+    "state": null,
+    "status_before_refusal": "PendingCancel"
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       0,
+       "",
+       "Submitted"
+      ],
+      [
+       0,
+       "Modify",
+       "Submitted"
+      ],
+      [
+       0,
+       "Fill 1.0@2.0",
+       "Submitted"
+      ],
+      [
+       399,
+       "Warning 399, reqId 12: note",
+       "ValidationError"
+      ],
+      [
+       201,
+       "Error 201, reqId 12: rejected",
+       "Cancelled"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "refused": true,
+    "state": null,
+    "status_before_refusal": "Submitted"
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       0,
+       "",
+       "Submitted"
+      ],
+      [
+       0,
+       "Modify",
+       "Submitted"
+      ],
+      [
+       201,
+       "Error 201, reqId 12: rejected",
+       "Cancelled"
+      ],
+      [
+       0,
+       "",
+       "PendingCancel"
+      ],
+      [
+       161,
+       "Error 161, reqId 12: not cancellable",
+       "Cancelled"
+      ],
+      [
+       0,
+       "",
+       "Cancelled"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "refused": false,
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "CANCELED",
+     "ts_ms": 1795000000000
+    },
+    "status_before_refusal": null
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       0,
+       "",
+       "Submitted"
+      ],
+      [
+       0,
+       "Modify",
+       "Submitted"
+      ],
+      [
+       0,
+       "Modified",
+       "Submitted"
+      ],
+      [
+       0,
+       "",
+       "Cancelled"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "refused": false,
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "CANCELED",
+     "ts_ms": 1795000000000
+    },
+    "status_before_refusal": null
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       0,
+       "",
+       "PendingSubmit"
+      ],
+      [
+       201,
+       "Error 201, reqId 12: rejected",
+       "Cancelled"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "refused": false,
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": "Error 201, reqId 12: rejected",
+     "status": "REJECTED",
+     "ts_ms": 1795000000000
+    },
+    "status_before_refusal": null
    }
   ]
  },
@@ -1912,6 +2170,7 @@
     "req_completed_orders_all": "000000053939003000",
     "req_completed_orders_api": "000000053939003100",
     "req_contract_details_8": "0000003039003800380030004141504c0053544b0000302e30000000534d415254004e4153444151005553440000003000000000",
+    "req_contract_details_by_con_id_9": "0000002039003800390032363535393800000000302e3000000000000000003000000000",
     "req_executions_7": "0000000e3700330037003000000000000000",
     "req_open_orders": "0000000435003100",
     "req_positions": "000000053631003100",
@@ -2675,6 +2934,7 @@
     "req_completed_orders_all": "000000053939003000",
     "req_completed_orders_api": "000000053939003100",
     "req_contract_details_8": "0000003039003800380030004141504c0053544b0000302e30000000534d415254004e4153444151005553440000003000000000",
+    "req_contract_details_by_con_id_9": "0000002039003800390032363535393800000000302e3000000000000000003000000000",
     "req_executions_7": "0000000e3700330037003000000000000000",
     "req_open_orders": "0000000435003100",
     "req_positions": "000000053631003100",

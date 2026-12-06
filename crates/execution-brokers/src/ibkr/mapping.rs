@@ -13,7 +13,7 @@ use joseph_execution_core::ports::{PortResult, VenueFill, VenueOrderRequest, Ven
 use regex::Regex;
 use rust_decimal::Decimal;
 
-use super::model::{Fill, Trade};
+use super::model::{Fill, LogEntry, Trade};
 use super::wire::Py;
 use crate::base;
 use crate::pyfloat;
@@ -33,6 +33,8 @@ pub const CANCEL_ERRORS: &[i64] = &[135, 161, 10_147, 10_148];
 pub const ORDER_ERRORS: &[i64] = &[103, 110, 200, 201, 203, 434];
 /// 202 "order canceled": a cancel, not a rejection.
 pub const CANCELED_CODE: i64 = 202;
+/// Trade log messages `ib_async` writes for itself (not reasons).
+const BOOKKEEPING: &[&str] = &["Modify", "Modified"];
 /// Maximum order age for which IBKR's open and completed-order lists are
 /// trusted to prove an order's absence.
 pub const COMPLETED_WINDOW_MS: i64 = 12 * 3_600_000;
@@ -214,26 +216,90 @@ pub fn mask_accounts<'a>(text: &str, known: impl IntoIterator<Item = &'a str>) -
         .into_owned()
 }
 
-/// Returns the error code of the latest log entry of `trade` that has
-/// one, 0 when none.
-pub fn last_error(trade: &Trade) -> i64 {
-    trade
-        .log
-        .iter()
-        .rev()
-        .map(|entry| entry.error_code)
-        .find(|code| *code != 0)
-        .unwrap_or(0)
+/// Returns whether log `entry` says nothing about a cancel or
+/// modification: a fill (`Fill 10.0@190.01`) or a warning (`ib_async` logs
+/// warnings with status `ValidationError`).
+fn skipped(entry: &LogEntry) -> bool {
+    entry.message.starts_with("Fill ")
+        || (entry.status == "ValidationError" && entry.error_code != 0)
 }
 
-/// Returns the latest non-empty log message of `trade`.
-pub fn last_message(trade: &Trade) -> Option<String> {
+/// Returns whether entry `index` of `log` is IBKR refusing a cancel or a
+/// modification. `ib_async` marks a trade `Cancelled` on any non-warning
+/// order error, including a refused cancel ([`CANCEL_ERRORS`]) and an
+/// error answering a modification (the entry before it, fills and
+/// warnings aside, is `Modify`); either leaves the order as it was.
+fn refusal_at(log: &[LogEntry], index: usize) -> bool {
+    let entry = &log[index];
+    if entry.error_code == 0 || entry.status != "Cancelled" {
+        return false;
+    }
+    if CANCEL_ERRORS.contains(&entry.error_code) {
+        return true;
+    }
+    log[..index]
+        .iter()
+        .rev()
+        .find(|earlier| !skipped(earlier))
+        .is_some_and(|earlier| earlier.message == "Modify")
+}
+
+/// Returns whether `trade` is `Cancelled` only by a refused cancel or
+/// modification (its latest log entry).
+pub fn refused(trade: &Trade) -> bool {
+    trade.status.status == "Cancelled"
+        && !trade.log.is_empty()
+        && refusal_at(&trade.log, trade.log.len() - 1)
+}
+
+/// Returns the status a refused cancel or modification left in place: the
+/// status of the entry before the refusal, fills and warnings aside
+/// (`PendingCancel` after a cancel request, the working status of the
+/// `Modify` entry after a modification); `PendingCancel` when none.
+pub fn status_before_refusal(trade: &Trade) -> String {
+    let earlier = trade.log.len().saturating_sub(1);
+    trade.log[..earlier]
+        .iter()
+        .rev()
+        .find(|entry| !skipped(entry))
+        .map_or_else(|| "PendingCancel".to_owned(), |entry| entry.status.clone())
+}
+
+/// Returns whether IBKR answered the modification logged at index
+/// `marker` of the log of `trade`: an entry after it reports a status
+/// (`Modified` or a status change); fills, warnings and errors do not.
+pub fn answered(trade: &Trade, marker: usize) -> bool {
     trade
         .log
         .iter()
+        .skip(marker + 1)
+        .any(|entry| entry.error_code == 0 && !skipped(entry))
+}
+
+/// Returns the error code of the latest error entry of `trade`, 0 when
+/// none; refused cancels and modifications are skipped (they did not end
+/// the order).
+pub fn last_error(trade: &Trade) -> i64 {
+    (0..trade.log.len())
         .rev()
-        .find(|entry| !entry.message.is_empty())
-        .map(|entry| entry.message.clone())
+        .find(|&i| trade.log[i].error_code != 0 && !refusal_at(&trade.log, i))
+        .map_or(0, |i| trade.log[i].error_code)
+}
+
+/// Returns the latest log message of `trade` that can explain an order's
+/// end: `ib_async`'s own bookkeeping (`Modify`, `Modified`, fills) and
+/// refused cancels and modifications are skipped.
+pub fn last_message(trade: &Trade) -> Option<String> {
+    (0..trade.log.len())
+        .rev()
+        .find(|&i| {
+            let message = &trade.log[i].message;
+            !message.is_empty()
+                && !BOOKKEEPING.contains(&message.as_str())
+                && !message.starts_with("Fill ")
+                && !refusal_at(&trade.log, i)
+        })
+        .map(|i| trade.log[i].message.clone())
 }
 
 /// Returns the filled shares of `trade`.
@@ -245,7 +311,9 @@ pub fn exact_filled(trade: &Trade) -> Decimal {
 /// transitional or unknown statuses. `ib_async` marks an order whose
 /// placement failed as `Cancelled` with the error in the log, so a
 /// `Cancelled` order with a non-202 error (from the log, else
-/// `error_code`) and no fill is a rejection.
+/// `error_code`) and no fill is a rejection. It also marks a trade
+/// `Cancelled` when IBKR refuses a cancel or a modification ([`refused`]);
+/// such an order was not canceled, so its state is unknown (`None`).
 pub fn map_status(trade: &Trade, error_code: i64) -> Option<OrderState> {
     let status = trade.status.status.as_str();
     let filled = exact_filled(trade);
@@ -259,6 +327,9 @@ pub fn map_status(trade: &Trade, error_code: i64) -> Option<OrderState> {
     match status {
         "Filled" => Some(OrderState::Filled),
         "Cancelled" | "ApiCancelled" => {
+            if refused(trade) {
+                return None;
+            }
             let code = match last_error(trade) {
                 0 => error_code,
                 code => code,

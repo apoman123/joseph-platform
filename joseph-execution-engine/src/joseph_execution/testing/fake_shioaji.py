@@ -5,15 +5,18 @@
 
 Mirrors the Shioaji 1.7 behaviours the adapter depends on: ``place_order``
 returns a live ``Trade`` and the order/deal callbacks report the outcome
-(``op_code`` "00" = success); Common quantities are lots and IntradayOdd
-quantities are shares. Deviations: calls return at once (no ``timeout``),
-the contract tree holds five fixed stocks, and the test drivers (``deal``,
-``session_event`` and the public attributes) script what the broker would
-decide.
+(``op_code`` "00" = success, also for ``UpdatePrice``/``UpdateQty``);
+Common quantities are lots and IntradayOdd quantities are shares. The SDK
+fires callbacks on its own threads while a call is still running, so
+``run_inline`` lets the event loop apply them before the call returns.
+Deviations: calls return at once (no ``timeout``), the contract tree holds
+five fixed stocks, and the test drivers (``deal``, ``session_event`` and
+the public attributes) script what the broker would decide.
 """
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from collections.abc import Callable
 from typing import Any
@@ -264,7 +267,13 @@ class FakeShioaji:
         ca_ok: CA activation result.
         place_error: Exception raised by the next ``place_order``.
         reject_next: Rejection message for the next order.
+        deal_on_place: Price at which the next order fills completely
+            inside ``place_order`` (the deal callback fires before the call
+            returns).
         cancel_mode: ``ok``, ``fail`` or ``hold``.
+        raises: Exceptions raised by SDK methods, by method name
+            (``contracts`` fails the contract tree, ``list_accounts`` the
+            account list).
         balance: Bank balance.
         settlement_rows: Pending settlements.
         limit: Remaining trading limit.
@@ -283,7 +292,9 @@ class FakeShioaji:
         self.ca_ok = True
         self.place_error: Exception | None = None
         self.reject_next: str | None = None
+        self.deal_on_place: float | None = None
         self.cancel_mode = "ok"
+        self.raises: dict[str, Exception] = {}
         self.balance = 1_000_000.0
         self.settlement_rows = [FakeSettlement(0.0, -120_000.0, 30_000.0)]
         self.limit = 5_000_000
@@ -362,12 +373,27 @@ class FakeShioaji:
         Returns:
             Accounts.
         """
+        self._raise("list_accounts")
         return self.accounts
 
     @property
     def contracts(self) -> FakeContracts:
         """The contract tree (``api.contracts``)."""
+        self._raise("contracts")
         return self._contracts
+
+    def _raise(self, method: str) -> None:
+        """Raises the exception scripted for an SDK method, if any.
+
+        Args:
+            method: Method name.
+
+        Raises:
+            Exception: ``raises[method]`` when set.
+        """
+        error = self.raises.get(method)
+        if error is not None:
+            raise error
 
     def set_order_callback(self, callback: Callable[[Any, Any], None]) -> None:
         """Sets the order callback.
@@ -464,6 +490,9 @@ class FakeShioaji:
         else:
             trade.status.status = "Submitted"
             self._order_event(trade, "New", "00")
+            if self.deal_on_place is not None:
+                price, self.deal_on_place = self.deal_on_place, None
+                self.deal(trade, trade.order.quantity, price, "S0001")
         return trade
 
     def cancel_order(self, trade: FakeSjTrade, timeout: int = 0) -> FakeSjTrade:
@@ -478,6 +507,7 @@ class FakeShioaji:
         """
         del timeout
         self.calls.append("cancel_order")
+        self._raise("cancel_order")
         if self.cancel_mode == "ok":
             trade.status.status = "Cancelled"
             trade.status.cancel_quantity = (
@@ -508,6 +538,7 @@ class FakeShioaji:
         """
         del timeout
         self.calls.append("update_order")
+        self._raise("update_order")
         if price is not None:
             trade.order.price = price
             self._order_event(trade, "UpdatePrice", "00")
@@ -525,6 +556,7 @@ class FakeShioaji:
         """
         del account, timeout
         self.calls.append("update_status")
+        self._raise("update_status")
 
     def list_trades(self) -> list[FakeSjTrade]:
         """Lists trades.
@@ -549,6 +581,7 @@ class FakeShioaji:
         """
         del account, timeout
         self.calls.append(f"list_positions:{unit}")
+        self._raise("list_positions")
         return list(self.position_rows)
 
     def account_balance(self, account: Any = None, timeout: int = 0) -> Any:
@@ -563,6 +596,7 @@ class FakeShioaji:
         """
         del account, timeout
         self.calls.append("account_balance")
+        self._raise("account_balance")
         return FakeBalance(self.balance)
 
     def settlements(
@@ -579,6 +613,7 @@ class FakeShioaji:
         """
         del account, timeout
         self.calls.append("settlements")
+        self._raise("settlements")
         return list(self.settlement_rows)
 
     def trading_limits(self, account: Any = None, timeout: int = 0) -> Any:
@@ -593,6 +628,7 @@ class FakeShioaji:
         """
         del account, timeout
         self.calls.append("trading_limits")
+        self._raise("trading_limits")
         return FakeLimits(self.limit)
 
     # -- test drivers --------------------------------------------------------
@@ -700,10 +736,16 @@ class FakeSjFactory:
 async def run_inline(fn: Callable[[], Any]) -> Any:
     """Runs an SDK call on the event loop thread (deterministic tests).
 
+    Callbacks the call fired are applied before it returns, as with the
+    real SDK, whose callback threads run while the call waits for the
+    broker.
+
     Args:
         fn: Call.
 
     Returns:
         Result.
     """
-    return fn()
+    result = fn()
+    await asyncio.sleep(0)
+    return result

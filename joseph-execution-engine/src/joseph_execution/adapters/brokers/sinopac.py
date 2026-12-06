@@ -859,6 +859,8 @@ class SinopacAdapter:
         self._position_ids: dict[str, tuple[str, str | None]] = {}
         self._events = base.EventBuffer()
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._placing = 0
+        self._deferred: list[tuple[Any, Any]] = []
         self.calls: list[str] = []
 
     @property
@@ -877,6 +879,30 @@ class SinopacAdapter:
         """
         async with self._sdk_lock:
             return await self._runner(fn)
+
+    async def _call(self, method: str, fn: Callable[[], Any]) -> Any:
+        """Runs an SDK call whose failure leaves the outcome unknown.
+
+        The SDK raises arbitrary types; the error names the type only and
+        does not chain it, so its text (which may name the account) stays
+        out of tracebacks.
+
+        Args:
+            method: SDK method name, for the error.
+            fn: Call.
+
+        Returns:
+            Its result.
+
+        Raises:
+            AdapterTimeoutError: ``SinoPac <method> failed (<Type>)``.
+        """
+        try:
+            return await self._run(fn)
+        except Exception as err:  # noqa: BLE001 - the SDK raises arbitrary types; every failure is an unknown outcome, and from None drops its text
+            raise errors.AdapterTimeoutError(
+                f"SinoPac {method} failed ({type(err).__name__})"
+            ) from None
 
     async def _tax_class(self, instrument: str) -> equities.TaiwanTaxClass:
         """Classifies a listing for the transaction tax (cached).
@@ -1041,8 +1067,17 @@ class SinopacAdapter:
 
         Returns:
             Account or ``None``.
+
+        Raises:
+            AdapterUnavailableError: When the SDK cannot list the accounts.
         """
-        for item in await self._run(api.list_accounts):
+        try:
+            items = await self._run(api.list_accounts)
+        except Exception as err:  # noqa: BLE001 - the SDK raises arbitrary types; from None drops their text
+            raise errors.AdapterUnavailableError(
+                f"SinoPac account list failed ({type(err).__name__})"
+            ) from None
+        for item in items:
             kind = text(getattr(item, "account_type", ""))
             if kind not in ("S", "Stock"):
                 continue
@@ -1189,15 +1224,30 @@ class SinopacAdapter:
     def _on_order(self, state: Any, event: Any) -> None:
         """Dispatches an order or deal event.
 
+        While ``place_order`` runs, events wait (in arrival order) until the
+        new order is registered: Shioaji reports the order's own
+        acknowledgement and deals on its threads before the call returns.
+
         Args:
             state: ``sj.OrderState``.
             event: Event mapping.
         """
+        if self._placing:
+            self._deferred.append((state, event))
+            return
         kind = text(state)
         if kind in ("SDEAL", "StockDeal"):
             self._on_deal(event)
         elif kind in ("SORDER", "StockOrder"):
             self._on_order_event(event)
+
+    def _replay_deferred(self) -> None:
+        """Applies the events that arrived while an order was placed."""
+        if self._placing:
+            return
+        deferred, self._deferred = self._deferred, []
+        for state, event in deferred:
+            self._on_order(state, event)
 
     def _on_order_event(self, event: Any) -> None:
         """Applies a StockOrder event (new, cancel, update, reject).
@@ -1230,6 +1280,9 @@ class SinopacAdapter:
             self._cancel_requested.pop(cid, None)
         elif op_type in ("New", "Reject"):
             status = _State.REJECTED
+        elif ok:
+            # A successful price or quantity update changes no state.
+            return
         else:
             self._cancel_requested.pop(cid, None)
             self._failures[cid] = message or f"{op_type} failed"
@@ -1311,10 +1364,13 @@ class SinopacAdapter:
 
         Returns:
             Trades of the session.
+
+        Raises:
+            AdapterTimeoutError: When the SDK fails (outcome unknown).
         """
         await self._order_pacer.acquire()
-        await self._run(lambda: api.update_status(account))
-        trades: list[Any] = await self._run(api.list_trades)
+        await self._call("update_status", lambda: api.update_status(account))
+        trades: list[Any] = await self._call("update_status", api.list_trades)
         return trades
 
     def _match(self, client_order_id: str, trades: Sequence[Any]) -> Any | None:
@@ -1356,10 +1412,17 @@ class SinopacAdapter:
             if number in accounts_seen:
                 continue
             accounts_seen.add(number)
-            account = await self._stock_account(api, number)
+            try:
+                account = await self._stock_account(api, number)
+            except errors.AdapterUnavailableError:
+                continue
             if account is None:
                 continue
-            trades = await self._refresh(api, account)
+            try:
+                trades = await self._refresh(api, account)
+            except errors.AdapterTimeoutError as err:
+                _LOG.warning("SinoPac resync failed: %s", err.message)
+                return emitted
             for cid, tracked in list(self._tracked.items()):
                 if tracked.account_id != joseph:
                     continue
@@ -1456,10 +1519,12 @@ class SinopacAdapter:
         if cached is not None and now - cached.ts_ms < _SNAPSHOT_TTL_MS:
             return cached
         await self._query_pacer.acquire()
-        balance = await self._run(lambda: api.account_balance(account))
+        balance = await self._call(
+            "account_balance", lambda: api.account_balance(account)
+        )
         cash = base.exact_decimal(float(balance.acc_balance))
         await self._query_pacer.acquire()
-        rows = await self._run(lambda: api.settlements(account))
+        rows = await self._call("settlements", lambda: api.settlements(account))
         unsettled = sum(
             (
                 base.exact_decimal(float(getattr(r, "t1_money", 0.0) or 0.0))
@@ -1469,7 +1534,9 @@ class SinopacAdapter:
             decimals.ZERO,
         )
         await self._query_pacer.acquire()
-        limits = await self._run(lambda: api.trading_limits(account))
+        limits = await self._call(
+            "trading_limits", lambda: api.trading_limits(account)
+        )
         available = cash + unsettled
         limit = getattr(limits, "trading_available", None)
         if limit is not None:
@@ -1503,7 +1570,9 @@ class SinopacAdapter:
             raise AssertionError("the SDK factory exists after login")
         unit = self._factory.share_unit()
         await self._query_pacer.acquire()
-        rows = await self._run(lambda: api.list_positions(account, unit=unit))
+        rows = await self._call(
+            "list_positions", lambda: api.list_positions(account, unit=unit)
+        )
         known: dict[str, str] = {}
         for tracked in self._tracked.values():
             ref = equities.parse_instrument_id(tracked.instrument_id)
@@ -1555,14 +1624,22 @@ class SinopacAdapter:
         Returns:
             ``(instrument id, unmanaged note)``; the note is ``None`` for
             TWSE and TPEx listings.
+
+        Raises:
+            AdapterTimeoutError: When the SDK lookup fails (not when the
+                code is missing from the contract list).
         """
         cached = self._position_ids.get(code)
         if cached is not None:
             return cached
         try:
             contract = await self._run(lambda: api.contracts.stocks[code])
-        except (KeyError, IndexError):
+        except (KeyError, IndexError, AttributeError):
             contract = None
+        except Exception as err:  # noqa: BLE001 - the SDK raises arbitrary types; from None drops their text
+            raise errors.AdapterTimeoutError(
+                f"SinoPac contract failed ({type(err).__name__})"
+            ) from None
         exchange = exchange_of(contract)
         listed = instrument_id(code, exchange)
         resolved: tuple[str, str | None] = (
@@ -1694,6 +1771,10 @@ class SinopacAdapter:
             raise errors.AdapterUnavailableError(
                 f"unknown {name} code {ref.symbol}", code="UNSUPPORTED"
             ) from None
+        except Exception as err:  # noqa: BLE001 - the SDK raises arbitrary types; nothing was sent, and from None drops their text
+            raise errors.AdapterUnavailableError(
+                f"SinoPac contract lookup failed ({type(err).__name__})"
+            ) from None
         if venue_of(exchange_of(contract)) != ref.venue:
             raise errors.AdapterUnavailableError(
                 f"{ref.symbol} is not a {name} listing", code="UNSUPPORTED"
@@ -1709,28 +1790,35 @@ class SinopacAdapter:
             4_000 if self._config is None else self._config.call_timeout_ms
         )
         await self._order_pacer.acquire()
+        self._placing += 1
         try:
-            trade = await self._run(
-                lambda: api.place_order(contract, order, timeout=timeout)
-            )
-        except Exception as err:  # noqa: BLE001 - the SDK raises arbitrary types; from None drops their text, which may echo the account
-            if type(err).__name__ in _REFUSED:
-                raise errors.AdapterUnavailableError(
-                    f"SinoPac refused the order ({type(err).__name__})"
+            try:
+                trade = await self._run(
+                    lambda: api.place_order(contract, order, timeout=timeout)
+                )
+            except Exception as err:  # noqa: BLE001 - the SDK raises arbitrary types; from None drops their text, which may echo the account
+                if type(err).__name__ in _REFUSED:
+                    raise errors.AdapterUnavailableError(
+                        f"SinoPac refused the order ({type(err).__name__})"
+                    ) from None
+                raise errors.AdapterTimeoutError(
+                    f"SinoPac order outcome unknown ({type(err).__name__})"
                 ) from None
-            raise errors.AdapterTimeoutError(
-                f"SinoPac order outcome unknown ({type(err).__name__})"
-            ) from None
-        self._tracked[cid] = _Tracked(
-            request.account_id,
-            trade,
-            request.instrument_id,
-            request.side,
-            unit,
-            str(fields["order_lot"]),
-            tax_class,
-        )
-        self._by_trade[str(trade.order.id)] = cid
+            self._tracked[cid] = _Tracked(
+                request.account_id,
+                trade,
+                request.instrument_id,
+                request.side,
+                unit,
+                str(fields["order_lot"]),
+                tax_class,
+            )
+            self._by_trade[str(trade.order.id)] = cid
+        finally:
+            # Callbacks that arrived during the call apply now that the
+            # order is registered (its acknowledgement and deals included).
+            self._placing -= 1
+            self._replay_deferred()
         state = self._state(cid, trade, unit, self._clock.now_ms())
         if state is None:
             raise errors.AdapterTimeoutError("SinoPac order status unclear")
@@ -1774,7 +1862,9 @@ class SinopacAdapter:
         self._cancel_requested[client_order_id] = now
         self._failures.pop(client_order_id, None)
         await self._order_pacer.acquire()
-        updated = await self._run(lambda: api.cancel_order(trade))
+        updated = await self._call(
+            "cancel_order", lambda: api.cancel_order(trade)
+        )
         state = self._state(client_order_id, updated or trade, unit, now)
         if state is not None and state.status in (
             _State.CANCELED,
@@ -1836,7 +1926,9 @@ class SinopacAdapter:
             new_qty = int(quantity_base) // per
             await self._order_pacer.acquire()
             trade = (
-                await self._run(lambda: api.update_order(trade, qty=new_qty))
+                await self._call(
+                    "update_order", lambda: api.update_order(trade, qty=new_qty)
+                )
                 or trade
             )
         if limit_price is not None:
@@ -1844,8 +1936,9 @@ class SinopacAdapter:
             current_trade = trade
             await self._order_pacer.acquire()
             trade = (
-                await self._run(
-                    lambda: api.update_order(current_trade, price=price)
+                await self._call(
+                    "update_order",
+                    lambda: api.update_order(current_trade, price=price),
                 )
                 or trade
             )
