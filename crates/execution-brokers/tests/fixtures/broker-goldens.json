@@ -1,0 +1,3340 @@
+{
+ "capabilities": {
+  "cathay": {
+   "amend": false,
+   "batch": false,
+   "cash_account": true,
+   "client_order_id": false,
+   "currencies": [
+    "TWD"
+   ],
+   "margin_modes": [],
+   "native_oco": false,
+   "native_reduce_only": false,
+   "native_stop_loss": false,
+   "native_take_profit": false,
+   "notes": [],
+   "odd_lot": false,
+   "order_types": [],
+   "outside_rth": false,
+   "position_modes": [
+    "ONE_WAY"
+   ],
+   "query_by_client_id": false,
+   "queue_market_when_closed": false,
+   "short_selling": false,
+   "simulation": false,
+   "status": "TRADING_UNAVAILABLE",
+   "time_in_force": [],
+   "tradable_venues": [
+    "twse",
+    "tpex"
+   ],
+   "venue": "cathay"
+  },
+  "cathay_awaiting_sdk": "Awaiting the Cathay API SDK/spec (available only through a Cathay representative): Cathay Securities publishes no developer API, so this broker is fail-closed and sends nothing.",
+  "gate_reasons": [
+   {
+    "enabled": false,
+    "live": false,
+    "reason": "live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)"
+   },
+   {
+    "enabled": true,
+    "live": false,
+    "reason": "live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)"
+   },
+   {
+    "enabled": false,
+    "live": true,
+    "reason": "the broker is not enabled (JOSEPH_X_ENABLED=false)"
+   },
+   {
+    "enabled": true,
+    "live": true,
+    "reason": null
+   }
+  ],
+  "gated_capabilities": {
+   "cathay": {
+    "amend": false,
+    "batch": false,
+    "cash_account": true,
+    "client_order_id": false,
+    "currencies": [
+     "TWD"
+    ],
+    "margin_modes": [],
+    "native_oco": false,
+    "native_reduce_only": false,
+    "native_stop_loss": false,
+    "native_take_profit": false,
+    "notes": [
+     "Awaiting the Cathay API SDK/spec (available only through a Cathay representative): Cathay Securities publishes no developer API, so this broker is fail-closed and sends nothing."
+    ],
+    "odd_lot": false,
+    "order_types": [],
+    "outside_rth": false,
+    "position_modes": [
+     "ONE_WAY"
+    ],
+    "query_by_client_id": false,
+    "queue_market_when_closed": false,
+    "short_selling": false,
+    "simulation": false,
+    "status": "TRADING_UNAVAILABLE",
+    "time_in_force": [],
+    "tradable_venues": [
+     "twse",
+     "tpex"
+    ],
+    "venue": "cathay"
+   },
+   "ibkr": {
+    "amend": true,
+    "batch": false,
+    "cash_account": true,
+    "client_order_id": true,
+    "currencies": [
+     "USD"
+    ],
+    "margin_modes": [],
+    "native_oco": false,
+    "native_reduce_only": false,
+    "native_stop_loss": true,
+    "native_take_profit": true,
+    "notes": [
+     "Interactive Brokers through IB Gateway/TWS (ib_async): SMART routing with the listing exchange as primaryExchange; client order id in orderRef; stop orders are held by IBKR.",
+     "Outside-RTH applies to limit and stop-limit orders; IBKR queues DAY market orders placed while closed for the open.",
+     "live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)"
+    ],
+    "odd_lot": false,
+    "order_types": [
+     "market",
+     "limit",
+     "stop_market",
+     "stop_limit"
+    ],
+    "outside_rth": true,
+    "position_modes": [
+     "ONE_WAY"
+    ],
+    "query_by_client_id": true,
+    "queue_market_when_closed": true,
+    "short_selling": false,
+    "simulation": true,
+    "status": "TRADING_UNAVAILABLE",
+    "time_in_force": [
+     "DAY",
+     "GTC",
+     "IOC"
+    ],
+    "tradable_venues": [
+     "nasdaq",
+     "nyse",
+     "cboe"
+    ],
+    "venue": "ibkr"
+   },
+   "sinopac": {
+    "amend": true,
+    "batch": false,
+    "cash_account": true,
+    "client_order_id": false,
+    "currencies": [
+     "TWD"
+    ],
+    "margin_modes": [],
+    "native_oco": false,
+    "native_reduce_only": false,
+    "native_stop_loss": false,
+    "native_take_profit": false,
+    "notes": [
+     "SinoPac Shioaji: stock orders with price_type LMT/MKT, order_type ROD (DAY)/IOC/FOK, order_lot Common (board lots of 1000 shares) or IntradayOdd (1-999 shares, limit ROD only), order_cond Cash.",
+     "Shioaji keeps no client order id; Joseph tags orders with a 6-character custom_field and tracks the trade id. Stop orders and brackets are not available.",
+     "Deal reports carry no fees: commission (0.1425% maximum) and transaction tax (0.3% stocks, 0.1% ETFs) are estimated.",
+     "TWSE codes resolve in Shioaji's Stocks.TSE contracts and TPEx codes in Stocks.OTC; emerging-board (OES) stocks are not routed.",
+     "live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)"
+    ],
+    "odd_lot": true,
+    "order_types": [
+     "market",
+     "limit"
+    ],
+    "outside_rth": false,
+    "position_modes": [
+     "ONE_WAY"
+    ],
+    "query_by_client_id": true,
+    "queue_market_when_closed": false,
+    "short_selling": false,
+    "simulation": true,
+    "status": "TRADING_UNAVAILABLE",
+    "time_in_force": [
+     "DAY",
+     "IOC",
+     "FOK"
+    ],
+    "tradable_venues": [
+     "twse",
+     "tpex"
+    ],
+    "venue": "sinopac"
+   },
+   "sinopac_unconfigured": {
+    "amend": true,
+    "batch": false,
+    "cash_account": true,
+    "client_order_id": false,
+    "currencies": [
+     "TWD"
+    ],
+    "margin_modes": [],
+    "native_oco": false,
+    "native_reduce_only": false,
+    "native_stop_loss": false,
+    "native_take_profit": false,
+    "notes": [
+     "SinoPac Shioaji: stock orders with price_type LMT/MKT, order_type ROD (DAY)/IOC/FOK, order_lot Common (board lots of 1000 shares) or IntradayOdd (1-999 shares, limit ROD only), order_cond Cash.",
+     "Shioaji keeps no client order id; Joseph tags orders with a 6-character custom_field and tracks the trade id. Stop orders and brackets are not available.",
+     "Deal reports carry no fees: commission (0.1425% maximum) and transaction tax (0.3% stocks, 0.1% ETFs) are estimated.",
+     "TWSE codes resolve in Shioaji's Stocks.TSE contracts and TPEx codes in Stocks.OTC; emerging-board (OES) stocks are not routed.",
+     "SinoPac credentials are not configured (JOSEPH_SINOPAC_API_KEY and JOSEPH_SINOPAC_SECRET_KEY)"
+    ],
+    "odd_lot": true,
+    "order_types": [
+     "market",
+     "limit"
+    ],
+    "outside_rth": false,
+    "position_modes": [
+     "ONE_WAY"
+    ],
+    "query_by_client_id": true,
+    "queue_market_when_closed": false,
+    "short_selling": false,
+    "simulation": true,
+    "status": "TRADING_UNAVAILABLE",
+    "time_in_force": [
+     "DAY",
+     "IOC",
+     "FOK"
+    ],
+    "tradable_venues": [
+     "twse",
+     "tpex"
+    ],
+    "venue": "sinopac"
+   }
+  },
+  "ibkr": [
+   {
+    "caps": {
+     "amend": true,
+     "batch": false,
+     "cash_account": true,
+     "client_order_id": true,
+     "currencies": [
+      "USD"
+     ],
+     "margin_modes": [],
+     "native_oco": false,
+     "native_reduce_only": false,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "Interactive Brokers through IB Gateway/TWS (ib_async): SMART routing with the listing exchange as primaryExchange; client order id in orderRef; stop orders are held by IBKR.",
+      "Outside-RTH applies to limit and stop-limit orders; IBKR queues DAY market orders placed while closed for the open."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": true,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": true,
+     "short_selling": false,
+     "simulation": true,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "DAY",
+      "GTC",
+      "IOC"
+     ],
+     "tradable_venues": [
+      "nasdaq",
+      "nyse",
+      "cboe"
+     ],
+     "venue": "ibkr"
+    },
+    "short_selling": false,
+    "simulation": true
+   },
+   {
+    "caps": {
+     "amend": true,
+     "batch": false,
+     "cash_account": true,
+     "client_order_id": true,
+     "currencies": [
+      "USD"
+     ],
+     "margin_modes": [],
+     "native_oco": false,
+     "native_reduce_only": false,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "Interactive Brokers through IB Gateway/TWS (ib_async): SMART routing with the listing exchange as primaryExchange; client order id in orderRef; stop orders are held by IBKR.",
+      "Outside-RTH applies to limit and stop-limit orders; IBKR queues DAY market orders placed while closed for the open."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": true,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": true,
+     "short_selling": false,
+     "simulation": false,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "DAY",
+      "GTC",
+      "IOC"
+     ],
+     "tradable_venues": [
+      "nasdaq",
+      "nyse",
+      "cboe"
+     ],
+     "venue": "ibkr"
+    },
+    "short_selling": false,
+    "simulation": false
+   },
+   {
+    "caps": {
+     "amend": true,
+     "batch": false,
+     "cash_account": false,
+     "client_order_id": true,
+     "currencies": [
+      "USD"
+     ],
+     "margin_modes": [],
+     "native_oco": false,
+     "native_reduce_only": false,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "Interactive Brokers through IB Gateway/TWS (ib_async): SMART routing with the listing exchange as primaryExchange; client order id in orderRef; stop orders are held by IBKR.",
+      "Outside-RTH applies to limit and stop-limit orders; IBKR queues DAY market orders placed while closed for the open."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": true,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": true,
+     "short_selling": true,
+     "simulation": true,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "DAY",
+      "GTC",
+      "IOC"
+     ],
+     "tradable_venues": [
+      "nasdaq",
+      "nyse",
+      "cboe"
+     ],
+     "venue": "ibkr"
+    },
+    "short_selling": true,
+    "simulation": true
+   },
+   {
+    "caps": {
+     "amend": true,
+     "batch": false,
+     "cash_account": false,
+     "client_order_id": true,
+     "currencies": [
+      "USD"
+     ],
+     "margin_modes": [],
+     "native_oco": false,
+     "native_reduce_only": false,
+     "native_stop_loss": true,
+     "native_take_profit": true,
+     "notes": [
+      "Interactive Brokers through IB Gateway/TWS (ib_async): SMART routing with the listing exchange as primaryExchange; client order id in orderRef; stop orders are held by IBKR.",
+      "Outside-RTH applies to limit and stop-limit orders; IBKR queues DAY market orders placed while closed for the open."
+     ],
+     "odd_lot": false,
+     "order_types": [
+      "market",
+      "limit",
+      "stop_market",
+      "stop_limit"
+     ],
+     "outside_rth": true,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": true,
+     "short_selling": true,
+     "simulation": false,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "DAY",
+      "GTC",
+      "IOC"
+     ],
+     "tradable_venues": [
+      "nasdaq",
+      "nyse",
+      "cboe"
+     ],
+     "venue": "ibkr"
+    },
+    "short_selling": true,
+    "simulation": false
+   }
+  ],
+  "live_off": "live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)",
+  "refusals": {
+   "cathay": {
+    "code": "LIVE_TRADING_DISABLED",
+    "message": "cathay trading is unavailable: Awaiting the Cathay API SDK/spec (available only through a Cathay representative): Cathay Securities publishes no developer API, so this broker is fail-closed and sends nothing."
+   },
+   "ibkr": {
+    "code": "LIVE_TRADING_DISABLED",
+    "message": "ibkr trading is unavailable: live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)"
+   },
+   "sinopac": {
+    "code": "LIVE_TRADING_DISABLED",
+    "message": "sinopac trading is unavailable: live trading is disabled on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)"
+   },
+   "sinopac_unconfigured": {
+    "code": "LIVE_TRADING_DISABLED",
+    "message": "sinopac trading is unavailable: SinoPac credentials are not configured (JOSEPH_SINOPAC_API_KEY and JOSEPH_SINOPAC_SECRET_KEY)"
+   }
+  },
+  "sinopac": [
+   {
+    "caps": {
+     "amend": true,
+     "batch": false,
+     "cash_account": true,
+     "client_order_id": false,
+     "currencies": [
+      "TWD"
+     ],
+     "margin_modes": [],
+     "native_oco": false,
+     "native_reduce_only": false,
+     "native_stop_loss": false,
+     "native_take_profit": false,
+     "notes": [
+      "SinoPac Shioaji: stock orders with price_type LMT/MKT, order_type ROD (DAY)/IOC/FOK, order_lot Common (board lots of 1000 shares) or IntradayOdd (1-999 shares, limit ROD only), order_cond Cash.",
+      "Shioaji keeps no client order id; Joseph tags orders with a 6-character custom_field and tracks the trade id. Stop orders and brackets are not available.",
+      "Deal reports carry no fees: commission (0.1425% maximum) and transaction tax (0.3% stocks, 0.1% ETFs) are estimated.",
+      "TWSE codes resolve in Shioaji's Stocks.TSE contracts and TPEx codes in Stocks.OTC; emerging-board (OES) stocks are not routed."
+     ],
+     "odd_lot": true,
+     "order_types": [
+      "market",
+      "limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": false,
+     "short_selling": false,
+     "simulation": true,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "DAY",
+      "IOC",
+      "FOK"
+     ],
+     "tradable_venues": [
+      "twse",
+      "tpex"
+     ],
+     "venue": "sinopac"
+    },
+    "simulation": true
+   },
+   {
+    "caps": {
+     "amend": true,
+     "batch": false,
+     "cash_account": true,
+     "client_order_id": false,
+     "currencies": [
+      "TWD"
+     ],
+     "margin_modes": [],
+     "native_oco": false,
+     "native_reduce_only": false,
+     "native_stop_loss": false,
+     "native_take_profit": false,
+     "notes": [
+      "SinoPac Shioaji: stock orders with price_type LMT/MKT, order_type ROD (DAY)/IOC/FOK, order_lot Common (board lots of 1000 shares) or IntradayOdd (1-999 shares, limit ROD only), order_cond Cash.",
+      "Shioaji keeps no client order id; Joseph tags orders with a 6-character custom_field and tracks the trade id. Stop orders and brackets are not available.",
+      "Deal reports carry no fees: commission (0.1425% maximum) and transaction tax (0.3% stocks, 0.1% ETFs) are estimated.",
+      "TWSE codes resolve in Shioaji's Stocks.TSE contracts and TPEx codes in Stocks.OTC; emerging-board (OES) stocks are not routed."
+     ],
+     "odd_lot": true,
+     "order_types": [
+      "market",
+      "limit"
+     ],
+     "outside_rth": false,
+     "position_modes": [
+      "ONE_WAY"
+     ],
+     "query_by_client_id": true,
+     "queue_market_when_closed": false,
+     "short_selling": false,
+     "simulation": false,
+     "status": "AVAILABLE",
+     "time_in_force": [
+      "DAY",
+      "IOC",
+      "FOK"
+     ],
+     "tradable_venues": [
+      "twse",
+      "tpex"
+     ],
+     "venue": "sinopac"
+    },
+    "simulation": false
+   }
+  ]
+ },
+ "client_ids": [
+  {
+   "created_ms": 1734908883394,
+   "joseph": true,
+   "mask": "***7777",
+   "text": "j0193f0a0b1c2777777777777777777"
+  },
+  {
+   "created_ms": 1734908883394,
+   "joseph": true,
+   "mask": "***-tp1",
+   "text": "j0193f0a0b1c2777777777777777777-tp1"
+  },
+  {
+   "created_ms": null,
+   "joseph": false,
+   "mask": "***777-",
+   "text": "j0193f0a0b1c2777777777777777777-"
+  },
+  {
+   "created_ms": null,
+   "joseph": false,
+   "mask": "***7777",
+   "text": "j0193F0A0B1C2777777777777777777"
+  },
+  {
+   "created_ms": null,
+   "joseph": false,
+   "mask": "***7777",
+   "text": "j0193f0a0b1c277777777777777777"
+  },
+  {
+   "created_ms": null,
+   "joseph": false,
+   "mask": "***7777",
+   "text": "x0193f0a0b1c2777777777777777777"
+  },
+  {
+   "created_ms": null,
+   "joseph": false,
+   "mask": "***nual",
+   "text": "manual"
+  },
+  {
+   "created_ms": null,
+   "joseph": false,
+   "mask": "***",
+   "text": ""
+  }
+ ],
+ "ib_async_version": "2.1.0",
+ "ibkr": {
+  "fill_ids": [
+   {
+    "exec_id": "0000e0d5.65f1a2b3.01.01",
+    "fill_id": "ibkr-0000e0d5.65f1a2b3.01"
+   },
+   {
+    "exec_id": "0000e0d5.65f1a2b3.01.02",
+    "fill_id": "ibkr-0000e0d5.65f1a2b3.01"
+   },
+   {
+    "exec_id": "a.b",
+    "fill_id": "ibkr-a.b"
+   },
+   {
+    "exec_id": "abc",
+    "fill_id": "ibkr-abc"
+   },
+   {
+    "exec_id": "1.2.3",
+    "fill_id": "ibkr-1.2.3"
+   }
+  ],
+  "masks": [
+   {
+    "known": [],
+    "masked": "account ***4567 is not permitted",
+    "text": "account DU1234567 is not permitted"
+   },
+   {
+    "known": [
+     "XY123",
+     "XY12"
+    ],
+    "masked": "acct *** and ***Y123",
+    "text": "acct XY12 and XY123"
+   },
+   {
+    "known": [
+     "DU1234567"
+    ],
+    "masked": "***4321, ***4567 and abcU1234567",
+    "text": "U7654321, F1234567 and abcU1234567"
+   },
+   {
+    "known": [],
+    "masked": "帳號DU1234567被拒絕 ***4567",
+    "text": "帳號DU1234567被拒絕 DU1234567"
+   },
+   {
+    "known": [],
+    "masked": "order for 12345 shares",
+    "text": "order for 12345 shares"
+   }
+  ],
+  "order_fields": [
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": true,
+     "quantity_base": "10",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "account": "DU1234567",
+      "action": "BUY",
+      "lmtPrice": {
+       "decimal": "190.01"
+      },
+      "orderRef": "j1",
+      "orderType": "LMT",
+      "outsideRth": true,
+      "tif": "DAY",
+      "totalQuantity": 10,
+      "transmit": true
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": null,
+     "order_type": "market",
+     "outside_rth": false,
+     "quantity_base": "10",
+     "side": "sell",
+     "time_in_force": "IOC",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "account": "DU1234567",
+      "action": "SELL",
+      "orderRef": "j1",
+      "orderType": "MKT",
+      "outsideRth": false,
+      "tif": "IOC",
+      "totalQuantity": 10,
+      "transmit": true
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": null,
+     "order_type": "stop_market",
+     "outside_rth": false,
+     "quantity_base": "10",
+     "side": "buy",
+     "time_in_force": "GTC",
+     "trigger_price": "180"
+    },
+    "result": {
+     "ok": {
+      "account": "DU1234567",
+      "action": "BUY",
+      "auxPrice": {
+       "decimal": "180"
+      },
+      "orderRef": "j1",
+      "orderType": "STP",
+      "outsideRth": false,
+      "tif": "GTC",
+      "totalQuantity": 10,
+      "transmit": true
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": "190.01",
+     "order_type": "stop_limit",
+     "outside_rth": false,
+     "quantity_base": "10",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": "185.50"
+    },
+    "result": {
+     "ok": {
+      "account": "DU1234567",
+      "action": "BUY",
+      "auxPrice": {
+       "decimal": "185.5"
+      },
+      "lmtPrice": {
+       "decimal": "190.01"
+      },
+      "orderRef": "j1",
+      "orderType": "STP LMT",
+      "outsideRth": false,
+      "tif": "DAY",
+      "totalQuantity": 10,
+      "transmit": true
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": "6E+2",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "10",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "account": "DU1234567",
+      "action": "BUY",
+      "lmtPrice": {
+       "decimal": "600"
+      },
+      "orderRef": "j1",
+      "orderType": "LMT",
+      "outsideRth": false,
+      "tif": "DAY",
+      "totalQuantity": 10,
+      "transmit": true
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "10",
+     "side": "buy",
+     "time_in_force": "FOK",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "time in force FOK is not used with Interactive Brokers (DAY, GTC or IOC)"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "0.5",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "INVALID_LOT_SIZE",
+      "message": "IBKR stock orders are in whole shares"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "nasdaq:stock:AAPL",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "12.000",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "account": "DU1234567",
+      "action": "BUY",
+      "lmtPrice": {
+       "decimal": "190.01"
+      },
+      "orderRef": "j1",
+      "orderType": "LMT",
+      "outsideRth": false,
+      "tif": "DAY",
+      "totalQuantity": 12,
+      "transmit": true
+     }
+    }
+   }
+  ],
+  "primary_exchange": [
+   {
+    "listing": "Nasdaq",
+    "result": {
+     "ok": "NASDAQ"
+    },
+    "venue": "nasdaq"
+   },
+   {
+    "listing": "NYSE Arca",
+    "result": {
+     "ok": "ARCA"
+    },
+    "venue": "nyse"
+   },
+   {
+    "listing": "NYSE American",
+    "result": {
+     "ok": "AMEX"
+    },
+    "venue": "nyse"
+   },
+   {
+    "listing": null,
+    "result": {
+     "ok": "NYSE"
+    },
+    "venue": "nyse"
+   },
+   {
+    "listing": "Cboe",
+    "result": {
+     "ok": "NASDAQ"
+    },
+    "venue": "nasdaq"
+   },
+   {
+    "listing": "Cboe BZX",
+    "result": {
+     "ok": "BATS"
+    },
+    "venue": "cboe"
+   },
+   {
+    "listing": " bats ",
+    "result": {
+     "ok": "BATS"
+    },
+    "venue": "cboe"
+   },
+   {
+    "listing": null,
+    "result": {
+     "ok": "BATS"
+    },
+    "venue": "cboe"
+   },
+   {
+    "listing": "",
+    "result": {
+     "ok": "NASDAQ"
+    },
+    "venue": "nasdaq"
+   },
+   {
+    "listing": null,
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "Interactive Brokers is not configured for twse listings"
+     }
+    },
+    "venue": "twse"
+   }
+  ],
+  "symbols": [
+   {
+    "back": "AAPL",
+    "ib": "AAPL",
+    "joseph": "AAPL"
+   },
+   {
+    "back": "BRK.B",
+    "ib": "BRK B",
+    "joseph": "BRK.B"
+   },
+   {
+    "back": "BF.A",
+    "ib": "BF A",
+    "joseph": "BF/A"
+   }
+  ],
+  "venue_fills": [
+   {
+    "commission": "1.25",
+    "currency": "USD",
+    "fill": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_fill_id": "ibkr-0000e0d5.65f1a2b3.01",
+     "fee": {
+      "decimal": "1.25"
+     },
+     "fee_asset": "USD",
+     "liquidity": "maker",
+     "price": {
+      "decimal": "190.01"
+     },
+     "quantity_base": {
+      "decimal": "4.0"
+     },
+     "ts_ms": 1767641401000
+    },
+    "last_liquidity": 1,
+    "price": "190.01",
+    "reported": true,
+    "shares": "4.0",
+    "time_ms": 1767641401000
+   },
+   {
+    "commission": "0.0",
+    "currency": "",
+    "fill": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_fill_id": "ibkr-0000e0d5.65f1a2b3.01",
+     "fee": {
+      "decimal": "0"
+     },
+     "fee_asset": "USD",
+     "liquidity": "taker",
+     "price": {
+      "decimal": "190.0"
+     },
+     "quantity_base": {
+      "decimal": "6.0"
+     },
+     "ts_ms": 1767641401000
+    },
+    "last_liquidity": 2,
+    "price": "190.0",
+    "reported": false,
+    "shares": "6.0",
+    "time_ms": 1767641401000
+   },
+   {
+    "commission": "0.35",
+    "currency": "USD",
+    "fill": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_fill_id": "ibkr-0000e0d5.65f1a2b3.01",
+     "fee": {
+      "decimal": "0.35"
+     },
+     "fee_asset": "USD",
+     "liquidity": "taker",
+     "price": {
+      "decimal": "0.30000000000000004"
+     },
+     "quantity_base": {
+      "decimal": "0.30000000000000004"
+     },
+     "ts_ms": 1767641401000
+    },
+    "last_liquidity": 3,
+    "price": "0.30000000000000004",
+    "reported": true,
+    "shares": "0.30000000000000004",
+    "time_ms": 1767641401000
+   }
+  ],
+  "venue_states": [
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "status": "PendingSubmit"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "ACKNOWLEDGED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "status": "Submitted"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "ACKNOWLEDGED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "4.0"
+     },
+     "status": "PreSubmitted"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "4.0"
+     },
+     "reason": null,
+     "status": "PARTIALLY_FILLED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "10.0"
+     },
+     "status": "Filled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "10.0"
+     },
+     "reason": null,
+     "status": "FILLED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       201,
+       "Error 201, reqId 5: rejected for DU1234567"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": "Error 201, reqId 5: rejected for ***4567",
+     "status": "REJECTED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       202,
+       "Error 202, reqId 5: Order Canceled"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": "Error 202, reqId 5: Order Canceled",
+     "status": "CANCELED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "error_code": 201,
+     "filled": {
+      "float": "0.0"
+     },
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "REJECTED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "3.0"
+     },
+     "log": [
+      [
+       201,
+       "late"
+      ]
+     ],
+     "status": "Cancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "3.0"
+     },
+     "reason": "late",
+     "status": "CANCELED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "status": "ApiCancelled"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "CANCELED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "log": [
+      [
+       0,
+       "inactive"
+      ]
+     ],
+     "status": "Inactive"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": "900001",
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": "inactive",
+     "status": "REJECTED",
+     "ts_ms": 1795000000000
+    }
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "status": "PendingCancel"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": null
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "status": "ValidationError"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": null
+   },
+   {
+    "case": {
+     "filled": {
+      "float": "0.0"
+     },
+     "order_id": 0,
+     "perm_id": 0,
+     "status": "Submitted"
+    },
+    "known": [
+     "DU1234567"
+    ],
+    "state": {
+     "client_order_id": "j0193f0a0b1c2777777777777777777",
+     "exchange_order_id": null,
+     "filled_base": {
+      "decimal": "0.0"
+     },
+     "reason": null,
+     "status": "ACKNOWLEDGED",
+     "ts_ms": 1795000000000
+    }
+   }
+  ]
+ },
+ "sinopac": {
+  "fill_keys": [
+   {
+    "key": "sinopac-t0001-1001",
+    "seq": "1001",
+    "trade_id": "t0001"
+   },
+   {
+    "key": "sinopac-t0001-7",
+    "seq": 7,
+    "trade_id": "t0001"
+   },
+   {
+    "key": "sinopac-t0001-None",
+    "seq": null,
+    "trade_id": "t0001"
+   }
+  ],
+  "listings": [
+   {
+    "code": "2330",
+    "exchange": "TSE",
+    "instrument_id": "twse:stock:2330",
+    "unmanaged": [
+     "tse:stock:2330",
+     "2330 is listed on Shioaji exchange TSE, not TWSE or TPEx; Joseph does not manage it."
+    ],
+    "venue": "twse"
+   },
+   {
+    "code": "2330",
+    "exchange": "TWSE",
+    "instrument_id": "twse:stock:2330",
+    "unmanaged": [
+     "twse:stock:2330",
+     "2330 is listed on Shioaji exchange TWSE, not TWSE or TPEx; Joseph does not manage it."
+    ],
+    "venue": "twse"
+   },
+   {
+    "code": "6488",
+    "exchange": "OTC",
+    "instrument_id": "tpex:stock:6488",
+    "unmanaged": [
+     "otc:stock:6488",
+     "6488 is listed on Shioaji exchange OTC, not TWSE or TPEx; Joseph does not manage it."
+    ],
+    "venue": "tpex"
+   },
+   {
+    "code": "00679B",
+    "exchange": "OTC",
+    "instrument_id": "tpex:etf:00679B",
+    "unmanaged": [
+     "otc:etf:00679B",
+     "00679B is listed on Shioaji exchange OTC, not TWSE or TPEx; Joseph does not manage it."
+    ],
+    "venue": "tpex"
+   },
+   {
+    "code": "7777",
+    "exchange": "OES",
+    "instrument_id": null,
+    "unmanaged": [
+     "oes:stock:7777",
+     "7777 is an emerging-board (興櫃) holding; Joseph routes TWSE and TPEx listings only and does not manage it."
+    ],
+    "venue": null
+   },
+   {
+    "code": "9999",
+    "exchange": "",
+    "instrument_id": null,
+    "unmanaged": [
+     "unknown:stock:9999",
+     "9999 is not in Shioaji's contract list, so its exchange is unknown; Joseph does not manage it."
+    ],
+    "venue": null
+   },
+   {
+    "code": "01234T",
+    "exchange": "XYZ",
+    "instrument_id": null,
+    "unmanaged": [
+     "xyz:stock:01234T",
+     "01234T is listed on Shioaji exchange XYZ, not TWSE or TPEx; Joseph does not manage it."
+    ],
+    "venue": null
+   }
+  ],
+  "masks": [
+   {
+    "accounts": [
+     "9A95-0000001"
+    ],
+    "ids": [
+     "A123456789"
+    ],
+    "masked": "Login as *** (spouse ***) for accounts ***0001, ***0002 and odd-7 at host 203.66.91.161:80",
+    "text": "Login as A123456789 (spouse B287654321) for accounts 9A95-0000001, 0000002 and odd-7 at host 203.66.91.161:80"
+   },
+   {
+    "accounts": [
+     "XY-12AB34"
+    ],
+    "ids": [],
+    "masked": "***AB34 and ***AB34",
+    "text": "XY-12AB34 and 12AB34"
+   },
+   {
+    "accounts": [],
+    "ids": [],
+    "masked": "帳號0000001已登入 ***",
+    "text": "帳號0000001已登入 AB12345678"
+   },
+   {
+    "accounts": [
+     "9A95-0000001"
+    ],
+    "ids": [],
+    "masked": "",
+    "text": ""
+   }
+  ],
+  "order_fields": [
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "600",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "2000",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "action": "Buy",
+      "custom_field": "UGJ358",
+      "order_cond": "Cash",
+      "order_lot": "Common",
+      "price": {
+       "float": "600.0"
+      },
+      "price_type": "LMT",
+      "quantity": 2,
+      "time_in_force": "ROD"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "600.5",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "300",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "action": "Buy",
+      "custom_field": "UGJ358",
+      "order_cond": "Cash",
+      "order_lot": "IntradayOdd",
+      "price": {
+       "float": "600.5"
+      },
+      "price_type": "LMT",
+      "quantity": 300,
+      "time_in_force": "ROD"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": null,
+     "order_type": "market",
+     "outside_rth": false,
+     "quantity_base": "1000",
+     "side": "sell",
+     "time_in_force": "IOC",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "action": "Sell",
+      "custom_field": "UGJ358",
+      "order_cond": "Cash",
+      "order_lot": "Common",
+      "price": {
+       "float": "0.0"
+      },
+      "price_type": "MKT",
+      "quantity": 1,
+      "time_in_force": "IOC"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "1000",
+     "side": "buy",
+     "time_in_force": "FOK",
+     "trigger_price": null
+    },
+    "result": {
+     "ok": {
+      "action": "Buy",
+      "custom_field": "UGJ358",
+      "order_cond": "Cash",
+      "order_lot": "Common",
+      "price": {
+       "float": "190.01"
+      },
+      "price_type": "LMT",
+      "quantity": 1,
+      "time_in_force": "FOK"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "1000",
+     "side": "buy",
+     "time_in_force": "GTC",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "time in force GTC is not available for Taiwan stock orders (ROD/IOC/FOK)"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": null,
+     "order_type": "stop_market",
+     "outside_rth": false,
+     "quantity_base": "1000",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": "590"
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "Shioaji stock orders are limit or market orders only"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "1500",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "INVALID_LOT_SIZE",
+      "message": "Taiwan orders are whole board lots or one odd lot"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "300",
+     "side": "buy",
+     "time_in_force": "IOC",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "intraday odd-lot orders are limit ROD only"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "600.1234567890123456789",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "1000",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VALIDATION_FAILED",
+      "message": "600.1234567890123456789 cannot be represented exactly"
+     }
+    }
+   },
+   {
+    "request": {
+     "client_order_id": "j1",
+     "instrument_id": "twse:stock:2330",
+     "limit_price": "190.01",
+     "order_type": "limit",
+     "outside_rth": false,
+     "quantity_base": "0.5",
+     "side": "buy",
+     "time_in_force": "DAY",
+     "trigger_price": null
+    },
+    "result": {
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "INVALID_LOT_SIZE",
+      "message": "Taiwan orders are whole board lots or one odd lot"
+     }
+    }
+   }
+  ],
+  "tags": [
+   {
+    "client_order_id": "j1",
+    "tag": "UGJ358"
+   },
+   {
+    "client_order_id": "a",
+    "tag": "YAOV5J"
+   },
+   {
+    "client_order_id": "b",
+    "tag": "YMHCTE"
+   },
+   {
+    "client_order_id": "j0193f0a0b1c2777777777777777777",
+    "tag": "610OJ8"
+   },
+   {
+    "client_order_id": "j0193f0a0b1c2777777777777777777-tp1",
+    "tag": "5UE31Y"
+   }
+  ],
+  "venue_states": [
+   {
+    "deal_quantity": 0,
+    "msg": null,
+    "order_lot": "Common",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "0"
+     },
+     "reason": null,
+     "status": "ACKNOWLEDGED",
+     "ts_ms": 1795000000000
+    },
+    "status": "Submitted"
+   },
+   {
+    "deal_quantity": 1,
+    "msg": null,
+    "order_lot": "Common",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "1000"
+     },
+     "reason": null,
+     "status": "PARTIALLY_FILLED",
+     "ts_ms": 1795000000000
+    },
+    "status": "PreSubmitted"
+   },
+   {
+    "deal_quantity": 1,
+    "msg": null,
+    "order_lot": "Common",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "1000"
+     },
+     "reason": null,
+     "status": "PARTIALLY_FILLED",
+     "ts_ms": 1795000000000
+    },
+    "status": "PartFilled"
+   },
+   {
+    "deal_quantity": 2,
+    "msg": null,
+    "order_lot": "Common",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "2000"
+     },
+     "reason": null,
+     "status": "FILLED",
+     "ts_ms": 1795000000000
+    },
+    "status": "Filled"
+   },
+   {
+    "deal_quantity": 300,
+    "msg": null,
+    "order_lot": "IntradayOdd",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "300"
+     },
+     "reason": null,
+     "status": "FILLED",
+     "ts_ms": 1795000000000
+    },
+    "status": "Filled"
+   },
+   {
+    "deal_quantity": 1,
+    "msg": "canceled by A123456789 for 9A95-0000001",
+    "order_lot": "Common",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "1000"
+     },
+     "reason": "canceled by *** for ***0001",
+     "status": "CANCELED",
+     "ts_ms": 1795000000000
+    },
+    "status": "Cancelled"
+   },
+   {
+    "deal_quantity": 0,
+    "msg": "price outside limit",
+    "order_lot": "",
+    "state": {
+     "client_order_id": "j1",
+     "exchange_order_id": "t0001",
+     "filled_base": {
+      "decimal": "0"
+     },
+     "reason": "price outside limit",
+     "status": "REJECTED",
+     "ts_ms": 1795000000000
+    },
+    "status": "Failed"
+   },
+   {
+    "deal_quantity": 0,
+    "msg": null,
+    "order_lot": "Common",
+    "state": null,
+    "status": "Inactive"
+   }
+  ]
+ },
+ "wire": {
+  "176": {
+   "requests": {
+    "cancel_order_12": "000000083400310031320000",
+    "place_orders": [
+     {
+      "contract": {
+       "conId": 265598,
+       "currency": "USD",
+       "exchange": "SMART",
+       "lastTradeDateOrContractMonth": "",
+       "localSymbol": "AAPL",
+       "multiplier": "",
+       "primaryExchange": "NASDAQ",
+       "right": "",
+       "secType": "STK",
+       "strike": "0.0",
+       "symbol": "AAPL",
+       "tradingClass": "NMS"
+      },
+      "modify_189_20": "000000da330031303100323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d53000000425559003230004c4d540031383900004441590000445531323334353637004f0030006a31003100300030003000300030003100300000302e3000000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "order_id": 101,
+      "place": "000000dd330031303100323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d53000000425559003130004c4d54003139302e303100004441590000445531323334353637004f0030006a31003100300030003000300030003100300000302e3000000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "request": {
+       "client_order_id": "j1",
+       "instrument_id": "nasdaq:stock:AAPL",
+       "limit_price": "190.01",
+       "order_type": "limit",
+       "outside_rth": true,
+       "quantity_base": "10",
+       "side": "buy",
+       "time_in_force": "DAY",
+       "trigger_price": null
+      }
+     },
+     {
+      "contract": {
+       "conId": 265598,
+       "currency": "USD",
+       "exchange": "SMART",
+       "lastTradeDateOrContractMonth": "",
+       "localSymbol": "AAPL",
+       "multiplier": "",
+       "primaryExchange": "NASDAQ",
+       "right": "",
+       "secType": "STK",
+       "strike": "0.0",
+       "symbol": "AAPL",
+       "tradingClass": "NMS"
+      },
+      "modify_189_20": "000000db330031303200323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000053454c4c003230004d4b54003138390000494f430000445531323334353637004f0030006a31003100300030003000300030003000300000302e3000000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "order_id": 102,
+      "place": "000000d8330031303200323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000053454c4c003130004d4b54000000494f430000445531323334353637004f0030006a31003100300030003000300030003000300000302e3000000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "request": {
+       "client_order_id": "j1",
+       "instrument_id": "nasdaq:stock:AAPL",
+       "limit_price": null,
+       "order_type": "market",
+       "outside_rth": false,
+       "quantity_base": "10",
+       "side": "sell",
+       "time_in_force": "IOC",
+       "trigger_price": null
+      }
+     },
+     {
+      "contract": {
+       "conId": 265598,
+       "currency": "USD",
+       "exchange": "SMART",
+       "lastTradeDateOrContractMonth": "",
+       "localSymbol": "AAPL",
+       "multiplier": "",
+       "primaryExchange": "NASDAQ",
+       "right": "",
+       "secType": "STK",
+       "strike": "0.0",
+       "symbol": "AAPL",
+       "tradingClass": "NMS"
+      },
+      "modify_189_20": "000000e3330031303300323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000042555900323000535450204c4d5400313839003138352e35004754430000445531323334353637004f0030006a31003100300030003000300030003000300000302e3000000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "order_id": 103,
+      "place": "000000e6330031303300323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000042555900313000535450204c4d54003139302e3031003138352e35004754430000445531323334353637004f0030006a31003100300030003000300030003000300000302e3000000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "request": {
+       "client_order_id": "j1",
+       "instrument_id": "nasdaq:stock:AAPL",
+       "limit_price": "190.01",
+       "order_type": "stop_limit",
+       "outside_rth": false,
+       "quantity_base": "10",
+       "side": "buy",
+       "time_in_force": "GTC",
+       "trigger_price": "185.5"
+      }
+     }
+    ],
+    "req_account_summary_100": "0000024f363200310031303000416c6c004163636f756e74547970652c4e65744c69717569646174696f6e2c546f74616c4361736856616c75652c536574746c6564436173682c41636372756564436173682c427579696e67506f7765722c457175697479576974684c6f616e56616c75652c50726576696f7573446179457175697479576974684c6f616e56616c75652c47726f7373506f736974696f6e56616c75652c526567544571756974792c526567544d617267696e2c534d412c496e69744d617267696e5265712c4d61696e744d617267696e5265712c417661696c61626c6546756e64732c4578636573734c69717569646974792c43757368696f6e2c46756c6c496e69744d617267696e5265712c46756c6c4d61696e744d617267696e5265712c46756c6c417661696c61626c6546756e64732c46756c6c4578636573734c69717569646974792c4c6f6f6b41686561644e6578744368616e67652c4c6f6f6b4168656164496e69744d617267696e5265712c4c6f6f6b41686561644d61696e744d617267696e5265712c4c6f6f6b4168656164417661696c61626c6546756e64732c4c6f6f6b41686561644578636573734c69717569646974792c4869676865737453657665726974792c44617954726164657352656d61696e696e672c44617954726164657352656d61696e696e67542b312c44617954726164657352656d61696e696e67542b322c44617954726164657352656d61696e696e67542b332c44617954726164657352656d61696e696e67542b342c4c657665726167652c244c45444745523a414c4c00",
+    "req_all_open_orders": "000000053136003100",
+    "req_auto_open_orders": "0000000731350031003100",
+    "req_completed_orders_all": "000000053939003000",
+    "req_completed_orders_api": "000000053939003100",
+    "req_contract_details_8": "0000003039003800380030004141504c0053544b0000302e30000000534d415254004e4153444151005553440000003000000000",
+    "req_executions_7": "0000000e3700330037003000000000000000",
+    "req_open_orders": "0000000435003100",
+    "req_positions": "000000053631003100",
+    "start_api": "00000009373100320031370000"
+   },
+   "server": {
+    "completed_order": {
+     "contract": {
+      "conId": 265598,
+      "currency": "USD",
+      "exchange": "SMART",
+      "lastTradeDateOrContractMonth": "",
+      "localSymbol": "AAPL",
+      "multiplier": "",
+      "primaryExchange": "",
+      "right": "",
+      "secType": "STK",
+      "strike": "0.0",
+      "symbol": "AAPL",
+      "tradingClass": "NMS"
+     },
+     "filled_quantity": "10.0",
+     "order_id": 0,
+     "order_ref": "j0193f0a0b1c2777777777777777777",
+     "perm_id": 900002,
+     "status": "Filled"
+    },
+    "contract_data": {
+     "conId": 265598,
+     "currency": "USD",
+     "exchange": "SMART",
+     "lastTradeDateOrContractMonth": "",
+     "localSymbol": "AAPL",
+     "multiplier": "",
+     "primaryExchange": "NASDAQ",
+     "right": "",
+     "secType": "STK",
+     "strike": "0.0",
+     "symbol": "AAPL",
+     "tradingClass": "NMS"
+    },
+    "exec_details": {
+     "commission": "1.25",
+     "exec_id": "0000e0d5.65f1a2b3.01.01",
+     "log": [
+      "",
+      "Modify",
+      "Fill 4.0@190.01"
+     ],
+     "price": "190.01",
+     "shares": "4.0",
+     "time_ms": 1767641401000,
+     "venue_fill": {
+      "client_order_id": "j0193f0a0b1c2777777777777777777",
+      "exchange_fill_id": "ibkr-0000e0d5.65f1a2b3.01",
+      "fee": {
+       "decimal": "1.25"
+      },
+      "fee_asset": "USD",
+      "liquidity": "maker",
+      "price": {
+       "decimal": "190.01"
+      },
+      "quantity_base": {
+       "decimal": "4.0"
+      },
+      "ts_ms": 1767641401000
+     }
+    },
+    "open_order": {
+     "account": "DU1234567",
+     "contract": {
+      "conId": 265598,
+      "currency": "USD",
+      "exchange": "SMART",
+      "lastTradeDateOrContractMonth": "",
+      "localSymbol": "AAPL",
+      "multiplier": "",
+      "primaryExchange": "",
+      "right": "",
+      "secType": "STK",
+      "strike": "0.0",
+      "symbol": "AAPL",
+      "tradingClass": "NMS"
+     },
+     "modify_unchanged": "000000fa3300313200323635353938004141504c0053544b0000302e30000000534d4152540000555344004141504c004e4d530000004255590031302e30004c4d54003139302e303100302e30004441590000445531323334353637004f0030006a303139336630613062316332373737373737373737373737373737373737003100300030003000300030003000300000302e3000000000000000003000002d310033000000300000003000300000300000000000003000003000000030003000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+     "order_id": 12,
+     "order_ref": "j0193f0a0b1c2777777777777777777",
+     "perm_id": 900001,
+     "status": "Submitted"
+    },
+    "templates": {
+     "account_summary": {
+      "fields": [
+       "63",
+       "1",
+       "100",
+       "DU1234567",
+       "NetLiquidation",
+       "25000.5",
+       "USD"
+      ],
+      "slots": {
+       "account": 3,
+       "currency": 6,
+       "reqId": 2,
+       "tag": 4,
+       "value": 5
+      }
+     },
+     "account_summary_end": {
+      "fields": [
+       "64",
+       "1",
+       "100"
+      ],
+      "slots": {
+       "reqId": 2
+      }
+     },
+     "commission_report": {
+      "fields": [
+       "59",
+       "1",
+       "0000e0d5.65f1a2b3.01.01",
+       "1.25",
+       "USD",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "2147483647"
+      ],
+      "slots": {
+       "commission": 3,
+       "currency": 4,
+       "execId": 2
+      }
+     },
+     "completed_order": {
+      "fields": [
+       "101",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "SMART",
+       "USD",
+       "AAPL",
+       "NMS",
+       "BUY",
+       "10",
+       "LMT",
+       "190.01",
+       "0",
+       "DAY",
+       "",
+       "DU1234567",
+       "O",
+       "0",
+       "j0193f0a0b1c2777777777777777777",
+       "900002",
+       "0",
+       "0",
+       "0",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "",
+       "-1",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "3",
+       "0",
+       "1.7976931348623157E308",
+       "2147483647",
+       "",
+       "1.7976931348623157E308",
+       "0",
+       "2147483647",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "",
+       "",
+       "",
+       "0",
+       "0",
+       "",
+       "0",
+       "Filled",
+       "0",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "",
+       "10",
+       "0",
+       "0",
+       "",
+       "0",
+       "0",
+       "0",
+       "20260105 15:59:00 America/New_York",
+       "Filled Size: 10",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308"
+      ],
+      "slots": {
+       "account": 19,
+       "action": 12,
+       "auxPrice": 16,
+       "conId": 1,
+       "currency": 9,
+       "exchange": 8,
+       "filledQuantity": 83,
+       "lmtPrice": 15,
+       "localSymbol": 10,
+       "orderRef": 22,
+       "orderType": 14,
+       "outsideRth": 24,
+       "permId": 23,
+       "secType": 3,
+       "status": 73,
+       "symbol": 2,
+       "tif": 17,
+       "totalQuantity": 13,
+       "tradingClass": 11
+      }
+     },
+     "completed_orders_end": {
+      "fields": [
+       "102"
+      ],
+      "slots": {}
+     },
+     "contract_data": {
+      "fields": [
+       "10",
+       "8",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "SMART",
+       "USD",
+       "AAPL",
+       "NMS",
+       "NMS",
+       "265598",
+       "0.01",
+       "",
+       "ACTIVETIM,LMT,MKT,STP,STP LMT",
+       "SMART,ISLAND,ARCA",
+       "1",
+       "0",
+       "Fake Listed Co",
+       "NASDAQ",
+       "",
+       "Technology",
+       "Computers",
+       "Hardware",
+       "US/Eastern",
+       "20260105:0400-20260105:2000",
+       "20260105:0930-20260105:1600",
+       "",
+       "",
+       "1",
+       "ISIN",
+       "US0000000000",
+       "1",
+       "",
+       "",
+       "26,26",
+       "",
+       "COMMON",
+       "0.0001",
+       "0.0001",
+       "100"
+      ],
+      "slots": {
+       "conId": 12,
+       "currency": 8,
+       "exchange": 7,
+       "localSymbol": 9,
+       "primaryExchange": 20,
+       "reqId": 1,
+       "secType": 3,
+       "symbol": 2
+      }
+     },
+     "contract_data_end": {
+      "fields": [
+       "52",
+       "1",
+       "8"
+      ],
+      "slots": {
+       "reqId": 2
+      }
+     },
+     "error": {
+      "fields": [
+       "4",
+       "2",
+       "12",
+       "201",
+       "Order rejected - reason: no permissions",
+       ""
+      ],
+      "slots": {
+       "code": 3,
+       "message": 4,
+       "reqId": 2
+      }
+     },
+     "exec_details": {
+      "fields": [
+       "11",
+       "-1",
+       "12",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "ISLAND",
+       "USD",
+       "AAPL",
+       "NMS",
+       "0000e0d5.65f1a2b3.01.01",
+       "20260105 14:30:01 US/Eastern",
+       "DU1234567",
+       "ISLAND",
+       "BOT",
+       "4",
+       "190.01",
+       "900001",
+       "17",
+       "0",
+       "4",
+       "190.01",
+       "j0193f0a0b1c2777777777777777777",
+       "",
+       "",
+       "",
+       "1"
+      ],
+      "slots": {
+       "acctNumber": 16,
+       "avgPrice": 25,
+       "clientId": 22,
+       "conId": 3,
+       "cumQty": 24,
+       "currency": 11,
+       "exchange": 10,
+       "execId": 14,
+       "lastLiquidity": 30,
+       "localSymbol": 12,
+       "orderId": 2,
+       "orderRef": 26,
+       "permId": 21,
+       "price": 20,
+       "reqId": 1,
+       "secType": 5,
+       "shares": 19,
+       "side": 18,
+       "symbol": 4,
+       "time": 15,
+       "tradingClass": 13
+      }
+     },
+     "exec_details_end": {
+      "fields": [
+       "55",
+       "1",
+       "7"
+      ],
+      "slots": {
+       "reqId": 2
+      }
+     },
+     "managed_accounts": {
+      "fields": [
+       "15",
+       "1",
+       "DU1234567"
+      ],
+      "slots": {
+       "accounts": 2
+      }
+     },
+     "next_valid_id": {
+      "fields": [
+       "9",
+       "1",
+       "100"
+      ],
+      "slots": {
+       "orderId": 2
+      }
+     },
+     "open_order": {
+      "fields": [
+       "5",
+       "12",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "SMART",
+       "USD",
+       "AAPL",
+       "NMS",
+       "BUY",
+       "10",
+       "LMT",
+       "190.01",
+       "0",
+       "DAY",
+       "",
+       "DU1234567",
+       "O",
+       "0",
+       "j0193f0a0b1c2777777777777777777",
+       "17",
+       "900001",
+       "0",
+       "0",
+       "0",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "",
+       "-1",
+       "0",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "3",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "0",
+       "",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "2147483647",
+       "",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "",
+       "",
+       "0",
+       "0",
+       "",
+       "0",
+       "0",
+       "Submitted",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "",
+       "",
+       "0",
+       "0",
+       "0",
+       "",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "",
+       "",
+       "",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "2147483647",
+       "0",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308"
+      ],
+      "slots": {
+       "account": 20,
+       "action": 13,
+       "auxPrice": 17,
+       "clientId": 24,
+       "conId": 2,
+       "currency": 10,
+       "exchange": 9,
+       "lmtPrice": 16,
+       "localSymbol": 11,
+       "orderId": 1,
+       "orderRef": 23,
+       "orderType": 15,
+       "outsideRth": 26,
+       "permId": 25,
+       "secType": 4,
+       "status": 86,
+       "symbol": 3,
+       "tif": 18,
+       "totalQuantity": 14,
+       "tradingClass": 12
+      }
+     },
+     "open_order_end": {
+      "fields": [
+       "53",
+       "1"
+      ],
+      "slots": {}
+     },
+     "order_status": {
+      "fields": [
+       "3",
+       "12",
+       "Submitted",
+       "0",
+       "10",
+       "0",
+       "900001",
+       "0",
+       "0",
+       "17",
+       "",
+       "0"
+      ],
+      "slots": {
+       "avgFillPrice": 5,
+       "clientId": 9,
+       "filled": 3,
+       "lastFillPrice": 8,
+       "orderId": 1,
+       "permId": 6,
+       "remaining": 4,
+       "status": 2
+      }
+     },
+     "position": {
+      "fields": [
+       "61",
+       "3",
+       "DU1234567",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "NASDAQ",
+       "USD",
+       "AAPL",
+       "NMS",
+       "5",
+       "579.5"
+      ],
+      "slots": {
+       "account": 2,
+       "avgCost": 15,
+       "conId": 3,
+       "currency": 11,
+       "exchange": 10,
+       "localSymbol": 12,
+       "position": 14,
+       "secType": 5,
+       "symbol": 4
+      }
+     },
+     "position_end": {
+      "fields": [
+       "62",
+       "1"
+      ],
+      "slots": {}
+     }
+    }
+   }
+  },
+  "178": {
+   "requests": {
+    "cancel_order_12": "000000083400310031320000",
+    "place_orders": [
+     {
+      "contract": {
+       "conId": 265598,
+       "currency": "USD",
+       "exchange": "SMART",
+       "lastTradeDateOrContractMonth": "",
+       "localSymbol": "AAPL",
+       "multiplier": "",
+       "primaryExchange": "NASDAQ",
+       "right": "",
+       "secType": "STK",
+       "strike": "0.0",
+       "symbol": "AAPL",
+       "tradingClass": "NMS"
+      },
+      "modify_189_20": "000000d9330031303100323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d53000000425559003230004c4d540031383900004441590000445531323334353637004f0030006a31003100300030003000300030003100300000302e30000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "order_id": 101,
+      "place": "000000dc330031303100323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d53000000425559003130004c4d54003139302e303100004441590000445531323334353637004f0030006a31003100300030003000300030003100300000302e30000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "request": {
+       "client_order_id": "j1",
+       "instrument_id": "nasdaq:stock:AAPL",
+       "limit_price": "190.01",
+       "order_type": "limit",
+       "outside_rth": true,
+       "quantity_base": "10",
+       "side": "buy",
+       "time_in_force": "DAY",
+       "trigger_price": null
+      }
+     },
+     {
+      "contract": {
+       "conId": 265598,
+       "currency": "USD",
+       "exchange": "SMART",
+       "lastTradeDateOrContractMonth": "",
+       "localSymbol": "AAPL",
+       "multiplier": "",
+       "primaryExchange": "NASDAQ",
+       "right": "",
+       "secType": "STK",
+       "strike": "0.0",
+       "symbol": "AAPL",
+       "tradingClass": "NMS"
+      },
+      "modify_189_20": "000000da330031303200323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000053454c4c003230004d4b54003138390000494f430000445531323334353637004f0030006a31003100300030003000300030003000300000302e30000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "order_id": 102,
+      "place": "000000d7330031303200323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000053454c4c003130004d4b54000000494f430000445531323334353637004f0030006a31003100300030003000300030003000300000302e30000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "request": {
+       "client_order_id": "j1",
+       "instrument_id": "nasdaq:stock:AAPL",
+       "limit_price": null,
+       "order_type": "market",
+       "outside_rth": false,
+       "quantity_base": "10",
+       "side": "sell",
+       "time_in_force": "IOC",
+       "trigger_price": null
+      }
+     },
+     {
+      "contract": {
+       "conId": 265598,
+       "currency": "USD",
+       "exchange": "SMART",
+       "lastTradeDateOrContractMonth": "",
+       "localSymbol": "AAPL",
+       "multiplier": "",
+       "primaryExchange": "NASDAQ",
+       "right": "",
+       "secType": "STK",
+       "strike": "0.0",
+       "symbol": "AAPL",
+       "tradingClass": "NMS"
+      },
+      "modify_189_20": "000000e2330031303300323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000042555900323000535450204c4d5400313839003138352e35004754430000445531323334353637004f0030006a31003100300030003000300030003000300000302e30000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "order_id": 103,
+      "place": "000000e5330031303300323635353938004141504c0053544b0000302e30000000534d415254004e415344415100555344004141504c004e4d5300000042555900313000535450204c4d54003139302e3031003138352e35004754430000445531323334353637004f0030006a31003100300030003000300030003000300000302e30000000000000003000002d31003000000030000000300030000030000000000000300000000000300000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+      "request": {
+       "client_order_id": "j1",
+       "instrument_id": "nasdaq:stock:AAPL",
+       "limit_price": "190.01",
+       "order_type": "stop_limit",
+       "outside_rth": false,
+       "quantity_base": "10",
+       "side": "buy",
+       "time_in_force": "GTC",
+       "trigger_price": "185.5"
+      }
+     }
+    ],
+    "req_account_summary_100": "0000024f363200310031303000416c6c004163636f756e74547970652c4e65744c69717569646174696f6e2c546f74616c4361736856616c75652c536574746c6564436173682c41636372756564436173682c427579696e67506f7765722c457175697479576974684c6f616e56616c75652c50726576696f7573446179457175697479576974684c6f616e56616c75652c47726f7373506f736974696f6e56616c75652c526567544571756974792c526567544d617267696e2c534d412c496e69744d617267696e5265712c4d61696e744d617267696e5265712c417661696c61626c6546756e64732c4578636573734c69717569646974792c43757368696f6e2c46756c6c496e69744d617267696e5265712c46756c6c4d61696e744d617267696e5265712c46756c6c417661696c61626c6546756e64732c46756c6c4578636573734c69717569646974792c4c6f6f6b41686561644e6578744368616e67652c4c6f6f6b4168656164496e69744d617267696e5265712c4c6f6f6b41686561644d61696e744d617267696e5265712c4c6f6f6b4168656164417661696c61626c6546756e64732c4c6f6f6b41686561644578636573734c69717569646974792c4869676865737453657665726974792c44617954726164657352656d61696e696e672c44617954726164657352656d61696e696e67542b312c44617954726164657352656d61696e696e67542b322c44617954726164657352656d61696e696e67542b332c44617954726164657352656d61696e696e67542b342c4c657665726167652c244c45444745523a414c4c00",
+    "req_all_open_orders": "000000053136003100",
+    "req_auto_open_orders": "0000000731350031003100",
+    "req_completed_orders_all": "000000053939003000",
+    "req_completed_orders_api": "000000053939003100",
+    "req_contract_details_8": "0000003039003800380030004141504c0053544b0000302e30000000534d415254004e4153444151005553440000003000000000",
+    "req_executions_7": "0000000e3700330037003000000000000000",
+    "req_open_orders": "0000000435003100",
+    "req_positions": "000000053631003100",
+    "start_api": "00000009373100320031370000"
+   },
+   "server": {
+    "completed_order": {
+     "contract": {
+      "conId": 265598,
+      "currency": "USD",
+      "exchange": "SMART",
+      "lastTradeDateOrContractMonth": "",
+      "localSymbol": "AAPL",
+      "multiplier": "",
+      "primaryExchange": "",
+      "right": "",
+      "secType": "STK",
+      "strike": "0.0",
+      "symbol": "AAPL",
+      "tradingClass": "NMS"
+     },
+     "filled_quantity": "10.0",
+     "order_id": 0,
+     "order_ref": "j0193f0a0b1c2777777777777777777",
+     "perm_id": 900002,
+     "status": "Filled"
+    },
+    "contract_data": {
+     "conId": 265598,
+     "currency": "USD",
+     "exchange": "SMART",
+     "lastTradeDateOrContractMonth": "",
+     "localSymbol": "AAPL",
+     "multiplier": "",
+     "primaryExchange": "NASDAQ",
+     "right": "",
+     "secType": "STK",
+     "strike": "0.0",
+     "symbol": "AAPL",
+     "tradingClass": "NMS"
+    },
+    "exec_details": {
+     "commission": "1.25",
+     "exec_id": "0000e0d5.65f1a2b3.01.01",
+     "log": [
+      "",
+      "Modify",
+      "Fill 4.0@190.01"
+     ],
+     "price": "190.01",
+     "shares": "4.0",
+     "time_ms": 1767641401000,
+     "venue_fill": {
+      "client_order_id": "j0193f0a0b1c2777777777777777777",
+      "exchange_fill_id": "ibkr-0000e0d5.65f1a2b3.01",
+      "fee": {
+       "decimal": "1.25"
+      },
+      "fee_asset": "USD",
+      "liquidity": "maker",
+      "price": {
+       "decimal": "190.01"
+      },
+      "quantity_base": {
+       "decimal": "4.0"
+      },
+      "ts_ms": 1767641401000
+     }
+    },
+    "open_order": {
+     "account": "DU1234567",
+     "contract": {
+      "conId": 265598,
+      "currency": "USD",
+      "exchange": "SMART",
+      "lastTradeDateOrContractMonth": "",
+      "localSymbol": "AAPL",
+      "multiplier": "",
+      "primaryExchange": "",
+      "right": "",
+      "secType": "STK",
+      "strike": "0.0",
+      "symbol": "AAPL",
+      "tradingClass": "NMS"
+     },
+     "modify_unchanged": "000000f93300313200323635353938004141504c0053544b0000302e30000000534d4152540000555344004141504c004e4d530000004255590031302e30004c4d54003139302e303100302e30004441590000445531323334353637004f0030006a303139336630613062316332373737373737373737373737373737373737003100300030003000300030003000300000302e30000000000000003000002d310033000000300000003000300000300000000000003000003000000030003000000000000000000000300000003000300000003000003000300030003000000000000000300000000000000000003000300030003000000030000000",
+     "order_id": 12,
+     "order_ref": "j0193f0a0b1c2777777777777777777",
+     "perm_id": 900001,
+     "status": "Submitted"
+    },
+    "templates": {
+     "account_summary": {
+      "fields": [
+       "63",
+       "1",
+       "100",
+       "DU1234567",
+       "NetLiquidation",
+       "25000.5",
+       "USD"
+      ],
+      "slots": {
+       "account": 3,
+       "currency": 6,
+       "reqId": 2,
+       "tag": 4,
+       "value": 5
+      }
+     },
+     "account_summary_end": {
+      "fields": [
+       "64",
+       "1",
+       "100"
+      ],
+      "slots": {
+       "reqId": 2
+      }
+     },
+     "commission_report": {
+      "fields": [
+       "59",
+       "1",
+       "0000e0d5.65f1a2b3.01.01",
+       "1.25",
+       "USD",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "2147483647"
+      ],
+      "slots": {
+       "commission": 3,
+       "currency": 4,
+       "execId": 2
+      }
+     },
+     "completed_order": {
+      "fields": [
+       "101",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "SMART",
+       "USD",
+       "AAPL",
+       "NMS",
+       "BUY",
+       "10",
+       "LMT",
+       "190.01",
+       "0",
+       "DAY",
+       "",
+       "DU1234567",
+       "O",
+       "0",
+       "j0193f0a0b1c2777777777777777777",
+       "900002",
+       "0",
+       "0",
+       "0",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "",
+       "-1",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "3",
+       "0",
+       "1.7976931348623157E308",
+       "2147483647",
+       "",
+       "1.7976931348623157E308",
+       "0",
+       "2147483647",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "",
+       "",
+       "",
+       "0",
+       "0",
+       "",
+       "0",
+       "Filled",
+       "0",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "",
+       "10",
+       "0",
+       "0",
+       "",
+       "0",
+       "0",
+       "0",
+       "20260105 15:59:00 America/New_York",
+       "Filled Size: 10",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308"
+      ],
+      "slots": {
+       "account": 19,
+       "action": 12,
+       "auxPrice": 16,
+       "conId": 1,
+       "currency": 9,
+       "exchange": 8,
+       "filledQuantity": 82,
+       "lmtPrice": 15,
+       "localSymbol": 10,
+       "orderRef": 22,
+       "orderType": 14,
+       "outsideRth": 24,
+       "permId": 23,
+       "secType": 3,
+       "status": 72,
+       "symbol": 2,
+       "tif": 17,
+       "totalQuantity": 13,
+       "tradingClass": 11
+      }
+     },
+     "completed_orders_end": {
+      "fields": [
+       "102"
+      ],
+      "slots": {}
+     },
+     "contract_data": {
+      "fields": [
+       "10",
+       "8",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "SMART",
+       "USD",
+       "AAPL",
+       "NMS",
+       "NMS",
+       "265598",
+       "0.01",
+       "",
+       "ACTIVETIM,LMT,MKT,STP,STP LMT",
+       "SMART,ISLAND,ARCA",
+       "1",
+       "0",
+       "Fake Listed Co",
+       "NASDAQ",
+       "",
+       "Technology",
+       "Computers",
+       "Hardware",
+       "US/Eastern",
+       "20260105:0400-20260105:2000",
+       "20260105:0930-20260105:1600",
+       "",
+       "",
+       "1",
+       "ISIN",
+       "US0000000000",
+       "1",
+       "",
+       "",
+       "26,26",
+       "",
+       "COMMON",
+       "0.0001",
+       "0.0001",
+       "100"
+      ],
+      "slots": {
+       "conId": 12,
+       "currency": 8,
+       "exchange": 7,
+       "localSymbol": 9,
+       "primaryExchange": 20,
+       "reqId": 1,
+       "secType": 3,
+       "symbol": 2
+      }
+     },
+     "contract_data_end": {
+      "fields": [
+       "52",
+       "1",
+       "8"
+      ],
+      "slots": {
+       "reqId": 2
+      }
+     },
+     "error": {
+      "fields": [
+       "4",
+       "2",
+       "12",
+       "201",
+       "Order rejected - reason: no permissions",
+       ""
+      ],
+      "slots": {
+       "code": 3,
+       "message": 4,
+       "reqId": 2
+      }
+     },
+     "exec_details": {
+      "fields": [
+       "11",
+       "-1",
+       "12",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "ISLAND",
+       "USD",
+       "AAPL",
+       "NMS",
+       "0000e0d5.65f1a2b3.01.01",
+       "20260105 14:30:01 US/Eastern",
+       "DU1234567",
+       "ISLAND",
+       "BOT",
+       "4",
+       "190.01",
+       "900001",
+       "17",
+       "0",
+       "4",
+       "190.01",
+       "j0193f0a0b1c2777777777777777777",
+       "",
+       "",
+       "",
+       "1",
+       "0"
+      ],
+      "slots": {
+       "acctNumber": 16,
+       "avgPrice": 25,
+       "clientId": 22,
+       "conId": 3,
+       "cumQty": 24,
+       "currency": 11,
+       "exchange": 10,
+       "execId": 14,
+       "lastLiquidity": 30,
+       "localSymbol": 12,
+       "orderId": 2,
+       "orderRef": 26,
+       "permId": 21,
+       "price": 20,
+       "reqId": 1,
+       "secType": 5,
+       "shares": 19,
+       "side": 18,
+       "symbol": 4,
+       "time": 15,
+       "tradingClass": 13
+      }
+     },
+     "exec_details_end": {
+      "fields": [
+       "55",
+       "1",
+       "7"
+      ],
+      "slots": {
+       "reqId": 2
+      }
+     },
+     "managed_accounts": {
+      "fields": [
+       "15",
+       "1",
+       "DU1234567"
+      ],
+      "slots": {
+       "accounts": 2
+      }
+     },
+     "next_valid_id": {
+      "fields": [
+       "9",
+       "1",
+       "100"
+      ],
+      "slots": {
+       "orderId": 2
+      }
+     },
+     "open_order": {
+      "fields": [
+       "5",
+       "12",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "SMART",
+       "USD",
+       "AAPL",
+       "NMS",
+       "BUY",
+       "10",
+       "LMT",
+       "190.01",
+       "0",
+       "DAY",
+       "",
+       "DU1234567",
+       "O",
+       "0",
+       "j0193f0a0b1c2777777777777777777",
+       "17",
+       "900001",
+       "0",
+       "0",
+       "0",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "",
+       "-1",
+       "0",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "3",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "0",
+       "",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "2147483647",
+       "",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "",
+       "0",
+       "",
+       "",
+       "0",
+       "0",
+       "",
+       "0",
+       "0",
+       "Submitted",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "",
+       "",
+       "0",
+       "0",
+       "0",
+       "",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "0",
+       "",
+       "",
+       "",
+       "1.7976931348623157E308",
+       "0",
+       "0",
+       "0",
+       "0",
+       "2147483647",
+       "2147483647",
+       "0",
+       "2147483647",
+       "2147483647",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308",
+       "1.7976931348623157E308"
+      ],
+      "slots": {
+       "account": 20,
+       "action": 13,
+       "auxPrice": 17,
+       "clientId": 24,
+       "conId": 2,
+       "currency": 10,
+       "exchange": 9,
+       "lmtPrice": 16,
+       "localSymbol": 11,
+       "orderId": 1,
+       "orderRef": 23,
+       "orderType": 15,
+       "outsideRth": 26,
+       "permId": 25,
+       "secType": 4,
+       "status": 85,
+       "symbol": 3,
+       "tif": 18,
+       "totalQuantity": 14,
+       "tradingClass": 12
+      }
+     },
+     "open_order_end": {
+      "fields": [
+       "53",
+       "1"
+      ],
+      "slots": {}
+     },
+     "order_status": {
+      "fields": [
+       "3",
+       "12",
+       "Submitted",
+       "0",
+       "10",
+       "0",
+       "900001",
+       "0",
+       "0",
+       "17",
+       "",
+       "0"
+      ],
+      "slots": {
+       "avgFillPrice": 5,
+       "clientId": 9,
+       "filled": 3,
+       "lastFillPrice": 8,
+       "orderId": 1,
+       "permId": 6,
+       "remaining": 4,
+       "status": 2
+      }
+     },
+     "position": {
+      "fields": [
+       "61",
+       "3",
+       "DU1234567",
+       "265598",
+       "AAPL",
+       "STK",
+       "",
+       "0",
+       "",
+       "",
+       "NASDAQ",
+       "USD",
+       "AAPL",
+       "NMS",
+       "5",
+       "579.5"
+      ],
+      "slots": {
+       "account": 2,
+       "avgCost": 15,
+       "conId": 3,
+       "currency": 11,
+       "exchange": 10,
+       "localSymbol": 12,
+       "position": 14,
+       "secType": 5,
+       "symbol": 4
+      }
+     },
+     "position_end": {
+      "fields": [
+       "62",
+       "1"
+      ],
+      "slots": {}
+     }
+    }
+   }
+  }
+ }
+}

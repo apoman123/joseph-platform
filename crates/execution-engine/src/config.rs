@@ -44,8 +44,11 @@ pub struct Settings {
     pub environment: String,
     /// SQLAlchemy or SQLx database URL.
     pub database_url: String,
-    /// Market data gateway (`static` only in this service).
+    /// Market data gateway: `static` (built-in DEMO data) or `http` (the
+    /// Market service at `market_url`).
     pub market_gateway: String,
+    /// Market service base URL of the `http` gateway.
+    pub market_url: String,
     /// Bearer tokens: token -> (tenant, user).
     pub dev_tokens: BTreeMap<String, (String, String)>,
     /// Token of service-to-service calls (signal intake, metrics).
@@ -93,6 +96,12 @@ pub struct Settings {
     pub demo_walk_bps: i64,
     /// Listen address.
     pub bind: SocketAddr,
+    /// Live crypto venue adapter settings (`JOSEPH_VENUE_*`,
+    /// `JOSEPH_LIVE_STREAMS`).
+    pub venues: crate::venues::VenueSettings,
+    /// Securities broker settings (`JOSEPH_IBKR_*`, `JOSEPH_SINOPAC_*`,
+    /// `JOSEPH_BROKER_RESYNC_INTERVAL_MS`).
+    pub brokers: joseph_execution_brokers::catalog::BrokerSettings,
 }
 
 impl std::fmt::Debug for Settings {
@@ -220,10 +229,9 @@ impl Settings {
             _ => random_bytes(32)?,
         };
         let gateway = get("JOSEPH_MARKET_GATEWAY").unwrap_or("static").to_owned();
-        if gateway != "static" {
+        if gateway != "static" && gateway != "http" {
             return Err(ConfigError(
-                "JOSEPH_MARKET_GATEWAY must be static (the HTTP market gateway is not ported yet)"
-                    .into(),
+                "JOSEPH_MARKET_GATEWAY must be static or http".into(),
             ));
         }
         let live_arm_max_ms = match get("JOSEPH_LIVE_ARM_MAX_MS").map(str::trim) {
@@ -289,6 +297,9 @@ impl Settings {
                 .unwrap_or("sqlite:///./var/execution.db")
                 .to_owned(),
             market_gateway: gateway,
+            market_url: get("JOSEPH_MARKET_URL")
+                .unwrap_or("http://localhost:8000")
+                .to_owned(),
             dev_tokens,
             service_token,
             live_trading_enabled: flag("JOSEPH_LIVE_TRADING_ENABLED", false),
@@ -324,6 +335,11 @@ impl Settings {
             demo_walk_bps: get("JOSEPH_DEMO_WALK_BPS")
                 .map_or(Ok(3), |raw| number("JOSEPH_DEMO_WALK_BPS", raw))?,
             bind,
+            venues: crate::venues::VenueSettings::from_vars(vars)?,
+            brokers: joseph_execution_brokers::catalog::BrokerSettings::from_vars(&|name| {
+                vars.get(name).cloned()
+            })
+            .map_err(ConfigError)?,
         };
         settings.register_secrets();
         Ok(settings)
@@ -343,6 +359,9 @@ impl Settings {
         if let Ok(text) = std::str::from_utf8(&self.preview_secret) {
             redact::register(text);
         }
+        for secret in self.brokers.secrets() {
+            redact::register(&secret);
+        }
     }
 
     /// Returns settings for tests: in-memory SQLite, two tenants' tokens, a
@@ -353,6 +372,7 @@ impl Settings {
             environment: "test".into(),
             database_url: "sqlite://".into(),
             market_gateway: "static".into(),
+            market_url: "http://localhost:8000".into(),
             dev_tokens: BTreeMap::from([
                 (
                     "token-tenant-a".to_owned(),
@@ -388,6 +408,8 @@ impl Settings {
             stream_heartbeat_ms: 200,
             demo_walk_bps: 3,
             bind: SocketAddr::from(([127, 0, 0, 1], 0)),
+            venues: crate::venues::VenueSettings::default(),
+            brokers: joseph_execution_brokers::catalog::BrokerSettings::default(),
         }
     }
 }
@@ -444,7 +466,18 @@ mod tests {
         assert!(parse_tokens("a:b").is_err());
         assert_eq!(parse_tokens(" a:b:c , ").unwrap().len(), 1);
         assert!(Settings::from_vars(&vars(&[("JOSEPH_LIVE_ARM_MAX_MS", "0")])).is_err());
-        assert!(Settings::from_vars(&vars(&[("JOSEPH_MARKET_GATEWAY", "http")])).is_err());
+        assert!(Settings::from_vars(&vars(&[("JOSEPH_MARKET_GATEWAY", "grpc")])).is_err());
+        let http = Settings::from_vars(&vars(&[
+            ("JOSEPH_MARKET_GATEWAY", "http"),
+            ("JOSEPH_MARKET_URL", "http://127.0.0.1:9"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            (http.market_gateway.as_str(), http.market_url.as_str()),
+            ("http", "http://127.0.0.1:9")
+        );
+        let default = Settings::from_vars(&vars(&[])).unwrap();
+        assert_eq!(default.market_url, "http://localhost:8000");
         assert!(
             Settings::from_vars(&vars(&[("JOSEPH_EQUITY_CLOSED_MARKET_ORDERS", "x")])).is_err()
         );

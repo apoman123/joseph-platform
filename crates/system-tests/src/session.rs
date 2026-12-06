@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::client::{Api, SERVICE_TOKEN_HEADER};
 use crate::config::{self, OPT_IN};
+use crate::gaps::{RUN_KNOWN_GAPS, gaps_of};
 use crate::schema::Contracts;
 use crate::stack::{Extra, Stack};
 use crate::{SERVICE_TOKEN, TOKEN_A, TOKEN_B};
@@ -56,6 +57,12 @@ pub fn session() -> Option<Session> {
         );
         return None;
     }
+    if let Some(reason) = known_gap() {
+        eprintln!(
+            "skipped: known gap of the Rust services: {reason} (set {RUN_KNOWN_GAPS}=1 to run it)"
+        );
+        return None;
+    }
     let serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let stack = STACK.get_or_init(|| {
         config::target_from_env()
@@ -69,6 +76,31 @@ pub fn session() -> Option<Session> {
         }),
         Err(err) => panic!("system-test stack unavailable: {err}"),
     }
+}
+
+/// Returns why the running test (named by its thread, as the test harness
+/// names it) cannot pass against the configured Rust engines, unless
+/// `JOSEPH_SYSTEM_RUN_KNOWN_GAPS=1`.
+///
+/// # Panics
+///
+/// Panics when an implementation variable is invalid.
+fn known_gap() -> Option<String> {
+    if std::env::var(RUN_KNOWN_GAPS).is_ok_and(|value| value.trim() == "1") {
+        return None;
+    }
+    let (market, execution) = match config::implementations_from_env() {
+        Ok(implementations) => implementations,
+        Err(err) => panic!("{err}"),
+    };
+    let thread = std::thread::current();
+    let gaps = gaps_of(thread.name()?, market, execution);
+    (!gaps.is_empty()).then(|| {
+        gaps.iter()
+            .map(|gap| gap.reason)
+            .collect::<Vec<_>>()
+            .join("; ")
+    })
 }
 
 /// An execution engine whose clock the tests set.

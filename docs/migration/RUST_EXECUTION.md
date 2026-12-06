@@ -9,12 +9,29 @@ response shapes and error envelopes. This is stage 5 of the
 [migration proposal](OPENTERN_RUST_MIGRATION_PROPOSAL.md) ("Rust Execution
 與全端切換"; data cutover per "資料切換與回滾").
 
-**Safety.** The service has no venue or broker adapter. PAPER and SHADOW
-run on simulators; every LIVE path ends in a fail-closed adapter that
-refuses before anything leaves the process, whatever
-`JOSEPH_LIVE_TRADING_ENABLED` says. With the global gate off (the default)
-LIVE arming and AUTO_LIVE consent are refused as in Python. Nothing in this
-crate can place a real order.
+**Safety.** PAPER and SHADOW run on simulators. LIVE orders on Binance,
+Bitget, Hyperliquid, Lighter and MEXC accounts go to the venue adapters of
+[`crates/execution-venues`](../../crates/execution-venues/README.md), behind
+exactly Python's gates: the global `JOSEPH_LIVE_TRADING_ENABLED` gate (off
+by default), credentials opened from the vault per call, account
+verification and LIVE arming, preview tokens, AUTO_LIVE consent with
+step-up, the Risk Gateway and kill switches. With the gate off (the
+default) LIVE arming and AUTO_LIVE consent are refused, capabilities report
+`TRADING_UNAVAILABLE`, and the adapters refuse submit and amend before
+sending, as in Python. LIVE orders on IBKR and SinoPac accounts go to the
+broker adapters of
+[`crates/execution-brokers`](../../crates/execution-brokers/README.md),
+which open only when `JOSEPH_LIVE_TRADING_ENABLED`, the broker's own
+`JOSEPH_IBKR_ENABLED` / `JOSEPH_SINOPAC_ENABLED` (both off by default) and
+its configuration are all present; a gated broker opens no socket and
+starts no sidecar. Cathay still ends in a
+fail-closed adapter that refuses before anything leaves the process. Python
+has no per-venue enable flag for crypto venues, so neither has this
+service. LIVE orders need live quotes: with `JOSEPH_MARKET_GATEWAY=http`
+the Risk Gateway checks the Market service's snapshots exactly as in
+Python (a fresh `LIVE` snapshot passes `data.quote_fresh`; a stale, DEMO
+or missing one refuses), while the default `static` DEMO market refuses
+every LIVE order (`data.quote_fresh`: DEMO is not live data).
 
 - [Run it](#run-it)
 - [Module map](#module-map)
@@ -45,7 +62,15 @@ and an ephemeral vault key, every other environment must set
 | `JOSEPH_DATABASE_URL` | `sqlite:///./var/execution.db` | SQLAlchemy or SQLx URL, SQLite or PostgreSQL (`postgresql+psycopg://` works). |
 | `JOSEPH_VAULT_MASTER_KEY` | ephemeral in development | Base64 of the 32-byte master key; same key opens Python envelopes. |
 | `JOSEPH_DEV_TOKENS`, `JOSEPH_SERVICE_TOKEN` | dev values in development | Bearer tokens `token:tenant:user`; service token of `/internal/v1/signals` and `/metrics`. |
-| `JOSEPH_LIVE_TRADING_ENABLED` | `false` | Global LIVE gate (stays fail-closed: no adapters). |
+| `JOSEPH_LIVE_TRADING_ENABLED` | `false` | Global LIVE gate, also passed to every venue adapter. |
+| `JOSEPH_VENUE_SANDBOX` | none | Comma-separated crypto venues (or `all`) whose accounts default to the venue's test environment; an account's `environment` credential field overrides it. |
+| `JOSEPH_VENUE_TIMEOUT_S`, `JOSEPH_VENUE_RECV_WINDOW_MS`, `JOSEPH_VENUE_MARKET_SLIPPAGE_BPS` | 10, 5000, 50 | Venue HTTP timeout (positive), signed-request window, market-order band (Hyperliquid, Lighter). |
+| `JOSEPH_VENUE_URLS` | none | Endpoint overrides `venue.key=url`, comma separated (`rest_url`, `testnet_rest_url`, `ws_url`, `testnet_ws_url`, `demo_ws_url`, and Rust's `binance.sapi_url`). |
+| `JOSEPH_LIVE_STREAMS` | `true` | Private account streams of live crypto accounts (also need the LIVE gate). |
+| `JOSEPH_IBKR_ENABLED`, `JOSEPH_IBKR_HOST`, `JOSEPH_IBKR_PORT`, `JOSEPH_IBKR_CLIENT_ID`, `JOSEPH_IBKR_PAPER`, `JOSEPH_IBKR_SHORT_SELLING`, `JOSEPH_IBKR_READONLY` | `false`, `127.0.0.1`, 4002, 17, `true`, `false`, `false` | IB Gateway/TWS connection (Python's variables and checks: a paper flag that contradicts the port fails at startup). |
+| `JOSEPH_SINOPAC_ENABLED`, `JOSEPH_SINOPAC_SIMULATION`, `JOSEPH_SINOPAC_API_KEY`, `JOSEPH_SINOPAC_SECRET_KEY`, `JOSEPH_SINOPAC_CA_PATH`, `JOSEPH_SINOPAC_CA_PASSWORD`, `JOSEPH_SINOPAC_PERSON_ID` | `false`, `true`, none | Shioaji login (secrets also as `*_FILE`; registered for redaction). |
+| `JOSEPH_SINOPAC_SIDECAR` | `python3 -m joseph_execution.adapters.brokers.shioaji_sidecar` | New: the command that starts the Shioaji sidecar (a Python with the `sinopac` extra; the sidecar file also runs by path). |
+| `JOSEPH_BROKER_RESYNC_INTERVAL_MS` | 60000 | Periodic broker resync. |
 | `JOSEPH_EMERGENCY_HALT` | `false` | Blocks all new exposure. |
 | `JOSEPH_PREVIEW_SECRET` | random | HMAC secret of preview tokens; share it with Python during a dual run so tokens verify on both. |
 | `JOSEPH_STEP_UP_TOTP_SECRET` | unset (fail closed) | Base32 TOTP secret of step-up checks. |
@@ -56,7 +81,8 @@ and an ephemeral vault key, every other environment must set
 | `JOSEPH_BACKGROUND_TASKS` | `true` | Runs the loops below. |
 | `JOSEPH_TICK_INTERVAL_MS`, `JOSEPH_OUTBOX_INTERVAL_MS`, `JOSEPH_RECONCILE_INTERVAL_MS`, `JOSEPH_KILL_SWITCH_INTERVAL_MS` | 1000, 500, 10000, 5000 | Loop intervals (outbox and kill switch are new names; Python hard-codes 500 ms and has no enforcement loop). |
 | `JOSEPH_STREAM_HEARTBEAT_S`, `JOSEPH_DEMO_WALK_BPS` | 15, 3 | Stream heartbeat; DEMO mark walk. |
-| `JOSEPH_MARKET_GATEWAY` | `static` | Only `static` (the DEMO market) is ported; `http` is refused at startup. |
+| `JOSEPH_MARKET_GATEWAY` | `static` | `static` (the built-in DEMO market) or `http` (the Market service). |
+| `JOSEPH_MARKET_URL` | `http://localhost:8000` | Market service base URL of the `http` gateway. |
 
 Background loops (graceful shutdown on SIGINT/SIGTERM: the server stops
 accepting, running passes finish, nothing in flight is cut off):
@@ -67,6 +93,8 @@ accepting, running passes finish, nothing in flight is cut off):
 | outbox | `Oms::dispatch_pending(50)`: pending SUBMITs and due RECONCILE items |
 | reconcile | `Reconciler::run_once` |
 | kill switch | re-cancels ACKNOWLEDGED/PARTIALLY_FILLED opening orders still covered by an engaged switch with `cancel_open_orders` (new: covers switches engaged by another writer or orders whose first cancel failed) |
+| brokers | every tick: periodic broker resync, binding of accounts with working LIVE orders, broker events into the OMS (`bootstrap.pump_brokers`) |
+| live streams | only with `JOSEPH_LIVE_TRADING_ENABLED` and `JOSEPH_LIVE_STREAMS`: every 10 s, one private stream per live crypto account with working orders or open positions; order and fill events go to `Oms::apply_venue_events`, failed streams restart after 15 s (`reconciliation/live_streams.py`) |
 
 ## Module map
 
@@ -75,8 +103,15 @@ accepting, running passes finish, nothing in flight is cut off):
 | `adapters/persistence/{schema,sql}.py` | `storage` (`schema`, `repos`, `url`, `pyjson`) |
 | `adapters/vault.py` | `vault` |
 | `adapters/step_up.py` | `step_up` |
+| `adapters/market_http.py` | `market_http` |
+| `adapters/market_static.py` | `joseph_execution_core::demo_market` |
 | `adapters/shadow.py` | `shadow` |
 | `adapters/resolver.py`, `adapters/venues/base.FailClosedVenueAdapter`, venue `DOCUMENTED` capabilities | `resolver` |
+| `adapters/venues/{live,http,ws,wire,signing,ratelimit,catalog,binance,bitget,hyperliquid,lighter,mexc,mexc_protobuf}.py` | crate `joseph-execution-venues` (Lighter's native `lighter-sdk` signer ported to Rust in `lighter_signer`/`lighter_crypto`) |
+| `adapters/venues/{credentials.VaultCredentialSource,directory.RepositoryOrderDirectory}`, `platform/config.venue_settings`, `bootstrap._live_adapters` | `venues` |
+| `reconciliation/live_streams.py` | `live_streams` |
+| `adapters/brokers/{base,capabilities,catalog,ibkr,sinopac,cathay}.py` | crate `joseph-execution-brokers` (`ib_async` itself: its native `ibkr::wire` and `ibkr::session`; Shioaji: the sidecar `adapters/brokers/shioaji_sidecar.py`) |
+| `bootstrap.{broker_account_lookup,build_brokers,pump_brokers}`, `platform/config.securities_from_env` (brokers) | `brokers`, `config` |
 | `api/{app,auth,errors,schemas}.py`, `api/routers/*.py` | `api` (`mod`, `error`, `validate`, `routes`, `stream`) |
 | `accounts/service.py` (except arming, in the core) | `services::accounts` |
 | `oms/deployments.py` (except consent, in the core) | `services::deployments` |
@@ -89,7 +124,7 @@ accepting, running passes finish, nothing in flight is cut off):
 
 | Area | Status |
 | --- | --- |
-| Schema | Identical DDL for all 13 tables, indexes and the SQLite append-only audit triggers; migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
+| Schema | Identical DDL for all 13 tables, indexes and the append-only audit triggers (SQLite, and on PostgreSQL a trigger function refusing UPDATE, DELETE and TRUNCATE); migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
 | Storage semantics | One process-wide lock per unit of work, transaction per unit, `orders.version` compare-and-set in SQL, unique constraints from the database (savepoints keep PostgreSQL transactions usable after a violation). JSON columns are written in `json.dumps` format. |
 | Python DB -> Rust | Every row of a database written by the Python service reads back identically (snapshot test); the Rust OMS resumes its pending SUBMIT and reconciles its unknown ACK, keeps its idempotency keys and extends its audit chains. |
 | Rust DB -> Python | The Python repositories read a Rust-written database to the same snapshot; chains verify and envelopes open. |
@@ -98,7 +133,8 @@ accepting, running passes finish, nothing in flight is cut off):
 | Responses | 75-step golden scenario against the Python service: equal up to id allocation order (see below); 2xx bodies validate against `execution.schema.json`, errors against `ErrorResponse`. |
 | Validation | Pydantic rules and messages of `api/schemas.py` (extra fields, patterns, lengths, literals, lax booleans and integers, `body.<path>` locations, JSON decode position). |
 | PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). |
-| LIVE | Gates only: preview token, global gate, arming, consent; all adapters fail closed. |
+| LIVE | Same gates as Python (preview token, global gate, verification, arming, consent, Risk Gateway, kill switch). Binance, Bitget, Hyperliquid and MEXC adapters send requests byte-identical to Python's (signing goldens; Hyperliquid's EIP-712 signatures included). Lighter sends Python's requests with transactions and auth tokens signed like the SDK's native signer (randomized Schnorr signatures verified, every other byte compared; signer vectors re-signed byte for byte). IBKR sends `ib_async`'s bytes and decodes TWS messages as `ib_async` does (wire goldens); SinoPac maps orders, tags, fees and states as Python and drives Shioaji through the sidecar. Cathay fails closed. |
+| Market gateway | `static` (DEMO) and `http`. The HTTP gateway sends the Python requests (`/v1/instruments?venue=&q=<native>` with an exact id match, `/v1/market/snapshot`, `/v1/market/orderbook?depth=`, `/v1/calendars/{id}/sessions?from_ms=&to_ms=`, `/v1/candles?tf=1d&limit=5`) without credentials, with a 5 s timeout and no redirects, and keeps the Python caches (instrument metadata 300 s, sessions 1 h per calendar and window hours, previous close 5 min, failures never cached). A transport error, timeout, non-200 status, body that is not JSON or JSON that is not an object answers `None`, so risk sees UNKNOWN and fails closed. |
 | Metrics, user stream | Same Prometheus text and stream envelopes, sequencing, filters, replay window and `snapshot_required`. |
 
 Known differences (all covered or documented by the tests):
@@ -109,8 +145,19 @@ Known differences (all covered or documented by the tests):
 - Repeating quotients in risk-check `observed` texts carry 28 decimals in
   Rust instead of Python's 28 significant digits (core README).
 - `INTERNAL` errors return `internal error` instead of the storage message.
-- `JOSEPH_MARKET_GATEWAY=http`, real venue/broker adapters, private streams
-  and the broker resync loop are not ported (see follow-ups).
+- Lighter signs with a pure-Rust port of the SDK's native signer, so it
+  needs no `lighter` extra or native library (crate README, "Lighter
+  signing").
+- Broker adapter differences (and the Python behaviours kept on purpose)
+  are listed in the
+  [crate README](../../crates/execution-brokers/README.md#known-differences).
+- Venue adapter differences are listed in the
+  [crate README](../../crates/execution-venues/README.md#known-differences).
+- A Market response that is JSON but breaks the contract (missing
+  precision field, bad decimal, unknown status or feed state) makes the
+  HTTP gateway return an error where Python raises; the core treats both
+  as unknown market data. httpx's 5 s timeout applies per phase, the Rust
+  one to the whole request.
 - The user stream sends heartbeats when the connection is idle in both
   directions (Python: when no event was sent).
 
@@ -125,7 +172,45 @@ Known differences (all covered or documented by the tests):
 | `tests/vault_vectors.rs` | Python envelopes open, byte-identical sealing, opaque failures, Python opens Rust envelopes (with Python) |
 | `tests/api_goldens.rs` | the HTTP scenario against the Python goldens and the contract schemas |
 | `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
+| `tests/market_http.rs` | HTTP market gateway against a mock Market service: contract parsing (the Python gateway test), request shapes, caches, fail-closed answers (404, 500, not JSON, not an object, redirect, timeout, refused connection), and an engine with `JOSEPH_MARKET_GATEWAY=http` that refuses a preview while the Market is down and prices it once it answers |
+| `tests/writer_lock.rs` | real processes on one database: Rust+Rust, Python then Rust, Rust then Python and Python+Python on SQLite (the second refuses to start, then starts once the first is gone; lock file contents); on PostgreSQL (`JOSEPH_TEST_POSTGRES_URL`) Rust+Rust (and Python+Rust both ways when the Python environment has psycopg), one writer per schema, a terminated lock session fences the next commit and calls the loss hook, and the lock is then free |
 | `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
+| `tests/venues.rs` | a vault-stored Binance key against a local mock of the Binance API that checks every signature: unverified and unarmed accounts and unpreviewed orders are refused, a verified, armed, previewed LIVE order is sent signed and acknowledged, a kill switch blocks new exposure before the adapter, the gate off sends nothing; the stream supervisor applies a venue fill; the resolver's documented capabilities equal the venue catalog; with `JOSEPH_MARKET_GATEWAY=http` and a mock Market service a fresh LIVE snapshot passes `data.quote_fresh` and the order reaches the venue, while a stale or DEMO snapshot refuses it before the adapter |
+| `tests/hyperliquid_live.rs` | a vault-stored Hyperliquid API wallet key against a local mock of the Hyperliquid API that recovers the EIP-712 signer of every action: unverified accounts are refused; a verified, armed, previewed LIVE order sends an agent-signed `updateLeverage` and `order` and is acknowledged |
+
+| `tests/brokers.rs` | the default deployment and the LIVE flag alone never reach a broker (Python's refusal messages); an enabled IBKR broker reads the account number sealed in the vault and fails closed while the gateway is unreachable |
+
+`cargo test -p joseph-execution-brokers` replays the broker goldens
+(`tools/execution_broker_goldens.py`, recorded from the Python adapters and
+`ib_async`) and runs the IBKR adapter against a mock IB Gateway, the SinoPac
+adapter against a fake sidecar and, with Python, against the real sidecar
+hosting a fake SDK; see the [crate README](../../crates/execution-brokers/README.md#tests-and-fixtures).
+
+`cargo test -p joseph-execution-venues` replays the Python adapters'
+request goldens (`tools/execution_venue_goldens.py`) byte for byte against
+a local mock venue; see the [crate README](../../crates/execution-venues/README.md#tests-and-fixtures).
+
+### System tests and PostgreSQL
+
+`crates/system-tests` runs the 68 cross-service cases against this binary
+as a real process (`JOSEPH_SYSTEM_EXECUTION_ENGINE=rust`; the clocked
+instances run `joseph-system-clocked-execution`), behind the Python or the
+Rust Market service, on SQLite or PostgreSQL
+(`JOSEPH_SYSTEM_POSTGRES_URL`). Behind the Python Market all 68 pass, on
+SQLite and on PostgreSQL; behind the Rust Market the gaps are the Rust
+Market's (see the
+[gap list](../../crates/system-tests/README.md#engine-mixes-and-known-gaps)).
+
+CI runs this crate's storage, compatibility and writer-lock suites on
+PostgreSQL 17 (`rust-migration.yml`, job `postgres`) and both Python
+engines' pytest suites on PostgreSQL 17 (`ci-cd.yml`, job
+`engines-postgres`, `JOSEPH_TEST_POSTGRES_URL`): every harness-built
+Python engine gets a fresh schema, and `psycopg` is added with
+`uv run --with` for that run only (it is LGPL and stays out of the
+locked dependencies). Running them found that PostgreSQL databases had no
+append-only guard on `audit_events`; both services now create the same
+`audit_append_only()` trigger function and `BEFORE UPDATE`, `BEFORE
+DELETE` and `BEFORE TRUNCATE` triggers there, as SQLite has triggers.
 
 The Python checks run when `JOSEPH_EXECUTION_PYTHON` names an interpreter
 with the Execution dependencies (this checkout's sources are put on
@@ -150,8 +235,9 @@ uv run --project joseph-execution-engine python tools/execution_api_goldens.py \
 The proposal's rule is one order writer per account at any time, dual-read,
 and backward-readable schema. Both services use the same tables, so the
 cutover moves write authority, not data; there is no schema change to undo.
-SHADOW and PAPER validation come first; LIVE stays with Python until the Rust
-venue adapters exist (see follow-ups).
+SHADOW and PAPER validation come first; LIVE moves to Rust only with
+`JOSEPH_MARKET_GATEWAY=http` and once every venue the deployment uses is
+ported (see follow-ups).
 
 1. **Shadow read.** Point a Rust instance with `JOSEPH_BACKGROUND_TASKS=false`
    at a copy of the production database (or a read replica) and compare
@@ -194,20 +280,45 @@ ever adds an irreversible schema change, freeze writes first and replay the
 confirmed events since the checkpoint before switching back, as the
 proposal requires; this release adds none.
 
-Never run both services as writers on one database: the process-wide
-unit-of-work lock serializes writers inside one process only.
+Both services refuse to run as a second writer of one database: see
+[single-writer lock](#single-writer-lock).
+
+### Single-writer lock
+
+Every serving process takes a cross-process writer lock on its database
+before it accepts requests (Rust `serve`; Python `create_application` and
+the system-test clocked launcher); `migrate` and `handover-report` do not,
+so the report can be read while the old writer drains. The lock is the
+same in both languages, so any mix of Python and Rust processes
+interlocks:
+
+| Database | Lock | Released |
+| --- | --- | --- |
+| SQLite file | exclusive `flock(2)` on `<realpath of the database>.writer-lock`; the file holds `<pid> <python or rust>` of the holder | when the holder exits |
+| PostgreSQL | session advisory lock `pg_try_advisory_lock(1246712645, hashtext(coalesce(current_schema(), '')))` on a dedicated connection, so each schema has its own writer | when that session ends |
+| SQLite in memory | none | — |
+
+A second process fails at startup with `another Execution engine is the
+writer of this database (<holder>)` and a non-zero exit; it never waits.
+On PostgreSQL the lock is a server session that can be lost (network,
+`pg_terminate_backend`, server restart), so it is fenced: every unit of
+work checks in its own transaction, just before it commits, that the lock
+session still holds the lock and rolls back otherwise
+(`the execution writer lock was lost`), and a monitor checks the session
+every 2 s and stops the process at once (exit 1, no drain) when it is
+gone. A supervisor that restarts the process then waits on the new
+holder. SQLite's `flock` cannot be lost while the holder runs. The lock
+does not cover NFS-mounted SQLite files, which SQLite itself does not
+support.
+
+In the cutover above, step 6 fails until the Python writer of step 5 has
+exited, and rollback step "start Python" fails until Rust has exited.
 
 ## Follow-ups
 
-- Real venue adapters (Binance, Bitget, Hyperliquid, Lighter, MEXC) with
-  request signing vectors, rate limits and private streams
-  (`adapters/venues`, `reconciliation/live_streams.py`), and broker adapters
-  (IBKR, SinoPac, Cathay) with the broker event pump and resync loop
-  (`adapters/brokers`, `bootstrap.pump_brokers`). Until then LIVE stays
-  fail-closed and with the Python service.
-- The HTTP market gateway (`adapters/market_http.py`) so the Rust service
-  can price from the Market service instead of the DEMO market.
-- PostgreSQL in CI (`JOSEPH_TEST_POSTGRES_URL`) and a cross-process writer
-  lease to enforce the single-writer rule mechanically.
-- Port the Python system tests' execution cases to run against this binary
-  (`crates/system-tests` URL mode) once the HTTP market gateway exists.
+- A Cathay adapter once Cathay publishes an SDK (it stays fail-closed,
+  `CATHAY_AWAITING_SDK`, exactly as in Python).
+- Deployment of the Shioaji sidecar next to the Rust service (an image with
+  Python and the `sinopac` extra, or `JOSEPH_SINOPAC_SIDECAR` pointing at
+  one), and a paper-account run of both brokers like the Python
+  `tests/brokers` opt-in suites.

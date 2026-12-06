@@ -424,7 +424,9 @@ async fn background_loops_fill_enforce_and_stop() {
     .unwrap();
     let jobs = Jobs::start(&test.engine);
     test.engine
-        .market
+        .demo_market
+        .as_ref()
+        .unwrap()
         .set_mark(BTC, "93990".parse().unwrap(), 1, None);
     let engine = Arc::clone(&test.engine);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);

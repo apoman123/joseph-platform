@@ -477,6 +477,20 @@ export function decodeShareLink(
   }
 }
 
+/** Start of a desktop app link that opens a workspace share token. */
+export const DESKTOP_SHARE_LINK_PREFIX = 'joseph://open?ws=';
+
+/**
+ * Builds the desktop app link for a share token. The Joseph desktop app
+ * opens `joseph://open?ws=<token>` like the `#ws=<token>` web link; the
+ * token is the same.
+ * @param token base64url token from `encodeShareLink`.
+ * @return `joseph://` link.
+ */
+export function desktopShareLink(token: string): string {
+  return `${DESKTOP_SHARE_LINK_PREFIX}${token}`;
+}
+
 /** Stores workspaces as JSON under `joseph.workspace.v1.<workspace id>`. */
 export class WorkspaceRepository {
   /**

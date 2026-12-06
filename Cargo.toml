@@ -4,8 +4,10 @@ members = [
     "crates/chart-core",
     "crates/contracts",
     "crates/drawing-core",
+    "crates/execution-brokers",
     "crates/execution-core",
     "crates/execution-engine",
+    "crates/execution-venues",
     "crates/indicators",
     "crates/indicators-py",
     "crates/market-core",
@@ -34,10 +36,12 @@ axum = { version = "0.8", features = ["ws"] }
 csv = "1"
 data-encoding = "2"
 futures-util = "0.3"
+hmac = "0.12"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 jsonschema = { version = "0.64", default-features = false }
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 ring = "0.17"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
@@ -46,6 +50,7 @@ serde = { version = "1", features = ["derive"] }
 # JSON round trip (host to Wasm guest and back) bit for bit.
 serde_json = { version = "1", features = ["arbitrary_precision", "float_roundtrip"] }
 sha2 = "0.10"
+sha3 = "0.10"
 sqlx = { version = "0.9.1", default-features = false, features = ["any", "postgres", "runtime-tokio", "sqlite", "tls-rustls-ring-webpki"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }

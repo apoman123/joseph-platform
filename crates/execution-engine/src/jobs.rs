@@ -8,6 +8,7 @@
 //! | outbox | `outbox_interval_ms` | `Oms::dispatch_pending` (submits and reconciliations due) |
 //! | reconcile | `reconcile_interval_ms` | `Reconciler::run_once` |
 //! | kill switch | `kill_switch_interval_ms` | re-cancels working opening orders still covered by an engaged switch with `cancel_open_orders` |
+//! | live streams | 10 s scope refresh | private streams of live crypto accounts into the OMS (only with `JOSEPH_LIVE_TRADING_ENABLED` and `JOSEPH_LIVE_STREAMS`) |
 //!
 //! Each iteration runs on the blocking pool. Shutdown stops scheduling new
 //! iterations and waits for the running ones, so no dispatch is cut off
@@ -67,18 +68,21 @@ pub fn pump_simulators(engine: &Engine) -> PortResult<usize> {
 }
 
 /// Moves every DEMO mark by a random step of at most `max_bps` basis
-/// points either way (Python `StaticMarketDataGateway.walk`).
+/// points either way (Python `StaticMarketDataGateway.walk`); does nothing
+/// with the HTTP gateway.
 pub fn walk(engine: &Engine, max_bps: i64) {
+    let Some(market) = engine.demo_market.as_ref() else {
+        return;
+    };
     if max_bps <= 0 {
         return;
     }
     let random = SystemRandom::new();
     for instrument_id in &engine.walk_instruments {
-        let Some(mark) = joseph_execution_core::oms::valuation::quote_or_none(
-            engine.market.as_ref(),
-            instrument_id,
-        )
-        .and_then(|q| q.mark) else {
+        let Some(mark) =
+            joseph_execution_core::oms::valuation::quote_or_none(market.as_ref(), instrument_id)
+                .and_then(|q| q.mark)
+        else {
             continue;
         };
         let mut bytes = [0u8; 8];
@@ -88,9 +92,7 @@ pub fn walk(engine: &Engine, max_bps: i64) {
         let span = u64::try_from(2 * max_bps + 1).unwrap_or(1);
         let offset = i64::try_from(u64::from_le_bytes(bytes) % span).unwrap_or(0);
         let step = Decimal::from(offset - max_bps) / Decimal::from(10_000);
-        engine
-            .market
-            .set_mark(instrument_id, mark * (Decimal::ONE + step), 1, None);
+        market.set_mark(instrument_id, mark * (Decimal::ONE + step), 1, None);
     }
 }
 
@@ -204,6 +206,12 @@ fn deliver(engine: &Engine) -> PortResult<usize> {
     engine.oms.dispatch_pending(OUTBOX_BATCH)
 }
 
+/// Runs one broker pass: periodic resync, account binding and broker
+/// events into the OMS (Python `broker_events`).
+fn brokers(engine: &Engine) -> PortResult<usize> {
+    engine.brokers.run_once(&engine.store, &engine.oms)
+}
+
 /// Runs one reconciliation pass.
 fn reconcile(engine: &Engine) -> PortResult<usize> {
     engine.reconciler.run_once().map(|_| 0)
@@ -215,7 +223,7 @@ impl Jobs {
         let (stop, receiver) = watch::channel(false);
         let s = &engine.settings;
         let ms = Duration::from_millis;
-        let handles = vec![
+        let mut handles = vec![
             spawn_loop(
                 "ticker",
                 ms(s.tick_interval_ms),
@@ -241,14 +249,27 @@ impl Jobs {
                 reconcile,
             ),
             spawn_loop(
+                "brokers",
+                ms(s.tick_interval_ms),
+                false,
+                receiver.clone(),
+                Arc::clone(engine),
+                brokers,
+            ),
+            spawn_loop(
                 "kill-switch",
                 ms(s.kill_switch_interval_ms),
                 true,
-                receiver,
+                receiver.clone(),
                 Arc::clone(engine),
                 enforce_kill_switches,
             ),
         ];
+        // Python runs the supervisor only with LIVE trading and venue
+        // streams both enabled.
+        if s.live_trading_enabled && s.venues.streams {
+            handles.push(tokio::spawn(Arc::clone(&engine.live_streams).run(receiver)));
+        }
         Self { stop, handles }
     }
 

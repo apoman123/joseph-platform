@@ -1,7 +1,8 @@
 # joseph-system-tests
 
 Rust harness for the cross-service system tests: it boots the market and
-execution engines and drives end-to-end flows over HTTP and WebSocket. It is
+execution engines (each as the Python service or its Rust binary) and
+drives end-to-end flows over HTTP and WebSocket. It is
 the Rust counterpart of the Python suite in `system-tests/` (migration
 proposal, "既有測試與新測試對應" and stage 5): the Python suite stays the
 baseline until every case below runs green here, after which this harness
@@ -22,12 +23,30 @@ Same as `system-tests/tests/conftest.py`, started with the same commands:
 | execution-live (on first use) | stock entry point | `JOSEPH_LIVE_TRADING_ENABLED=true`, step-up TOTP secret, no venue or broker credentials, `JOSEPH_LIVE_STREAMS=false` |
 
 All instances bind free `127.0.0.1` ports, use throwaway SQLite databases in
-the work directory and write `<instance>.log` there. Only the deterministic
+the work directory (or one new PostgreSQL schema each with
+`JOSEPH_SYSTEM_POSTGRES_URL`) and write `<instance>.log` there. Only the deterministic
 DEMO (`mock`) venue is enabled; no credentials and no live venue are used.
 Each engine runs in its own process group and is stopped (TERM, then KILL
 after 10 s) when the stack is dropped; a small `sh` watchdog per engine also
 stops it once the test process is gone, because the per-binary test stack is
 held in a `static` that Rust never drops.
+
+### Rust engines
+
+`JOSEPH_SYSTEM_MARKET_ENGINE=rust` and `JOSEPH_SYSTEM_EXECUTION_ENGINE=rust`
+replace a service by its Rust binary; any mix works:
+
+| Instance | Rust command (from the repository root) | Environment |
+|---|---|---|
+| market | `target/<profile>/joseph-market-engine` | `JOSEPH_RUST_BIND`, `JOSEPH_RUST_SOURCE=fixture` (it has no `mock` venue), `JOSEPH_RUST_DEV_TOKENS` with the harness tokens |
+| execution, execution-live | `target/<profile>/joseph-execution-engine` (`serve`) | the Python instance's `JOSEPH_*` variables (HTTP market gateway, same database URL form) plus `JOSEPH_EXECUTION_BIND` |
+| execution-clocked, execution-queue | `target/<profile>/joseph-system-clocked-execution` (this crate) | as above plus `JOSEPH_SYSTEM_TEST_CLOCK_MS`; the Rust counterpart of `system-tests/launchers/clocked_execution.py` (same `GET`/`PUT /system-test/clock`, service token, writer lock and background loops) |
+
+Unless `JOSEPH_SYSTEM_RUST_BIN_DIR` names prebuilt binaries, the harness
+runs `cargo build --locked --bins -p joseph-market-engine -p
+joseph-execution-engine -p joseph-system-tests` into its own target
+directory and profile before it starts the stack (a no-op when they are
+up to date).
 
 `deploy/docker-compose.yml` is the production deployment (real venues, LIVE
 gate on by default) and is not a test topology; point URL mode at a
@@ -45,6 +64,14 @@ JOSEPH_SYSTEM_TESTS=1 cargo test -p joseph-system-tests --test system -- --ignor
 # Reuse already synced engine environments (e.g. from a git worktree).
 JOSEPH_SYSTEM_ENGINE_VENVS=/path/to/main/checkout JOSEPH_SYSTEM_TESTS=1 \
   cargo test -p joseph-system-tests --test system -- --ignored --test-threads=1
+
+# Rust Execution against the Python Market (any mix of python and rust).
+JOSEPH_SYSTEM_EXECUTION_ENGINE=rust JOSEPH_SYSTEM_TESTS=1 \
+  cargo test -p joseph-system-tests --test system -- --ignored --test-threads=1
+
+# Both engines on PostgreSQL (one new schema per engine instance).
+JOSEPH_SYSTEM_POSTGRES_URL=postgres://joseph:joseph@127.0.0.1:5432/joseph \
+  JOSEPH_SYSTEM_TESTS=1 cargo test -p joseph-system-tests --test system -- --ignored --test-threads=1
 
 # URL mode: keep a stack running and point the tests at it.
 cargo run -p joseph-system-tests --bin joseph-system-stack -- clocked clocked-queue live
@@ -70,12 +97,61 @@ skipped (with a message) when its URL variable is not set.
 | `JOSEPH_SYSTEM_WORK_DIR` | Databases, probe plugin and logs (default: new temp dir, kept after the run) |
 | `JOSEPH_SYSTEM_STARTUP_TIMEOUT_S` | Health-check budget per engine (default 120) |
 | `JOSEPH_SYSTEM_ROOT` | Repository root (default: this checkout) |
+| `JOSEPH_SYSTEM_MARKET_ENGINE`, `JOSEPH_SYSTEM_EXECUTION_ENGINE` | `python` (default) or `rust`; in URL mode they describe the running stack (for the gap list) |
+| `JOSEPH_SYSTEM_RUST_BIN_DIR` | Prebuilt Rust binaries (default: build them, see above) |
+| `JOSEPH_SYSTEM_POSTGRES_URL` | `postgres://` server: each engine instance gets a new schema `joseph_system_<pid>_<instance>` (Python engines run with `uv run --with "psycopg[binary]"`); schemas of finished harness processes are dropped at the next start |
+| `JOSEPH_SYSTEM_RUN_KNOWN_GAPS=1` | Run the tests listed as known gaps instead of skipping them |
 
 On a machine with a saturated disk, SQLite `fsync` during engine startup can
 stall for minutes; put the work directory on tmpfs
 (`JOSEPH_SYSTEM_WORK_DIR=/dev/shm/joseph-system`) to avoid it.
 
-CI: `.github/workflows/system-tests-rust.yml` (manual and nightly).
+CI: `.github/workflows/system-tests-rust.yml` (manual and nightly), a matrix
+over market × execution ∈ {python, rust} on SQLite plus Python/Python and
+Python Market/Rust Execution on PostgreSQL 17.
+
+## Engine mixes and known gaps
+
+Results of full runs on 2026-12-06 (68 cases each; "skipped" = listed in
+[`src/gaps.rs`](src/gaps.rs), which `session()` skips with the reason
+printed; `JOSEPH_SYSTEM_RUN_KNOWN_GAPS=1` runs them):
+
+| Market | Execution | Database | Passed | Known gaps (skipped) | Failed |
+|---|---|---|---|---|---|
+| Python | Python | SQLite | 68 | 0 | 0 |
+| Python | Rust | SQLite | 68 | 0 | 0 |
+| Rust | Python | SQLite | 28 | 40 | 0 |
+| Rust | Rust | SQLite | 28 | 40 | 0 |
+| Python | Python | PostgreSQL 17 | 68 | 0 | 0 |
+| Python | Rust | PostgreSQL 17 | 68 | 0 | 0 |
+
+Without the gap list the Rust Market runs failed exactly the 40 listed
+cases and nothing else. Before the Rust broker adapters were merged
+(`crates/execution-brokers`), the three
+`live_arming_system::test_arming_an_unverified_account_is_refused_*` cases
+also failed against the Rust Execution service (generic no-adapter note
+instead of Python's broker gate reason); they pass now.
+
+Gaps, by cause (case names in `src/gaps.rs`):
+
+| Cause | Engine | Cases |
+|---|---|---|
+| No `mock` DEMO venue in the Rust Market service (Python `market_data/adapters/mock.py`): no `mock:perp:BTCUSD`/`mock:stock:ACME` instruments, candles, snapshots, books or stream | Rust Market | 10: `cross_service_system::{test_candle_endpoint_latency_smoke, test_market_stream_delivers_candles}`, `demo_stock_system::{test_acme_buy_volume_is_classified, test_acme_daily_bars_are_sessions, test_acme_hourly_bars_follow_xnys_sessions, test_acme_instrument_contract_fields, test_acme_snapshot_has_no_funding_or_open_interest}`, `market_system::{test_candles_have_provenance_and_finality, test_instrument_search_is_venue_scoped, test_snapshot_orderbook_and_builtin_filter_scan}` |
+| The execution engine (either language) prices `mock:*` from the Market service, which the Rust Market service does not serve, so previews have no mark and risk fails closed | Rust Market | 15: `cross_service_system::{test_signal_creates_exactly_one_paper_order, test_user_stream_requires_token_and_streams_orders}`, `equity_trading_system::{test_closed_market_refuses_market_and_ioc_orders_{weeknight,weekend,labor_day}, test_day_limit_rests_in_session_and_expires_at_the_close, test_day_orders_are_refused_on_24x7_markets, test_in_session_fill_settles_t_plus_one, test_paper_account_cannot_flag_outside_rth, test_queue_policy_queues_a_closed_market_day_order_for_the_open}`, `execution_system::{test_far_limit_is_rejected_by_price_band, test_idempotency_key_replays_and_conflicts, test_paper_market_order_fills_and_close_flattens, test_preview_reports_every_risk_check, test_tenant_isolation}` |
+| No scripts API in the Rust Market service (`/v1/scripts/*`, `/v1/script-scans`, `/v1/strategy-activations`, `/v1/signals`), no plugin strategies, no signal relay | Rust Market | 13: `anchored_studies_system::*` (2), `cross_service_system::test_every_private_endpoint_requires_auth` (404 instead of 401 on `/v1/strategy-activations`), `demo_stock_system::{test_acme_is_screened_with_listed_security_thresholds, test_volume_delta_on_acme_is_trade_classification}`, `end_to_end_signal_system::*` (3), `market_system::{test_auto_live_cannot_be_activated_from_market_engine, test_builtin_indicator_catalog_and_default_studies, test_signals_are_tenant_scoped, test_strategy_backtest_and_activation_lifecycle}`, `rates_system::test_rate_series_cannot_be_activated` |
+| No `/v1/venues` | Rust Market | `market_system::test_venues_report_capabilities_and_health` |
+| `/health` exists, `/metrics` does not | Rust Market | `market_system::test_health_and_metrics` |
+
+Fixed in the Rust services while pointing the harness at them: the Rust
+Execution service gained the HTTP market gateway (`JOSEPH_MARKET_GATEWAY=http`)
+and the writer lock; the Rust Market service gained `GET /health` and
+`GET /v1/calendars/{id}/sessions` (all 10 `sessions_system` cases pass
+against it; it also serves `XNSE`, which Python answers with 404).
+The Rust Market cases that still pass besides the sessions are
+`market_system::test_unknown_instrument_returns_contract_error`,
+`rates_system::test_rate_series_cannot_be_backtested`, the execution-only
+cases (accounts, kill switch, LIVE gates, audit, rates refusal) and
+`cross_service_system::test_internal_endpoint_requires_service_token`.
 
 ## Python → Rust mapping
 

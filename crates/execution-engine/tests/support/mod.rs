@@ -111,13 +111,15 @@ pub fn engine_with_ids(
     }
     adjust(&mut settings);
     let clock = clock.unwrap_or_else(|| Arc::new(ManualClock::new(START_MS)));
-    let market = Arc::new(DemoMarket::new(clock.clone()));
+    // `JOSEPH_MARKET_GATEWAY=http` engines price from their Market service.
+    let market =
+        (settings.market_gateway != "http").then(|| Arc::new(DemoMarket::new(clock.clone())));
     let engine = Engine::build(
         settings,
         Overrides {
             clock: Some(clock.clone()),
             ids: Some(Arc::new(SequentialIds::new(prefix))),
-            market: Some(market),
+            market,
             paper,
             store: None,
         },

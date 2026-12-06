@@ -14,6 +14,7 @@ import {
   WorkspaceRepository,
   createAutosaver,
   decodeShareLink,
+  desktopShareLink,
   encodeShareLink,
   exportWorkspace,
   parseWorkspace,
@@ -187,6 +188,19 @@ describe('workspace persistence', () => {
       ok: false,
       error: 'The share link is damaged',
     });
+  });
+
+  it('builds joseph:// desktop links around the same share token', () => {
+    const token = encodeShareLink(BASE);
+    const link = desktopShareLink(token);
+    expect(link).toBe(`joseph://open?ws=${token}`);
+    const url = new URL(link);
+    expect(url.protocol).toBe('joseph:');
+    expect(url.host).toBe('open');
+    const shared = url.searchParams.get('ws') ?? '';
+    expect(shared).toBe(token);
+    const decoded = decodeShareLink(shared, 1);
+    expect(decoded.ok && decoded.workspace.charts).toEqual(BASE.charts);
   });
 
   it('autosaves with debounce through the repository', () => {

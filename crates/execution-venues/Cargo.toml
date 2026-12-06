@@ -1,0 +1,30 @@
+[package]
+name = "joseph-execution-venues"
+version = "0.1.0"
+description = "Live crypto venue adapters (Binance, Bitget, Hyperliquid, Lighter, MEXC) behind the joseph-execution-core trading port."
+edition.workspace = true
+rust-version.workspace = true
+# lighter_crypto.rs and lighter_signer.rs are Apache-2.0 translations of
+# Lighter's Go signer (see NOTICE); the rest of the crate is MIT.
+license = "MIT AND Apache-2.0"
+
+[dependencies]
+async-stream.workspace = true
+data-encoding.workspace = true
+futures-util.workspace = true
+getrandom = "0.3"
+hmac.workspace = true
+joseph-execution-core = { path = "../execution-core" }
+k256.workspace = true
+prost.workspace = true
+reqwest.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sha3.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio-tungstenite.workspace = true
+
+[dev-dependencies]
+axum.workspace = true

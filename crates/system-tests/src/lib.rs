@@ -20,6 +20,8 @@ pub mod clock;
 pub mod config;
 pub mod engine;
 pub mod error;
+pub mod gaps;
+pub mod postgres;
 pub mod schema;
 pub mod session;
 pub mod stack;

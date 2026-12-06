@@ -111,7 +111,12 @@ pub fn router_with(
         .route("/wasm/{file}", get(wasm_asset))
         .route("/spike/config", get(config))
         .route("/spike/overview", get(overview))
+        .route("/health", get(health))
         .route("/v1/candles", get(api::candles::candles))
+        .route(
+            "/v1/calendars/{calendar_id}/sessions",
+            get(api::calendars::sessions),
+        )
         .route("/v1/market/orderbook", get(orderbook::orderbook))
         .route("/v1/instruments", get(api::instruments::list))
         .route("/v1/market/snapshot", get(api::snapshot::snapshot))
@@ -123,6 +128,18 @@ pub fn router_with(
             api::auth::require_principal,
         ))
         .with_state(app)
+}
+
+/// Reports liveness (`GET /health`, public): `status`, `service`,
+/// `version` and `demo_only` like the Python Market service, without its
+/// per-venue feed states.
+async fn health(State(app): State<App>) -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "service": "joseph-market-engine",
+        "version": env!("CARGO_PKG_VERSION"),
+        "demo_only": app.fixture_mode,
+    }))
 }
 
 /// Generated files of the Rust Terminal app and their media types.

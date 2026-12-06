@@ -4,6 +4,7 @@
 //! the error envelope and bearer-token authentication.
 
 pub mod auth;
+pub mod calendars;
 pub mod candles;
 pub mod error;
 pub mod ids;

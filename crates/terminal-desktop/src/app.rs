@@ -41,6 +41,7 @@ use crate::keys::{current_platform, platform_id};
 use crate::settings::{self, DesktopSettings};
 use crate::ui_source::{self, ASSET_SCHEME, UiSource};
 use crate::update::install::{self, Installer, TrialOutcome};
+use crate::update::package::{self, Installation};
 use crate::update::{self, CheckOutcome, UpdateOffer, UpdatePolicy};
 use crate::workspace_file::{self, WorkspaceFile};
 
@@ -144,8 +145,9 @@ impl Shell {
 struct DesktopInfo {
     /// Holds `windows`, `linux` or `macos`.
     platform: &'static str,
-    /// Holds the shell version.
-    version: &'static str,
+    /// Holds the app version (the bundle's, from `tauri.conf.json` or the
+    /// crate).
+    version: String,
     /// Holds the primary modifier's label, `Cmd` or `Ctrl`.
     primary_modifier: &'static str,
     /// Holds whether browser-reserved chords reach the page (always true on
@@ -153,12 +155,17 @@ struct DesktopInfo {
     keeps_browser_reserved_keys: bool,
 }
 
+/// Returns the version of the running app.
+fn app_version(app: &AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 /// Returns the desktop facts.
-fn desktop_info_value() -> DesktopInfo {
+fn desktop_info_value(app: &AppHandle) -> DesktopInfo {
     let platform = current_platform();
     DesktopInfo {
         platform: platform_id(platform),
-        version: env!("CARGO_PKG_VERSION"),
+        version: app_version(app),
         primary_modifier: if platform_id(platform) == "macos" {
             "Cmd"
         } else {
@@ -170,8 +177,8 @@ fn desktop_info_value() -> DesktopInfo {
 
 /// Returns the desktop facts to the UI.
 #[tauri::command]
-fn desktop_info() -> DesktopInfo {
-    desktop_info_value()
+fn desktop_info(app: AppHandle) -> DesktopInfo {
+    desktop_info_value(&app)
 }
 
 /// Runs `job` with the session vault on a blocking worker thread: keychain
@@ -475,7 +482,7 @@ fn pinned_keys() -> Vec<ed25519_dalek::VerifyingKey> {
 /// Checks the signed update feed; offers nothing unless the manifest
 /// verifies against a pinned key.
 #[tauri::command]
-async fn update_check(shell: State<'_, Shell>) -> Result<UpdateStatus, String> {
+async fn update_check(app: AppHandle, shell: State<'_, Shell>) -> Result<UpdateStatus, String> {
     let settings = shell.settings();
     let feed = settings
         .updates
@@ -492,8 +499,7 @@ async fn update_check(shell: State<'_, Shell>) -> Result<UpdateStatus, String> {
     let policy = UpdatePolicy {
         trusted_keys: keys,
         channel: settings.updates.channel.clone(),
-        current_version: semver::Version::parse(env!("CARGO_PKG_VERSION"))
-            .map_err(|e| e.to_string())?,
+        current_version: app.package_info().version.clone(),
         target: update::current_target(),
         last_seen_released_at_ms: settings.updates.last_seen_released_at_ms,
         skipped_versions: settings.updates.skipped_versions.clone(),
@@ -545,8 +551,7 @@ async fn update_install(
         .clone()
         .filter(|o| o.version == version)
         .ok_or("check for updates first")?;
-    let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
-    let Some(appimage) = appimage.filter(|_| cfg!(target_os = "linux")) else {
+    let Some(installation) = Installation::detect() else {
         return Err(format!(
             "This installation is updated by its installer: download {} and run it.",
             offer.artifact.url
@@ -575,7 +580,7 @@ async fn update_install(
         .await
         .map_err(|e| e.to_string())?;
     let installer = shell.installer.clone();
-    let current = env!("CARGO_PKG_VERSION").to_string();
+    let current = app_version(&app);
     let version = consented.offer().version.clone();
     if let Some(window) = app.get_webview_window(MAIN) {
         // Hiding is cosmetic; the trial runs either way.
@@ -583,7 +588,7 @@ async fn update_install(
     }
     let trial_version = version.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        install_appimage(&installer, &current, &trial_version, &appimage, &bytes)
+        install_package(&installer, &installation, &current, &trial_version, &bytes)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -602,42 +607,31 @@ async fn update_install(
     }
 }
 
-/// Keeps a copy of the running AppImage, stages the new one, runs it as a
-/// supervised trial and, when it starts healthily, moves it over the
-/// AppImage file the desktop launches.
-fn install_appimage(
+/// Keeps the running version for rollback, stages the new package, runs it
+/// as a supervised trial and, when it starts healthily, puts it in place of
+/// the running installation (on Windows, starts the MSI install that runs
+/// once this version exits).
+fn install_package(
     installer: &Installer,
+    installation: &Installation,
     current: &str,
     version: &str,
-    appimage: &std::path::Path,
     bytes: &[u8],
 ) -> Result<TrialOutcome, String> {
-    const FILE: &str = "Joseph_Terminal.AppImage";
-    installer
-        .adopt_running(current, FILE)
-        .map_err(|e| e.to_string())?;
-    let state = installer.state().map_err(|e| e.to_string())?;
-    if let Some(running) = state.current.filter(|c| c.version == current) {
-        let kept = installer
-            .payload_path(&running)
-            .map_err(|e| e.to_string())?;
-        if !kept.exists() {
-            if let Some(parent) = kept.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            std::fs::copy(appimage, &kept).map_err(|e| e.to_string())?;
-        }
-    }
-    let staged = installer
-        .stage(version, FILE, bytes)
-        .map_err(|e| e.to_string())?;
+    package::keep_running(installer, installation, current).map_err(|e| e.to_string())?;
+    let program =
+        package::stage(installer, installation, version, bytes).map_err(|e| e.to_string())?;
     let outcome =
-        install::supervise_trial(installer, version, Command::new(&staged), TRIAL_DEADLINE)
+        install::supervise_trial(installer, version, Command::new(&program), TRIAL_DEADLINE)
             .map_err(|e| e.to_string())?;
     if outcome == TrialOutcome::Healthy {
-        let next = appimage.with_extension("AppImage.next");
-        std::fs::copy(&staged, &next).map_err(|e| e.to_string())?;
-        std::fs::rename(&next, appimage).map_err(|e| e.to_string())?;
+        let committed = installer
+            .state()
+            .map_err(|e| e.to_string())?
+            .current
+            .ok_or("the committed version is missing")?;
+        // The MSI install keeps running after this version exits.
+        package::activate(installer, installation, &committed).map_err(|e| e.to_string())?;
     }
     Ok(outcome)
 }
@@ -722,8 +716,8 @@ fn handle_launch(app: &AppHandle, requests: Vec<LaunchRequest>) {
 }
 
 /// Returns the script that tells the Terminal it runs in the desktop shell.
-fn init_script() -> String {
-    let info = serde_json::to_string(&desktop_info_value()).unwrap_or_else(|_| "{}".into());
+fn init_script(app: &AppHandle) -> String {
+    let info = serde_json::to_string(&desktop_info_value(app)).unwrap_or_else(|_| "{}".into());
     format!("window.__JOSEPH_DESKTOP__ = Object.freeze({info});")
 }
 
@@ -765,7 +759,7 @@ fn build_main(app: &AppHandle, source: &UiSource) -> Result<(), String> {
         .title("Joseph Terminal")
         .inner_size(1440.0, 900.0)
         .min_inner_size(900.0, 600.0)
-        .initialization_script(init_script())
+        .initialization_script(init_script(app))
         // The window stays on the Terminal; other pages open nowhere.
         .on_navigation(move |url| {
             ui_source::same_site(url, &window_start) || url.scheme() == "about"

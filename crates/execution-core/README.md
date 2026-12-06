@@ -5,7 +5,9 @@ Pure Rust port of the Execution domain of `joseph-execution-engine`
 It has no async runtime, HTTP, database, vault-crypto or broker dependency;
 side effects go through the synchronous traits in `ports`. The
 `execution-engine` service wires storage, HTTP/WS and the vault to these
-ports; real venue and broker adapters are still to come.
+ports; the crypto venue adapters live in
+[`joseph-execution-venues`](../execution-venues/README.md) and broker
+adapters are still to come.
 
 ## Module map
 
