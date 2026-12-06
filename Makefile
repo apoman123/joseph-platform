@@ -21,7 +21,8 @@ MARKET_ENV_FILE ?= $(if $(wildcard deploy/.env),$(abspath deploy/.env),)
 .PHONY: help setup dev dev-market dev-execution dev-web lint typecheck \
         test test-python test-terminal test-system test-e2e test-network \
         test-sandbox \
-        contracts openapi ci plugins script-runner images compose-up compose-down clean
+        contracts openapi ci plugins script-runner images compose-up \
+        compose-up-rust compose-down clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -156,9 +157,15 @@ images: ## Build the three production container images (PLUGIN_REQUIREMENTS for 
 	docker build -t joseph-execution-engine:local $(EE)
 	docker build -t joseph-terminal:local $(TERM_DIR)
 
-compose-up: ## Build and run the full stack in containers (needs deploy/.env)
+# Extra compose files of compose-up (-f deploy/<overlay>.yml ...).
+COMPOSE_OVERLAYS ?=
+# The Rust Market and Rust Execution services in place of the Python ones.
+RUST_STACK_OVERLAYS := -f deploy/docker-compose.rust-market-service.yml \
+	-f deploy/docker-compose.rust-execution.yml
+
+compose-up: ## Build and run the full stack with PostgreSQL in containers (needs deploy/.env)
 	@set -euo pipefail; \
-	compose=(docker compose -f deploy/docker-compose.yml --env-file deploy/.env); \
+	compose=(docker compose -f deploy/docker-compose.yml $(COMPOSE_OVERLAYS) --env-file deploy/.env); \
 	settings="$$("$${compose[@]}" config --environment | \
 	  sed -n -e '/^JOSEPH_SCRIPT_RUNTIME=/p' -e '/^JOSEPH_DOCKER_SOCKET=/p' \
 	  -e '/^DOCKER_GID=/p' -e '/^JOSEPH_SCRIPT_RUNNER_IMAGE=/p')"; \
@@ -181,6 +188,12 @@ compose-up: ## Build and run the full stack in containers (needs deploy/.env)
 	  *) echo 'JOSEPH_SCRIPT_RUNTIME must be disabled or docker' >&2; exit 2 ;; \
 	esac; \
 	"$${compose[@]}" up -d --build --wait
+
+# The scripts overlay (JOSEPH_SCRIPT_RUNTIME=docker) wires the Rust Market
+# service to the runner exactly as the Python one.
+# Back to Python: make compose-up (recreates market and execution).
+compose-up-rust: ## Build and run the full Rust stack (Rust Market + Rust Execution + web + PostgreSQL)
+	$(MAKE) --no-print-directory compose-up COMPOSE_OVERLAYS="$(RUST_STACK_OVERLAYS)"
 
 compose-down: ## Stop the container stack (volumes kept)
 	docker compose -f deploy/docker-compose.yml --env-file deploy/.env down

@@ -423,7 +423,9 @@ the service at startup, as in Python.
 
 ## Storage
 
-Set `JOSEPH_RUST_DATABASE_URL` to cache candle history. The service creates
+Set `JOSEPH_RUST_DATABASE_URL` to cache candle history; in Compose it is
+the Market service's PostgreSQL database, the default of the deployment.
+The service creates
 missing tables at startup and keeps existing tables. It accepts SQLx URLs such
 as `sqlite://var/rust-market.db` and `postgres://user@host/db`. It also
 accepts the Market service's SQLAlchemy forms, such as
@@ -500,6 +502,65 @@ it beyond loopback.
 Return to the base deployment by stopping the `binance-rust-feed` service
 with the overlay, then running `up -d --build market web` using only the base
 Compose file and the same project environment.
+
+## Full Rust stack in Compose
+
+[`deploy/docker-compose.rust-market-service.yml`](../../deploy/docker-compose.rust-market-service.yml)
+runs this service as the Market service itself, in place of the Python
+one, and with
+[`docker-compose.rust-execution.yml`](../../deploy/docker-compose.rust-execution.yml)
+the whole stack is Rust: Rust Market, Rust Execution, the Terminal and
+PostgreSQL. One command builds and starts it from `deploy/.env`:
+
+```sh
+make compose-up-rust
+# the same, by hand:
+docker compose -f deploy/docker-compose.yml \
+  -f deploy/docker-compose.rust-market-service.yml \
+  -f deploy/docker-compose.rust-execution.yml --env-file deploy/.env up -d --build --wait
+# exit path back to the Python services (same database):
+make compose-up
+```
+
+The image ([`crates/market-engine/Dockerfile.service`](../../crates/market-engine/Dockerfile.service))
+holds the binary and the Python Market environment its script workers
+run (built-ins and the plugin packages of `MARKET_PLUGIN_REQUIREMENTS`,
+with the same build arguments and secret as the Python image), as user
+10001 on port 8000 with a `/health` healthcheck. The overlay keeps the
+`market` service's name, port, volume, secrets mount and every setting of
+the Python service: the execution URL and service token for signal
+forwarding, the script plugin settings, the strategy and alert loop
+intervals, and every notification channel setting (Telegram, LINE,
+WhatsApp, web push, webhook, SMTP with `JOSEPH_SMTP_PORT`, and the
+`*_FILE` variants of their secrets under `/run/joseph-secrets`), so the
+Rust [alerts module](#alerts-and-notifications), which starts because the
+database URL is set, sees the same configuration as Python's. It adds:
+
+| Setting | Compose value |
+| --- | --- |
+| `JOSEPH_RUST_BIND` | `0.0.0.0:8000` |
+| `JOSEPH_RUST_SOURCE` | `live` (`JOSEPH_RUST_SOURCE`; `mock` for the DEMO venue) |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` unless set |
+| `JOSEPH_RUST_DATABASE_URL` | the Market database (`JOSEPH_MARKET_DATABASE_URL` or the `postgres` service's `joseph_market`) |
+| `JOSEPH_RUST_DEV_TOKENS`, `JOSEPH_RUST_REQUIRE_AUTH` | `JOSEPH_DEV_TOKENS`; `false` unless set |
+| `JOSEPH_RUST_PYTHON_WORKER` | the image's Python (scripts API on: built-in and plugin scripts) |
+| `JOSEPH_SCRIPT_RUNTIME`, `JOSEPH_SCRIPT_RUNNER_IMAGE`, `JOSEPH_SCRIPT_TIMEOUT_S`, `JOSEPH_SCRIPT_WORKERS` | from [`docker-compose.scripts.yml`](../../deploy/docker-compose.scripts.yml), which `make compose-up-rust` adds for `JOSEPH_SCRIPT_RUNTIME=docker` exactly as for the Python service (runner image, socket mount at the default `DOCKER_HOST` path, socket group) |
+| `JOSEPH_SCRIPT_WASM_DIR` | unset; a directory of `*.wasm` catalog scripts, e.g. on the `market-data` volume |
+| `JOSEPH_RUST_INSTRUMENTS_FILE` | unset; a path under `/app/var` seeds the catalog of a fresh database |
+| `JOSEPH_CORS_ORIGINS` | as for the Python service: the Terminal's origin. The service applies the Python CORS policy, and its market stream accepts these origins besides its own pages (Python accepts any origin) |
+| `SSL_CERT_FILE` | `JOSEPH_SMTP_CA_FILE`: a PEM bundle of an internal SMTP CA, added to the e-mail sender's roots |
+
+Both Market services read and write the same shared tables in the same
+format, so the database moves between them in either direction; run one
+of them at a time (recreating `market` stops the old container first).
+Python's own tables stay as they are while Rust runs, and Rust's candle
+cache stays while Python runs.
+
+What the Rust stack does not serve yet, compared with the Python Market
+service: recorded trades and seconds bars, timeframes a venue does not publish, `feed_health`, the
+heatmaps and the MCP server of the Python service, and instrument
+metadata from the venues (seed the catalog, above). The Terminal answers
+those routes' 404s as it does for a venue that is not enabled.
 
 ## Read candle history from Rust
 

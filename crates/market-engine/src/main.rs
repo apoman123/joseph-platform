@@ -24,7 +24,7 @@ use joseph_market_engine::{
     },
     app_with,
     cache::{CachedMarketData, RawBasis},
-    choose,
+    choose, cors,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
@@ -162,6 +162,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
         None => instrument_directory(store.as_ref(), fixture).await?,
     };
+    // The Terminal calls this service from its own origin, as it calls the
+    // Python Market service (JOSEPH_CORS_ORIGINS, the same default).
+    let cors_origins = cors::parse_origins(env::var("JOSEPH_CORS_ORIGINS").ok().as_deref());
     let options = V1Options {
         venues,
         auth: auth_policy()?,
@@ -186,6 +189,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Some(store) => Some(AlertsHost::new(AlertSettings::from_env()?, store.clone())?),
             None => None,
         },
+        stream_origins: cors_origins.clone(),
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone());
@@ -231,6 +235,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(feed) = nifty_feed {
         app = with_nifty_overview(app, feed);
     }
+    let app = cors::with_cors(app, cors_origins);
     axum::serve(listener, app).await?;
     Ok(())
 }

@@ -9,8 +9,9 @@ For operators: starting Joseph, settings, monitoring, maintenance, incidents and
 | `joseph-terminal` | 3000 | session token only (layouts stay in the browser) |
 | `joseph-market-engine` | 8000 | notification tokens, Alpaca, Fugle and optional FRED data keys |
 | `joseph-execution-engine` | 8100 | encrypted venue credentials, vault key, broker secrets |
+| `postgres` (Compose) | none published | database passwords |
 
-Engines store state in SQLite (`./var/*.db`) or PostgreSQL (`postgresql+psycopg://…`, install `psycopg`). Each database has one execution writer: the execution engine (Python or Rust) takes a writer lock at startup (a `flock` on `<database>.writer-lock` for SQLite, an advisory lock per schema for PostgreSQL) and refuses to start while another engine holds it; a PostgreSQL engine that loses its lock session stops at once ([details](migration/RUST_EXECUTION.md#single-writer-lock)).
+Engines store state in PostgreSQL 17 (`postgresql+psycopg://…`; both services depend on `psycopg`), one database per engine ([Database](#database)). SQLite (`./var/*.db`) remains for local development and tests. Each database has one execution writer: the execution engine (Python or Rust) takes a writer lock at startup (a `flock` on `<database>.writer-lock` for SQLite, an advisory lock per schema for PostgreSQL) and refuses to start while another engine holds it; a PostgreSQL engine that loses its lock session stops at once ([details](migration/RUST_EXECUTION.md#single-writer-lock)).
 
 ## Start
 
@@ -37,12 +38,72 @@ The market engine always loads its built-in scripts, among them nine indicators:
 
 ### Containers
 
-1. For a new installation, use the [README configuration step](../README.md#containers-including-python-script-import-and-execution) to create `deploy/.env` with generated keys. For an existing installation, retain its vault key and working credentials.
+1. For a new installation, use the [README configuration step](../README.md#containers-including-python-script-import-and-execution) to create `deploy/.env` with generated keys and database passwords. For an existing installation, retain its vault key and working credentials, add `POSTGRES_PASSWORD`, `JOSEPH_MARKET_DB_PASSWORD` and `JOSEPH_EXECUTION_DB_PASSWORD`, and [move its SQLite data](#move-from-sqlite-to-postgresql) before the first start on PostgreSQL.
 2. Set `JOSEPH_SCRIPT_RUNTIME=docker` to enable script import and execution. `make compose-up` builds the runner, loads the script overlay, and detects the Docker socket group. Set `DOCKER_GID` to override detection or `JOSEPH_DOCKER_SOCKET` to select another daemon.
 3. Set `JOSEPH_LIVE_TRADING_ENABLED=false` for paper trading. Put broker secret files in `deploy/secrets/`, mounted at `/run/joseph-secrets` for the `*_FILE` variables.
-4. Run `make compose-up`, then confirm market, execution, and web report `healthy` with `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps`.
+4. Run `make compose-up`, then confirm postgres, market, execution, and web report `healthy` with `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps`.
 
-CI deploys the same `deploy/docker-compose.yml` ([CI/CD](CI_CD.md#servers)). It enables every venue, turns the global LIVE gate on and passes the [settings](#settings) not marked †; add others to its `environment:`. Compose-only: `JOSEPH_{MARKET,EXECUTION}_DATABASE_URL`, build args `EXECUTION_UV_EXTRAS="--extra ibkr --extra sinopac"` (broker SDKs), `MARKET_PLUGIN_REQUIREMENTS` and `MARKET_IMAGE_LICENSES` with the build secret `PLUGIN_GIT_TOKEN` ([plugins](#script-plugins)), `PUBLIC_*` terminal URLs, image and port variables, and `IBKR_*` ([BROKERS](BROKERS.md#interactive-brokers)).
+CI deploys the same `deploy/docker-compose.yml` ([CI/CD](CI_CD.md#servers)). It enables every venue, turns the global LIVE gate on and passes the [settings](#settings) not marked †; add others to its `environment:`. Compose-only: `POSTGRES_PASSWORD`, `JOSEPH_{MARKET,EXECUTION}_DB_PASSWORD`, `JOSEPH_{MARKET,EXECUTION}_DATABASE_URL` and `POSTGRES_IMAGE` ([Database](#database)), build args `EXECUTION_UV_EXTRAS="--extra ibkr --extra sinopac"` (broker SDKs), `MARKET_PLUGIN_REQUIREMENTS` and `MARKET_IMAGE_LICENSES` with the build secret `PLUGIN_GIT_TOKEN` ([plugins](#script-plugins)), `PUBLIC_*` terminal URLs, image and port variables, and `IBKR_*` ([BROKERS](BROKERS.md#interactive-brokers)).
+
+The compose files in `deploy/` ([overview](../deploy/README.md)) combine as overlays after `docker-compose.yml`, with the same project name and `deploy/.env`:
+
+| File | Adds |
+|---|---|
+| `docker-compose.rust-execution.yml` | The Rust Execution service in place of the Python one ([Rust services](#rust-services)) |
+| `docker-compose.rust-market-service.yml` | The Rust Market service in place of the Python one |
+| `docker-compose.rust-market.yml` | The Rust BTCUSDT candle helper and private overview boards next to the Python Market ([guide](migration/RUST_WORKSPACE.md#connect-the-existing-services)); not with the previous file |
+| `docker-compose.scripts.yml` | The isolated Python runner (`make compose-up` adds it for `JOSEPH_SCRIPT_RUNTIME=docker`) |
+| `docker-compose.sqlite.yml` | SQLite for development: both engines on their `/app/var` volumes, no `postgres` service. Put it last |
+
+### Database
+
+The `postgres` service runs PostgreSQL 17 (`POSTGRES_IMAGE`, default `postgres:17-alpine`) on the `postgres-data` volume, with a `pg_isready` healthcheck that both engines wait for. Its first start runs [`deploy/postgres/initdb`](../deploy/postgres/initdb/10-joseph-databases.sh): the roles `joseph_market` and `joseph_execution`, each owning its own database of the same name, and neither able to connect to the other's (the Execution database holds the vault envelopes and audit chains). Each engine creates its tables there at startup, and the Execution engine its append-only audit triggers.
+
+- **Passwords:** `POSTGRES_PASSWORD` (superuser, unused by the engines), `JOSEPH_MARKET_DB_PASSWORD` and `JOSEPH_EXECUTION_DB_PASSWORD` in `deploy/.env`; empty values stop the first start. Use only letters and numbers: the engine passwords are part of the database URLs. They are read only when the volume is initialized; to change one later run `docker compose exec postgres psql -U postgres -c "ALTER ROLE joseph_market PASSWORD '…'"`, update `deploy/.env` and recreate the engine.
+- **No published port:** use `docker compose exec postgres psql -U postgres -d joseph_execution`.
+- **Another server:** set `JOSEPH_MARKET_DATABASE_URL` and `JOSEPH_EXECUTION_DATABASE_URL` (`postgresql+psycopg://user:password@host:5432/db`; `?options=-c%20search_path%3D<schema>` selects a schema). Give each engine its own database or schema: both have an `outbox` table.
+- **SQLite for development:** add `-f deploy/docker-compose.sqlite.yml` last.
+
+#### Move from SQLite to PostgreSQL
+
+[`tools/sqlite_to_postgres.py`](../tools/sqlite_to_postgres.py) copies a Market or Execution SQLite database into an empty PostgreSQL database in one transaction and commits only after its checks pass: the schema exactly as this release creates it (source columns it cannot hold are refused, so nothing is dropped), every row, row counts and per-table content hashes on both sides, and for Execution every tenant's audit chain, the append-only triggers and byte-identical vault envelopes (opened with the master key named by `--vault-key-env`). It refuses while an Execution engine holds the source's or the target's writer lock, while other sessions use the target, when the source changes during the copy, and when the target already holds rows (`--replace` drops the service's tables there and copies again); `--verify-only` compares an existing copy. A refused or failed run changes nothing, so it can simply be run again. It prints a JSON report and exits 0 only when every check passed.
+
+For a Compose installation whose databases are still on the `market-data` and `execution-data` volumes, from the repository root (on a server, copy `tools/sqlite_to_postgres.py` next to the compose file and mount that directory instead):
+
+1. Keep `deploy/.env` with its vault key; add the three database passwords.
+2. Pause and drain the Execution writer if it trades (kill switches, then wait until `ready_to_hand_over`, as in [the handover](migration/RUST_EXECUTION.md#cutover-and-rollback)), then stop the SQLite stack: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.sqlite.yml --env-file deploy/.env stop web execution market`.
+3. Start PostgreSQL alone: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --wait postgres`.
+4. Copy each database with its engine's Python image, which mounts the old volume at `/app/var` and sets `JOSEPH_DATABASE_URL` to the new database:
+
+   ```sh
+   compose="docker compose -f deploy/docker-compose.yml --env-file deploy/.env"
+   $compose run --rm --no-deps -v "$PWD/tools:/tools:ro" execution \
+     python /tools/sqlite_to_postgres.py execution --source /app/var/execution.db \
+     --vault-key-env JOSEPH_VAULT_MASTER_KEY --report /app/var/sqlite-to-postgres.json
+   $compose run --rm --no-deps -v "$PWD/tools:/tools:ro" market \
+     python /tools/sqlite_to_postgres.py market --source /app/var/market.db \
+     --report /app/var/sqlite-to-postgres.json
+   ```
+
+5. `make compose-up`. The engines start on PostgreSQL; check `GET /v1/audit/events` (`chain_valid: true`) and your accounts and alerts.
+6. The SQLite files stay on the volumes: to go back, stop the stack and start it with `docker-compose.sqlite.yml` (writes made on PostgreSQL in between stay there). Delete them once you no longer need that way back.
+
+From a checkout, the same runs with `uv run --project joseph-execution-engine python tools/sqlite_to_postgres.py execution --source … --target postgresql+psycopg://…` (and `joseph-market-engine` for `market`). A Market database the Rust Market service used carries its candle cache and catalog along. The tool was tried on the [cutover rehearsal](migration/CUTOVER_REHEARSAL.md#sqlite-to-postgresql-and-compose) datasets.
+
+### Rust services
+
+The Rust Market and Rust Execution services replace the Python ones on the same database, settings, volumes and ports; recreating a service moves the work from one language to the other without moving data.
+
+| Command | Runs |
+|---|---|
+| `make compose-up` | Python Market and Execution (the default) |
+| `make compose-up-rust` | The full Rust stack: Rust Market, Rust Execution, web and PostgreSQL |
+| `make compose-up COMPOSE_OVERLAYS="-f deploy/docker-compose.rust-execution.yml"` | Python Market, Rust Execution |
+
+The images are `joseph-rust-execution-engine` ([`crates/execution-engine/Dockerfile`](../crates/execution-engine/Dockerfile): the binary, plus a Python runtime and the Shioaji sidecar; `EXECUTION_UV_EXTRAS="--extra sinopac"` installs SinoPac's SDK at build time, as for the Python image) and `joseph-rust-market-engine` ([`crates/market-engine/Dockerfile.service`](../crates/market-engine/Dockerfile.service): the binary and the Python Market environment its script workers run, built with the same `MARKET_*` arguments).
+
+- **Execution handover:** one writer per database. Pause and drain the current writer as in [the handover procedure](migration/RUST_EXECUTION.md#cutover-and-rollback), then recreate `execution` with the other file set: Compose stops the old container (SIGTERM, 30 s grace) before it starts the new one, and the new one refuses to start while the old one still holds the writer lock. A one-off `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.rust-execution.yml --env-file deploy/.env run --rm --no-deps execution handover-report` prints the report whichever engine writes. Back to Python: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d execution`.
+- **Market:** run one Market service per database. The Rust Market service reads and writes the shared tables in the Python format and adds its candle cache; a fresh database has no instrument catalog for it until you seed one (`docker compose cp` a saved Python `/v1/instruments?limit=5000` response to `market:/app/var/instruments.json` and set `JOSEPH_RUST_INSTRUMENTS_FILE=/app/var/instruments.json`). Its scripts run as the Python service's do: built-in and plugin scripts in the image's Python Market environment, tenant scripts in the isolated runner when `JOSEPH_SCRIPT_RUNTIME=docker` (`make compose-up-rust` adds the scripts overlay like `make compose-up`), and Rust (Wasm) catalog scripts from `JOSEPH_SCRIPT_WASM_DIR`. It does not yet serve everything the Python service does ([gaps](migration/RUST_WORKSPACE.md#full-rust-stack-in-compose)). Back to Python: `make compose-up`.
 
 ### Production checklist
 
@@ -67,7 +128,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 |---|---|---|
 | `JOSEPH_DEV_TOKENS` | market none; execution `dev-local-token:tenant-01:user-01` in development | `token:tenant:user,…`; compose: empty |
 | `JOSEPH_SERVICE_TOKEN` | execution `dev-service-token` in development | Signal forwarding and execution `/metrics`; compose: required |
-| `JOSEPH_DATABASE_URL` | `sqlite:///./var/market.db`, `…/execution.db` | SQLAlchemy URL; compose: see [Containers](#containers) |
+| `JOSEPH_DATABASE_URL` | `sqlite:///./var/market.db`, `…/execution.db` | SQLAlchemy URL; compose: the engine's PostgreSQL database ([Database](#database)) |
 | `JOSEPH_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Browser origins; compose: `http://localhost:3000` |
 
 ### Market engine
@@ -88,9 +149,9 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_SCRIPT_PLUGINS_DISABLED` | empty | Comma-separated catalog ids (e.g. `builtin:rsi`, `plugin:<entry>:<id>`), listed but not runnable |
 | `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | empty | Comma-separated catalog ids that must load enabled, else startup fails |
 | `JOSEPH_SCRIPT_RUST_BUILTINS` | `false` | Add the 102 Rust built-in indicators as `builtin:rust-<id>`; needs the engine's `rust` extra, which the default image does not include ([Rust built-ins](scripting/INDICATORS.md#rust-built-ins-from-python)) |
-| `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED`†, `JOSEPH_STRATEGY_INTERVAL_S`† | `true`, `10` (≥1) | Strategy activation loop (closed bars → signals) |
-| `JOSEPH_FORWARD_SIGNALS`†, `JOSEPH_ALERT_INTERVAL_S`† | `true`, `2` (≥0.5) | Forward PAPER/SHADOW/AUTO_LIVE entries; alert outbox pass |
-| `JOSEPH_TELEGRAM_BOT_TOKEN`, `JOSEPH_LINE_CHANNEL_TOKEN`, `JOSEPH_WEBHOOK_SECRET`, `JOSEPH_SMTP_HOST`, `_PORT`† (`587`), `_FROM`, `_USERNAME`, `_PASSWORD` | unset | Notification channels |
+| `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED`, `JOSEPH_STRATEGY_INTERVAL_S` | `true`, `10` (≥1) | Strategy activation loop (closed bars → signals) |
+| `JOSEPH_FORWARD_SIGNALS`, `JOSEPH_ALERT_INTERVAL_S` | `true`, `2` (≥0.5) | Forward PAPER/SHADOW/AUTO_LIVE entries; alert outbox pass |
+| `JOSEPH_TELEGRAM_BOT_TOKEN`, `JOSEPH_LINE_CHANNEL_TOKEN`, `JOSEPH_WEBHOOK_SECRET`, `JOSEPH_SMTP_HOST`, `_PORT` (`587`), `_FROM`, `_USERNAME`, `_PASSWORD` | unset | Notification channels, read alike by the Rust Market service; secrets also as `[_FILE]`, compose: under `/run/joseph-secrets` |
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | unset | [US data](#market-data-setup) |
 | `JOSEPH_ALPACA_FEED` | `iex` | Free IEX only |
 | `JOSEPH_ALPACA_SECONDS_HISTORY_MS`† | `1800000` | US seconds-bar history |
@@ -143,7 +204,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 - **Notification channel:** set its variables and restart the market engine (Python or Rust; both read the same variables); failed deliveries retry and dead-letter after 6 attempts. Until a channel is configured its deliveries stay pending, so they are sent once a market engine with its credentials runs. E-mail verifies the SMTP server's STARTTLS certificate; an internal CA goes in `SSL_CERT_FILE`.
 - **Probe venues:** `cd joseph-market-engine && uv run python scripts/probe_venues.py`. **API docs:** `make openapi`.
 - **Chart load benchmark:** `cd joseph-market-engine && uv run python scripts/bench_chart_history.py [--latency-ms 150] [--skip-twse]` times cold, warm, concurrent, study-loaded and adjustment-epoch chart batches over simulated slow venues with production rate limits (no network). The terminal's DEMO timing is `E2E_PORT=3301 pnpm --filter @joseph/web exec playwright test e2e/chart-load-perf.spec.ts`.
-- **Backup:** SQLite: stop and copy `var/*.db`; PostgreSQL: `pg_dump`. After a restore, `GET /v1/audit/events` must show `chain_valid: true`.
+- **Backup:** PostgreSQL: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T postgres pg_dump -U postgres -Fc joseph_execution > execution.dump` (and `joseph_market`); restore into an empty database with `pg_restore`. SQLite: stop and copy `var/*.db`. After a restore, `GET /v1/audit/events` must show `chain_valid: true`.
 - **Upgrade:** `make ci` on the new version; saved documents migrate on read. A plugin package declares the engine versions it supports: bump its pinned requirement with the engine, and the discovery check fails the build if it no longer loads. **Rollback:** redeploy the previous build ([CI/CD](CI_CD.md#release-and-rollback)).
 
 ## Maintenance
