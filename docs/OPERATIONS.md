@@ -82,7 +82,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_REPLAY_DIR`† | unset | JSONL candles for the replay adapter |
 | `JOSEPH_HTTP_TIMEOUT_S`†, `JOSEPH_POLL_INTERVAL_S`† | `10`, `5` (≥1) | Venue HTTP timeout; REST polling |
 | `JOSEPH_SNAPSHOT_STALE_AFTER_MS`†, `JOSEPH_STREAM_RETENTION`† | `30000`, `2000` | Stale age; envelopes kept per stream for resume |
-| `JOSEPH_MAX_ANCHORED_BARS`† | `50000` (≥2000) | Deep history kept and refreshed per candle series |
+| `JOSEPH_MAX_ANCHORED_BARS`† | `50000` (≥2000) | Deep history kept and refreshed per candle series; also the most bars one script run, live window or declared request reads per series (a larger run `limit` is refused) |
 | `JOSEPH_SCRIPT_PLUGIN_PACKAGES` | `*` | [Plugin](#script-plugins) entry points (`joseph.scripts`) to load: `*` (all), `none`, or comma-separated entry-point names; built-ins always load |
 | `JOSEPH_SCRIPT_PLUGINS_DISABLED` | empty | Comma-separated catalog ids (e.g. `builtin:rsi`, `plugin:<entry>:<id>`), listed but not runnable |
 | `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | empty | Comma-separated catalog ids that must load enabled, else startup fails |
