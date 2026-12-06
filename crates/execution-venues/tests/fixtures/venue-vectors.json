@@ -1,0 +1,259 @@
+{
+ "hmac": [
+  {
+   "secret": "fake-secret",
+   "payload": "",
+   "hex": "67e953271a133023c806d7fabfbea250dab89f5dc561a25d95f63343fde25f01",
+   "b64": "Z+lTJxoTMCPIBtf6v76iUNq4n13FYaJdlfYzQ/3iXwE="
+  },
+  {
+   "secret": "fake-secret",
+   "payload": "symbol=BTCUSDT&side=BUY&timestamp=1795000000000",
+   "hex": "059d4e5f8f9963424615e2d523de9e428b4e029810da3451bdbdc8c955c16325",
+   "b64": "BZ1OX4+ZY0JGFeLVI96eQotOApgQ2jRRvb3IyVXBYyU="
+  },
+  {
+   "secret": "fake-secret",
+   "payload": "fake-key1795000000000{\"symbol\":\"BTC_USDT\",\"vol\":\"1\"}",
+   "hex": "163336a17ff1a97fc0437dc59de974b1368dbc7082cd664ab5c46c9cb8e2706f",
+   "b64": "FjM2oX/xqX/AQ33Fnel0sTaNvHCCzWZKtcRsnLjicG8="
+  },
+  {
+   "secret": "fake-secret",
+   "payload": "1795000000000GET/api/v3/account/settings",
+   "hex": "0c85134b52dc1d0a9da17529e8775dbfce0e14c0bb6eef6118d31743750603dc",
+   "b64": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w="
+  },
+  {
+   "secret": "fake-secret",
+   "payload": "unicode é Ⓢ",
+   "hex": "c002d0085ae4333ce95f84d9b19049b180c7310c2293a4ac80bb2a256ac6dc49",
+   "b64": "wALQCFrkMzzpX4TZsZBJsYDHMQwik6SsgLsqJWrG3Ek="
+  }
+ ],
+ "encode_query": [
+  {
+   "params": [
+    [
+     "symbol",
+     "BTCUSDT"
+    ],
+    [
+     "side",
+     "BUY"
+    ]
+   ],
+   "query": "symbol=BTCUSDT&side=BUY"
+  },
+  {
+   "params": [
+    [
+     "a b",
+     "x/y~"
+    ],
+    [
+     "é",
+     "1&2=3"
+    ],
+    [
+     "empty",
+     ""
+    ]
+   ],
+   "query": "a%20b=x%2Fy~&%C3%A9=1%262%3D3&empty="
+  },
+  {
+   "params": [
+    [
+     "clientAlgoId",
+     "j0123456789abcdef0123456789abcd-sl"
+    ]
+   ],
+   "query": "clientAlgoId=j0123456789abcdef0123456789abcd-sl"
+  }
+ ],
+ "plain_query": [
+  {
+   "params": [
+    [
+     "a",
+     "B-1._~"
+    ],
+    [
+     "b",
+     ""
+    ]
+   ],
+   "query": "a=B-1._~&b="
+  },
+  {
+   "params": [
+    [
+     "symbol",
+     "BTC USDT"
+    ]
+   ],
+   "error": {
+    "class": "AdapterUnavailableError",
+    "code": "VALIDATION_FAILED",
+    "message": "mexc: query parameter 'symbol' holds a character that needs URL-encoding, which this venue's signature does not allow; nothing was sent",
+    "retryable": false,
+    "details": {}
+   }
+  },
+  {
+   "params": [
+    [
+     "x&y",
+     "1"
+    ]
+   ],
+   "error": {
+    "class": "AdapterUnavailableError",
+    "code": "VALIDATION_FAILED",
+    "message": "mexc: query parameter 'x&y' holds a character that needs URL-encoding, which this venue's signature does not allow; nothing was sent",
+    "retryable": false,
+    "details": {}
+   }
+  }
+ ],
+ "bitget_sign": [
+  {
+   "timestamp": "1795000000000",
+   "method": "GET",
+   "path": "/api/v3/account/settings",
+   "body": "",
+   "sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w="
+  },
+  {
+   "timestamp": "1795000000000",
+   "method": "POST",
+   "path": "/api/v3/trade/place-order",
+   "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\"}",
+   "sign": "Xju113JfOZHP9O6Gxr7zMVWCv0mmLn7FvgbR5auqWq8="
+  },
+  {
+   "timestamp": "1795000000",
+   "method": "GET",
+   "path": "/user/verify",
+   "body": "",
+   "sign": "fkdCN2NfpqpeS2g5xZx8gAsnYjTSPAqgL1NRRLVLas8="
+  }
+ ],
+ "ids": [
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd",
+   "cloid": "0x000123456789abcdef0123456789abcd",
+   "from_cloid": "j0123456789abcdef0123456789abcd",
+   "compact": "j0123456789abcdef0123456789abcd",
+   "from_compact": "j0123456789abcdef0123456789abcd",
+   "index48": 105892390652854
+  },
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+   "cloid": "0x010123456789abcdef0123456789abcd",
+   "from_cloid": "j0123456789abcdef0123456789abcd-sl",
+   "compact": "s0123456789abcdef0123456789abcd",
+   "from_compact": "j0123456789abcdef0123456789abcd-sl",
+   "index48": 170050150816812
+  },
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+   "cloid": "0x110123456789abcdef0123456789abcd",
+   "from_cloid": "j0123456789abcdef0123456789abcd-tp1",
+   "compact": "t10123456789abcdef0123456789abcd",
+   "from_compact": "j0123456789abcdef0123456789abcd-tp1",
+   "index48": 17391802179309
+  },
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd-tp35",
+   "cloid": "0x330123456789abcdef0123456789abcd",
+   "from_cloid": "j0123456789abcdef0123456789abcd-tp35",
+   "compact": "tz0123456789abcdef0123456789abcd",
+   "from_compact": "j0123456789abcdef0123456789abcd-tp35",
+   "index48": 266579706751264
+  },
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd-tp36",
+   "cloid": "0x340123456789abcdef0123456789abcd",
+   "from_cloid": "j0123456789abcdef0123456789abcd-tp36",
+   "compact": "h4263be2a4583f17f15b505c78f8a39d",
+   "from_compact": null,
+   "index48": 209088764195811
+  },
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd-tp238",
+   "cloid": "0xfe0123456789abcdef0123456789abcd",
+   "from_cloid": "j0123456789abcdef0123456789abcd-tp238",
+   "compact": "h514826705ce251896cd2ee7089fd857",
+   "from_compact": null,
+   "index48": 42264036549330
+  },
+  {
+   "client_order_id": "j0123456789abcdef0123456789abcd-tp239",
+   "cloid": "0xff33f3abc35022705767256e5ed24962",
+   "from_cloid": null,
+   "compact": "h33f3abc35022705767256e5ed24962f",
+   "from_compact": null,
+   "index48": 188855351419979
+  },
+  {
+   "client_order_id": "manual-order_7",
+   "cloid": "0xff8e11c7a57dc930d21e96043f49ce01",
+   "from_cloid": null,
+   "compact": "manual-order_7",
+   "from_compact": "manual-order_7",
+   "index48": 219513593904868
+  },
+  {
+   "client_order_id": "has space",
+   "cloid": "0xff47b5c36fc0b017ba576f10f988d0cb",
+   "from_cloid": null,
+   "compact": "h47b5c36fc0b017ba576f10f988d0cbc",
+   "from_compact": null,
+   "index48": 214884741570416
+  },
+  {
+   "client_order_id": "s0123456789abcdef0123456789abcd",
+   "cloid": "0xffc4d3a9dbe56f34e8673b0ea333b9d9",
+   "from_cloid": null,
+   "compact": "hc4d3a9dbe56f34e8673b0ea333b9d93",
+   "from_compact": null,
+   "index48": 186761912252860
+  },
+  {
+   "client_order_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "cloid": "0xffbd913ff68243d41b9611b2690dfbf2",
+   "from_cloid": null,
+   "compact": "hbd913ff68243d41b9611b2690dfbf2b",
+   "from_compact": null,
+   "index48": 70327980036525
+  }
+ ],
+ "decimals": [
+  {
+   "text": "0.0010",
+   "wire": "0.001"
+  },
+  {
+   "text": "95000",
+   "wire": "95000"
+  },
+  {
+   "text": "1E+2",
+   "wire": "100"
+  },
+  {
+   "text": "-0.5",
+   "wire": "-0.5"
+  },
+  {
+   "text": "0",
+   "wire": "0"
+  },
+  {
+   "text": "123.4500",
+   "wire": "123.45"
+  }
+ ]
+}
