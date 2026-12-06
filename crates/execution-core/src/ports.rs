@@ -366,6 +366,24 @@ pub trait TradingAdapter: Send + Sync {
     ) -> Option<Settlement> {
         None
     }
+    /// Reads the positions of `account_id` and the ids of the fills behind
+    /// them in one step, for reconciliation; `None` for adapters that are
+    /// not simulators.
+    fn reconcile_view(&self, _account_id: &str) -> Option<SimulatorView> {
+        None
+    }
+}
+
+/// A simulator's positions and the fills behind them, read at once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SimulatorView {
+    /// Non-flat positions.
+    pub positions: Vec<VenuePosition>,
+    /// Ids of the fills this process produced so far.
+    pub fill_ids: std::collections::BTreeSet<String>,
+    /// Number of the last fill restored from the database (this process's
+    /// fills are numbered after it).
+    pub restored_fill_seq: u64,
 }
 
 /// A working simulated order as the database holds it.
@@ -738,6 +756,8 @@ pub trait SimulatorRepository {
     fn ledger(&self, mode: OrderMode) -> Vec<LedgerFill>;
     /// Lists the venue order ids of every order of `mode`.
     fn exchange_order_ids(&self, mode: OrderMode) -> Vec<String>;
+    /// Lists the venue fill ids of the fills of `account_id` in `mode`.
+    fn fill_ids(&self, account_id: &str, mode: OrderMode) -> Vec<String>;
 }
 
 /// One transaction over every repository.

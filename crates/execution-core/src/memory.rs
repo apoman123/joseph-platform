@@ -1002,6 +1002,16 @@ impl SimulatorRepository for MemoryState {
             .collect()
     }
 
+    /// Lists an account's venue fill ids of a mode.
+    fn fill_ids(&self, account_id: &str, mode: OrderMode) -> Vec<String> {
+        self.fills
+            .iter()
+            .map(|(_, f)| f)
+            .filter(|f| f.account_id == account_id && f.mode == mode)
+            .map(|f| f.exchange_fill_id.clone())
+            .collect()
+    }
+
     /// Lists a mode's venue order ids.
     fn exchange_order_ids(&self, mode: OrderMode) -> Vec<String> {
         self.orders

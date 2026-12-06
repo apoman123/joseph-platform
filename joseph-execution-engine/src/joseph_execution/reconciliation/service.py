@@ -13,7 +13,11 @@ refuses and the account is skipped for that pass).
 A difference is flagged only when a second read confirms it: the venue (a
 simulator filling on its tick, a fill applied by a request) can move
 between pulling its fills and listing its positions, so a position that
-differs is read again, with the fills pulled and applied once more.
+differs is read again, with the fills pulled and applied once more. A
+simulator is compared exactly instead: its positions and fill ids are read
+in one step, and the comparison runs only when the database holds exactly
+those fills of this process (otherwise a fill is in flight and the account
+waits for the next pass).
 Holdings the adapter reports as unmanaged (``VenuePosition.managed`` is
 False, e.g. emerging-board stocks in a SinoPac account) are not compared:
 Joseph can neither trade nor match them, so they must not block the
@@ -30,6 +34,7 @@ from joseph_execution.audit import service as audit_service
 from joseph_execution.domain import enums
 from joseph_execution.domain import errors
 from joseph_execution.domain import positions
+from joseph_execution.domain import simulation
 from joseph_execution.oms import service as oms_service
 from joseph_execution.ports import repositories
 from joseph_execution.ports import services
@@ -123,12 +128,17 @@ class Reconciler:
             if account is None:
                 continue
             adapter = self._resolver.resolve(account, mode)
+            simulated: tuple[str, trading.SimulatorView] | None = None
             try:
                 applied, venue_positions = await self._read_venue(
                     adapter, account_id
                 )
                 fills_applied += applied
-                if self._differs(account_id, mode, venue_positions):
+                if isinstance(adapter, trading.SimulatedVenue):
+                    view = adapter.reconcile_view(account_id)
+                    simulated = (adapter.name, view)
+                    venue_positions = view.positions
+                elif self._differs(account_id, mode, venue_positions):
                     applied, venue_positions = await self._read_venue(
                         adapter, account_id
                     )
@@ -138,7 +148,7 @@ class Reconciler:
                 continue
             managed = [p for p in venue_positions if p.managed]
             unmanaged += self._note_unmanaged(account_id, venue_positions)
-            found, fixed = self._compare(account_id, mode, managed)
+            found, fixed = self._compare(account_id, mode, managed, simulated)
             mismatches += found
             cleared += fixed
         self._metrics.gauge("reconcile_lag_ms", float(lag))
@@ -231,6 +241,7 @@ class Reconciler:
         account_id: str,
         mode: enums.OrderMode,
         venue_positions: Sequence[trading.VenuePosition],
+        simulated: tuple[str, trading.SimulatorView] | None = None,
     ) -> tuple[int, int]:
         """Compares local and venue positions and flags differences.
 
@@ -244,6 +255,9 @@ class Reconciler:
             account_id: Account to compare.
             mode: Order mode of the local positions to compare.
             venue_positions: Managed positions reported by the venue.
+            simulated: For a simulator, its name and the view the positions
+                come from; nothing is compared unless the database holds
+                exactly the view's fills of this process.
 
         Returns:
             ``(mismatches, cleared)``: positions newly flagged unknown, and
@@ -253,6 +267,16 @@ class Reconciler:
         mismatches = cleared = 0
         now = self._clock.now_ms()
         with self._uow() as uow:
+            if simulated is not None:
+                name, view = simulated
+                recorded = {
+                    i
+                    for i in uow.simulator.fill_ids(account_id, mode)
+                    if simulation.sequence_of(i, f"{name}-fill-")
+                    > view.restored_fill_seq
+                }
+                if recorded != view.fill_ids:
+                    return 0, 0
             local = [
                 p
                 for p in uow.positions.list(

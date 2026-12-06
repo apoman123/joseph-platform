@@ -213,10 +213,12 @@ fn verify_restored(api: &Api, held: &Value, eth: &Value, run: usize) {
         .filter(|p| !p["unrealized_pnl"].is_null())
         .map(|p| decimal(&p["unrealized_pnl"]))
         .sum();
-    assert_eq!(
-        decimal(&summary["settled_cash"]),
-        decimal(&summary["equity"]) - unrealized,
-        "run {run}: settled cash {summary}"
+    // The simulator's ledger rounds each fill's amount to 12 decimals.
+    let gap =
+        (decimal(&summary["settled_cash"]) - (decimal(&summary["equity"]) - unrealized)).abs();
+    assert!(
+        gap <= dec("0.000000001"),
+        "run {run}: settled cash differs by {gap}: {summary}"
     );
     // The resting order is still held by the simulator: its cancel lands.
     let id = held.as_str().unwrap_or_default();

@@ -435,7 +435,22 @@ async def test_reconciler_skips_unmanaged_holdings(
         """
         return [*await real(account_id), *extra]
 
+    viewed = paper.reconcile_view
+
+    def view_with_holding(account_id: str) -> trading.SimulatorView:
+        """Adds the extra holdings to the simulator's reconciliation view.
+
+        Args:
+            account_id: Account to read.
+
+        Returns:
+            The simulator's view with ``extra`` after its positions.
+        """
+        view = viewed(account_id)
+        return dataclasses.replace(view, positions=(*view.positions, *extra))
+
     monkeypatch.setattr(paper, "list_positions", with_holding)
+    monkeypatch.setattr(paper, "reconcile_view", view_with_holding)
     report = await h.container.services.reconciler.run_once()
     assert (report.mismatches, report.unmanaged) == (0, 1)
     assert (await oms.submit_intent(_TENANT_A, _req(), "k2")).decision.allowed

@@ -1729,6 +1729,24 @@ class SqlSimulator(_Repo):
             for r in rows
         ]
 
+    def fill_ids(self, account_id: str, mode: enums.OrderMode) -> list[str]:
+        """Lists the venue fill ids of an account's fills of a mode.
+
+        Args:
+            account_id: Account.
+            mode: Order mode.
+
+        Returns:
+            Ids.
+        """
+        c = schema.fills.c
+        rows = self.conn.execute(
+            sa.select(c.exchange_fill_id).where(
+                c.account_id == account_id, c.mode == mode.value
+            )
+        )
+        return [r.exchange_fill_id for r in rows]
+
     def exchange_order_ids(self, mode: enums.OrderMode) -> list[str]:
         """Lists the venue order ids of every order of a mode.
 

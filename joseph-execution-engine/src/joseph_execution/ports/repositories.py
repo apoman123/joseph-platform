@@ -803,6 +803,18 @@ class SimulatorRepository(Protocol):
         """
         ...
 
+    def fill_ids(self, account_id: str, mode: enums.OrderMode) -> list[str]:
+        """Lists the venue fill ids of an account's fills of a mode.
+
+        Args:
+            account_id: Account.
+            mode: Order mode.
+
+        Returns:
+            Ids.
+        """
+        ...
+
     def exchange_order_ids(self, mode: enums.OrderMode) -> list[str]:
         """Lists the venue order ids of every order of a mode.
 

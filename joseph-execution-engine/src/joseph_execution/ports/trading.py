@@ -434,6 +434,22 @@ class SimulatorSnapshot:
     last_fill_seq: int
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class SimulatorView:
+    """A simulator's positions and the fills behind them, read at once.
+
+    Attributes:
+        positions: Non-flat positions.
+        fill_ids: Ids of the fills this process produced so far.
+        restored_fill_seq: Number of the last fill restored from the
+            database (this process's fills are numbered after it).
+    """
+
+    positions: tuple[VenuePosition, ...]
+    fill_ids: frozenset[str]
+    restored_fill_seq: int
+
+
 @runtime_checkable
 class SimulatedVenue(Protocol):
     """A PAPER or SHADOW simulator whose state the OMS makes durable."""
@@ -476,6 +492,17 @@ class SimulatedVenue(Protocol):
 
         Args:
             snapshot: Stored state of the simulator's mode.
+        """
+        ...
+
+    def reconcile_view(self, account_id: str) -> SimulatorView:
+        """Reads an account's positions and fill ids in one step.
+
+        Args:
+            account_id: Account.
+
+        Returns:
+            The view reconciliation compares with the database.
         """
         ...
 

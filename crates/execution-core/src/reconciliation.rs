@@ -14,13 +14,14 @@ use rust_decimal::Decimal;
 use serde_json::json;
 
 use crate::domain::positions::Position;
+use crate::domain::simulation::sequence_of;
 use crate::enums::OrderMode;
 use crate::memory::lock;
 use crate::oms::audit_log::{AuditEntry, AuditLog, payload};
 use crate::oms::service::Oms;
 use crate::ports::{
-    AdapterResolver, Clock, IdGenerator, Metrics, OrderQuery, PortResult, Store, TradingAdapter,
-    VenuePosition,
+    AdapterResolver, Clock, IdGenerator, Metrics, OrderQuery, PortResult, SimulatorView, Store,
+    TradingAdapter, VenuePosition,
 };
 
 /// Summary of one reconciliation pass.
@@ -158,7 +159,11 @@ impl<S: Store> Reconciler<S> {
     /// venue (a simulator ticking on another thread, a fill applied by a
     /// request) can move between pulling its fills and listing its
     /// positions, so a position that differs is read again, with the
-    /// fills pulled and applied once more, before it counts.
+    /// fills pulled and applied once more, before it counts. A simulator is
+    /// compared exactly instead: its positions and fill ids are read under
+    /// one lock, and the comparison runs only when the database holds
+    /// exactly those fills of this process (otherwise a fill is in flight
+    /// and the account waits for the next pass).
     ///
     /// # Errors
     ///
@@ -208,7 +213,12 @@ impl<S: Store> Reconciler<S> {
                 continue;
             };
             report.fills_applied += applied;
-            if self.differs(&account_id, mode, &venue_positions)? {
+            let simulated = adapter
+                .reconcile_view(&account_id)
+                .map(|view| (adapter.name(), view));
+            if let Some((_, view)) = &simulated {
+                venue_positions = view.positions.clone();
+            } else if self.differs(&account_id, mode, &venue_positions)? {
                 let Some((applied, confirmed)) = self.read_venue(adapter.as_ref(), &account_id)?
                 else {
                     continue;
@@ -221,7 +231,7 @@ impl<S: Store> Reconciler<S> {
                 .into_iter()
                 .filter(VenuePosition::managed)
                 .collect();
-            let (found, fixed) = self.compare(&account_id, mode, &managed)?;
+            let (found, fixed) = self.compare(&account_id, mode, &managed, simulated.as_ref())?;
             report.mismatches += found;
             report.cleared += fixed;
         }
@@ -301,6 +311,9 @@ impl<S: Store> Reconciler<S> {
 
     /// Compares local positions of `account_id` in `mode` with `venue`
     /// positions and applies the verdicts; returns `(mismatches, cleared)`.
+    /// For a simulator (`simulated`: its name and the view the positions
+    /// come from) nothing is compared unless the database holds exactly the
+    /// view's fills of this process.
     ///
     /// # Errors
     ///
@@ -310,9 +323,22 @@ impl<S: Store> Reconciler<S> {
         account_id: &str,
         mode: OrderMode,
         venue: &[VenuePosition],
+        simulated: Option<&(String, SimulatorView)>,
     ) -> PortResult<(usize, usize)> {
         let now = self.clock.now_ms();
         self.store.transact(|uow| {
+            if let Some((name, view)) = simulated {
+                let prefix = format!("{name}-fill-");
+                let recorded: BTreeSet<String> = uow
+                    .simulator()
+                    .fill_ids(account_id, mode)
+                    .into_iter()
+                    .filter(|id| sequence_of(Some(id), &prefix) > view.restored_fill_seq)
+                    .collect();
+                if recorded != view.fill_ids {
+                    return Ok((0, 0));
+                }
+            }
             let local: Vec<Position> = uow
                 .positions()
                 .list(None, Some(account_id), true)

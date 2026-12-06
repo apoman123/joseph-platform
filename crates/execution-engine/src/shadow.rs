@@ -15,7 +15,7 @@ use joseph_execution_core::enums::HealthState;
 use joseph_execution_core::oms::valuation::quote_or_none;
 use joseph_execution_core::paper::{PaperVenue, QuoteCache};
 use joseph_execution_core::ports::{
-    Clock, MarketData, PortResult, TradingAdapter, VenueAccountSnapshot, VenueFill,
+    Clock, MarketData, PortResult, SimulatorView, TradingAdapter, VenueAccountSnapshot, VenueFill,
     VenueOrderRequest, VenueOrderState, VenuePosition, VenueSubmitResult,
 };
 use rust_decimal::Decimal;
@@ -231,6 +231,11 @@ impl TradingAdapter for ShadowVenue {
     /// Returns the simulator facts of a shadow order.
     fn simulated_order(&self, account_id: &str, client_order_id: &str) -> Option<OrderRecord> {
         self.paper.simulated_order(account_id, client_order_id)
+    }
+
+    /// Reads the shadow simulator's reconciliation view.
+    fn reconcile_view(&self, account_id: &str) -> Option<SimulatorView> {
+        self.paper.reconcile_view(account_id)
     }
 
     /// Returns the settlement of a shadow securities fill.

@@ -17,8 +17,8 @@ use joseph_execution_core::memory::{ModeResolver, SequentialIds};
 use joseph_execution_core::oms::service::OmsSettings;
 use joseph_execution_core::paper::{FaultPlan, PaperVenue};
 use joseph_execution_core::ports::{
-    Clock, PortResult, Store, TradingAdapter, VenueAccountSnapshot, VenueFill, VenueOrderRequest,
-    VenueOrderState, VenuePosition, VenueSubmitResult,
+    Clock, PortResult, SimulatorView, Store, TradingAdapter, VenueAccountSnapshot, VenueFill,
+    VenueOrderRequest, VenueOrderState, VenuePosition, VenueSubmitResult,
 };
 use joseph_execution_core::reconciliation::Reconciler;
 use rust_decimal::Decimal;
@@ -387,14 +387,20 @@ fn resubmit_budget_is_bounded() {
     assert_eq!(h.paper.submit_calls(), 3);
 }
 
-/// The paper venue whose next position listing shows `skew` more of every
-/// position, once: a fill that lands between pulling the fills and listing
-/// the positions.
+/// The paper venue seen through a moving window: the next position
+/// listing shows `skew` more of every position (a fill landing between
+/// pulling the fills and listing the positions), and with `hide_fills` the
+/// next fill listing is empty (a fill still in flight). Only as a
+/// `simulator` does it offer the simulator's reconciliation view.
 struct Blink {
     /// The simulator.
     inner: Arc<PaperVenue>,
     /// Quantity added to the next listing.
     skew: Mutex<Option<Decimal>>,
+    /// Hide the fills from the next listing.
+    hide_fills: Mutex<bool>,
+    /// Offer the simulator's reconciliation view.
+    simulator: bool,
 }
 
 impl TradingAdapter for Blink {
@@ -428,9 +434,20 @@ impl TradingAdapter for Blink {
         }
         Ok(positions)
     }
-    /// Lists the simulator's fills.
+    /// Lists the simulator's fills, none once when hidden.
     fn list_recent_fills(&self, account_id: &str, since_ms: i64) -> PortResult<Vec<VenueFill>> {
+        if std::mem::take(&mut *self.hide_fills.lock().unwrap()) {
+            return Ok(Vec::new());
+        }
         self.inner.list_recent_fills(account_id, since_ms)
+    }
+    /// Reads the simulator's view when acting as a simulator.
+    fn reconcile_view(&self, account_id: &str) -> Option<SimulatorView> {
+        if self.simulator {
+            self.inner.reconcile_view(account_id)
+        } else {
+            None
+        }
     }
     /// Submits to the simulator.
     fn submit_order(&self, request: &VenueOrderRequest) -> PortResult<VenueSubmitResult> {
@@ -468,6 +485,51 @@ impl TradingAdapter for Blink {
     }
 }
 
+/// A simulator fill not yet recorded makes the comparison wait (Python
+/// `test_reconciler_waits_for_fills_in_flight`): the simulator's positions
+/// and fill ids are read in one step and compared only when the database
+/// holds exactly those fills; a lasting drift is flagged.
+#[test]
+fn reconciler_waits_for_fills_in_flight() {
+    let h = build();
+    let order = h
+        .oms
+        .submit_intent(&tenant_a(), &limit("94000"), "k", None, None)
+        .unwrap()
+        .orders[0]
+        .clone();
+    h.set_mark(BTC, "93000");
+    h.paper.tick();
+    h.paper.drain_events(PAPER_A);
+    let blink = Arc::new(Blink {
+        inner: Arc::clone(&h.paper),
+        skew: Mutex::new(None),
+        hide_fills: Mutex::new(true),
+        simulator: true,
+    });
+    let reconciler = Reconciler::new(
+        Arc::clone(&h.store),
+        Arc::new(ModeResolver::new(blink.clone()).with(OrderMode::Paper, blink.clone())),
+        Arc::clone(&h.oms),
+        h.clock.clone(),
+        Arc::new(SequentialIds::new("late")),
+        h.metrics.clone(),
+    );
+    let report = reconciler.run_once().unwrap();
+    assert_eq!((report.mismatches, report.fills_applied), (0, 0));
+    let report = reconciler.run_once().unwrap();
+    assert_eq!((report.mismatches, report.fills_applied), (0, 1));
+    assert_eq!(
+        h.oms.get_order(&tenant_a(), &order.order_id).unwrap().state,
+        OrderState::Filled
+    );
+    let (qty, entry) = h.paper.position(PAPER_A, BTC).expect("simulated position");
+    h.paper
+        .set_position(PAPER_A, BTC, qty * Decimal::TWO, entry);
+    let report = reconciler.run_once().unwrap();
+    assert_eq!(report.mismatches, 1);
+}
+
 /// A difference a second read does not confirm (the venue moved between
 /// the fills and the positions) is not flagged; one that persists is.
 #[test]
@@ -479,6 +541,8 @@ fn reconciler_flags_only_confirmed_differences() {
     let blink = Arc::new(Blink {
         inner: Arc::clone(&h.paper),
         skew: Mutex::new(None),
+        hide_fills: Mutex::new(false),
+        simulator: false,
     });
     let reconciler = Reconciler::new(
         Arc::clone(&h.store),

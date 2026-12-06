@@ -39,8 +39,9 @@ use crate::enums::{
 use crate::error::{ErrorCode, ExecutionError};
 use crate::memory::lock;
 use crate::ports::{
-    Clock, MarketData, PortResult, SimulatorSnapshot, TradingAdapter, VenueAccountSnapshot,
-    VenueEvent, VenueFill, VenueOrderRequest, VenueOrderState, VenuePosition, VenueSubmitResult,
+    Clock, MarketData, PortResult, SimulatorSnapshot, SimulatorView, TradingAdapter,
+    VenueAccountSnapshot, VenueEvent, VenueFill, VenueOrderRequest, VenueOrderState, VenuePosition,
+    VenueSubmitResult,
 };
 
 /// One UTC day in milliseconds.
@@ -285,6 +286,8 @@ struct Inner {
     seq: u64,
     /// Fill sequence.
     fill_seq: u64,
+    /// Number of the last fill restored from the database.
+    restored_fill_seq: u64,
     /// Fault plan.
     faults: FaultPlan,
 }
@@ -483,6 +486,7 @@ impl PaperVenue {
         }
         inner.seq = inner.seq.max(snapshot.last_order_seq);
         inner.fill_seq = inner.fill_seq.max(snapshot.last_fill_seq);
+        inner.restored_fill_seq = inner.fill_seq;
         for restored in snapshot.orders {
             let request = restored.request;
             let account_id = request.account_id.clone();
@@ -1386,6 +1390,35 @@ impl TradingAdapter for PaperVenue {
         Some(OrderRecord {
             accepted_ms: order.accepted_ms,
             triggered: order.triggered,
+        })
+    }
+
+    /// Reads the positions (extra holdings included) and fill ids of
+    /// `account_id` under one lock.
+    fn reconcile_view(&self, account_id: &str) -> Option<SimulatorView> {
+        let mut inner = lock(&self.inner);
+        let restored_fill_seq = inner.restored_fill_seq;
+        let acct = inner.acct(account_id);
+        let mut positions: Vec<VenuePosition> = acct
+            .positions
+            .iter()
+            .filter(|(_, (q, _))| !q.is_zero())
+            .map(|(instrument_id, (q, e))| VenuePosition {
+                instrument_id: instrument_id.clone(),
+                signed_qty: *q,
+                entry_price: *e,
+                unmanaged_note: None,
+            })
+            .collect();
+        positions.extend(acct.extra_positions.iter().cloned());
+        Some(SimulatorView {
+            positions,
+            fill_ids: acct
+                .fills
+                .iter()
+                .map(|f| f.exchange_fill_id.clone())
+                .collect(),
+            restored_fill_seq,
         })
     }
 

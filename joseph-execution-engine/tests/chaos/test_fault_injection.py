@@ -9,7 +9,6 @@ unless the venue confirms that it does not have the order.
 
 from __future__ import annotations
 
-import dataclasses
 import decimal
 
 import pytest
@@ -217,47 +216,60 @@ async def test_reconciler_applies_missed_fills_and_flags_mismatch() -> None:
     assert allowed.decision.allowed
 
 
-async def test_reconciler_flags_only_confirmed_differences(
+async def test_reconciler_waits_for_fills_in_flight(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A difference a second read does not confirm is not flagged.
+    """A simulator fill not yet recorded makes the comparison wait.
 
-    The venue can move between pulling its fills and listing its positions
-    (a fill lands in between); the reconciler reads it again before it
-    flags a position. A lasting difference is flagged.
+    The simulator's positions and fill ids are read in one step; while the
+    database lacks one of those fills (a fill in flight), the account is
+    not compared, so the position is not flagged. Once recorded, positions
+    agree; a lasting drift is flagged.
     """
     h = harness.build()
     oms = h.container.services.oms
-    await oms.submit_intent(_TENANT_A, _req(), "k")
+    order = (
+        await oms.submit_intent(
+            _TENANT_A,
+            _req(order_type="limit", limit_price="94000", time_in_force="GTC"),
+            "k",
+        )
+    ).orders[0]
     sim = h.container.paper
-    listed = sim.list_positions
-    skew = [_Decimal("0.001")]
+    h.set_mark(harness.BTC, "93000")
+    await sim.tick()
+    sim.drain_events(harness.PAPER_A)
+    pulled = sim.list_recent_fills
+    hidden = [True]
 
-    async def blinking(account_id: str) -> list[trading.VenuePosition]:
-        """Lists positions, skewed once.
+    async def late(
+        account_id: str, since_ms: int = 0
+    ) -> list[trading.VenueFill]:
+        """Lists no fill the first time (the fill is still in flight).
 
         Args:
             account_id: Account.
+            since_ms: Earliest fill time.
 
         Returns:
-            The simulator's positions, the first time with more of each.
+            Nothing once, then the simulator's fills.
         """
-        positions = list(await listed(account_id))
-        if skew:
-            extra = skew.pop()
-            positions = [
-                dataclasses.replace(p, signed_qty=p.signed_qty + extra)
-                for p in positions
-            ]
-        return positions
+        if hidden:
+            hidden.pop()
+            return []
+        return list(await pulled(account_id, since_ms))
 
-    monkeypatch.setattr(sim, "list_positions", blinking)
-    report = await h.container.services.reconciler.run_once()
-    assert report.mismatches == 0
+    monkeypatch.setattr(sim, "list_recent_fills", late)
+    reconciler = h.container.services.reconciler
+    report = await reconciler.run_once()
+    assert report.mismatches == 0 and report.fills_applied == 0
+    report = await reconciler.run_once()
+    assert report.mismatches == 0 and report.fills_applied == 1
+    assert oms.get_order(_TENANT_A, order.order_id).state is _State.FILLED
     state = sim._acct(harness.PAPER_A)
     qty, entry = state.positions[harness.BTC]
     state.positions[harness.BTC] = (qty * 2, entry)
-    report = await h.container.services.reconciler.run_once()
+    report = await reconciler.run_once()
     assert report.mismatches == 1
 
 

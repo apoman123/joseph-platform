@@ -349,6 +349,7 @@ class PaperTradingAdapter:
         self._accounts: dict[str, _SimAccount] = {}
         self._seq = 0
         self._fill_seq = 0
+        self._restored_fill_seq = 0
         self.faults = FaultPlan()
         self.submit_calls = 0
 
@@ -815,6 +816,7 @@ class PaperTradingAdapter:
                 state.settlements[fill.exchange_fill_id] = fill.settlement
         self._seq = max(self._seq, snapshot.last_order_seq)
         self._fill_seq = max(self._fill_seq, snapshot.last_fill_seq)
+        self._restored_fill_seq = self._fill_seq
         now = self._clock.now_ms()
         for restored in snapshot.orders:
             request = restored.request
@@ -851,6 +853,29 @@ class PaperTradingAdapter:
                         )
                     ],
                 )
+
+    def reconcile_view(self, account_id: str) -> trading.SimulatorView:
+        """Reads an account's positions and fill ids in one step.
+
+        Args:
+            account_id: Account.
+
+        Returns:
+            Non-flat positions, the ids of the fills this process produced
+            and the number of the last restored fill.
+        """
+        state = self._acct(account_id)
+        return trading.SimulatorView(
+            positions=tuple(
+                trading.VenuePosition(
+                    instrument_id=i, signed_qty=q, entry_price=e
+                )
+                for i, (q, e) in state.positions.items()
+                if q != 0
+            ),
+            fill_ids=frozenset(f.exchange_fill_id for f in state.fills),
+            restored_fill_seq=self._restored_fill_seq,
+        )
 
     async def tick(self) -> int:
         """Evaluates every open order against current quotes.

@@ -1936,6 +1936,16 @@ impl SimulatorRepository for SqlUnitOfWork<'_> {
         .collect()
     }
 
+    /// Lists the venue fill ids of the fills of `account_id` in `mode`.
+    fn fill_ids(&self, account_id: &str, mode: OrderMode) -> Vec<String> {
+        self.mapped(
+            Stmt::new("SELECT exchange_fill_id FROM fills WHERE account_id = $1 AND mode = $2")
+                .text(account_id)
+                .text(mode.as_str()),
+            |cells| RowReader::new(cells, "fills").text("exchange_fill_id"),
+        )
+    }
+
     /// Lists the venue order ids of every order of `mode`.
     fn exchange_order_ids(&self, mode: OrderMode) -> Vec<String> {
         self.mapped(
