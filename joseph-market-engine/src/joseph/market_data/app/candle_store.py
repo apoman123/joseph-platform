@@ -191,9 +191,7 @@ class CandleStore:
         if excess <= 0:
             return
         older = bisect.bisect_left(series.starts, keep_from)
-        newer = len(series.starts) - bisect.bisect_right(
-            series.starts, keep_to
-        )
+        newer = len(series.starts) - bisect.bisect_right(series.starts, keep_to)
         bottom = min(excess, older)
         top = min(excess - bottom, newer)
         bottom += excess - bottom - top
@@ -203,9 +201,7 @@ class CandleStore:
                 del series.bars[newest]
             del series.starts[-top:]
             # The coverage above the evicted bars no longer has its bars.
-            series.coverage = candle_rules.clip_spans(
-                series.coverage, 0, cut
-            )
+            series.coverage = candle_rules.clip_spans(series.coverage, 0, cut)
         if bottom:
             for oldest in series.starts[:bottom]:
                 del series.bars[oldest]

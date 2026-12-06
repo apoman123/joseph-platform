@@ -31,6 +31,12 @@ aggregates plus coverage intervals, so history accumulates across restarts:
 * **Retention** prunes aggregates and coverage older than
   ``retention_ms`` (``JOSEPH_TRADE_BAR_RETENTION_DAYS``).
 
+Archive writes and prunes run on one writer thread, in order, never on the
+event loop: a write that waits for the database (another transaction such
+as a day import holding the SQLite write lock or a PostgreSQL row lock)
+would otherwise stall every request and stream of the service, long enough
+for WebSocket clients to drop with a keepalive ping timeout.
+
 The recorder is also the ``RecordedTrades`` read side of the service:
 archived seconds bars (importing archive days on demand) and
 true delta for fully covered bars.
@@ -39,6 +45,7 @@ true delta for fully covered bars.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import dataclasses
 import datetime
@@ -376,6 +383,10 @@ class TradeRecorder:
         self._supervisor: asyncio.Task[None] | None = None
         self._started = False
         self._last_prune_ms: int | None = None
+        self._writer = concurrent.futures.ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="trade-archive"
+        )
+        self._writes: set[asyncio.Future[None]] = set()
 
     # Lifecycle -----------------------------------------------------------
 
@@ -467,8 +478,59 @@ class TradeRecorder:
             self._close_segment(recording)
         self._recordings.clear()
         self._supervisor = None
+        await self.drain()
         for archive in self._day_archives.values():
             await archive.close()
+
+    def _write(
+        self,
+        instrument: instruments.InstrumentId,
+        rows: list[market.Candle],
+        covered: list[recorded_trades.Interval],
+    ) -> asyncio.Future[None]:
+        """Queues an archive write on the writer thread.
+
+        Writes run in submission order. A failed write is logged; the
+        aggregates it carried are lost like those of an outage, and the
+        coverage it would have added stays a gap.
+
+        Args:
+            instrument: Instrument the aggregates belong to.
+            rows: Complete 1s aggregates.
+            covered: Coverage intervals proven by them.
+
+        Returns:
+            Future of the write; awaiting it never raises.
+        """
+        future = asyncio.get_running_loop().run_in_executor(
+            self._writer, self._put, instrument, rows, covered
+        )
+        self._writes.add(future)
+        future.add_done_callback(self._writes.discard)
+        return future
+
+    def _put(
+        self,
+        instrument: instruments.InstrumentId,
+        rows: list[market.Candle],
+        covered: list[recorded_trades.Interval],
+    ) -> None:
+        """Writes to the archive on the writer thread, logging failures.
+
+        Args:
+            instrument: Instrument the aggregates belong to.
+            rows: Complete 1s aggregates.
+            covered: Coverage intervals proven by them.
+        """
+        try:
+            self.archive.put(instrument, rows, covered)
+        except Exception:  # noqa: BLE001 - isolation point: a failed write must not kill the writer thread.
+            _LOG.exception("trade archive write of %s failed", instrument)
+
+    async def drain(self) -> None:
+        """Waits until every queued archive write has finished."""
+        while self._writes:
+            await asyncio.gather(*self._writes)
 
     def touch(self, instrument: instruments.InstrumentId) -> bool:
         """Starts or extends recording of an instrument in use.
@@ -526,9 +588,10 @@ class TradeRecorder:
         """Runs startup work, then expires leases and prunes periodically.
 
         Runs until ``stop`` cancels it. Startup backfills archived
-        instruments that are not recording, one after another.
+        instruments that are not recording, one after another. Prunes run
+        on the writer thread.
         """
-        self.prune_now()
+        await self._prune()
         for instrument in self.settings.always:
             if self.touch(instrument):
                 # A lease that never runs out: ``always`` instruments record
@@ -547,7 +610,7 @@ class TradeRecorder:
                 self._last_prune_ms is None
                 or now - self._last_prune_ms >= self.settings.prune_interval_ms
             ):
-                self.prune_now()
+                await self._prune()
 
     def expire(self) -> list[instruments.InstrumentId]:
         """Stops recordings whose lease ran out.
@@ -571,15 +634,38 @@ class TradeRecorder:
             self._close_segment(recording)
         return stopped
 
+    async def _prune(self) -> int:
+        """Applies the retention like ``prune_now``, off the event loop.
+
+        Returns:
+            Number of archived 1s aggregates deleted.
+        """
+        cutoff = self._clock.now_ms() - self.settings.retention_ms
+        deleted = await asyncio.get_running_loop().run_in_executor(
+            self._writer, self.archive.prune, cutoff
+        )
+        return self._pruned(cutoff, deleted)
+
     def prune_now(self) -> int:
         """Applies the retention to the archive and the day-archive cache.
 
         Returns:
             Number of archived 1s aggregates deleted.
         """
+        cutoff = self._clock.now_ms() - self.settings.retention_ms
+        return self._pruned(cutoff, self.archive.prune(cutoff))
+
+    def _pruned(self, cutoff: int, deleted: int) -> int:
+        """Prunes the day-archive cache after the archive was pruned.
+
+        Args:
+            cutoff: Retention cutoff, epoch milliseconds.
+            deleted: Archived 1s aggregates the archive prune deleted.
+
+        Returns:
+            ``deleted``.
+        """
         now = self._clock.now_ms()
-        cutoff = now - self.settings.retention_ms
-        deleted = self.archive.prune(cutoff)
         for archive in self._day_archives.values():
             archive.prune(cutoff)
         idle = [
@@ -707,22 +793,25 @@ class TradeRecorder:
             retention_bars=600,
         )
 
-    def _flush(self, recording: _Recording) -> None:
-        """Writes proven-complete aggregates and coverage to the archive.
+    def _flush(self, recording: _Recording) -> asyncio.Future[None] | None:
+        """Queues proven-complete aggregates and coverage for the archive.
 
         Writes the segment's coverage up to ``proven`` and the pending
         aggregates before it; later aggregates stay pending.
 
         Args:
             recording: Recording state.
+
+        Returns:
+            The queued write, or ``None`` when nothing is proven yet.
         """
         recording.flushed_ms = self._clock.now_ms()
         start, end = recording.segment_from, recording.proven
         if start is None or end is None or end <= start:
-            return
+            return None
         ready = sorted(s for s in recording.pending if s < end)
         rows = [recording.pending.pop(s) for s in ready]
-        self.archive.put(recording.instrument, rows, [(start, end)])
+        return self._write(recording.instrument, rows, [(start, end)])
 
     def _close_segment(self, recording: _Recording) -> None:
         """Flushes and forgets the current coverage segment.
@@ -778,7 +867,9 @@ class TradeRecorder:
             if recording.segment_from >= end_ms:
                 return False
             if recording.proven is not None and recording.proven >= end_ms:
-                self._flush(recording)
+                write = self._flush(recording)
+                if write is not None:
+                    await write
                 return True
             await self._sleep(_WAIT_STEP_S)
         return False
@@ -878,7 +969,7 @@ class TradeRecorder:
                 now_ms=self._clock.now_ms(),
             )
             if window is not None:
-                self.archive.put(instrument, rows, [window])
+                await self._write(instrument, rows, [window])
             following = recorded_trades.ceil_to(coverage.from_ms, _SECOND)
             if following >= cursor:
                 break
