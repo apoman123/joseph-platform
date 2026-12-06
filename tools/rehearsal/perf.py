@@ -97,6 +97,7 @@ def environment() -> dict[str, Any]:
                 b.stat().st_mtime, datetime.UTC
             ).isoformat()
             for b in (rh_common.RUST_MARKET_BIN, rh_common.RUST_EXECUTION_BIN)
+            if b.exists()
         },
     }
 
