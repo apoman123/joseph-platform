@@ -124,7 +124,7 @@ async fn serves_closed_history_from_memory_and_the_edge_cache() {
     assert!(first.complete);
     assert_eq!(
         requests(&provider),
-        [(CURRENT - 6 * STEP, CURRENT), (CURRENT, CURRENT + STEP)]
+        [(CURRENT - 6 * STEP, CURRENT + STEP)]
     );
     provider.bars.lock().unwrap()[0].close = "99".parse().unwrap();
     provider.requests.lock().unwrap().clear();
@@ -222,7 +222,7 @@ async fn coalesces_concurrent_venue_fetches() {
     }
     assert_eq!(
         requests(&provider),
-        [(CURRENT - 6 * STEP, CURRENT), (CURRENT, CURRENT + STEP)]
+        [(CURRENT - 6 * STEP, CURRENT + STEP)]
     );
 }
 

@@ -442,8 +442,10 @@ service.
 History is read from the cache first. Closed bars of a recent window are
 served from process memory when it holds the whole closed part
 (`JOSEPH_RUST_CANDLE_MEMORY_BARS`), else from the store wherever its coverage
-proves them complete; the bars read are remembered. The service fetches only
-the uncovered spans from the venue and saves the final bars it receives. The
+proves them complete; the bars read are remembered. The service asks the
+venue, in one request like the Market service, for everything from the first
+uncovered bar on (through the open bar when that is stale too) and writes the
+final bars it receives behind the read. The
 open bar (and a bar whose venue data is still settling) comes from the live
 edge: the live stream keeps it current, and otherwise it is fetched again
 only once it is older than a twelfth of a bar, between one and ten seconds,

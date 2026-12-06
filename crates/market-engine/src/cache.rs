@@ -3,20 +3,23 @@
 //! closed history from memory and the market store and fetches only what
 //! they lack.
 //!
-//! A history window is split at the current bar. Closed bars come from an
-//! in-process memory of recent windows when it holds the whole closed part,
-//! else from the store wherever its coverage proves them complete; each
-//! uncovered span is fetched from the venue, written with the coverage its
-//! final bars prove, read back and remembered. The open bar, the live edge,
-//! is served from a short-lived edge cache that the live stream keeps
-//! current, and fetched from the venue only when the cached edge is older
-//! than a twelfth of a bar (between one and ten seconds, as in the Python
-//! service) or a bar has closed since. Concurrent identical venue fetches
-//! share one request. Final bars of the live stream are remembered at once
-//! and written behind the stream through a bounded queue, so a slow
-//! database never delays updates. Series are partitioned by provider and
-//! price basis; a new basis epoch deletes the cached bars of older epochs
-//! before the first read. Store failures fall back to the venue.
+//! A history window is split at the current bar (or at the bar still
+//! settling on a polled venue). Closed bars come from an in-process memory
+//! of recent windows when it holds the whole closed part, else from the
+//! store wherever its coverage proves them complete, read while the venue
+//! is asked, in one request as Python does, for everything from the first
+//! uncovered bar on; fetched final bars are remembered at once and written
+//! behind the read. The open bar, the live edge, is served from a
+//! short-lived edge cache that the live stream keeps current, and fetched
+//! (with the missing closed bars when they reach it) only when the cached
+//! edge is older than a twelfth of a bar (between one and ten seconds, as
+//! in the Python service) or a bar has closed since. Concurrent identical
+//! venue fetches share one request. Final bars of the live stream are
+//! remembered at once and written behind the stream through a bounded
+//! queue, so a slow database never delays updates. Series are partitioned
+//! by provider and price basis; a new basis epoch deletes the cached bars
+//! of older epochs before the first read. Store failures fall back to the
+//! venue.
 
 use futures_util::{
     FutureExt, StreamExt,
@@ -35,8 +38,6 @@ use tokio::sync::mpsc;
 
 /// Final live bars queued for the store before new ones are dropped.
 const WRITE_QUEUE: usize = 1_024;
-/// Most uncovered spans fetched separately; more are fetched as one span.
-const MAX_FETCH_SPANS: usize = 8;
 /// Default number of closed bars kept in memory across all series.
 pub const DEFAULT_MEMORY_BARS: usize = 250_000;
 /// Shortest time a fetched live edge is served again, in milliseconds.
@@ -320,6 +321,9 @@ struct FlightKey {
     limit: u64,
 }
 
+/// Closed bars of a window and, when fetched with them, its live edge.
+type Loaded = (Vec<Candle>, Option<Vec<Candle>>);
+
 /// A venue history request that concurrent callers share.
 type Flight = Shared<BoxFuture<'static, Result<Vec<Candle>, MarketError>>>;
 
@@ -481,32 +485,46 @@ impl CachedMarketData {
         let current = timeframe.floor(settled).unwrap_or(window.to_ms);
         let closed_end = window.to_ms.min(current).max(window.from_ms);
         self.retain_epoch(key).await?;
-        // The closed part and the live edge are independent: read them at
-        // once, so a cold read waits for one venue round trip, not two.
-        let closed = async {
-            if window.from_ms >= closed_end {
-                return Ok(Ok(Vec::new()));
-            }
-            let remembered = self
-                .memory
+        let cached = if closed_end < window.to_ms {
+            self.cached_edge(key, closed_end, window.to_ms, now)
+        } else {
+            Some(Vec::new())
+        };
+        let remembered = if window.from_ms < closed_end {
+            self.memory
                 .lock()
                 .expect("candle memory lock is never poisoned")
-                .read(key, window.from_ms, closed_end);
-            match remembered {
-                Some(rows) => Ok(Ok(rows)),
-                None => self.load_closed(window, key, closed_end).await,
-            }
+                .read(key, window.from_ms, closed_end)
+        } else {
+            Some(Vec::new())
         };
-        let open = async {
-            if closed_end >= window.to_ms {
-                return Ok(Ok(Vec::new()));
+        let (closed, open) = match (remembered, cached) {
+            (Some(closed), Some(open)) => (closed, open),
+            (Some(closed), None) => match self.live_edge(window, key, closed_end, now).await? {
+                Ok(open) => (closed, open),
+                Err(err) => return Ok(Err(err)),
+            },
+            // A cold read fetches the missing closed bars and a stale edge in
+            // one venue request, as Python refreshes from the first gap to
+            // the window's end.
+            (None, cached) => {
+                let wants_edge = cached.is_none();
+                let (closed, fetched) = match self
+                    .load_closed(window, key, closed_end, wants_edge, now)
+                    .await?
+                {
+                    Ok(loaded) => loaded,
+                    Err(err) => return Ok(Err(err)),
+                };
+                let open = match (cached, fetched) {
+                    (Some(open), _) | (None, Some(open)) => open,
+                    (None, None) => match self.live_edge(window, key, closed_end, now).await? {
+                        Ok(open) => open,
+                        Err(err) => return Ok(Err(err)),
+                    },
+                };
+                (closed, open)
             }
-            self.live_edge(window, key, closed_end, now).await
-        };
-        let (closed, open) = tokio::join!(closed, open);
-        let (closed, open) = match (closed?, open?) {
-            (Ok(closed), Ok(open)) => (closed, open),
-            (Err(err), _) | (_, Err(err)) => return Ok(Err(err)),
         };
         let mut bars: BTreeMap<u64, Candle> =
             closed.into_iter().map(|bar| (bar.start_ms, bar)).collect();
@@ -563,16 +581,20 @@ impl CachedMarketData {
     }
 
     /// Loads the closed part `[window.from_ms, closed_end)` of `window` from
-    /// the store, fetching the spans its coverage lacks from the venue while
-    /// it reads, and remembers it. Fetched final bars are written behind the
-    /// read; bars a fetch returned that are not final yet are served but not
-    /// stored.
+    /// the store, fetching from the first span its coverage lacks from the
+    /// venue while it reads, and remembers it. When `wants_edge` and the
+    /// fetch reaches `closed_end`, it continues to the window's end and also
+    /// returns the live edge, recorded at `now`. Fetched final bars are
+    /// written behind the read; bars a fetch returned that are not final yet
+    /// are served but not stored.
     async fn load_closed(
         &self,
         window: &HistoryWindow,
         key: &SeriesKey,
         closed_end: u64,
-    ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
+        wants_edge: bool,
+        now: u64,
+    ) -> Result<Result<Loaded, MarketError>, joseph_market_store::StoreError> {
         let timeframe = window.series.timeframe;
         let mut covered = self.store.coverage(key, window.from_ms, closed_end).await?;
         // Bars written behind earlier reads may not have reached the store
@@ -584,28 +606,33 @@ impl CachedMarketData {
             .proven(key, window.from_ms, closed_end);
         covered.extend(remembered.1.iter().copied());
         let covered_now = merge_spans(covered.clone());
-        let missing = uncovered(window.from_ms, closed_end, &covered_now);
+        let mut plan = fetch_plan(&uncovered(window.from_ms, closed_end, &covered_now));
+        let with_edge = wants_edge
+            && closed_end < window.to_ms
+            && plan.is_some_and(|span| span.to_ms == closed_end);
+        if with_edge && let Some(span) = plan.as_mut() {
+            span.to_ms = window.to_ms;
+        }
         let fetches = async {
-            let mut fetched = Vec::new();
-            for span in fetch_plan(&missing) {
-                let limit = timeframe
-                    .count(span.from_ms, span.to_ms)
-                    .unwrap_or(window.limit)
-                    .clamp(1, window.limit.max(1));
-                let rows = self
-                    .fetch(HistoryWindow {
-                        series: window.series.clone(),
-                        from_ms: span.from_ms,
-                        to_ms: span.to_ms,
-                        limit,
-                    })
-                    .await?;
-                fetched.extend(
-                    rows.into_iter()
-                        .filter(|bar| bar.start_ms >= span.from_ms && bar.end_ms <= span.to_ms),
-                );
-            }
-            Ok::<_, MarketError>(fetched)
+            let Some(span) = plan else {
+                return Ok::<_, MarketError>(Vec::new());
+            };
+            let limit = timeframe
+                .count(span.from_ms, span.to_ms)
+                .unwrap_or(window.limit)
+                .clamp(1, window.limit.max(1));
+            let rows = self
+                .fetch(HistoryWindow {
+                    series: window.series.clone(),
+                    from_ms: span.from_ms,
+                    to_ms: span.to_ms,
+                    limit,
+                })
+                .await?;
+            Ok(rows
+                .into_iter()
+                .filter(|bar| bar.start_ms >= span.from_ms && bar.start_ms < span.to_ms)
+                .collect())
         };
         let (stored, fetched) =
             tokio::join!(self.store.range(key, window.from_ms, closed_end), fetches);
@@ -614,6 +641,9 @@ impl CachedMarketData {
             Ok(fetched) => fetched,
             Err(err) => return Ok(Err(err)),
         };
+        let (fetched, edge): (Vec<Candle>, Vec<Candle>) = fetched
+            .into_iter()
+            .partition(|bar| bar.start_ms < closed_end && bar.end_ms <= closed_end);
         let mut by_start: BTreeMap<u64, Candle> =
             stored.into_iter().map(|bar| (bar.start_ms, bar)).collect();
         for bar in remembered.0 {
@@ -649,12 +679,80 @@ impl CachedMarketData {
         for bar in unsettled {
             by_start.entry(bar.start_ms).or_insert(bar);
         }
-        Ok(Ok(by_start.into_values().collect()))
+        let edge = if with_edge {
+            Some(
+                self.keep_edge(key, closed_end, window.to_ms, now, edge)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        Ok(Ok((by_start.into_values().collect(), edge)))
     }
 
-    /// Returns the open bars of `[closed_end, window.to_ms)`: the cached live
-    /// edge while it is fresh and no bar has closed since, else a venue
-    /// fetch, whose final bars are stored.
+    /// Returns the cached live edge of `key` for the open bars of
+    /// `[closed_end, to_ms)` while it is fresh at `now` and no bar has closed
+    /// since, or None.
+    fn cached_edge(
+        &self,
+        key: &SeriesKey,
+        closed_end: u64,
+        to_ms: u64,
+        now: u64,
+    ) -> Option<Vec<Candle>> {
+        let ttl = edge_ttl_ms(key.timeframe);
+        let edge = self
+            .edges
+            .lock()
+            .expect("live edge lock is never poisoned")
+            .get(key)
+            .filter(|edge| {
+                edge.current == closed_end
+                    && edge.to_ms >= to_ms
+                    && now.saturating_sub(edge.at_ms) < ttl
+            })
+            .cloned()?;
+        Some(
+            edge.bars
+                .into_iter()
+                .filter(|bar| bar.start_ms >= closed_end && bar.start_ms < to_ms)
+                .collect(),
+        )
+    }
+
+    /// Records the `open` bars fetched at `now` as the live edge of `key`
+    /// from `closed_end` to `to_ms`, stores their final bars and returns them.
+    async fn keep_edge(
+        &self,
+        key: &SeriesKey,
+        closed_end: u64,
+        to_ms: u64,
+        now: u64,
+        open: Vec<Candle>,
+    ) -> Result<Vec<Candle>, joseph_market_store::StoreError> {
+        let finals: Vec<Candle> = open.iter().filter(|bar| bar.is_final).cloned().collect();
+        let proven: Vec<Span> = finals
+            .iter()
+            .map(|bar| Span::new(bar.start_ms, bar.end_ms))
+            .collect();
+        self.save(key, finals, proven).await?;
+        self.edges
+            .lock()
+            .expect("live edge lock is never poisoned")
+            .insert(
+                key.clone(),
+                Edge {
+                    at_ms: now,
+                    current: closed_end,
+                    to_ms,
+                    bars: open.clone(),
+                },
+            );
+        Ok(open)
+    }
+
+    /// Fetches the open bars of `[closed_end, window.to_ms)` at `now` and
+    /// keeps them as the live edge.
     async fn live_edge(
         &self,
         window: &HistoryWindow,
@@ -662,27 +760,9 @@ impl CachedMarketData {
         closed_end: u64,
         now: u64,
     ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
-        let timeframe = window.series.timeframe;
-        let ttl = edge_ttl_ms(timeframe);
-        let cached = self
-            .edges
-            .lock()
-            .expect("live edge lock is never poisoned")
-            .get(key)
-            .filter(|edge| {
-                edge.current == closed_end
-                    && edge.to_ms >= window.to_ms
-                    && now.saturating_sub(edge.at_ms) < ttl
-            })
-            .cloned();
-        if let Some(edge) = cached {
-            return Ok(Ok(edge
-                .bars
-                .into_iter()
-                .filter(|bar| bar.start_ms >= closed_end && bar.start_ms < window.to_ms)
-                .collect()));
-        }
-        let limit = timeframe
+        let limit = window
+            .series
+            .timeframe
             .count(closed_end, window.to_ms)
             .unwrap_or(1)
             .clamp(1, window.limit.max(1));
@@ -698,25 +778,9 @@ impl CachedMarketData {
             Ok(open) => open,
             Err(err) => return Ok(Err(err)),
         };
-        let finals: Vec<Candle> = open.iter().filter(|bar| bar.is_final).cloned().collect();
-        let proven: Vec<Span> = finals
-            .iter()
-            .map(|bar| Span::new(bar.start_ms, bar.end_ms))
-            .collect();
-        self.save(key, finals, proven).await?;
-        self.edges
-            .lock()
-            .expect("live edge lock is never poisoned")
-            .insert(
-                key.clone(),
-                Edge {
-                    at_ms: now,
-                    current: closed_end,
-                    to_ms: window.to_ms,
-                    bars: open.clone(),
-                },
-            );
-        Ok(Ok(open))
+        Ok(Ok(self
+            .keep_edge(key, closed_end, window.to_ms, now, open)
+            .await?))
     }
 }
 
@@ -749,16 +813,14 @@ fn uncovered(from_ms: u64, to_ms: u64, covered: &[Span]) -> Vec<Span> {
     missing
 }
 
-/// Returns the spans to fetch for `missing`: each span, or one span from the
-/// first to the last when there are too many to fetch separately.
-fn fetch_plan(missing: &[Span]) -> Vec<Span> {
-    match (missing.first(), missing.last()) {
-        (Some(first), Some(last)) if missing.len() > MAX_FETCH_SPANS => vec![Span {
-            from_ms: first.from_ms,
-            to_ms: last.to_ms,
-        }],
-        _ => missing.to_vec(),
-    }
+/// Returns the one span to fetch for the ascending `missing` spans: from
+/// the first gap to the end of the last, as Python's refresh fetches from
+/// its first gap, so a window costs one paged venue request.
+fn fetch_plan(missing: &[Span]) -> Option<Span> {
+    Some(Span {
+        from_ms: missing.first()?.from_ms,
+        to_ms: missing.last()?.to_ms,
+    })
 }
 
 impl MarketDataPort for CachedMarketData {
@@ -905,8 +967,9 @@ mod tests {
         );
         assert_eq!(uncovered(5, 10, &[span(0, 10)]), []);
         let many: Vec<Span> = (0..10).map(|i| span(i * 10, i * 10 + 5)).collect();
-        assert_eq!(fetch_plan(&many), [span(0, 95)]);
-        assert_eq!(fetch_plan(&many[..2]), many[..2]);
+        assert_eq!(fetch_plan(&many), Some(span(0, 95)));
+        assert_eq!(fetch_plan(&many[..1]), Some(many[0]));
+        assert_eq!(fetch_plan(&[]), None);
         assert_eq!(
             merge_spans(vec![span(5, 8), span(0, 5), span(9, 9), span(10, 12)]),
             [span(0, 8), span(10, 12)]
