@@ -8,8 +8,9 @@
 //! (`JOSEPH_SYSTEM_MARKET_ENGINE`, `JOSEPH_SYSTEM_EXECUTION_ENGINE`): the
 //! Rust Execution service gets the same `JOSEPH_*` variables plus
 //! `JOSEPH_EXECUTION_BIND`, and its clocked instances run
-//! `joseph-system-clocked-execution`; the Rust Market service runs its
-//! `fixture` source with the harness tokens.
+//! `joseph-system-clocked-execution`; the Rust Market service serves the
+//! DEMO venue (`mock`) with the harness tokens and runs the catalog scripts
+//! in the market engine's Python environment.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -238,12 +239,45 @@ fn python_driver(spawn: &SpawnConfig) -> Vec<String> {
     }
 }
 
-/// Returns the environment of the Rust Market service on `port`: the Python
-/// instance's `market_env` (database, execution URL, tokens, strategy loop
-/// settings) plus the bind address, the deterministic DEMO venue (`mock`)
-/// and the harness tokens under the Rust service's names.
-fn rust_market_env(port: u16, market_env: &[(String, String)]) -> Vec<(String, String)> {
+/// Returns the environment of the Rust Market service of `spawn` on
+/// `port`: the Python instance's `market_env` (database, execution URL,
+/// tokens, strategy loop settings, probe plugin path) plus the bind
+/// address, the deterministic DEMO venue (`mock`), the harness tokens under
+/// the Rust service's names and the Python script worker: the market
+/// engine's environment of `spawn` (`uv run`, or the pre-synced `.venv` with
+/// this checkout's sources first on `PYTHONPATH`).
+fn rust_market_env(
+    spawn: &SpawnConfig,
+    port: u16,
+    market_env: &[(String, String)],
+) -> Vec<(String, String)> {
     let mut env = market_env.to_vec();
+    let project = spawn.root.join(MARKET);
+    let worker = match &spawn.engine_venvs {
+        Some(venvs) => {
+            let sources = project.join("src");
+            if let Some((_, path)) = env.iter_mut().find(|(name, _)| name == "PYTHONPATH") {
+                *path = format!("{}:{path}", sources.display());
+            }
+            vec![
+                venvs
+                    .join(MARKET)
+                    .join(".venv")
+                    .join("bin")
+                    .join("python")
+                    .display()
+                    .to_string(),
+            ]
+        }
+        None => vec![
+            "uv".to_owned(),
+            "run".to_owned(),
+            "--frozen".to_owned(),
+            "--project".to_owned(),
+            project.display().to_string(),
+            "python".to_owned(),
+        ],
+    };
     let database = market_env
         .iter()
         .find(|(name, _)| name == "JOSEPH_DATABASE_URL")
@@ -252,6 +286,10 @@ fn rust_market_env(port: u16, market_env: &[(String, String)]) -> Vec<(String, S
     env.extend([
         ("JOSEPH_RUST_BIND".into(), format!("127.0.0.1:{port}")),
         ("JOSEPH_RUST_SOURCE".into(), "mock".into()),
+        (
+            "JOSEPH_RUST_PYTHON_WORKER".into(),
+            serde_json::to_string(&worker).unwrap_or_default(),
+        ),
         ("JOSEPH_RUST_DATABASE_URL".into(), database),
         (
             "JOSEPH_RUST_DEV_TOKENS".into(),
@@ -411,7 +449,7 @@ impl Stack {
                 app: String::new(),
                 app_dir: None,
                 port: market_port,
-                env: rust_market_env(market_port, &market_env),
+                env: rust_market_env(spawn, market_port, &market_env),
                 program: rust_program(RUST_MARKET_BIN),
                 uv_with: Vec::new(),
             },

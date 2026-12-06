@@ -9,6 +9,7 @@ pub mod candles;
 pub mod error;
 pub mod ids;
 pub mod instruments;
+pub mod scripts;
 pub mod snapshot;
 pub mod stream;
 pub mod venues;
@@ -42,6 +43,8 @@ pub struct V1Options {
     pub venue_status: Vec<Arc<dyn venues::VenueStatusPort>>,
     /// Prometheus registry served by `/metrics`.
     pub metrics: Arc<MetricsRegistry>,
+    /// Scripts application, when a Python script worker is configured.
+    pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
 }
 
 impl Default for V1Options {
@@ -57,6 +60,7 @@ impl Default for V1Options {
             stream: stream::HubLimits::default(),
             venue_status: Vec::new(),
             metrics: Arc::new(MetricsRegistry::standard()),
+            scripts: None,
         }
     }
 }
@@ -83,6 +87,8 @@ pub struct V1 {
     pub venue_status: Vec<Arc<dyn venues::VenueStatusPort>>,
     /// Prometheus registry.
     pub metrics: Arc<MetricsRegistry>,
+    /// Scripts application, when configured.
+    pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
 }
 
 impl V1 {
@@ -106,6 +112,7 @@ impl V1 {
             hub,
             venue_status: options.venue_status,
             metrics: options.metrics,
+            scripts: options.scripts,
         })
     }
 

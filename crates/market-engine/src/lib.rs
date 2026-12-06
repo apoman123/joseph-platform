@@ -7,6 +7,7 @@ pub mod demo;
 pub mod fixture;
 pub mod metrics;
 mod orderbook;
+pub mod scripts;
 
 use api::{V1, V1Options};
 use axum::{
@@ -14,7 +15,7 @@ use axum::{
     extract::{FromRef, Path, State},
     http::{StatusCode, header},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use joseph_market_core::{Clock, Market, MarketError};
 use joseph_market_feeds::overview::{BinanceSpotOverview, SpotBoard};
@@ -87,14 +88,26 @@ pub fn router_with(
     fixture_mode: bool,
     options: V1Options,
 ) -> Router {
+    app_with(market, clock, wasm_dir, fixture_mode, options).0
+}
+
+/// Mounts the routes like [`router_with`] and also returns the v1 services,
+/// which the background jobs (strategy activations, signal delivery) use.
+pub fn app_with(
+    market: Market,
+    clock: Arc<dyn Clock>,
+    wasm_dir: PathBuf,
+    fixture_mode: bool,
+    options: V1Options,
+) -> (Router, Arc<V1>) {
     let v1 = V1::new(market, clock.clone(), options);
     let app = App {
         clock,
         wasm_dir,
         fixture_mode,
-        v1,
+        v1: v1.clone(),
     };
-    Router::new()
+    let router = Router::new()
         .route(
             "/",
             get(|| async { Html(include_str!("../web/index.html")) }),
@@ -123,6 +136,13 @@ pub fn router_with(
         .route("/health", get(health))
         .route("/metrics", get(metrics::endpoint))
         .route("/v1/venues", get(api::venues::list))
+        .route("/v1/scripts/catalog", get(api::scripts::catalog))
+        .route(
+            "/v1/scripts/catalog/{script_id}",
+            get(api::scripts::catalog_script),
+        )
+        .route("/v1/scripts/run-batch", post(api::scripts::run_batch))
+        .route("/v1/scripts/{script_id}/run", post(api::scripts::run))
         .route("/v1/candles", get(api::candles::candles))
         .route(
             "/v1/calendars/{calendar_id}/sessions",
@@ -142,7 +162,8 @@ pub fn router_with(
             app.v1.metrics.clone(),
             metrics::count_requests,
         ))
-        .with_state(app)
+        .with_state(app);
+    (router, v1)
 }
 
 /// Reports liveness (`GET /health`, public): `status`, `service`,

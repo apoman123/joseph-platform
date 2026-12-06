@@ -21,12 +21,13 @@ use joseph_market_engine::{
         auth::{AuthPolicy, Authenticator, StaticTokens},
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
     },
+    app_with,
     cache::{CachedMarketData, RawBasis},
     choose,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
-    router_with, with_binance_spot_overview, with_nifty_overview, with_rust_terminal,
-    with_sp500_overview,
+    scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
+    with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
 };
 use joseph_market_feeds::{
     Binance, BinanceBook, BinanceBookEndpoints, BinanceEndpoints, Bitget, BitgetEndpoints, Bybit,
@@ -46,7 +47,7 @@ use joseph_market_feeds::{
     yahoo::{Yahoo, YahooConfig, YahooEndpoints, overview::YahooOverview},
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
-use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
 const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken,hyperliquid";
@@ -176,6 +177,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Ok(value) => value.parse()?,
             Err(_) => joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
         },
+        scripts: match scripts_settings()? {
+            Some(settings) => Some(ScriptsHost::start(settings, store.clone()).await?),
+            None => None,
+        },
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone());
@@ -190,7 +195,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         "Joseph Rust migration server listening at {}",
         listener.local_addr()?
     );
-    let mut app = router_with(market, clock.clone(), wasm_dir, fixture, options);
+    let (mut app, v1) = app_with(market, clock.clone(), wasm_dir, fixture, options);
+    scripts::spawn_background(&v1);
     if let Some(overview) = overview {
         app = with_binance_spot_overview(app, overview);
     }
@@ -507,6 +513,65 @@ impl SharedSources {
         self.treasury = Some(treasury.clone());
         Ok(treasury)
     }
+}
+
+/// Returns the value of environment variable `name` parsed as `T`, or
+/// `default` when it is unset or blank.
+fn env_or<T: std::str::FromStr>(name: &str, default: T) -> Result<T, Box<dyn Error>> {
+    match env::var(name) {
+        Ok(value) if !value.trim().is_empty() => value
+            .trim()
+            .parse()
+            .map_err(|_| format!("{name} has an invalid value").into()),
+        _ => Ok(default),
+    }
+}
+
+/// Returns whether the boolean variable `name` is on (`1`, `true`, `yes`,
+/// `on`), `default` when unset.
+fn env_flag(name: &str, default: bool) -> bool {
+    match env::var(name) {
+        Ok(value) if !value.trim().is_empty() => matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        ),
+        _ => default,
+    }
+}
+
+/// Reads the scripts settings: `JOSEPH_RUST_PYTHON_WORKER` (a JSON array,
+/// the command that starts the Market service's Python interpreter) enables
+/// the scripts API; the rest are the Python service's variables. Returns
+/// None without a worker command.
+fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
+    let raw = env::var("JOSEPH_RUST_PYTHON_WORKER").unwrap_or_default();
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
+    let command: Vec<String> = serde_json::from_str(&raw)
+        .map_err(|_| "JOSEPH_RUST_PYTHON_WORKER must be a JSON array of strings")?;
+    if command.is_empty() {
+        return Err("JOSEPH_RUST_PYTHON_WORKER names no command".into());
+    }
+    let cpus = std::thread::available_parallelism().map_or(2, usize::from);
+    let seconds = |name: &str, default: u64, minimum: u64| -> Result<Duration, Box<dyn Error>> {
+        Ok(Duration::from_secs(env_or(name, default)?.max(minimum)))
+    };
+    let nonempty = |name: &str| env::var(name).ok().filter(|value| !value.trim().is_empty());
+    Ok(Some(ScriptsSettings {
+        worker: WorkerSettings {
+            command,
+            processes: env_or("JOSEPH_SCRIPT_PROCESSES", cpus.clamp(2, 4))?,
+            timeout: seconds("JOSEPH_RUST_SCRIPT_TIMEOUT_S", 60, 1)?,
+            startup: seconds("JOSEPH_RUST_SCRIPT_STARTUP_S", 120, 1)?,
+        },
+        strategy_interval: seconds("JOSEPH_STRATEGY_INTERVAL_S", 10, 1)?,
+        activations_enabled: env_flag("JOSEPH_STRATEGY_ACTIVATIONS_ENABLED", true),
+        alert_interval: seconds("JOSEPH_ALERT_INTERVAL_S", 2, 1)?,
+        execution_url: nonempty("JOSEPH_EXECUTION_URL"),
+        service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
+        forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),
+    }))
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.
