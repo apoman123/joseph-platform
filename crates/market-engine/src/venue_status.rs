@@ -470,6 +470,8 @@ pub struct LiveVenue {
     provider: Arc<dyn MarketDataPort>,
     /// Python's static description of the venue.
     recorded: Value,
+    /// Whether the service serves the venue's live order book.
+    book: bool,
 }
 
 impl LiveVenue {
@@ -493,7 +495,17 @@ impl LiveVenue {
             market_types,
             provider,
             recorded,
+            book: false,
         })
+    }
+
+    /// Returns the venue listed with a live order book (`native_ws_book`
+    /// and `book_snapshot`) when `book` is set, as the order-book router
+    /// serves it.
+    #[must_use]
+    pub fn with_book(mut self, book: bool) -> Self {
+        self.book = book;
+        self
     }
 
     /// Returns the native timeframes (seconds bars included) and the live
@@ -581,6 +593,8 @@ impl VenueStatusPort for LiveVenue {
                 .collect::<Vec<_>>()
         );
         record["market_data"]["native_ws_candles"] = json!(streamed);
+        record["market_data"]["native_ws_book"] = json!(self.book);
+        record["market_data"]["book_snapshot"] = json!(self.book);
         if seconds.is_empty() {
             record["market_data"]["native_ws_trades"] = json!(false);
             record["market_data"]["trades_history"] = json!(false);

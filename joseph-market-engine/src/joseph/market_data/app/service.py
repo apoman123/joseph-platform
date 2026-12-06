@@ -1294,6 +1294,8 @@ class MarketDataService:
         Failed discovery is visible before a chart subscribes. A discovery
         failure never overrides an already functioning price connection, and
         a successful symbol list alone never claims a live price connection.
+        A venue with a live order-book feed reports ``native_ws_book`` and
+        ``book_snapshot``.
 
         Returns:
             ``(capabilities, health)`` pairs in venue configuration order.
@@ -1309,7 +1311,21 @@ class MarketDataService:
                     feed_state=quality.FeedState.UNAVAILABLE,
                     last_error=failure,
                 )
-            statuses.append((adapter.capabilities(), observed))
+            caps = adapter.capabilities()
+            if self._order_books is not None and (
+                self._order_books.serves_venue(venue)
+            ):
+                # The live book is a WebSocket feed with a REST snapshot
+                # fallback, whatever the venue adapter itself offers.
+                caps = dataclasses.replace(
+                    caps,
+                    market_data=dataclasses.replace(
+                        caps.market_data,
+                        native_ws_book=True,
+                        book_snapshot=True,
+                    ),
+                )
+            statuses.append((caps, observed))
         return statuses
 
 

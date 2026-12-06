@@ -155,12 +155,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
                 let (router, routed, healths) = live_router(&list, binance, yahoo, clock.clone())?;
                 venues = routed;
-                books = Some(live_books(&list, clock.clone())?);
+                let book_router = live_books(&list, clock.clone())?;
+                let booked: Vec<Venue> = book_router.routes().into_iter().map(|(v, _)| v).collect();
+                books = Some(book_router);
                 let router: Arc<dyn MarketDataPort> = Arc::new(router);
                 live_venues = healths
                     .into_iter()
                     .filter_map(|(health, market_types)| {
+                        let book = booked.contains(&health.venue());
                         LiveVenue::new(health, market_types, router.clone())
+                            .map(|venue| venue.with_book(book))
                     })
                     .map(|venue| Arc::new(venue) as Arc<dyn VenueStatusPort>)
                     .collect();

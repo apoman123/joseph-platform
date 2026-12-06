@@ -122,8 +122,11 @@ async fn lists_the_enabled_live_venues() {
     let statuses: Vec<Arc<dyn VenueStatusPort>> = healths
         .into_iter()
         .map(|(health, market_types)| {
-            Arc::new(LiveVenue::new(health, market_types, router.clone()).unwrap())
-                as Arc<dyn VenueStatusPort>
+            Arc::new(
+                LiveVenue::new(health, market_types, router.clone())
+                    .unwrap()
+                    .with_book(true),
+            ) as Arc<dyn VenueStatusPort>
         })
         .collect();
     let options = V1Options {
@@ -173,6 +176,12 @@ async fn lists_the_enabled_live_venues() {
         let name = rust["venue"].as_str().unwrap();
         assert_eq!(rust["display_name"], python["display_name"], "{name}");
         assert_eq!(rust["docs_url"], python["docs_url"], "{name}");
+        for flag in ["native_ws_book", "book_snapshot"] {
+            assert_eq!(
+                rust["market_data"][flag], python["market_data"][flag],
+                "{name} {flag}"
+            );
+        }
         assert_eq!(
             rust["aggregated_timeframes"], python["aggregated_timeframes"],
             "{name}"
