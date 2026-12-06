@@ -81,6 +81,7 @@ _META_TTL_S = 600.0
 # delayed request cannot execute later than that.
 _EXPIRY_MS = 60_000
 _ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+_HEX_DIGITS = frozenset("0123456789abcdef")
 _TIF = {
     enums.TimeInForce.GTC: "Gtc",
     enums.TimeInForce.IOC: "Ioc",
@@ -446,6 +447,30 @@ def _fill(row: Mapping[str, Any], cid: str) -> trading.VenueFill:
     )
 
 
+def _has_oid(oid: object) -> bool:
+    """Tells whether a venue order id is present.
+
+    Args:
+        oid: ``oid`` value.
+
+    Returns:
+        False for ``None`` and ``""``.
+    """
+    return oid not in (None, "")
+
+
+def _oid_text(oid: object) -> str | None:
+    """Returns a venue order id as text.
+
+    Args:
+        oid: ``oid`` value.
+
+    Returns:
+        The id, or ``None`` when it is missing.
+    """
+    return str(oid) if _has_oid(oid) else None
+
+
 class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
     """Hyperliquid perpetuals via ``/exchange`` (agent-signed) and ``/info``.
 
@@ -530,7 +555,11 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
                 "(joseph-execution-engine[hyperliquid])"
             )
         address = credentials.get("account_address").lower()
-        if not (address.startswith("0x") and len(address) == 42):
+        if not (
+            address.startswith("0x")
+            and len(address) == 42
+            and set(address[2:]) <= _HEX_DIGITS
+        ):
             return "account_address must be a 0x-prefixed 20-byte address"
         try:
             agent = address_of(credentials.get("agent_private_key"))
@@ -837,13 +866,16 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
             oid: Venue order id.
 
         Returns:
-            Client id (``oid:<id>`` for foreign orders).
+            Client id (``oid:<id>`` for foreign orders); a missing ``oid``
+            is never remembered.
         """
-        cid = session.oids.get(str(oid))
+        present = _has_oid(oid)
+        cid = session.oids.get(str(oid)) if present else None
         if cid is None and isinstance(cloid, str):
             cid = wire.client_id_of_cloid(cloid)
         cid = cid or f"oid:{oid}"
-        session.oids[str(oid)] = cid
+        if present:
+            session.oids[str(oid)] = cid
         return cid
 
     def _order(
@@ -874,7 +906,7 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
             client_order_id=self._cid_of(
                 session, order.get("cloid"), order.get("oid")
             ),
-            exchange_order_id=str(order.get("oid")),
+            exchange_order_id=_oid_text(order.get("oid")),
             status=mapped,
             filled_base=filled,
             reason=None if mapped is not _State.REJECTED else status,
@@ -897,7 +929,7 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
             {"type": "frontendOpenOrders", "user": session.user},
         )
         return [
-            self._order(session, row, "open", int(row.get("timestamp", 0)))
+            self._order(session, row, "open", int(row.get("timestamp") or 0))
             for row in rows or []
         ]
 
@@ -991,7 +1023,8 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
         if found is None:
             return None
         order = found.get("order") or {}
-        session.oids[str(order.get("oid"))] = client_order_id
+        if _has_oid(order.get("oid")):
+            session.oids[str(order["oid"])] = client_order_id
         return self._order(
             session,
             order,
@@ -1086,6 +1119,12 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
         else:
             if request.trigger_price is None:
                 raise AssertionError("stop orders carry a trigger price")
+            if request.trigger_price <= 0:
+                raise errors.OrderRejectedError(
+                    "trigger price must be positive",
+                    venue=VENUE,
+                    code="INVALID_TICK_SIZE",
+                )
             if not valid_price(request.trigger_price, asset.sz_decimals):
                 raise errors.OrderRejectedError(
                     "trigger price breaks the 5-significant-figure rule",
@@ -1111,6 +1150,10 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
                 "tpsl": "sl",
             }
             order_type = {"trigger": trigger}
+        if price <= 0:
+            raise errors.OrderRejectedError(
+                "price must be positive", venue=VENUE, code="INVALID_TICK_SIZE"
+            )
         if not valid_price(price, asset.sz_decimals):
             raise errors.OrderRejectedError(
                 "price breaks the 5-significant-figure rule",
@@ -1169,9 +1212,15 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
         self,
         session: HyperliquidSession,
         request: trading.VenueOrderRequest,
-        status: Mapping[str, Any],
+        status: object,
     ) -> trading.VenueSubmitResult:
         """Converts one order status of an ``order`` answer.
+
+        Only the documented shapes are accepted; anything else (no
+        status, a plain string, an object without ``resting``/``filled``/
+        ``error``, a ``filled`` without ``totalSz``) is unreadable, which
+        the OMS treats as an unknown outcome and resolves by cloid. A
+        missing ``oid`` leaves the exchange order id unset.
 
         Args:
             session: Session.
@@ -1183,34 +1232,47 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
 
         Raises:
             VenueRejectedError: For ``error`` statuses.
+            ExecutionError: ``INTERNAL`` for an unreadable status.
         """
         cid = request.client_order_id
         now = self._now_ms()
+        if not isinstance(status, Mapping):
+            raise http.bad_payload(VENUE, "order status")
         if "error" in status:
             raise map_error(str(status["error"]))
         if "filled" in status:
             filled = status["filled"]
-            session.oids[str(filled.get("oid"))] = cid
+            if not isinstance(filled, Mapping):
+                raise http.bad_payload(VENUE, "filled status")
+            if filled.get("totalSz") in (None, ""):
+                raise http.bad_payload(VENUE, "filled status without totalSz")
+            oid = filled.get("oid")
+            if _has_oid(oid):
+                session.oids[str(oid)] = cid
             total = wire.dec(filled.get("totalSz"))
             done = total >= request.quantity_base
             return trading.VenueSubmitResult(
                 True,
                 trading.VenueOrderState(
                     cid,
-                    str(filled.get("oid")),
+                    _oid_text(oid),
                     _State.FILLED if done else _State.PARTIALLY_FILLED,
                     total,
                     None,
                     now,
                 ),
             )
-        resting = status.get("resting") or {}
-        session.oids[str(resting.get("oid"))] = cid
+        resting = status.get("resting")
+        if not isinstance(resting, Mapping):
+            raise http.bad_payload(VENUE, "order status")
+        oid = resting.get("oid")
+        if _has_oid(oid):
+            session.oids[str(oid)] = cid
         return trading.VenueSubmitResult(
             True,
             trading.VenueOrderState(
                 cid,
-                str(resting.get("oid")),
+                _oid_text(oid),
                 _State.ACKNOWLEDGED,
                 decimals.ZERO,
                 None,
@@ -1238,7 +1300,7 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
         data = await self._exchange(
             session, {"type": "order", "orders": [order], "grouping": "na"}
         )
-        statuses = data.get("statuses") or [{}]
+        statuses = data.get("statuses") or [None]
         result = self._result(session, request, statuses[0])
         if (
             request.order_type is enums.OrderType.MARKET
@@ -1351,12 +1413,17 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
             if current.get("side") == "B"
             else enums.OrderSide.SELL,
             order_type=kind,
-            quantity_base=quantity_base or wire.dec(current.get("sz")),
+            quantity_base=wire.dec(current.get("sz"))
+            if quantity_base is None
+            else quantity_base,
             time_in_force=time_in_force,
             reduce_only=bool(current.get("reduceOnly")),
-            limit_price=limit_price or wire.opt_dec(current.get("limitPx")),
-            trigger_price=trigger_price
-            or wire.opt_dec(current.get("triggerPx")),
+            limit_price=wire.opt_dec(current.get("limitPx"))
+            if limit_price is None
+            else limit_price,
+            trigger_price=wire.opt_dec(current.get("triggerPx"))
+            if trigger_price is None
+            else trigger_price,
         )
         _, order = await self._wire(session, request)
         data = await self._exchange(

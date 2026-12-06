@@ -718,3 +718,107 @@ async def test_user_stream_subscribes_master_account_channels() -> None:
         {"type": "clearinghouseState", "user": MASTER, "dex": ""},
     ]
     assert events[-1].fill is not None
+
+
+@pytest.mark.parametrize(
+    ("answer", "what"),
+    [
+        ({}, "order status"),
+        ({"statuses": []}, "order status"),
+        ({"statuses": ["success"]}, "order status"),
+        ({"statuses": [{"waitingForFill": None}]}, "order status"),
+        ({"statuses": [{"filled": {"oid": 3}}]}, "without totalSz"),
+        ({"statuses": [{"filled": "x"}]}, "filled status"),
+    ],
+)
+@respx.mock
+async def test_unreadable_order_statuses_are_unknown_outcomes(
+    answer: dict[str, Any], what: str
+) -> None:
+    """Odd ``ok`` answers raise ``INTERNAL`` instead of a fake resting order."""
+    _info({"meta": META})
+    _exchange(answer)
+    with pytest.raises(errors.ExecutionError) as caught:
+        await _adapter().submit_order(_request(reduce_only=True))
+    assert caught.value.code == "INTERNAL"
+    assert what in caught.value.message
+
+
+@respx.mock
+async def test_missing_oid_leaves_the_exchange_id_unset() -> None:
+    """A status without ``oid`` neither reports nor remembers ``"None"``."""
+    _info({"meta": META})
+    _exchange(
+        {"statuses": [{"resting": {}}]},
+        {"statuses": [{"filled": {"totalSz": "0.001"}}]},
+    )
+    adapter = _adapter()
+    rested = await adapter.submit_order(_request(reduce_only=True))
+    assert rested.accepted and rested.state.exchange_order_id is None
+    filled = await adapter.submit_order(_request(reduce_only=True))
+    assert filled.state.status is _State.FILLED
+    assert filled.state.exchange_order_id is None
+    session = adapter._session("acct", credentials.from_fields(KEYS))
+    assert "None" not in session.oids
+
+
+@respx.mock
+async def test_open_order_without_timestamp_reads() -> None:
+    """A null ``timestamp`` in ``frontendOpenOrders`` reads as 0."""
+    _info(
+        {
+            "frontendOpenOrders": [
+                {
+                    "coin": "BTC",
+                    "oid": 91,
+                    "sz": "0.001",
+                    "origSz": "0.001",
+                    "timestamp": None,
+                    "cloid": wire.cloid_of(CID),
+                }
+            ]
+        }
+    )
+    (order,) = await _adapter().list_open_orders("acct")
+    assert order.ts_ms == 0 and order.client_order_id == CID
+
+
+@respx.mock
+async def test_amend_sends_a_given_zero_instead_of_keeping_the_venue_value() -> (
+    None
+):
+    """A zero price or size is not "not given"; it is checked and refused."""
+    open_status = {
+        "status": "order",
+        "order": {
+            "order": {
+                "coin": "BTC",
+                "side": "B",
+                "limitPx": "50000",
+                "sz": "0.001",
+                "oid": 91,
+                "origSz": "0.001",
+                "cloid": wire.cloid_of(CID),
+                "tif": "Gtc",
+                "triggerPx": "0.0",
+            },
+            "status": "open",
+            "statusTimestamp": 1,
+        },
+    }
+    _info({"orderStatus": open_status, "meta": META})
+    exchange = _exchange()
+    adapter = _adapter(known=[_known()])
+    with pytest.raises(errors.ExecutionError):
+        await adapter.amend_order("acct", CID, _Decimal(0), None, None)
+    with pytest.raises(errors.ExecutionError):
+        await adapter.amend_order("acct", CID, None, None, _Decimal(0))
+    assert exchange.call_count == 0
+
+
+async def test_non_hex_address_is_refused() -> None:
+    """``account_address`` must be hex, not only 42 characters."""
+    caps = await _adapter(
+        {"agent_private_key": AGENT_KEY, "account_address": "0x" + "g" * 40}
+    ).capabilities("acct")
+    assert "0x-prefixed 20-byte address" in caps.notes[-1]
