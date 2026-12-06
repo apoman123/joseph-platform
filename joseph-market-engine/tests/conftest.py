@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import importlib.util
 import json
 import os
 import pathlib
+import uuid
 from collections.abc import Awaitable
 from collections.abc import Callable
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -19,8 +22,11 @@ import jsonschema
 import pytest
 import referencing
 import respx
+import sqlalchemy as sa
+from sqlalchemy import pool as sa_pool
 
 from joseph.market_data.adapters import http
+from joseph.platform import db
 
 
 class _SimulatedRateLimiter(http.RateLimiter):
@@ -794,3 +800,66 @@ def heatmap_routes() -> Callable[[respx.Router], None]:
         ``install(router)``, which adds the routes to a respx router.
     """
     return _install_heatmap_routes
+
+
+@pytest.fixture(autouse=True)
+def postgres_databases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[str | None]:
+    """Runs in-memory platform databases on PostgreSQL when configured.
+
+    With ``JOSEPH_TEST_POSTGRES_URL`` (a ``postgres://`` URL) set and
+    ``psycopg`` importable (``uv run --with "psycopg[binary]"``), every
+    ``db.create_engine("sqlite://")`` (the engine's own database in every
+    app the tests build, and the outbox, inbox and archive tests) gets a
+    fresh schema of that server instead, as each in-memory SQLite engine is
+    its own database. Engines are disposed and schemas dropped after the
+    test. File databases and engines created without ``db.create_engine``
+    stay on SQLite.
+
+    Args:
+        monkeypatch: Patches ``db.create_engine``.
+
+    Yields:
+        The server SQLAlchemy URL, or ``None`` when PostgreSQL is off.
+    """
+    server = os.environ.get("JOSEPH_TEST_POSTGRES_URL")
+    if not server or importlib.util.find_spec("psycopg") is None:
+        yield None
+        return
+    admin_url = server.replace("postgres://", "postgresql+psycopg://", 1)
+    separator = "&" if "?" in admin_url else "?"
+    admin = sa.create_engine(admin_url, poolclass=sa_pool.NullPool)
+    schemas: list[str] = []
+    engines: list[sa.Engine] = []
+    create_engine = db.create_engine
+
+    def postgres_engine(url: str) -> sa.Engine:
+        """Creates an engine, on a new schema for in-memory SQLite URLs.
+
+        Args:
+            url: SQLAlchemy URL.
+
+        Returns:
+            The engine.
+        """
+        if url in ("sqlite://", "sqlite:///:memory:"):
+            schema = f"joseph_pytest_{os.getpid()}_{uuid.uuid4().hex[:12]}"
+            with admin.begin() as conn:
+                conn.execute(sa.text(f"CREATE SCHEMA {schema}"))
+            schemas.append(schema)
+            url = f"{admin_url}{separator}options=-c%20search_path%3D{schema}"
+        engine = create_engine(url)
+        engines.append(engine)
+        return engine
+
+    monkeypatch.setattr(db, "create_engine", postgres_engine)
+    try:
+        yield admin_url
+    finally:
+        for engine in engines:
+            engine.dispose()
+        with admin.begin() as conn:
+            for schema in schemas:
+                conn.execute(sa.text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        admin.dispose()

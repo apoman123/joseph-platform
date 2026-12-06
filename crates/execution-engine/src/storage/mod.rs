@@ -424,7 +424,7 @@ impl SqlStore {
         })
     }
 
-    /// Creates every table, index and (on SQLite) audit trigger that is
+    /// Creates every table, index and audit trigger (SQLite or PostgreSQL) that is
     /// missing, exactly as the Python service does at startup. Existing
     /// tables are left unchanged.
     ///
@@ -440,13 +440,11 @@ impl SqlStore {
             .iter()
             .map(|s| schema::render(s, auto))
             .collect();
-        if self.inner.backend == Backend::Sqlite {
-            statements.extend(
-                schema::SQLITE_AUDIT_TRIGGERS
-                    .iter()
-                    .map(|s| (*s).to_owned()),
-            );
-        }
+        let triggers = match self.inner.backend {
+            Backend::Sqlite => schema::SQLITE_AUDIT_TRIGGERS,
+            Backend::Postgres => schema::POSTGRES_AUDIT_TRIGGERS,
+        };
+        statements.extend(triggers.iter().map(|s| (*s).to_owned()));
         let pool = self.inner.pool.clone();
         self.block(async move {
             let mut conn = pool.acquire().await?;

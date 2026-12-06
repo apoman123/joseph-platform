@@ -91,7 +91,8 @@ def create_engine(url: str) -> sa.Engine:
 
     In-memory SQLite uses a single shared connection so every unit of work
     sees the same database. File-based SQLite runs in WAL mode, and on
-    SQLite the audit table gets triggers that make it append-only.
+    SQLite and PostgreSQL the audit table gets triggers that make it
+    append-only.
 
     Args:
         url: SQLAlchemy URL, e.g. ``sqlite:///./var/execution.db``.
@@ -116,9 +117,13 @@ def create_engine(url: str) -> sa.Engine:
     else:
         engine = sa.create_engine(url, pool_pre_ping=True)
     schema.METADATA.create_all(engine)
-    if engine.dialect.name == "sqlite":
+    triggers = {
+        "sqlite": schema.SQLITE_AUDIT_TRIGGERS,
+        "postgresql": schema.POSTGRES_AUDIT_TRIGGERS,
+    }.get(engine.dialect.name, ())
+    if triggers:
         with engine.begin() as conn:
-            for statement in schema.SQLITE_AUDIT_TRIGGERS:
+            for statement in triggers:
                 conn.exec_driver_sql(statement)
     return engine
 

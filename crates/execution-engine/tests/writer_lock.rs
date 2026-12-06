@@ -5,7 +5,8 @@
 //! processes on one database, in every order, refuse to start while
 //! another engine is the writer and start once it is gone; on PostgreSQL
 //! (`JOSEPH_TEST_POSTGRES_URL`) each schema has its own writer, and a lost
-//! lock session fences every later commit and calls the loss hook.
+//! lock session fences every later commit and calls the loss hook. The
+//! PostgreSQL append-only audit triggers are checked here too.
 
 mod support;
 
@@ -452,4 +453,54 @@ fn python_has_postgres_driver() -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
+}
+
+/// Checks that PostgreSQL refuses UPDATE, DELETE and TRUNCATE of audit
+/// rows, like the SQLite triggers (`storage.rs`), also after a second
+/// migration.
+#[tokio::test(flavor = "multi_thread")]
+async fn postgres_audit_rows_are_append_only() {
+    let Some(schema) = Schema::create("audit").await else {
+        return;
+    };
+    let url = schema.url.clone();
+    tokio::task::spawn_blocking(move || {
+        store(&url).migrate().unwrap();
+        let engine = joseph_execution_engine::app::Engine::build(
+            joseph_execution_engine::config::Settings {
+                database_url: url.clone(),
+                ..joseph_execution_engine::config::Settings::for_tests()
+            },
+            joseph_execution_engine::app::Overrides {
+                clock: Some(Arc::new(ManualClock::new(START_MS))),
+                ..joseph_execution_engine::app::Overrides::default()
+            },
+        )
+        .unwrap();
+        engine.accounts.ensure_paper_account("tenant-a").unwrap();
+    })
+    .await
+    .unwrap();
+    let mut conn = sqlx::PgConnection::connect(&schema.url).await.unwrap();
+    let rows: i64 = sqlx::query("SELECT COUNT(*) FROM audit_events")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap()
+        .get(0);
+    assert!(rows > 0, "provisioning is audited");
+    for statement in [
+        "UPDATE audit_events SET actor = 'x'",
+        "DELETE FROM audit_events",
+        "TRUNCATE audit_events",
+    ] {
+        let refused = conn.execute(statement).await;
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|err| err.to_string().contains("append-only")),
+            "{statement}: {refused:?}"
+        );
+    }
+    conn.close().await.unwrap();
+    schema.drop_now().await;
 }
