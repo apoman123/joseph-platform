@@ -86,7 +86,16 @@ pub struct MockVenue {
     /// Script and records.
     state: Arc<Mutex<MockState>>,
     /// Runtime serving the venue.
-    _runtime: tokio::runtime::Runtime,
+    runtime: Option<tokio::runtime::Runtime>,
+}
+
+impl Drop for MockVenue {
+    /// Stops the runtime without blocking (async tests drop it too).
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
+    }
 }
 
 /// Records `request` and answers with the next scripted response.
@@ -140,7 +149,14 @@ async fn answer(
 }
 
 impl MockVenue {
-    /// Starts a venue answering `script` in order.
+    /// Starts a venue answering `script` in order from an async test.
+    pub async fn start_async(script: Vec<Scripted>) -> Self {
+        tokio::task::spawn_blocking(move || Self::start(script))
+            .await
+            .expect("the mock venue starts")
+    }
+
+    /// Starts a venue answering `script` in order (outside async code).
     pub fn start(script: Vec<Scripted>) -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -172,7 +188,7 @@ impl MockVenue {
         Self {
             base_url: format!("http://{address}"),
             state,
-            _runtime: runtime,
+            runtime: Some(runtime),
         }
     }
 
