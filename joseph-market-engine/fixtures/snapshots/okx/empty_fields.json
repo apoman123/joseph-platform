@@ -1,0 +1,42 @@
+{
+  "description": "Ticker with empty bid and ask and a zero open24h: no change.",
+  "instrument_id": "okx:spot:BTC-USDT",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://www.okx.com/api/v5/public/instruments?instType=SPOT",
+      "status": 200,
+      "body": "{\"code\":\"0\",\"msg\":\"\",\"data\":[{\"instType\":\"SPOT\",\"instId\":\"BTC-USDT\",\"baseCcy\":\"BTC\",\"quoteCcy\":\"USDT\",\"state\":\"live\",\"tickSz\":\"0.1\",\"lotSz\":\"0.00000001\",\"minSz\":\"0.00001\"}]}"
+    },
+    {
+      "method": "GET",
+      "url": "https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT",
+      "status": 200,
+      "body": "{\"code\":\"0\",\"msg\":\"\",\"data\":[{\"instType\":\"SPOT\",\"instId\":\"BTC-USDT\",\"last\":\"45990.1\",\"askPx\":\"\",\"bidPx\":\"\",\"open24h\":\"0\",\"volCcy24h\":\"0\",\"vol24h\":\"0\",\"ts\":\"1796569999880\"}]}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "okx:spot:BTC-USDT",
+    "last": "45990.1",
+    "mark": null,
+    "index": null,
+    "best_bid": null,
+    "best_ask": null,
+    "spread_pct": null,
+    "turnover_24h_quote": "0",
+    "volume_24h_base": "0",
+    "change_24h_pct": null,
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "okx.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET www.okx.com/api/v5/market/ticker?instId=BTC-USDT",
+    "GET www.okx.com/api/v5/public/instruments?instType=SPOT"
+  ]
+}

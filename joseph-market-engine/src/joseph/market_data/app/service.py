@@ -41,6 +41,7 @@ from joseph.domain import market
 from joseph.domain import quality
 from joseph.domain import sessions
 from joseph.domain import timeframes
+from joseph.market_data.adapters import base
 from joseph.market_data.adapters import http
 from joseph.market_data.adapters import replay as replay_lib
 from joseph.market_data.app import candle_store
@@ -1181,13 +1182,38 @@ class MarketDataService:
         now = self._clock.now_ms()
         cached = self._snapshots.get(instrument)
         if cached is not None and now - cached[0] < _SNAPSHOT_TTL_MS:
-            return cached[1]
+            return self._with_book_top(cached[1])
         adapter = self.adapter(instrument.venue)
         snapshot: market.MarketSnapshot = await self._call(
-            instrument.venue, adapter.fetch_snapshot(instrument)
+            instrument.venue,
+            base.guard_payload(
+                instrument.venue, adapter.fetch_snapshot(instrument)
+            ),
         )
         self._snapshots[instrument] = (now, snapshot)
-        return snapshot
+        return self._with_book_top(snapshot)
+
+    def _with_book_top(
+        self, snapshot: market.MarketSnapshot
+    ) -> market.MarketSnapshot:
+        """Takes the best bid and ask from an open live order book.
+
+        As in the Rust service, a live book that is open, synced and fresh
+        (opened by order-book requests, never by snapshots) is newer than
+        the venue ticker's top of book.
+
+        Args:
+            snapshot: Venue snapshot.
+
+        Returns:
+            The snapshot, with the live book's top when there is one.
+        """
+        if self._order_books is None:
+            return snapshot
+        top = self._order_books.live_top(snapshot.instrument_id)
+        if top is None:
+            return snapshot
+        return dataclasses.replace(snapshot, best_bid=top[0], best_ask=top[1])
 
     async def get_snapshot_batch(
         self, instrument_ids: Sequence[instruments.InstrumentId]

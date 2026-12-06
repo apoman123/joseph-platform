@@ -1,0 +1,66 @@
+{
+  "description": "Synthetic BTC details without last price, notional open interest, quote volume, change or index; a short funding settled last; an empty book.",
+  "instrument_id": "lighter:perp:BTC",
+  "now_ms": 1795277530000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/orderBooks",
+      "status": 200,
+      "body": "{\n \"code\": 200,\n \"order_books\": [\n  {\n   \"base_asset_id\": 0,\n   \"created_at\": \"1737098461107\",\n   \"default_price\": 0,\n   \"end_timestamp\": 0,\n   \"fee_collector_account_index\": 0,\n   \"is_frozen\": false,\n   \"is_maker_fee_enabled\": true,\n   \"is_taker_fee_enabled\": true,\n   \"liquidation_fee\": \"1.0000\",\n   \"maker_fee\": \"0.0000\",\n   \"market_deployer\": \"lighter\",\n   \"market_id\": 1,\n   \"market_type\": \"perp\",\n   \"min_base_amount\": \"0.00007\",\n   \"min_quote_amount\": \"10.000000\",\n   \"multiplier\": \"1.000000000000000000\",\n   \"open_interest\": \"415.596692\",\n   \"open_interest_limit\": \"1205115.54072\",\n   \"open_interest_usd\": \"248498145.644252\",\n   \"operator_account_index\": 1,\n   \"order_quote_limit\": \"281474976.710655\",\n   \"outcome\": 0,\n   \"quote_asset_id\": 0,\n   \"settlement_cap\": 0,\n   \"settlement_price\": 0,\n   \"settlement_type\": 0,\n   \"start_timestamp\": 0,\n   \"status\": \"active\",\n   \"supported_price_decimals\": 1,\n   \"supported_quote_decimals\": 6,\n   \"supported_size_decimals\": 5,\n   \"symbol\": \"BTC\",\n   \"taker_fee\": \"0.0000\"\n  },\n  {\n   \"base_asset_id\": 0,\n   \"created_at\": \"1737098461100\",\n   \"default_price\": 0,\n   \"end_timestamp\": 0,\n   \"fee_collector_account_index\": 0,\n   \"is_frozen\": false,\n   \"is_maker_fee_enabled\": true,\n   \"is_taker_fee_enabled\": true,\n   \"liquidation_fee\": \"1.0000\",\n   \"maker_fee\": \"0.0000\",\n   \"market_deployer\": \"lighter\",\n   \"market_id\": 0,\n   \"market_type\": \"perp\",\n   \"min_base_amount\": \"0.0020\",\n   \"min_quote_amount\": \"10.000000\",\n   \"multiplier\": \"1.000000000000000000\",\n   \"open_interest\": \"676.144214\",\n   \"open_interest_limit\": \"42952786.1456\",\n   \"open_interest_usd\": \"113429953.340640\",\n   \"operator_account_index\": 1,\n   \"order_quote_limit\": \"281474976.710655\",\n   \"outcome\": 0,\n   \"quote_asset_id\": 0,\n   \"settlement_cap\": 0,\n   \"settlement_price\": 0,\n   \"settlement_type\": 0,\n   \"start_timestamp\": 0,\n   \"status\": \"active\",\n   \"supported_price_decimals\": 2,\n   \"supported_quote_decimals\": 6,\n   \"supported_size_decimals\": 4,\n   \"symbol\": \"ETH\",\n   \"taker_fee\": \"0.0000\"\n  },\n  {\n   \"base_asset_id\": 0,\n   \"created_at\": \"1739641276377\",\n   \"default_price\": 0,\n   \"end_timestamp\": 0,\n   \"fee_collector_account_index\": 0,\n   \"is_frozen\": false,\n   \"is_maker_fee_enabled\": true,\n   \"is_taker_fee_enabled\": true,\n   \"liquidation_fee\": \"1.0000\",\n   \"maker_fee\": \"0.0000\",\n   \"market_deployer\": \"lighter\",\n   \"market_id\": 22,\n   \"market_type\": \"perp\",\n   \"min_base_amount\": \"20.0\",\n   \"min_quote_amount\": \"10.000000\",\n   \"multiplier\": \"1.000000000000000000\",\n   \"open_interest\": \"0.000000\",\n   \"open_interest_limit\": \"0.0\",\n   \"open_interest_usd\": \"0.000000\",\n   \"operator_account_index\": 0,\n   \"order_quote_limit\": \"281474976.710655\",\n   \"outcome\": 0,\n   \"quote_asset_id\": 0,\n   \"settlement_cap\": 0,\n   \"settlement_price\": 0,\n   \"settlement_type\": 0,\n   \"start_timestamp\": 0,\n   \"status\": \"inactive\",\n   \"supported_price_decimals\": 5,\n   \"supported_quote_decimals\": 6,\n   \"supported_size_decimals\": 1,\n   \"symbol\": \"AI16Z\",\n   \"taker_fee\": \"0.0000\"\n  }\n ]\n}\n"
+    },
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails?market_id=1",
+      "status": 200,
+      "body": "{\"code\":200,\"order_book_details\":[{\"base_asset_id\":0,\"base_interest_rate\":\"0.0100\",\"closeout_margin_fraction\":80,\"created_at\":\"1737098461107\",\"daily_base_token_volume\":34523.38446,\"daily_price_high\":60950,\"daily_price_low\":55173.7,\"daily_trades_count\":678292,\"default_initial_margin_fraction\":500,\"default_price\":0,\"end_timestamp\":0,\"fee_collector_account_index\":0,\"funding_clamp_big\":\"4.0000\",\"funding_clamp_small\":\"0.0500\",\"funding_premium_multiplier\":100,\"is_frozen\":false,\"is_maker_fee_enabled\":true,\"is_taker_fee_enabled\":true,\"liquidation_fee\":\"1.0000\",\"maintenance_margin_fraction\":120,\"maker_fee\":\"0.0000\",\"mark_price\":\"59793.1\",\"market_deployer\":\"lighter\",\"market_flags\":0,\"market_id\":1,\"market_type\":\"perp\",\"min_base_amount\":\"0.00007\",\"min_initial_margin_fraction\":200,\"min_quote_amount\":\"10.000000\",\"multiplier\":\"1.000000000000000000\",\"open_interest\":2077.98346,\"open_interest_limit\":\"1205115.54072\",\"operator_account_index\":1,\"order_quote_limit\":\"281474976.710655\",\"outcome\":0,\"price_decimals\":2,\"quote_asset_id\":0,\"quote_multiplier\":1,\"settlement_cap\":0,\"settlement_price\":0,\"settlement_type\":0,\"size_decimals\":5,\"start_timestamp\":0,\"status\":\"active\",\"strategy_index\":2,\"supported_price_decimals\":1,\"supported_quote_decimals\":6,\"supported_size_decimals\":5,\"symbol\":\"BTC\",\"taker_fee\":\"0.0000\"}],\"spot_order_book_details\":[]}"
+    },
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?market_id=1&limit=1",
+      "status": 200,
+      "body": "{\"code\":200,\"total_asks\":0,\"total_bids\":0,\"asks\":[],\"bids\":[]}"
+    },
+    {
+      "method": "GET",
+      "url": "https://mainnet.zklighter.elliot.ai/api/v1/fundings?market_id=1&resolution=1h&start_timestamp=1795255930000&end_timestamp=1795277530000&count_back=6",
+      "status": 200,
+      "body": "{\"code\":200,\"resolution\":\"1h\",\"fundings\":[{\"direction\":\"short\",\"rate\":\"0.0030\",\"timestamp\":1795273930,\"value\":\"1\"},{\"direction\":\"long\",\"rate\":\"0.0010\",\"timestamp\":1795270330,\"value\":\"1\"}]}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "lighter:perp:BTC",
+    "last": null,
+    "mark": "59793.1",
+    "index": null,
+    "best_bid": null,
+    "best_ask": null,
+    "spread_pct": null,
+    "turnover_24h_quote": null,
+    "volume_24h_base": "34523.38446",
+    "change_24h_pct": null,
+    "funding": {
+      "instrument_id": "lighter:perp:BTC",
+      "rate": "-0.00003",
+      "interval_hours": 1.0,
+      "normalized_8h_pct": "-0.024",
+      "kind": "SETTLED",
+      "effective_time_ms": 1795273930000,
+      "next_funding_ms": 1795277530000,
+      "source": "lighter.rest",
+      "as_of_ms": 1795277530000
+    },
+    "open_interest": null,
+    "feed_state": "LIVE",
+    "source": "lighter.rest",
+    "as_of_ms": 1795277530000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET mainnet.zklighter.elliot.ai/api/v1/fundings?count_back=6&end_timestamp=1795277530000&market_id=1&resolution=1h&start_timestamp=1795255930000",
+    "GET mainnet.zklighter.elliot.ai/api/v1/orderBookDetails?market_id=1",
+    "GET mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?limit=1&market_id=1",
+    "GET mainnet.zklighter.elliot.ai/api/v1/orderBooks?"
+  ]
+}

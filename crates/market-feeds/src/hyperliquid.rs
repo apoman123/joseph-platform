@@ -174,7 +174,7 @@ pub(crate) fn coin(instrument: &Instrument) -> Result<String, MarketError> {
 
 /// Returns the `metaAndAssetCtxs` request of the dex listing `instrument`:
 /// the main dex sends no `dex` parameter, a HIP-3 coin names its dex.
-fn contexts_request(instrument: &Instrument) -> Value {
+pub(crate) fn contexts_request(instrument: &Instrument) -> Value {
     match instrument.venue_market_id().split_once('/') {
         Some((dex, _)) => json!({"type": "metaAndAssetCtxs", "dex": dex}),
         None => json!({"type": "metaAndAssetCtxs"}),

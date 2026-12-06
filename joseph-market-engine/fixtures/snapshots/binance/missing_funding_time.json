@@ -1,0 +1,54 @@
+{
+  "description": "Captured USD-M BTCUSDT premium index, 24h ticker, book ticker and open interest; 8 h funding (not in fundingInfo). The ticker's nextFundingTime is missing.",
+  "instrument_id": "binance:perp:BTCUSDT",
+  "now_ms": 1795277530000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+      "status": 200,
+      "body": "{\"serverTime\":1795245209073,\"symbols\":[{\"baseAsset\":\"BTC\",\"baseAssetPrecision\":8,\"contractType\":\"PERPETUAL\",\"deliveryDate\":4133404800000,\"filters\":[{\"filterType\":\"PRICE_FILTER\",\"maxPrice\":\"4529764\",\"minPrice\":\"556.80\",\"tickSize\":\"0.10\"},{\"filterType\":\"LOT_SIZE\",\"maxQty\":\"1000\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MARKET_LOT_SIZE\",\"maxQty\":\"120\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MAX_NUM_ORDERS\",\"limit\":200},{\"filterType\":\"MIN_NOTIONAL\",\"notional\":\"50\"},{\"filterType\":\"PERCENT_PRICE\",\"multiplierDecimal\":\"4\",\"multiplierDown\":\"0.9700\",\"multiplierUp\":\"1.0300\"},{\"filterType\":\"POSITION_RISK_CONTROL\",\"positionControlSide\":\"NONE\"}],\"liquidationFee\":\"0.012500\",\"maintMarginPercent\":\"2.5000\",\"marginAsset\":\"USDT\",\"marketTakeBound\":\"0.03\",\"maxMoveOrderLimit\":10000,\"onboardDate\":1567965300000,\"orderTypes\":[\"LIMIT\",\"MARKET\",\"STOP\",\"STOP_MARKET\",\"TAKE_PROFIT\",\"TAKE_PROFIT_MARKET\",\"TRAILING_STOP_MARKET\"],\"pair\":\"BTCUSDT\",\"permissionSets\":[\"GRID\",\"COPY\",\"DCA\",\"PSB\"],\"pricePrecision\":2,\"quantityPrecision\":3,\"quoteAsset\":\"USDT\",\"quotePrecision\":8,\"requiredMarginPercent\":\"5.0000\",\"status\":\"TRADING\",\"symbol\":\"BTCUSDT\",\"timeInForce\":[\"GTC\",\"IOC\",\"FOK\",\"GTX\",\"GTD\"],\"triggerProtect\":\"0.0300\",\"underlyingSubType\":[\"PoW\",\"Crypto\"],\"underlyingType\":\"COIN\"},{\"baseAsset\":\"ETH\",\"baseAssetPrecision\":8,\"contractType\":\"PERPETUAL\",\"deliveryDate\":4133404800000,\"filters\":[{\"filterType\":\"PRICE_FILTER\",\"maxPrice\":\"306177\",\"minPrice\":\"39.86\",\"tickSize\":\"0.01\"},{\"filterType\":\"LOT_SIZE\",\"maxQty\":\"10000\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MARKET_LOT_SIZE\",\"maxQty\":\"2000\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MAX_NUM_ORDERS\",\"limit\":200},{\"filterType\":\"MIN_NOTIONAL\",\"notional\":\"20\"},{\"filterType\":\"PERCENT_PRICE\",\"multiplierDecimal\":\"4\",\"multiplierDown\":\"0.9700\",\"multiplierUp\":\"1.0300\"},{\"filterType\":\"POSITION_RISK_CONTROL\",\"positionControlSide\":\"NONE\"}],\"liquidationFee\":\"0.012500\",\"maintMarginPercent\":\"2.5000\",\"marginAsset\":\"USDT\",\"marketTakeBound\":\"0.03\",\"maxMoveOrderLimit\":10000,\"onboardDate\":1574840700000,\"orderTypes\":[\"LIMIT\",\"MARKET\",\"STOP\",\"STOP_MARKET\",\"TAKE_PROFIT\",\"TAKE_PROFIT_MARKET\",\"TRAILING_STOP_MARKET\"],\"pair\":\"ETHUSDT\",\"permissionSets\":[\"GRID\",\"COPY\",\"DCA\",\"PSB\"],\"pricePrecision\":2,\"quantityPrecision\":3,\"quoteAsset\":\"USDT\",\"quotePrecision\":8,\"requiredMarginPercent\":\"5.0000\",\"status\":\"TRADING\",\"symbol\":\"ETHUSDT\",\"timeInForce\":[\"GTC\",\"IOC\",\"FOK\",\"GTX\",\"GTD\"],\"triggerProtect\":\"0.0300\",\"underlyingSubType\":[\"Layer-1\",\"Crypto\"],\"underlyingType\":\"COIN\"}],\"timezone\":\"UTC\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/fundingInfo",
+      "status": 200,
+      "body": "[\n {\n  \"adjustedFundingRateCap\": \"0.02000000\",\n  \"adjustedFundingRateFloor\": \"-0.02000000\",\n  \"disclaimer\": false,\n  \"fundingIntervalHours\": 4,\n  \"symbol\": \"GTCUSDT\",\n  \"updateTime\": 1791950460152\n },\n {\n  \"adjustedFundingRateCap\": \"0.02000000\",\n  \"adjustedFundingRateFloor\": \"-0.02000000\",\n  \"disclaimer\": false,\n  \"fundingIntervalHours\": 4,\n  \"symbol\": \"LPTUSDT\",\n  \"updateTime\": 1752854309429\n },\n {\n  \"adjustedFundingRateCap\": \"0.02000000\",\n  \"adjustedFundingRateFloor\": \"-0.02000000\",\n  \"disclaimer\": false,\n  \"fundingIntervalHours\": 4,\n  \"symbol\": \"TRBUSDT\",\n  \"updateTime\": 1697703073725\n },\n {\n  \"adjustedFundingRateCap\": \"0.02000000\",\n  \"adjustedFundingRateFloor\": \"-0.02000000\",\n  \"disclaimer\": false,\n  \"fundingIntervalHours\": 4,\n  \"symbol\": \"ARKUSDT\",\n  \"updateTime\": 1793131260156\n },\n {\n  \"adjustedFundingRateCap\": \"0.02000000\",\n  \"adjustedFundingRateFloor\": \"-0.02000000\",\n  \"disclaimer\": false,\n  \"fundingIntervalHours\": 4,\n  \"symbol\": \"IMXUSDT\",\n  \"updateTime\": 1698143630481\n }\n]\n"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\"estimatedSettlePrice\":\"59939.67537367\",\"indexPrice\":\"59821.19043478\",\"interestRate\":\"0.00010000\",\"lastFundingRate\":\"0.00000983\",\"markPrice\":\"59793.17086207\",\"symbol\":\"BTCUSDT\",\"time\":1795277529000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\n \"closeTime\": 1795277527214,\n \"count\": 10814278,\n \"firstId\": 8305724972,\n \"highPrice\": \"60978.30\",\n \"lastId\": 8316541796,\n \"lastPrice\": \"59783.10\",\n \"lastQty\": \"0.062\",\n \"lowPrice\": \"55126.70\",\n \"openPrice\": \"59441.40\",\n \"openTime\": 1795191120000,\n \"priceChange\": \"341.70\",\n \"priceChangePercent\": \"0.575\",\n \"quoteVolume\": \"28547019435.87\",\n \"symbol\": \"BTCUSDT\",\n \"volume\": \"490380.968\",\n \"weightedAvgPrice\": \"58213.96\"\n}\n"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\n \"askPrice\": \"59786.10\",\n \"askQty\": \"0.125\",\n \"bidPrice\": \"59786.00\",\n \"bidQty\": \"5.251\",\n \"lastUpdateId\": 12194256937180,\n \"symbol\": \"BTCUSDT\",\n \"time\": 1795277529147\n}\n"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\n \"openInterest\": \"92807.970\",\n \"symbol\": \"BTCUSDT\",\n \"time\": 1795277527755\n}\n"
+    }
+  ],
+  "expected": {
+    "error": "VENUE_UNAVAILABLE"
+  },
+  "python_requests": [
+    "GET fapi.binance.com/fapi/v1/exchangeInfo?",
+    "GET fapi.binance.com/fapi/v1/fundingInfo?",
+    "GET fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT",
+    "GET fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+    "GET fapi.binance.com/fapi/v1/ticker/24hr?symbol=BTCUSDT",
+    "GET fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=BTCUSDT"
+  ]
+}

@@ -286,8 +286,25 @@ class KrakenAdapter(public_venue.PublicVenueAdapter):
         row = _single(result)
         return self.snapshot(
             instrument,
-            last=(row.get("c") or [None])[0],
-            best_bid=(row.get("b") or [None])[0],
-            best_ask=(row.get("a") or [None])[0],
-            volume_24h_base=(row.get("v") or [None, None])[1],
+            last=_item(row, "c", 0),
+            best_bid=_item(row, "b", 0),
+            best_ask=_item(row, "a", 0),
+            volume_24h_base=_item(row, "v", 1),
         )
+
+
+def _item(row: Mapping[str, Any], name: str, index: int) -> object:
+    """Returns item ``index`` of the ticker list ``name``, if present.
+
+    Args:
+        row: Ticker row.
+        name: Field such as ``v`` (today's and 24-hour volume).
+        index: Position in the list.
+
+    Returns:
+        The item, or ``None`` when the list is missing or shorter.
+    """
+    values = row.get(name)
+    if isinstance(values, list) and index < len(values):
+        return values[index]
+    return None

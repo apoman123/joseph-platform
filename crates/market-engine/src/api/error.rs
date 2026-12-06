@@ -131,6 +131,8 @@ impl From<MarketError> for V1Error {
 pub fn market_status(err: &MarketError) -> (StatusCode, &'static str) {
     match err {
         MarketError::InvalidRequest(_) => (StatusCode::UNPROCESSABLE_ENTITY, "VALIDATION_FAILED"),
+        MarketError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
+        MarketError::MissingData(_) => (StatusCode::UNPROCESSABLE_ENTITY, "MISSING_DATA"),
         MarketError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED"),
         _ => (StatusCode::SERVICE_UNAVAILABLE, "VENUE_UNAVAILABLE"),
     }

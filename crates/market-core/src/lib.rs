@@ -11,6 +11,7 @@ pub mod price_basis;
 mod router;
 pub mod seconds;
 pub mod session_bars;
+pub mod snapshot;
 pub mod trade_bars;
 pub mod trades;
 
@@ -59,6 +60,13 @@ pub enum MarketError {
     /// Request bounds or parameters are invalid.
     #[error("{0}")]
     InvalidRequest(&'static str),
+    /// The venue does not list the instrument (Python's `NOT_FOUND`).
+    #[error("{0}")]
+    NotFound(&'static str),
+    /// The venue listed the instrument but published no data for it
+    /// (Python's `MISSING_DATA`).
+    #[error("{0}")]
+    MissingData(&'static str),
     /// The upstream response failed or contained invalid market data.
     #[error("venue data unavailable")]
     Unavailable,

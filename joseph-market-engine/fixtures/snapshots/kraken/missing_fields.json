@@ -1,0 +1,42 @@
+{
+  "description": "Ticker without the book and volume arrays.",
+  "instrument_id": "kraken:spot:XBTUSD",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.kraken.com/0/public/AssetPairs",
+      "status": 200,
+      "body": "{\"error\":[],\"result\":{\"XXBTZUSD\":{\"altname\":\"XBTUSD\",\"wsname\":\"XBT/USD\",\"base\":\"XXBT\",\"quote\":\"ZUSD\",\"pair_decimals\":1,\"lot_decimals\":8,\"ordermin\":\"0.00005\",\"costmin\":\"0.5\",\"tick_size\":\"0.1\",\"status\":\"online\"}}}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
+      "status": 200,
+      "body": "{\"error\":[],\"result\":{\"XXBTZUSD\":{\"c\":[\"45990.10000\",\"0.00150000\"],\"o\":\"45312.70000\"}}}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "kraken:spot:XBTUSD",
+    "last": "45990.1",
+    "mark": null,
+    "index": null,
+    "best_bid": null,
+    "best_ask": null,
+    "spread_pct": null,
+    "turnover_24h_quote": null,
+    "volume_24h_base": null,
+    "change_24h_pct": null,
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "kraken.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.kraken.com/0/public/AssetPairs?",
+    "GET api.kraken.com/0/public/Ticker?pair=XBTUSD"
+  ]
+}

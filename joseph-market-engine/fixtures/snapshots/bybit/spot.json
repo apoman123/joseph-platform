@@ -1,0 +1,56 @@
+{
+  "description": "Spot ticker of S_BTCUSDT: no mark or index; price24hPcnt is a fraction.",
+  "instrument_id": "bybit:spot:S_BTCUSDT",
+  "now_ms": 1796570000000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"spot\",\"list\":[{\"symbol\":\"BTCUSDT\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"status\":\"Trading\",\"lotSizeFilter\":{\"basePrecision\":\"0.000001\",\"minOrderQty\":\"0.000048\",\"maxOrderQty\":\"71.73956243\",\"minOrderAmt\":\"1\"},\"priceFilter\":{\"tickSize\":\"0.01\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"list\":[{\"symbol\":\"BTCUSDT\",\"contractType\":\"LinearPerpetual\",\"status\":\"Trading\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"settleCoin\":\"USDT\",\"fundingInterval\":480,\"priceFilter\":{\"tickSize\":\"0.10\"},\"lotSizeFilter\":{\"qtyStep\":\"0.001\",\"minOrderQty\":\"0.001\",\"maxOrderQty\":\"1190.000\",\"minNotionalValue\":\"5\"},\"leverageFilter\":{\"maxLeverage\":\"100.00\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"inverse\",\"list\":[{\"symbol\":\"BTCUSD\",\"contractType\":\"InversePerpetual\",\"status\":\"Trading\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USD\",\"settleCoin\":\"BTC\",\"fundingInterval\":480,\"priceFilter\":{\"tickSize\":\"0.50\"},\"lotSizeFilter\":{\"qtyStep\":\"1\",\"minOrderQty\":\"1\",\"maxOrderQty\":\"1000000\"},\"leverageFilter\":{\"maxLeverage\":\"100.00\"}}],\"nextPageCursor\":\"\"},\"retExtInfo\":{},\"time\":1796570000000}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT",
+      "status": 200,
+      "body": "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"spot\",\"list\":[{\"symbol\":\"BTCUSDT\",\"bid1Price\":\"45990.10\",\"bid1Size\":\"0.41\",\"ask1Price\":\"45990.20\",\"ask1Size\":\"1.2\",\"lastPrice\":\"45990.15\",\"prevPrice24h\":\"45210.00\",\"price24hPcnt\":\"0.0173\",\"highPrice24h\":\"46200.00\",\"lowPrice24h\":\"45000.00\",\"turnover24h\":\"512334567.123456\",\"volume24h\":\"11190.551234\",\"usdIndexPrice\":\"45992.1\"}]},\"retExtInfo\":{},\"time\":1796570000000}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "bybit:spot:S_BTCUSDT",
+    "last": "45990.15",
+    "mark": null,
+    "index": null,
+    "best_bid": "45990.1",
+    "best_ask": "45990.2",
+    "spread_pct": "0.000217",
+    "turnover_24h_quote": "512334567.123456",
+    "volume_24h_base": "11190.551234",
+    "change_24h_pct": "1.73",
+    "funding": null,
+    "open_interest": null,
+    "feed_state": "POLL",
+    "source": "bybit.rest",
+    "as_of_ms": 1796570000000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+    "GET api.bybit.com/v5/market/instruments-info?category=linear&limit=1000",
+    "GET api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",
+    "GET api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT"
+  ]
+}

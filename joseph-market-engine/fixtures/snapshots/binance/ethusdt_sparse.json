@@ -1,0 +1,87 @@
+{
+  "description": "Synthetic ETHUSDT with a 4 h funding interval, no index price or premium time, an empty last price and no open-interest time.",
+  "instrument_id": "binance:perp:ETHUSDT",
+  "now_ms": 1795277530000,
+  "responses": [
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+      "status": 200,
+      "body": "{\"serverTime\":1795245209073,\"symbols\":[{\"baseAsset\":\"BTC\",\"baseAssetPrecision\":8,\"contractType\":\"PERPETUAL\",\"deliveryDate\":4133404800000,\"filters\":[{\"filterType\":\"PRICE_FILTER\",\"maxPrice\":\"4529764\",\"minPrice\":\"556.80\",\"tickSize\":\"0.10\"},{\"filterType\":\"LOT_SIZE\",\"maxQty\":\"1000\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MARKET_LOT_SIZE\",\"maxQty\":\"120\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MAX_NUM_ORDERS\",\"limit\":200},{\"filterType\":\"MIN_NOTIONAL\",\"notional\":\"50\"},{\"filterType\":\"PERCENT_PRICE\",\"multiplierDecimal\":\"4\",\"multiplierDown\":\"0.9700\",\"multiplierUp\":\"1.0300\"},{\"filterType\":\"POSITION_RISK_CONTROL\",\"positionControlSide\":\"NONE\"}],\"liquidationFee\":\"0.012500\",\"maintMarginPercent\":\"2.5000\",\"marginAsset\":\"USDT\",\"marketTakeBound\":\"0.03\",\"maxMoveOrderLimit\":10000,\"onboardDate\":1567965300000,\"orderTypes\":[\"LIMIT\",\"MARKET\",\"STOP\",\"STOP_MARKET\",\"TAKE_PROFIT\",\"TAKE_PROFIT_MARKET\",\"TRAILING_STOP_MARKET\"],\"pair\":\"BTCUSDT\",\"permissionSets\":[\"GRID\",\"COPY\",\"DCA\",\"PSB\"],\"pricePrecision\":2,\"quantityPrecision\":3,\"quoteAsset\":\"USDT\",\"quotePrecision\":8,\"requiredMarginPercent\":\"5.0000\",\"status\":\"TRADING\",\"symbol\":\"BTCUSDT\",\"timeInForce\":[\"GTC\",\"IOC\",\"FOK\",\"GTX\",\"GTD\"],\"triggerProtect\":\"0.0300\",\"underlyingSubType\":[\"PoW\",\"Crypto\"],\"underlyingType\":\"COIN\"},{\"baseAsset\":\"ETH\",\"baseAssetPrecision\":8,\"contractType\":\"PERPETUAL\",\"deliveryDate\":4133404800000,\"filters\":[{\"filterType\":\"PRICE_FILTER\",\"maxPrice\":\"306177\",\"minPrice\":\"39.86\",\"tickSize\":\"0.01\"},{\"filterType\":\"LOT_SIZE\",\"maxQty\":\"10000\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MARKET_LOT_SIZE\",\"maxQty\":\"2000\",\"minQty\":\"0.001\",\"stepSize\":\"0.001\"},{\"filterType\":\"MAX_NUM_ORDERS\",\"limit\":200},{\"filterType\":\"MIN_NOTIONAL\",\"notional\":\"20\"},{\"filterType\":\"PERCENT_PRICE\",\"multiplierDecimal\":\"4\",\"multiplierDown\":\"0.9700\",\"multiplierUp\":\"1.0300\"},{\"filterType\":\"POSITION_RISK_CONTROL\",\"positionControlSide\":\"NONE\"}],\"liquidationFee\":\"0.012500\",\"maintMarginPercent\":\"2.5000\",\"marginAsset\":\"USDT\",\"marketTakeBound\":\"0.03\",\"maxMoveOrderLimit\":10000,\"onboardDate\":1574840700000,\"orderTypes\":[\"LIMIT\",\"MARKET\",\"STOP\",\"STOP_MARKET\",\"TAKE_PROFIT\",\"TAKE_PROFIT_MARKET\",\"TRAILING_STOP_MARKET\"],\"pair\":\"ETHUSDT\",\"permissionSets\":[\"GRID\",\"COPY\",\"DCA\",\"PSB\"],\"pricePrecision\":2,\"quantityPrecision\":3,\"quoteAsset\":\"USDT\",\"quotePrecision\":8,\"requiredMarginPercent\":\"5.0000\",\"status\":\"TRADING\",\"symbol\":\"ETHUSDT\",\"timeInForce\":[\"GTC\",\"IOC\",\"FOK\",\"GTX\",\"GTD\"],\"triggerProtect\":\"0.0300\",\"underlyingSubType\":[\"Layer-1\",\"Crypto\"],\"underlyingType\":\"COIN\"}],\"timezone\":\"UTC\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/fundingInfo",
+      "status": 200,
+      "body": "[{\"symbol\":\"ETHUSDT\",\"fundingIntervalHours\":4,\"adjustedFundingRateCap\":\"0.02\",\"adjustedFundingRateFloor\":\"-0.02\",\"disclaimer\":false,\"updateTime\":1}]"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ETHUSDT",
+      "status": 200,
+      "body": "{\"symbol\":\"ETHUSDT\",\"markPrice\":\"2510.25000000\",\"lastFundingRate\":\"-0.00012500\",\"nextFundingTime\":1795291200000,\"interestRate\":\"0.00010000\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=ETHUSDT",
+      "status": 200,
+      "body": "{\"symbol\":\"ETHUSDT\",\"lastPrice\":\"\",\"priceChangePercent\":\"-1.250\",\"volume\":\"1000.5\",\"quoteVolume\":\"2500000.00\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=ETHUSDT",
+      "status": 200,
+      "body": "{\"symbol\":\"ETHUSDT\",\"bidPrice\":\"2510.10\",\"bidQty\":\"1\",\"askPrice\":\"2510.20\",\"askQty\":\"2\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://fapi.binance.com/fapi/v1/openInterest?symbol=ETHUSDT",
+      "status": 200,
+      "body": "{\"symbol\":\"ETHUSDT\",\"openInterest\":\"1000.000\"}"
+    }
+  ],
+  "expected": {
+    "instrument_id": "binance:perp:ETHUSDT",
+    "last": null,
+    "mark": "2510.25",
+    "index": null,
+    "best_bid": "2510.1",
+    "best_ask": "2510.2",
+    "spread_pct": "0.003984",
+    "turnover_24h_quote": "2500000",
+    "volume_24h_base": "1000.5",
+    "change_24h_pct": "-1.25",
+    "funding": {
+      "instrument_id": "binance:perp:ETHUSDT",
+      "rate": "-0.000125",
+      "interval_hours": 4.0,
+      "normalized_8h_pct": "-0.025",
+      "kind": "PREDICTED",
+      "effective_time_ms": 1795291200000,
+      "next_funding_ms": 1795291200000,
+      "source": "binance.rest",
+      "as_of_ms": 1795277530000
+    },
+    "open_interest": {
+      "instrument_id": "binance:perp:ETHUSDT",
+      "base_quantity": "1000",
+      "notional_usd": "2510250",
+      "mark_price": "2510.25",
+      "source": "binance.rest",
+      "as_of_ms": 1795277530000
+    },
+    "feed_state": "LIVE",
+    "source": "binance.rest",
+    "as_of_ms": 1795277530000,
+    "data_age_ms": 0,
+    "stale": false
+  },
+  "python_requests": [
+    "GET fapi.binance.com/fapi/v1/exchangeInfo?",
+    "GET fapi.binance.com/fapi/v1/fundingInfo?",
+    "GET fapi.binance.com/fapi/v1/openInterest?symbol=ETHUSDT",
+    "GET fapi.binance.com/fapi/v1/premiumIndex?symbol=ETHUSDT",
+    "GET fapi.binance.com/fapi/v1/ticker/24hr?symbol=ETHUSDT",
+    "GET fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=ETHUSDT"
+  ]
+}
