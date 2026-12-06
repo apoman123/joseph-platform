@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import decimal
 import json
 
@@ -18,6 +19,7 @@ from joseph_execution.adapters.venues import directory
 from joseph_execution.adapters.venues import live
 from joseph_execution.adapters.venues import mexc
 from joseph_execution.adapters.venues import mexc_protobuf
+from joseph_execution.adapters.venues import ratelimit
 from joseph_execution.adapters.venues import signing
 from joseph_execution.domain import enums
 from joseph_execution.domain import errors
@@ -822,3 +824,161 @@ async def test_stream_logs_in_on_the_protobuf_endpoint() -> None:
     fill = events[-1].fill
     assert fill is not None and fill.client_order_id == CID
     assert fill.liquidity == "taker"
+
+
+@respx.mock
+async def test_zero_available_open_is_a_real_zero() -> None:
+    """``availableOpen`` 0 is reported; ``availableBalance`` fills a gap."""
+    respx.get(f"{API}/api/v1/private/account/assets").mock(
+        side_effect=[
+            _ok(
+                [
+                    {
+                        "currency": "USDT",
+                        "equity": 32.8,
+                        "availableOpen": 0,
+                        "availableBalance": 31,
+                    }
+                ]
+            ),
+            _ok([{"currency": "USDT", "equity": 32.8, "availableBalance": 31}]),
+        ]
+    )
+    adapter = _adapter()
+    assert (await adapter.account_snapshot("acct")).available_margin == 0
+    second = await adapter.account_snapshot("acct")
+    assert second.available_margin == _Decimal(31)
+
+
+@respx.mock
+async def test_flat_positions_skip_the_contract_detail() -> None:
+    """A zero-size row costs no contract detail (1 per 5 s) request."""
+    detail = _detail()
+    respx.get(f"{API}/api/v1/private/position/open_positions").mock(
+        return_value=_ok(
+            [
+                {"symbol": "ADA_USDT", "holdVol": 0, "positionType": 1},
+                {"symbol": "BTC_USDT", "holdVol": 5, "positionType": 2},
+            ]
+        )
+    )
+    (position,) = await _adapter().list_positions("acct")
+    assert position.signed_qty == _Decimal("-0.0005")
+    assert detail.call_count == 1
+    assert detail.calls.last.request.url.params["symbol"] == "BTC_USDT"
+
+
+def test_fill_without_a_taker_flag_is_a_maker_fill() -> None:
+    """Only ``isTaker``/``taker`` true makes a taker fill."""
+    row = {"id": 1, "vol": 1, "price": 1, "fee": 0}
+    size = _Decimal(1)
+    assert mexc._fill(row, CID, size, 1).liquidity == "maker"
+    assert mexc._fill({**row, "taker": True}, CID, size, 1).liquidity == (
+        "taker"
+    )
+    assert mexc._fill({**row, "isTaker": True}, CID, size, 1).liquidity == (
+        "taker"
+    )
+    flags = {"isTaker": False, "taker": True}
+    assert mexc._fill({**row, **flags}, CID, size, 1).liquidity == "maker"
+
+
+def test_zero_order_ids_are_never_mapped() -> None:
+    """``0`` and ``"0"`` are unassigned ids everywhere."""
+    adapter = _adapter()
+    session = adapter._new_session("acct", credentials.from_fields(KEYS), False)
+    assert adapter._cid(session, "manual-0", 0) == "manual-0"
+    adapter._cid(session, "manual-1", "0")
+    adapter._remember(session, "BTC_USDT", "manual-2", "0")
+    adapter._remember(session, "BTC_USDT", "manual-3", 0)
+    session.plans["55"] = "manual-4"
+    mexc._plan_update(session, {"id": 55, "orderId": "0", "state": 3}, 1)
+    assert session.order_ids == {}
+    adapter._cid(session, "manual-5", 9)
+    assert session.order_ids == {"9": "manual-5"}
+
+
+@pytest.mark.parametrize("size", [0, None])
+@respx.mock
+async def test_missing_or_zero_contract_size_is_an_invalid_lot(
+    size: object,
+) -> None:
+    """No contract size refuses the order instead of dividing by zero."""
+    respx.get(f"{API}/api/v1/contract/detail").mock(
+        return_value=_ok({**DETAIL, "contractSize": size})
+    )
+    result = await _adapter().submit_order(_request())
+    assert result.state.status is _State.REJECTED
+    assert result.state.reason is not None
+    assert result.state.reason.startswith("INVALID_LOT_SIZE")
+
+
+@respx.mock
+async def test_cancels_use_the_cancel_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Order and plan cancels draw on ``cancel``, not ``query``/``create``."""
+    assert [b.name for b in mexc.budgets()] == ["create", "cancel", "query"]
+    acquired: list[dict[str, int]] = []
+    original = ratelimit.WindowLimiter.acquire
+
+    async def record(
+        limiter: ratelimit.WindowLimiter, costs: dict[str, int]
+    ) -> None:
+        """Records the costs, then acquires them.
+
+        Args:
+            limiter: Limiter.
+            costs: Units per budget.
+        """
+        acquired.append(dict(costs))
+        await original(limiter, costs)
+
+    monkeypatch.setattr(ratelimit.WindowLimiter, "acquire", record)
+    respx.post(f"{API}/api/v1/private/planorder/cancel").mock(
+        return_value=_ok(None)
+    )
+    adapter = _adapter(
+        known=[_known(f"{CID}-sl", enums.OrderType.STOP_MARKET, "plan:55")]
+    )
+    state = await adapter.cancel_order("acct", f"{CID}-sl")
+    assert state.status is _State.CANCELED
+    assert {"cancel": 1} in acquired and {"query": 1} not in acquired
+
+
+class _SilentConnection:
+    """A connection that never answers."""
+
+    def __init__(self) -> None:
+        """Initializes the connection."""
+        self.sent: list[str] = []
+
+    async def send(self, message: str) -> None:
+        """Records a frame.
+
+        Args:
+            message: Frame.
+        """
+        self.sent.append(message)
+
+    async def recv(self) -> str:
+        """Waits forever.
+
+        Returns:
+            Never.
+        """
+        await asyncio.Event().wait()
+        return ""
+
+
+async def test_login_wait_is_bounded_by_the_idle_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A login answer that never comes times out like Rust's."""
+    monkeypatch.setattr(mexc, "IDLE_TIMEOUT_S", 0.01)
+    adapter = _adapter()
+    session = adapter._new_session("acct", credentials.from_fields(KEYS), False)
+    connection = _SilentConnection()
+    with pytest.raises(errors.AdapterUnavailableError, match="timed out"):
+        await adapter._stream_spec(session).on_open(connection)
+    assert json.loads(connection.sent[0])["method"] == "login"
