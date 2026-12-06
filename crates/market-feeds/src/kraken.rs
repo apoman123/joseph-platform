@@ -23,7 +23,8 @@ use joseph_contracts::{
     Candle, FeedState, Instrument, MarketType, Source, Timeframe, Transport, Venue,
 };
 use joseph_market_core::{
-    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError, Series,
+    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError,
+    POLL_SETTLE_MS, Series,
 };
 use serde::Deserialize;
 use serde_json::{Number, Value};
@@ -252,6 +253,11 @@ impl MarketDataPort for Kraken {
             history_page: PAGE,
             live: LiveMode::NativeWebSocket,
         })
+    }
+
+    /// Returns [`POLL_SETTLE_MS`]: the venue's REST candles lag the bar's end.
+    fn settle_ms(&self, _instrument: &Instrument) -> u64 {
+        POLL_SETTLE_MS
     }
 
     /// Reports live REST provenance for Kraken history.

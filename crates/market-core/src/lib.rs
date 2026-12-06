@@ -41,8 +41,9 @@ const MAX_REFRESH_ROUNDS: usize = 64;
 /// stays open, so that a lagging venue's last values are in it: Coinbase's
 /// candles lag the minute, and a bar finalized at the boundary was revised
 /// six seconds later in the cutover rehearsal. The Python service applies
-/// the same delay (`POLL_SETTLE_MS`). Stream recovery of a polled series
-/// repairs only the bars settled by then.
+/// the same delay (`POLL_SETTLE_MS`). Providers report it through
+/// [`MarketDataPort::settle_ms`]; stream recovery repairs only settled bars
+/// and history batches do not report a settling bar as a gap.
 pub const POLL_SETTLE_MS: u64 = 15_000;
 
 /// A stream of validated candles or recoverable feed errors.
@@ -212,6 +213,14 @@ pub trait MarketDataPort: Send + Sync {
         PriceAdjustment::Raw
     }
 
+    /// Returns how long after its end a REST bar of `instrument` stays open
+    /// while the venue's data settles ([`POLL_SETTLE_MS`] for the polled
+    /// venues whose candles lag), or zero for bars final at their end. A
+    /// settling bar is live, not a gap.
+    fn settle_ms(&self, _instrument: &Instrument) -> u64 {
+        0
+    }
+
     /// Reads the current daily factors of `instrument` for the sessions in
     /// `[start_ms, end_ms)`, or returns None when the provider reports no
     /// factors; adjusted history then rebases once per epoch.
@@ -350,7 +359,11 @@ impl Market {
         } else {
             first
         };
-        let gaps = closed_gaps(&candles, coverage_start, end.min(current));
+        // A bar whose venue data is still settling is live, not a gap.
+        let settled = timeframe
+            .floor(as_of_ms.saturating_sub(self.provider.settle_ms(&series.instrument)))
+            .unwrap_or(current);
+        let gaps = closed_gaps(&candles, coverage_start, end.min(settled));
         let (feed_state, source) = self.provider.history_provenance(&series);
         Ok(CandleBatch {
             schema_version: 1,
@@ -623,10 +636,7 @@ impl Market {
             // the live stream. Some venues replay a snapshot of older bars on
             // subscribe; forwarding them would move clients backwards in time.
             let stream_floor = repair_start;
-            let settle_ms = match app.provider.validate(&series).map(|caps| caps.live) {
-                Ok(LiveMode::Polling { .. }) => POLL_SETTLE_MS,
-                _ => 0,
-            };
+            let settle_ms = app.provider.settle_ms(&series.instrument);
             loop {
                 let failure = match app.provider.connect(series.clone()).await {
                     Ok(mut upstream) => {
@@ -1249,6 +1259,11 @@ mod tests {
             (FeedState::Poll, Source::BINANCE_REST)
         }
 
+        /// Returns the polled venues' settle delay.
+        fn settle_ms(&self, _instrument: &Instrument) -> u64 {
+            POLL_SETTLE_MS
+        }
+
         /// Returns the settled first bar and the unsettled second one.
         fn history(
             &self,
@@ -1291,8 +1306,9 @@ mod tests {
         }
     }
 
-    /// Resumes a polled stream without waiting for the bar that has not
-    /// settled yet, instead of failing its repair.
+    /// Serves a bar that has not settled yet as live, not as a gap, and
+    /// resumes the polled stream without waiting for it instead of failing
+    /// its repair.
     #[tokio::test]
     async fn polled_streams_repair_only_settled_bars() {
         let market = Market::new(Arc::new(Unsettled), Arc::new(JustClosed));
@@ -1300,6 +1316,13 @@ mod tests {
             instrument: "binance:spot:BTCUSDT".parse().unwrap(),
             timeframe: Timeframe::Minute,
         };
+        let batch = market
+            .history(series.clone(), HistoryQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(batch.candles.len(), 2);
+        assert!(!batch.candles[1].is_final);
+        assert!(batch.gaps.is_empty() && batch.complete);
         let mut stream = market.subscribe(series).unwrap();
         let first = tokio::time::timeout(Duration::from_secs(2), stream.next())
             .await

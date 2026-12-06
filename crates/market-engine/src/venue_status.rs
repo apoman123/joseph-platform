@@ -345,6 +345,11 @@ impl MarketDataPort for Tracked {
         self.inner.volume(instrument)
     }
 
+    /// Returns the venue's settle delay for `instrument`.
+    fn settle_ms(&self, instrument: &Instrument) -> u64 {
+        self.inner.settle_ms(instrument)
+    }
+
     /// Returns the venue's provenance of `series`.
     fn history_provenance(&self, series: &Series) -> (FeedState, Source) {
         self.inner.history_provenance(series)

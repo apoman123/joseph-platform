@@ -55,6 +55,13 @@ impl MarketRouter {
 }
 
 impl MarketDataPort for MarketRouter {
+    /// Returns the routed provider's settle delay for `instrument`, or zero
+    /// for an unrouted one.
+    fn settle_ms(&self, instrument: &Instrument) -> u64 {
+        self.provider(instrument)
+            .map_or(0, |provider| provider.settle_ms(instrument))
+    }
+
     /// Returns the routed provider's capabilities for `instrument`.
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         self.provider(instrument)?.capabilities(instrument)

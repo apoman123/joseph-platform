@@ -571,6 +571,11 @@ impl MarketDataPort for Aggregated {
         self.inner.volume(instrument)
     }
 
+    /// Returns the wrapped provider's settle delay for `instrument`.
+    fn settle_ms(&self, instrument: &Instrument) -> u64 {
+        self.inner.settle_ms(instrument)
+    }
+
     /// Returns the provenance of `series`, or of its child series when it is
     /// folded: the batch keeps the venue's label, as in Python, while each
     /// folded bar names its child timeframe.

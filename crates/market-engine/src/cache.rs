@@ -457,7 +457,10 @@ impl CachedMarketData {
     ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
         let timeframe = window.series.timeframe;
         let now = self.clock.now_ms();
-        let current = timeframe.floor(now).unwrap_or(window.to_ms);
+        // A bar whose venue data is still settling is served like the open
+        // bar, from the live edge.
+        let settled = now.saturating_sub(self.inner.settle_ms(&window.series.instrument));
+        let current = timeframe.floor(settled).unwrap_or(window.to_ms);
         let closed_end = window.to_ms.min(current).max(window.from_ms);
         self.retain_epoch(key).await?;
         let mut bars: BTreeMap<u64, Candle> = BTreeMap::new();
@@ -694,6 +697,11 @@ impl MarketDataPort for CachedMarketData {
     /// Returns the wrapped provider's history provenance for `series`.
     fn history_provenance(&self, series: &Series) -> (FeedState, Source) {
         self.inner.history_provenance(series)
+    }
+
+    /// Returns the wrapped provider's settle delay for `instrument`.
+    fn settle_ms(&self, instrument: &Instrument) -> u64 {
+        self.inner.settle_ms(instrument)
     }
 
     /// Serves `window` through memory and the store, or straight from the
