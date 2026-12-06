@@ -408,7 +408,7 @@ def bench_market(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:  # n
         if s.venue not in excluded
     ]
     venues = ",".join(v for v in rh_common.VENUES if v not in excluded)
-    series = [
+    channels = [
         (instrument, tf)
         for instrument, tf in STREAM_SERIES
         if instrument.split(":", 1)[0] not in excluded
@@ -488,7 +488,7 @@ def bench_market(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:  # n
                 metrics["errors"] = errors
             with Sampler(service.pid) as loaded:
                 metrics["fan_out"] = fan_out(
-                    url, token, args.clients, args.stream_seconds, series
+                    url, token, args.clients, args.stream_seconds, channels
                 )
             metrics["streaming"] = loaded.summary()
             service.stop()
