@@ -17,7 +17,7 @@
 use crate::{Clock, MarketError, calendar::ExchangeCalendar};
 use futures_util::future::BoxFuture;
 use joseph_contracts::{Candle, Instrument, Timeframe};
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     future::Future,
@@ -55,6 +55,21 @@ pub fn today_start(calendar: Option<&ExchangeCalendar>, now_ms: u64) -> u64 {
         .unwrap_or(now_ms - now_ms % DAY_MS)
 }
 
+/// Significant digits of Python's default decimal context, in which the
+/// Market service derives and applies adjustment factors.
+const PYTHON_DIGITS: u32 = 28;
+
+/// Rounds an adjustment result as the Market service's Python arithmetic
+/// does: to 28 significant digits, ties to even, without trailing zeros.
+/// `rust_decimal` keeps up to 29 digits, so without this a factor-scaled
+/// price would differ from Python's in its last digit.
+pub fn python_rounded(value: Decimal) -> Decimal {
+    value
+        .round_sf_with_strategy(PYTHON_DIGITS, RoundingStrategy::MidpointNearestEven)
+        .unwrap_or(value)
+        .normalize()
+}
+
 /// Derives factors from the `raw` and provider-`adjusted` daily closes of
 /// the same instrument and sessions. Returns DataError when the observations
 /// differ in identity or sessions, are not daily, or have a nonpositive close.
@@ -85,7 +100,7 @@ pub fn daily_factors(raw: &[Candle], adjusted: &[Candle]) -> Result<Factors, Mar
                 .close
                 .checked_div(bar.close)
                 .ok_or(MarketError::DataError("invalid daily adjustment evidence"))?;
-            Ok((*start, factor))
+            Ok((*start, python_rounded(factor)))
         })
         .collect()
 }
@@ -301,18 +316,17 @@ impl DailyPriceNormalizer {
             .zip(days)
             .map(|(mut bar, day)| {
                 let factor = selected.get(&day).copied().unwrap_or(Decimal::ONE);
-                bar.open *= factor;
-                bar.high *= factor;
-                bar.low *= factor;
-                bar.close *= factor;
+                for price in [&mut bar.open, &mut bar.high, &mut bar.low, &mut bar.close] {
+                    *price = python_rounded(*price * factor);
+                }
                 if split_volume {
                     bar.base_volume = bar
                         .base_volume
                         .checked_div(factor)
-                        .unwrap_or(bar.base_volume);
+                        .map_or(bar.base_volume, python_rounded);
                     bar.taker_buy_base_volume = bar
                         .taker_buy_base_volume
-                        .map(|volume| volume.checked_div(factor).unwrap_or(volume));
+                        .map(|volume| volume.checked_div(factor).map_or(volume, python_rounded));
                 }
                 if day < current {
                     bar.source = bar.source.adjusted();
@@ -653,6 +667,45 @@ mod tests {
         assert_eq!(adjusted[0].close, Decimal::from(25));
         assert_eq!(adjusted[0].base_volume, Decimal::from(40));
         assert_eq!(adjusted[0].taker_buy_base_volume, Some(Decimal::from(16)));
+    }
+
+    /// Derives and applies non-terminating factors with the digits of the
+    /// Market service's Python decimal context (28 significant, ties to
+    /// even). The expected strings are what Python prints for
+    /// `Decimal(4) / Decimal(3)`, `Decimal(7) * factor` and `Decimal(10) /
+    /// factor`.
+    #[tokio::test]
+    async fn factors_round_like_the_python_decimal_context() {
+        let raw = [bar(BEFORE, "3", Timeframe::Day)];
+        let adjusted = [bar(BEFORE, "4", Timeframe::Day)];
+        let factors = daily_factors(&raw, &adjusted).unwrap();
+        assert_eq!(
+            factors[&BEFORE].to_string(),
+            "1.333333333333333333333333333"
+        );
+        let normalizer = DailyPriceNormalizer::new(clock(NOW));
+        let load = |_: u64, _: u64| {
+            let factors = factors.clone();
+            async move { Ok(factors) }
+        };
+        let mut minute = bar(BEFORE, "7", Timeframe::Minute);
+        minute.base_volume = 10.into();
+        let scaled = normalizer
+            .adjust(vec![minute], &XTAI, load, true)
+            .await
+            .unwrap();
+        assert_eq!(scaled[0].close.to_string(), "9.333333333333333333333333331");
+        assert_eq!(
+            scaled[0].base_volume.to_string(),
+            "7.500000000000000000000000002"
+        );
+        let third = daily_factors(
+            &[bar(BEFORE, "3", Timeframe::Day)],
+            &[bar(BEFORE, "2", Timeframe::Day)],
+        )
+        .unwrap()[&BEFORE];
+        assert_eq!(third.to_string(), "0.6666666666666666666666666667");
+        assert_eq!(python_rounded(Decimal::from(3) * third).to_string(), "2");
     }
 
     /// Keeps native live prices without any daily lookup.

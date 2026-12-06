@@ -53,7 +53,7 @@ use joseph_market_core::{
     MarketError, Series, Span,
     calendar::XNYS,
     coverage::{candle_coverage, subtract_spans},
-    price_basis::{DailyPriceNormalizer, Factors, daily_factors},
+    price_basis::{DailyPriceNormalizer, Factors, daily_factors, python_rounded},
     session_bars::{BarReceipt, BarValues, aggregate, is_intraday, session_candle},
 };
 use rust_decimal::Decimal;
@@ -919,8 +919,11 @@ impl Inner {
                 .iter()
                 .map(|trade| {
                     let mut trade = trade.clone();
-                    trade.price *= factor;
-                    trade.size = trade.size.checked_div(factor).unwrap_or(trade.size);
+                    trade.price = python_rounded(trade.price * factor);
+                    trade.size = trade
+                        .size
+                        .checked_div(factor)
+                        .map_or(trade.size, python_rounded);
                     trade
                 })
                 .collect();

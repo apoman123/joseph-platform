@@ -151,6 +151,48 @@ async def test_normalization_preserves_tape_and_shares_factor_reads() -> None:
     assert len(month) == 1 and month[0].high == _D("25.5")
 
 
+async def test_factors_round_like_the_python_decimal_context() -> None:
+    """Pin the digits of non-terminating factors that Rust must reproduce.
+
+    The Rust port (``factors_round_like_the_python_decimal_context`` in
+    ``crates/market-core/src/price_basis.rs``) asserts the same strings.
+
+    Returns:
+        None after verifying 28 significant digits, ties to even.
+    """
+    factors = price_adjustments.daily_factors(
+        [_bar(_BEFORE, "3", tf=_TF.D1)], [_bar(_BEFORE, "4", tf=_TF.D1)]
+    )
+    assert str(factors[_BEFORE]) == "1.333333333333333333333333333"
+
+    async def load(start: int, end: int) -> Mapping[int, decimal.Decimal]:
+        """Return the derived factor.
+
+        Args:
+            start: Unused inclusive UTC milliseconds.
+            end: Unused exclusive UTC milliseconds.
+
+        Returns:
+            The factor of the fixture session.
+        """
+        del start, end
+        return factors
+
+    normalizer = price_adjustments.DailyPriceNormalizer(
+        clock_lib.ManualClock(_NOW)
+    )
+    (scaled,) = await normalizer.adjust(
+        [_bar(_BEFORE, "7")], load, split_volume=True
+    )
+    assert str(scaled.close) == "9.333333333333333333333333331"
+    assert str(scaled.base_volume) == "7.500000000000000000000000002"
+    third = price_adjustments.daily_factors(
+        [_bar(_BEFORE, "3", tf=_TF.D1)], [_bar(_BEFORE, "2", tf=_TF.D1)]
+    )[_BEFORE]
+    assert str(third) == "0.6666666666666666666666666667"
+    assert _D(3) * third == _D(2)
+
+
 async def _unexpected_daily_lookup(
     start: int, end: int
 ) -> Mapping[int, decimal.Decimal]:
