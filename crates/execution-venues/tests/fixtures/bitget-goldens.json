@@ -1,5 +1,4846 @@
 {
  "now_ms": 1795000000000,
  "account_id": "acct",
- "cases": []
+ "cases": [
+  {
+   "name": "gate_off_refuses_trading_but_reads",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": false
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "bitget:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "bitget: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "bitget: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "11.13919278",
+      "available_margin": "8.25",
+      "currency": "USD",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "1288888888888888888",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1795000000500
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "sFtiFF6s4AEZaQXxSKDh4td+EHNMaqDW1JrRxmkxRb8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountEquity\": \"11.13919278\", \"usdtEquity\": \"11.13921165\", \"effEquity\": \"10.5\", \"imr\": \"2.25\", \"assets\": []}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/cancel-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "4B+49E9kfPInOoxcQrJvjrO6ENt6Iakht/i+OjHl1cs=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"clientOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"cancelled\", \"side\": \"buy\", \"cumExecQty\": \"0\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no_credentials",
+   "venue": "bitget",
+   "credentials": null,
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "No API credentials are stored for this account."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "bitget: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "bitget: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "incomplete_credentials",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": " "
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "bitget credentials are incomplete; missing api_secret, passphrase"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "bitget credentials are incomplete; missing api_secret, passphrase; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "negotiation_uses_configured_leverage",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "MAINNET: orders go to the real bitget market.",
+       "Unified Trading Account (unified), one-way mode (verified).",
+       "Stop orders are Bitget trigger (strategy) orders."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "HEALTHY"
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "MAINNET: orders go to the real bitget market.",
+       "Unified Trading Account (unified), one-way mode (verified).",
+       "Stop orders are Bitget trigger (strategy) orders."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1288888888888888888",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountMode\": \"unified\", \"holdMode\": \"one_way_mode\", \"symbolConfigList\": [{\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"marginMode\": \"crossed\", \"leverage\": \"3\"}, {\"category\": \"SPOT\", \"symbol\": \"ETHUSDT\", \"marginMode\": \"isolated\", \"leverage\": \"2\"}]}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "Tk5joGNzqyR+tXIgE7eIWo6kZ8SsU9MvdCAQPyvnuaU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"no\",\"orderType\":\"limit\",\"price\":\"50000\",\"timeInForce\":\"gtc\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "demo_trading_sends_paptrading",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase",
+    "environment": "demo"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "SANDBOX: orders go to Bitget demo trading (paptrading); no real funds.",
+       "Unified Trading Account (unified), one-way mode (verified).",
+       "Stop orders are Bitget trigger (strategy) orders."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "11.13919278",
+      "available_margin": "8.25",
+      "currency": "USD",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US",
+      "paptrading": "1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountMode\": \"unified\", \"holdMode\": \"one_way_mode\", \"symbolConfigList\": [{\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"marginMode\": \"crossed\", \"leverage\": \"3\"}, {\"category\": \"SPOT\", \"symbol\": \"ETHUSDT\", \"marginMode\": \"isolated\", \"leverage\": \"2\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "sFtiFF6s4AEZaQXxSKDh4td+EHNMaqDW1JrRxmkxRb8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US",
+      "paptrading": "1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountEquity\": \"11.13919278\", \"usdtEquity\": \"11.13921165\", \"effEquity\": \"10.5\", \"imr\": \"2.25\", \"assets\": []}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "hedge_mode_and_failed_probe_cache",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "UNSUPPORTED: the Bitget account uses hedge mode; switch to one-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "UNSUPPORTED: the Bitget account uses hedge mode; switch to one-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "advance",
+     "args": {
+      "seconds": 31.0
+     },
+     "result": null
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "UNSUPPORTED: the Bitget account uses hedge mode; switch to one-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountMode\": \"unified\", \"holdMode\": \"hedge_mode\", \"symbolConfigList\": [{\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"marginMode\": \"crossed\", \"leverage\": \"3\"}, {\"category\": \"SPOT\", \"symbol\": \"ETHUSDT\", \"marginMode\": \"isolated\", \"leverage\": \"2\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountMode\": \"unified\", \"holdMode\": \"hedge_mode\", \"symbolConfigList\": [{\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"marginMode\": \"crossed\", \"leverage\": \"3\"}, {\"category\": \"SPOT\", \"symbol\": \"ETHUSDT\", \"marginMode\": \"isolated\", \"leverage\": \"2\"}]}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "classic_account_refused",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "AUTH_SCOPE_MISSING: permission missing: this is a Classic account; Joseph trades Bitget Unified Trading Accounts (upgrade the account to UTA)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"25245\", \"msg\": \"UTA only\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "account_upgrading",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "VENUE_UNAVAILABLE: the Bitget account is upgrading; retry when it finishes"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountMode\": \"upgrading\", \"holdMode\": \"one_way_mode\", \"symbolConfigList\": [{\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"marginMode\": \"crossed\", \"leverage\": \"3\"}, {\"category\": \"SPOT\", \"symbol\": \"ETHUSDT\", \"marginMode\": \"isolated\", \"leverage\": \"2\"}]}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "invalid_key",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "AUTH_SCOPE_MISSING: permission missing: the API key, passphrase, IP whitelist or UTA trade permission was refused (Apikey does not exist (40037))"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 401,
+      "headers": {},
+      "body": "{\"code\": \"40037\", \"msg\": \"Apikey does not exist\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unhealthy_venue",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "Venue health check failed: ORDER_UNKNOWN: bitget could not confirm the request (502); outcome unknown"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 502,
+      "headers": {},
+      "body": "<html>busy</html>"
+     }
+    }
+   ]
+  },
+  {
+   "name": "limit_submit_configures_once",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "10",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1288888888888888888",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "10",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "exchange_order_id": "1288888888888888889",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/account/set-leverage",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "kfIdo7SxKabEmwgjYZ65aT9myXinJf82951com1Fbb0=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"leverage\":\"10\",\"marginMode\":\"crossed\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "MbkGm78Dc6AxIzwxYwiT6pBg7Xr6qJjKmQuXZ+4rGBQ=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"no\",\"orderType\":\"limit\",\"price\":\"50000\",\"timeInForce\":\"post_only\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "K4r4yehvTmMZN42ElNprWDaod2S+Pqe5hO5UOIX25qo=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"t10123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"no\",\"orderType\":\"limit\",\"price\":\"50000\",\"timeInForce\":\"gtc\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1288888888888888889\", \"clientOid\": \"t10123456789abcdef0123456789abcd\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "isolated_sell_sets_pos_side",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0100",
+      "time_in_force": "IOC",
+      "reduce_only": false,
+      "limit_price": "95000.50",
+      "leverage": "5",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1288888888888888888",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "manual-1",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "FOK",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "5",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "manual-1",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/account/set-leverage",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "wOvtgn0jl1aPwHhF4D8FOPDzdFJJyxHA3FrYRBH903g=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"leverage\":\"5\",\"marginMode\":\"isolated\",\"posSide\":\"short\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "yBaE1lolcMMPG7CAkgbjOqVLj4BjOTa9dlvgkjK2ojg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.01\",\"side\":\"sell\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"isolated\",\"reduceOnly\":\"no\",\"orderType\":\"limit\",\"price\":\"95000.5\",\"timeInForce\":\"ioc\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "zBSZgRazt65gWzijOpMmDbg3err1di1FtRz7JxT0P2A=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"manual-1\",\"marginMode\":\"isolated\",\"reduceOnly\":\"no\",\"orderType\":\"limit\",\"price\":\"50000\",\"timeInForce\":\"fok\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "market_reduce_only",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1288888888888888888",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "c4KiiIoGKNxo0PBs8+eU70NQ0AdB30DQHikHOp1TU3M=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"sell\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "stop_market_on_mark_is_a_trigger_order",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "side": "sell",
+      "order_type": "stop_market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross",
+      "trigger_price": "45000",
+      "trigger_basis": "mark"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+       "exchange_order_id": "trigger:77",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-strategy-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "qmPoYFSSGt2/IuQLb+uMQy4gmxOWerVi5sZtyz2TuY8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"sell\",\"clientOid\":\"s0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"type\":\"trigger\",\"triggerBy\":\"mark\",\"triggerPrice\":\"45000\",\"triggerOrderType\":\"market\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"77\", \"clientOid\": \"s0123456789abcdef0123456789abcd\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "stop_limit_on_last_configures",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "stop_limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "51500",
+      "leverage": "2",
+      "margin_mode": "cross",
+      "trigger_price": "51000",
+      "trigger_basis": "last"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "trigger:78",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/account/set-leverage",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "Yw3zJxb3p3ajtwIFuA9BjCLFZJlRY3CAjKcsUpOj84k=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"leverage\":\"2\",\"marginMode\":\"crossed\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-strategy-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "oWL3SAyVD4+3xVaQL90En3CrpuN07H6h1wC27vo5U78=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"no\",\"type\":\"trigger\",\"triggerBy\":\"market\",\"triggerPrice\":\"51000\",\"triggerOrderType\":\"limit\",\"triggerOrderPrice\":\"51500\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"78\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "refused_before_sending",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "post-only market orders are not possible",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "DAY",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "bitget does not support limit DAY orders; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:spot:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "bitget trades perpetuals only; got 'bitget:spot:BTCUSDT'",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "venue_rejections_and_errors",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INSUFFICIENT_MARGIN: Insufficient balance (43012)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "AUTH_SCOPE_MISSING: permission missing: the API key, passphrase, IP whitelist or UTA trade permission was refused (Apikey does not exist (40037))",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "AUTH_SCOPE_MISSING: permission missing: this is a Classic account; Joseph trades Bitget Unified Trading Accounts (upgrade the account to UTA)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: Parameter verification exception (40808)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "NOT_FOUND: The order does not exist (43001)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "bitget throttled: Too many requests (429)",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "bitget rejected the request timestamp (Request timestamp expired (40008)); not executed",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "bitget could not confirm the request (40010); outcome unknown",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "bitget could not confirm the request (50001); outcome unknown",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "bitget rate limit hit (HTTP 429); request not executed",
+      "retryable": true,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"43012\", \"msg\": \"Insufficient balance\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 401,
+      "headers": {},
+      "body": "{\"code\": \"40037\", \"msg\": \"Apikey does not exist\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"25245\", \"msg\": \"UTA only\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"40808\", \"msg\": \"Parameter verification exception\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"43001\", \"msg\": \"The order does not exist\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"429\", \"msg\": \"Too many requests\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"40008\", \"msg\": \"Request timestamp expired\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"40010\", \"msg\": \"Request timed out\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 500,
+      "headers": {},
+      "body": "{\"code\": \"50001\", \"msg\": \"Internal error\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      },
+      "body": ""
+     }
+    }
+   ]
+  },
+  {
+   "name": "duplicate_client_id_resolves",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1288888888888888888",
+       "status": "PARTIALLY_FILLED",
+       "filled_base": "0.001",
+       "reason": null,
+       "ts_ms": 1795000000500
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"25212\", \"msg\": \"Duplicate clientOid\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"partially_filled\", \"side\": \"buy\", \"cumExecQty\": \"0.001\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "duplicate_of_unknown_order",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "bitget:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "CONFLICT: Duplicate clientOid (45034)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/place-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CluJ/pjmhMLQwMIhhQmMG/VKawToRLefcAAjzc3SSkw=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"qty\":\"0.002\",\"side\":\"buy\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"marginMode\":\"crossed\",\"reduceOnly\":\"yes\",\"orderType\":\"market\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"45034\", \"msg\": \"Duplicate clientOid\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"43001\", \"msg\": \"The order does not exist\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_pending_while_working",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "bitget:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "1288888888888888888",
+      "status": "CANCEL_PENDING",
+      "filled_base": "0",
+      "reason": "cancel accepted",
+      "ts_ms": 1795000000500
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/cancel-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "4B+49E9kfPInOoxcQrJvjrO6ENt6Iakht/i+OjHl1cs=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"clientOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"live\", \"side\": \"buy\", \"cumExecQty\": \"0\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_lost_race_reports_fill",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "1288888888888888888",
+      "status": "FILLED",
+      "filled_base": "0.002",
+      "reason": null,
+      "ts_ms": 1795000000500
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/cancel-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "4B+49E9kfPInOoxcQrJvjrO6ENt6Iakht/i+OjHl1cs=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"clientOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"25204\", \"msg\": \"Order does not exist\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"filled\", \"side\": \"buy\", \"cumExecQty\": \"0.002\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_without_readback",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": null,
+      "status": "CANCEL_PENDING",
+      "filled_base": "0",
+      "reason": "cancel accepted by bitget",
+      "ts_ms": 1795000000000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/cancel-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "4B+49E9kfPInOoxcQrJvjrO6ENt6Iakht/i+OjHl1cs=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"clientOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_trigger_order",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "trigger:77",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1795000000900
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/cancel-strategy-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "tSZOEkAcGYKRnFj+DNGBMdBBTplmPZvwhec1jGLQwss=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"clientOid\":\"s0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"77\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "8duUhb4NrI9UhtdC5boR+J0nHjZriq6WqxL8OuyIszU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"orderId\": \"77\", \"clientOid\": \"other\", \"symbol\": \"BTCUSDT\", \"status\": \"cancelled\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000900\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/history-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "CkKjfj4wiIXNj6JQoBX1S43paCprLkeaiOY2QiAQROE=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"orderId\": \"77\", \"clientOid\": \"s0123456789abcdef0123456789abcd\", \"symbol\": \"BTCUSDT\", \"status\": \"cancelled\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000900\"}]}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "queries",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "bitget:perp:BTCUSDT",
+     "order_type": "stop_limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "1288888888888888888",
+      "status": "CANCELED",
+      "filled_base": "0.001",
+      "reason": "user",
+      "ts_ms": 1795000000500
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "manual-2"
+     },
+     "result": null
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "trigger:77",
+      "status": "ACKNOWLEDGED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1795000000900
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"cancelled\", \"side\": \"buy\", \"cumExecQty\": \"0.001\", \"avgPrice\": \"0\", \"cancelReason\": \"user\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=manual-2",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "NloqK23ZGCK/xWbKzJnwVCs8srb2tlYCwQepw+Hm1QE=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"43001\", \"msg\": \"The order does not exist\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "8duUhb4NrI9UhtdC5boR+J0nHjZriq6WqxL8OuyIszU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": [{\"orderId\": \"77\", \"clientOid\": \"s0123456789abcdef0123456789abcd\", \"symbol\": \"BTCUSDT\", \"status\": \"pending\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000900\"}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "amend_limit",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "bitget:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "49000.5",
+      "quantity_base": "0.003"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "1288888888888888888",
+      "status": "ACKNOWLEDGED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1795000000500
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "manual-3",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "NOT_FOUND",
+      "message": "modified order not found",
+      "retryable": false,
+      "details": {
+       "venue": "bitget",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "trigger_price": "1"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "UNSUPPORTED",
+      "message": "trigger orders are cancelled and re-placed, not modified",
+      "retryable": false,
+      "details": {
+       "venue": "bitget",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "UNSUPPORTED",
+      "message": "trigger orders are cancelled and re-placed, not modified",
+      "retryable": false,
+      "details": {
+       "venue": "bitget",
+       "venue_code": null
+      }
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/modify-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "m5MEurEJP4OJIRDpMrikTejR+RVXctN0QUkPjDy1yuo=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"clientOid\":\"j0123456789abcdef0123456789abcd\",\"autoCancel\":\"no\",\"symbol\":\"BTCUSDT\",\"price\":\"49000.5\",\"qty\":\"0.003\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"live\", \"side\": \"buy\", \"cumExecQty\": \"0\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/trade/modify-order",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "TD96EifDlVWtnbHc6zXHx19ssxn4Ly174I+1DbWayXs=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"clientOid\":\"manual-3\",\"autoCancel\":\"no\",\"price\":\"1\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"2\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=manual-3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "Ds7vmtrnhLAY0Cq1xc9RvIdN4+gc/XTSi7aeawkwrr0=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "reads",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "5",
+      "available_margin": "0",
+      "currency": "USD",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    },
+    {
+     "op": "list_positions",
+     "args": {},
+     "result": [
+      {
+       "instrument_id": "bitget:perp:BTCUSDT",
+       "signed_qty": "-0.2",
+       "entry_price": "95000.1",
+       "unmanaged_note": null
+      }
+     ]
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": [
+      {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1288888888888888888",
+       "status": "PARTIALLY_FILLED",
+       "filled_base": "0.001",
+       "reason": null,
+       "ts_ms": 1795000000500
+      },
+      {
+       "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+       "exchange_order_id": "trigger:77",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      }
+     ]
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": [
+      {
+       "client_order_id": "",
+       "exchange_order_id": "trigger:78",
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 0
+      }
+     ]
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 0
+     },
+     "result": [
+      {
+       "exchange_fill_id": "120000",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990000000
+      },
+      {
+       "exchange_fill_id": "120100",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990000000
+      },
+      {
+       "exchange_fill_id": "120043",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990001000
+      },
+      {
+       "exchange_fill_id": "120086",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990002000
+      },
+      {
+       "exchange_fill_id": "120029",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990003000
+      },
+      {
+       "exchange_fill_id": "120072",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990004000
+      },
+      {
+       "exchange_fill_id": "120015",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990005000
+      },
+      {
+       "exchange_fill_id": "120058",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990006000
+      },
+      {
+       "exchange_fill_id": "120001",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990007000
+      },
+      {
+       "exchange_fill_id": "120044",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990008000
+      },
+      {
+       "exchange_fill_id": "120087",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990009000
+      },
+      {
+       "exchange_fill_id": "120030",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990010000
+      },
+      {
+       "exchange_fill_id": "120073",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990011000
+      },
+      {
+       "exchange_fill_id": "120016",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990012000
+      },
+      {
+       "exchange_fill_id": "120059",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990013000
+      },
+      {
+       "exchange_fill_id": "120002",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990014000
+      },
+      {
+       "exchange_fill_id": "120045",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990015000
+      },
+      {
+       "exchange_fill_id": "120088",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990016000
+      },
+      {
+       "exchange_fill_id": "120031",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990017000
+      },
+      {
+       "exchange_fill_id": "120074",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990018000
+      },
+      {
+       "exchange_fill_id": "120017",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990019000
+      },
+      {
+       "exchange_fill_id": "120060",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990020000
+      },
+      {
+       "exchange_fill_id": "120003",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990021000
+      },
+      {
+       "exchange_fill_id": "120046",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990022000
+      },
+      {
+       "exchange_fill_id": "120089",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990023000
+      },
+      {
+       "exchange_fill_id": "120032",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990024000
+      },
+      {
+       "exchange_fill_id": "120075",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990025000
+      },
+      {
+       "exchange_fill_id": "120018",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990026000
+      },
+      {
+       "exchange_fill_id": "120061",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990027000
+      },
+      {
+       "exchange_fill_id": "120004",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990028000
+      },
+      {
+       "exchange_fill_id": "120047",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990029000
+      },
+      {
+       "exchange_fill_id": "120090",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990030000
+      },
+      {
+       "exchange_fill_id": "120033",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990031000
+      },
+      {
+       "exchange_fill_id": "120076",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990032000
+      },
+      {
+       "exchange_fill_id": "120019",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990033000
+      },
+      {
+       "exchange_fill_id": "120062",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990034000
+      },
+      {
+       "exchange_fill_id": "120005",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990035000
+      },
+      {
+       "exchange_fill_id": "120048",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990036000
+      },
+      {
+       "exchange_fill_id": "120091",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990037000
+      },
+      {
+       "exchange_fill_id": "120034",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990038000
+      },
+      {
+       "exchange_fill_id": "120077",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990039000
+      },
+      {
+       "exchange_fill_id": "120020",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990040000
+      },
+      {
+       "exchange_fill_id": "120063",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990041000
+      },
+      {
+       "exchange_fill_id": "120006",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990042000
+      },
+      {
+       "exchange_fill_id": "120049",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990043000
+      },
+      {
+       "exchange_fill_id": "120092",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990044000
+      },
+      {
+       "exchange_fill_id": "120035",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990045000
+      },
+      {
+       "exchange_fill_id": "120078",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990046000
+      },
+      {
+       "exchange_fill_id": "120021",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990047000
+      },
+      {
+       "exchange_fill_id": "120064",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990048000
+      },
+      {
+       "exchange_fill_id": "120007",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990049000
+      },
+      {
+       "exchange_fill_id": "120050",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990050000
+      },
+      {
+       "exchange_fill_id": "120093",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990051000
+      },
+      {
+       "exchange_fill_id": "120036",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990052000
+      },
+      {
+       "exchange_fill_id": "120079",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990053000
+      },
+      {
+       "exchange_fill_id": "120022",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990054000
+      },
+      {
+       "exchange_fill_id": "120065",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990055000
+      },
+      {
+       "exchange_fill_id": "120008",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990056000
+      },
+      {
+       "exchange_fill_id": "120051",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990057000
+      },
+      {
+       "exchange_fill_id": "120094",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990058000
+      },
+      {
+       "exchange_fill_id": "120037",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990059000
+      },
+      {
+       "exchange_fill_id": "120080",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990060000
+      },
+      {
+       "exchange_fill_id": "120023",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990061000
+      },
+      {
+       "exchange_fill_id": "120066",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990062000
+      },
+      {
+       "exchange_fill_id": "120009",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990063000
+      },
+      {
+       "exchange_fill_id": "120052",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990064000
+      },
+      {
+       "exchange_fill_id": "120095",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990065000
+      },
+      {
+       "exchange_fill_id": "120038",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990066000
+      },
+      {
+       "exchange_fill_id": "120081",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990067000
+      },
+      {
+       "exchange_fill_id": "120024",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990068000
+      },
+      {
+       "exchange_fill_id": "120067",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990069000
+      },
+      {
+       "exchange_fill_id": "120010",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990070000
+      },
+      {
+       "exchange_fill_id": "120053",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990071000
+      },
+      {
+       "exchange_fill_id": "120096",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990072000
+      },
+      {
+       "exchange_fill_id": "120039",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990073000
+      },
+      {
+       "exchange_fill_id": "120082",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990074000
+      },
+      {
+       "exchange_fill_id": "120025",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990075000
+      },
+      {
+       "exchange_fill_id": "120068",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990076000
+      },
+      {
+       "exchange_fill_id": "120011",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990077000
+      },
+      {
+       "exchange_fill_id": "120054",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990078000
+      },
+      {
+       "exchange_fill_id": "120097",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990079000
+      },
+      {
+       "exchange_fill_id": "120040",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990080000
+      },
+      {
+       "exchange_fill_id": "120083",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990081000
+      },
+      {
+       "exchange_fill_id": "120026",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990082000
+      },
+      {
+       "exchange_fill_id": "120069",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990083000
+      },
+      {
+       "exchange_fill_id": "120012",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990084000
+      },
+      {
+       "exchange_fill_id": "120055",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990085000
+      },
+      {
+       "exchange_fill_id": "120098",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990086000
+      },
+      {
+       "exchange_fill_id": "120041",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990087000
+      },
+      {
+       "exchange_fill_id": "120084",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990088000
+      },
+      {
+       "exchange_fill_id": "120027",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990089000
+      },
+      {
+       "exchange_fill_id": "120070",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990090000
+      },
+      {
+       "exchange_fill_id": "120013",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990091000
+      },
+      {
+       "exchange_fill_id": "120056",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990092000
+      },
+      {
+       "exchange_fill_id": "120099",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990093000
+      },
+      {
+       "exchange_fill_id": "120042",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990094000
+      },
+      {
+       "exchange_fill_id": "120085",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990095000
+      },
+      {
+       "exchange_fill_id": "120028",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990096000
+      },
+      {
+       "exchange_fill_id": "120071",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990097000
+      },
+      {
+       "exchange_fill_id": "120014",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990098000
+      },
+      {
+       "exchange_fill_id": "120057",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794990099000
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "sFtiFF6s4AEZaQXxSKDh4td+EHNMaqDW1JrRxmkxRb8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountEquity\": \"5\", \"effEquity\": \"\", \"imr\": \"7\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/position/current-position",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "fgTzpXcBkmKeQ8E6bVMl+HUFVjNeQ5WR2I/vC4CF63A=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"symbol\": \"ETHUSDT\", \"posSide\": \"long\", \"total\": \"0\", \"avgPrice\": \"0\"}, {\"symbol\": \"BTCUSDT\", \"posSide\": \"short\", \"total\": \"0.2\", \"avgPrice\": \"95000.1\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-orders",
+     "query": "category=USDT-FUTURES&limit=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "xp+gSaQKH0HWV2sBJEeOcgECqfCN5Gqd9Dv1IC3EosM=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"partially_filled\", \"side\": \"buy\", \"cumExecQty\": \"0.001\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "8duUhb4NrI9UhtdC5boR+J0nHjZriq6WqxL8OuyIszU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"orderId\": \"77\", \"clientOid\": \"s0123456789abcdef0123456789abcd\", \"status\": \"pending\", \"createdTime\": \"1795000000000\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-orders",
+     "query": "category=USDT-FUTURES&limit=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "xp+gSaQKH0HWV2sBJEeOcgECqfCN5Gqd9Dv1IC3EosM=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "8duUhb4NrI9UhtdC5boR+J0nHjZriq6WqxL8OuyIszU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": [{\"orderId\": \"78\", \"clientOid\": \"\", \"status\": \"failed\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/fills",
+     "query": "category=USDT-FUTURES&limit=100&startTime=1794913600000",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "b9ECKBfu/q3YxArmMPh95t/8bHtwt/TyI7gujq+Sh3U=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"execId\": \"120000\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990000000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120001\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990007000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120002\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990014000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120003\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"t10123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990021000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120004\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990028000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120005\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990035000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120006\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990042000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120007\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990049000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120008\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990056000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120009\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990063000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120010\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990070000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120011\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990077000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120012\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990084000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120013\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990091000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120014\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990098000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120015\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990005000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120016\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990012000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120017\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990019000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120018\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990026000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120019\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990033000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120020\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990040000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120021\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990047000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120022\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990054000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120023\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990061000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120024\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990068000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120025\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990075000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120026\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990082000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120027\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990089000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120028\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990096000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120029\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990003000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120030\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990010000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120031\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990017000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120032\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990024000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120033\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990031000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120034\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990038000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120035\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990045000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120036\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990052000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120037\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990059000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120038\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990066000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120039\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990073000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120040\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990080000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120041\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990087000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120042\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990094000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120043\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990001000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120044\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990008000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120045\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990015000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120046\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990022000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120047\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990029000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120048\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990036000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120049\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990043000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120050\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990050000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120051\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990057000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120052\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990064000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120053\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990071000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120054\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990078000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120055\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990085000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120056\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990092000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120057\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990099000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120058\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990006000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120059\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990013000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120060\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990020000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120061\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990027000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120062\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990034000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120063\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990041000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120064\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990048000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120065\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990055000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120066\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990062000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120067\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990069000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120068\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990076000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120069\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990083000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120070\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990090000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120071\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990097000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120072\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990004000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120073\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990011000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120074\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990018000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120075\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990025000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120076\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990032000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120077\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990039000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120078\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990046000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120079\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990053000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120080\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990060000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120081\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990067000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120082\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990074000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120083\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990081000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120084\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990088000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120085\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990095000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120086\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990002000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120087\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990009000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120088\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990016000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120089\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990023000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120090\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990030000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120091\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990037000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120092\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990044000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120093\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990051000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120094\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990058000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120095\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990065000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120096\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990072000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120097\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990079000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120098\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990086000\", \"createdTime\": \"1794990000000\"}, {\"execId\": \"120099\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990093000\", \"createdTime\": \"1794990000000\"}], \"cursor\": \"1200099\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/fills",
+     "query": "category=USDT-FUTURES&cursor=1200099&limit=100&startTime=1794913600000",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "nZw5tmHo7t7LSdCCCwLOzsx79UOdKZxoKwMJTErZByU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"execId\": \"120100\", \"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"maker\", \"feeDetail\": [], \"execTime\": \"1794990000000\", \"createdTime\": \"1794990000000\"}], \"cursor\": \"\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "private_stream_with_resync_and_reconnect",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 6
+     },
+     "result": [
+      {
+       "account_id": "acct",
+       "sequence": 1,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "1",
+        "available_margin": "1",
+        "currency": "USD",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 2,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "1",
+        "status": "ACKNOWLEDGED",
+        "filled_base": "0",
+        "reason": null,
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 3,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "1",
+        "available_margin": "1",
+        "currency": "USD",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 4,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "1288888888888888888",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "94993",
+        "quantity_base": "0.01",
+        "fee": "0.569958",
+        "fee_asset": "USDT",
+        "liquidity": "taker",
+        "ts_ms": 1736378720623
+       },
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 5,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "bitget:perp:BTCUSDT",
+        "signed_qty": "-0.2",
+        "entry_price": "1",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 6,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "10",
+        "available_margin": "7",
+        "currency": "USD",
+        "ts_ms": 5,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": false
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/fills",
+     "query": "category=USDT-FUTURES&limit=100&startTime=1794996400000",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "Gt6dI3aShxrag6CtcEOW6V9/XsPwbgmBpxG0gEUN1dg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-orders",
+     "query": "category=USDT-FUTURES&limit=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "xp+gSaQKH0HWV2sBJEeOcgECqfCN5Gqd9Dv1IC3EosM=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "8duUhb4NrI9UhtdC5boR+J0nHjZriq6WqxL8OuyIszU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/position/current-position",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "fgTzpXcBkmKeQ8E6bVMl+HUFVjNeQ5WR2I/vC4CF63A=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "sFtiFF6s4AEZaQXxSKDh4td+EHNMaqDW1JrRxmkxRb8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountEquity\": \"1\", \"effEquity\": \"1\", \"imr\": \"0\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/fills",
+     "query": "category=USDT-FUTURES&limit=100&startTime=1794996400000",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "Gt6dI3aShxrag6CtcEOW6V9/XsPwbgmBpxG0gEUN1dg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-orders",
+     "query": "category=USDT-FUTURES&limit=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "xp+gSaQKH0HWV2sBJEeOcgECqfCN5Gqd9Dv1IC3EosM=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/unfilled-strategy-orders",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "8duUhb4NrI9UhtdC5boR+J0nHjZriq6WqxL8OuyIszU=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/position/current-position",
+     "query": "category=USDT-FUTURES",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "fgTzpXcBkmKeQ8E6bVMl+HUFVjNeQ5WR2I/vC4CF63A=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "sFtiFF6s4AEZaQXxSKDh4td+EHNMaqDW1JrRxmkxRb8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"accountEquity\": \"1\", \"effEquity\": \"1\", \"imr\": \"0\"}}"
+     }
+    }
+   ],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"event\": \"login\", \"code\": \"0\", \"msg\": \"\"}",
+       "{\"arg\": {\"instType\": \"UTA\", \"topic\": \"order\"}, \"action\": \"snapshot\", \"data\": [{\"category\": \"usdt-futures\", \"symbol\": \"BTCUSDT\", \"orderId\": \"1\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"orderStatus\": \"new\", \"cumExecQty\": \"0\", \"updatedTime\": \"1795000001000\"}], \"ts\": 1795000001001}"
+      ],
+      "error": true
+     },
+     {
+      "frames": [
+       "pong",
+       "{\"event\": \"login\", \"code\": \"0\", \"msg\": \"\"}",
+       "{\"data\": [{\"symbol\": \"BTCUSDT\", \"orderType\": \"market\", \"updatedTime\": \"1736378720623\", \"side\": \"buy\", \"orderId\": \"1\", \"execPnl\": \"0\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"0.569958\"}], \"execTime\": \"1736378720623\", \"tradeScope\": \"taker\", \"tradeSide\": \"open\", \"execId\": \"1288888888888888888\", \"execPrice\": \"94993\", \"holdSide\": \"long\", \"execValue\": \"949.93\", \"category\": \"usdt-futures\", \"execQty\": \"0.01\", \"clientOid\": \"j0123456789abcdef0123456789abcd\"}, {\"category\": \"spot\", \"execId\": \"9\"}], \"arg\": {\"instType\": \"UTA\", \"topic\": \"fill\"}, \"action\": \"snapshot\", \"ts\": 1733904123981}",
+       "{\"arg\": {\"topic\": \"order\"}, \"data\": [{\"category\": \"spot\"}]}",
+       "not json",
+       "{\"arg\": {\"topic\": \"position\"}, \"data\": [{\"symbol\": \"BTCUSDT\", \"posSide\": \"short\", \"total\": \"0.2\", \"avgPrice\": \"1\"}]}",
+       "{\"event\": \"error\", \"code\": \"30005\", \"msg\": \"x\"}",
+       "{\"arg\": {\"topic\": \"account\"}, \"ts\": 5, \"data\": [{\"accountEquity\": \"10\", \"effEquity\": \"9\", \"imr\": \"2\"}]}",
+       "{\"arg\": {\"topic\": \"account\"}, \"ts\": 5, \"data\": [{\"accountEquity\": \"10\", \"effEquity\": \"9\", \"imr\": \"2\"}]}",
+       "{\"arg\": {\"topic\": \"account\"}, \"ts\": 5, \"data\": [{\"accountEquity\": \"10\", \"effEquity\": \"9\", \"imr\": \"2\"}]}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private"
+    ],
+    "sent": [
+     [
+      "{\"op\": \"login\", \"args\": [{\"apiKey\": \"fake-api-key\", \"passphrase\": \"fake-passphrase\", \"timestamp\": \"1795000000\", \"sign\": \"fkdCN2NfpqpeS2g5xZx8gAsnYjTSPAqgL1NRRLVLas8=\"}]}",
+      "{\"op\": \"subscribe\", \"args\": [{\"instType\": \"UTA\", \"topic\": \"order\"}, {\"instType\": \"UTA\", \"topic\": \"fill\"}, {\"instType\": \"UTA\", \"topic\": \"position\"}, {\"instType\": \"UTA\", \"topic\": \"account\"}]}"
+     ],
+     [
+      "{\"op\": \"login\", \"args\": [{\"apiKey\": \"fake-api-key\", \"passphrase\": \"fake-passphrase\", \"timestamp\": \"1795000000\", \"sign\": \"fkdCN2NfpqpeS2g5xZx8gAsnYjTSPAqgL1NRRLVLas8=\"}]}",
+      "{\"op\": \"subscribe\", \"args\": [{\"instType\": \"UTA\", \"topic\": \"order\"}, {\"instType\": \"UTA\", \"topic\": \"fill\"}, {\"instType\": \"UTA\", \"topic\": \"position\"}, {\"instType\": \"UTA\", \"topic\": \"account\"}]}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_login_refused",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 1
+     },
+     "error": {
+      "class": "VenuePermissionError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "permission missing: Bitget refused the stream login (30005)",
+      "retryable": false,
+      "details": {
+       "venue": "bitget",
+       "venue_code": "30005"
+      }
+     },
+     "result": []
+    }
+   ],
+   "http": [],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"event\": \"error\", \"code\": \"30005\", \"msg\": \"bad\"}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://ws.bitget.com/v3/ws/private"
+    ],
+    "sent": [
+     [
+      "{\"op\": \"login\", \"args\": [{\"apiKey\": \"fake-api-key\", \"passphrase\": \"fake-passphrase\", \"timestamp\": \"1795000000\", \"sign\": \"fkdCN2NfpqpeS2g5xZx8gAsnYjTSPAqgL1NRRLVLas8=\"}]}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_gives_up_without_login",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 1
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "bitget private stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": []
+    }
+   ],
+   "http": [],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"event\": \"subscribe\"}",
+       "{\"event\": \"subscribe\"}",
+       "{\"event\": \"subscribe\"}",
+       "{\"event\": \"subscribe\"}",
+       "{\"event\": \"subscribe\"}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private"
+    ],
+    "sent": [
+     [
+      "{\"op\": \"login\", \"args\": [{\"apiKey\": \"fake-api-key\", \"passphrase\": \"fake-passphrase\", \"timestamp\": \"1795000000\", \"sign\": \"fkdCN2NfpqpeS2g5xZx8gAsnYjTSPAqgL1NRRLVLas8=\"}]}"
+     ]
+    ]
+   }
+  }
+ ]
 }
