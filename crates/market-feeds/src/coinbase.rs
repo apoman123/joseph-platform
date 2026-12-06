@@ -9,7 +9,8 @@
 use crate::{
     http::{self, MAX_RESPONSE_BYTES},
     normalize::{
-        Ohlcv, Receipt, candle, number_decimal, page_backward, rest_final, rfc3339, seconds_to_ms,
+        Ohlcv, Receipt, candle, number_decimal, page_backward, rfc3339, seconds_to_ms,
+        settled_final,
     },
 };
 use futures_util::future::BoxFuture;
@@ -289,7 +290,7 @@ pub(crate) fn parse_candles(
                     feed_state,
                     received_at_ms: now_ms,
                     event_ts_ms: None,
-                    is_final: rest_final(end_ms, now_ms),
+                    is_final: settled_final(end_ms, now_ms),
                 },
             )
         })
@@ -353,6 +354,19 @@ mod tests {
         assert!(candles[1].is_final);
         assert!(!candles[2].is_final);
         assert_eq!(candles[2].source.to_string(), "coinbase.rest");
+    }
+
+    /// Keeps a closed bar open until Coinbase's lagging candles have settled,
+    /// fifteen seconds after its end.
+    #[test]
+    fn finalizes_bars_once_settled() {
+        let series = series("coinbase:spot:BTC-USD", Timeframe::Minute);
+        let body = include_bytes!("../fixtures/coinbase/candles_1m.json");
+        let end = parse_candles(200, body, &series, FeedState::Poll, 0).unwrap()[1].end_ms;
+        let at = |now_ms| parse_candles(200, body, &series, FeedState::Poll, now_ms).unwrap();
+        assert!(!at(end + 5_000)[1].is_final);
+        assert!(!at(end + 14_999)[1].is_final);
+        assert!(at(end + 15_000)[1].is_final);
     }
 
     /// Maps throttles and unknown products and rejects malformed rows.

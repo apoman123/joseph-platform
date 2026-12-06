@@ -12,8 +12,8 @@
 use crate::{
     http::{self, MAX_RESPONSE_BYTES},
     normalize::{
-        Ohlcv, Receipt, candle, exact_decimal, number_decimal, rest_final, rfc3339_ms,
-        seconds_to_ms,
+        Ohlcv, Receipt, candle, exact_decimal, number_decimal, rfc3339_ms, seconds_to_ms,
+        settled_final,
     },
     ws,
 };
@@ -335,7 +335,7 @@ pub(crate) fn parse_ohlc(
                     feed_state: FeedState::Live,
                     received_at_ms: now_ms,
                     event_ts_ms: None,
-                    is_final: rest_final(end_ms, now_ms),
+                    is_final: settled_final(end_ms, now_ms),
                 },
             )
         })

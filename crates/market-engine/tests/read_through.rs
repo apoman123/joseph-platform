@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Read-through candle cache: history is served from the market store first,
-//! only uncovered spans and the open bar reach the venue, live final bars
-//! are persisted and a new price-basis epoch never mixes with cached bars.
+//! Read-through candle cache: history is served from memory and the market
+//! store first, only uncovered spans and a stale open bar reach the venue,
+//! concurrent fetches share one request, the live stream keeps the open bar
+//! current, live final bars are persisted and a new price-basis epoch never
+//! mixes with cached bars.
 
 mod support;
 
-use joseph_contracts::{PriceAdjustment, Timeframe};
-use joseph_market_core::{HistoryQuery, Market, MarketDataPort, Series};
+use futures_util::future::BoxFuture;
+use joseph_contracts::{Candle, FeedState, Instrument, PriceAdjustment, Source, Timeframe};
+use joseph_market_core::{
+    CandleStream, Capabilities, HistoryQuery, HistoryWindow, Market, MarketDataPort, MarketError,
+    Series,
+};
 use joseph_market_engine::cache::{BasisPolicy, CachedMarketData, RawBasis};
 use joseph_market_store::{Basis, CandleRepository, SeriesKey, SqlStore};
 use std::{
@@ -38,10 +44,9 @@ impl BasisPolicy for SteppedBasis {
     }
 }
 
-/// Builds a market over a cached provider holding six closed bars and an
-/// open bar, with the store and `basis`.
-async fn setup(basis: Arc<dyn BasisPolicy>) -> (Market, Arc<ScriptedProvider>, Arc<SqlStore>) {
-    let provider = Arc::new(ScriptedProvider::default());
+/// Returns six closed five-minute bars before the current one and the
+/// open current bar.
+fn scripted_bars() -> Vec<Candle> {
     let mut bars: Vec<_> = (1..=6)
         .rev()
         .map(|back| {
@@ -55,7 +60,16 @@ async fn setup(basis: Arc<dyn BasisPolicy>) -> (Market, Arc<ScriptedProvider>, A
         })
         .collect();
     bars.push(bar(BTC, Timeframe::FiveMinutes, CURRENT, "101", false));
-    *provider.bars.lock().unwrap() = bars;
+    bars
+}
+
+/// Builds a market over a cached provider holding six closed bars and an
+/// open bar, with the store, `basis` and the test clock.
+async fn setup_with_clock(
+    basis: Arc<dyn BasisPolicy>,
+) -> (Market, Arc<ScriptedProvider>, Arc<SqlStore>, Arc<TestClock>) {
+    let provider = Arc::new(ScriptedProvider::default());
+    *provider.bars.lock().unwrap() = scripted_bars();
     let store = Arc::new(SqlStore::connect("sqlite::memory:").await.unwrap());
     store.migrate().await.unwrap();
     let clock = TestClock::at(CURRENT + 1_000);
@@ -65,7 +79,14 @@ async fn setup(basis: Arc<dyn BasisPolicy>) -> (Market, Arc<ScriptedProvider>, A
         basis,
         clock.clone(),
     ));
-    (Market::new(cached, clock), provider, store)
+    (Market::new(cached, clock.clone()), provider, store, clock)
+}
+
+/// Builds a market over a cached provider holding six closed bars and an
+/// open bar, with the store and `basis`.
+async fn setup(basis: Arc<dyn BasisPolicy>) -> (Market, Arc<ScriptedProvider>, Arc<SqlStore>) {
+    let (market, provider, store, _) = setup_with_clock(basis).await;
+    (market, provider, store)
 }
 
 /// Returns the five-minute series of the tests.
@@ -84,10 +105,12 @@ fn newest(limit: u64) -> HistoryQuery {
     }
 }
 
-/// Serves a repeated window from the store, fetching only the open bar.
+/// Serves a repeated window from memory and a fresh live edge without
+/// the venue or the store, and refetches the open bar once its edge is a
+/// twelfth of a bar old (ten seconds at most).
 #[tokio::test]
-async fn serves_closed_history_from_the_store() {
-    let (market, provider, _) = setup(Arc::new(RawBasis)).await;
+async fn serves_closed_history_from_memory_and_the_edge_cache() {
+    let (market, provider, store, clock) = setup_with_clock(Arc::new(RawBasis)).await;
     let first = market.history(series(), newest(7)).await.unwrap();
     assert_eq!(first.candles.len(), 7);
     assert!(first.complete);
@@ -97,12 +120,138 @@ async fn serves_closed_history_from_the_store() {
     );
     provider.bars.lock().unwrap()[0].close = "99".parse().unwrap();
     provider.requests.lock().unwrap().clear();
+    // The store loses its bars: only the memory can serve them now.
+    store.prune(u64::MAX >> 1).await.unwrap();
     let second = market.history(series(), newest(7)).await.unwrap();
     assert_eq!(second, first);
+    assert!(provider.requests.lock().unwrap().is_empty());
+    clock.0.store(CURRENT + 1_000 + 10_000, Ordering::SeqCst);
+    let third = market.history(series(), newest(7)).await.unwrap();
+    assert_eq!(third.candles, first.candles);
     assert_eq!(
         *provider.requests.lock().unwrap(),
         [(CURRENT, CURRENT + STEP)]
     );
+}
+
+/// Reads the closed bars from the store once the memory is off, fetching
+/// only the open bar.
+#[tokio::test]
+async fn serves_closed_history_from_the_store() {
+    let provider = Arc::new(ScriptedProvider::default());
+    *provider.bars.lock().unwrap() = scripted_bars();
+    let store = Arc::new(SqlStore::connect("sqlite::memory:").await.unwrap());
+    store.migrate().await.unwrap();
+    let clock = TestClock::at(CURRENT + 1_000);
+    let cached: Arc<dyn MarketDataPort> = Arc::new(
+        CachedMarketData::new(
+            provider.clone(),
+            store.clone(),
+            Arc::new(RawBasis),
+            clock.clone(),
+        )
+        .with_memory_bars(0),
+    );
+    let market = Market::new(cached, clock.clone());
+    let first = market.history(series(), newest(7)).await.unwrap();
+    provider.bars.lock().unwrap()[0].close = "99".parse().unwrap();
+    provider.requests.lock().unwrap().clear();
+    clock.0.store(CURRENT + 20_000, Ordering::SeqCst);
+    let second = market.history(series(), newest(7)).await.unwrap();
+    assert_eq!(second.candles, first.candles);
+    assert_eq!(
+        *provider.requests.lock().unwrap(),
+        [(CURRENT, CURRENT + STEP)]
+    );
+}
+
+/// Venue whose history answers after a delay, so concurrent reads overlap.
+struct Slow(Arc<ScriptedProvider>);
+
+impl MarketDataPort for Slow {
+    /// Returns the scripted capabilities of `instrument`.
+    fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
+        self.0.capabilities(instrument)
+    }
+
+    /// Returns the scripted provenance of `series`.
+    fn history_provenance(&self, series: &Series) -> (FeedState, Source) {
+        self.0.history_provenance(series)
+    }
+
+    /// Returns the scripted bars of `window` after 100 ms.
+    fn history(&self, window: HistoryWindow) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+        let rows = self.0.history(window);
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            rows.await
+        })
+    }
+
+    /// Opens the scripted stream of `series`.
+    fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+        self.0.connect(series)
+    }
+}
+
+/// Shares one venue request between concurrent reads of the same window.
+#[tokio::test]
+async fn coalesces_concurrent_venue_fetches() {
+    let provider = Arc::new(ScriptedProvider::default());
+    *provider.bars.lock().unwrap() = scripted_bars();
+    let store = Arc::new(SqlStore::connect("sqlite::memory:").await.unwrap());
+    store.migrate().await.unwrap();
+    let clock = TestClock::at(CURRENT + 1_000);
+    let cached: Arc<dyn MarketDataPort> = Arc::new(CachedMarketData::new(
+        Arc::new(Slow(provider.clone())),
+        store,
+        Arc::new(RawBasis),
+        clock.clone(),
+    ));
+    let market = Market::new(cached, clock);
+    let reads: Vec<_> = (0..8)
+        .map(|_| {
+            let market = market.clone();
+            tokio::spawn(async move { market.history(series(), newest(7)).await.unwrap() })
+        })
+        .collect();
+    for read in reads {
+        assert_eq!(read.await.unwrap().candles.len(), 7);
+    }
+    assert_eq!(
+        *provider.requests.lock().unwrap(),
+        [(CURRENT - 6 * STEP, CURRENT), (CURRENT, CURRENT + STEP)]
+    );
+}
+
+/// Serves the open bar from the live stream instead of the venue.
+#[tokio::test]
+async fn serves_the_open_bar_from_the_live_stream() {
+    let (market, provider, _, clock) = setup_with_clock(Arc::new(RawBasis)).await;
+    let live = provider.stream("binance:perp:BTCUSDT@5m");
+    let mut updates = market.subscribe(series()).unwrap();
+    use futures_util::StreamExt;
+    clock.0.store(CURRENT + 60_000, Ordering::SeqCst);
+    let mut open = bar(BTC, Timeframe::FiveMinutes, CURRENT, "103", false);
+    open.received_at_ms = CURRENT + 60_000;
+    open.base_volume = "5".parse().unwrap();
+    live.send(Ok(open)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let update = updates.next().await.unwrap().unwrap();
+            if update.close == "103".parse().unwrap() {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let first = market.history(series(), newest(7)).await.unwrap();
+    provider.requests.lock().unwrap().clear();
+    let second = market.history(series(), newest(7)).await.unwrap();
+    assert_eq!(second.candles, first.candles);
+    assert_eq!(second.candles.last().unwrap().close, "103".parse().unwrap());
+    assert!(provider.requests.lock().unwrap().is_empty());
 }
 
 /// Fetches only the uncovered gap and keeps refetching a missing bar.
@@ -121,9 +270,10 @@ async fn fetches_only_uncovered_spans() {
     provider.requests.lock().unwrap().clear();
     let second = market.history(series(), newest(7)).await.unwrap();
     assert!(second.complete);
+    // The open bar's edge is still fresh; only the gap reaches the venue.
     assert_eq!(
         *provider.requests.lock().unwrap(),
-        [(missing, missing + STEP), (CURRENT, CURRENT + STEP)]
+        [(missing, missing + STEP)]
     );
 }
 

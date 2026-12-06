@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: MIT
 //! Read-through candle cache: a [`MarketDataPort`] decorator that serves
-//! closed history from the market store and fetches only what it lacks.
+//! closed history from memory and the market store and fetches only what
+//! they lack.
 //!
-//! A history window is split at the current bar. Closed bars come from the
-//! store wherever its coverage proves them complete; each uncovered span is
-//! fetched from the venue, written with the coverage its final bars prove
-//! and read back. The open bar is always fetched. Final bars of the live
-//! stream are written behind the stream through a bounded queue, so a slow
+//! A history window is split at the current bar. Closed bars come from an
+//! in-process memory of recent windows when it holds the whole closed part,
+//! else from the store wherever its coverage proves them complete; each
+//! uncovered span is fetched from the venue, written with the coverage its
+//! final bars prove, read back and remembered. The open bar, the live edge,
+//! is served from a short-lived edge cache that the live stream keeps
+//! current, and fetched from the venue only when the cached edge is older
+//! than a twelfth of a bar (between one and ten seconds, as in the Python
+//! service) or a bar has closed since. Concurrent identical venue fetches
+//! share one request. Final bars of the live stream are remembered at once
+//! and written behind the stream through a bounded queue, so a slow
 //! database never delays updates. Series are partitioned by provider and
 //! price basis; a new basis epoch deletes the cached bars of older epochs
 //! before the first read. Store failures fall back to the venue.
 
-use futures_util::{StreamExt, future::BoxFuture};
-use joseph_contracts::{Candle, FeedState, Instrument, Source};
+use futures_util::{
+    FutureExt, StreamExt,
+    future::{BoxFuture, Shared},
+};
+use joseph_contracts::{Candle, FeedState, Instrument, Source, Timeframe};
 use joseph_market_core::{
-    CandleStream, Capabilities, Clock, HistoryWindow, MarketDataPort, MarketError, Series,
+    CandleStream, Capabilities, Clock, HistoryWindow, MarketDataPort, MarketError, Series, merge,
 };
 use joseph_market_store::{Basis, CandleRepository, SeriesKey, Span};
 use std::{
@@ -27,6 +37,22 @@ use tokio::sync::mpsc;
 const WRITE_QUEUE: usize = 1_024;
 /// Most uncovered spans fetched separately; more are fetched as one span.
 const MAX_FETCH_SPANS: usize = 8;
+/// Default number of closed bars kept in memory across all series.
+pub const DEFAULT_MEMORY_BARS: usize = 250_000;
+/// Shortest time a fetched live edge is served again, in milliseconds.
+const EDGE_TTL_MIN_MS: u64 = 1_000;
+/// Longest time a fetched live edge is served again, in milliseconds.
+const EDGE_TTL_MAX_MS: u64 = 10_000;
+
+/// Returns how long a fetched live edge of a `timeframe` series stays
+/// fresh: a twelfth of the bar, between one and ten seconds, as the Python
+/// service's `edge_ttl_ms`.
+pub fn edge_ttl_ms(timeframe: Timeframe) -> u64 {
+    timeframe
+        .duration_ms()
+        .map_or(EDGE_TTL_MAX_MS, |ms| ms / 12)
+        .clamp(EDGE_TTL_MIN_MS, EDGE_TTL_MAX_MS)
+}
 
 /// Port naming the price basis of a series, so adjusted and raw history
 /// and successive normalization epochs never share cached bars.
@@ -53,7 +79,229 @@ struct PendingWrite {
     candle: Candle,
 }
 
-/// Market data port that reads through the candle store.
+/// Merges `spans` into ascending, disjoint spans, joining touching ones.
+fn merge_spans(mut spans: Vec<Span>) -> Vec<Span> {
+    spans.sort_unstable();
+    let mut merged: Vec<Span> = Vec::with_capacity(spans.len());
+    for span in spans.into_iter().filter(|span| span.from_ms < span.to_ms) {
+        match merged.last_mut() {
+            Some(last) if span.from_ms <= last.to_ms => last.to_ms = last.to_ms.max(span.to_ms),
+            _ => merged.push(span),
+        }
+    }
+    merged
+}
+
+/// Closed bars and proven coverage of one series held in memory.
+#[derive(Default)]
+struct Recent {
+    /// Final bars by start, as the store holds them.
+    bars: BTreeMap<u64, Candle>,
+    /// Ascending, disjoint spans in which `bars` hold every bar the store
+    /// proved complete.
+    covered: Vec<Span>,
+    /// Use counter of the last read or write, for eviction.
+    used: u64,
+}
+
+impl Recent {
+    /// Returns whether one covered span contains `[from_ms, to_ms)`.
+    fn covers(&self, from_ms: u64, to_ms: u64) -> bool {
+        self.covered
+            .iter()
+            .any(|span| span.from_ms <= from_ms && to_ms <= span.to_ms)
+    }
+
+    /// Drops bars and coverage before `before_ms`.
+    fn trim_before(&mut self, before_ms: u64) {
+        self.bars = self.bars.split_off(&before_ms);
+        self.covered.retain(|span| span.to_ms > before_ms);
+        if let Some(first) = self.covered.first_mut() {
+            first.from_ms = first.from_ms.max(before_ms);
+        }
+    }
+}
+
+/// Bounded in-process memory of recent closed windows across series.
+struct Memory {
+    /// Remembered series.
+    series: HashMap<SeriesKey, Recent>,
+    /// Bars held across all series.
+    bars: usize,
+    /// Most bars held before least recently used series are evicted.
+    budget: usize,
+    /// Monotonic use counter.
+    tick: u64,
+}
+
+impl Memory {
+    /// Creates an empty memory holding at most `budget` bars.
+    fn new(budget: usize) -> Self {
+        Self {
+            series: HashMap::new(),
+            bars: 0,
+            budget,
+            tick: 0,
+        }
+    }
+
+    /// Returns the bars of `key` starting in `[from_ms, to_ms)` when the
+    /// memory proves that range complete, or None.
+    fn read(&mut self, key: &SeriesKey, from_ms: u64, to_ms: u64) -> Option<Vec<Candle>> {
+        self.tick += 1;
+        let tick = self.tick;
+        let recent = self.series.get_mut(key)?;
+        if !recent.covers(from_ms, to_ms) {
+            return None;
+        }
+        recent.used = tick;
+        Some(
+            recent
+                .bars
+                .range(from_ms..to_ms)
+                .map(|(_, bar)| bar.clone())
+                .collect(),
+        )
+    }
+
+    /// Replaces the bars of `key` in `[from_ms, to_ms)` with `rows` read from
+    /// the store, whose coverage in that range is `covered`.
+    fn remember(
+        &mut self,
+        key: &SeriesKey,
+        from_ms: u64,
+        to_ms: u64,
+        rows: &[Candle],
+        covered: &[Span],
+    ) {
+        if self.budget == 0 {
+            return;
+        }
+        self.tick += 1;
+        let tick = self.tick;
+        let recent = self.series.entry(key.clone()).or_default();
+        let before = recent.bars.len();
+        let tail = recent.bars.split_off(&from_ms);
+        recent
+            .bars
+            .extend(tail.into_iter().filter(|(start, _)| *start >= to_ms));
+        recent
+            .bars
+            .extend(rows.iter().map(|bar| (bar.start_ms, bar.clone())));
+        let clipped = covered.iter().filter_map(|span| {
+            let span = Span::new(span.from_ms.max(from_ms), span.to_ms.min(to_ms));
+            (span.from_ms < span.to_ms).then_some(span)
+        });
+        let mut spans = std::mem::take(&mut recent.covered);
+        spans.extend(clipped);
+        recent.covered = merge_spans(spans);
+        recent.used = tick;
+        let after = recent.bars.len();
+        self.bars = self.bars.saturating_sub(before) + after;
+        self.evict(key);
+    }
+
+    /// Records the final live `candle` of `key` and the span it proves, when
+    /// the series is remembered, merged like the store merges it.
+    fn record_final(&mut self, key: &SeriesKey, candle: &Candle) {
+        let Some(recent) = self.series.get_mut(key) else {
+            return;
+        };
+        let Some(merged) = merge(recent.bars.get(&candle.start_ms), candle.clone()) else {
+            return;
+        };
+        let span = Span::new(merged.start_ms, merged.end_ms);
+        if recent.bars.insert(merged.start_ms, merged).is_none() {
+            self.bars += 1;
+        }
+        let mut spans = std::mem::take(&mut recent.covered);
+        spans.push(span);
+        recent.covered = merge_spans(spans);
+        self.evict(key);
+    }
+
+    /// Evicts least recently used series other than `keep`, then the oldest
+    /// bars of `keep`, until the memory is within its budget.
+    fn evict(&mut self, keep: &SeriesKey) {
+        while self.bars > self.budget {
+            let oldest = self
+                .series
+                .iter()
+                .filter(|(key, _)| *key != keep)
+                .min_by_key(|(_, recent)| recent.used)
+                .map(|(key, _)| key.clone());
+            match oldest {
+                Some(key) => {
+                    if let Some(recent) = self.series.remove(&key) {
+                        self.bars -= recent.bars.len();
+                    }
+                }
+                None => {
+                    let Some(recent) = self.series.get_mut(keep) else {
+                        self.bars = 0;
+                        return;
+                    };
+                    let excess = self.bars - self.budget;
+                    let cut = recent.bars.keys().nth(excess).copied();
+                    let before = recent.bars.len();
+                    match cut {
+                        Some(cut) => recent.trim_before(cut),
+                        None => *recent = Recent::default(),
+                    }
+                    self.bars -= before - recent.bars.len();
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Forgets every series of `instrument` and `provider` on another basis
+    /// than `basis`.
+    fn retain_basis(&mut self, instrument: &Instrument, provider: &str, basis: Basis) {
+        let mut dropped = 0;
+        self.series.retain(|key, recent| {
+            let keep =
+                key.instrument != *instrument || key.provider != provider || key.basis == basis;
+            if !keep {
+                dropped += recent.bars.len();
+            }
+            keep
+        });
+        self.bars -= dropped.min(self.bars);
+    }
+}
+
+/// The live edge of one series last seen: the open bars of a window ending
+/// after the current bar's start.
+#[derive(Clone)]
+struct Edge {
+    /// When the edge was fetched or streamed, epoch milliseconds.
+    at_ms: u64,
+    /// Start of the bar that was current then.
+    current: u64,
+    /// Exclusive end of the window the edge answers.
+    to_ms: u64,
+    /// Bars from `current` to `to_ms`.
+    bars: Vec<Candle>,
+}
+
+/// Identity of one venue history request.
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct FlightKey {
+    /// Requested series.
+    series: Series,
+    /// Inclusive start.
+    from_ms: u64,
+    /// Exclusive end.
+    to_ms: u64,
+    /// Bar limit.
+    limit: u64,
+}
+
+/// A venue history request that concurrent callers share.
+type Flight = Shared<BoxFuture<'static, Result<Vec<Candle>, MarketError>>>;
+
+/// Market data port that reads through memory and the candle store.
 pub struct CachedMarketData {
     /// Venue adapter or router behind the cache.
     inner: Arc<dyn MarketDataPort>,
@@ -67,12 +315,19 @@ pub struct CachedMarketData {
     epochs: Mutex<HashMap<(Instrument, String), Basis>>,
     /// Queue to the background writer of live bars.
     writes: mpsc::Sender<PendingWrite>,
+    /// Recent closed windows.
+    memory: Arc<Mutex<Memory>>,
+    /// Live edge of each series.
+    edges: Arc<Mutex<HashMap<SeriesKey, Edge>>>,
+    /// Venue requests in flight.
+    flights: Arc<Mutex<HashMap<FlightKey, Flight>>>,
 }
 
 impl CachedMarketData {
     /// Wraps `inner` with `store`, partitioned by `basis` and split at the
-    /// current bar by `clock`. Spawns the live-bar writer, so call it within
-    /// a Tokio runtime.
+    /// current bar by `clock`, remembering up to [`DEFAULT_MEMORY_BARS`]
+    /// closed bars. Spawns the live-bar writer, so call it within a Tokio
+    /// runtime.
     pub fn new(
         inner: Arc<dyn MarketDataPort>,
         store: Arc<dyn CandleRepository>,
@@ -102,7 +357,21 @@ impl CachedMarketData {
             clock,
             epochs: Mutex::default(),
             writes,
+            memory: Arc::new(Mutex::new(Memory::new(DEFAULT_MEMORY_BARS))),
+            edges: Arc::default(),
+            flights: Arc::default(),
         }
+    }
+
+    /// Returns the cache remembering at most `bars` closed bars in memory;
+    /// zero turns the memory off.
+    #[must_use]
+    pub fn with_memory_bars(self, bars: usize) -> Self {
+        *self
+            .memory
+            .lock()
+            .expect("candle memory lock is never poisoned") = Memory::new(bars);
+        self
     }
 
     /// Returns the store partition of `series`, named after the venue or
@@ -131,6 +400,10 @@ impl CachedMarketData {
             self.store
                 .retain_basis(&key.instrument, &key.provider, key.basis)
                 .await?;
+            self.memory
+                .lock()
+                .expect("candle memory lock is never poisoned")
+                .retain_basis(&key.instrument, &key.provider, key.basis);
             self.epochs
                 .lock()
                 .expect("basis epoch lock is never poisoned")
@@ -139,96 +412,75 @@ impl CachedMarketData {
         Ok(())
     }
 
-    /// Serves `window` from the store, fetching uncovered closed spans and
-    /// the open bar from the venue. Store errors are returned to the caller,
-    /// which falls back to the venue.
+    /// Fetches `window` from the venue, sharing a request in flight for the
+    /// same window with concurrent callers.
+    async fn fetch(&self, window: HistoryWindow) -> Result<Vec<Candle>, MarketError> {
+        let key = FlightKey {
+            series: window.series.clone(),
+            from_ms: window.from_ms,
+            to_ms: window.to_ms,
+            limit: window.limit,
+        };
+        let flight = {
+            let mut flights = self
+                .flights
+                .lock()
+                .expect("venue flight lock is never poisoned");
+            flights
+                .entry(key.clone())
+                .or_insert_with(|| {
+                    let inner = self.inner.clone();
+                    let flights = self.flights.clone();
+                    async move {
+                        let result = inner.history(window).await;
+                        flights
+                            .lock()
+                            .expect("venue flight lock is never poisoned")
+                            .remove(&key);
+                        result
+                    }
+                    .boxed()
+                    .shared()
+                })
+                .clone()
+        };
+        flight.await
+    }
+
+    /// Serves `window` from memory and the store, fetching uncovered closed
+    /// spans and a stale live edge from the venue. Store errors are returned
+    /// to the caller, which falls back to the venue.
     async fn read_through(
         &self,
         window: &HistoryWindow,
         key: &SeriesKey,
     ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
         let timeframe = window.series.timeframe;
-        let current = timeframe.floor(self.clock.now_ms()).unwrap_or(window.to_ms);
+        let now = self.clock.now_ms();
+        let current = timeframe.floor(now).unwrap_or(window.to_ms);
         let closed_end = window.to_ms.min(current).max(window.from_ms);
         self.retain_epoch(key).await?;
+        let mut bars: BTreeMap<u64, Candle> = BTreeMap::new();
         if window.from_ms < closed_end {
-            let covered = self.store.coverage(key, window.from_ms, closed_end).await?;
-            let missing = uncovered(window.from_ms, closed_end, &covered);
-            for span in fetch_plan(&missing) {
-                let limit = timeframe
-                    .count(span.from_ms, span.to_ms)
-                    .unwrap_or(window.limit)
-                    .clamp(1, window.limit.max(1));
-                let fetched = match self
-                    .inner
-                    .history(HistoryWindow {
-                        series: window.series.clone(),
-                        from_ms: span.from_ms,
-                        to_ms: span.to_ms,
-                        limit,
-                    })
-                    .await
-                {
-                    Ok(fetched) => fetched,
+            let remembered = self
+                .memory
+                .lock()
+                .expect("candle memory lock is never poisoned")
+                .read(key, window.from_ms, closed_end);
+            let closed = match remembered {
+                Some(rows) => rows,
+                None => match self.load_closed(window, key, closed_end).await? {
+                    Ok(rows) => rows,
                     Err(err) => return Ok(Err(err)),
-                };
-                let finals: Vec<Candle> = fetched
-                    .into_iter()
-                    .filter(|bar| {
-                        bar.is_final && bar.start_ms >= span.from_ms && bar.end_ms <= span.to_ms
-                    })
-                    .collect();
-                let proven: Vec<Span> = finals
-                    .iter()
-                    .map(|bar| Span {
-                        from_ms: bar.start_ms,
-                        to_ms: bar.end_ms,
-                    })
-                    .collect();
-                if !finals.is_empty() {
-                    self.store.upsert(key, &finals, &proven).await?;
-                }
-            }
+                },
+            };
+            bars.extend(closed.into_iter().map(|bar| (bar.start_ms, bar)));
         }
-        let mut bars: BTreeMap<u64, Candle> = if window.from_ms < closed_end {
-            self.store
-                .range(key, window.from_ms, closed_end)
-                .await?
-                .into_iter()
-                .map(|bar| (bar.start_ms, bar))
-                .collect()
-        } else {
-            BTreeMap::new()
-        };
         if closed_end < window.to_ms {
-            let limit = timeframe
-                .count(closed_end, window.to_ms)
-                .unwrap_or(1)
-                .clamp(1, window.limit.max(1));
-            let open = match self
-                .inner
-                .history(HistoryWindow {
-                    series: window.series.clone(),
-                    from_ms: closed_end,
-                    to_ms: window.to_ms,
-                    limit,
-                })
-                .await
-            {
+            let open = match self.live_edge(window, key, closed_end, now).await? {
                 Ok(open) => open,
                 Err(err) => return Ok(Err(err)),
             };
-            let finals: Vec<Candle> = open.iter().filter(|bar| bar.is_final).cloned().collect();
-            if !finals.is_empty() {
-                let proven: Vec<Span> = finals
-                    .iter()
-                    .map(|bar| Span {
-                        from_ms: bar.start_ms,
-                        to_ms: bar.end_ms,
-                    })
-                    .collect();
-                self.store.upsert(key, &finals, &proven).await?;
-            }
             for bar in open {
                 bars.insert(bar.start_ms, bar);
             }
@@ -242,6 +494,148 @@ impl CachedMarketData {
             rows.drain(..rows.len() - limit);
         }
         Ok(Ok(rows))
+    }
+
+    /// Loads the closed part `[window.from_ms, closed_end)` of `window` from
+    /// the store, first fetching the spans its coverage lacks, and remembers
+    /// it. Bars a fetch returned that are not final yet are served but not
+    /// stored.
+    async fn load_closed(
+        &self,
+        window: &HistoryWindow,
+        key: &SeriesKey,
+        closed_end: u64,
+    ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
+        let timeframe = window.series.timeframe;
+        let mut covered = self.store.coverage(key, window.from_ms, closed_end).await?;
+        let missing = uncovered(window.from_ms, closed_end, &covered);
+        let mut unsettled = Vec::new();
+        for span in fetch_plan(&missing) {
+            let limit = timeframe
+                .count(span.from_ms, span.to_ms)
+                .unwrap_or(window.limit)
+                .clamp(1, window.limit.max(1));
+            let fetched = match self
+                .fetch(HistoryWindow {
+                    series: window.series.clone(),
+                    from_ms: span.from_ms,
+                    to_ms: span.to_ms,
+                    limit,
+                })
+                .await
+            {
+                Ok(fetched) => fetched,
+                Err(err) => return Ok(Err(err)),
+            };
+            let (finals, open): (Vec<Candle>, Vec<Candle>) = fetched
+                .into_iter()
+                .filter(|bar| bar.start_ms >= span.from_ms && bar.end_ms <= span.to_ms)
+                .partition(|bar| bar.is_final);
+            unsettled.extend(open);
+            let proven: Vec<Span> = finals
+                .iter()
+                .map(|bar| Span {
+                    from_ms: bar.start_ms,
+                    to_ms: bar.end_ms,
+                })
+                .collect();
+            if !finals.is_empty() {
+                self.store.upsert(key, &finals, &proven).await?;
+                covered.extend(proven);
+            }
+        }
+        let mut rows = self.store.range(key, window.from_ms, closed_end).await?;
+        self.memory
+            .lock()
+            .expect("candle memory lock is never poisoned")
+            .remember(
+                key,
+                window.from_ms,
+                closed_end,
+                &rows,
+                &merge_spans(covered),
+            );
+        if !unsettled.is_empty() {
+            let mut by_start: BTreeMap<u64, Candle> =
+                rows.into_iter().map(|bar| (bar.start_ms, bar)).collect();
+            for bar in unsettled {
+                by_start.entry(bar.start_ms).or_insert(bar);
+            }
+            rows = by_start.into_values().collect();
+        }
+        Ok(Ok(rows))
+    }
+
+    /// Returns the open bars of `[closed_end, window.to_ms)`: the cached live
+    /// edge while it is fresh and no bar has closed since, else a venue
+    /// fetch, whose final bars are stored.
+    async fn live_edge(
+        &self,
+        window: &HistoryWindow,
+        key: &SeriesKey,
+        closed_end: u64,
+        now: u64,
+    ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
+        let timeframe = window.series.timeframe;
+        let ttl = edge_ttl_ms(timeframe);
+        let cached = self
+            .edges
+            .lock()
+            .expect("live edge lock is never poisoned")
+            .get(key)
+            .filter(|edge| {
+                edge.current == closed_end
+                    && edge.to_ms >= window.to_ms
+                    && now.saturating_sub(edge.at_ms) < ttl
+            })
+            .cloned();
+        if let Some(edge) = cached {
+            return Ok(Ok(edge
+                .bars
+                .into_iter()
+                .filter(|bar| bar.start_ms >= closed_end && bar.start_ms < window.to_ms)
+                .collect()));
+        }
+        let limit = timeframe
+            .count(closed_end, window.to_ms)
+            .unwrap_or(1)
+            .clamp(1, window.limit.max(1));
+        let open = match self
+            .fetch(HistoryWindow {
+                series: window.series.clone(),
+                from_ms: closed_end,
+                to_ms: window.to_ms,
+                limit,
+            })
+            .await
+        {
+            Ok(open) => open,
+            Err(err) => return Ok(Err(err)),
+        };
+        let finals: Vec<Candle> = open.iter().filter(|bar| bar.is_final).cloned().collect();
+        if !finals.is_empty() {
+            let proven: Vec<Span> = finals
+                .iter()
+                .map(|bar| Span {
+                    from_ms: bar.start_ms,
+                    to_ms: bar.end_ms,
+                })
+                .collect();
+            self.store.upsert(key, &finals, &proven).await?;
+        }
+        self.edges
+            .lock()
+            .expect("live edge lock is never poisoned")
+            .insert(
+                key.clone(),
+                Edge {
+                    at_ms: now,
+                    current: closed_end,
+                    to_ms: window.to_ms,
+                    bars: open.clone(),
+                },
+            );
+        Ok(Ok(open))
     }
 }
 
@@ -302,8 +696,8 @@ impl MarketDataPort for CachedMarketData {
         self.inner.history_provenance(series)
     }
 
-    /// Serves `window` through the store, or straight from the provider
-    /// when the store fails.
+    /// Serves `window` through memory and the store, or straight from the
+    /// provider when the store fails.
     fn history(&self, window: HistoryWindow) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
         Box::pin(async move {
             let key = self.key(&window.series);
@@ -311,7 +705,7 @@ impl MarketDataPort for CachedMarketData {
                 Ok(result) => result,
                 Err(err) => {
                     eprintln!("candle cache read failed; using the venue: {err}");
-                    self.inner.history(window).await
+                    self.fetch(window).await
                 }
             }
         })
@@ -328,21 +722,43 @@ impl MarketDataPort for CachedMarketData {
         self.inner.closed_spans(series, from_ms, to_ms)
     }
 
-    /// Opens the provider stream for `series` and queues its final bars for
-    /// the store without delaying the updates.
+    /// Opens the provider stream for `series`: open-bar updates keep the
+    /// live edge current, and final bars are remembered and queued for the
+    /// store without delaying the updates.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         Box::pin(async move {
             let key = self.key(&series);
             let upstream = self.inner.connect(series).await?;
             let writes = self.writes.clone();
+            let memory = self.memory.clone();
+            let edges = self.edges.clone();
+            let clock = self.clock.clone();
             let stream: CandleStream = Box::pin(upstream.inspect(move |update| {
-                if let Ok(candle) = update
-                    && candle.is_final
-                {
+                let Ok(candle) = update else {
+                    return;
+                };
+                if candle.is_final {
+                    memory
+                        .lock()
+                        .expect("candle memory lock is never poisoned")
+                        .record_final(&key, candle);
                     let _ = writes.try_send(PendingWrite {
                         key: key.clone(),
                         candle: candle.clone(),
                     });
+                } else {
+                    edges
+                        .lock()
+                        .expect("live edge lock is never poisoned")
+                        .insert(
+                            key.clone(),
+                            Edge {
+                                at_ms: clock.now_ms(),
+                                current: candle.start_ms,
+                                to_ms: candle.end_ms,
+                                bars: vec![candle.clone()],
+                            },
+                        );
                 }
             }));
             Ok(stream)
@@ -353,6 +769,43 @@ impl MarketDataPort for CachedMarketData {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rust_decimal::Decimal;
+    use std::str::FromStr;
+
+    /// Returns a final one-minute bar of BTC at `start_ms` with `close`.
+    fn bar(start_ms: u64, close: i64) -> Candle {
+        Candle {
+            instrument_id: Instrument::from_str("binance:perp:BTCUSDT").unwrap(),
+            timeframe: Timeframe::Minute,
+            start_ms,
+            end_ms: start_ms + 60_000,
+            open: Decimal::from(close),
+            high: Decimal::from(close),
+            low: Decimal::from(close),
+            close: Decimal::from(close),
+            base_volume: Decimal::ONE,
+            quote_turnover: None,
+            trade_count: None,
+            taker_buy_base_volume: None,
+            taker_buy_method: None,
+            is_final: true,
+            revision: 0,
+            source: Source::BINANCE_REST,
+            feed_state: FeedState::Live,
+            received_at_ms: start_ms + 60_000,
+            event_ts_ms: None,
+        }
+    }
+
+    /// Returns the one-minute series key of `instrument`.
+    fn key(instrument: &str) -> SeriesKey {
+        SeriesKey {
+            instrument: instrument.parse().unwrap(),
+            timeframe: Timeframe::Minute,
+            provider: "binance".into(),
+            basis: Basis::default(),
+        }
+    }
 
     /// Splits a range around covered spans and merges long fetch plans.
     #[test]
@@ -367,5 +820,59 @@ mod tests {
         let many: Vec<Span> = (0..10).map(|i| span(i * 10, i * 10 + 5)).collect();
         assert_eq!(fetch_plan(&many), [span(0, 95)]);
         assert_eq!(fetch_plan(&many[..2]), many[..2]);
+        assert_eq!(
+            merge_spans(vec![span(5, 8), span(0, 5), span(9, 9), span(10, 12)]),
+            [span(0, 8), span(10, 12)]
+        );
+    }
+
+    /// Serves only proven ranges, extends them with live finals and evicts
+    /// the least recently used series beyond the budget.
+    #[test]
+    fn remembers_proven_ranges_within_a_budget() {
+        let mut memory = Memory::new(5);
+        let btc = key("binance:perp:BTCUSDT");
+        let eth = key("binance:perp:ETHUSDT");
+        let rows: Vec<Candle> = (0..3).map(|i| bar(i * 60_000, 100 + i as i64)).collect();
+        memory.remember(&btc, 0, 180_000, &rows, &[Span::new(0, 180_000)]);
+        assert_eq!(memory.read(&btc, 60_000, 180_000).unwrap().len(), 2);
+        assert!(memory.read(&btc, 0, 240_000).is_none());
+        memory.record_final(&btc, &bar(180_000, 104));
+        assert_eq!(memory.read(&btc, 0, 240_000).unwrap().len(), 4);
+        let mut revised = bar(180_000, 105);
+        revised.received_at_ms += 1;
+        memory.record_final(&btc, &revised);
+        let read = memory.read(&btc, 180_000, 240_000).unwrap();
+        assert_eq!((read[0].close, read[0].revision), (Decimal::from(105), 1));
+        // An uncovered store read is remembered but never served.
+        memory.remember(&eth, 0, 120_000, &rows[..1], &[Span::new(0, 60_000)]);
+        assert!(memory.read(&eth, 0, 120_000).is_none());
+        assert_eq!(memory.read(&eth, 0, 60_000).unwrap().len(), 1);
+        assert_eq!(memory.bars, 5);
+        memory.remember(
+            &eth,
+            60_000,
+            120_000,
+            &rows[1..2],
+            &[Span::new(60_000, 120_000)],
+        );
+        // Over budget: BTC, the least recently used series, is evicted.
+        assert!(memory.read(&btc, 0, 60_000).is_none());
+        assert_eq!(memory.bars, 2);
+        assert_eq!(memory.read(&eth, 0, 120_000).unwrap().len(), 2);
+        let long: Vec<Candle> = (0..8).map(|i| bar(i * 60_000, 1)).collect();
+        memory.remember(&btc, 0, 480_000, &long, &[Span::new(0, 480_000)]);
+        assert_eq!(memory.bars, 5);
+        assert!(memory.read(&btc, 0, 480_000).is_none());
+        assert_eq!(memory.read(&btc, 180_000, 480_000).unwrap().len(), 5);
+    }
+
+    /// Keeps an edge fresh for a twelfth of a bar within one and ten seconds.
+    #[test]
+    fn bounds_the_edge_lifetime() {
+        assert_eq!(edge_ttl_ms(Timeframe::Second), 1_000);
+        assert_eq!(edge_ttl_ms(Timeframe::Minute), 5_000);
+        assert_eq!(edge_ttl_ms(Timeframe::Hour), 10_000);
+        assert_eq!(edge_ttl_ms(Timeframe::Month), 10_000);
     }
 }

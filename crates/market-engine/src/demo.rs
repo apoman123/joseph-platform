@@ -826,7 +826,7 @@ impl MarketDataPort for DemoVenue {
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         self.priced(instrument)?;
         Ok(Capabilities {
-            timeframes: &Timeframe::ALL,
+            timeframes: &Timeframe::KLINES,
             history_page: HISTORY_PAGE,
             live: LiveMode::NativeWebSocket,
         })
@@ -966,7 +966,7 @@ impl VenueStatusPort for DemoVenue {
                 "trade_delta": false,
                 "classified_delta": true,
             },
-            "timeframes": Timeframe::ALL,
+            "timeframes": Timeframe::KLINES,
             "trade_built_timeframes": [],
             "aggregated_timeframes": [],
             "calendar": "24x7",
