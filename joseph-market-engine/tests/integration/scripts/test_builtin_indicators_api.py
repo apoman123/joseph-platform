@@ -297,3 +297,37 @@ def test_provisional_batches_fail_only_their_strategies(
     assert strategy["error"] == (
         "provisional bars are supported only for indicators"
     )
+
+
+def test_runs_read_the_run_limit_not_the_history_budget() -> None:
+    """The smallest JOSEPH_MAX_ANCHORED_BARS still serves 5,000-bar runs.
+
+    The deep-history budget sizes the candle store (at least 20,000 bars
+    per series); a script run reads at most 5,000 bars whatever it says.
+    """
+    settings = dataclasses.replace(
+        config.Settings(),
+        demo_only=True,
+        database_url="sqlite://",
+        strategy_activations_enabled=False,
+        script_runtime="disabled",
+        max_anchored_bars=2_000,
+        dev_tokens=config.parse_dev_tokens("study-a:tenant-a:user-a"),
+    )
+    container = bootstrap.build_container(
+        settings, clock=clock.ManualClock(1_795_277_530_000)
+    )
+    with testclient.TestClient(
+        bootstrap.create_application(container)
+    ) as client:
+        response = client.post(
+            "/v1/scripts/builtin:ema/run",
+            headers=HEADERS,
+            json={
+                "instrument_id": "mock:perp:BTCUSD",
+                "tf": "1m",
+                "limit": 5_000,
+            },
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["bars_count"] > 2_000

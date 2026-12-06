@@ -9,9 +9,6 @@ import types
 from typing import Any
 from typing import cast
 
-import pytest
-
-from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.domain import quality
 from joseph.domain import timeframes
@@ -106,48 +103,3 @@ def test_full_length_windows_keep_the_fetch_minus_the_slack() -> None:
     assert len(short.candles) == 10
     empty = _batch(0, -1)
     assert scripts._anchor(empty, _request(7), 257) is empty
-
-
-class _Market:
-    """Market data stand-in that records the bars a fetch asks for.
-
-    Attributes:
-        limits: ``limit`` of every batch request.
-    """
-
-    def __init__(self) -> None:
-        """Starts without requests."""
-        self.limits: list[int] = []
-
-    async def get_batch(
-        self, instrument_id: str, tf: object, **query: Any
-    ) -> market_service.CandleBatchResult:
-        """Returns that many minute bars.
-
-        Args:
-            instrument_id: Instrument (unused).
-            tf: Resolution (unused).
-            **query: ``from_ms``, ``to_ms`` and ``limit``.
-
-        Returns:
-            Batch of ``limit`` bars.
-        """
-        del instrument_id, tf
-        self.limits.append(int(query["limit"]))
-        return _batch(0, int(query["limit"]) - 1)
-
-
-async def test_fetches_stay_within_the_series_history_budget() -> None:
-    """JOSEPH_MAX_ANCHORED_BARS bounds every fetch of the scripts path."""
-    market = _Market()
-    scripts = service.ScriptService(
-        cast("Any", None), cast("Any", None), cast("Any", market), max_bars=2000
-    )
-    window = await scripts.fetch(_request(2000))
-    assert market.limits == [2000]
-    assert len(window.candles) == 2000 - service.ANCHOR_SLACK
-    await scripts.fetch(_request(1000))
-    assert market.limits[-1] == 1000 + service.ANCHOR_SLACK
-    with pytest.raises(errors.ValidationFailedError, match="2000 bars"):
-        await scripts.fetch(_request(2001))
-    assert len(market.limits) == 2

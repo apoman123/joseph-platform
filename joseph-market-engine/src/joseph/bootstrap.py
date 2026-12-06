@@ -857,7 +857,6 @@ def create_application(
             )
         ),
         processes=built.settings.script_processes,
-        max_bars=built.settings.max_anchored_bars,
     )
     built.starters.append(scripts.runner.start)
     built.starters.append(scripts.start)

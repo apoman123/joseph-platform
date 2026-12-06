@@ -266,9 +266,9 @@ them too.
   and months on 24x7 markets; sessions, their weeks and months on exchanges).
 - **Data-window values.** `ctx.plot(name, value, display="data_window")` lists
   a value in the legend's data window without drawing it.
-- **Runs** read up to 5,000 bars (`limit`, and never more than the series
-  history budget `JOSEPH_MAX_ANCHORED_BARS`), with `from_ms`/`to_ms` bounds
-  and `include_open` for a provisional last bar (indicators only; in a batch,
+- **Runs** read up to 5,000 bars (`limit`, the newest of the window; an
+  anchor further back is reported as outside the loaded bars), with
+  `from_ms`/`to_ms` bounds and `include_open` for a provisional last bar (indicators only; in a batch,
   each strategy study fails in its own entry and the indicators still run).
   `POST /v1/scripts/run-batch` (`ScriptBatchRun`: the run fields plus `runs`,
   one through sixteen `{script_id, version?, inputs}` entries) runs several

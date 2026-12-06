@@ -600,7 +600,6 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
         execution_url: nonempty("JOSEPH_EXECUTION_URL"),
         service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
         forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),
-        max_bars: env_or("JOSEPH_MAX_ANCHORED_BARS", scripts::MAX_BARS)?.max(2_000),
         docker: scripts::docker::DockerSettings::from_lookup(|name| env::var(name).ok())?,
         wasm_dir: nonempty_path(scripts::wasm::DIR_ENV),
         disabled: names("JOSEPH_SCRIPT_PLUGINS_DISABLED"),

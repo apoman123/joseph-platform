@@ -125,7 +125,6 @@ async fn start(command: Vec<String>) -> Served {
         execution_url: None,
         service_token: None,
         forward_signals: true,
-        max_bars: 2_000,
         docker: DockerSettings::default(),
         wasm_dir: None,
         disabled: Vec::new(),
@@ -243,22 +242,18 @@ async fn scripts_api_matches_the_python_contracts() {
         "provisional bars are supported only for indicators"
     );
 
-    // JOSEPH_MAX_ANCHORED_BARS (2,000 here) bounds the bars of a run.
-    let (status, refused) = served
+    // A run reads up to 5,000 bars whatever JOSEPH_MAX_ANCHORED_BARS says
+    // (the Rust service, like Python, does not bound scripts by it).
+    let (status, long) = served
         .call(
             Method::POST,
             "/v1/scripts/builtin:ema/run",
-            Some(json!({"instrument_id": BTC, "tf": "5m", "limit": 2_001})),
+            Some(json!({"instrument_id": BTC, "tf": "1m", "limit": 5_000})),
             false,
         )
         .await;
-    assert_eq!(status, 422, "{refused}");
-    assert!(
-        refused["message"]
-            .as_str()
-            .is_some_and(|text| text.contains("2000 bars")),
-        "{refused}"
-    );
+    assert_eq!(status, 200, "{long}");
+    assert!(long["bars_count"].as_u64().unwrap() > 2_000, "{long}");
 
     // A backtest reconciles its fills on the host.
     let (status, run) = served
@@ -506,7 +501,6 @@ async fn probe_hash(command: &[String], root: &std::path::Path) -> String {
         execution_url: None,
         service_token: None,
         forward_signals: false,
-        max_bars: 50_000,
         docker: DockerSettings::default(),
         wasm_dir: None,
         disabled: Vec::new(),
