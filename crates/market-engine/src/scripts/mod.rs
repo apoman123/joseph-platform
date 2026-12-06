@@ -12,6 +12,7 @@
 pub mod accounting;
 pub mod activations;
 pub mod catalog;
+pub mod docker;
 pub mod models;
 pub mod python;
 pub mod scans;
