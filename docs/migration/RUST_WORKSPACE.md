@@ -4,7 +4,7 @@ The Rust market service provides read-only v1 history and streaming for
 crypto spot and perpetual markets on Binance, Bybit, OKX, Coinbase, Kraken,
 Hyperliquid, Bitget, MEXC and Lighter, for Deriv reference quotes, and for
 Taiwan and US stocks and ETFs and US Treasury rates on their exchange session
-calendars, plus live L2 order books for Binance, Bybit and Hyperliquid. It
+calendars, plus live L2 order books for every crypto venue but Deriv. It
 serves the Market service's instrument search, candle, snapshot, order-book
 and market stream contracts, and can cache candle history in SQLite or
 PostgreSQL. It preserves price and volume as decimal strings and shares one
@@ -37,7 +37,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
 | `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `mock` for the Market service's deterministic DEMO venue (see [DEMO venue](#demo-venue)), or `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
-| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates, and `nse` (needs `JOSEPH_YAHOO_ENABLED`) for NSE India. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates, and `nse` (needs `JOSEPH_YAHOO_ENABLED`) for NSE India. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed crypto markets of every venue but Deriv also serve order books. |
 | `JOSEPH_TW_DATA_SOURCE` | `twse` | `twse` reads the official TWSE and TPEx daily reports. `fugle` reads Fugle for every Taiwan timeframe. |
 | `JOSEPH_FUGLE_API_KEY` | Unset | Fugle market-data key, or `JOSEPH_FUGLE_API_KEY_FILE` naming a file that holds it. |
 | `JOSEPH_FUGLE_ADJUSTED_DAILY` | `true` | `1`, `true`, `yes` or `on` serves Fugle history on its confirmed corporate-action basis (`ALL`) at every timeframe. Any other value serves raw prices (`RAW`). Live quotes and volume stay native. |
@@ -435,27 +435,49 @@ JSON includes provenance, gaps and the adjustment basis for each series.
 
 `GET /v1/market/orderbook?instrument_id=...&depth=50` returns the v1
 `OrderBook` with 1 to 1,000 levels per side; other depths return
-`VALIDATION_FAILED`. A synced, fresh live book serves the request when one
-is running and keeps enough levels. Otherwise a venue REST snapshot does,
-capped at the venue's limit, and is stale only when crossed, as in the
-Python service. A stream client subscribes with
-`{"channel": "orderbook", "instrument_id": "bybit:perp:BTCUSDT"}` and no
-timeframe. It receives `orderbook.updated` envelopes on the channel
-`orderbook:{instrument_id}`, whose payload is the same `OrderBook` with 50
-levels per side, at most ten a second.
+`VALIDATION_FAILED`. The Python Market service serves the same venues with
+the same rules and returns the same JSON for the same venue messages: both
+suites replay the synthetic venue fixtures in
+[`joseph-market-engine/fixtures/books/`](../../joseph-market-engine/fixtures/books).
 
-| Venue | Markets | Live source | Live levels | REST levels | Sequence rule |
+A request opens the instrument's live book on demand and keeps it open for
+`JOSEPH_RUST_ORDERBOOK_IDLE_S` (Python: `JOSEPH_ORDERBOOK_IDLE_S`, both 60 s)
+after the last request, so a polling client such as the paper simulator
+reads the live book rather than the venue's REST endpoint. The request waits
+up to 3 seconds for a synced, fresh view. When the book is not synced in
+time, has aged out, or the request asks for more levels than the live feed
+keeps (and the REST endpoint returns more), a REST snapshot capped at the
+venue's limit serves it instead: at most one per instrument a second, shared
+by concurrent requests. A REST book is stale only when crossed. An
+instrument the venue rejects is answered with `VALIDATION_FAILED` from
+memory for a minute.
+
+A stream client subscribes with
+`{"channel": "orderbook", "instrument_id": "bybit:perp:BTCUSDT"}` and no
+timeframe (Rust only). It receives `orderbook.updated` envelopes on the
+channel `orderbook:{instrument_id}`, whose payload is the same `OrderBook`
+with 50 levels per side, at most ten a second.
+
+| Venue | Markets | Live source | Live levels | REST levels | Sequence and checksum |
 | --- | --- | --- | --- | --- | --- |
 | Binance | spot, USDⓈ-M perpetual | `{symbol}@depth@100ms`, seeded by `/api/v3/depth` or `/fapi/v1/depth` | 1,000 | 1,000 | Spot: `U` bridges the book ID. Perpetual: first event straddles the snapshot, then `pu` equals the previous `u`. |
 | Bybit | spot, USDT linear | `orderbook.200.{symbol}` | 200 | 200 spot, 500 linear | Snapshot, then deltas with `u` one higher each time. |
-| Hyperliquid | main-dex perpetual | `l2Book` | 20 | 20 | Every message is a full snapshot without a sequence number. |
+| OKX | spot, USDT swap | public `books` | 400 | 400 (`/api/v5/market/books`) | Each update's `prevSeqId` equals the previous `seqId`. A nonzero `checksum` (CRC-32 of the best 25 levels interleaved) is verified; OKX currently sends 0. |
+| Coinbase | spot | Advanced Trade `level2` and `heartbeats` | 1,000 | 1,000 (Exchange `/products/{id}/book?level=2`) | `sequence_num` must rise by one on every message of the connection; a gap reconnects. Views carry no sequence. |
+| Kraken | spot | WebSocket v2 `book`, depth 100 | 100 | 500 (`/0/public/Depth`) | Every message's CRC-32 of the best 10 asks and bids, in Kraken's own decimal text, is verified; `checksum_verified` reports it. |
+| Hyperliquid | main-dex and HIP-3 perpetual | `l2Book` | 20 | 20 | Every message is a full snapshot without a sequence number. |
+| Bitget | spot, USDT futures | public `books` | 1,000 | 150 spot, 100 futures | Each update's `pseq` equals the previous `seq` (Bitget removed its checksum in 2026). |
+| MEXC | USDT perpetual | JSON `sub.depth`, seeded by `/api/v1/contract/depth/{symbol}` | 1,000 | 1,000 | Pushes bridge the snapshot `version` like Binance spot; contracts are converted to base units with the contract size. |
+| Lighter | perpetual | `order_book/{market_id}` | 1,000 | 250 orders, aggregated by price | Each update's `begin_nonce` equals the previous `nonce`. |
 
-One upstream subscription serves every client of an instrument and closes
-after the last client leaves. A sequence gap, a crossed book or a disconnect
-publishes the last levels with `stale: true`, then the feed reconnects with
-backoff and resyncs from a fresh snapshot. A book whose last message is
-more than 5 seconds old is also stale. `venue_sequence` is the last applied
-update ID, or null on Hyperliquid. Binance USDⓈ-M depth streams use the
+Deriv publishes no order book; its instruments answer `VALIDATION_FAILED`
+here and `UNSUPPORTED` in the Python service. One upstream subscription
+serves every client of an instrument. A sequence gap, a checksum mismatch, a
+crossed book or a disconnect publishes the last levels with `stale: true`,
+then the feed reconnects with backoff and resyncs from a fresh snapshot. A
+book whose last applied message is more than 5 seconds old is also stale.
+`venue_sequence` is the last applied update ID, or null where the venue has
+none (Hyperliquid, Kraken, Coinbase). Binance USDⓈ-M depth streams use the
 `wss://fstream.binance.com/public/ws` path.
 Use `--to-ms` for an exclusive UTC end time and `--include-open` to include a
 still-forming candle. [Python NumPy client](../../joseph-candles/README.md)
