@@ -469,9 +469,11 @@ Large gaps, reported rather than fixed:
    flows pending, rests ACKNOWLEDGED and PARTIALLY_FILLED orders again,
    completes pending cancels, and continues the simulator ids. Cash amounts
    are kept at a fixed scale so the rebuilt cash equals the accumulated cash
-   to the last digit. The reconciler also reads a differing account a second
-   time before flagging it (a simulator ticking on another thread could
-   move between the fills and the positions). Design and tests:
+   to the last digit. The reconciler compares a simulator exactly: it
+   reads the simulator's positions and fill ids in one step and compares
+   them only when the database holds exactly those fills (a fill in flight
+   defers the account to the next pass); other venues are read a second
+   time before a difference is flagged. Design and tests:
    [PAPER and SHADOW durability](RUST_EXECUTION.md#paper-and-shadow-durability).
 
    *Evidence:* `rehearse.py execution --backend postgres` (seed converted
@@ -485,7 +487,9 @@ Large gaps, reported rather than fixed:
    passes (`runs/20261206T171036Z-execution-postgres`). Two earlier reruns
    found the remaining issues fixed above: one transient mismatch and 10
    refusals before the confirmation read, and a 28th-digit difference in one
-   account's settled cash before the fixed-scale ledger. The system test
+   account's settled cash before the fixed-scale ledger; the system test
+   then caught a mismatch flagged during a burst, which the exact simulator
+   comparison closed. The system test
    `crash_recovery_system` kills Market and Execution with SIGKILL in the
    middle of a burst and restarts them Python -> Python -> Rust -> Rust ->
    Python; the unit and engine tests cover a crash with an open position, a

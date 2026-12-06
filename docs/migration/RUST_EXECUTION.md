@@ -315,7 +315,17 @@ continue after the stored ones, so a new fill can never be mistaken for a
 recorded one. A stop that triggers is reported even before it fills, so
 the trigger is stored. Cash amounts are kept as the
 database stores them (no trailing zeros), so a restored simulator reports
-the same `settled_cash` text as the one that wrote it.
+the same `settled_cash` text as the one that wrote it: each fill's
+realized PnL and settlement flow is rounded half-even to 12 decimals, so
+the sums are exact in any order and in both languages.
+
+Reconciliation compares a simulator exactly: its positions and fill ids
+are read in one step (`reconcile_view`, Python synchronously, Rust under
+the simulator lock), and inside the comparing transaction the database
+must hold exactly those fills of this process; otherwise a fill is in
+flight (a request or the ticker produced it and has not recorded it yet)
+and the account waits for the next pass. Other venues are read a second
+time, fills pulled and applied again, before a difference is flagged.
 
 Why not a separate simulator table with the whole simulator state: a
 second copy written outside the OMS transaction could disagree with the
