@@ -40,3 +40,8 @@ services:
       JOSEPH_RUST_PYTHON_WORKER: '["/app/.venv/bin/python"]'
       JOSEPH_RUST_SCRIPT_TIMEOUT_S: ${JOSEPH_RUST_SCRIPT_TIMEOUT_S:-60}
       JOSEPH_RUST_SCRIPT_STARTUP_S: ${JOSEPH_RUST_SCRIPT_STARTUP_S:-120}
+      # Alerts and notification channels: the base file's settings (the
+      # alerts module starts because JOSEPH_RUST_DATABASE_URL is set). An
+      # internal SMTP CA: a PEM bundle under /run/joseph-secrets, added to
+      # the trusted roots of the e-mail sender.
+      SSL_CERT_FILE: ${JOSEPH_SMTP_CA_FILE:-}

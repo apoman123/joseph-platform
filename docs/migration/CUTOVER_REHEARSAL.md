@@ -25,6 +25,7 @@ outside the repository.
 - [Market cutover and rollback](#market-cutover-and-rollback)
 - [Execution cutover and rollback](#execution-cutover-and-rollback)
 - [Compose path](#compose-path)
+- [SQLite to PostgreSQL and Compose](#sqlite-to-postgresql-and-compose)
 - [Performance baselines and tolerances](#performance-baselines-and-tolerances)
 - [Bugs found and fixed](#bugs-found-and-fixed)
 - [Gaps](#gaps)
@@ -58,7 +59,7 @@ On SQLite the Rust Market candle reads miss the latency tolerances
 | Revision | Branch `worktree-agent-a3532aaeba05407ad`: the seeds ran on `9c83178` plus the rehearsal tools; every rehearsal and benchmark ran after merging `main` at `2b271da` (Rust Execution HTTP gateway, single-writer lock, PostgreSQL audit guard) and the fixes below; the Market rehearsal ran again, with a small plan, after merging `main` at `6c30e03` (Rust Market scripts API, activations, signals, DEMO venue). |
 | Host | AMD EPYC 7K62, 32 vCPUs, 31 GiB RAM, Ubuntu 24.04, kernel 7.0.0-30. Shared with other agents building and testing in parallel, so load and disk latency varied. |
 | Disk | Data on the root disk (95 % full, slow `fsync`). Benchmark SQLite copies on tmpfs (`/dev/shm`). |
-| Python services | CPython 3.14.7, `uv sync --frozen`, uvicorn, one worker each; `psycopg[binary]` 3.3.9 added for PostgreSQL. |
+| Python services | CPython 3.14.7, `uv sync --frozen`, uvicorn, one worker each; `psycopg[binary]` 3.3.9 added for PostgreSQL (a dependency since, finding 14). |
 | Rust services | rustc 1.96.0, `cargo build --release`. |
 | PostgreSQL | 17.11 in Docker (`joseph-pg-test`), databases `rh_*`. |
 | Docker | 29.8.0, Compose 5.5.1. |
@@ -293,9 +294,49 @@ gate off) under the project name `rh-compose`:
 
 While running on the HTTP gateway the Python Execution service appended 37
 `position.mismatch` audit events: its fresh paper simulator does not know
-the positions in the database (see the PAPER-state gap). There is no
-Compose service, image or overlay for the Rust Execution service yet, so
-its cutover was rehearsed with processes only.
+the positions in the database (see the PAPER-state gap). There was no
+Compose service, image or overlay for the Rust Execution service then, so
+its cutover was rehearsed with processes only; both now exist and were
+rehearsed below (finding 6).
+
+## SQLite to PostgreSQL and Compose
+
+PostgreSQL became the database of the default deployment after this
+rehearsal. On 2026-12-06 and 07 the SQLite seeds were moved to PostgreSQL
+17 with [`tools/sqlite_to_postgres.py`](../../tools/sqlite_to_postgres.py)
+([procedure](../OPERATIONS.md#move-from-sqlite-to-postgresql)), the
+services were run on the copies, and the Compose stack (PostgreSQL by
+default) was rehearsed with the new Rust Execution overlay and the full
+Rust stack. Binance was left out of every Market read: this host's IP was
+banned there again (HTTP 418) when the runs started. Records are in
+`runs/deploy-sqlite-to-postgres/`.
+
+| Migration (one transaction, verified before commit) | Rows | Seconds | Checks |
+| --- | --- | --- | --- |
+| Execution seed (70.8 MB SQLite, 13 tables) | 37,338 | 5.1 | row counts and content hashes of every table; 12 audit chains valid and equal to the source; append-only triggers present; 18/18 vault envelopes byte-identical and opened with the seed's master key |
+| Market seed (2.6 MB, 14 tables) | 10,543 | 1.6 | row counts and content hashes |
+| Market database with the Rust candle cache (714 MB, 19 tables; `candle_cache`, `candle_cache_coverage` and `instrument_catalog` created from the Rust service's own DDL) | 3,202,709 | 111 | row counts and content hashes; 145 MiB peak memory |
+| Reruns | — | — | a filled target refused; `--replace` copied again; `--verify-only` passed; refused while the source's `flock` or the target's advisory lock was held, or another session was connected |
+
+| Run on the migrated databases | Result |
+| --- | --- |
+| [`rehearse.py execution --backend postgres`](#execution-cutover-and-rollback) on the migrated Execution seed (DEMO gateway) | every check passed: Python vault 18/18, drains, equal handover reports and identical API readback both ways, Rust writer for 234 s, valid chains, 23/23 envelopes after Rust, both crash drills without a duplicate |
+| Python Market -> Rust Market -> Python Market on the migrated Market seed (Bybit, OKX, Coinbase, Kraken, Hyperliquid; Rust with its scripts API) | catalogs identical (5,238 instruments, ranking order included), 7 searches identical, 20 windows (10,000 bars) equal both ways, every tenant's activations and signals identical in Rust, Python's tenant state unchanged after Rust |
+
+The Compose run used project `joseph-deploytest`, production settings
+(`JOSEPH_ENV=production`, the seed's vault key, LIVE gate off) and
+`deploy/.env` built from `.env.example`:
+
+| Step | Outcome |
+| --- | --- |
+| Default stack from scratch: `up -d --build --wait` | postgres, market, execution and web healthy; one role and database per engine, neither role can connect to the other's database; 13 Execution tables with the three audit triggers; the Terminal (headless Chromium) called both engines over HTTP and WebSocket with no failed request |
+| SQLite stack (`docker-compose.sqlite.yml`) on the seeds | healthy; readback of 12 tenants: 42 accounts, 3,671 orders, 40 positions, 1,541 fills, chains valid |
+| The documented migration: stop, `up -d postgres`, `run … sqlite_to_postgres.py` in the Python images | both passed (37,375 and 13,091 rows) |
+| Python stack on PostgreSQL | readback identical to SQLite's (the reconciler appended 28 `position.mismatch` events, finding 1); Market activations, signals and alert destinations identical; the Terminal reached both engines |
+| Handover to Rust Execution (`docker-compose.rust-execution.yml`): pause and drain, `run … handover-report`, `up -d execution` | handover reports equal; readback identical; a second Python or Rust writer started next to it exited with the writer-lock error |
+| Rust as the writer, then back to Python (`up -d execution` with the base file) | 59 actions accepted or refused and audited; after the drain, equal handover reports and identical readback in Python |
+| Full Rust stack (`make compose-up-rust`, after the Rust Market alerts merged; catalog seeded from the Python Market's saved list) | postgres, Rust Market, Rust Execution and web healthy. Execution readback identical (one account's `stale` flag follows the Rust Market's snapshots). Market: catalog identical (4,661 instruments on four venues, ranking order included), 7 searches, 12 windows (6,000 bars) equal; activations and alert destinations identical (the Python image built before the merge listed destinations unordered; both now order them by id); the Rust activation loop only added signals. The Terminal reached both over HTTP and WebSocket. Found and fixed on the way: the Rust Market service sent no CORS headers and refused the Terminal's cross-origin market stream (`crates/market-engine/src/cors.rs`, `V1Options::stream_origins`) |
+| Exit path (`make compose-up`) after a pause and drain of the Rust writer | Python Market and Execution healthy; readback identical and every chain valid; handover reports equal but for 4 intents the restarted Python Market's activation loop forwarded, which the paused writer refused (`risk.blocked`); Market windows equal; the Terminal reached both |
 
 ## Performance baselines and tolerances
 
@@ -499,8 +540,15 @@ Large gaps, reported rather than fixed:
    refused with `liquidity.slippage` ("Order book is missing or stale"),
    and Bybit order book requests answered `UNSUPPORTED`. The venues that
    have books are the ones whose snapshots are expensive (finding 9).
-6. **No Compose service or image for the Rust Execution service**, so its
-   cutover cannot yet be rehearsed through `deploy/`.
+6. **Fixed: no Compose service or image for the Rust Execution service.**
+   `crates/execution-engine/Dockerfile` (Rust 1.94, with the Shioaji sidecar
+   on a Python runtime; SinoPac's SDK installed at build time on request,
+   since its licence grants no redistribution) and
+   `deploy/docker-compose.rust-execution.yml` swap it in on the same
+   PostgreSQL database, settings, vault key and writer lock, with the
+   exit path back to Python; `make compose-up-rust` runs the full Rust
+   stack. Rehearsed in [Compose](#sqlite-to-postgresql-and-compose); CI
+   runs it in `compose.yml`.
 7. **SQLite on a slow disk.** On this host's root disk the services
    occasionally stalled: one Python Execution request took over 60 s under
    concurrent load, and the Rust writer drained 957 cancels in 40 s (once
@@ -535,11 +583,13 @@ Smaller findings:
     (`trade_count`), Python's drops it (14,500 of 96,000 compared bars);
     paper account cash and equity depend on the in-memory simulator
     (finding 1).
-14. **PostgreSQL driver.** Both Python services document
-    `postgresql+psycopg://` but do not depend on psycopg; `uv sync` removes
-    a manually installed driver. The Python services otherwise ran an hour
-    of load on PostgreSQL 17 without errors, and their databases cut over
-    to Rust and back.
+14. **Fixed: PostgreSQL driver.** Both Python services documented
+    `postgresql+psycopg://` but did not depend on psycopg, so `uv sync`
+    removed a manually installed driver. `psycopg[binary]` is now a locked
+    dependency of both (in their images too; LGPL-3.0, the reviewed
+    licence exception), and PostgreSQL 17 is the Compose default. The
+    Python services otherwise ran an hour of load on PostgreSQL 17 without
+    errors, and their databases cut over to Rust and back.
 16. **Premature finals on polled venues.** The Rust stream closed a
     Coinbase 1m bar at the minute boundary with the last polled values
     (volume 2.13), then sent revision 1 six seconds later (volume 27.71);
@@ -577,9 +627,7 @@ cargo build --locked --release -p joseph-market-engine -p joseph-execution-engin
 (cd joseph-market-engine && uv sync --frozen)
 (cd joseph-execution-engine && uv sync --frozen)
 PY=joseph-market-engine/.venv/bin/python
-# The services do not depend on psycopg; the scripts install it into both
-# environments when a run uses PostgreSQL (uv sync removes it again).
-uv pip install --python $PY 'psycopg[binary]>=3.2,<4'
+# Both services depend on psycopg, so uv sync installs the PostgreSQL driver.
 
 # Datasets (about 80 minutes each; run them side by side).
 $PY tools/rehearsal/seed.py --backend sqlite --scale full

@@ -488,8 +488,10 @@ with the same build arguments and secret as the Python image), as user
 the Python service: the execution URL and service token for signal
 forwarding, the script plugin settings, the strategy and alert loop
 intervals, and every notification channel setting (Telegram, LINE,
-WhatsApp, web push, webhook, SMTP), so the Rust alert dispatcher sees the
-same configuration as Python's. It adds:
+WhatsApp, web push, webhook, SMTP with `JOSEPH_SMTP_PORT`, and the
+`*_FILE` variants of their secrets under `/run/joseph-secrets`), so the
+Rust [alerts module](#alerts-and-notifications), which starts because the
+database URL is set, sees the same configuration as Python's. It adds:
 
 | Setting | Compose value |
 | --- | --- |
@@ -500,7 +502,8 @@ same configuration as Python's. It adds:
 | `JOSEPH_RUST_DEV_TOKENS`, `JOSEPH_RUST_REQUIRE_AUTH` | `JOSEPH_DEV_TOKENS`; `false` unless set |
 | `JOSEPH_RUST_PYTHON_WORKER` | the image's Python (scripts API on) |
 | `JOSEPH_RUST_INSTRUMENTS_FILE` | unset; a path under `/app/var` seeds the catalog of a fresh database |
-| `JOSEPH_CORS_ORIGINS` | as for the Python service: the Terminal's origin (the service applies the Python CORS policy) |
+| `JOSEPH_CORS_ORIGINS` | as for the Python service: the Terminal's origin. The service applies the Python CORS policy, and its market stream accepts these origins besides its own pages (Python accepts any origin) |
+| `SSL_CERT_FILE` | `JOSEPH_SMTP_CA_FILE`: a PEM bundle of an internal SMTP CA, added to the e-mail sender's roots |
 
 Both Market services read and write the same shared tables in the same
 format, so the database moves between them in either direction; run one
@@ -509,12 +512,11 @@ Python's own tables stay as they are while Rust runs, and Rust's candle
 cache stays while Python runs.
 
 What the Rust stack does not serve yet, compared with the Python Market
-service: alert jobs (`/v1/script-alerts`), tenant-authored scripts and
-their Docker runner, recorded trades and seconds bars, timeframes a venue
-does not publish, `feed_health`, the heatmaps and the MCP server of the
-Python service, and instrument metadata from the venues (seed the
-catalog, above). Notification channels the Rust dispatcher cannot send
-yet are listed under [Scripts API](#scripts-api).
+service: tenant-authored scripts and their Docker runner, recorded trades
+and seconds bars, timeframes a venue does not publish, `feed_health`, the
+heatmaps and the MCP server of the Python service, and instrument
+metadata from the venues (seed the catalog, above). The Terminal answers
+those routes' 404s as it does for a venue that is not enabled.
 
 ## Read candle history from Rust
 
