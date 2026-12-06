@@ -4,8 +4,8 @@
 //! `scripts/activations.py`. An activation evaluates a catalog strategy on
 //! closed bars every `JOSEPH_STRATEGY_INTERVAL_S`, records the signals of
 //! orders queued on the newest closed bar and queues their deliveries (the
-//! tenant's UI stream; the Execution service for PAPER and SHADOW
-//! entries). Rows live in the Python service's `strategy_activations`
+//! tenant's UI stream and subscriptions on the activation's channels; the
+//! Execution service for PAPER and SHADOW entries). Rows live in the Python service's `strategy_activations`
 //! table with the same JSON bodies and compare-and-swap updates.
 
 use super::{
@@ -15,9 +15,7 @@ use super::{
 };
 use crate::api::{V1, auth::Principal, error::V1Error};
 use axum::http::StatusCode;
-use joseph_market_store::{
-    AlertOutbox, BodyRow, BodyStore, BodyTable, SignalRow, SignalStore, SqlStore,
-};
+use joseph_market_store::{BodyRow, BodyStore, BodyTable, SignalRow, SignalStore, SqlStore};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
     de::{MapAccess, Visitor},
@@ -617,12 +615,9 @@ async fn evaluate(
         Err(err) => eprintln!("activation store failed: {err}"),
     }
     let forward = forwarding(host);
+    let channels = current.channels.iter().cloned().collect();
     for signal in &created {
-        for record in signals::route(signal, &current.channels, forward, now as u64) {
-            if let Err(err) = store.enqueue(&record).await {
-                eprintln!("outbox enqueue failed: {err}");
-            }
-        }
+        crate::alerts::enqueue_signal(store, signal, &channels, now as u64, forward).await;
     }
     created.len()
 }
