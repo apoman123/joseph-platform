@@ -197,6 +197,15 @@ jobs:
       - run: uv sync --frozen
       - name: Test suite on PostgreSQL
         run: uv run pytest -p no:cacheprovider
+      # tools/sqlite_to_postgres.py moves a SQLite deployment to PostgreSQL
+      # with the service's own schema; each engine runs its own cases.
+      - name: SQLite to PostgreSQL migration tool
+        run: |
+          uv run ruff format --check --config pyproject.toml ../tools/sqlite_to_postgres.py ../tools/tests
+          uv run ruff check --config pyproject.toml ../tools/sqlite_to_postgres.py ../tools/tests
+          uv run pydoclint --config=pyproject.toml -q ../tools/sqlite_to_postgres.py ../tools/tests
+          uv run mypy --strict ../tools/sqlite_to_postgres.py ../tools/tests/test_sqlite_to_postgres.py
+          uv run pytest -p no:cacheprovider -c pyproject.toml --rootdir .. ../tools/tests
 
   system:
     name: Cross-service system tests
