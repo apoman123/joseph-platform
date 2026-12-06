@@ -300,7 +300,8 @@ jobs:
     # Forks never publish or deploy.
     if: github.event_name == 'push' && !github.event.repository.fork && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The Rust images compile the workspace in release mode.
+    timeout-minutes: 60
     # packages: push to GHCR; id-token and attestations: sign and store
     # the build provenance attestation.
     permissions:
@@ -314,10 +315,21 @@ jobs:
         include:
           - image: joseph-market-engine
             context: joseph-market-engine
+            plugins: true
           - image: joseph-execution-engine
             context: joseph-execution-engine
           - image: joseph-terminal
             context: joseph-terminal
+          # The Rust services build from the repository root (the Cargo
+          # workspace) and run in place of the Python ones through the
+          # deploy/docker-compose.rust-*.yml overlays.
+          - image: joseph-rust-market-engine
+            context: .
+            file: crates/market-engine/Dockerfile.service
+            plugins: true
+          - image: joseph-rust-execution-engine
+            context: .
+            file: crates/execution-engine/Dockerfile
     steps:
       - uses: actions/checkout@v7
       # GHCR image names must be lower case.
@@ -348,14 +360,15 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-          # A market image with plugin packages takes the SPDX expression
+          # A market image (Python or Rust) with plugin packages takes the SPDX expression
           # in MARKET_IMAGE_LICENSES in addition to MIT.
           labels: |
-            org.opencontainers.image.licenses=${{ matrix.image == 'joseph-market-engine' && vars.MARKET_IMAGE_LICENSES && format('MIT AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT' }}
+            org.opencontainers.image.licenses=${{ matrix.plugins && vars.MARKET_IMAGE_LICENSES && format('MIT AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT' }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
+          file: ${{ matrix.file || format('{0}/Dockerfile', matrix.context) }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -363,15 +376,15 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           provenance: mode=max
           sbom: true
-          # Market image only: the optional git token for plugin packages
+          # Market images only: the optional git token for plugin packages
           # reaches only `RUN --mount=type=secret`, never an image layer or
           # the build cache. No secret is passed while it is unset.
-          secrets: ${{ matrix.image == 'joseph-market-engine' && secrets.PLUGIN_GIT_TOKEN != '' && format('plugin_git_token={0}', secrets.PLUGIN_GIT_TOKEN) || '' }}
+          secrets: ${{ matrix.plugins && secrets.PLUGIN_GIT_TOKEN != '' && format('plugin_git_token={0}', secrets.PLUGIN_GIT_TOKEN) || '' }}
           # PLUGIN_REQUIREMENTS: script plugin packages for the market
           # image; empty builds it with the built-ins only. Only the
           # terminal Dockerfile declares the NEXT_PUBLIC_* arguments.
           build-args: |
-            PLUGIN_REQUIREMENTS=${{ matrix.image == 'joseph-market-engine' && vars.MARKET_PLUGIN_REQUIREMENTS || '' }}
+            PLUGIN_REQUIREMENTS=${{ matrix.plugins && vars.MARKET_PLUGIN_REQUIREMENTS || '' }}
             NEXT_PUBLIC_MARKET_API_URL=${{ vars.PUBLIC_MARKET_API_URL }}
             NEXT_PUBLIC_MARKET_WS_URL=${{ vars.PUBLIC_MARKET_WS_URL }}
             NEXT_PUBLIC_EXECUTION_API_URL=${{ vars.PUBLIC_EXECUTION_API_URL }}
