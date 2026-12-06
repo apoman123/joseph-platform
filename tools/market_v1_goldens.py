@@ -275,8 +275,14 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
             "limit": "5000",
         },
     ),
-    ("/v1/candles", {"instrument_id": "mock:perp:ETHUSD", "tf": "5m", "limit": "12"}),
-    ("/v1/candles", {"instrument_id": "mock:perp:SOLUSD", "tf": "1h", "limit": "12"}),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:ETHUSD", "tf": "5m", "limit": "12"},
+    ),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:SOLUSD", "tf": "1h", "limit": "12"},
+    ),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1m", "limit": "20"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1h", "limit": "20"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1d", "limit": "10"}),
