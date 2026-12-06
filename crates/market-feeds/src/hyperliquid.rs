@@ -577,6 +577,7 @@ impl L2Book {
             sequence: None,
             venue_ts_ms: self.time.unwrap_or(now_ms),
             received_at_ms: now_ms,
+            checksum: None,
         })
     }
 }

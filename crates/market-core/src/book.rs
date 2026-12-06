@@ -5,7 +5,11 @@
 //! under the venue's [`SequenceRule`]. A sequence gap, a crossed book or an
 //! invalid level leaves the book out of sync: it keeps its last levels for
 //! display, reports itself stale and needs a fresh snapshot. Each side is
-//! bounded to a fixed number of levels.
+//! bounded to a fixed number of levels. Venues that publish a [`Checksum`]
+//! have it verified after every message; a mismatch also loses sync.
+//!
+//! Levels keep the decimal scale the venue sent (`45917.0` stays `45917.0`)
+//! because checksums hash the venue's own text; views normalize them.
 
 use joseph_contracts::{BookLevel, Instrument, OrderBook, Source};
 use rust_decimal::Decimal;
@@ -33,6 +37,27 @@ pub enum SequenceRule {
     /// Every message is a full snapshot, as on Hyperliquid's `l2Book`. An
     /// older snapshot is ignored and increments are rejected.
     SnapshotsOnly,
+    /// Each increment names the ID of the message before it (`prev`), as
+    /// OKX's `prevSeqId`, Bitget's `pseq` and Lighter's `begin_nonce` do;
+    /// any other `prev` is a gap. The new ID (`last`) may equal the previous
+    /// one or, after an OKX maintenance reset, be lower.
+    Linked,
+    /// Increments carry no usable numbering and apply in arrival order, as
+    /// on Kraken (checked by its checksum) and Coinbase (whose per-connection
+    /// message numbers the adapter checks). Views report no sequence.
+    Unsequenced,
+}
+
+/// A venue checksum of the book after a message.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Checksum {
+    /// OKX: CRC-32 of the best 25 bids and asks interleaved as
+    /// `bid:size:ask:size:...` in the venue's text, compared as a signed
+    /// 32-bit integer. A side that runs out leaves the other side's levels.
+    Interleaved25(i32),
+    /// Kraken: CRC-32 of the best 10 asks, then the best 10 bids, each price
+    /// and quantity in the venue's text without the point and leading zeros.
+    Kraken10(u32),
 }
 
 /// A full replacement of both sides.
@@ -48,6 +73,8 @@ pub struct BookSnapshot {
     pub venue_ts_ms: u64,
     /// Local receipt time in UTC epoch milliseconds.
     pub received_at_ms: u64,
+    /// Venue checksum of the book after the snapshot, if it sends one.
+    pub checksum: Option<Checksum>,
 }
 
 /// Absolute quantities for changed prices, numbered by the venue.
@@ -67,6 +94,8 @@ pub struct BookDelta {
     pub venue_ts_ms: u64,
     /// Local receipt time in UTC epoch milliseconds.
     pub received_at_ms: u64,
+    /// Venue checksum of the book after the increment, if it sends one.
+    pub checksum: Option<Checksum>,
 }
 
 /// A normalized venue book message.
@@ -105,6 +134,9 @@ pub enum OutOfSync {
     /// A snapshot-only feed sent an increment.
     #[error("unexpected order book increment")]
     UnexpectedDelta,
+    /// The book does not match the venue checksum.
+    #[error("order book checksum mismatch")]
+    Checksum,
 }
 
 /// One instrument's order book with sequence validation and bounded depth.
@@ -130,6 +162,8 @@ pub struct LocalBook {
     received_at_ms: u64,
     /// Count of losses of sync.
     resyncs: u64,
+    /// Outcome of the last checksum check since the last snapshot.
+    checksum_verified: Option<bool>,
 }
 
 impl LocalBook {
@@ -147,6 +181,7 @@ impl LocalBook {
             venue_ts_ms: 0,
             received_at_ms: 0,
             resyncs: 0,
+            checksum_verified: None,
         }
     }
 
@@ -219,11 +254,15 @@ impl LocalBook {
             .into_iter()
             .filter(|(_, quantity)| !quantity.is_zero())
             .collect();
-        self.sequence = snapshot.sequence;
+        self.sequence = match self.rule {
+            SequenceRule::Unsequenced => None,
+            _ => snapshot.sequence,
+        };
         self.venue_ts_ms = snapshot.venue_ts_ms;
         self.received_at_ms = snapshot.received_at_ms;
         self.bridged = false;
-        self.finish()
+        self.checksum_verified = None;
+        self.finish(snapshot.checksum)
     }
 
     /// Applies `delta` when its IDs continue the book under the rule.
@@ -233,13 +272,20 @@ impl LocalBook {
         }
         let id = match (self.rule, self.sequence) {
             (SequenceRule::SnapshotsOnly, _) => return Err(OutOfSync::UnexpectedDelta),
+            (SequenceRule::Unsequenced, _) => 0,
             (_, None) => return Err(OutOfSync::NoSnapshot),
             (_, Some(id)) => id,
         };
-        if delta.first > delta.last {
+        if delta.first > delta.last && self.rule != SequenceRule::Linked {
             return Err(OutOfSync::Gap);
         }
         match self.rule {
+            SequenceRule::Linked => {
+                if delta.prev != Some(id) {
+                    return Err(OutOfSync::Gap);
+                }
+            }
+            SequenceRule::Unsequenced => {}
             SequenceRule::Contiguous => {
                 if delta.last <= id {
                     return Ok(Applied::Ignored);
@@ -276,41 +322,87 @@ impl LocalBook {
         }
         check_levels(&delta.bids)?;
         check_levels(&delta.asks)?;
+        // Removing first lets a new price text replace an equal old one.
         for (price, quantity) in delta.bids {
-            if quantity.is_zero() {
-                self.bids.remove(&Reverse(price));
-            } else {
+            self.bids.remove(&Reverse(price));
+            if !quantity.is_zero() {
                 self.bids.insert(Reverse(price), quantity);
             }
         }
         for (price, quantity) in delta.asks {
-            if quantity.is_zero() {
-                self.asks.remove(&price);
-            } else {
+            self.asks.remove(&price);
+            if !quantity.is_zero() {
                 self.asks.insert(price, quantity);
             }
         }
-        self.sequence = Some(delta.last);
+        if self.rule != SequenceRule::Unsequenced {
+            self.sequence = Some(delta.last);
+        }
         self.venue_ts_ms = delta.venue_ts_ms;
         self.received_at_ms = delta.received_at_ms;
         self.bridged = true;
-        self.finish()
+        self.finish(delta.checksum)
     }
 
-    /// Trims each side to the depth bound and checks that the book is not
-    /// crossed, marking it synced when it is valid.
-    fn finish(&mut self) -> Result<Applied, OutOfSync> {
+    /// Trims each side to the depth bound, checks that the book matches
+    /// `checksum` and is not crossed, and marks it synced when it is valid.
+    fn finish(&mut self, checksum: Option<Checksum>) -> Result<Applied, OutOfSync> {
         while self.bids.len() > self.max_levels {
             self.bids.pop_last();
         }
         while self.asks.len() > self.max_levels {
             self.asks.pop_last();
         }
+        if let Some(expected) = checksum {
+            let matched = self.checksum(expected) == expected;
+            self.checksum_verified = Some(matched);
+            if !matched {
+                return Err(OutOfSync::Checksum);
+            }
+        }
         if self.crossed() {
             return Err(OutOfSync::Crossed);
         }
         self.synced = true;
         Ok(Applied::Changed)
+    }
+
+    /// Computes the checksum of the kind of `expected` over the book.
+    fn checksum(&self, expected: Checksum) -> Checksum {
+        let bids = self
+            .bids
+            .iter()
+            .map(|(Reverse(price), quantity)| (price, quantity));
+        let asks = self.asks.iter();
+        match expected {
+            Checksum::Interleaved25(_) => {
+                let bids: Vec<_> = bids.take(25).collect();
+                let asks: Vec<_> = asks.take(25).collect();
+                let mut parts = Vec::with_capacity(100);
+                for index in 0..25 {
+                    for side in [&bids, &asks] {
+                        if let Some((price, quantity)) = side.get(index) {
+                            parts.push(price.to_string());
+                            parts.push(quantity.to_string());
+                        }
+                    }
+                }
+                // The venue compares the CRC as a signed 32-bit integer.
+                Checksum::Interleaved25(i32::from_ne_bytes(
+                    crc32(parts.join(":").as_bytes()).to_ne_bytes(),
+                ))
+            }
+            Checksum::Kraken10(_) => {
+                let mut text = String::new();
+                for (price, quantity) in asks.take(10).chain(bids.take(10)) {
+                    for value in [price, quantity] {
+                        let digits = value.to_string().replace('.', "");
+                        text.push_str(digits.trim_start_matches('0'));
+                    }
+                }
+                Checksum::Kraken10(crc32(text.as_bytes()))
+            }
+        }
     }
 
     /// Returns whether the best bid is at or above the best ask.
@@ -336,13 +428,13 @@ impl LocalBook {
             .bids
             .iter()
             .take(depth)
-            .map(|(Reverse(price), quantity)| BookLevel(*price, *quantity))
+            .map(|(Reverse(price), quantity)| BookLevel(price.normalize(), quantity.normalize()))
             .collect();
         let asks: Vec<_> = self
             .asks
             .iter()
             .take(depth)
-            .map(|(price, quantity)| BookLevel(*price, *quantity))
+            .map(|(price, quantity)| BookLevel(price.normalize(), quantity.normalize()))
             .collect();
         let stale = !self.synced
             || self.crossed()
@@ -357,9 +449,22 @@ impl LocalBook {
             asks,
             stale,
             source,
-            checksum_verified: None,
+            checksum_verified: self.checksum_verified,
         }
     }
+}
+
+/// Returns the CRC-32 (IEEE 802.3, as zlib computes it) of `bytes`.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
 }
 
 /// Rejects `levels` holding a nonpositive price or a negative quantity.
@@ -390,6 +495,7 @@ mod tests {
             sequence,
             venue_ts_ms: at,
             received_at_ms: at,
+            checksum: None,
         })
     }
 
@@ -409,6 +515,7 @@ mod tests {
             asks: asks.to_vec(),
             venue_ts_ms: 1_000 + last,
             received_at_ms: 1_000 + last,
+            checksum: None,
         })
     }
 
@@ -617,5 +724,113 @@ mod tests {
         );
         book.invalidate();
         assert_eq!(book.resyncs(), 1);
+    }
+
+    /// Parses a decimal with its scale kept, as checksummed venues need.
+    fn text(raw: &str) -> Decimal {
+        Decimal::from_str_exact(raw).unwrap()
+    }
+
+    /// Chains increments on `prev`, accepts unchanged and reset IDs, and gaps otherwise.
+    #[test]
+    fn links_increments_to_the_previous_id() {
+        let mut book = LocalBook::new(SequenceRule::Linked, 50);
+        book.apply(snapshot(&[level(99, 1)], &[level(101, 1)], Some(10), 0))
+            .unwrap();
+        assert_eq!(
+            book.apply(delta(15, 15, Some(10), &[level(100, 1)], &[])),
+            Ok(Applied::Changed)
+        );
+        assert_eq!(
+            book.apply(delta(15, 15, Some(15), &[], &[])),
+            Ok(Applied::Changed)
+        );
+        assert_eq!(
+            book.apply(delta(3, 3, Some(15), &[], &[])),
+            Ok(Applied::Changed)
+        );
+        assert_eq!(book.sequence(), Some(3));
+        assert_eq!(
+            book.apply(delta(9, 9, Some(4), &[], &[])),
+            Err(OutOfSync::Gap)
+        );
+    }
+
+    /// Applies unnumbered increments in order and reports no sequence.
+    #[test]
+    fn applies_unsequenced_increments() {
+        let mut book = LocalBook::new(SequenceRule::Unsequenced, 2);
+        assert_eq!(
+            book.apply(delta(0, 0, None, &[], &[])),
+            Err(OutOfSync::NoSnapshot)
+        );
+        book.apply(snapshot(&[level(99, 1)], &[level(101, 1)], Some(7), 0))
+            .unwrap();
+        book.apply(delta(0, 0, None, &[level(100, 2), level(98, 1)], &[]))
+            .unwrap();
+        let view = view(&book, 0);
+        assert_eq!(view.venue_sequence, None);
+        assert_eq!(view.bids.len(), 2);
+        assert_eq!(view.bids[0], BookLevel(100.into(), 2.into()));
+    }
+
+    /// Matches the CRC-32 check value and OKX's documented checksum string.
+    #[test]
+    fn verifies_interleaved_checksums() {
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        let mut book = LocalBook::new(SequenceRule::Linked, 400);
+        let okx = BookUpdate::Snapshot(BookSnapshot {
+            bids: vec![(text("3366.1"), text("7")), (text("3366"), text("6"))],
+            asks: vec![(text("3366.8"), text("9")), (text("3368"), text("8"))],
+            sequence: Some(1),
+            checksum: Some(Checksum::Interleaved25(-1_881_014_294)),
+            ..BookSnapshot::default()
+        });
+        assert_eq!(book.apply(okx), Ok(Applied::Changed));
+        assert_eq!(view(&book, 0).checksum_verified, Some(true));
+        let uneven = BookUpdate::Delta(BookDelta {
+            first: 2,
+            last: 2,
+            prev: Some(1),
+            asks: vec![(text("3368"), text("0"))],
+            checksum: Some(Checksum::Interleaved25(1_164_732_920)),
+            ..BookDelta::default()
+        });
+        assert_eq!(book.apply(uneven), Ok(Applied::Changed));
+        let wrong = BookUpdate::Delta(BookDelta {
+            first: 3,
+            last: 3,
+            prev: Some(2),
+            checksum: Some(Checksum::Interleaved25(5)),
+            ..BookDelta::default()
+        });
+        assert_eq!(book.apply(wrong), Err(OutOfSync::Checksum));
+        let stale = view(&book, 0);
+        assert!(stale.stale);
+        assert_eq!(stale.checksum_verified, Some(false));
+    }
+
+    /// Hashes Kraken levels in the venue's text, keeping trailing zeros.
+    #[test]
+    fn verifies_kraken_checksums() {
+        let digits = "45285210000045283510000";
+        let mut book = LocalBook::new(SequenceRule::Unsequenced, 10);
+        let snapshot = BookUpdate::Snapshot(BookSnapshot {
+            bids: vec![(text("45283.5"), text("0.10000"))],
+            asks: vec![(text("45285.2"), text("0.00100000"))],
+            checksum: Some(Checksum::Kraken10(crc32(digits.as_bytes()))),
+            ..BookSnapshot::default()
+        });
+        assert_eq!(book.apply(snapshot), Ok(Applied::Changed));
+        let view = view(&book, 0);
+        assert_eq!(view.asks[0].1.to_string(), "0.001");
+        assert_eq!(view.checksum_verified, Some(true));
+        let normalized = BookUpdate::Snapshot(BookSnapshot {
+            bids: vec![(text("45283.5"), text("0.1"))],
+            asks: vec![(text("45285.2"), text("0.001"))],
+            checksum: Some(Checksum::Kraken10(crc32(digits.as_bytes()))),
+            ..BookSnapshot::default()
+        });
+        assert_eq!(book.apply(normalized), Err(OutOfSync::Checksum));
     }
 }

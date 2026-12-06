@@ -279,6 +279,7 @@ pub(crate) fn parse_snapshot(
         sequence: Some(snapshot.last_update_id),
         venue_ts_ms: snapshot.transaction_ms.unwrap_or(now_ms),
         received_at_ms: now_ms,
+        checksum: None,
     })
 }
 
@@ -340,6 +341,7 @@ pub(crate) fn parse_frame(
         asks: levels(&event.a)?,
         venue_ts_ms: event.transaction_ms.unwrap_or(event.event_ms),
         received_at_ms: now_ms,
+        checksum: None,
     }))
 }
 
@@ -435,6 +437,7 @@ mod tests {
             sequence: Some(158),
             venue_ts_ms: 0,
             received_at_ms: 0,
+            checksum: None,
         }))
         .unwrap();
         let updates: Vec<_> = frames(include_str!("../fixtures/binance/ws_perp_depth.json"))

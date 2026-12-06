@@ -77,6 +77,7 @@ mod tests {
             sequence: Some(7),
             venue_ts_ms: 5,
             received_at_ms: 6,
+            checksum: None,
         };
         let book = rest_book(&instrument, source, snapshot(100), 1);
         assert!(!book.stale);

@@ -212,6 +212,7 @@ pub(crate) fn parse_snapshot(
         sequence: Some(book.u),
         venue_ts_ms: book.ts.unwrap_or(now_ms),
         received_at_ms: now_ms,
+        checksum: None,
     })
 }
 
@@ -256,6 +257,7 @@ pub(crate) fn parse_frame(
             sequence: Some(book.u),
             venue_ts_ms,
             received_at_ms: now_ms,
+            checksum: None,
         }),
         Some("delta") => BookUpdate::Delta(BookDelta {
             first: book.u,
@@ -265,6 +267,7 @@ pub(crate) fn parse_frame(
             asks,
             venue_ts_ms,
             received_at_ms: now_ms,
+            checksum: None,
         }),
         _ => return Err(MarketError::Unavailable),
     }))
