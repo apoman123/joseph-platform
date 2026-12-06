@@ -89,12 +89,12 @@ impl SnapshotPort for CoinbaseTicker {
 }
 
 /// Parses a ticker reply with HTTP `status` and `body`. HTTP 404 returns
-/// InvalidRequest; other failures and malformed values Unavailable.
+/// NotFound; other failures and malformed values Unavailable.
 pub(crate) fn parse_ticker(status: u16, body: &[u8]) -> Result<Ticker, MarketError> {
     match status {
         200 => {}
         404 => {
-            return Err(MarketError::InvalidRequest(
+            return Err(MarketError::NotFound(
                 "instrument is not listed by the venue",
             ));
         }
@@ -133,7 +133,7 @@ mod tests {
     fn maps_failures() {
         assert!(matches!(
             parse_ticker(404, br#"{"message":"NotFound"}"#),
-            Err(MarketError::InvalidRequest(_))
+            Err(MarketError::NotFound(_))
         ));
         assert!(matches!(
             parse_ticker(200, b"[]"),

@@ -39,6 +39,7 @@ import httpx
 from joseph.domain import clock
 from joseph.domain import errors
 from joseph.domain import instruments
+from joseph.market_data.adapters import base
 from joseph.market_data.adapters import factory
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -180,7 +181,10 @@ async def _run(case: dict[str, Any]) -> dict[str, Any]:
         )
         adapter = adapters[instrument.venue]
         try:
-            snapshot = await adapter.fetch_snapshot(instrument)
+            # The service guards replies the same way (malformed: 503).
+            snapshot = await base.guard_payload(
+                instrument.venue, adapter.fetch_snapshot(instrument)
+            )
             expected: Any = snapshot.to_contract(
                 case["now_ms"], STALE_AFTER_MS
             )

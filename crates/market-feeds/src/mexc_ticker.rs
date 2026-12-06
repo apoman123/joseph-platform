@@ -129,7 +129,7 @@ impl MexcTicker {
         match cached {
             Some((age, Some(size))) if age < CATALOG_TTL => return Ok(size),
             Some((age, None)) if age < MISS_RELOAD => {
-                return Err(MarketError::InvalidRequest(
+                return Err(MarketError::NotFound(
                     "instrument is not listed by the venue",
                 ));
             }
@@ -138,7 +138,7 @@ impl MexcTicker {
         let rows = parse_details(&self.get(&format!("{PREFIX}/detail"), &[]).await?)?;
         let found = rows.get(native).copied();
         *self.catalog.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), rows));
-        found.ok_or(MarketError::InvalidRequest(
+        found.ok_or(MarketError::NotFound(
             "instrument is not listed by the venue",
         ))
     }
@@ -173,12 +173,12 @@ impl SnapshotPort for MexcTicker {
     }
 }
 
-/// Returns the `data` object of a reply, or Unavailable when it is missing
-/// or empty (Python's missing-data error).
+/// Returns the `data` object of a reply, or MissingData when it is missing
+/// or empty, as Python reports it.
 fn data(body: &Value) -> Result<&Value, MarketError> {
     match body.get("data") {
         Some(value @ Value::Object(map)) if !map.is_empty() => Ok(value),
-        _ => Err(MarketError::Unavailable),
+        _ => Err(MarketError::MissingData("the venue sent no data")),
     }
 }
 

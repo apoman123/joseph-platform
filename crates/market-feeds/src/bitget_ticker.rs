@@ -131,7 +131,7 @@ impl BitgetTicker {
         match cached {
             Some((age, Some(hours))) if age < CATALOG_TTL => return Ok(hours),
             Some((age, None)) if age < MISS_RELOAD => {
-                return Err(MarketError::InvalidRequest(
+                return Err(MarketError::NotFound(
                     "instrument is not listed by the venue",
                 ));
             }
@@ -143,7 +143,7 @@ impl BitgetTicker {
         let rows = parse_contracts(&body)?;
         let found = rows.get(native).copied();
         *self.catalog.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), rows));
-        found.ok_or(MarketError::InvalidRequest(
+        found.ok_or(MarketError::NotFound(
             "instrument is not listed by the venue",
         ))
     }
@@ -316,29 +316,9 @@ pub(crate) mod golden {
         }
     }
 
-    /// Returns the Rust error class of a Python error code.
-    fn class(code: &str) -> &'static str {
-        match code {
-            "NOT_FOUND" | "VALIDATION_FAILED" => "invalid",
-            "RATE_LIMITED" => "throttled",
-            _ => "unavailable",
-        }
-    }
-
-    /// Checks `actual` against the golden of `case` named `name`. Python's
-    /// `NOT_FOUND` for an unlisted instrument is Rust's InvalidRequest, and
-    /// its `MISSING_DATA` is Unavailable.
+    /// Checks `actual` against the golden of `case` named `name`, error
+    /// codes included.
     pub(crate) fn check(name: &str, case: &Value, actual: Result<MarketSnapshot, MarketError>) {
-        if let Some(code) = case["expected"].get("error").and_then(Value::as_str) {
-            let actual = match actual {
-                Ok(snapshot) => panic!("{name}: expected {code}, got {snapshot:?}"),
-                Err(MarketError::InvalidRequest(_)) => "invalid",
-                Err(MarketError::RateLimited) => "throttled",
-                Err(_) => "unavailable",
-            };
-            assert_eq!(actual, class(code), "{name}");
-            return;
-        }
         crate::snapshot_fixtures::check(name, case, actual);
     }
 

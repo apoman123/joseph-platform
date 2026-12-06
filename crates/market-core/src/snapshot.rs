@@ -238,15 +238,22 @@ impl SnapshotRouter {
 }
 
 impl SnapshotPort for SnapshotRouter {
-    /// Forwards to the venue's provider or the fallback.
+    /// Forwards to the venue's provider, or to the fallback for venues
+    /// without one and for market types the provider rejects as invalid
+    /// (such as Binance spot, which only the candles serve).
     fn snapshot<'a>(
         &'a self,
         instrument: &'a Instrument,
     ) -> BoxFuture<'a, Result<MarketSnapshot, MarketError>> {
-        self.routes
-            .get(&instrument.venue())
-            .unwrap_or(&self.fallback)
-            .snapshot(instrument)
+        Box::pin(async move {
+            match self.routes.get(&instrument.venue()) {
+                Some(provider) => match provider.snapshot(instrument).await {
+                    Err(MarketError::InvalidRequest(_)) => self.fallback.snapshot(instrument).await,
+                    outcome => outcome,
+                },
+                None => self.fallback.snapshot(instrument).await,
+            }
+        })
     }
 }
 

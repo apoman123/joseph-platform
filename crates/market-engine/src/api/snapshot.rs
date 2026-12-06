@@ -148,6 +148,12 @@ pub async fn snapshot(
     params.finish()?;
     let instrument = parse_instrument(&raw.unwrap_or_default())?;
     v1.check_venue(instrument.venue())?;
+    // Like the Python adapters, answer an instrument the venue's refreshed
+    // catalog does not list with NOT_FOUND, without asking the venue.
+    let listed = v1.instruments.listings(Some(instrument.venue())).await?;
+    if !listed.is_empty() && !listed.iter().any(|row| row.instrument == instrument) {
+        return Err(MarketError::NotFound("instrument is not listed by the venue").into());
+    }
     let snapshot = v1.snapshots.snapshot(&instrument).await?;
     Ok(Json(
         snapshot.to_contract(v1.clock.now_ms(), v1.stale_after_ms),

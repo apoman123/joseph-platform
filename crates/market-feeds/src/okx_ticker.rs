@@ -91,7 +91,7 @@ impl SnapshotPort for OkxTicker {
 
 /// Parses a ticker reply with HTTP `status` and `body`; `swap` selects the
 /// swap volume fields. HTTP 429 or code 50011 return RateLimited, code
-/// 51001 InvalidRequest, an empty `data` and other failures Unavailable.
+/// 51001 NotFound, an empty `data` and other failures Unavailable.
 pub(crate) fn parse_ticker(status: u16, body: &[u8], swap: bool) -> Result<Ticker, MarketError> {
     if status == 429 {
         return Err(MarketError::RateLimited);
@@ -101,7 +101,7 @@ pub(crate) fn parse_ticker(status: u16, body: &[u8], swap: bool) -> Result<Ticke
         Some("0") if status == 200 => {}
         Some("50011") => return Err(MarketError::RateLimited),
         Some("51001") => {
-            return Err(MarketError::InvalidRequest(
+            return Err(MarketError::NotFound(
                 "instrument is not listed by the venue",
             ));
         }

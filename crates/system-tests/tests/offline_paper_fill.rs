@@ -217,6 +217,16 @@ async fn fills_a_paper_market_order_through_the_http_gateway() {
     assert_eq!(snapshot["best_bid"], "45980.3", "{snapshot}");
     assert_eq!(snapshot["mark"], "45981.25");
     assert_eq!(snapshot["feed_state"], "POLL");
+    let unlisted = client
+        .get(format!(
+            "{market}/v1/market/snapshot?instrument_id=bybit:perp:ETHUSDT"
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unlisted.status().as_u16(), 404);
+    let unlisted: Value = unlisted.json().await.unwrap();
+    assert_eq!(unlisted["code"], "NOT_FOUND", "{unlisted}");
     let execution = execution(market.clone()).await;
     let intent = json!({
         "account_id": ACCOUNT, "instrument_id": BTC, "side": "buy",

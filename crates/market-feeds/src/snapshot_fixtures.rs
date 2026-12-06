@@ -155,10 +155,13 @@ pub(crate) async fn serve(case: &Value) -> (String, JoinHandle<()>) {
     (base, task)
 }
 
-/// Returns Python's error code for a Rust market error.
-fn code(err: &MarketError) -> &'static str {
+/// Returns Python's error code for a Rust market error, as the v1 API
+/// maps it.
+pub(crate) fn code(err: &MarketError) -> &'static str {
     match err {
         MarketError::InvalidRequest(_) => "VALIDATION_FAILED",
+        MarketError::NotFound(_) => "NOT_FOUND",
+        MarketError::MissingData(_) => "MISSING_DATA",
         MarketError::RateLimited => "RATE_LIMITED",
         _ => "VENUE_UNAVAILABLE",
     }

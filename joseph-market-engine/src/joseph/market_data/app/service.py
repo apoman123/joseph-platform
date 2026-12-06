@@ -41,6 +41,7 @@ from joseph.domain import market
 from joseph.domain import quality
 from joseph.domain import sessions
 from joseph.domain import timeframes
+from joseph.market_data.adapters import base
 from joseph.market_data.adapters import http
 from joseph.market_data.adapters import replay as replay_lib
 from joseph.market_data.app import candle_store
@@ -1184,7 +1185,10 @@ class MarketDataService:
             return self._with_book_top(cached[1])
         adapter = self.adapter(instrument.venue)
         snapshot: market.MarketSnapshot = await self._call(
-            instrument.venue, adapter.fetch_snapshot(instrument)
+            instrument.venue,
+            base.guard_payload(
+                instrument.venue, adapter.fetch_snapshot(instrument)
+            ),
         )
         self._snapshots[instrument] = (now, snapshot)
         return self._with_book_top(snapshot)

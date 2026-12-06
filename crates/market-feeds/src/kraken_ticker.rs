@@ -99,7 +99,7 @@ fn item<'a>(row: &'a Value, name: &str, index: usize) -> Option<&'a Value> {
 
 /// Parses a ticker reply with HTTP `status` and `body`. Kraken's `error`
 /// list maps throttles to RateLimited and an unknown pair to
-/// InvalidRequest; a result without a pair and other failures return
+/// NotFound; a result without a pair and other failures return
 /// Unavailable.
 pub(crate) fn parse_ticker(status: u16, body: &[u8]) -> Result<Ticker, MarketError> {
     let reply: Value = serde_json::from_slice(body).map_err(|_| MarketError::Unavailable)?;
@@ -114,7 +114,11 @@ pub(crate) fn parse_ticker(status: u16, body: &[u8]) -> Result<Ticker, MarketErr
         })
         .unwrap_or_default();
     if !errors.is_empty() {
-        return Err(error(&errors));
+        // An unknown pair is an unlisted instrument, as Python reports it.
+        return Err(match error(&errors) {
+            MarketError::InvalidRequest(reason) => MarketError::NotFound(reason),
+            other => other,
+        });
     }
     if status != 200 {
         return Err(MarketError::Unavailable);

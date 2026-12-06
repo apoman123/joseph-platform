@@ -59,6 +59,41 @@ TradePage: TypeAlias = Callable[[int, int], Awaitable[trades_lib.TradeCoverage]]
 """One trade-history request: ``(start_ms, end_ms) -> coverage``."""
 
 
+MALFORMED_PAYLOAD: tuple[type[Exception], ...] = (
+    KeyError,
+    IndexError,
+    TypeError,
+    ValueError,
+    ArithmeticError,
+)
+"""Errors a venue reply with a missing field or a malformed number raises."""
+
+
+async def guard_payload[T](venue: instruments.Venue, call: Awaitable[T]) -> T:
+    """Awaits an adapter call, reporting a malformed venue reply.
+
+    A missing field or a number that does not parse is the venue's fault,
+    not an internal error: it becomes ``VENUE_UNAVAILABLE``, as the Rust
+    adapters report it.
+
+    Args:
+        venue: Venue of the call.
+        call: Awaitable adapter result.
+
+    Returns:
+        The awaited value.
+
+    Raises:
+        errors.VenueUnavailableError: When the reply was malformed.
+    """
+    try:
+        return await call
+    except MALFORMED_PAYLOAD as err:
+        raise errors.VenueUnavailableError(
+            f"{venue.value} returned a malformed reply"
+        ) from err
+
+
 def dec(value: object) -> decimal.Decimal:
     """Parses a venue numeric value exactly.
 

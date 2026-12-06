@@ -66,16 +66,21 @@ impl DerivTicker {
         let reply: Value = serde_json::from_str(&self.pool.request(request).await?)
             .map_err(|_| MarketError::Unavailable)?;
         if let Some(code) = reply.get("error").and_then(|error| error.get("code")) {
-            return Err(venue_error(code.as_str().unwrap_or_default()));
+            // A symbol the venue rejects is an unlisted instrument, as
+            // Python reports it.
+            return Err(match venue_error(code.as_str().unwrap_or_default()) {
+                MarketError::InvalidRequest(reason) => MarketError::NotFound(reason),
+                other => other,
+            });
         }
         Ok(reply)
     }
 
-    /// Returns InvalidRequest unless `native` is a listed underlying,
+    /// Returns NotFound unless `native` is a listed underlying,
     /// loading the list when it is missing or old, and once more for an
     /// unknown symbol.
     async fn require(&self, native: &str) -> Result<(), MarketError> {
-        let unlisted = || MarketError::InvalidRequest("instrument is not listed by the venue");
+        let unlisted = || MarketError::NotFound("instrument is not listed by the venue");
         let cached = {
             let catalog = self.catalog.lock().unwrap_or_else(PoisonError::into_inner);
             catalog
@@ -138,7 +143,7 @@ pub(crate) fn parse_active_symbols(reply: &Value) -> Result<HashSet<String>, Mar
 }
 
 /// Builds the last-only snapshot of `instrument` from a `ticks_history`
-/// reply received at `now_ms`; Unavailable without a tick.
+/// reply received at `now_ms`; MissingData without a tick.
 pub(crate) fn parse_ticks(
     instrument: &Instrument,
     reply: &Value,
@@ -149,7 +154,7 @@ pub(crate) fn parse_ticks(
         .and_then(|history| history.get("prices"))
         .and_then(Value::as_array)
         .and_then(|prices| prices.last())
-        .ok_or(MarketError::Unavailable)?;
+        .ok_or(MarketError::MissingData("the venue sent no tick"))?;
     Ok(MarketSnapshot {
         instrument: instrument.clone(),
         feed_state: FeedState::Poll,

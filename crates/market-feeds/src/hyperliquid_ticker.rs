@@ -6,7 +6,7 @@
 //! one; reused for 2 s as in Python) and the top of `l2Book`. It has no last
 //! price, measures the change against `prevDayPx`, values open interest at
 //! the mark and reports the hourly predicted funding due at the next full
-//! hour. A coin missing from its dex's universe returns InvalidRequest.
+//! hour. A coin missing from its dex's universe returns NotFound.
 //! [Info endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
 
 use crate::{
@@ -85,7 +85,7 @@ impl HyperliquidTicker {
 
     /// Returns the `metaAndAssetCtxs` reply of `instrument`'s dex, reusing
     /// one younger than 2 s. HTTP 400 and 422 (an unknown dex) return
-    /// InvalidRequest.
+    /// NotFound.
     async fn contexts(&self, instrument: &Instrument) -> Result<Arc<Value>, MarketError> {
         let request = contexts_request(instrument);
         let key = request.to_string();
@@ -105,7 +105,7 @@ impl HyperliquidTicker {
                 .map(Arc::new)
                 .map_err(|_| MarketError::Unavailable)?,
             400 | 422 => {
-                return Err(MarketError::InvalidRequest(
+                return Err(MarketError::NotFound(
                     "instrument is not listed by the venue",
                 ));
             }
@@ -148,7 +148,7 @@ impl SnapshotPort for HyperliquidTicker {
 }
 
 /// Returns the asset context of the native `coin` (`BTC` or `xyz:TSLA`) in
-/// a `[meta, ctxs]` reply; a coin outside the universe returns InvalidRequest.
+/// a `[meta, ctxs]` reply; a coin outside the universe returns NotFound.
 fn asset_context<'a>(reply: &'a Value, coin: &str) -> Result<&'a Value, MarketError> {
     let universe = reply[0]["universe"]
         .as_array()
@@ -168,7 +168,7 @@ fn asset_context<'a>(reply: &'a Value, coin: &str) -> Result<&'a Value, MarketEr
             }
         })
         .map(|(_, context)| context)
-        .ok_or(MarketError::InvalidRequest(
+        .ok_or(MarketError::NotFound(
             "instrument is not listed by the venue",
         ))
 }
@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(asset_context(&reply, "flx:GOLD").unwrap()["markPx"], "3");
         assert!(matches!(
             asset_context(&reply, "ETH"),
-            Err(MarketError::InvalidRequest(_))
+            Err(MarketError::NotFound(_))
         ));
     }
 

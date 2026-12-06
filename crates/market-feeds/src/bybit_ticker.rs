@@ -215,7 +215,7 @@ impl SnapshotPort for BybitTicker {
 
 /// Parses a tickers reply with HTTP `status` and `body` for `category`.
 /// HTTP 403 and codes 10006 and 10018 return RateLimited, code 10001
-/// InvalidRequest, an empty list and other failures Unavailable.
+/// NotFound, an empty list MissingData and other failures Unavailable.
 pub(crate) fn parse_ticker(
     status: u16,
     body: &[u8],
@@ -229,7 +229,7 @@ pub(crate) fn parse_ticker(
         Some(0) if status == 200 => {}
         Some(10006 | 10018) => return Err(MarketError::RateLimited),
         Some(10001) => {
-            return Err(MarketError::InvalidRequest(
+            return Err(MarketError::NotFound(
                 "instrument is not listed by the venue",
             ));
         }
@@ -238,7 +238,7 @@ pub(crate) fn parse_ticker(
     let row = reply["result"]["list"]
         .as_array()
         .and_then(|rows| rows.first())
-        .ok_or(MarketError::Unavailable)?;
+        .ok_or(MarketError::MissingData("the venue sent no ticker"))?;
     let field = |name: &str| opt_decimal(row.get(name));
     let (mut volume, mut turnover) = (field("volume24h")?, field("turnover24h")?);
     if category == "inverse" {
@@ -272,16 +272,9 @@ pub(crate) mod golden {
         }
     }
 
-    /// Returns whether `err` stands for Python's error `code`. Python finds
-    /// an unlisted instrument in its catalog (`NOT_FOUND`) and an empty
-    /// ticker (`MISSING_DATA`); the Rust adapters read neither, so the
-    /// venue's rejection and an Unavailable answer stand for them.
+    /// Returns whether `err` is Python's error `code`.
     fn same_error(code: &str, err: &MarketError) -> bool {
-        match err {
-            MarketError::InvalidRequest(_) => matches!(code, "NOT_FOUND" | "VALIDATION_FAILED"),
-            MarketError::RateLimited => code == "RATE_LIMITED",
-            _ => matches!(code, "MISSING_DATA" | "VENUE_UNAVAILABLE"),
-        }
+        crate::snapshot_fixtures::code(err) == code
     }
 
     /// Replays every Python golden of `venue` through the port built by

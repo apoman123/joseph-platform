@@ -141,7 +141,7 @@ impl BinanceTicker {
                 found
             }
         };
-        found.ok_or(MarketError::InvalidRequest(
+        found.ok_or(MarketError::NotFound(
             "instrument is not listed by the venue",
         ))
     }
@@ -400,13 +400,9 @@ pub(crate) mod goldens {
         }
     }
 
-    /// Returns Python's error codes that a Rust market error stands for.
-    fn codes(err: &MarketError) -> &'static [&'static str] {
-        match err {
-            MarketError::InvalidRequest(_) => &["NOT_FOUND", "VALIDATION_FAILED"],
-            MarketError::RateLimited => &["RATE_LIMITED"],
-            _ => &["VENUE_UNAVAILABLE", "MISSING_DATA"],
-        }
+    /// Returns Python's error code of a Rust market error.
+    fn codes(err: &MarketError) -> [&'static str; 1] {
+        [crate::snapshot_fixtures::code(err)]
     }
 
     /// Checks `actual` against the golden of `case` named `name`; an error

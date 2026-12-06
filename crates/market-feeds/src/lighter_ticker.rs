@@ -125,7 +125,7 @@ impl LighterTicker {
 
     /// Returns the market index of `symbol`, loading the catalog when it is
     /// absent or an hour old, or (after a minute) lacks the symbol. An
-    /// unlisted symbol returns InvalidRequest.
+    /// unlisted symbol returns NotFound.
     async fn market_id(&self, symbol: &str) -> Result<u64, MarketError> {
         let now = self.clock.now_ms();
         let cached = {
@@ -152,7 +152,7 @@ impl LighterTicker {
                 found
             }
         };
-        found.ok_or(MarketError::InvalidRequest(
+        found.ok_or(MarketError::NotFound(
             "instrument is not listed by the venue",
         ))
     }
@@ -232,7 +232,7 @@ impl LighterTicker {
             self.top(id),
             self.funding(instrument, id, now),
         )?;
-        let details = details.ok_or(MarketError::DataError("no Lighter market details"))?;
+        let details = details.ok_or(MarketError::MissingData("no Lighter market details"))?;
         snapshot(instrument, &details, bid, ask, funding, self.clock.now_ms())
     }
 }
