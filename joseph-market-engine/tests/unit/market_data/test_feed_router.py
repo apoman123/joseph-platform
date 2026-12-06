@@ -9,6 +9,7 @@ import asyncio
 import decimal
 import json
 import pathlib
+import time
 from collections.abc import AsyncIterator
 from collections.abc import Callable
 
@@ -423,3 +424,49 @@ def test_unknown_venue_is_not_found() -> None:
             _TF,
             quality.FeedMode.AUTO,
         )
+
+
+class _SlowCloseAdapter(FakeAdapter):
+    """Fake whose native stream takes a while to close, like a venue socket."""
+
+    async def stream_candles(
+        self,
+        instrument: instruments.InstrumentId,
+        timeframe: timeframes.Timeframe,
+        tracker: health.FeedHealthTracker | None = None,
+    ) -> AsyncIterator[market.Candle]:
+        """Yields like ``FakeAdapter`` and waits 0.3 s when closed.
+
+        Args:
+            instrument: Instrument of the candles.
+            timeframe: Ignored.
+            tracker: Ignored.
+
+        Yields:
+            Live candles at ``_T0``.
+        """
+        try:
+            async for candle in super().stream_candles(
+                instrument, timeframe, tracker
+            ):
+                yield candle
+        finally:
+            await asyncio.sleep(0.3)
+
+
+async def test_close_stops_sessions_concurrently() -> None:
+    """Shutdown waits for the slowest stream close, not for their sum."""
+    clock = clock_lib.ManualClock(_T0)
+    adapter = _SlowCloseAdapter(instruments.Venue.BINANCE, True, False, clock)
+    router = _router(adapter, clock)
+    sessions = [
+        await router.acquire(instruments.InstrumentId.parse(text), _TF)
+        for text in ("binance:perp:BTCUSDT", "binance:perp:ETHUSDT")
+    ]
+    await _wait_for(
+        lambda: all(s.state is feed_router.SessionState.LIVE for s in sessions)
+    )
+    began = time.monotonic()
+    await router.close()
+    assert time.monotonic() - began < 0.55
+    assert all(s.state is feed_router.SessionState.STOPPED for s in sessions)

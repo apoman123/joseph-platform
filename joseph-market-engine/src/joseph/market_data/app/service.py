@@ -698,7 +698,10 @@ class MarketDataService:
         if adjusted:
             await self._keep_basis(instrument, timeframe, adapter, now)
         calendar = sessions.for_instrument(instrument)
-        current, last_closed = closed_through(calendar, timeframe, now)
+        # A bar still settling at a polled venue counts as live, not closed.
+        current, last_closed = closed_through(
+            calendar, timeframe, now - self._settle_ms(instrument)
+        )
         closed_end = min(end_ms, current)
         if self._recorded is not None and timeframe.is_seconds:
             # Recorded seconds (earlier sessions, restarts, archives) first.
@@ -789,6 +792,17 @@ class MarketDataService:
             self._store.invalidate(instrument, timeframe)
             self._edges.pop(key, None)
             self._adjustment_epochs[key] = epoch
+
+    def _settle_ms(self, instrument: instruments.InstrumentId) -> int:
+        """Returns how long after their end a venue's bars may still change.
+
+        Args:
+            instrument: Instrument of the series.
+
+        Returns:
+            The venue's ``settle_ms`` (polled venues), else 0.
+        """
+        return self.adapter(instrument.venue).capabilities().settle_ms
 
     def _edge_fresh(
         self,
@@ -1056,7 +1070,12 @@ class MarketDataService:
                 self._store.range(instrument, tf, start, end)[-bars:]
             )
             state, source = self._provenance(instrument, tf)
-        closed_end = min(end, closed_through(calendar, tf, now)[0])
+        settled = now - (
+            0
+            if feed_mode is quality.FeedMode.REPLAY
+            else self._settle_ms(instrument)
+        )
+        closed_end = min(end, closed_through(calendar, tf, settled)[0])
         window_start = rows[0].start_ms if rows and from_ms is None else start
         covered = (
             []

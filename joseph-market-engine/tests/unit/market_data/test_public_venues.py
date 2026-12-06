@@ -384,6 +384,9 @@ async def test_native_history_and_identity(venue: instruments.Venue) -> None:
             {bar.start_ms for bar in rows}
         )
         assert rows[0].base_volume == 4
+        assert rows[0].trade_count == (
+            3 if venue is instruments.Venue.KRAKEN else None
+        )
         assert rows[0].feed_state is quality.FeedState.POLL
         assert rows[0].source == f"{venue.value}.rest"
         snapshot = await adapter.fetch_snapshot(asset.instrument_id)

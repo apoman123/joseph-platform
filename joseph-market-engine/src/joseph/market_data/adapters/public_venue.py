@@ -15,7 +15,10 @@ API key. Their adapters share three conventions:
   or XAUT, metal contracts such as XAU) keep their own exchange identity
   and are classified ``RWA``, never as the underlying spot metal;
 * exchange asset codes are mapped to common tickers only for the
-  ``canonical_base`` (Kraken's ``XBT`` is ``BTC``); native ids never change.
+  ``canonical_base`` (Kraken's ``XBT`` is ``BTC``); native ids never change;
+* on a venue whose live bars are REST-polled (``SETTLE_MS``), a REST bar
+  without a venue finality flag turns final only ``POLL_SETTLE_MS`` after it
+  ends, once the venue's candle has settled.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.domain import market
 from joseph.domain import quality
+from joseph.domain import sessions
 from joseph.domain import timeframes
 from joseph.market_data.adapters import base
 from joseph.market_data.adapters import http
@@ -40,6 +44,17 @@ _COMMON_TICKERS = {"XBT": "BTC", "XDG": "DOGE"}
 
 MAX_HISTORY_PAGES = 20
 """Most REST requests one candle fetch makes before keeping what it has."""
+
+POLL_SETTLE_MS = 15_000
+"""How long after its end a polled venue's REST bar becomes final.
+
+Coinbase Exchange's REST candles lag the minute: a bar read at its boundary
+still misses trades (a rehearsal saw its volume grow from 2.13 to 27.71 six
+seconds later). A bar finalized at the boundary would then be revised, and a
+consumer acting on the first final would act on a partial bar, so polled
+venues keep a bar open until its data has settled. The Rust Market service
+applies the same delay.
+"""
 
 
 def canonical_coin(code: str) -> str:
@@ -94,10 +109,14 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
         REST_SOURCE: Provenance label of candles and snapshots read over
             REST.
         WS_SOURCE: Provenance label of bars pushed by the native stream.
+        SETTLE_MS: Delay after a bar's end before a REST row without a
+            venue finality flag is final (``POLL_SETTLE_MS`` on venues whose
+            live bars are polled, else 0).
     """
 
     REST_SOURCE = "public.rest"
     WS_SOURCE = "public.ws"
+    SETTLE_MS = 0
 
     def __init__(
         self,
@@ -165,6 +184,7 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
         ohlcv: tuple[object, object, object, object, object],
         *,
         quote_turnover: object = None,
+        trade_count: int | None = None,
         is_final: bool | None = None,
     ) -> market.Candle:
         """Builds a display-grade candle from one REST row.
@@ -175,12 +195,19 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
             start_ms: Bar start, UTC epoch milliseconds.
             ohlcv: Open, high, low, close and base volume as published.
             quote_turnover: Optional quote turnover as published.
+            trade_count: Optional number of trades as published.
             is_final: Venue finality flag, if the row carries one.
 
         Returns:
-            Candle labelled ``POLL`` with the REST source.
+            Candle labelled ``POLL`` with the REST source; without a venue
+            flag it is final ``SETTLE_MS`` after its end.
         """
         open_, high, low, close, volume = ohlcv
+        now = self._clock.now_ms()
+        if is_final is None and self.SETTLE_MS:
+            calendar = sessions.for_instrument(instrument)
+            end_ms = calendar.end_of(timeframe, start_ms)
+            is_final = end_ms + self.SETTLE_MS <= now
         return base.make_candle(
             instrument_id=instrument,
             timeframe=timeframe,
@@ -191,7 +218,8 @@ class PublicVenueAdapter(base.BaseVenueAdapter):
             close=base.dec(close),
             base_volume=base.dec(volume),
             quote_turnover=base.opt_dec(quote_turnover),
-            now_ms=self._clock.now_ms(),
+            trade_count=trade_count,
+            now_ms=now,
             source=self.REST_SOURCE,
             feed_state=quality.FeedState.POLL,
             is_final=is_final,
