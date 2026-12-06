@@ -29,6 +29,8 @@ use crate::error::HarnessError;
 
 /// Time a stopped engine gets to exit before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(10);
+/// How long [`EngineProcess::stop`] waits for a killed group to disappear.
+const GROUP_EXIT_WAIT: Duration = Duration::from_secs(2);
 /// Interval between health probes.
 const HEALTH_POLL: Duration = Duration::from_millis(500);
 /// Bytes of server log quoted in a startup error.
@@ -300,6 +302,11 @@ impl EngineProcess {
         // Also reaches a server that outlived its `uv` parent.
         signal_group("-KILL", &group);
         let _ = self.child.wait();
+        // Killed grandchildren exist until their new parent reaps them.
+        let deadline = Instant::now() + GROUP_EXIT_WAIT;
+        while group_alive(&group) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 
@@ -353,6 +360,17 @@ fn signal_group(signal: &str, group: &str) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+}
+
+/// Checks whether any process of `group` (a negative process group ID)
+/// still exists.
+fn group_alive(group: &str) -> bool {
+    Command::new("kill")
+        .args(["-0", "--", group])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// Starts a watchdog that stops process group `pgid` once process `parent`

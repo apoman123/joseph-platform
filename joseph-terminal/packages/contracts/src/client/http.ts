@@ -84,8 +84,11 @@ export class ApiError extends Error {
 export interface HttpClientOptions {
   /** Base URL such as `http://localhost:8000`. */
   baseUrl: string;
-  /** Returns the current bearer token, or null when signed out. */
-  getToken?: () => string | null;
+  /**
+   * Returns the current bearer token, or null when signed out; a promise
+   * while the token is still being read (such as from an OS keychain).
+   */
+  getToken?: () => string | null | Promise<string | null>;
   /** Fetch implementation (injectable for tests). */
   fetchImpl?: typeof fetch;
   /** GET response deadline in positive milliseconds (default 30,000). */
@@ -148,7 +151,12 @@ export class HttpTransport {
         Array.isArray(value) ? value.join(',') : String(value)
       );
     }
-    const token = this.options.getToken?.() ?? null;
+    const provided = this.options.getToken?.() ?? null;
+    // Awaited only when pending, so a known token adds no extra tick.
+    const token =
+      provided === null || typeof provided === 'string'
+        ? provided
+        : await provided;
     const controller = new AbortController();
     const cancel = () => void controller.abort(signal?.reason);
     if (signal?.aborted) cancel();
@@ -214,7 +222,11 @@ export class HttpTransport {
     body: unknown,
     onRecord: (record: T) => void
   ): Promise<void> {
-    const token = this.options.getToken?.() ?? null;
+    const provided = this.options.getToken?.() ?? null;
+    const token =
+      provided === null || typeof provided === 'string'
+        ? provided
+        : await provided;
     const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
       method: 'POST',
       cache: 'no-store',

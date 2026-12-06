@@ -8,6 +8,7 @@
 //! | outbox | `outbox_interval_ms` | `Oms::dispatch_pending` (submits and reconciliations due) |
 //! | reconcile | `reconcile_interval_ms` | `Reconciler::run_once` |
 //! | kill switch | `kill_switch_interval_ms` | re-cancels working opening orders still covered by an engaged switch with `cancel_open_orders` |
+//! | live streams | 10 s scope refresh | private streams of live crypto accounts into the OMS (only with `JOSEPH_LIVE_TRADING_ENABLED` and `JOSEPH_LIVE_STREAMS`) |
 //!
 //! Each iteration runs on the blocking pool. Shutdown stops scheduling new
 //! iterations and waits for the running ones, so no dispatch is cut off
@@ -216,7 +217,7 @@ impl Jobs {
         let (stop, receiver) = watch::channel(false);
         let s = &engine.settings;
         let ms = Duration::from_millis;
-        let handles = vec![
+        let mut handles = vec![
             spawn_loop(
                 "ticker",
                 ms(s.tick_interval_ms),
@@ -245,11 +246,16 @@ impl Jobs {
                 "kill-switch",
                 ms(s.kill_switch_interval_ms),
                 true,
-                receiver,
+                receiver.clone(),
                 Arc::clone(engine),
                 enforce_kill_switches,
             ),
         ];
+        // Python runs the supervisor only with LIVE trading and venue
+        // streams both enabled.
+        if s.live_trading_enabled && s.venues.streams {
+            handles.push(tokio::spawn(Arc::clone(&engine.live_streams).run(receiver)));
+        }
         Self { stop, handles }
     }
 

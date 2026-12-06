@@ -1,0 +1,4033 @@
+{
+ "now_ms": 1795000000000,
+ "account_id": "acct",
+ "cases": [
+  {
+   "name": "gate_off_refuses_trading_but_reads",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": false
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "binance: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "binance: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "1000.5",
+      "available_margin": "900.25",
+      "currency": "USDT",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "22542179",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1566818724722
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/account",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"totalMarginBalance\": \"1000.50\", \"availableBalance\": \"900.25\"}"
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"CANCELED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no_credentials",
+   "venue": "binance",
+   "credentials": null,
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "No API credentials are stored for this account."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "binance: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "binance: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "incomplete_credentials",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "binance credentials are incomplete; missing api_secret"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "binance credentials are incomplete; missing api_secret; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "bad_environment",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "environment": "moon"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "error": {
+      "class": "ExecutionError",
+      "code": "VALIDATION_FAILED",
+      "message": "environment must be mainnet or testnet",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "mainnet_negotiation_and_caches",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "MAINNET: orders go to the real binance market.",
+       "Position mode: One-way (verified).",
+       "API key: futures enabled, withdrawals disabled.",
+       "Stop orders use the Algo Order API (conditional orders cannot be modified until triggered)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "HEALTHY"
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "MAINNET: orders go to the real binance market.",
+       "Position mode: One-way (verified).",
+       "API key: futures enabled, withdrawals disabled.",
+       "Stop orders use the Algo Order API (conditional orders cannot be modified until triggered)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": true, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": false, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/sapi/v1/account/apiRestrictions",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"ipRestrict\": false, \"createTime\": 1623840271000, \"enableReading\": true, \"enableWithdrawals\": false, \"enableFutures\": true}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "testnet_negotiation",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "environment": "testnet"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "SANDBOX: orders go to the Binance USDⓈ-M futures testnet; no real funds.",
+       "Position mode: One-way (verified).",
+       "Stop orders use the Algo Order API (conditional orders cannot be modified until triggered)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": true, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": false, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "hedge_mode_and_failed_probe_cache",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "UNSUPPORTED: the account uses Hedge position mode; switch Binance USDⓈ-M to One-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "UNSUPPORTED: the account uses Hedge position mode; switch Binance USDⓈ-M to One-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "advance",
+     "args": {
+      "seconds": 31.0
+     },
+     "result": null
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "UNSUPPORTED: the account uses Hedge position mode; switch Binance USDⓈ-M to One-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": true, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": true, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": true, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": true, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "withdrawal_key_refused",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "AUTH_SCOPE_MISSING: the API key can withdraw funds; create a key without withdrawal permission"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": true, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": false, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/sapi/v1/account/apiRestrictions",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"ipRestrict\": false, \"createTime\": 1623840271000, \"enableReading\": true, \"enableWithdrawals\": true, \"enableFutures\": true}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "futures_disabled",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "AUTH_SCOPE_MISSING: permission missing: enable Futures on this API key"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": true, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": false, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/sapi/v1/account/apiRestrictions",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"ipRestrict\": false, \"createTime\": 1623840271000, \"enableReading\": true, \"enableWithdrawals\": false, \"enableFutures\": false}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cannot_trade",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "AUTH_SCOPE_MISSING: permission missing: this futures account cannot trade (canTrade=false)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"feeTier\": 0, \"canTrade\": false, \"canDeposit\": true, \"canWithdraw\": true, \"dualSidePosition\": false, \"updateTime\": 0, \"multiAssetsMargin\": false, \"tradeGroupId\": -1}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "invalid_key",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "AUTH_SCOPE_MISSING: permission missing: the API key is invalid, IP-restricted or lacks USDⓈ-M futures trading (Invalid API-key, IP, or permissions for action. (-2015))"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/accountConfig",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 401,
+      "headers": {},
+      "body": "{\"code\": -2015, \"msg\": \"Invalid API-key, IP, or permissions for action.\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unhealthy_venue",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "binance",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "USDⓈ-M /fapi/v1/order with newClientOrderId; stop orders via /fapi/v1/algoOrder (clientAlgoId) since 2025-12-09; only LIMIT orders can be amended; user data on the /private stream.",
+       "Venue health check failed: ORDER_UNKNOWN: binance answered HTTP 503; outcome unknown"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 503,
+      "headers": {},
+      "body": "<html>busy</html>"
+     }
+    }
+   ]
+  },
+  {
+   "name": "limit_submit_configures_once",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "22542179",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-x",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-x",
+       "exchange_order_id": "22542180",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/marginType",
+     "query": "symbol=BTCUSDT&marginType=CROSSED&recvWindow=5000&timestamp=1795000000100&signature=ca54d4cdc78b389f3579941b2f84e518529d0f504df7b60b6b68d2b9c3b3ad11",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -4046, \"msg\": \"No need to change margin type.\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/leverage",
+     "query": "symbol=BTCUSDT&leverage=3&recvWindow=5000&timestamp=1795000000100&signature=83ef6821c188348a03f084507f134683c730cfb72db16bd1b322f019c9f09b6e",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"leverage\": 3, \"symbol\": \"BTCUSDT\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=LIMIT&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&price=50000&timeInForce=GTX&recvWindow=5000&timestamp=1795000000100&signature=9ac96b6b508509ca6a8017c8a429eec0232b43a2e37b3ebcf2ab908428bf5f26",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=LIMIT&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd-x&newOrderRespType=RESULT&price=50000&timeInForce=GTC&recvWindow=5000&timestamp=1795000000100&signature=cb2e6b5ca5f548c75c2fcc30877304f5b30e48f895757fec57650e6064baca13",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {
+       "X-MBX-USED-WEIGHT-1M": "17"
+      },
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd-x\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542180, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "isolated_ioc_limit",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0100",
+      "time_in_force": "IOC",
+      "reduce_only": false,
+      "limit_price": "95000.50",
+      "leverage": "5",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "22542179",
+       "status": "EXPIRED",
+       "filled_base": "0.004",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/marginType",
+     "query": "symbol=BTCUSDT&marginType=ISOLATED&recvWindow=5000&timestamp=1795000000100&signature=2b42548735989dab0a272e6ca549940bf84aa7a8cc0a8b0220493a653680f0e6",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"msg\": \"success\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/leverage",
+     "query": "symbol=BTCUSDT&leverage=5&recvWindow=5000&timestamp=1795000000100&signature=26603ae2603d2cea73a23788bd5ff2f6ddefcf0c1a7120d85ee1590dedd302a0",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"leverage\": 5, \"symbol\": \"BTCUSDT\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=SELL&type=LIMIT&quantity=0.01&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&price=95000.5&timeInForce=IOC&recvWindow=5000&timestamp=1795000000100&signature=7c60800ad2929f62d1fb80242bf31b8ab0d997ef91f731b0fa03e6893ec29adb",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0.004\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"EXPIRED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "market_reduce_only_fills",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "22542179",
+       "status": "FILLED",
+       "filled_base": "0.002",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=SELL&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=8e18ba694d0efae4d81a97497c87cd8d0d98084cede96f5fc6b74d67f86d6c4a",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0.002\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"FILLED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "stop_market_uses_algo_orders",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "side": "sell",
+      "order_type": "stop_market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross",
+      "trigger_price": "45000",
+      "trigger_basis": "mark"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+       "exchange_order_id": "algo:2146760",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1750485492076
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/algoOrder",
+     "query": "algoType=CONDITIONAL&symbol=BTCUSDT&side=SELL&type=STOP_MARKET&quantity=0.002&triggerPrice=45000&workingType=MARK_PRICE&clientAlgoId=j0123456789abcdef0123456789abcd-sl&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81272c0cbeeca2f637f7f8a1f9fae348d8972c554786a4db8f5d58732dec3b5f",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"algoId\": 2146760, \"clientAlgoId\": \"j0123456789abcdef0123456789abcd-sl\", \"algoType\": \"CONDITIONAL\", \"orderType\": \"STOP_MARKET\", \"algoStatus\": \"NEW\", \"createTime\": 1750485492076}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "stop_limit_on_last_price_configures",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "stop_limit",
+      "quantity_base": "0.002",
+      "time_in_force": "FOK",
+      "reduce_only": false,
+      "limit_price": "51500",
+      "leverage": "2",
+      "margin_mode": "isolated",
+      "trigger_price": "51000",
+      "trigger_basis": "last"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "algo:2146761",
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "trigger price invalid",
+       "ts_ms": 1750485492999
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/marginType",
+     "query": "symbol=BTCUSDT&marginType=ISOLATED&recvWindow=5000&timestamp=1795000000100&signature=2b42548735989dab0a272e6ca549940bf84aa7a8cc0a8b0220493a653680f0e6",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/leverage",
+     "query": "symbol=BTCUSDT&leverage=2&recvWindow=5000&timestamp=1795000000100&signature=b55b535e64a50ca263714b3e8b6ddb52abbf4d3f54dc4e020d44b2b07dde0775",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"leverage\": 2}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/algoOrder",
+     "query": "algoType=CONDITIONAL&symbol=BTCUSDT&side=BUY&type=STOP&quantity=0.002&triggerPrice=51000&workingType=CONTRACT_PRICE&clientAlgoId=j0123456789abcdef0123456789abcd&price=51500&timeInForce=FOK&recvWindow=5000&timestamp=1795000000100&signature=da2593ecf5f592ef8f1460663d93d15e9b0887a3b6ca7992c14eb55b6a2db331",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"algoId\": 2146761, \"clientAlgoId\": \"j0123456789abcdef0123456789abcd\", \"algoStatus\": \"REJECTED\", \"rm\": \"trigger price invalid\", \"updateTime\": 1750485492999}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "venue_rejections_become_rejected_results",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INSUFFICIENT_MARGIN: Margin is insufficient. (-2019)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "MIN_NOTIONAL: Order's notional must be no smaller than 100 (-4164)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: Price not increased by tick size. (-4014)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: Quantity less than zero. (-4003)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: Post Only order will be rejected. (-5022)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: odd code (400)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "AUTH_SCOPE_MISSING: permission missing: the API key is invalid, IP-restricted or lacks USDⓈ-M futures trading (Invalid API-key (-2015))",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "22542179",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -2019, \"msg\": \"Margin is insufficient.\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -4164, \"msg\": \"Order's notional must be no smaller than 100\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -4014, \"msg\": \"Price not increased by tick size.\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -4003, \"msg\": \"Quantity less than zero.\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -5022, \"msg\": \"Post Only order will be rejected.\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"bad\", \"msg\": \"odd code\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 403,
+      "headers": {},
+      "body": "{\"code\": -2015, \"msg\": \"Invalid API-key\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "refused_before_sending",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "DAY",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "binance does not support limit DAY orders; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "post-only market orders are not possible",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:spot:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "binance trades perpetuals only; got 'binance:spot:BTCUSDT'",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "50000",
+      "leverage": "2.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: binance leverage must be a whole number",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "clock_resync_on_1021",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "22542179",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -1021, \"msg\": \"Timestamp for this request is outside of the recvWindow.\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000250}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000250&signature=21458ed9c491610b7a15023f195f17cc61ca327c614cea47ca329346166f341a",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "duplicate_client_id_resolves",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "7",
+       "status": "PARTIALLY_FILLED",
+       "filled_base": "0.001",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -4116, \"msg\": \"ClientOrderId is duplicated.\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0.001\", \"orderId\": 7, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"PARTIALLY_FILLED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unknown_outcomes",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "binance answered HTTP 503; outcome unknown",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "binance rate limit hit (HTTP 429); request not executed",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.002",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "3",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "binance rate limit hit (HTTP 418); request not executed",
+      "retryable": true,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 503,
+      "headers": {},
+      "body": "{\"code\": -1007, \"msg\": \"Unknown error\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      },
+      "body": ""
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.002&newClientOrderId=j0123456789abcdef0123456789abcd&newOrderRespType=RESULT&reduceOnly=true&recvWindow=5000&timestamp=1795000000100&signature=81929d73eccf075c1c771b5e2366e573a9268aad1150617c877bef7cb6461732",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 418,
+      "headers": {},
+      "body": ""
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_limit",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "22542179",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1566818724722
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"CANCELED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_lost_race_reports_fill",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "22542179",
+      "status": "FILLED",
+      "filled_base": "0.002",
+      "reason": null,
+      "ts_ms": 1566818724722
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -2011, \"msg\": \"Unknown order\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0.002\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"FILLED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_of_unknown_order",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "NOT_FOUND",
+      "message": "Unknown order (-2011)",
+      "retryable": false,
+      "details": {
+       "venue": "binance",
+       "venue_code": "-2011"
+      }
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -2011, \"msg\": \"Unknown order\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -2013, \"msg\": \"Order not exist\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_conditional",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "stop_market"
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "algo:2146760",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1750485493000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/algoOrder",
+     "query": "clientAlgoId=j0123456789abcdef0123456789abcd-sl&recvWindow=5000&timestamp=1795000000100&signature=499408aabd0734102f6a118b2b0d6b9a1ad27519c71f010beb6dae7da6c828ba",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"algoId\": 2146760, \"code\": \"200\", \"msg\": \"success\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/algoOrder",
+     "query": "clientAlgoId=j0123456789abcdef0123456789abcd-sl&recvWindow=5000&timestamp=1795000000100&signature=499408aabd0734102f6a118b2b0d6b9a1ad27519c71f010beb6dae7da6c828ba",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"algoId\": 2146760, \"clientAlgoId\": \"j0123456789abcdef0123456789abcd-sl\", \"algoType\": \"CONDITIONAL\", \"orderType\": \"STOP_MARKET\", \"symbol\": \"BTCUSDT\", \"side\": \"SELL\", \"quantity\": \"0.002\", \"algoStatus\": \"CANCELED\", \"triggerPrice\": \"45000\", \"createTime\": 1750485492076, \"updateTime\": 1750485493000}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "query_triggered_conditional",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "stop_market"
+    }
+   ],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "algo:2146760",
+      "status": "FILLED",
+      "filled_base": "0.002",
+      "reason": null,
+      "ts_ms": 1566818724722
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/algoOrder",
+     "query": "clientAlgoId=j0123456789abcdef0123456789abcd-sl&recvWindow=5000&timestamp=1795000000100&signature=499408aabd0734102f6a118b2b0d6b9a1ad27519c71f010beb6dae7da6c828ba",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"algoId\": 2146760, \"clientAlgoId\": \"j0123456789abcdef0123456789abcd-sl\", \"algoType\": \"CONDITIONAL\", \"orderType\": \"STOP_MARKET\", \"symbol\": \"BTCUSDT\", \"side\": \"SELL\", \"quantity\": \"0.002\", \"algoStatus\": \"FINISHED\", \"triggerPrice\": \"45000\", \"createTime\": 1750485492076, \"updateTime\": 1750485493000, \"actualOrderId\": 9001}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&orderId=9001&recvWindow=5000&timestamp=1795000000100&signature=c6d47992dba0e83eb9ccde425ac64238a1e076c6e3c07df449efbd2b50ade4db",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"x-real\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0.002\", \"orderId\": 9001, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"FILLED\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "query_conditional_not_found",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "stop_market"
+    }
+   ],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": null
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/algoOrder",
+     "query": "clientAlgoId=j0123456789abcdef0123456789abcd-sl&recvWindow=5000&timestamp=1795000000100&signature=499408aabd0734102f6a118b2b0d6b9a1ad27519c71f010beb6dae7da6c828ba",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": -2013, \"msg\": \"Order not exist\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "query_without_record",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "binance needs the symbol of j0123456789abcdef0123456789abcd; the OMS has no record",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "binance needs the symbol of j0123456789abcdef0123456789abcd-sl; the OMS has no record",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "amend_limit",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    }
+   ],
+   "steps": [
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "49000.5"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "22542179",
+      "status": "ACKNOWLEDGED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1566818724722
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "quantity_base": "0.003"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "22542179",
+      "status": "ACKNOWLEDGED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1566818724722
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&side=BUY&quantity=0.002&price=49000.5&recvWindow=5000&timestamp=1795000000100&signature=354e1c6e1d5facf73fd92ce1deef5ed2d656d3b49e24d6e646b958dfd831d739",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&recvWindow=5000&timestamp=1795000000100&signature=4c21275737521aa3ed8904837cc80ca7df5a9a474dddf30166e0bbc30b2edee3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/fapi/v1/order",
+     "query": "symbol=BTCUSDT&origClientOrderId=j0123456789abcdef0123456789abcd&side=BUY&quantity=0.003&price=50000&recvWindow=5000&timestamp=1795000000100&signature=f0bca03f8aa0abaccaab55a39b0ef537f1a4a20e5d5c4c4bd14cd3ab8b9fbab3",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "amend_conditional_refused",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit"
+    },
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "stop_market"
+    }
+   ],
+   "steps": [
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "trigger_price": "1"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "UNSUPPORTED",
+      "message": "binance cannot modify conditional orders",
+      "retryable": false,
+      "details": {
+       "venue": "binance",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "UNSUPPORTED",
+      "message": "binance cannot modify conditional orders",
+      "retryable": false,
+      "details": {
+       "venue": "binance",
+       "venue_code": null
+      }
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "reads_learn_symbols_and_order_ids",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "25.48",
+      "available_margin": "22.7",
+      "currency": "USDT",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    },
+    {
+     "op": "list_positions",
+     "args": {},
+     "result": [
+      {
+       "instrument_id": "binance:perp:BTCUSDT",
+       "signed_qty": "-0.01",
+       "entry_price": "95000.1",
+       "unmanaged_note": null
+      }
+     ]
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": [
+      {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "22542179",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1566818724722
+      },
+      {
+       "client_order_id": "manual-algo",
+       "exchange_order_id": "algo:31",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      }
+     ]
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 0
+     },
+     "result": [
+      {
+       "exchange_fill_id": "BTCUSDT:698760",
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "price": "50001",
+       "quantity_base": "0.001",
+       "fee": "0.03",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794999998000
+      },
+      {
+       "exchange_fill_id": "BTCUSDT:698759",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "50000",
+       "quantity_base": "0.001",
+       "fee": "0.02",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794999999000
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/account",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"totalMarginBalance\": \"25.48\", \"availableBalance\": \"22.7\", \"totalWalletBalance\": \"23.7\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/positionRisk",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"symbol\": \"ADAUSDT\", \"positionSide\": \"BOTH\", \"positionAmt\": \"0\", \"entryPrice\": \"0.0\"}, {\"symbol\": \"BTCUSDT\", \"positionSide\": \"BOTH\", \"positionAmt\": \"-0.010\", \"entryPrice\": \"95000.10\"}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/openOrders",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"clientOrderId\": \"j0123456789abcdef0123456789abcd\", \"cumQty\": \"0\", \"cumQuote\": \"0\", \"executedQty\": \"0\", \"orderId\": 22542179, \"avgPrice\": \"0.00000\", \"origQty\": \"0.002\", \"price\": \"50000\", \"reduceOnly\": false, \"side\": \"BUY\", \"positionSide\": \"BOTH\", \"status\": \"NEW\", \"symbol\": \"BTCUSDT\", \"timeInForce\": \"GTC\", \"type\": \"LIMIT\", \"updateTime\": 1566818724722}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/openAlgoOrders",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"algoId\": 31, \"clientAlgoId\": \"manual-algo\", \"symbol\": \"ETHUSDT\", \"algoStatus\": \"NEW\", \"createTime\": 1795000000000}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/userTrades",
+     "query": "symbol=BTCUSDT&startTime=1794913600000&limit=1000&recvWindow=5000&timestamp=1795000000100&signature=d3ffc0f7e1625bbd1985eda00a039cca135106f7a2ea8c60f3fba66ba204a546",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"id\": 698759, \"orderId\": 22542179, \"price\": \"50000\", \"qty\": \"0.001\", \"commission\": \"0.02\", \"commissionAsset\": \"USDT\", \"maker\": true, \"time\": 1794999999000}, {\"id\": 698760, \"orderId\": 555, \"price\": \"50001\", \"qty\": \"0.001\", \"commission\": \"0.03\", \"maker\": false, \"time\": 1794999998000}, {\"id\": 698761, \"orderId\": 556, \"price\": \"50002\", \"qty\": \"0.001\", \"commission\": \"0.03\", \"maker\": false, \"time\": 1794999997000}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/allOrders",
+     "query": "symbol=BTCUSDT&startTime=1794913600000&limit=1000&recvWindow=5000&timestamp=1795000000100&signature=d3ffc0f7e1625bbd1985eda00a039cca135106f7a2ea8c60f3fba66ba204a546",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"clientOrderId\": \"j0123456789abcdef0123456789abcd-tp1\", \"orderId\": 555}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/allAlgoOrders",
+     "query": "symbol=BTCUSDT&startTime=1794913600000&limit=1000&recvWindow=5000&timestamp=1795000000100&signature=d3ffc0f7e1625bbd1985eda00a039cca135106f7a2ea8c60f3fba66ba204a546",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"clientAlgoId\": \"j0123456789abcdef0123456789abcd-sl\", \"actualOrderId\": 0}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/userTrades",
+     "query": "symbol=ETHUSDT&startTime=1794913600000&limit=1000&recvWindow=5000&timestamp=1795000000100&signature=261186c0718d4e9650e2e1b2e0dd041e88e9f76c9da86e854638806e3fe61c5d",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[]"
+     }
+    }
+   ]
+  },
+  {
+   "name": "user_stream_with_resync_and_reconnect",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 12
+     },
+     "result": [
+      {
+       "account_id": "acct",
+       "sequence": 1,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "signed_qty": "0.002",
+        "entry_price": "50000",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 2,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "100",
+        "available_margin": "90",
+        "currency": "USDT",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 3,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "22542179",
+        "status": "ACKNOWLEDGED",
+        "filled_base": "0",
+        "reason": null,
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 4,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "BTCUSDT:4242",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "50000",
+        "quantity_base": "0.001",
+        "fee": "0.01",
+        "fee_asset": "USDT",
+        "liquidity": "maker",
+        "ts_ms": 1795000002000
+       },
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 5,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "22542179",
+        "status": "PARTIALLY_FILLED",
+        "filled_base": "0.001",
+        "reason": null,
+        "ts_ms": 1795000002000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 6,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+        "exchange_order_id": "algo:2146760",
+        "status": "FILLED",
+        "filled_base": "0.002",
+        "reason": null,
+        "ts_ms": 1795000003000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 7,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "signed_qty": "0.002",
+        "entry_price": "50000",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 8,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "122624.12",
+        "available_margin": "100.12",
+        "currency": "USDT",
+        "ts_ms": 1795000004000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 9,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "BTCUSDT:4242",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "50000",
+        "quantity_base": "0.001",
+        "fee": "0.01",
+        "fee_asset": "USDT",
+        "liquidity": "maker",
+        "ts_ms": 1795000002000
+       },
+       "position": null,
+       "balance": null,
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 10,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "signed_qty": "0.002",
+        "entry_price": "50000",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 11,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "100",
+        "available_margin": "90",
+        "currency": "USDT",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 12,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "22542179",
+        "status": "EXPIRED",
+        "filled_base": "0",
+        "reason": "expired (reason 6)",
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/fapi/v1/listenKey",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"listenKey\": \"fake-lk-1\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"serverTime\": 1795000000100}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/openOrders",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/openAlgoOrders",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/positionRisk",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"symbol\": \"BTCUSDT\", \"positionAmt\": \"0.002\", \"entryPrice\": \"50000\"}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/account",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"totalMarginBalance\": \"100\", \"availableBalance\": \"90\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/listenKey",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"listenKey\": \"fake-lk-2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/userTrades",
+     "query": "symbol=BTCUSDT&startTime=1794996400000&limit=1000&recvWindow=5000&timestamp=1795000000100&signature=855b1496bf664f97f7ccec4619226609917768f7b83c73b8fcd36c8128ee1b21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"id\": 4242, \"orderId\": 22542179, \"price\": \"50000\", \"qty\": \"0.001\", \"commission\": \"0.01\", \"commissionAsset\": \"USDT\", \"maker\": true, \"time\": 1795000002000}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/openOrders",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v1/openAlgoOrders",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/positionRisk",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "[{\"symbol\": \"BTCUSDT\", \"positionAmt\": \"0.002\", \"entryPrice\": \"50000\"}]"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/fapi/v3/account",
+     "query": "recvWindow=5000&timestamp=1795000000100&signature=eefd1bffcfc1a8c274953bda6d11b66eb7e733d3565733a556ca6fabf3c91ada",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"totalMarginBalance\": \"100\", \"availableBalance\": \"90\"}"
+     }
+    }
+   ],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"e\": \"ORDER_TRADE_UPDATE\", \"E\": 1795000001000, \"T\": 1795000001000, \"o\": {\"s\": \"BTCUSDT\", \"c\": \"j0123456789abcdef0123456789abcd\", \"S\": \"BUY\", \"o\": \"LIMIT\", \"q\": \"0.002\", \"p\": \"50000\", \"x\": \"NEW\", \"X\": \"NEW\", \"i\": 22542179, \"l\": \"0\", \"z\": \"0\", \"L\": \"0\", \"T\": 1795000001000, \"t\": 0, \"m\": false}}",
+       "{\"e\": \"ORDER_TRADE_UPDATE\", \"E\": 1795000001000, \"T\": 1795000001000, \"o\": {\"s\": \"BTCUSDT\", \"c\": \"j0123456789abcdef0123456789abcd\", \"S\": \"BUY\", \"o\": \"LIMIT\", \"q\": \"0.002\", \"p\": \"50000\", \"x\": \"TRADE\", \"X\": \"PARTIALLY_FILLED\", \"i\": 22542179, \"l\": \"0.001\", \"z\": \"0.001\", \"L\": \"50000\", \"T\": 1795000002000, \"t\": 4242, \"m\": true, \"n\": \"0.01\", \"N\": \"USDT\"}}",
+       "not json",
+       "{\"e\": \"ALGO_UPDATE\", \"T\": 1795000003000, \"E\": 1795000003000, \"o\": {\"caid\": \"j0123456789abcdef0123456789abcd-sl\", \"aid\": 2146760, \"at\": \"CONDITIONAL\", \"o\": \"STOP_MARKET\", \"s\": \"BTCUSDT\", \"S\": \"SELL\", \"q\": \"0.002\", \"X\": \"TRIGGERED\", \"ai\": 9001, \"aq\": \"0\", \"tt\": 1795000003000}}",
+       "{\"e\": \"ALGO_UPDATE\", \"T\": 1795000003000, \"E\": 1795000003000, \"o\": {\"caid\": \"j0123456789abcdef0123456789abcd-sl\", \"aid\": 2146760, \"at\": \"CONDITIONAL\", \"o\": \"STOP_MARKET\", \"s\": \"BTCUSDT\", \"S\": \"SELL\", \"q\": \"0.002\", \"X\": \"FINISHED\", \"ai\": 9001, \"aq\": \"0.002\", \"tt\": 1795000003000, \"rm\": \"\"}}",
+       "{\"e\": \"ACCOUNT_UPDATE\", \"E\": 1795000004000, \"T\": 1795000004000, \"a\": {\"m\": \"ORDER\", \"B\": [{\"a\": \"USDT\", \"wb\": \"122624.12\", \"cw\": \"100.12\", \"bc\": \"50\"}, {\"a\": \"BUSD\", \"wb\": \"1.0\", \"cw\": \"1.0\", \"bc\": \"0\"}], \"P\": [{\"s\": \"BTCUSDT\", \"pa\": \"0.002\", \"ep\": \"50000.0\", \"ps\": \"BOTH\"}, {\"s\": \"ETHUSDT\", \"pa\": \"1\", \"ep\": \"3000\", \"ps\": \"LONG\"}]}}",
+       "{\"e\": \"listenKeyExpired\", \"E\": 1795000005000}"
+      ]
+     },
+     {
+      "frames": [
+       "{\"e\": \"ORDER_TRADE_UPDATE\", \"E\": 1795000001000, \"T\": 1795000001000, \"o\": {\"s\": \"BTCUSDT\", \"c\": \"j0123456789abcdef0123456789abcd\", \"S\": \"BUY\", \"o\": \"LIMIT\", \"q\": \"0.002\", \"p\": \"50000\", \"x\": \"EXPIRED\", \"X\": \"EXPIRED\", \"i\": 22542179, \"l\": \"0\", \"z\": \"0\", \"L\": \"0\", \"T\": 1795000001000, \"t\": 0, \"m\": false, \"er\": \"6\"}}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://fstream.binance.com/private/ws/fake-lk-1",
+     "wss://fstream.binance.com/private/ws/fake-lk-2"
+    ],
+    "sent": [
+     [],
+     []
+    ]
+   }
+  },
+  {
+   "name": "user_stream_refused_key",
+   "venue": "binance",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 1
+     },
+     "error": {
+      "class": "VenuePermissionError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "permission missing: the API key is invalid, IP-restricted or lacks USDⓈ-M futures trading (Invalid API-key, IP, or permissions for action. (-2015))",
+      "retryable": false,
+      "details": {
+       "venue": "binance",
+       "venue_code": "-2015"
+      }
+     },
+     "result": []
+    }
+   ],
+   "http": [
+    {
+     "method": "POST",
+     "path": "/fapi/v1/listenKey",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "x-mbx-apikey": "fake-api-key"
+     },
+     "body": null,
+     "response": {
+      "status": 401,
+      "headers": {},
+      "body": "{\"code\": -2015, \"msg\": \"Invalid API-key, IP, or permissions for action.\"}"
+     }
+    }
+   ]
+  }
+ ]
+}

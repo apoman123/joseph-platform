@@ -21,7 +21,7 @@ import {
 } from '@joseph/terminal-shell';
 import {beforeEach, describe, expect, it} from 'vitest';
 import {createRuntime, type TerminalRuntime} from '../../composition/runtime';
-import {importWorkspaceFile} from './chart-tools-feature';
+import {importWorkspaceFile} from './workspace-files';
 
 /** DEMO configuration. */
 const DEMO = {

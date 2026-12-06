@@ -19,6 +19,7 @@ axum.workspace = true
 data-encoding.workspace = true
 futures-util.workspace = true
 joseph-execution-core = { path = "../execution-core" }
+joseph-execution-venues = { path = "../execution-venues" }
 reqwest.workspace = true
 ring.workspace = true
 rust_decimal.workspace = true

@@ -6,6 +6,7 @@ members = [
     "crates/drawing-core",
     "crates/execution-core",
     "crates/execution-engine",
+    "crates/execution-venues",
     "crates/indicators",
     "crates/indicators-py",
     "crates/market-core",
@@ -34,6 +35,7 @@ axum = { version = "0.8", features = ["ws"] }
 csv = "1"
 data-encoding = "2"
 futures-util = "0.3"
+hmac = "0.12"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }

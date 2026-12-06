@@ -11,12 +11,12 @@
  */
 
 import type {LayoutId, PriceScaleMode} from '@joseph/contracts';
-import {DrawingRepository} from '@joseph/drawing-core';
+import type {Notifier} from '@joseph/feature-registry';
 import {
   activeChart,
   cycleLayout,
+  desktopShareLink,
   encodeShareLink,
-  exportWorkspaceFile,
   neighborChartId,
   terminalHotkeysFor,
   type ChartDirection,
@@ -24,6 +24,12 @@ import {
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
 import {shellManifest} from './manifest';
+import {
+  WORKSPACE_FILE_NAME,
+  buildWorkspaceExport,
+  exportWorkspaceToDesktop,
+  exportedMessage,
+} from './workspace-files';
 
 /** Command that opens the keyboard shortcut settings. */
 export const KEYBOARD_SETTINGS_COMMAND = 'shell.keyboard.open';
@@ -68,8 +74,36 @@ const SCALE_COMMANDS: ReadonlyArray<[PriceScaleMode, string]> = [
 ];
 
 /**
+ * Copies a share link and reports the result.
+ * @param notifier Toasts.
+ * @param link Link to copy.
+ * @param done Message after a successful copy.
+ * @return Resolves once reported.
+ */
+async function copyShareLink(
+  notifier: Notifier,
+  link: string,
+  done: string
+): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(link);
+    notifier.notify(done, 'success');
+  } catch {
+    notifier.notify(
+      'Copy failed. Allow clipboard access and try again.',
+      'error'
+    );
+  }
+}
+
+/** What a workspace share link carries, for the copy confirmation. */
+const SHARE_LINK_CONTENTS =
+  'It contains layout and chart settings, not drawings or account data.';
+
+/**
  * Creates the workspace feature: layout and sync commands, workspace export
- * and share link, and `shell.showPanel` for other features.
+ * and share link (and, in the desktop app, the `joseph://` link and the
+ * native save dialog), and `shell.showPanel` for other features.
  * @param runtime Terminal runtime.
  * @return Feature.
  */
@@ -172,55 +206,50 @@ export function workspaceFeature(runtime: TerminalRuntime): WebFeature {
       ctx.commands.register({
         id: 'workspace.export',
         title: 'Export workspace as JSON (layout and drawings)',
-        run: () => {
-          const workspace = runtime.workspace.get();
+        run: async () => {
+          // The desktop app shows its native save dialog.
+          if (runtime.desktop) {
+            await exportWorkspaceToDesktop(
+              runtime,
+              runtime.desktop,
+              ctx.notifier
+            );
+            return;
+          }
           // Drawings of every instrument in this workspace, as saved.
-          const drawings = new DrawingRepository(
-            runtime.storage,
-            workspace.workspace_id,
-            runtime.tools
-          ).exportAll();
-          const text = exportWorkspaceFile(
-            workspace,
-            drawings.collections,
-            Date.now()
-          );
-          const blob = new Blob([text], {type: 'application/json'});
+          const file = buildWorkspaceExport(runtime);
+          const blob = new Blob([file.text], {type: 'application/json'});
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = 'joseph-workspace.json';
+          link.download = WORKSPACE_FILE_NAME;
           link.click();
           URL.revokeObjectURL(url);
-          const count = drawings.drawings;
-          const instruments = drawings.collections.length;
-          ctx.notifier.notify(
-            count === 0
-              ? 'Workspace exported (no drawings to include).'
-              : `Workspace exported with ${count} drawing${count === 1 ? '' : 's'} on ${instruments} instrument${instruments === 1 ? '' : 's'}.${drawings.omitted > 0 ? ` ${drawings.omitted} beyond the file limits stayed in this browser.` : ''}`,
-            'success'
-          );
+          ctx.notifier.notify(exportedMessage(file), 'success');
         },
       });
       ctx.commands.register({
         id: 'workspace.share',
         title: 'Copy workspace share link',
-        run: async () => {
-          const url = `${window.location.origin}${window.location.pathname}#ws=${encodeShareLink(runtime.workspace.get())}`;
-          try {
-            await navigator.clipboard.writeText(url);
-            ctx.notifier.notify(
-              'Share link copied. It contains layout and chart settings, not drawings or account data.',
-              'success'
-            );
-          } catch {
-            ctx.notifier.notify(
-              'Copy failed. Allow clipboard access and try again.',
-              'error'
-            );
-          }
-        },
+        run: () =>
+          copyShareLink(
+            ctx.notifier,
+            `${window.location.origin}${window.location.pathname}#ws=${encodeShareLink(runtime.workspace.get())}`,
+            `Share link copied. ${SHARE_LINK_CONTENTS}`
+          ),
       });
+      if (runtime.desktop) {
+        ctx.commands.register({
+          id: 'workspace.shareDesktop',
+          title: 'Copy workspace desktop link (joseph://)',
+          run: () =>
+            copyShareLink(
+              ctx.notifier,
+              desktopShareLink(encodeShareLink(runtime.workspace.get())),
+              `Desktop link copied; it opens in the Joseph desktop app. ${SHARE_LINK_CONTENTS}`
+            ),
+        });
+      }
       bindDefaultHotkeys((combo, id) => ctx.hotkeys.bind(combo, id), ids);
       return () => undefined;
     },
