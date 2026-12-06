@@ -13,6 +13,7 @@
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
     BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    price_basis::BasisTracker,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
@@ -22,7 +23,7 @@ use joseph_market_engine::{
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
     },
     app_with,
-    cache::{CachedMarketData, RawBasis},
+    cache::{CachedMarketData, TrackedBasis},
     choose,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
@@ -146,13 +147,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
         _ => None,
     };
+    // Shared by the market, which checks each adjusted basis, and the
+    // cache, which keys adjusted bars by the epoch of that basis.
+    let bases = Arc::new(BasisTracker::new());
     let provider: Arc<dyn MarketDataPort> = match &store {
         // DEMO bars are a pure function of time; caching them adds nothing.
         Some(_) if demo_venue.is_some() => provider,
         Some(store) => Arc::new(CachedMarketData::new(
-            provider,
+            provider.clone(),
             store.clone(),
-            Arc::new(RawBasis),
+            Arc::new(TrackedBasis::new(provider, bases.clone())),
             clock.clone(),
         )),
         None => provider,
@@ -183,7 +187,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         },
         ..V1Options::default()
     };
-    let mut market = Market::new(provider, clock.clone());
+    let mut market = Market::new(provider, clock.clone()).with_bases(bases);
     if let Some(books) = books {
         market = market.with_books(Arc::new(books), BookSettings::default());
     }

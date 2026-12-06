@@ -275,6 +275,14 @@ impl Market {
         }
     }
 
+    /// Returns the market tracking the price basis of adjusted history in
+    /// `bases`, so a candle cache keyed by the same tracker's epochs never
+    /// serves bars of an older basis.
+    pub fn with_bases(mut self, bases: Arc<BasisTracker>) -> Self {
+        self.bases = bases;
+        self
+    }
+
     /// Returns the market with order books served by `port` under `settings`.
     pub fn with_books(mut self, port: Arc<dyn BookPort>, settings: BookSettings) -> Self {
         self.books = Some(OrderBooks::new(port, self.clock.clone(), settings));

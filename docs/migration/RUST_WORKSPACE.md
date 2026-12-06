@@ -343,13 +343,23 @@ service.
 
 History is read from the cache first. Closed bars are served from the
 store wherever its coverage proves them complete. The service fetches only the
-uncovered spans and the open bar from the venue and saves the final bars it
-receives. Final bars from the live stream are queued for saving, so a slow
-database never delays updates. A store failure falls back to the venue.
-Cached series are separated by venue, timeframe, price adjustment and
-adjustment epoch. When a series moves to a new adjustment epoch, the service
-deletes its cached bars from earlier epochs before reading. Synthetic fixture
-bars are stored under the `mock` provider and never mix with venue bars.
+uncovered spans and the bar in progress from the venue and saves the final
+bars it receives. Equities and rates split closed from open bars on their
+exchange session calendar, so the bar in progress of a session that opens at
+09:30 New York reaches the client and nights and weekends are never fetched.
+The spans a sparse source (Alpaca, Fugle, the Taiwan reports) proves complete
+are saved with its bars, so a quiet minute stays a quiet minute, not a gap,
+and is not fetched again. A bar that is not final yet is returned but neither
+saved nor counted as covered. Final bars from the live stream are queued for
+saving, so a slow database never delays updates. A store failure falls back
+to the venue. The cached service reports the same `price_adjustment`, epoch
+and coverage as the venue alone. Cached series are separated by venue,
+timeframe, price adjustment and adjustment epoch; the epoch is the one the
+service's basis check last established. When a series moves to a new
+adjustment epoch (a corporate action, or the first check after a start), the
+service deletes its cached bars from earlier epochs before reading. Synthetic
+fixture bars are stored under the `mock` provider and never mix with venue
+bars.
 
 | Table | Owner | Contents |
 | --- | --- | --- |

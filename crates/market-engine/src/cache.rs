@@ -2,19 +2,28 @@
 //! Read-through candle cache: a [`MarketDataPort`] decorator that serves
 //! closed history from the market store and fetches only what it lacks.
 //!
-//! A history window is split at the current bar. Closed bars come from the
+//! A history window is split at the current bar, on the instrument's
+//! exchange session calendar where it has one. Closed bars come from the
 //! store wherever its coverage proves them complete; each uncovered span is
-//! fetched from the venue, written with the coverage its final bars prove
-//! and read back. The open bar is always fetched. Final bars of the live
-//! stream are written behind the stream through a bounded queue, so a slow
-//! database never delays updates. Series are partitioned by provider and
-//! price basis; a new basis epoch deletes the cached bars of older epochs
-//! before the first read. Store failures fall back to the venue.
+//! fetched from the venue, written with the coverage its final bars and the
+//! venue's proven spans establish, and read back. Sparse venues (Alpaca,
+//! Fugle, the Taiwan reports) publish no bar for a quiet interval, so their
+//! proven spans keep such an interval from being a gap or a refetch, as the
+//! venue reported it. The bar in progress is always fetched. Final bars of
+//! the live stream are written behind the stream through a bounded queue,
+//! so a slow database never delays updates. Series are partitioned by
+//! provider and price basis ([`TrackedBasis`]); a new basis epoch deletes
+//! the cached bars of older epochs before the first read. Store failures
+//! fall back to the venue.
 
 use futures_util::{StreamExt, future::BoxFuture};
-use joseph_contracts::{Candle, FeedState, Instrument, Source};
+use joseph_contracts::{Candle, FeedState, Instrument, PriceAdjustment, Source, Timeframe};
 use joseph_market_core::{
-    CandleStream, Capabilities, Clock, HistoryWindow, MarketDataPort, MarketError, Series,
+    CandleCoverage, CandleStream, Capabilities, Clock, HistoryWindow, MarketDataPort, MarketError,
+    Series, Span as CoreSpan, Volume,
+    calendar::{self, ExchangeCalendar},
+    coverage,
+    price_basis::{BasisTracker, Factors},
 };
 use joseph_market_store::{Basis, CandleRepository, SeriesKey, Span};
 use std::{
@@ -42,6 +51,43 @@ impl BasisPolicy for RawBasis {
     /// Returns RAW without a normalization epoch.
     fn basis(&self, _series: &Series) -> Basis {
         Basis::default()
+    }
+}
+
+/// Basis of a provider's history: its corporate-action adjustment and, for
+/// adjusted history, the epoch in which the market's basis tracker last
+/// established it. The market checks the basis before it reads history, so
+/// a changed basis starts a new partition and the cache drops older bars.
+/// The tracker's first check after a start opens a new epoch, so adjusted
+/// bars cached by an earlier process are fetched again once.
+pub struct TrackedBasis {
+    /// Provider reporting the adjustment of each series.
+    provider: Arc<dyn MarketDataPort>,
+    /// Basis tracker shared with the market (`Market::with_bases`).
+    bases: Arc<BasisTracker>,
+}
+
+impl TrackedBasis {
+    /// Returns the policy reading adjustments from `provider` and epochs from `bases`.
+    pub fn new(provider: Arc<dyn MarketDataPort>, bases: Arc<BasisTracker>) -> Self {
+        Self { provider, bases }
+    }
+}
+
+impl BasisPolicy for TrackedBasis {
+    /// Returns the provider's adjustment of `series` with the tracker's
+    /// epoch for adjusted history, and RAW without an epoch otherwise.
+    fn basis(&self, series: &Series) -> Basis {
+        let adjustment = self.provider.price_adjustment(series);
+        let epoch_ms = if adjustment == PriceAdjustment::Raw {
+            None
+        } else {
+            self.bases.since_ms(&series.instrument)
+        };
+        Basis {
+            adjustment,
+            epoch_ms,
+        }
     }
 }
 
@@ -139,110 +185,202 @@ impl CachedMarketData {
         Ok(())
     }
 
-    /// Serves `window` from the store, fetching uncovered closed spans and
-    /// the open bar from the venue. Store errors are returned to the caller,
-    /// which falls back to the venue.
+    /// Serves `window` from the store with the spans it proves complete,
+    /// fetching uncovered closed spans and the bar in progress from the
+    /// venue. Series on an exchange session calendar fetch only the session
+    /// bars the store lacks, and the bar in progress only while a session is
+    /// open. Store errors are returned to the caller, which falls back to the
+    /// venue.
     async fn read_through(
         &self,
         window: &HistoryWindow,
         key: &SeriesKey,
-    ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
+    ) -> Result<Result<CandleCoverage, MarketError>, joseph_market_store::StoreError> {
         let timeframe = window.series.timeframe;
-        let current = timeframe.floor(self.clock.now_ms()).unwrap_or(window.to_ms);
-        let closed_end = window.to_ms.min(current).max(window.from_ms);
+        let now = self.clock.now_ms();
+        let session = calendar::for_instrument(&window.series.instrument);
+        let (closed_end, open) = match session {
+            Some(calendar) => {
+                let closed = calendar.closed_through(timeframe, now).0;
+                let closed_end = window.to_ms.min(closed).max(window.from_ms);
+                let in_progress = calendar
+                    .floor(timeframe, now)
+                    .is_some_and(|start| start >= closed && start < window.to_ms);
+                (closed_end, in_progress)
+            }
+            None => {
+                let current = timeframe.floor(now).unwrap_or(window.to_ms);
+                let closed_end = window.to_ms.min(current).max(window.from_ms);
+                (closed_end, closed_end < window.to_ms)
+            }
+        };
         self.retain_epoch(key).await?;
+        let mut complete = true;
+        let mut unsettled = Vec::new();
         if window.from_ms < closed_end {
-            let covered = self.store.coverage(key, window.from_ms, closed_end).await?;
-            let missing = uncovered(window.from_ms, closed_end, &covered);
+            let stored = self.store.coverage(key, window.from_ms, closed_end).await?;
+            let missing = match session {
+                Some(calendar) => {
+                    session_missing(calendar, timeframe, window.from_ms, closed_end, &stored)
+                }
+                None => uncovered(window.from_ms, closed_end, &stored),
+            };
             for span in fetch_plan(&missing) {
-                let limit = timeframe
-                    .count(span.from_ms, span.to_ms)
-                    .unwrap_or(window.limit)
-                    .clamp(1, window.limit.max(1));
-                let fetched = match self
-                    .inner
-                    .history(HistoryWindow {
-                        series: window.series.clone(),
-                        from_ms: span.from_ms,
-                        to_ms: span.to_ms,
-                        limit,
-                    })
-                    .await
-                {
+                let fetched = match self.fetch(window, span.from_ms, span.to_ms).await {
                     Ok(fetched) => fetched,
                     Err(err) => return Ok(Err(err)),
                 };
-                let finals: Vec<Candle> = fetched
-                    .into_iter()
-                    .filter(|bar| {
-                        bar.is_final && bar.start_ms >= span.from_ms && bar.end_ms <= span.to_ms
-                    })
-                    .collect();
-                let proven: Vec<Span> = finals
-                    .iter()
-                    .map(|bar| Span {
-                        from_ms: bar.start_ms,
-                        to_ms: bar.end_ms,
-                    })
-                    .collect();
-                if !finals.is_empty() {
-                    self.store.upsert(key, &finals, &proven).await?;
+                complete &= fetched.complete;
+                let settled = settle(fetched, span.from_ms, span.to_ms);
+                if !settled.proven.is_empty() {
+                    self.store
+                        .upsert(key, &settled.finals, &settled.proven)
+                        .await?;
                 }
+                unsettled.extend(settled.pending);
             }
         }
-        let mut bars: BTreeMap<u64, Candle> = if window.from_ms < closed_end {
-            self.store
-                .range(key, window.from_ms, closed_end)
-                .await?
-                .into_iter()
-                .map(|bar| (bar.start_ms, bar))
-                .collect()
-        } else {
-            BTreeMap::new()
-        };
-        if closed_end < window.to_ms {
-            let limit = timeframe
-                .count(closed_end, window.to_ms)
-                .unwrap_or(1)
-                .clamp(1, window.limit.max(1));
-            let open = match self
-                .inner
-                .history(HistoryWindow {
-                    series: window.series.clone(),
-                    from_ms: closed_end,
-                    to_ms: window.to_ms,
-                    limit,
-                })
-                .await
-            {
-                Ok(open) => open,
+        let mut bars: BTreeMap<u64, Candle> = BTreeMap::new();
+        let mut covered: Vec<CoreSpan> = Vec::new();
+        if window.from_ms < closed_end {
+            bars.extend(
+                self.store
+                    .range(key, window.from_ms, closed_end)
+                    .await?
+                    .into_iter()
+                    .map(|bar| (bar.start_ms, bar)),
+            );
+            covered.extend(
+                self.store
+                    .coverage(key, window.from_ms, closed_end)
+                    .await?
+                    .iter()
+                    .map(|span| (span.from_ms, span.to_ms)),
+            );
+        }
+        for bar in unsettled {
+            bars.entry(bar.start_ms).or_insert(bar);
+        }
+        if open {
+            let fetched = match self.fetch(window, closed_end, window.to_ms).await {
+                Ok(fetched) => fetched,
                 Err(err) => return Ok(Err(err)),
             };
-            let finals: Vec<Candle> = open.iter().filter(|bar| bar.is_final).cloned().collect();
-            if !finals.is_empty() {
-                let proven: Vec<Span> = finals
-                    .iter()
-                    .map(|bar| Span {
-                        from_ms: bar.start_ms,
-                        to_ms: bar.end_ms,
-                    })
-                    .collect();
-                self.store.upsert(key, &finals, &proven).await?;
+            complete &= fetched.complete;
+            let settled = settle(fetched, closed_end, window.to_ms);
+            if !settled.proven.is_empty() {
+                self.store
+                    .upsert(key, &settled.finals, &settled.proven)
+                    .await?;
             }
-            for bar in open {
+            covered.extend(settled.proven.iter().map(|span| (span.from_ms, span.to_ms)));
+            for bar in settled.finals.into_iter().chain(settled.pending) {
                 bars.insert(bar.start_ms, bar);
             }
         }
-        let limit = usize::try_from(window.limit).unwrap_or(usize::MAX);
-        let mut rows: Vec<Candle> = bars
-            .into_values()
-            .filter(|bar| bar.start_ms >= window.from_ms && bar.start_ms < window.to_ms)
-            .collect();
-        if rows.len() > limit {
-            rows.drain(..rows.len() - limit);
-        }
-        Ok(Ok(rows))
+        Ok(Ok(coverage::candle_coverage(
+            bars.into_values().collect(),
+            window.from_ms,
+            window.to_ms,
+            Some(window.limit),
+            covered,
+            complete,
+        )))
     }
+
+    /// Fetches `[from_ms, to_ms)` of `window`'s series from the venue with
+    /// the spans the venue proves, asking for at most the bars that fit.
+    async fn fetch(
+        &self,
+        window: &HistoryWindow,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Result<CandleCoverage, MarketError> {
+        let limit = window
+            .series
+            .timeframe
+            .count(from_ms, to_ms)
+            .unwrap_or(window.limit)
+            .clamp(1, window.limit.max(1));
+        self.inner
+            .history_coverage(HistoryWindow {
+                series: window.series.clone(),
+                from_ms,
+                to_ms,
+                limit,
+            })
+            .await
+    }
+}
+
+/// Bars of one venue fetch, sorted into what the store may keep.
+struct Settled {
+    /// Final bars inside the fetched span.
+    finals: Vec<Candle>,
+    /// Spans the final bars and the venue's coverage prove complete.
+    proven: Vec<Span>,
+    /// Bars inside the span that are still open, returned but not stored.
+    pending: Vec<Candle>,
+}
+
+/// Sorts the bars of `fetched` starting in `[from_ms, to_ms)` into final
+/// and still-open bars. Proven are the final bars' slots and the venue's
+/// covered spans inside the fetched span, minus the slots of open bars: a
+/// slot is never recorded as complete while its bar may still change.
+fn settle(fetched: CandleCoverage, from_ms: u64, to_ms: u64) -> Settled {
+    let mut finals = Vec::new();
+    let mut pending = Vec::new();
+    for bar in fetched.candles {
+        if bar.start_ms < from_ms || bar.start_ms >= to_ms {
+            continue;
+        }
+        if bar.is_final && bar.end_ms <= to_ms {
+            finals.push(bar);
+        } else {
+            pending.push(bar);
+        }
+    }
+    let slots = finals.iter().map(|bar| (bar.start_ms, bar.end_ms));
+    let venue = coverage::clip_spans(&fetched.covered, from_ms, to_ms);
+    let proven = coverage::subtract_spans(
+        slots.chain(venue),
+        pending.iter().map(|bar| (bar.start_ms, bar.end_ms)),
+    )
+    .into_iter()
+    .map(|(from_ms, to_ms)| Span { from_ms, to_ms })
+    .collect();
+    Settled {
+        finals,
+        proven,
+        pending,
+    }
+}
+
+/// Returns the spans of `[from_ms, to_ms)` holding `timeframe` session bars
+/// of `calendar` outside the `stored` coverage. The time between sessions
+/// holds no bar and is never fetched.
+fn session_missing(
+    calendar: &ExchangeCalendar,
+    timeframe: Timeframe,
+    from_ms: u64,
+    to_ms: u64,
+    stored: &[Span],
+) -> Vec<Span> {
+    let covered: Vec<CoreSpan> = stored
+        .iter()
+        .map(|span| (span.from_ms, span.to_ms))
+        .collect();
+    coverage::merge_spans(coverage::find_gaps(
+        std::iter::empty(),
+        timeframe,
+        from_ms,
+        to_ms,
+        calendar,
+        &covered,
+    ))
+    .into_iter()
+    .map(|(from_ms, to_ms)| Span { from_ms, to_ms })
+    .collect()
 }
 
 /// Returns the parts of `[from_ms, to_ms)` outside the ascending, disjoint
@@ -306,15 +444,49 @@ impl MarketDataPort for CachedMarketData {
     /// when the store fails.
     fn history(&self, window: HistoryWindow) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
         Box::pin(async move {
+            self.history_coverage(window)
+                .await
+                .map(|fetched| fetched.candles)
+        })
+    }
+
+    /// Serves `window` through the store with the spans the store and the
+    /// provider prove complete, or straight from the provider when the
+    /// store fails.
+    fn history_coverage(
+        &self,
+        window: HistoryWindow,
+    ) -> BoxFuture<'_, Result<CandleCoverage, MarketError>> {
+        Box::pin(async move {
             let key = self.key(&window.series);
             match self.read_through(&window, &key).await {
                 Ok(result) => result,
                 Err(err) => {
                     eprintln!("candle cache read failed; using the venue: {err}");
-                    self.inner.history(window).await
+                    self.inner.history_coverage(window).await
                 }
             }
         })
+    }
+
+    /// Returns the wrapped provider's volume disclosure for `instrument`.
+    fn volume(&self, instrument: &Instrument) -> Result<Volume, MarketError> {
+        self.inner.volume(instrument)
+    }
+
+    /// Returns the wrapped provider's corporate-action basis of `series`.
+    fn price_adjustment(&self, series: &Series) -> PriceAdjustment {
+        self.inner.price_adjustment(series)
+    }
+
+    /// Forwards the factor read of `instrument` in `[start_ms, end_ms)`.
+    fn price_basis(
+        &self,
+        instrument: &Instrument,
+        start_ms: u64,
+        end_ms: u64,
+    ) -> Option<BoxFuture<'_, Result<Factors, MarketError>>> {
+        self.inner.price_basis(instrument, start_ms, end_ms)
     }
 
     /// Returns the wrapped provider's closed-market spans of `series` in

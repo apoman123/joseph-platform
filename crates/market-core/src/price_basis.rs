@@ -381,6 +381,14 @@ impl BasisTracker {
         Self::default()
     }
 
+    /// Returns the start of the epoch in which the current basis of
+    /// `instrument` was established, or None before its first check.
+    pub fn since_ms(&self, instrument: &Instrument) -> Option<u64> {
+        lock(&self.bases)
+            .get(instrument)
+            .map(|basis| basis.since_ms)
+    }
+
     /// Returns the current check of `instrument` when `epoch` was checked.
     fn fresh(&self, instrument: &Instrument, epoch: u64) -> Option<BasisCheck> {
         lock(&self.bases)
