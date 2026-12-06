@@ -38,7 +38,7 @@ replace a service by its Rust binary; any mix works:
 
 | Instance | Rust command (from the repository root) | Environment |
 |---|---|---|
-| market | `target/<profile>/joseph-market-engine` | `JOSEPH_RUST_BIND`, `JOSEPH_RUST_SOURCE=fixture` (it has no `mock` venue), `JOSEPH_RUST_DEV_TOKENS` with the harness tokens |
+| market | `target/<profile>/joseph-market-engine` | the Python instance's `JOSEPH_*` variables plus `JOSEPH_RUST_BIND`, `JOSEPH_RUST_SOURCE=mock` (the deterministic DEMO venue), `JOSEPH_RUST_DATABASE_URL` (the instance's database URL) and `JOSEPH_RUST_DEV_TOKENS` with the harness tokens |
 | execution, execution-live | `target/<profile>/joseph-execution-engine` (`serve`) | the Python instance's `JOSEPH_*` variables (HTTP market gateway, same database URL form) plus `JOSEPH_EXECUTION_BIND` |
 | execution-clocked, execution-queue | `target/<profile>/joseph-system-clocked-execution` (this crate) | as above plus `JOSEPH_SYSTEM_TEST_CLOCK_MS`; the Rust counterpart of `system-tests/launchers/clocked_execution.py` (same `GET`/`PUT /system-test/clock`, service token, writer lock and background loops) |
 
