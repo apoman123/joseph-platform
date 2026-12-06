@@ -746,7 +746,6 @@ def build() -> dict[str, object]:
     documents["candle-batch-split.json"] = _batch_roundtrip()
     documents["demo-venue.json"] = build_demo()
     documents["scripts-cases.json"] = build_scripts()
-
     documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {
         "now_ms": NOW_MS,
