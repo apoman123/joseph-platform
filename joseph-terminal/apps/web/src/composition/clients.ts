@@ -32,6 +32,7 @@ import {
 } from '@joseph/mock-provider';
 import type {TerminalConfig} from './env';
 import {historyFirst} from './history-first';
+import {createSessionTokens, type SessionTokens} from './session-tokens';
 
 /** Clients plus the capability names they provide. */
 export interface ClientBundle {
@@ -111,11 +112,17 @@ export function demoLiveRehearsalRequested(search?: string): boolean {
  * Builds DEMO or HTTP clients from configuration. Study runs yield to
  * pending candle requests (`historyFirst`). Without an execution
  * engine URL, trading calls reject (`unavailableExecutionClient`); without
- * its WebSocket URL, the user stream stays closed.
+ * its WebSocket URL, the user stream stays closed. Market and strategy
+ * calls carry the market session token, trading calls the execution one.
  * @param config Terminal configuration.
+ * @param tokens Session tokens; by default the build-time development
+ *     token for both engines.
  * @return Clients and the capabilities they provide.
  */
-export function buildClients(config: TerminalConfig): ClientBundle {
+export function buildClients(
+  config: TerminalConfig,
+  tokens: SessionTokens = createSessionTokens(config, {desktop: null})
+): ClientBundle {
   if (config.demo) {
     const gate = historyFirst();
     const market = gate.market(new DemoMarketDataClient());
@@ -145,22 +152,24 @@ export function buildClients(config: TerminalConfig): ClientBundle {
       ],
     };
   }
-  const token = () => config.devToken;
+  const token = tokens.provider('market');
   const marketBase = config.marketApiUrl ?? '';
   const capabilities = ['market', 'strategy'];
   const execution = config.executionApiUrl
     ? new HttpExecutionClient({
         baseUrl: config.executionApiUrl,
-        getToken: token,
+        getToken: tokens.provider('execution'),
       })
     : unavailableExecutionClient();
   if (config.executionApiUrl) capabilities.push('execution');
   const userStream = config.executionWsUrl
     ? new WebSocketStreamClient({
         // Browsers cannot set headers on a WebSocket handshake, so the
-        // development token travels in the query string.
-        url: () =>
-          `${config.executionWsUrl}/v1/stream/user${config.devToken ? `?token=${encodeURIComponent(config.devToken)}` : ''}`,
+        // session token travels in the query string.
+        url: () => {
+          const session = tokens.current('execution');
+          return `${config.executionWsUrl}/v1/stream/user${session ? `?token=${encodeURIComponent(session)}` : ''}`;
+        },
       })
     : NULL_STREAM;
   if (config.executionWsUrl) capabilities.push('user-stream');

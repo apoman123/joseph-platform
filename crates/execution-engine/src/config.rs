@@ -93,6 +93,9 @@ pub struct Settings {
     pub demo_walk_bps: i64,
     /// Listen address.
     pub bind: SocketAddr,
+    /// Live crypto venue adapter settings (`JOSEPH_VENUE_*`,
+    /// `JOSEPH_LIVE_STREAMS`).
+    pub venues: crate::venues::VenueSettings,
 }
 
 impl std::fmt::Debug for Settings {
@@ -324,6 +327,7 @@ impl Settings {
             demo_walk_bps: get("JOSEPH_DEMO_WALK_BPS")
                 .map_or(Ok(3), |raw| number("JOSEPH_DEMO_WALK_BPS", raw))?,
             bind,
+            venues: crate::venues::VenueSettings::from_vars(vars)?,
         };
         settings.register_secrets();
         Ok(settings)
@@ -388,6 +392,7 @@ impl Settings {
             stream_heartbeat_ms: 200,
             demo_walk_bps: 3,
             bind: SocketAddr::from(([127, 0, 0, 1], 0)),
+            venues: crate::venues::VenueSettings::default(),
         }
     }
 }

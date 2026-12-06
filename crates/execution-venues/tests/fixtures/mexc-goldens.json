@@ -1,0 +1,4259 @@
+{
+ "now_ms": 1795000000000,
+ "account_id": "acct",
+ "cases": [
+  {
+   "name": "gate_off_refuses_trading_but_reads",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": false
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "mexc: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "mexc: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "32.8",
+      "available_margin": "30.1",
+      "currency": "USDT",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"currency\": \"USDT\", \"positionMargin\": 1.5, \"availableBalance\": 31, \"cashBalance\": 31, \"frozenBalance\": 0, \"equity\": 32.8, \"unrealized\": 0.3, \"bonus\": 0, \"availableOpen\": 30.1}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no_credentials",
+   "venue": "mexc",
+   "credentials": null,
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "No API credentials are stored for this account."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "mexc: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "mexc: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "incomplete_credentials",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": " "
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "mexc credentials are incomplete; missing api_secret"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "mexc credentials are incomplete; missing api_secret; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "testnet_accounts_fail_closed",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "environment": "testnet"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "mexc has no test environment for this market"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "mexc has no test environment for this market; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "mexc has no test environment for this market; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "sandbox_default_fails_closed",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true,
+    "sandbox": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "mexc has no test environment for this market"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "mainnet_negotiation_and_caches",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "MAINNET: orders go to the real mexc market.",
+       "One-way position mode (verified); API order permission granted.",
+       "MEXC has no sandbox: every order is real.",
+       "Stop orders are plan orders that expire after 7 days.",
+       "Amend is unavailable in one-way mode (cancel and re-place)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "HEALTHY"
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "MAINNET: orders go to the real mexc market.",
+       "One-way position mode (verified); API order permission granted.",
+       "MEXC has no sandbox: every order is real.",
+       "Stop orders are plan orders that expire after 7 days.",
+       "Amend is unavailable in one-way mode (cancel and re-place)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ping",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1795000000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/position_mode",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 2}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "286151aade6f8f4bdb177de2c9cfdcf7620a8ef59fe385685d93c433f3b15838",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[0]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"orderId\": 0, \"errorCode\": 2040, \"errorMsg\": \"order not exist\"}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "hedge_mode_and_failed_probe_cache",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "UNSUPPORTED: the MEXC futures account uses hedge mode; switch to one-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "UNSUPPORTED: the MEXC futures account uses hedge mode; switch to one-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "advance",
+     "args": {
+      "seconds": 31.0
+     },
+     "result": null
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "UNSUPPORTED: the MEXC futures account uses hedge mode; switch to one-way mode to trade with Joseph"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ping",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1795000000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/position_mode",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ping",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1795000000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/position_mode",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "order_permission_refused",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "AUTH_SCOPE_MISSING: permission missing: MEXC futures order placement needs KYC and an API key with the 'Order Placing' permission, and the futures API must be available in your region (Please enable API Key write access (702))"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ping",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1795000000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/position_mode",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 2}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "286151aade6f8f4bdb177de2c9cfdcf7620a8ef59fe385685d93c433f3b15838",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[0]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 702, \"message\": \"Please enable API Key write access\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unauthenticated_key",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "AUTH_SCOPE_MISSING: permission missing: MEXC futures order placement needs KYC and an API key with the 'Order Placing' permission, and the futures API must be available in your region (API key expired (402))"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ping",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 1795000000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/position_mode",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 401,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 402, \"message\": \"API key expired\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unhealthy_venue",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "mexc",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": false,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Futures /api/v1/private/order/create with externalOid. Order API eligibility needs KYC and the 'Order Placing' key permission (reopened 2026-03-31) and varies by region; no sandbox.",
+       "Venue health check failed: ORDER_UNKNOWN: mexc could not confirm the request (503); outcome unknown"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ping",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 503,
+      "headers": {},
+      "body": "<html>busy</html>"
+     }
+    }
+   ]
+  },
+  {
+   "name": "limit_types_reuse_the_contract",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "739113577038255616",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.0010",
+      "time_in_force": "IOC",
+      "reduce_only": false,
+      "limit_price": "94999.50",
+      "leverage": "3.7",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "exchange_order_id": "739113577038255617",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "manual-1",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "FOK",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "manual-1",
+       "exchange_order_id": "739113577038255618",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp2",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp2",
+       "exchange_order_id": "739113577038255619",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"739113577038255616\", \"ts\": 1}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "c3993cb303b096b26e80622ebcc2fa26523edfc85a07609ad68089a9a1cf2788",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"10\",\"side\":1,\"openType\":2,\"positionMode\":2,\"leverage\":3,\"type\":3,\"price\":\"94999.5\",\"externalOid\":\"t10123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"739113577038255617\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "bba9b20b2970bbdc384d3c3d61211185b45a25dae2eefde67d388db4a5feb8c7",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":4,\"price\":\"150000\",\"externalOid\":\"manual-1\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": 739113577038255618}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "e17ec35d7e2e5bde201ceef22b363863676aecdc9d528fd143c7238bf3549d4e",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":4,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"reduceOnly\":true,\"type\":1,\"price\":\"150000\",\"externalOid\":\"t20123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": \"739113577038255619\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "market_orders_use_the_ticker",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.0005",
+      "time_in_force": "IOC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "1",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+      "side": "sell",
+      "order_type": "market",
+      "quantity_base": "0.0005",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "exchange_order_id": "2",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ticker",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"lastPrice\": 95000.5}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "f5d7f2cd07dc9fc387a0153c967e0679b0c1c6bcc8413d5a84d8291da5394399",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":2,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"reduceOnly\":true,\"type\":5,\"price\":\"95000.5\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"1\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/ticker",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"lastPrice\": \"95001.00\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "cfad545defbda825f102e6122c38b9294dfb7e967d7fd1fa1ee8b421056d9055",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":4,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"reduceOnly\":true,\"type\":5,\"price\":\"95001\",\"externalOid\":\"t10123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"2\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "refused_before_sending",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "DAY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "mexc does not support limit DAY orders; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "market",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": null,
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "post-only market orders are not possible",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.00015",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: 0.00015 is not a whole number of 0.0001 contracts",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: 0 is not a whole number of 0.0001 contracts",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:spot:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "mexc trades perpetuals only; got 'mexc:spot:BTC_USDT'",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "contract_disallows_api_trading",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "AUTH_SCOPE_MISSING: permission missing: MEXC disallows API trading on BTC_USDT",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": false}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "stops_are_plan_orders",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "side": "sell",
+      "order_type": "stop_market",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": true,
+      "limit_price": null,
+      "leverage": "2",
+      "margin_mode": "isolated",
+      "trigger_price": "80000",
+      "trigger_basis": "mark"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+       "exchange_order_id": "plan:739206374277809664",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+      "side": "buy",
+      "order_type": "stop_limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "99500",
+      "leverage": "3",
+      "margin_mode": "cross",
+      "trigger_price": "99000",
+      "trigger_basis": "last"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "exchange_order_id": "plan:739206374277809665",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/planorder/place/v2",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "5fcc3d0eb991f93d972600ee0ff59b3ddef98449097ac5204c80d953dbde72ce",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":4,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"reduceOnly\":true,\"triggerPrice\":\"80000\",\"triggerType\":2,\"trend\":2,\"executeCycle\":2,\"orderType\":5}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": \"739206374277809664\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/planorder/place/v2",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "310347214e23c42b4c37dfc7adf04d4fd7fed3f9c456dfe3a2a3400be6c38b09",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":1,\"openType\":2,\"positionMode\":2,\"leverage\":3,\"triggerPrice\":\"99000\",\"triggerType\":1,\"trend\":1,\"executeCycle\":2,\"orderType\":1,\"price\":\"99500\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": 739206374277809665}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "venue_errors_map_to_results_and_errors",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INSUFFICIENT_MARGIN: Insufficient balance (2005)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "AUTH_SCOPE_MISSING: permission missing: MEXC futures order placement needs KYC and an API key with the 'Order Placing' permission, and the futures API must be available in your region (KYC required (200005))",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: Volume below minimum (2015)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "MIN_NOTIONAL: Order value too small (7008)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: Parameter error (600)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: Price precision error (2007)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "mexc throttled: Requests are too frequent (510)",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "mexc could not confirm the request (9999); outcome unknown",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "mexc could not confirm the request (502); outcome unknown",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "mexc rate limit hit (HTTP 429); request not executed",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "9",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 2005, \"message\": \"Insufficient balance\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 200005, \"message\": \"KYC required\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 2015, \"message\": \"Volume below minimum\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 7008, \"message\": \"Order value too small\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 600, \"message\": \"Parameter error\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 2007, \"message\": \"Price precision error\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 510, \"message\": \"Requests are too frequent\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 9999, \"message\": \"System busy\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 502,
+      "headers": {},
+      "body": "bad gateway"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      },
+      "body": ""
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"9\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "duplicate_external_id_resolves",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "7",
+       "status": "PARTIALLY_FILLED",
+       "filled_base": "0.0001",
+       "reason": null,
+       "ts_ms": 1794999995000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/create",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "678cb5813d46c37be98dd00b1534ee3795beeefdcc96c9d0f9bd9db2589f1b89",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "{\"symbol\":\"BTC_USDT\",\"vol\":\"5\",\"side\":3,\"openType\":1,\"positionMode\":2,\"leverage\":2,\"type\":2,\"price\":\"150000\",\"externalOid\":\"j0123456789abcdef0123456789abcd\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 2042, \"message\": \"Duplicate externalOid\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 1, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_open_order",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "7",
+      "status": "CANCELED",
+      "filled_base": "0.0001",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 0, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "b39edb297488ddfbf7887d13e254c2caa845f3b93ce3d22eb951677fb6bd48b6",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[7]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"orderId\": 7, \"errorCode\": 0, \"errorMsg\": \"success\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 1, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 4, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_accepted_is_pending",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "7",
+      "status": "CANCEL_PENDING",
+      "filled_base": "0.0001",
+      "reason": "cancel accepted",
+      "ts_ms": 1794999995000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 0, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "b39edb297488ddfbf7887d13e254c2caa845f3b93ce3d22eb951677fb6bd48b6",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[7]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"orderId\": 7, \"errorCode\": 2041, \"errorMsg\": \"done\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 1, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_of_finished_order",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "7",
+      "status": "FILLED",
+      "filled_base": "0.0005",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 5, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 3, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_error_code_then_query",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "7",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 0, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "b39edb297488ddfbf7887d13e254c2caa845f3b93ce3d22eb951677fb6bd48b6",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[7]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"orderId\": 7, \"errorCode\": 2040}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 0, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 4, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_error_code_rejected",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "VALIDATION_FAILED",
+      "message": "bad (600)",
+      "retryable": false,
+      "details": {
+       "venue": "mexc",
+       "venue_code": "600"
+      }
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 0, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/order/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "b39edb297488ddfbf7887d13e254c2caa845f3b93ce3d22eb951677fb6bd48b6",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[7]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"orderId\": 7, \"errorCode\": 600, \"errorMsg\": \"bad\"}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_of_unknown_order",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "NOT_FOUND",
+      "message": "order not found",
+      "retryable": false,
+      "details": {
+       "venue": "mexc",
+       "venue_code": null
+      }
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 2040, \"message\": \"order not exist\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/external/BTC_USDT/j0123456789abcdef0123456789abcd",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": false, \"code\": 2040, \"message\": \"order not exist\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "plan_orders_query_trigger_cancel_and_fill",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "stop_market",
+     "exchange_order_id": "plan:55"
+    }
+   ],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "plan:55",
+      "status": "ACKNOWLEDGED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 5
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "plan:55",
+      "status": "FILLED",
+      "filled_base": "0.0005",
+      "reason": null,
+      "ts_ms": 0
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": null
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "exchange_order_id": "plan:55",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": "canceled",
+      "ts_ms": 1795000000000
+     }
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 0
+     },
+     "result": [
+      {
+       "exchange_fill_id": "d1",
+       "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+       "price": "1",
+       "quantity_base": "0.0005",
+       "fee": "0",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1795000000000
+      }
+     ]
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j-unknown"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "mexc needs the symbol of j-unknown; the OMS has no record",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/planorder/list/orders",
+     "query": "end_time=1795000000000&page_num=1&page_size=100&start_time=1794395200000&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "c87ea1fc76118d1db2969f0d4ba53b4e608513c9a35d184960fa8b93a3f87270",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": 55, \"state\": 1, \"updateTime\": 5}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/planorder/list/orders",
+     "query": "end_time=1795000000000&page_num=1&page_size=100&start_time=1794395200000&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "c87ea1fc76118d1db2969f0d4ba53b4e608513c9a35d184960fa8b93a3f87270",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": 55, \"state\": 3, \"orderId\": 901}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/get/901",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"orderId\": \"901\", \"symbol\": \"BTC_USDT\", \"state\": 3, \"dealVol\": 5, \"errorCode\": 0}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/planorder/list/orders",
+     "query": "end_time=1795000000000&page_num=1&page_size=100&start_time=1794395200000&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "c87ea1fc76118d1db2969f0d4ba53b4e608513c9a35d184960fa8b93a3f87270",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"resultList\": []}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/private/planorder/cancel",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "03d2237f988aaa61aca0b2cf21ff413625fe6ebd30856fd8bda9099bbd0f3301",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": "[{\"symbol\":\"BTC_USDT\",\"orderId\":55}]",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/order_deals/v3",
+     "query": "page_num=1&page_size=100&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "855e56154af2d8c6b78dac545918784b624648c2490af233ac0096effe9fc2c5",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": \"d1\", \"symbol\": \"BTC_USDT\", \"vol\": 5, \"price\": 1, \"orderId\": \"901\", \"timestamp\": 1795000000000}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "plan_order_without_id",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "stop_market",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "NOT_FOUND",
+      "message": "plan order id unknown",
+      "retryable": false,
+      "details": {
+       "venue": "mexc",
+       "venue_code": null
+      }
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "amend_and_unknown_orders_refused",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "mexc has no native amend",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "mexc needs the symbol of j0123456789abcdef0123456789abcd; the OMS has no record",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "reads_convert_contracts",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "limit",
+     "exchange_order_id": "7"
+    },
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "mexc:perp:ETH_USDT",
+     "order_type": "stop_market",
+     "exchange_order_id": "plan:55"
+    },
+    {
+     "client_order_id": "j-other",
+     "instrument_id": "binance:perp:BTCUSDT",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "32.8",
+      "available_margin": "31",
+      "currency": "USDT",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    },
+    {
+     "op": "list_positions",
+     "args": {},
+     "result": [
+      {
+       "instrument_id": "mexc:perp:BTC_USDT",
+       "signed_qty": "-0.0005",
+       "entry_price": "109777.5",
+       "unmanaged_note": null
+      }
+     ]
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": [
+      {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "7",
+       "status": "PARTIALLY_FILLED",
+       "filled_base": "0.0001",
+       "reason": "mexc errorCode 3",
+       "ts_ms": 1794999995000
+      }
+     ]
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 0
+     },
+     "result": [
+      {
+       "exchange_fill_id": "9466823345",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "1",
+       "quantity_base": "0.0002",
+       "fee": "0",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794999999000
+      },
+      {
+       "exchange_fill_id": "9466823344",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "0.18695",
+       "quantity_base": "0.0001",
+       "fee": "0.01",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1795000000000
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"currency\": \"BTC\", \"equity\": 1}, {\"currency\": \"USDT\", \"equity\": 32.8, \"availableOpen\": 0, \"availableBalance\": 31}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/open_positions",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"symbol\": \"ADA_USDT\", \"holdVol\": 0, \"positionType\": 1}, {\"symbol\": \"BTC_USDT\", \"positionType\": 2, \"holdVol\": 5, \"holdAvgPrice\": 109777.5}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=ADA_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"ADA_USDT\", \"contractSize\": 1, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/open_orders",
+     "query": "page_num=1&page_size=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "9675f9a6a6be8bdf37fd13385e25e2aa1c14312163e3d28df601e1fca52779b2",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"pageSize\": 100, \"totalCount\": 1, \"resultList\": [{\"orderId\": \"7\", \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 1, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"errorCode\": 3, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/order_deals/v3",
+     "query": "page_num=1&page_size=100&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "855e56154af2d8c6b78dac545918784b624648c2490af233ac0096effe9fc2c5",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": \"9466823344\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 0.18695, \"fee\": 0.01, \"feeCurrency\": \"USDT\", \"orderId\": \"7\", \"timestamp\": 1795000000000, \"taker\": true}, {\"id\": \"9466823345\", \"symbol\": \"BTC_USDT\", \"vol\": 2, \"price\": 1, \"fee\": 0, \"orderId\": \"7\", \"timestamp\": 1794999999000, \"isTaker\": false}, {\"id\": \"old\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"orderId\": \"7\", \"timestamp\": 1}, {\"id\": \"1\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"fee\": 0, \"orderId\": \"999\", \"timestamp\": 1795000000000}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=ETH_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"ETH_USDT\", \"contractSize\": 0.01, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/order_deals/v3",
+     "query": "page_num=1&page_size=100&symbol=ETH_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "a1ebca672b497a6390e38d4a25c722d06d7b66b1857630a96987fca5b33d28bd",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"resultList\": null}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "private_stream_json_and_protobuf",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+     "instrument_id": "mexc:perp:BTC_USDT",
+     "order_type": "stop_market",
+     "exchange_order_id": "plan:55"
+    }
+   ],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 100
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "mexc private stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": [
+      {
+       "account_id": "acct",
+       "sequence": 1,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "1",
+        "available_margin": "1",
+        "currency": "USDT",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 2,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "123456789",
+        "status": "PARTIALLY_FILLED",
+        "filled_base": "0.0005",
+        "reason": null,
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 3,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "123456789",
+        "status": "FILLED",
+        "filled_base": "0.001",
+        "reason": null,
+        "ts_ms": 1795000002000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 4,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "987654321",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "45000.5",
+        "quantity_base": "0.001",
+        "fee": "0.225",
+        "fee_asset": "USDT",
+        "liquidity": "taker",
+        "ts_ms": 1795000001500
+       },
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 5,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "987654322",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "45000.5",
+        "quantity_base": "0.001",
+        "fee": "0.225",
+        "fee_asset": "USDT",
+        "liquidity": "maker",
+        "ts_ms": 1795000002000
+       },
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 6,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "mexc:perp:BTC_USDT",
+        "signed_qty": "0",
+        "entry_price": "45000",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 7,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "mexc:perp:BTC_USDT",
+        "signed_qty": "-0.001",
+        "entry_price": "45000",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 8,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "15000",
+        "available_margin": "9000",
+        "currency": "USDT",
+        "ts_ms": 1795000003000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 9,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "15000",
+        "available_margin": "9000",
+        "currency": "USDT",
+        "ts_ms": 1795000002000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 10,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+        "exchange_order_id": "plan:55",
+        "status": "CANCELED",
+        "filled_base": "0",
+        "reason": null,
+        "ts_ms": 1795000004000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 11,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+        "exchange_order_id": "plan:55",
+        "status": "EXPIRED",
+        "filled_base": "0",
+        "reason": null,
+        "ts_ms": 1795000002000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 12,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "1",
+        "available_margin": "1",
+        "currency": "USDT",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 13,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "123456789",
+        "status": "PARTIALLY_FILLED",
+        "filled_base": "0.0005",
+        "reason": null,
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/order_deals/v3",
+     "query": "page_num=1&page_size=100&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "855e56154af2d8c6b78dac545918784b624648c2490af233ac0096effe9fc2c5",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/open_orders",
+     "query": "page_num=1&page_size=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "9675f9a6a6be8bdf37fd13385e25e2aa1c14312163e3d28df601e1fca52779b2",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"resultList\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/open_positions",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"currency\": \"USDT\", \"equity\": 1, \"availableOpen\": 1}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/order_deals/v3",
+     "query": "page_num=1&page_size=100&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "855e56154af2d8c6b78dac545918784b624648c2490af233ac0096effe9fc2c5",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/open_orders",
+     "query": "page_num=1&page_size=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "9675f9a6a6be8bdf37fd13385e25e2aa1c14312163e3d28df601e1fca52779b2",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"resultList\": []}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/position/open_positions",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"currency\": \"USDT\", \"equity\": 1, \"availableOpen\": 1}]}"
+     }
+    }
+   ],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"channel\":\"pong\",\"data\":1795000000400}",
+       "{\"channel\":\"rs.login\",\"data\":\"success\",\"ts\":1795000000500}",
+       "{\"channel\": \"push.personal.order\", \"data\": {\"orderId\": 123456789, \"symbol\": \"BTC_USDT\", \"positionId\": 987654321, \"price\": 45000.5, \"vol\": 10, \"leverage\": 20, \"side\": 1, \"category\": 1, \"orderType\": 1, \"dealAvgPrice\": 45000.0, \"dealVol\": 5, \"state\": 2, \"errorCode\": 0, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"updateTime\": 1795000001000}, \"ts\": 1795000001000}",
+       {
+        "binary_hex": "0a084254435f555344541213707573682e706572736f6e616c2e6f7264657218d0cbd9f29e34ca3e520a093132333435363738392a0734353030302e35320231304a023130500372084254435f55534454ba011f6a303132333435363738396162636465663031323334353637383961626364e001d0cbd9f29e34"
+       },
+       "{\"channel\": \"push.personal.order.deal\", \"data\": {\"id\": 987654321, \"symbol\": \"BTC_USDT\", \"side\": 1, \"vol\": 10, \"price\": 45000.5, \"feeCurrency\": \"USDT\", \"fee\": 0.225, \"timestamp\": 1795000001500, \"isTaker\": true, \"orderId\": 123456789, \"externalOid\": \"j0123456789abcdef0123456789abcd\"}}",
+       {
+        "binary_hex": "0a084254435f555344541218707573682e706572736f6e616c2e6f726465722e6465616c18d0cbd9f29e34823f410a0939383736353433323212084254435f55534454220231302a0734353030302e353204555344543a05302e32323540d0cbd9f29e346209313233343536373839"
+       },
+       "{\"channel\": \"push.personal.position\", \"data\": {\"symbol\": \"BTC_USDT\", \"holdVol\": 10, \"positionType\": 1, \"state\": 3, \"holdAvgPrice\": 45000}}",
+       {
+        "binary_hex": "0a084254435f555344541219707573682e706572736f6e616c2e706f736974696f6e2e763218d0cbd9f29e349a3f1a12084254435f555344541801220231303a053435303030980102"
+       },
+       "{\"channel\": \"push.personal.asset\", \"data\": {\"currency\": \"USDT\", \"positionMargin\": 5000.0, \"frozenBalance\": 1000.0, \"availableBalance\": 9000.0}, \"ts\": 1795000003000}",
+       {
+        "binary_hex": "0a084254435f555344541213707573682e706572736f6e616c2e617373657418d0cbd9f29e34d23e180a04555344541204393030301a0431303030220435303030"
+       },
+       {
+        "binary_hex": "0a084254435f5553445418d0cbd9f29e34d23e050a03425443"
+       },
+       "{\"channel\": \"push.personal.plan.order\", \"data\": {\"id\": 56, \"state\": 2}}",
+       "{\"channel\": \"push.personal.plan.order\", \"data\": {\"id\": 55, \"state\": 1, \"orderId\": \"0\"}}",
+       "{\"channel\": \"push.personal.plan.order\", \"data\": {\"id\": 55, \"state\": 2, \"orderId\": 0}, \"ts\": 1795000004000}",
+       {
+        "binary_hex": "0a084254435f555344541218707573682e706572736f6e616c2e706c616e2e6f7264657218d0cbd9f29e348a3f0b0a02353550047203393031"
+       },
+       "{\"channel\":\"rs.error\",\"data\":\"x\"}",
+       "{\"channel\":\"pong\",\"data\":1}",
+       "not json",
+       {
+        "binary_hex": "ffffff"
+       }
+      ],
+      "error": true
+     },
+     {
+      "frames": [
+       "{\"channel\":\"rs.login\",\"data\":\"success\",\"ts\":1795000000500}",
+       "{\"channel\": \"push.personal.order\", \"data\": {\"orderId\": 123456789, \"symbol\": \"BTC_USDT\", \"positionId\": 987654321, \"price\": 45000.5, \"vol\": 10, \"leverage\": 20, \"side\": 1, \"category\": 1, \"orderType\": 1, \"dealAvgPrice\": 45000.0, \"dealVol\": 5, \"state\": 2, \"errorCode\": 0, \"externalOid\": \"j0123456789abcdef0123456789abcd\", \"updateTime\": 1795000001000}, \"ts\": 1795000001000}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge"
+    ],
+    "sent": [
+     [
+      "{\"method\": \"login\", \"param\": {\"apiKey\": \"fake-api-key\", \"reqTime\": \"1795000000000\", \"signature\": \"de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434\"}}"
+     ],
+     [
+      "{\"method\": \"login\", \"param\": {\"apiKey\": \"fake-api-key\", \"reqTime\": \"1795000000000\", \"signature\": \"de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434\"}}",
+      "{\"method\": \"ping\"}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_login_refused",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 5
+     },
+     "error": {
+      "class": "VenuePermissionError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "permission missing: MEXC refused the stream login",
+      "retryable": false,
+      "details": {
+       "venue": "mexc",
+       "venue_code": null
+      }
+     },
+     "result": []
+    }
+   ],
+   "http": [],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"channel\":\"rs.error\",\"data\":\"Invalid signature\"}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://contract.mexc.com/edge"
+    ],
+    "sent": [
+     [
+      "{\"method\": \"login\", \"param\": {\"apiKey\": \"fake-api-key\", \"reqTime\": \"1795000000000\", \"signature\": \"de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434\"}}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_login_never_acknowledged",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 5
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "mexc private stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": []
+    }
+   ],
+   "http": [],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"channel\":\"pong\",\"data\":1}",
+       "{\"channel\":\"pong\",\"data\":1}",
+       "{\"channel\":\"pong\",\"data\":1}",
+       "{\"channel\":\"pong\",\"data\":1}",
+       "{\"channel\":\"pong\",\"data\":1}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge"
+    ],
+    "sent": [
+     [
+      "{\"method\": \"login\", \"param\": {\"apiKey\": \"fake-api-key\", \"reqTime\": \"1795000000000\", \"signature\": \"de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434\"}}"
+     ]
+    ]
+   }
+  }
+ ]
+}

@@ -80,6 +80,12 @@ id = "generic-api-key"
   paths = ['''^joseph\-market\-engine/fixtures/venues/hyperliquid/spot_meta\.json$''']
   regexes = ['''^0x[0-9a-f]{32}$''']
 
+  [[rules.allowlists]]
+  description = "Venue signing goldens: HMAC-SHA256 signatures (hex or Base64) of requests signed with fake keys by tools/execution_venue_goldens.py"
+  condition = "AND"
+  paths = ['''^crates/execution\-venues/tests/fixtures/[a-z_.-]+\.json$''']
+  regexes = ['''^[A-Za-z0-9+/]{43}=$''', '''^[0-9a-f]{64}$''']
+
 [[rules]]
 id = "coinbase-access-token"
 

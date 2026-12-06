@@ -25,7 +25,8 @@
 //! A version that later fails to start on its own can be reverted with
 //! [`Installer::roll_back`], which makes previous current again. Moving the
 //! committed payload into place for the OS (replacing the AppImage file on
-//! Linux, running the installer on macOS and Windows) is the caller's job.
+//! Linux or the app bundle on macOS, running the MSI on Windows) is in
+//! [`super::package`].
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -206,6 +207,32 @@ impl Installer {
         file: &str,
         payload: &[u8],
     ) -> Result<PathBuf, InstallError> {
+        self.stage_with(version, file, |path| {
+            write_atomic(path, payload)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Creates the folder of `version`, lets `fill` write the payload `file`
+    /// (a file or a folder, such as a macOS app bundle) at the path it is
+    /// given, and makes `version` the trial, replacing any earlier trial.
+    /// Returns the payload path. A failed `fill` stages nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`InstallError`] for unsafe names, storage failures or the
+    /// error of `fill`.
+    pub fn stage_with(
+        &self,
+        version: &str,
+        file: &str,
+        fill: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> Result<PathBuf, InstallError> {
         let installed = Installed {
             version: safe_component(version)?.to_string(),
             file: safe_component(file)?.to_string(),
@@ -213,11 +240,17 @@ impl Installer {
         let dir = self.version_dir(version)?;
         fs::create_dir_all(&dir)?;
         let path = self.payload_path(&installed)?;
-        write_atomic(&path, payload)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+        if let Err(error) = fill(&path) {
+            // A version that is not current, previous or trial is unused.
+            let state = self.state()?;
+            if ![&state.current, &state.previous, &state.trial]
+                .into_iter()
+                .flatten()
+                .any(|i| i.version == installed.version)
+            {
+                let _ = fs::remove_dir_all(&dir);
+            }
+            return Err(error.into());
         }
         let mut state = self.state()?;
         state.trial = Some(installed);
@@ -285,7 +318,9 @@ impl Installer {
         Ok(path)
     }
 
-    /// Deletes version folders that `state` no longer references.
+    /// Deletes version folders that `state` no longer references. Pruning
+    /// is best effort: a folder still in use (Windows keeps a running
+    /// executable's file locked) is deleted by a later prune.
     fn prune(&self, state: &InstallState) -> Result<(), InstallError> {
         let keep: Vec<&str> = [&state.current, &state.previous, &state.trial]
             .into_iter()
@@ -298,11 +333,10 @@ impl Installer {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.into()),
         };
-        for entry in entries {
-            let entry = entry?;
+        for entry in entries.flatten() {
             let name = entry.file_name();
             if !keep.iter().any(|k| name.to_str() == Some(k)) {
-                fs::remove_dir_all(entry.path())?;
+                let _ = fs::remove_dir_all(entry.path());
             }
         }
         Ok(())
@@ -369,9 +403,26 @@ fn spawn_fresh_payload(command: &mut Command) -> io::Result<Child> {
 pub fn supervise_trial(
     installer: &Installer,
     version: &str,
-    mut command: Command,
+    command: Command,
     deadline: Duration,
 ) -> Result<TrialOutcome, InstallError> {
+    // Dropping the handle leaves a healthy new version running.
+    supervise_trial_process(installer, version, command, deadline).map(|(outcome, _)| outcome)
+}
+
+/// Does what [`supervise_trial`] does and also returns the new version's
+/// process when its start was healthy, for callers (tests) that stop it.
+///
+/// # Errors
+///
+/// Returns an [`InstallError`] when the process cannot be started or the
+/// state cannot be updated.
+pub fn supervise_trial_process(
+    installer: &Installer,
+    version: &str,
+    mut command: Command,
+    deadline: Duration,
+) -> Result<(TrialOutcome, Option<Child>), InstallError> {
     let state = installer.state()?;
     if state.trial.as_ref().is_none_or(|t| t.version != version) {
         return Err(InstallError::NoTrial(version.to_string()));
@@ -403,12 +454,13 @@ pub fn supervise_trial(
     match outcome {
         TrialOutcome::Healthy => {
             installer.commit_trial(version)?;
+            Ok((outcome, Some(child)))
         }
         TrialOutcome::Exited(_) | TrialOutcome::TimedOut => {
             installer.fail_trial(version)?;
+            Ok((outcome, None))
         }
     }
-    Ok(outcome)
 }
 
 /// Reports a healthy start to the supervising old version, when this

@@ -110,6 +110,64 @@ describe('HTTP read lifecycle', () => {
   });
 });
 
+/**
+ * Returns the Authorization header a fetch call carried.
+ * @param fetchImpl Recorded fetch.
+ * @param index Call index.
+ * @return Header value, or undefined when absent.
+ */
+function authorization(
+  fetchImpl: ReturnType<typeof vi.fn<typeof fetch>>,
+  index: number
+): string | undefined {
+  const headers = fetchImpl.mock.calls[index]?.[1]?.headers;
+  // The transport always passes a plain header object.
+  return (headers as Record<string, string> | undefined)?.Authorization;
+}
+
+describe('HTTP bearer tokens', () => {
+  it('waits for a pending token before sending requests and streams', async () => {
+    let resolve: (token: string | null) => void = () => undefined;
+    const pending = new Promise<string | null>(done => {
+      resolve = done;
+    });
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response('{}', {status: 200})
+    );
+    const http = new HttpTransport({
+      baseUrl: 'http://engine.test',
+      getToken: () => pending,
+      fetchImpl,
+    });
+    const request = http.request('GET', '/v1/instruments');
+    await Promise.resolve();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    resolve('from-keychain');
+    await request;
+    expect(authorization(fetchImpl, 0)).toBe('Bearer from-keychain');
+    fetchImpl.mockResolvedValueOnce(new Response('{"n":1}\n'));
+    const records: unknown[] = [];
+    await http.stream('/v1/studies/run', {}, record => {
+      records.push(record);
+    });
+    expect(records).toEqual([{n: 1}]);
+    expect(authorization(fetchImpl, 1)).toBe('Bearer from-keychain');
+  });
+
+  it('sends no Authorization header when a pending token resolves to null', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response('{}', {status: 200})
+    );
+    const http = new HttpTransport({
+      baseUrl: 'http://engine.test',
+      getToken: () => Promise.resolve(null),
+      fetchImpl,
+    });
+    await http.request('GET', '/v1/instruments');
+    expect(authorization(fetchImpl, 0)).toBeUndefined();
+  });
+});
+
 /** One recorded request. */
 interface Call {
   /** Request URL. */
