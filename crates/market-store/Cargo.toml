@@ -1,7 +1,7 @@
 [package]
 name = "joseph-market-store"
 version = "0.1.0"
-description = "Market persistence for candles, coverage and the alert outbox."
+description = "Market persistence for candles, coverage, signals and alerts."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,6 +12,7 @@ joseph-contracts = { path = "../contracts" }
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

@@ -14,11 +14,13 @@ mod bodies;
 mod candles;
 mod catalog;
 mod outbox;
+pub mod pyjson;
 mod schema;
 mod signals;
 mod spans;
 mod sparse;
 mod sql;
+mod subscriptions;
 mod url;
 
 pub use bodies::{BodyRow, BodyStore, BodyTable};
@@ -29,6 +31,7 @@ pub use signals::{SignalFilter, SignalRow};
 pub use spans::{clip_spans, merge_spans, subtract_spans};
 pub use sparse::SparseBar;
 pub use sql::{Backend, SqlStore};
+pub use subscriptions::{SubscriptionRow, SubscriptionStore, subscription_key};
 
 use futures_util::future::BoxFuture;
 use std::hash::{Hash, Hasher};
@@ -218,6 +221,18 @@ pub trait AlertOutbox: Send + Sync {
     /// Claims up to `limit` pending deliveries due at `now_ms`, leasing each
     /// for `lease_ms`. Returns the records as read before the lease.
     fn due(&self, now_ms: u64, limit: u64, lease_ms: u64) -> StoreFuture<'_, Vec<DeliveryRecord>>;
+
+    /// Claims like [`AlertOutbox::due`], but only deliveries on one of
+    /// `channels`: a worker never claims a delivery it cannot send, so
+    /// deliveries on other channels stay pending, untouched, for a service
+    /// that can.
+    fn due_on<'a>(
+        &'a self,
+        now_ms: u64,
+        limit: u64,
+        lease_ms: u64,
+        channels: &'a [&'a str],
+    ) -> StoreFuture<'a, Vec<DeliveryRecord>>;
 
     /// Marks `delivery_id` delivered at `now_ms` after `attempts` attempts.
     fn mark_delivered<'a>(

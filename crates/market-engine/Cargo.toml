@@ -9,20 +9,27 @@ license.workspace = true
 async-stream.workspace = true
 rust_decimal.workspace = true
 axum.workspace = true
+data-encoding.workspace = true
 futures-util.workspace = true
+jiff = { workspace = true, features = ["tzdb-bundle-always", "tz-system"] }
 joseph-contracts = { path = "../contracts" }
 joseph-market-core = { path = "../market-core" }
 joseph-market-feeds = { path = "../market-feeds" }
 joseph-market-store = { path = "../market-store" }
 reqwest.workspace = true
+ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process"] }
+# STARTTLS of the e-mail sender; ring is the only crypto provider.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
 
 [dev-dependencies]
-jiff.workspace = true
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
 jsonschema.workspace = true
 reqwest.workspace = true
+sqlx.workspace = true
 tokio-tungstenite.workspace = true

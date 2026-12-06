@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import smtplib
+import ssl
 import time
 import urllib.parse
 import uuid
@@ -475,7 +476,9 @@ class EmailSender:
         message.set_content(model.format_text(payload))
         with self._factory() as smtp:
             if self._starttls:
-                smtp.starttls()
+                # smtplib's default context verifies nothing; check the
+                # server certificate and name like any TLS client.
+                smtp.starttls(context=ssl.create_default_context())
             if self._username and self._password:
                 smtp.login(self._username, self._password)
             smtp.send_message(message)
