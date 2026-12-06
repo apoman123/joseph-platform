@@ -17,8 +17,12 @@ import asyncio
 import datetime
 import decimal
 import pathlib
+import uuid
+from collections.abc import Iterator
 
 import pytest
+import sqlalchemy as sa
+from sqlalchemy import pool as sa_pool
 
 from joseph_execution import bootstrap
 from joseph_execution.domain import accounts
@@ -36,11 +40,44 @@ MONDAY = datetime.date(2026, 11, 23)
 TWD_A = accounts.paper_account_id("tenant-a", "TWD")
 
 
-def _engine(db: pathlib.Path, now_ms: int) -> harness.Harness:
-    """Builds an engine on a database file with the securities fixtures.
+@pytest.fixture
+def database_url(
+    tmp_path: pathlib.Path, postgres_harness: str | None
+) -> Iterator[str]:
+    """Returns the URL of a new database that outlives one engine.
 
     Args:
-        db: SQLite database file (created on first use).
+        tmp_path: Directory of the SQLite file.
+        postgres_harness: PostgreSQL server URL when the suite runs on
+            PostgreSQL (``JOSEPH_TEST_POSTGRES_URL``), else ``None``.
+
+    Yields:
+        A SQLite file URL, or a URL scoped to a new PostgreSQL schema that
+        is dropped afterwards.
+    """
+    if postgres_harness is None:
+        yield f"sqlite:///{tmp_path / 'execution.db'}"
+        return
+    schema = f"joseph_restart_{uuid.uuid4().hex[:12]}"
+    admin = sa.create_engine(postgres_harness, poolclass=sa_pool.NullPool)
+    with admin.begin() as conn:
+        conn.execute(sa.text(f"CREATE SCHEMA {schema}"))
+    separator = "&" if "?" in postgres_harness else "?"
+    try:
+        yield (
+            f"{postgres_harness}{separator}options=-c%20search_path%3D{schema}"
+        )
+    finally:
+        with admin.begin() as conn:
+            conn.execute(sa.text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        admin.dispose()
+
+
+def _engine(url: str, now_ms: int) -> harness.Harness:
+    """Builds an engine on a database with the securities fixtures.
+
+    Args:
+        url: Database URL (the database outlives the engine).
         now_ms: Clock time.
 
     Returns:
@@ -50,7 +87,7 @@ def _engine(db: pathlib.Path, now_ms: int) -> harness.Harness:
         paper_twd_starting_cash=_Decimal(3_000_000),
         closed_market_orders="queue",
     )
-    h = harness.build(database_url=f"sqlite:///{db}", securities=securities)
+    h = harness.build(database_url=url, securities=securities)
     h.clock.current_ms = now_ms
     fixtures.install(h.market, MONDAY - datetime.timedelta(days=7))
     return h
@@ -142,18 +179,18 @@ class _HangingCancel:
 
 
 async def _trade_then_crash(
-    db: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    url: str, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[dict[str, str], dict[str, object], int]:
     """Builds every kind of simulator state, then drops the engine.
 
     Args:
-        db: Database file.
+        url: Database URL.
         monkeypatch: Patches the venue cancel that the crash interrupts.
 
     Returns:
         ``(order ids by role, client view before the crash, clock)``.
     """
-    h = _engine(db, fixtures.taipei(MONDAY, 10))
+    h = _engine(url, fixtures.taipei(MONDAY, 10))
     oms = h.container.services.oms
     ids: dict[str, str] = {}
     # An open TWSE position whose cash settles T+2, and a BTC position.
@@ -220,12 +257,11 @@ async def _trade_then_crash(
 
 
 async def test_paper_state_survives_a_crash(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Positions, cash and every kind of working order resume after a crash."""
-    db = tmp_path / "execution.db"
-    ids, before, now = await _trade_then_crash(db, monkeypatch)
-    h = _engine(db, now)
+    ids, before, now = await _trade_then_crash(database_url, monkeypatch)
+    h = _engine(database_url, now)
     h.set_mark(harness.BTC, "93900")
     bootstrap.restore_simulators(h.container)
     oms = h.container.services.oms
@@ -277,14 +313,13 @@ async def test_paper_state_survives_a_crash(
 
 
 async def test_restart_without_activity_changes_nothing(
-    tmp_path: pathlib.Path,
+    database_url: str,
 ) -> None:
     """Restoring an empty or idle database keeps fresh simulators."""
-    db = tmp_path / "execution.db"
-    h = _engine(db, fixtures.taipei(MONDAY, 10))
+    h = _engine(database_url, fixtures.taipei(MONDAY, 10))
     bootstrap.restore_simulators(h.container)
     assert h.container.paper.account_ids() == []
     view = await _view(h)
-    again = _engine(db, fixtures.taipei(MONDAY, 10))
+    again = _engine(database_url, fixtures.taipei(MONDAY, 10))
     bootstrap.restore_simulators(again.container)
     assert await _view(again) == view
