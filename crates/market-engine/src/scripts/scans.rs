@@ -717,6 +717,7 @@ async fn scan_batch(
                 scope.tenant_id,
                 entry,
                 json!({"symbols": pending, "inputs": inputs, "timeframe": tf}),
+                false,
             )
             .await?;
         let mut expected: HashSet<String> = pending

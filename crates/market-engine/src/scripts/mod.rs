@@ -17,7 +17,9 @@
 
 pub mod accounting;
 pub mod activations;
+pub mod cache;
 pub mod catalog;
+pub mod delta;
 pub mod docker;
 pub mod models;
 pub mod python;
@@ -35,7 +37,6 @@ use joseph_market_core::{HistoryQuery, Series, calendar};
 use models::{ScriptBatchEntry, ScriptBatchRun, ScriptResult, ScriptRun, SeriesRequest};
 use python::{WorkerError, WorkerPool, WorkerSettings};
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::PathBuf,
@@ -247,6 +248,13 @@ pub struct ScriptsHost {
     pub scans: scans::ScanTasks,
     /// Isolated runtime of tenant source.
     pub docker: Arc<DockerRunner>,
+    /// Exact results and snapshots of tenant source, by tenant.
+    pub execution_cache: cache::ExecutionCache,
+    /// Exact results and snapshots of catalog scripts, by script and
+    /// source hash.
+    pub catalog_cache: cache::ExecutionCache,
+    /// Results recently sent per tenant, for batch patches.
+    pub delivered: delta::Delivered,
 }
 
 impl ScriptsHost {
@@ -302,6 +310,9 @@ impl ScriptsHost {
             store,
             scans: scans::ScanTasks::default(),
             docker,
+            execution_cache: cache::ExecutionCache::tenant(),
+            catalog_cache: cache::ExecutionCache::catalog(),
+            delivered: delta::Delivered::default(),
         }))
     }
 
@@ -345,11 +356,17 @@ impl ScriptsHost {
     /// a Wasm module on a blocking thread, or tenant source (with its pinned
     /// libraries of `tenant_id`) in the Docker runner. A catalog script's
     /// failure is a 422 naming it.
+    ///
+    /// With `cache` (Python `execute(cache=True)`), exact results come from
+    /// and go to the in-process result cache, and INCREMENTAL indicators
+    /// resume from a verified snapshot taken before the last bar
+    /// ([`cache::ExecutionCache`]); scans of changing quotes pass false.
     pub async fn execute(
         &self,
         tenant_id: &str,
         script: &Resolved<'_>,
         mut bundle: Value,
+        cache: bool,
     ) -> Result<Value, V1Error> {
         bundle["kind"] = json!(script.kind);
         let entry = match &script.source {
@@ -364,12 +381,44 @@ impl ScriptsHost {
                 if let (Some(target), Value::Object(fields)) = (full.as_object_mut(), bundle) {
                     target.extend(fields);
                 }
-                return self.docker.run(&full).await;
+                if !cache {
+                    return self.docker.run(&full).await;
+                }
+                return self
+                    .execution_cache
+                    .run(tenant_id, &full, |prepared| async move {
+                        self.docker.run(&prepared).await
+                    })
+                    .await;
             }
         };
+        if !cache {
+            return self.run_catalog(entry, bundle).await;
+        }
+        let owner = format!("catalog:{}:{}", entry.script_id, entry.source_hash);
+        self.catalog_cache
+            .run(&owner, &bundle, |prepared| {
+                self.run_catalog(entry, prepared)
+            })
+            .await
+    }
+
+    /// Runs catalog `entry` on `bundle`. Python classes take and return
+    /// snapshots as base64 of their in-memory state (`_checkpoint_enabled`
+    /// "raw", as Python runs catalog classes in process); a run whose
+    /// snapshot makes the request or reply too large runs again without
+    /// one. Wasm modules take no snapshots.
+    async fn run_catalog(&self, entry: &CatalogEntry, mut bundle: Value) -> Result<Value, V1Error> {
         let failed =
             |text: String| V1Error::validation(format!("{} failed: {text}", entry.script_id));
+        let checkpoints = bundle
+            .as_object_mut()
+            .and_then(|fields| fields.remove("_checkpoint_enabled"))
+            .is_some_and(|enabled| enabled != false);
         if let Some(module) = &entry.wasm {
+            if let Some(fields) = bundle.as_object_mut() {
+                fields.remove("_checkpoint");
+            }
             let identity = wasm::Identity::of(entry);
             let module = module.clone();
             return tokio::task::spawn_blocking(move || wasm::run(&identity, &module, &bundle))
@@ -378,18 +427,36 @@ impl ScriptsHost {
                 .and_then(|outcome| outcome)
                 .map_err(failed);
         }
+        let timeout_s = self.settings.worker.timeout.as_secs_f64();
+        if checkpoints {
+            let mut prepared = bundle.clone();
+            prepared["_checkpoint_enabled"] = json!("raw");
+            if !prepared["_checkpoint"].is_string()
+                && let Some(fields) = prepared.as_object_mut()
+            {
+                fields.remove("_checkpoint");
+            }
+            let outcome = self
+                .pool
+                .request(
+                    "run",
+                    json!({"script_id": entry.script_id, "bundle": prepared, "timeout_s": timeout_s}),
+                )
+                .await;
+            if !matches!(outcome, Err(WorkerError::TooLarge(_))) {
+                return outcome.map_err(|err| failed(worker_failure(err)));
+            }
+        }
+        if let Some(fields) = bundle.as_object_mut() {
+            fields.remove("_checkpoint");
+        }
         self.pool
             .request(
                 "run",
-                json!({"script_id": entry.script_id, "bundle": bundle, "timeout_s": self.settings.worker.timeout.as_secs_f64()}),
+                json!({"script_id": entry.script_id, "bundle": bundle, "timeout_s": timeout_s}),
             )
             .await
-            .map_err(|err| {
-                failed(match err {
-                    WorkerError::Script(text) => text,
-                    other => format!("RuntimeError: {other}"),
-                })
-            })
+            .map_err(|err| failed(worker_failure(err)))
     }
 
     /// Fetches the chart candles of `request` (Python `fetch`): a live
@@ -531,7 +598,7 @@ impl ScriptsHost {
         object.insert("commission_bps".into(), json!(request.commission_bps));
         object.insert("slippage_bps".into(), json!(request.slippage_bps));
         object.insert("overlay".into(), json!(entry.overlay));
-        let result = self.execute(tenant_id, &entry, data).await?;
+        let result = self.execute(tenant_id, &entry, data, true).await?;
         shape(&entry, result, &prepared, request, batch)
     }
 
@@ -568,26 +635,7 @@ impl ScriptsHost {
             .run(v1, tenant_id, &item.script_id, &single, tf, Some(source))
             .await
         {
-            Ok(result) => {
-                let encoded = serde_json::to_vec(&result).unwrap_or_default();
-                let tag = etag(&encoded);
-                if item.base_etag.as_deref() == Some(tag.as_str()) {
-                    return ScriptBatchEntry {
-                        script_id: item.script_id.clone(),
-                        result: None,
-                        error: None,
-                        etag: Some(tag),
-                        patch: Some(Map::new()),
-                    };
-                }
-                ScriptBatchEntry {
-                    script_id: item.script_id.clone(),
-                    result: Some(result),
-                    error: None,
-                    etag: Some(tag),
-                    patch: None,
-                }
-            }
+            Ok(result) => self.delivery(tenant_id, item, result),
             Err(err) => ScriptBatchEntry {
                 script_id: item.script_id.clone(),
                 result: None,
@@ -596,6 +644,50 @@ impl ScriptsHost {
                 patch: None,
             },
         }
+    }
+
+    /// Sends `result` whole, or as a patch against the result the client
+    /// holds (Python `_delivery`): every result is remembered for
+    /// `tenant_id` by its etag; a study whose `base_etag` is the new etag
+    /// gets the empty patch, and one whose `base_etag` names a result this
+    /// tenant was sent gets the patch when it is under half the result's
+    /// size (both measured as the Python service measures them).
+    pub fn delivery(
+        &self,
+        tenant_id: &str,
+        item: &models::ScriptBatchItem,
+        result: ScriptResult,
+    ) -> ScriptBatchEntry {
+        let encoded: Arc<[u8]> = serde_json::to_vec(&result).unwrap_or_default().into();
+        let tag = etag(&encoded);
+        let held = item
+            .base_etag
+            .as_deref()
+            .and_then(|base| self.delivered.get(tenant_id, base));
+        self.delivered.put(tenant_id, &tag, encoded.clone());
+        let entry =
+            |result: Option<ScriptResult>, patch: Option<Map<String, Value>>| ScriptBatchEntry {
+                script_id: item.script_id.clone(),
+                result,
+                error: None,
+                etag: Some(tag.clone()),
+                patch,
+            };
+        if item.base_etag.as_deref() == Some(tag.as_str()) {
+            return entry(None, Some(Map::new()));
+        }
+        if let Some(held) = held
+            && let (Ok(old), Ok(new)) = (
+                serde_json::from_slice::<Value>(&held),
+                serde_json::from_slice::<Value>(&encoded),
+            )
+        {
+            let patch = delta::diff(&old, &new);
+            if delta::python_dumps_len(&Value::Object(patch.clone())) * 2 < encoded.len() {
+                return entry(None, Some(patch));
+            }
+        }
+        entry(Some(result), None)
     }
 
     /// Runs the studies of `request` for `tenant_id` over one fetch (Python
@@ -662,15 +754,14 @@ pub fn ids_hex(digits: usize) -> String {
     text
 }
 
-/// Names an encoded result by content: the first 32 hex digits of its
-/// SHA-256 (Python `delta.etag`).
-pub fn etag(encoded: &[u8]) -> String {
-    let digest = Sha256::digest(encoded);
-    digest
-        .iter()
-        .take(16)
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+pub use delta::etag;
+
+/// Returns the text of a worker failure as script failures read.
+fn worker_failure(err: WorkerError) -> String {
+    match err {
+        WorkerError::Script(text) => text,
+        other => format!("RuntimeError: {other}"),
+    }
 }
 
 /// Fetches a candle batch of `instrument_id` at `tf`, checking the venue.
