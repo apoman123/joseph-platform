@@ -3413,6 +3413,8 @@ dependencies = [
  "joseph-market-core",
  "joseph-market-feeds",
  "joseph-market-store",
+ "joseph-script-runner",
+ "joseph-script-sdk",
  "jsonschema",
  "rcgen",
  "reqwest 0.12.28",

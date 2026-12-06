@@ -1,0 +1,25 @@
+# Opt-in Rust Execution service in place of the Python one. Use together
+# with docker-compose.yml, the same project name and the same deploy/.env:
+#   docker compose -f deploy/docker-compose.yml \
+#     -f deploy/docker-compose.rust-execution.yml --env-file deploy/.env up -d --build
+# It keeps the Python service's name, database (JOSEPH_DATABASE_URL),
+# settings, vault master key, preview secret, tokens, secrets mount, volume,
+# port and dependents, so recreating `execution` moves write authority
+# between the languages without moving data. Each database has one writer:
+# Compose stops the old container before it starts the new one, and the
+# new one refuses to start while the old one still holds the writer lock.
+# Hand over after the pause and drain of docs/migration/RUST_EXECUTION.md;
+# the exit path back to Python is `up -d execution` with docker-compose.yml
+# alone. SinoPac: EXECUTION_UV_EXTRAS="--extra sinopac" installs the
+# Shioaji SDK for the image's sidecar at build time, as for the Python image.
+services:
+  execution:
+    image: ${IMAGE_REGISTRY:-ghcr.io/joseph}/joseph-rust-execution-engine:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: crates/execution-engine/Dockerfile
+    environment:
+      JOSEPH_EXECUTION_BIND: 0.0.0.0:8100
+      # Rust-only settings (defaults as in the image and the code).
+      JOSEPH_BROKER_RESYNC_INTERVAL_MS: ${JOSEPH_BROKER_RESYNC_INTERVAL_MS:-60000}
+      JOSEPH_TICK_INTERVAL_MS: ${JOSEPH_TICK_INTERVAL_MS:-1000}

@@ -30,7 +30,13 @@ Script plugin packages (`joseph.scripts` entry points) install into this environ
 
 `GET /v1/venues` lists configured data sources and their actual transport health.
 Among the native public sources, Binance, Bybit and Deriv have WebSocket
-subscriptions; OKX, Coinbase Exchange and Kraken use explicit REST polling. Source metadata loads independently in the background, refreshes on
+subscriptions; OKX, Coinbase Exchange and Kraken use explicit REST polling.
+Coinbase Exchange's REST candles lag the minute, so a polled Coinbase or Kraken
+bar turns final only 15 s after it ends, and a bar still settling is not a gap;
+OKX rows carry the venue's own finality. Kraken bars keep Kraken's trade count.
+Instruments whose venue symbol falls outside the contract `InstrumentId`
+alphabet (Binance perpetuals named in Chinese characters) are left out of the
+catalog and named once in the log. Source metadata loads independently in the background, refreshes on
 expiry and retries failures. An unfiltered interactive symbol search returns ready
 sources within one second instead of waiting for a blocked exchange. An authoritative
 filter scan still awaits its requested universe.

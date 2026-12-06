@@ -97,6 +97,7 @@ def environment() -> dict[str, Any]:
                 b.stat().st_mtime, datetime.UTC
             ).isoformat()
             for b in (rh_common.RUST_MARKET_BIN, rh_common.RUST_EXECUTION_BIN)
+            if b.exists()
         },
     }
 
@@ -221,7 +222,10 @@ def _window_params(
 
 
 async def _fan_out(
-    ws_url: str, clients: int, seconds: float
+    ws_url: str,
+    clients: int,
+    seconds: float,
+    series: Sequence[tuple[str, str]],
 ) -> list[list[tuple[int, int, int]]]:
     """Connects many clients to the same channels and records deliveries.
 
@@ -229,13 +233,14 @@ async def _fan_out(
         ws_url: Stream URL with token.
         clients: Number of sockets.
         seconds: Recording time after every socket subscribed.
+        series: ``(instrument_id, timeframe)`` channels.
 
     Returns:
         Per client, ``(sequence, recv_ms, event_ts_ms)`` of candle updates.
     """
     channels = [
         {"channel": "candles", "instrument_id": i, "timeframe": tf}
-        for i, tf in STREAM_SERIES
+        for i, tf in series
     ]
     ready = asyncio.Event()
     deliveries: list[list[tuple[int, int, int]]] = [[] for _ in range(clients)]
@@ -272,7 +277,11 @@ async def _fan_out(
 
 
 def fan_out(
-    base_url: str, token: str, clients: int, seconds: float
+    base_url: str,
+    token: str,
+    clients: int,
+    seconds: float,
+    series: Sequence[tuple[str, str]] = STREAM_SERIES,
 ) -> dict[str, Any]:
     """Measures stream fan-out.
 
@@ -281,6 +290,7 @@ def fan_out(
         token: Bearer token.
         clients: Sockets.
         seconds: Recording time.
+        series: ``(instrument_id, timeframe)`` channels.
 
     Returns:
         Updates, deliveries per second, loss, delivery latency against the
@@ -289,7 +299,7 @@ def fan_out(
     ws_url = (
         f"{base_url.replace('http', 'ws', 1)}/v1/stream/market?token={token}"
     )
-    deliveries = asyncio.run(_fan_out(ws_url, clients, seconds))
+    deliveries = asyncio.run(_fan_out(ws_url, clients, seconds, series))
     by_seq: dict[int, list[int]] = {}
     latency = []
     for client in deliveries:
@@ -302,7 +312,7 @@ def fan_out(
     expected = len(by_seq) * clients
     return {
         "clients": clients,
-        "channels": len(STREAM_SERIES),
+        "channels": len(series),
         "updates": len(by_seq),
         "deliveries": total,
         "deliveries_per_s": round(total / seconds, 1),
@@ -391,7 +401,18 @@ def bench_market(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:  # n
         db = work
     manifest = rh_common.read_json(seed_out / "manifest.json")
     catalog = rh_common.read_json(seed_out / "catalog.json")
-    plan = rh_market.candle_plan(catalog, args.scale)
+    excluded = tuple(args.exclude_venue)
+    plan = [
+        s
+        for s in rh_market.candle_plan(catalog, args.scale)
+        if s.venue not in excluded
+    ]
+    venues = ",".join(v for v in rh_common.VENUES if v not in excluded)
+    channels = [
+        (instrument, tf)
+        for instrument, tf in STREAM_SERIES
+        if instrument.split(":", 1)[0] not in excluded
+    ]
     end_ms = manifest["history_end_ms"]
     typical = rh_market.sample_windows(
         [s for s in plan if s.venue != "kraken"], end_ms, 1, seed=11
@@ -417,7 +438,14 @@ def bench_market(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:  # n
                     db,
                     tenants,
                     out_dir / "logs" / "python-market.log",
-                    {"JOSEPH_STRATEGY_ACTIVATIONS_ENABLED": "false"},
+                    {
+                        "JOSEPH_STRATEGY_ACTIVATIONS_ENABLED": "false",
+                        # The recorder backfills every read instrument's
+                        # trades (Binance aggTrades cost weight 20), which
+                        # drew an IP ban; the Rust service records none.
+                        "JOSEPH_TRADE_RECORDING": "false",
+                        "JOSEPH_ENABLED_VENUES": venues,
+                    },
                 )
             else:
                 service = rh_common.rust_market(
@@ -426,6 +454,7 @@ def bench_market(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:  # n
                     tenants,
                     out_dir / "logs" / "rust-market.log",
                     seed_out / "instruments.json",
+                    {"JOSEPH_RUST_VENUES": venues},
                 )
             startup = service.start()
             metrics: dict[str, Any] = {
@@ -459,7 +488,7 @@ def bench_market(args: argparse.Namespace, out_dir: Any) -> dict[str, Any]:  # n
                 metrics["errors"] = errors
             with Sampler(service.pid) as loaded:
                 metrics["fan_out"] = fan_out(
-                    url, token, args.clients, args.stream_seconds
+                    url, token, args.clients, args.stream_seconds, channels
                 )
             metrics["streaming"] = loaded.summary()
             service.stop()
@@ -802,6 +831,14 @@ def main() -> int:
     parser.add_argument("--stream-seconds", type=float, default=60.0)
     parser.add_argument("--orders", type=int, default=400)
     parser.add_argument("--port", type=int, default=19500)
+    parser.add_argument(
+        "--exclude-venue",
+        action="append",
+        default=[],
+        choices=rh_common.VENUES,
+        help="leave a venue out of the Market benchmark (repeatable), "
+        "e.g. one that has banned the host",
+    )
     parser.add_argument(
         "--work-dir",
         type=pathlib.Path,

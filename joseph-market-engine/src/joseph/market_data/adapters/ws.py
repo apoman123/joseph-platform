@@ -135,6 +135,16 @@ TradeBackfill: TypeAlias = Callable[
 """REST trade history: ``(start_ms, end_ms) -> coverage``."""
 
 
+CLOSE_TIMEOUT_S = 1.0
+"""Longest wait for a venue's close frame when a stream stops.
+
+Binance answers a client's close frame only about 9 s later. The library
+default (10 s) made every stopped Binance session, and so a SIGTERM with
+stream clients, wait that long; nothing is read after closing, so the
+socket is dropped after this short grace instead.
+"""
+
+
 def default_connect(
     url: str,
 ) -> contextlib.AbstractAsyncContextManager[WsConnection]:
@@ -142,7 +152,8 @@ def default_connect(
 
     The opening handshake times out after 10 s, a protocol ping is sent
     every 20 s (and must be answered within 20 s), and frames up to 4 MiB
-    are accepted.
+    are accepted. Closing waits at most ``CLOSE_TIMEOUT_S`` for the venue's
+    close frame.
 
     Args:
         url: WebSocket URL.
@@ -155,6 +166,7 @@ def default_connect(
         open_timeout=10,
         ping_interval=20,
         ping_timeout=20,
+        close_timeout=CLOSE_TIMEOUT_S,
         max_size=2**22,
     )
 

@@ -1,8 +1,15 @@
-# Joseph platform: market engine, execution engine and terminal.
+# Joseph platform: market engine, execution engine, terminal and their
+# PostgreSQL 17 database.
 #   Local:   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build
 #   Server:  IMAGE_TAG=sha-<commit> docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull && ... up -d
 #   IBKR:    add --profile ibkr to also run IB Gateway (docs/BROKERS.md)
 # Images default to GHCR; `--build` builds them from this checkout instead.
+# Overlays (add with -f after this file): docker-compose.rust-execution.yml
+# and docker-compose.rust-market-service.yml swap in the Rust services on
+# the same database, docker-compose.sqlite.yml opts back into SQLite for
+# development, docker-compose.rust-market.yml adds the Rust candle helper
+# and docker-compose.scripts.yml the isolated Python runner
+# (docs/OPERATIONS.md#containers).
 name: joseph
 
 # Settings both engines read. Passing JOSEPH_DEV_TOKENS (even empty)
@@ -15,7 +22,42 @@ x-engine-env: &engine-env
   JOSEPH_SERVICE_TOKEN: ${JOSEPH_SERVICE_TOKEN:?set JOSEPH_SERVICE_TOKEN in deploy/.env}
   JOSEPH_CORS_ORIGINS: ${JOSEPH_CORS_ORIGINS:-http://localhost:3000}
 
+# Each engine has its own PostgreSQL role and database, created by
+# postgres/initdb on the first start of the postgres-data volume. The
+# passwords come from deploy/.env and end up in these URLs, so use letters
+# and digits (python3 -c "import secrets;print(secrets.token_hex(32))").
+# JOSEPH_MARKET_DATABASE_URL and JOSEPH_EXECUTION_DATABASE_URL override them
+# (another server, or SQLite through docker-compose.sqlite.yml).
+x-market-database-url: &market-database-url ${JOSEPH_MARKET_DATABASE_URL:-postgresql+psycopg://joseph_market:${JOSEPH_MARKET_DB_PASSWORD:-}@postgres:5432/joseph_market}
+x-execution-database-url: &execution-database-url ${JOSEPH_EXECUTION_DATABASE_URL:-postgresql+psycopg://joseph_execution:${JOSEPH_EXECUTION_DB_PASSWORD:-}@postgres:5432/joseph_execution}
+
 services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    environment:
+      # Superuser of the server; the engines never use it. An empty value
+      # stops the first start ("superuser password is not specified").
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      # Read by postgres/initdb/10-joseph-databases.sh on the first start
+      # only; it refuses empty passwords.
+      JOSEPH_MARKET_DB_PASSWORD: ${JOSEPH_MARKET_DB_PASSWORD:-}
+      JOSEPH_EXECUTION_DB_PASSWORD: ${JOSEPH_EXECUTION_DB_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    # Over TCP: the first start's initialization server listens on the
+    # socket only, so this passes once the databases exist.
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    # No published port: only the engines reach it, on the compose network
+    # (psql: docker compose exec postgres psql -U postgres).
+    stop_grace_period: 60s
+
   market:
     image: ${IMAGE_REGISTRY:-ghcr.io/joseph}/joseph-market-engine:${IMAGE_TAG:-latest}
     build:
@@ -29,6 +71,8 @@ services:
         PLUGIN_REQUIREMENTS: ${MARKET_PLUGIN_REQUIREMENTS:-}
         IMAGE_LICENSES: ${MARKET_IMAGE_LICENSES:-MIT}
     restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
     environment:
       <<: *engine-env
       JOSEPH_EXECUTION_URL: http://execution:8100
@@ -37,13 +81,18 @@ services:
       JOSEPH_MCP_SIGNING_KEY_FILE: ${JOSEPH_MCP_SIGNING_KEY_FILE:-}
       JOSEPH_ENABLED_VENUES: ${JOSEPH_ENABLED_VENUES:-binance,bybit,okx,coinbase,kraken,deriv,twse,tpex,nasdaq,nyse,cboe,treasury}
       JOSEPH_DEMO_ONLY: ${JOSEPH_DEMO_ONLY:-false}
-      JOSEPH_DATABASE_URL: ${JOSEPH_MARKET_DATABASE_URL:-sqlite:////app/var/market.db}
+      JOSEPH_DATABASE_URL: *market-database-url
       # Script plugins (joseph.scripts): entry points to load ("*", "none"
       # or names), catalog ids to disable, ids that must load or startup fails.
       JOSEPH_SCRIPT_PLUGIN_PACKAGES: ${JOSEPH_SCRIPT_PLUGIN_PACKAGES:-*}
       JOSEPH_SCRIPT_PROCESSES: ${JOSEPH_SCRIPT_PROCESSES:-4}
       JOSEPH_SCRIPT_PLUGINS_DISABLED: ${JOSEPH_SCRIPT_PLUGINS_DISABLED:-}
       JOSEPH_SCRIPT_PLUGINS_REQUIRED: ${JOSEPH_SCRIPT_PLUGINS_REQUIRED:-}
+      # Strategy activation and signal delivery loops (Python and Rust).
+      JOSEPH_STRATEGY_ACTIVATIONS_ENABLED: ${JOSEPH_STRATEGY_ACTIVATIONS_ENABLED:-true}
+      JOSEPH_STRATEGY_INTERVAL_S: ${JOSEPH_STRATEGY_INTERVAL_S:-10}
+      JOSEPH_ALERT_INTERVAL_S: ${JOSEPH_ALERT_INTERVAL_S:-2}
+      JOSEPH_FORWARD_SIGNALS: ${JOSEPH_FORWARD_SIGNALS:-true}
       # US stocks (nasdaq/nyse/cboe) need an Alpaca market-data key.
       JOSEPH_ALPACA_KEY_ID: ${JOSEPH_ALPACA_KEY_ID:-}
       JOSEPH_ALPACA_SECRET_KEY: ${JOSEPH_ALPACA_SECRET_KEY:-}
@@ -60,21 +109,31 @@ services:
       JOSEPH_BINANCE_ARCHIVE: ${JOSEPH_BINANCE_ARCHIVE:-true}
       JOSEPH_BITGET_ARCHIVE: ${JOSEPH_BITGET_ARCHIVE:-true}
       JOSEPH_LIGHTER_ARCHIVE: ${JOSEPH_LIGHTER_ARCHIVE:-true}
+      # Notification channels, read alike by the Python and the Rust Market
+      # service. Each secret may instead come from a file under
+      # /run/joseph-secrets named by its *_FILE variable.
       JOSEPH_TELEGRAM_BOT_TOKEN: ${JOSEPH_TELEGRAM_BOT_TOKEN:-}
+      JOSEPH_TELEGRAM_BOT_TOKEN_FILE: ${JOSEPH_TELEGRAM_BOT_TOKEN_FILE:-}
       JOSEPH_WHATSAPP_ACCESS_TOKEN: ${JOSEPH_WHATSAPP_ACCESS_TOKEN:-}
+      JOSEPH_WHATSAPP_ACCESS_TOKEN_FILE: ${JOSEPH_WHATSAPP_ACCESS_TOKEN_FILE:-}
       JOSEPH_WHATSAPP_PHONE_NUMBER_ID: ${JOSEPH_WHATSAPP_PHONE_NUMBER_ID:-}
       JOSEPH_WHATSAPP_TEMPLATE: ${JOSEPH_WHATSAPP_TEMPLATE:-}
       JOSEPH_WHATSAPP_LANGUAGE: ${JOSEPH_WHATSAPP_LANGUAGE:-en_US}
       JOSEPH_WHATSAPP_API_VERSION: ${JOSEPH_WHATSAPP_API_VERSION:-v27.0}
       JOSEPH_WEB_PUSH_PRIVATE_KEY: ${JOSEPH_WEB_PUSH_PRIVATE_KEY:-}
+      JOSEPH_WEB_PUSH_PRIVATE_KEY_FILE: ${JOSEPH_WEB_PUSH_PRIVATE_KEY_FILE:-}
       JOSEPH_WEB_PUSH_PUBLIC_KEY: ${JOSEPH_WEB_PUSH_PUBLIC_KEY:-}
       JOSEPH_WEB_PUSH_CONTACT: ${JOSEPH_WEB_PUSH_CONTACT:-}
       JOSEPH_LINE_CHANNEL_TOKEN: ${JOSEPH_LINE_CHANNEL_TOKEN:-}
+      JOSEPH_LINE_CHANNEL_TOKEN_FILE: ${JOSEPH_LINE_CHANNEL_TOKEN_FILE:-}
       JOSEPH_WEBHOOK_SECRET: ${JOSEPH_WEBHOOK_SECRET:-}
+      JOSEPH_WEBHOOK_SECRET_FILE: ${JOSEPH_WEBHOOK_SECRET_FILE:-}
       JOSEPH_SMTP_HOST: ${JOSEPH_SMTP_HOST:-}
+      JOSEPH_SMTP_PORT: ${JOSEPH_SMTP_PORT:-587}
       JOSEPH_SMTP_FROM: ${JOSEPH_SMTP_FROM:-}
       JOSEPH_SMTP_USERNAME: ${JOSEPH_SMTP_USERNAME:-}
       JOSEPH_SMTP_PASSWORD: ${JOSEPH_SMTP_PASSWORD:-}
+      JOSEPH_SMTP_PASSWORD_FILE: ${JOSEPH_SMTP_PASSWORD_FILE:-}
     volumes:
       - market-data:/app/var
       - ${JOSEPH_SECRETS_DIR:-./secrets}:/run/joseph-secrets:ro
@@ -89,12 +148,16 @@ services:
         UV_EXTRAS: ${EXECUTION_UV_EXTRAS:-}
     restart: unless-stopped
     depends_on:
+      postgres: {condition: service_healthy}
       market: {condition: service_healthy}
+    # Time to finish running passes on SIGTERM; the next writer of the
+    # database (Python or Rust) can start only once this one has exited.
+    stop_grace_period: 30s
     environment:
       <<: *engine-env
       JOSEPH_MARKET_GATEWAY: http
       JOSEPH_MARKET_URL: http://market:8000
-      JOSEPH_DATABASE_URL: ${JOSEPH_EXECUTION_DATABASE_URL:-sqlite:////app/var/execution.db}
+      JOSEPH_DATABASE_URL: *execution-database-url
       # Empty vault key: refused unless JOSEPH_ENV=development, which uses
       # a per-process key (stored credentials are lost on restart). Empty
       # preview secret: a per-process key. Empty TOTP secret: every step-up
@@ -185,9 +248,11 @@ services:
     # (2FA) login; bound to the host's loopback, so reach it over SSH.
     ports: ["127.0.0.1:${IBKR_VNC_PORT:-5900}:5900"]
 
-# Engine data under /app/var (SQLite databases by default): `down` keeps
-# these volumes, `down -v` deletes them.
+# The PostgreSQL data, and engine files under /app/var (the SQLite
+# databases of docker-compose.sqlite.yml, the MCP and writer-lock files):
+# `down` keeps these volumes, `down -v` deletes them.
 volumes:
+  postgres-data:
   market-data:
   execution-data:
 

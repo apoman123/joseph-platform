@@ -34,6 +34,7 @@ or missing one refuses), while the default `static` DEMO market refuses
 every LIVE order (`data.quote_fresh`: DEMO is not live data).
 
 - [Run it](#run-it)
+- [Container image and Compose](#container-image-and-compose)
 - [Module map](#module-map)
 - [Parity status](#parity-status)
 - [Tests and fixtures](#tests-and-fixtures)
@@ -84,6 +85,9 @@ and an ephemeral vault key, every other environment must set
 | `JOSEPH_MARKET_GATEWAY` | `static` | `static` (the built-in DEMO market) or `http` (the Market service). |
 | `JOSEPH_MARKET_URL` | `http://localhost:8000` | Market service base URL of the `http` gateway. |
 
+PostgreSQL is the database of the default deployment; SQLite stays for
+development and tests.
+
 Background loops (graceful shutdown on SIGINT/SIGTERM: the server stops
 accepting, running passes finish, nothing in flight is cut off):
 
@@ -95,6 +99,57 @@ accepting, running passes finish, nothing in flight is cut off):
 | kill switch | re-cancels ACKNOWLEDGED/PARTIALLY_FILLED opening orders still covered by an engaged switch with `cancel_open_orders` (new: covers switches engaged by another writer or orders whose first cancel failed) |
 | brokers | every tick: periodic broker resync, binding of accounts with working LIVE orders, broker events into the OMS (`bootstrap.pump_brokers`) |
 | live streams | only with `JOSEPH_LIVE_TRADING_ENABLED` and `JOSEPH_LIVE_STREAMS`: every 10 s, one private stream per live crypto account with working orders or open positions; order and fill events go to `Oms::apply_venue_events`, failed streams restart after 15 s (`reconciliation/live_streams.py`) |
+
+## Container image and Compose
+
+[`crates/execution-engine/Dockerfile`](../../crates/execution-engine/Dockerfile)
+builds the image from the repository root with Rust 1.94, like the Rust
+Market image:
+
+```sh
+docker build -f crates/execution-engine/Dockerfile -t joseph-rust-execution-engine .
+```
+
+It runs `joseph-execution-engine serve` as the non-root user 10001 (the
+Python image's, so both can own the `/app/var` volume) on
+`JOSEPH_EXECUTION_BIND=0.0.0.0:8100`, with the Python image's `/health`
+healthcheck; `migrate` and `handover-report` are its other commands. It
+also carries a Python runtime with the Shioaji sidecar
+(`/opt/joseph/shioaji_sidecar.py`, started through
+`JOSEPH_SINOPAC_SIDECAR`), so SinoPac works from this image. SinoPac's
+`shioaji` SDK is proprietary and its wheels carry no licence or
+redistribution grant, so the image does not ship it by default: the build
+argument `UV_EXTRAS="--extra sinopac"` (Compose passes
+`EXECUTION_UV_EXTRAS`, as for the Python image) installs the version and
+hashes locked in `joseph-execution-engine/uv.lock` at build time. Without
+it a SinoPac account fails closed (the sidecar reports
+`sdk_available: false`). Keep an image built with it private, as CI does
+for the engine images ([licensing](../reports/LICENSING_REPORT.md)).
+
+[`deploy/docker-compose.rust-execution.yml`](../../deploy/docker-compose.rust-execution.yml)
+swaps the Python Execution service for this one. It keeps the service
+name, environment (`JOSEPH_DATABASE_URL` on the same PostgreSQL database,
+`JOSEPH_VAULT_MASTER_KEY`, `JOSEPH_PREVIEW_SECRET`, tokens, broker
+settings and `*_FILE` secrets), volume, port and dependents, so the
+Terminal and the Market service reach it unchanged:
+
+```sh
+compose="docker compose -f deploy/docker-compose.yml --env-file deploy/.env"
+# Pause and drain the Python writer (steps 3-4 below), then:
+$compose -f deploy/docker-compose.rust-execution.yml run --rm --no-deps execution handover-report
+$compose -f deploy/docker-compose.rust-execution.yml up -d --build --wait execution
+# Exit path: pause and drain the Rust writer, then
+$compose up -d --wait execution
+```
+
+Recreating `execution` stops the old container (SIGTERM, a 30 s grace
+period for running passes) before the new one starts, and the new one
+refuses to start while the old process still holds the
+[writer lock](#single-writer-lock), so the two never write at once.
+`make compose-up-rust` also swaps in the Rust Market service
+([full Rust stack](RUST_WORKSPACE.md#full-rust-stack-in-compose)). The
+handover through Compose, both ways on PostgreSQL, is recorded in
+[the cutover rehearsal](CUTOVER_REHEARSAL.md#sqlite-to-postgresql-and-compose).
 
 ## Module map
 
@@ -205,9 +260,8 @@ CI runs this crate's storage, compatibility and writer-lock suites on
 PostgreSQL 17 (`rust-migration.yml`, job `postgres`) and both Python
 engines' pytest suites on PostgreSQL 17 (`ci-cd.yml`, job
 `engines-postgres`, `JOSEPH_TEST_POSTGRES_URL`): every harness-built
-Python engine gets a fresh schema, and `psycopg` is added with
-`uv run --with` for that run only (it is LGPL and stays out of the
-locked dependencies). Running them found that PostgreSQL databases had no
+Python engine gets a fresh schema. Both Python services depend on
+`psycopg` (LGPL-3.0, the reviewed licence exception). Running them found that PostgreSQL databases had no
 append-only guard on `audit_events`; both services now create the same
 `audit_append_only()` trigger function and `BEFORE UPDATE`, `BEFORE
 DELETE` and `BEFORE TRUNCATE` triggers there, as SQLite has triggers.
@@ -318,7 +372,6 @@ exited, and rollback step "start Python" fails until Rust has exited.
 
 - A Cathay adapter once Cathay publishes an SDK (it stays fail-closed,
   `CATHAY_AWAITING_SDK`, exactly as in Python).
-- Deployment of the Shioaji sidecar next to the Rust service (an image with
-  Python and the `sinopac` extra, or `JOSEPH_SINOPAC_SIDECAR` pointing at
-  one), and a paper-account run of both brokers like the Python
-  `tests/brokers` opt-in suites.
+- A paper-account run of both brokers like the Python `tests/brokers`
+  opt-in suites (the image carries the Shioaji sidecar; see
+  [Container image and Compose](#container-image-and-compose)).

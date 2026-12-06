@@ -1,0 +1,13 @@
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+!joseph-market-engine/pyproject.toml
+!joseph-market-engine/uv.lock
+!joseph-market-engine/README.md
+!joseph-market-engine/LICENSE
+!joseph-market-engine/NOTICE
+!joseph-market-engine/src/
+!joseph-market-engine/src/**
+**/__pycache__/

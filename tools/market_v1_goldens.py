@@ -6,15 +6,25 @@ r"""Records Python Market v1 responses as goldens for the Rust service.
 Runs the existing Python Market application in process with the recorded
 Binance USD-M fixtures (no network) and a fixed clock, then writes the
 responses of ``/v1/instruments``, ``/v1/market/snapshot`` and ``/v1/candles``
-request cases, plus serializer round-trip fixtures, under
-``crates/market-engine/fixtures/v1/``. Trace IDs are removed from error
-bodies because they are random per request.
+request cases (including ``10m`` bars the engine folds from ``5m``), plus
+serializer round-trip fixtures, under ``crates/market-engine/fixtures/v1/``.
+Trace IDs are removed from error bodies because they are random per request.
 
 It also records the deterministic DEMO venue (``mock``) at two fixed clocks,
 one inside an XNYS session and one on a weekend, in ``demo-venue.json``:
 venues, instruments, candles of every DEMO instrument at several
 timeframes, snapshots and order books. Its data is a pure function of time,
 so the Rust DEMO venue must reproduce it value for value.
+
+``scripts-cases.json`` records the scripts API on the DEMO venue, in order,
+for two tenants and without the Docker runtime: tenant script versions,
+validation, library pins, imports, archiving and the refusals of tenant
+source, the catalog, a run, a batch and the NDJSON batch stream (its frames
+sorted by index). ``created_at_ms`` (wall time) and ``etag`` (a hash of each
+service's own encoding) are left out.
+
+It records the static capabilities of the keyless crypto venues as well
+(``venue-capabilities.json``), which the Rust ``/v1/venues`` lists.
 
 Run from the repository root::
 
@@ -99,6 +109,24 @@ CANDLE_CASES = [
     {"instrument_id": "okx:spot:BTC-USDT", "tf": "5m"},
 ]
 """Error cases of ``/v1/candles``; the success case is perpetual-5m-v1.json."""
+
+AGGREGATED_CASES = [
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "10m",
+        "from_ms": "1795276800000",
+        "to_ms": "1795277700000",
+    },
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "10m",
+        "from_ms": "1795276800000",
+        "to_ms": "1795277700000",
+        "limit": "1",
+    },
+]
+"""Cases of ``/v1/candles`` at ``10m``, which Binance does not publish: the
+engine folds the recorded ``5m`` klines (the only ones the fixture serves)."""
 
 
 def _fixture(name: str) -> Any:
@@ -265,6 +293,18 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1d", "limit": "10"}),
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1w", "limit": "4"}),
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1M", "limit": "3"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "10m", "limit": "30"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "45m", "limit": "20"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1s", "limit": "120"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "5s", "limit": "60"}),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:ETHUSD", "tf": "15s", "limit": "40"},
+    ),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:SOLUSD", "tf": "30s", "limit": "30"},
+    ),
     (
         "/v1/candles",
         {
@@ -288,6 +328,10 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1d", "limit": "10"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1w", "limit": "3"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1M", "limit": "2"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "10m", "limit": "12"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "45m", "limit": "10"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1s", "limit": "90"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "15s", "limit": "40"}),
     ("/v1/market/snapshot", {"instrument_id": _BTC}),
     ("/v1/market/snapshot", {"instrument_id": "mock:perp:ETHUSD"}),
     ("/v1/market/snapshot", {"instrument_id": "mock:perp:SOLUSD"}),
@@ -296,6 +340,42 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/market/orderbook", {"instrument_id": _ACME, "depth": "5"}),
 ]
 """Request cases of the DEMO venue goldens, at every clock."""
+
+
+CRYPTO_VENUES = (
+    "binance,bybit,okx,coinbase,kraken,hyperliquid,bitget,deriv,mexc,lighter"
+)
+"""Keyless venues whose static capabilities the Rust ``/v1/venues`` reuses."""
+
+
+def build_venue_capabilities() -> list[object]:
+    """Records the contract capabilities of every keyless crypto venue.
+
+    The venues are built offline (every request answers 503) without trade
+    recording, so only the adapters' static capabilities and the engine's
+    aggregated timeframes appear; feed health is runtime state and is left
+    out.
+
+    Returns:
+        The ``capabilities`` object of each venue in configuration order.
+    """
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": CRYPTO_VENUES,
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+        }
+    )
+    with respx.mock(assert_all_called=False) as routes:
+        routes.route().mock(return_value=httpx.Response(503))
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(NOW_MS)
+        )
+        app = bootstrap.create_application(container)
+        with testclient.TestClient(app) as client:
+            response = client.get("/v1/venues")
+            response.raise_for_status()
+            return [row["capabilities"] for row in response.json()["venues"]]
 
 
 def build_demo() -> dict[str, object]:
@@ -332,6 +412,299 @@ def build_demo() -> dict[str, object]:
     return documents
 
 
+_INDICATOR = (
+    "from joseph_script import Indicator\n\n\n"
+    "class MyEma(Indicator):\n"
+    "    def on_bar(self, ctx):\n"
+    "        ctx.plot('Close', ctx.bar['close'])\n"
+)
+"""Source of a tenant indicator."""
+
+_LIBRARY = (
+    "from joseph_script import Library\n\n\n"
+    "class Helpers(Library):\n"
+    "    def exports(self):\n"
+    "        return {'double': lambda value: 2 * value}\n"
+)
+"""Source of a tenant library."""
+
+_STRATEGY = (
+    "from joseph_script import Strategy\n\n\n"
+    "class Mine(Strategy):\n"
+    "    def on_bar(self, ctx):\n"
+    "        ctx.entry('long')\n"
+)
+"""Source of a tenant strategy."""
+
+_FILTER = (
+    "from joseph_script import Filter\n\n\n"
+    "class Mine(Filter):\n"
+    "    def matches(self, ctx):\n"
+    "        return True\n"
+)
+"""Source of a tenant filter."""
+
+_OWNER = "golden-a"
+"""Token of the tenant that authors the scripts."""
+
+_OTHER = "golden-b"
+"""Token of another tenant."""
+
+
+def _script(script_id: str, kind: str, source: str, **extra: Any) -> Any:
+    """Builds a ``ScriptInput`` request body.
+
+    Args:
+        script_id: Tenant slug.
+        kind: Script role.
+        source: Python source.
+        **extra: Further fields.
+
+    Returns:
+        The body.
+    """
+    return {
+        "script_id": script_id,
+        "kind": kind,
+        "name": script_id.replace("-", " ").title(),
+        "source": source,
+        **extra,
+    }
+
+
+_RUN = {"instrument_id": "mock:perp:BTCUSD", "tf": "5m", "limit": 100}
+"""Shared run settings of the script goldens."""
+
+_BATCH = {
+    **_RUN,
+    "include_open": True,
+    "runs": [
+        {"script_id": "builtin:ema"},
+        {"script_id": "builtin:ema-trend-long"},
+        {"script_id": "builtin:nothing"},
+        {"script_id": "my-ema"},
+    ],
+}
+"""A batch mixing an indicator, a strategy, a missing and a tenant study."""
+
+SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
+    ("POST", "/v1/scripts", _OWNER, _script("my-ema", "indicator", _INDICATOR)),
+    ("POST", "/v1/scripts", _OWNER, _script("my-ema", "indicator", _INDICATOR)),
+    ("POST", "/v1/scripts", _OWNER, {"script_id": "x", "kind": "indicator"}),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _script("Bad Id", "gadget", _INDICATOR, surprise=1),
+    ),
+    ("POST", "/v1/scripts", _OWNER, _script("wrong", "indicator", _STRATEGY)),
+    ("POST", "/v1/scripts/validate", _OWNER, _script("x", "indicator", "def")),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script("x", "indicator", _INDICATOR),
+    ),
+    ("POST", "/v1/scripts", _OWNER, _script("my-lib", "library", _LIBRARY)),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script(
+            "uses-lib",
+            "indicator",
+            _INDICATOR,
+            libraries={"helpers": {"script_id": "my-lib", "version": 1}},
+        ),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script(
+            "uses-ema",
+            "indicator",
+            _INDICATOR,
+            libraries={"helpers": {"script_id": "my-ema", "version": 1}},
+        ),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script(
+            "uses-missing",
+            "indicator",
+            _INDICATOR,
+            libraries={"helpers": {"script_id": "my-lib", "version": 7}},
+        ),
+    ),
+    (
+        "POST",
+        "/v1/scripts/my-ema/versions",
+        _OWNER,
+        _script("my-ema", "indicator", _INDICATOR, expected_version=9),
+    ),
+    (
+        "POST",
+        "/v1/scripts/my-ema/versions",
+        _OWNER,
+        _script("my-ema", "indicator", _INDICATOR + "\n", expected_version=1),
+    ),
+    (
+        "POST",
+        "/v1/scripts/my-ema/versions",
+        _OWNER,
+        _script("my-ema", "strategy", _STRATEGY, expected_version=2),
+    ),
+    (
+        "POST",
+        "/v1/scripts/my-ema/versions",
+        _OWNER,
+        _script("other", "indicator", _INDICATOR, expected_version=2),
+    ),
+    ("GET", "/v1/scripts", _OWNER, None),
+    ("GET", "/v1/scripts?limit=1", _OWNER, None),
+    ("GET", "/v1/scripts?limit=0", _OWNER, None),
+    ("GET", "/v1/scripts", _OTHER, None),
+    ("GET", "/v1/scripts/my-ema/versions", _OWNER, None),
+    ("GET", "/v1/scripts/my-ema/versions/1", _OWNER, None),
+    ("GET", "/v1/scripts/my-ema/versions/0", _OWNER, None),
+    ("GET", "/v1/scripts/my-ema", _OTHER, None),
+    ("POST", "/v1/scripts/my-ema/run", _OWNER, _RUN),
+    ("POST", "/v1/scripts/my-lib/run", _OWNER, _RUN),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _script("declared", "indicator", _INDICATOR, declared=True),
+    ),
+    (
+        "POST",
+        "/v1/scripts/import",
+        _OWNER,
+        {"files": [{"path": "pkg/ema.py", "source": _INDICATOR}]},
+    ),
+    (
+        "POST",
+        "/v1/scripts/import",
+        _OWNER,
+        {"files": [{"path": "notes.txt", "source": "hello"}]},
+    ),
+    ("POST", "/v1/scripts/import", _OWNER, {"files": []}),
+    ("POST", "/v1/scripts", _OWNER, _script("my-strat", "strategy", _STRATEGY)),
+    (
+        "POST",
+        "/v1/strategy-activations",
+        _OWNER,
+        {
+            "script_id": "my-strat",
+            "instrument_ids": ["mock:perp:BTCUSD"],
+            "tf": "5m",
+            "mode": "PAPER",
+        },
+    ),
+    ("POST", "/v1/scripts", _OWNER, _script("my-filter", "filter", _FILTER)),
+    ("POST", "/v1/scripts/my-filter/scan", _OWNER, {"venue": "mock"}),
+    ("GET", "/v1/strategy-activations", _OWNER, None),
+    ("POST", "/v1/scripts/builtin:ema/run", _OWNER, _RUN),
+    ("POST", "/v1/scripts/run-batch", _OWNER, _BATCH),
+    ("DELETE", "/v1/scripts/my-ema", _OWNER, None),
+    ("GET", "/v1/scripts/my-ema", _OWNER, None),
+    ("DELETE", "/v1/scripts/my-ema", _OWNER, None),
+    ("GET", "/v1/scripts/my-ema/versions/2", _OWNER, None),
+    ("POST", "/v1/scripts", _OWNER, _script("my-ema", "indicator", _INDICATOR)),
+]
+"""Script API requests in order: method, path, token and JSON body."""
+
+
+def _strip(value: Any) -> Any:
+    """Drops ``created_at_ms`` and ``etag`` from a recorded body.
+
+    Args:
+        value: Decoded JSON.
+
+    Returns:
+        The value without those keys, at any depth.
+    """
+    if isinstance(value, dict):
+        return {
+            key: _strip(item)
+            for key, item in value.items()
+            if key not in {"created_at_ms", "etag", "trace_id"}
+        }
+    if isinstance(value, list):
+        return [_strip(item) for item in value]
+    return value
+
+
+def build_scripts() -> dict[str, object]:
+    """Records the scripts API on the DEMO venue in the XNYS session.
+
+    Returns:
+        ``{"now_ms", "tokens", "cases", "catalog", "stream"}``.
+    """
+    tokens = f"{_OWNER}:tenant-a:user-a,{_OTHER}:tenant-b:user-b"
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": "mock",
+            "JOSEPH_DEMO_ONLY": "true",
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+            "JOSEPH_STRATEGY_ACTIVATIONS_ENABLED": "false",
+            "JOSEPH_SCRIPT_RUNTIME": "disabled",
+            "JOSEPH_SCRIPT_PLUGIN_PACKAGES": "none",
+            "JOSEPH_DEV_TOKENS": tokens,
+        }
+    )
+    now_ms = DEMO_CLOCKS["in_session"]
+    container = bootstrap.build_container(
+        settings, clock=clock.ManualClock(now_ms)
+    )
+    app = bootstrap.create_application(container)
+    cases = []
+    with testclient.TestClient(app) as client:
+        for method, path, token, body in SCRIPT_CASES:
+            response = client.request(
+                method,
+                path,
+                headers={"Authorization": f"Bearer {token}"},
+                json=body,
+            )
+            recorded: dict[str, object] = {"status": response.status_code}
+            if response.content:
+                recorded["body"] = _strip(response.json())
+            cases.append(
+                {
+                    "method": method,
+                    "path": path,
+                    "token": token,
+                    "request": body,
+                    **recorded,
+                }
+            )
+        owner = {"Authorization": f"Bearer {_OWNER}"}
+        catalog = client.get("/v1/scripts/catalog", headers=owner)
+        catalog.raise_for_status()
+        stream = client.post(
+            "/v1/scripts/run-batch/stream", headers=owner, json=_BATCH
+        )
+        stream.raise_for_status()
+        frames = [json.loads(line) for line in stream.text.splitlines()]
+    frames.sort(key=lambda frame: frame["index"])
+    return {
+        "now_ms": now_ms,
+        "tokens": tokens,
+        "cases": cases,
+        "catalog": catalog.json(),
+        "stream": {
+            "request": _BATCH,
+            "content_type": stream.headers["content-type"],
+            "frames": _strip(frames),
+        },
+    }
+
+
 def build() -> dict[str, object]:
     """Runs the Python application over the fixtures and collects goldens.
 
@@ -366,9 +739,14 @@ def build() -> dict[str, object]:
                 "candles-error-cases.json": _cases(
                     client, "/v1/candles", CANDLE_CASES
                 ),
+                "candles-aggregated-cases.json": _cases(
+                    client, "/v1/candles", AGGREGATED_CASES
+                ),
             }
     documents["candle-batch-split.json"] = _batch_roundtrip()
     documents["demo-venue.json"] = build_demo()
+    documents["scripts-cases.json"] = build_scripts()
+    documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {
         "now_ms": NOW_MS,
         "stale_after_ms": settings.snapshot_stale_after_ms,

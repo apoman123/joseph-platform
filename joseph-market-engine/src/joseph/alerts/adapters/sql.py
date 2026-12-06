@@ -16,6 +16,7 @@ from typing import Any
 import sqlalchemy as sa
 
 from joseph.alerts.domain import model
+from joseph.platform import db
 from joseph.signals.domain import signal as signal_domain
 
 METADATA = sa.MetaData()
@@ -177,36 +178,41 @@ class SqlOutbox:
         """
         self.engine = engine
 
-    def enqueue(self, record: model.DeliveryRecord) -> bool:
+    def enqueue(
+        self,
+        record: model.DeliveryRecord,
+        connection: sa.Connection | None = None,
+    ) -> bool:
         """Adds a delivery unless its idempotency key exists.
 
         Args:
             record: Pending delivery.
+            connection: Open transaction on this database to join, or None
+                for a transaction of its own.
 
         Returns:
             True when added, False when the idempotency key or delivery id
             already exists.
         """
+        values = {
+            "delivery_id": record.delivery_id,
+            "idempotency_key": record.idempotency_key,
+            "tenant_id": record.tenant_id,
+            "channel": record.channel.value,
+            "target": record.target,
+            "payload_json": json.dumps(dict(record.payload), sort_keys=True),
+            "status": record.status.value,
+            "attempts": record.attempts,
+            "next_attempt_ms": record.next_attempt_ms,
+            "last_error": record.last_error,
+            "created_at_ms": record.created_at_ms,
+            "delivered_at_ms": record.delivered_at_ms,
+        }
+        if connection is not None:
+            return db.insert_or_ignore(connection, OUTBOX, values)
         try:
             with self.engine.begin() as conn:
-                conn.execute(
-                    OUTBOX.insert().values(
-                        delivery_id=record.delivery_id,
-                        idempotency_key=record.idempotency_key,
-                        tenant_id=record.tenant_id,
-                        channel=record.channel.value,
-                        target=record.target,
-                        payload_json=json.dumps(
-                            dict(record.payload), sort_keys=True
-                        ),
-                        status=record.status.value,
-                        attempts=record.attempts,
-                        next_attempt_ms=record.next_attempt_ms,
-                        last_error=record.last_error,
-                        created_at_ms=record.created_at_ms,
-                        delivered_at_ms=record.delivered_at_ms,
-                    )
-                )
+                conn.execute(OUTBOX.insert().values(**values))
         except sa.exc.IntegrityError:
             return False
         return True

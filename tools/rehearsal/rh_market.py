@@ -44,11 +44,13 @@ TF_MS = {
 """Timeframes the plans use, in milliseconds."""
 DAY_MS = 86_400_000
 KNOWN_DIFFERENCES = {("kraken", "trade_count")}
-"""``(venue, field)`` pairs where the services differ by design: the Rust
-Kraken adapter keeps the trade count of Kraken's OHLC rows, Python's drops
-it."""
-KNOWN_UNSUPPORTED = {("coinbase", "4h")}
-"""``(venue, timeframe)`` pairs Python aggregates and Rust does not serve."""
+"""``(venue, field)`` pairs allowed to differ: both services now keep the
+trade count of Kraken's OHLC rows, but the seed's reference history was
+recorded by a Python service that dropped it."""
+KNOWN_UNSUPPORTED: set[tuple[str, str]] = set()
+"""``(venue, timeframe)`` pairs one service serves and the other does not;
+none since the Rust service folds timeframes a venue lacks (Coinbase
+``4h``)."""
 CONTRACT_ID = re.compile(
     r"^[a-z]+:(perp|spot|future|stock|etf|rate):[A-Za-z0-9._/-]{1,64}$"
 )

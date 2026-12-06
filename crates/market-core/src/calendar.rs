@@ -255,20 +255,10 @@ pub struct ExchangeCalendar {
 
 /// Returns the bar length of an intraday `timeframe`, or None for 1d, 1w and 1M.
 pub const fn intraday_ms(timeframe: Timeframe) -> Option<u64> {
-    Some(match timeframe {
-        Timeframe::Minute => 60_000,
-        Timeframe::ThreeMinutes => 180_000,
-        Timeframe::FiveMinutes => 300_000,
-        Timeframe::FifteenMinutes => 900_000,
-        Timeframe::ThirtyMinutes => 1_800_000,
-        Timeframe::Hour => 3_600_000,
-        Timeframe::TwoHours => 7_200_000,
-        Timeframe::FourHours => 14_400_000,
-        Timeframe::SixHours => 21_600_000,
-        Timeframe::EightHours => 28_800_000,
-        Timeframe::TwelveHours => 43_200_000,
-        Timeframe::Day | Timeframe::Week | Timeframe::Month => return None,
-    })
+    match timeframe {
+        Timeframe::Day | Timeframe::Week | Timeframe::Month => None,
+        _ => timeframe.duration_ms(),
+    }
 }
 
 /// Returns the rank of `timeframe` from shortest to longest.

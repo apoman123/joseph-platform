@@ -4,11 +4,14 @@
 pub mod alerts;
 pub mod api;
 pub mod cache;
+pub mod catalog;
+pub mod cors;
 pub mod demo;
 pub mod fixture;
 pub mod metrics;
 mod orderbook;
 pub mod scripts;
+pub mod venue_status;
 
 use api::{V1, V1Options};
 use axum::{
@@ -137,6 +140,28 @@ pub fn app_with(
         .route("/health", get(health))
         .route("/metrics", get(metrics::endpoint))
         .route("/v1/venues", get(api::venues::list))
+        .route(
+            "/v1/scripts",
+            get(api::scripts::list).post(api::scripts::create),
+        )
+        .route("/v1/scripts/import", post(api::scripts::import))
+        .route("/v1/scripts/validate", post(api::scripts::validate))
+        .route(
+            "/v1/scripts/run-batch/stream",
+            post(api::scripts::stream_batch),
+        )
+        .route(
+            "/v1/scripts/{script_id}",
+            get(api::scripts::get_script).delete(api::scripts::archive),
+        )
+        .route(
+            "/v1/scripts/{script_id}/versions",
+            get(api::scripts::versions).post(api::scripts::save_version),
+        )
+        .route(
+            "/v1/scripts/{script_id}/versions/{version}",
+            get(api::scripts::get_version),
+        )
         .route("/v1/scripts/catalog", get(api::scripts::catalog))
         .route(
             "/v1/scripts/catalog/{script_id}",

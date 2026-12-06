@@ -1,6 +1,7 @@
 name: Deploy with docker compose over SSH
 description: >
-  Copies deploy/docker-compose.yml to the target host, logs the host in to
+  Copies deploy/docker-compose.yml and deploy/postgres/ (the database
+  initialization) to the target host, logs the host in to
   GHCR with the workflow token, pulls the requested image tag, restarts the
   stack and waits for every health URL. The host keeps its own deploy .env
   (secrets never leave the server). All inputs reach the shell through
@@ -28,6 +29,8 @@ runs:
         install -m 700 -d ~/.ssh
         printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
         printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+    # The compose file mounts ./postgres/initdb, which creates the engines'
+    # databases on the first start of the postgres-data volume.
     - name: Upload compose file
       shell: bash
       env:
@@ -36,6 +39,8 @@ runs:
       run: |
         scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
           deploy/docker-compose.yml "$TARGET:$DEPLOY_DIR/docker-compose.yml"
+        scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -r \
+          deploy/postgres "$TARGET:$DEPLOY_DIR/"
     - name: Pull and restart
       shell: bash
       env:

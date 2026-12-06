@@ -79,7 +79,7 @@ impl MarketDataPort for ScriptedProvider {
             return Err(MarketError::InvalidRequest("unrouted venue"));
         }
         Ok(Capabilities {
-            timeframes: &Timeframe::ALL,
+            timeframes: &Timeframe::KLINES,
             history_page: 5_000,
             live: LiveMode::NativeWebSocket,
         })

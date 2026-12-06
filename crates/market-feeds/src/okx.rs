@@ -128,7 +128,7 @@ fn bar(timeframe: Timeframe) -> Option<&'static str> {
         Timeframe::Day => "1Dutc",
         Timeframe::Week => "1Wutc",
         Timeframe::Month => "1Mutc",
-        Timeframe::EightHours => return None,
+        _ => return None,
     })
 }
 

@@ -19,7 +19,9 @@ Run it from the repository root, for example::
         dump crates/market-store/fixtures/python-market.sql
 
 The dataset lives in ``crates/market-store/fixtures/compat-dataset.json``;
-signal bodies come from the contract fixture ``signal.fixture.json``.
+signal bodies come from the contract fixture ``signal.fixture.json``. Its
+``scripts`` rows are tenant script versions (``python_script_versions``),
+the head ones also visible (``python_script_heads``).
 """
 
 from __future__ import annotations
@@ -38,12 +40,15 @@ import sqlalchemy as sa
 from joseph.alerts.adapters import sql as alert_sql
 from joseph.alerts.domain import model
 from joseph.domain import decimals
+from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.domain import market
 from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.adapters import bar_archive_sql
 from joseph.platform import db
+from joseph.scripts import models as script_models
+from joseph.scripts import repository as script_repository
 from joseph.signals.adapters import sql as signal_sql
 from joseph.signals.app import ports as signal_ports
 from joseph.signals.domain import signal as signal_domain
@@ -208,7 +213,77 @@ def write(path: pathlib.Path) -> None:
     for body in _signal_bodies(dataset):
         if not signals.add(signal_domain.Signal.from_contract(body)):
             sys.exit(f"duplicate signal {body['signal_id']}")
+    script_repository.ScriptRepository(engine)
+    with engine.begin() as connection:
+        for row in dataset["scripts"]:
+            version = script_models.ScriptVersion.model_validate(row["body"])
+            key = {
+                "tenant_id": row["tenant_id"],
+                "script_id": version.script_id,
+                "version": version.version,
+            }
+            connection.execute(
+                script_repository.VERSIONS.insert().values(
+                    **key, body_json=version.model_dump_json()
+                )
+            )
+            if row["head"]:
+                connection.execute(
+                    script_repository.HEADS.insert().values(**key)
+                )
     engine.dispose()
+
+
+def _verify_scripts(engine: sa.Engine, dataset: Mapping[str, Any]) -> list[str]:
+    """Reads the tenant script versions with the Python repository.
+
+    Args:
+        engine: Database.
+        dataset: Shared dataset.
+
+    Returns:
+        Every difference found.
+    """
+    scripts = script_repository.ScriptRepository(engine)
+    problems: list[str] = []
+    heads: dict[tuple[str, str], int] = {}
+    for row in dataset["scripts"]:
+        version = script_models.ScriptVersion.model_validate(row["body"])
+        tenant = row["tenant_id"]
+        label = f"script {tenant}/{version.script_id} v{version.version}"
+        problems += _expect(
+            label,
+            scripts.get(tenant, version.script_id, version.version),
+            version,
+        )
+        if row["head"]:
+            heads[(tenant, version.script_id)] = version.version
+            problems += _expect(
+                f"{label} head", scripts.get(tenant, version.script_id), version
+            )
+    try:
+        scripts.get("tenant-01", "old-lib")
+        problems.append("archived script old-lib has a head")
+    except errors.NotFoundError:
+        pass
+    problems += _expect(
+        "visible scripts",
+        [(item.script_id, item.version) for item in scripts.list("tenant-01")],
+        sorted(
+            (script_id, number)
+            for (tenant, script_id), number in heads.items()
+            if tenant == "tenant-01"
+        ),
+    )
+    problems += _expect(
+        "version history",
+        [
+            item.version
+            for item in scripts.list("tenant-01", script_id="close-plot")
+        ],
+        [2, 1],
+    )
+    return problems
 
 
 def _expect(label: str, actual: object, expected: object) -> list[str]:
@@ -288,6 +363,7 @@ def verify(path: pathlib.Path) -> None:
             )
         ],
     )
+    problems += _verify_scripts(engine, dataset)
     engine.dispose()
     if problems:
         sys.exit("\n".join(problems))

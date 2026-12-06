@@ -1,4 +1,6 @@
-# Optional isolated Python execution. Build the trusted runner first:
+# Optional isolated Python execution, for the Python or the Rust Market
+# service (docker-compose.rust-market-service.yml), which read the same
+# settings and default socket path. Build the trusted runner first:
 #   make script-runner
 # Set DOCKER_GID to the daemon socket's numeric group, then add this overlay
 # to the normal compose command. Access to this socket is privileged; use a

@@ -1,0 +1,256 @@
+# Copyright 2026 Joseph Platform contributors
+# SPDX-License-Identifier: MIT
+
+r"""Records the Python Market's venue instrument listings for the Rust port.
+
+Runs each venue adapter's ``list_instruments`` (the path the instrument
+registry refreshes) against recorded venue responses, with no network and a
+fixed clock, and writes the contract ``Instrument`` bodies to
+``crates/market-feeds/fixtures/listings/{venue}.json``. The Rust listing
+parsers must produce the same bodies from the same responses.
+
+Inputs: the Binance USD-M and Hyperliquid recordings under
+``joseph-market-engine/fixtures/venues`` and the Bybit, OKX, Coinbase and
+Kraken samples under ``crates/market-feeds/fixtures``.
+
+Run from the repository root::
+
+    uv run --project joseph-market-engine \
+        python tools/market_listing_goldens.py
+    uv run --project joseph-market-engine \
+        python tools/market_listing_goldens.py --check
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import pathlib
+import sys
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+
+from joseph.domain import clock
+from joseph.domain import instruments
+from joseph.market_data.adapters import base
+from joseph.market_data.adapters import binance
+from joseph.market_data.adapters import factory
+from joseph.market_data.adapters import http
+from joseph.market_data.adapters import hyperliquid
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PYTHON_VENUES = ROOT / "joseph-market-engine" / "fixtures" / "venues"
+RUST_FIXTURES = ROOT / "crates" / "market-feeds" / "fixtures"
+OUT = RUST_FIXTURES / "listings"
+NOW_MS = 1_795_277_530_000
+"""Fixed fetch time stamped on every instrument."""
+
+Handler = Callable[[httpx.Request], httpx.Response]
+"""Answers one mocked venue request."""
+
+
+def _load(path: pathlib.Path) -> Any:
+    """Reads a recorded JSON response.
+
+    Args:
+        path: Fixture file.
+
+    Returns:
+        Parsed JSON.
+    """
+    return json.loads(path.read_text())
+
+
+def _binance(request: httpx.Request) -> httpx.Response:
+    """Answers the Binance USD-M listing endpoints.
+
+    Args:
+        request: Request to ``fapi.binance.com``.
+
+    Returns:
+        The recorded ``exchangeInfo`` or ``fundingInfo``.
+    """
+    names = {
+        "/fapi/v1/exchangeInfo": "exchange_info",
+        "/fapi/v1/fundingInfo": "funding_info",
+    }
+    name = names[request.url.path]
+    return httpx.Response(
+        200, json=_load(PYTHON_VENUES / "binance" / f"{name}.json")
+    )
+
+
+def _bybit(request: httpx.Request) -> httpx.Response:
+    """Answers Bybit ``instruments-info`` pages by category and cursor.
+
+    Args:
+        request: Request to ``api.bybit.com``.
+
+    Returns:
+        The sample page.
+    """
+    assert request.url.path == "/v5/market/instruments-info"  # noqa: S101 - fixture guard.
+    category = request.url.params["category"]
+    page = "_page2" if request.url.params.get("cursor") == "page2" else ""
+    return httpx.Response(
+        200,
+        json=_load(
+            RUST_FIXTURES / "bybit" / f"instruments_{category}{page}.json"
+        ),
+    )
+
+
+def _okx(request: httpx.Request) -> httpx.Response:
+    """Answers the OKX spot instrument list.
+
+    Args:
+        request: Request to ``www.okx.com``.
+
+    Returns:
+        The sample list.
+    """
+    assert request.url.path == "/api/v5/public/instruments"  # noqa: S101 - fixture guard.
+    return httpx.Response(
+        200, json=_load(RUST_FIXTURES / "okx" / "instruments_spot.json")
+    )
+
+
+def _coinbase(request: httpx.Request) -> httpx.Response:
+    """Answers the Coinbase Exchange product list.
+
+    Args:
+        request: Request to ``api.exchange.coinbase.com``.
+
+    Returns:
+        The sample products.
+    """
+    assert request.url.path == "/products"  # noqa: S101 - fixture guard.
+    return httpx.Response(
+        200, json=_load(RUST_FIXTURES / "coinbase" / "products.json")
+    )
+
+
+def _kraken(request: httpx.Request) -> httpx.Response:
+    """Answers the Kraken asset pairs.
+
+    Args:
+        request: Request to ``api.kraken.com``.
+
+    Returns:
+        The sample pairs.
+    """
+    assert request.url.path == "/0/public/AssetPairs"  # noqa: S101 - fixture guard.
+    return httpx.Response(
+        200, json=_load(RUST_FIXTURES / "kraken" / "asset_pairs_all.json")
+    )
+
+
+def _hyperliquid(request: httpx.Request) -> httpx.Response:
+    """Answers Hyperliquid ``POST /info`` metadata requests.
+
+    Args:
+        request: Request to ``api.hyperliquid.xyz``.
+
+    Returns:
+        The recorded reply of the request type (and dex).
+    """
+    body = json.loads(request.content)
+    kind = str(body["type"])
+    names = {
+        "perpDexs": "perp_dexs",
+        "perpCategories": "perp_categories",
+        "spotMeta": "spot_meta",
+    }
+    if kind == "metaAndAssetCtxs":
+        dex = body.get("dex")
+        name = f"meta_and_asset_ctxs_{dex}" if dex else "meta_and_asset_ctxs"
+    else:
+        name = names[kind]
+    return httpx.Response(
+        200, json=_load(PYTHON_VENUES / "hyperliquid" / f"{name}.json")
+    )
+
+
+def _adapter(
+    venue: instruments.Venue, handler: Handler
+) -> base.BaseVenueAdapter:
+    """Builds the production adapter of a venue over a mocked transport.
+
+    Args:
+        venue: Venue.
+        handler: Mocked venue.
+
+    Returns:
+        The adapter at the fixed clock.
+    """
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    fixed = clock.ManualClock(NOW_MS)
+    if venue is instruments.Venue.BINANCE:
+        return binance.BinanceAdapter(
+            http.VenueHttp(venue, binance.REST_URL, client=client), fixed
+        )
+    if venue is instruments.Venue.HYPERLIQUID:
+        return hyperliquid.HyperliquidAdapter(
+            http.VenueHttp(venue, hyperliquid.REST_URL, client=client), fixed
+        )
+    adapter_class, url = factory.PUBLIC_VENUES[venue]
+    return adapter_class(http.VenueHttp(venue, url, client=client), fixed)
+
+
+VENUES: dict[instruments.Venue, Handler] = {
+    instruments.Venue.BINANCE: _binance,
+    instruments.Venue.BYBIT: _bybit,
+    instruments.Venue.OKX: _okx,
+    instruments.Venue.COINBASE: _coinbase,
+    instruments.Venue.KRAKEN: _kraken,
+    instruments.Venue.HYPERLIQUID: _hyperliquid,
+}
+"""Mocked venue of each listed venue."""
+
+
+async def build() -> dict[str, object]:
+    """Lists every venue's instruments with its Python adapter.
+
+    Returns:
+        File name to its contract ``Instrument`` bodies, in listing order.
+    """
+    documents: dict[str, object] = {}
+    for venue, handler in VENUES.items():
+        rows = await _adapter(venue, handler).list_instruments()
+        documents[f"{venue.value}.json"] = {
+            "as_of_ms": NOW_MS,
+            "instruments": [row.to_contract() for row in rows],
+        }
+    return documents
+
+
+def main() -> int:
+    """Writes the goldens, or with ``--check`` compares them.
+
+    Returns:
+        Process exit status: 1 when ``--check`` finds a difference.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    stale = []
+    for name, document in asyncio.run(build()).items():
+        text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+        path = OUT / name
+        if args.check:
+            if not path.exists() or path.read_text() != text:
+                stale.append(name)
+        else:
+            path.write_text(text)
+    if stale:
+        print("stale goldens: " + ", ".join(stale), file=sys.stderr)  # noqa: T201 - CLI script output
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

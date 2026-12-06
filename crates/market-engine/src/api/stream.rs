@@ -760,8 +760,11 @@ pub struct StreamQuery {
     token: Option<String>,
 }
 
-/// Upgrades a same-origin browser or native client connection with bounded
+/// Upgrades a native client, a same-origin browser page or a page of an
+/// allowed origin (`V1::stream_origins`, the Terminal's) with bounded
 /// messages, authenticating its optional `?token=` before the session starts.
+/// Other browser origins are refused, so a foreign page cannot ride a
+/// viewer's session.
 pub async fn upgrade(
     State(v1): State<Arc<V1>>,
     headers: HeaderMap,
@@ -777,7 +780,12 @@ pub async fn upgrade(
                 .strip_prefix("http://")
                 .or_else(|| value.strip_prefix("https://"))
         });
-        if host.is_none() || host != authority {
+        let listed = origin.to_str().ok().is_some_and(|value| {
+            v1.stream_origins
+                .iter()
+                .any(|allowed| allowed == "*" || allowed == value)
+        });
+        if !listed && (host.is_none() || host != authority) {
             return StatusCode::FORBIDDEN.into_response();
         }
     }

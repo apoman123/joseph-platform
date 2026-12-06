@@ -3,9 +3,10 @@
 //! `GET /v1/venues`: the contract `VenueStatusList`, each venue's
 //! capabilities and feed health, as the Python service lists them.
 //!
-//! Venues report through a [`VenueStatusPort`]. Only venues with one are
-//! listed: the DEMO venue reports its capabilities, the live adapters have no
-//! capability tables in Rust yet.
+//! Venues report through a [`VenueStatusPort`]: the DEMO venue, and every
+//! enabled keyless crypto venue through [`crate::venue_status::LiveVenue`]
+//! with its observed feed health. Exchange and rate venues are not listed
+//! yet.
 
 use super::V1;
 use axum::{Json, extract::State};

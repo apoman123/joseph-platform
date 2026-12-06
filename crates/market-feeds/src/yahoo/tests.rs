@@ -444,7 +444,7 @@ async fn intraday_history_follows_the_session_grid() {
     let capabilities = source
         .capabilities(&"nyse:etf:SPY".parse().unwrap())
         .unwrap();
-    assert_eq!(capabilities.timeframes, Timeframe::ALL);
+    assert_eq!(capabilities.timeframes, Timeframe::KLINES);
     assert!(
         source
             .capabilities(&"binance:spot:BTCUSDT".parse().unwrap())

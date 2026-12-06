@@ -1,0 +1,650 @@
+[
+  {
+    "venue": "binance",
+    "display_name": "Binance USDⓈ-M",
+    "market_types": [
+      "perp"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": true,
+      "native_ws_trades": true,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": true,
+      "funding": true,
+      "trades_history": true,
+      "taker_volume": true,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s",
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s"
+    ],
+    "aggregated_timeframes": [
+      "10m",
+      "45m",
+      "8h"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Kline and aggTrade WebSockets use the /market/ws route.",
+      "Seconds bars are built from aggTrades; the REST history reaches back 48 hours and trade_count is null (fills are aggregated).",
+      "Depth streams are not wired yet.",
+      "Open interest is per symbol (no bulk endpoint).",
+      "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 8h from 4h. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/",
+    "verified_at_ms": 1795351391000
+  },
+  {
+    "venue": "bybit",
+    "display_name": "Bybit",
+    "market_types": [
+      "spot",
+      "perp",
+      "future"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": true,
+      "native_ws_trades": false,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": false,
+      "funding": false,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [],
+    "aggregated_timeframes": [
+      "10m",
+      "45m",
+      "8h"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Public v5 data; no API key.",
+      "Spot ids carry an S_ prefix and inverse contracts an I_ prefix, because Bybit reuses symbols across categories.",
+      "Inverse volume is the native turnover (base coin).",
+      "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 8h from 4h. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://bybit-exchange.github.io/docs/v5/intro",
+    "verified_at_ms": null
+  },
+  {
+    "venue": "okx",
+    "display_name": "OKX",
+    "market_types": [
+      "spot"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": false,
+      "native_ws_trades": false,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": false,
+      "funding": false,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [],
+    "aggregated_timeframes": [
+      "10m",
+      "45m",
+      "8h"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Public v5 spot data; no API key.",
+      "Live prices are REST polling (labelled POLL); no exchange WebSocket is opened.",
+      "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 8h from 4h. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://www.okx.com/docs-v5/en/",
+    "verified_at_ms": null
+  },
+  {
+    "venue": "coinbase",
+    "display_name": "Coinbase Exchange",
+    "market_types": [
+      "spot"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": false,
+      "native_ws_trades": false,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": false,
+      "funding": false,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [],
+    "aggregated_timeframes": [
+      "3m",
+      "10m",
+      "30m",
+      "45m",
+      "2h",
+      "4h",
+      "8h",
+      "12h",
+      "1w",
+      "1M"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Public Exchange REST data; no API key.",
+      "Live prices are REST polling (labelled POLL); no exchange WebSocket is opened.",
+      "Intervals without trades have no candle.",
+      "Aggregated by the engine, equal to native bars: 3m from 1m, 10m from 5m, 30m from 15m, 45m from 15m, 2h from 1h, 4h from 1h, 8h from 1h, 12h from 6h, 1w from 1d, 1M from 1d. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://docs.cdp.coinbase.com/exchange/introduction/welcome",
+    "verified_at_ms": null
+  },
+  {
+    "venue": "kraken",
+    "display_name": "Kraken",
+    "market_types": [
+      "spot"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": false,
+      "native_ws_trades": false,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": false,
+      "funding": false,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [],
+    "aggregated_timeframes": [
+      "3m",
+      "10m",
+      "45m",
+      "2h",
+      "6h",
+      "8h",
+      "12h",
+      "1w",
+      "1M"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Public spot data; no API key.",
+      "Live prices are REST polling (labelled POLL); no exchange WebSocket is opened.",
+      "Only the newest 720 candles of each interval are available; older history is missing.",
+      "Weekly bars open on Thursdays and are not offered.",
+      "Aggregated by the engine, equal to native bars: 3m from 1m, 10m from 5m, 45m from 15m, 2h from 1h, 6h from 1h, 8h from 4h, 12h from 4h, 1w from 1d, 1M from 1d. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://docs.kraken.com/api/docs/rest-api/get-ohlc-data",
+    "verified_at_ms": null
+  },
+  {
+    "venue": "hyperliquid",
+    "display_name": "Hyperliquid",
+    "market_types": [
+      "perp"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": true,
+      "native_ws_trades": true,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": true,
+      "funding": true,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s",
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s"
+    ],
+    "aggregated_timeframes": [
+      "10m",
+      "45m",
+      "6h",
+      "8h",
+      "1w",
+      "1M"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "HIP-3 builder dex perps are listed as hyperliquid:perp:{dex}/{COIN} (venue name {dex}:{COIN}); their asset class comes from perpCategories, else UNKNOWN.",
+      "No last-trade price in asset contexts; `last` is null.",
+      "The venue's weekly candles start Thursday and it has no 6h, so neither is used natively.",
+      "The venue's 1M interval is 30-day epoch buckets, not calendar months, so it is never relabelled as 1M.",
+      "Tick size is derived from the 5-significant-figure rule; integer prices are always valid, so it is at most 1.",
+      "Seconds bars are built from the live trade stream only (no public trade history; the S3 archive is requester-pays and needs AWS credentials); outages are recorded as gaps unless the 30-trade replay on resubscribe overlaps.",
+      "Klines publish no taker buy volume (taker_volume is false); seconds bars built from trades do carry it.",
+      "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 6h from 2h, 8h from 4h, 1w from 1d, 1M from 1d. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api",
+    "verified_at_ms": 1795351391000
+  },
+  {
+    "venue": "bitget",
+    "display_name": "Bitget Futures",
+    "market_types": [
+      "perp"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": true,
+      "native_ws_trades": true,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": true,
+      "funding": true,
+      "trades_history": true,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s",
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s"
+    ],
+    "aggregated_timeframes": [
+      "10m",
+      "45m",
+      "8h"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "USDT-FUTURES product line only (v2 mix API).",
+      "UTC granularities (1Dutc, 1Wutc, 1Mutc, 6Hutc, 12Hutc) are used.",
+      "RWA contracts are flagged by isRwa; equities are not distinguished from other RWA.",
+      "Seconds bars are built from public trades; the REST history reaches back 90 days.",
+      "Klines publish no taker buy volume (taker_volume is false); seconds bars built from trades do carry it.",
+      "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 8h from 4h. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://www.bitget.com/api-doc/contract/intro",
+    "verified_at_ms": 1795351391000
+  },
+  {
+    "venue": "deriv",
+    "display_name": "Deriv",
+    "market_types": [
+      "spot"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": true,
+      "native_ws_trades": false,
+      "native_ws_book": false,
+      "book_snapshot": false,
+      "open_interest": false,
+      "funding": false,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [],
+    "aggregated_timeframes": [
+      "45m",
+      "6h",
+      "12h",
+      "1w",
+      "1M"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Public reference quotes for FX, commodities, indices and crypto; no API key.",
+      "Deriv reports no exchange volume: candle volume is zero.",
+      "Quiet or closed intervals have no candle.",
+      "History requests share a bounded pool of reusable WebSocket connections.",
+      "Aggregated by the engine, equal to native bars: 45m from 15m, 6h from 2h, 12h from 4h, 1w from 1d, 1M from 1d. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://developers.deriv.com/docs/data/ticks-history/",
+    "verified_at_ms": null
+  },
+  {
+    "venue": "mexc",
+    "display_name": "MEXC Futures",
+    "market_types": [
+      "perp"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": true,
+      "native_ws_trades": true,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": true,
+      "funding": true,
+      "trades_history": false,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s",
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s"
+    ],
+    "aggregated_timeframes": [
+      "3m",
+      "10m",
+      "45m",
+      "2h",
+      "6h",
+      "8h",
+      "12h"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Volumes and depth converted from contracts via contractSize.",
+      "Funding interval is per contract (collectCycle) and only known after a funding request.",
+      "API trading eligibility is verified per account in the execution engine.",
+      "Seconds bars are built from the live deal stream only: the deals endpoint has no time range and no public trade archive exists, so seconds history exists only where the engine recorded the stream and outages are gaps.",
+      "Klines publish no taker buy volume (taker_volume is false); seconds bars built from trades do carry it.",
+      "Streams use the Protobuf WebSocket pushes (Trans-Protocol=Protobuf). MEXC migrates futures market data from JSON to Protobuf by 2026-12-01 10:00 UTC.",
+      "Aggregated by the engine, equal to native bars: 3m from 1m, 10m from 5m, 45m from 15m, 2h from 1h, 6h from 1h, 8h from 4h, 12h from 4h. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://www.mexc.com/api-docs/futures/integration-guide",
+    "verified_at_ms": 1795351391000
+  },
+  {
+    "venue": "lighter",
+    "display_name": "Lighter",
+    "market_types": [
+      "perp"
+    ],
+    "market_data": {
+      "rest_history": true,
+      "native_ws_candles": false,
+      "native_ws_trades": true,
+      "native_ws_book": true,
+      "book_snapshot": true,
+      "open_interest": true,
+      "funding": true,
+      "trades_history": true,
+      "taker_volume": false,
+      "trade_delta": false,
+      "classified_delta": false
+    },
+    "timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s",
+      "1m",
+      "3m",
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "45m",
+      "1h",
+      "2h",
+      "4h",
+      "6h",
+      "8h",
+      "12h",
+      "1d",
+      "1w",
+      "1M"
+    ],
+    "trade_built_timeframes": [
+      "1s",
+      "5s",
+      "15s",
+      "30s"
+    ],
+    "aggregated_timeframes": [
+      "3m",
+      "10m",
+      "45m",
+      "2h",
+      "6h",
+      "8h",
+      "1w",
+      "1M"
+    ],
+    "calendar": "24x7",
+    "data_delay_ms": null,
+    "requires_credentials": false,
+    "credentials_configured": true,
+    "notes": [
+      "Native WebSocket candles are not wired (the venue channel exists); AUTO polls REST for minute and longer bars.",
+      "Funding is the last settled hourly rate.",
+      "Asset class is not published (treated as UNKNOWN).",
+      "3m, 2h, 6h, 1w and 1M candles are not published by the venue.",
+      "Trade history reaches back only about 53 minutes; older seconds bars exist only where the engine recorded trades.",
+      "Klines publish no taker buy volume (taker_volume is false); seconds bars built from trades do carry it.",
+      "Aggregated by the engine, equal to native bars: 3m from 1m, 10m from 5m, 45m from 15m, 2h from 1h, 6h from 1h, 8h from 4h, 1w from 1d, 1M from 1d. A period missing a child bar is reported as a gap."
+    ],
+    "docs_url": "https://docs.lighter.xyz/api",
+    "verified_at_ms": 1795351391000
+  }
+]

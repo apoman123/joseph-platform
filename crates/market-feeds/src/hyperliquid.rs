@@ -92,13 +92,13 @@ impl Default for HyperliquidEndpoints {
 
 /// Bounded `POST /info` client shared by history and live confirmation.
 #[derive(Clone)]
-struct Info {
+pub(crate) struct Info {
     /// Shared bounded HTTP client.
     http: reqwest::Client,
     /// Full `/info` URL.
     url: String,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl Info {
@@ -128,9 +128,9 @@ impl Info {
 /// Converts Hyperliquid candles, funding and books to Joseph v1 objects.
 pub struct Hyperliquid {
     /// REST client.
-    info: Info,
+    pub(crate) info: Info,
     /// Configured venue endpoints.
-    endpoints: HyperliquidEndpoints,
+    pub(crate) endpoints: HyperliquidEndpoints,
 }
 
 /// Longest coin name accepted, on the main dex or after a HIP-3 dex.
@@ -194,7 +194,7 @@ fn interval(timeframe: Timeframe) -> Result<&'static str, MarketError> {
         Timeframe::FourHours => "4h",
         Timeframe::TwelveHours => "12h",
         Timeframe::Day => "1d",
-        Timeframe::SixHours | Timeframe::EightHours | Timeframe::Week | Timeframe::Month => {
+        _ => {
             return Err(MarketError::InvalidRequest(
                 "timeframe is not offered by the venue",
             ));

@@ -12,6 +12,9 @@ dependencies = [
   "httpx>=0.27,<1",
   "websockets>=13,<18",
   "sqlalchemy>=2.0,<3",
+  # PostgreSQL driver of the default deployment (postgresql+psycopg://
+  # URLs). LGPL-3.0, used unmodified; the binary wheel bundles libpq.
+  "psycopg[binary]>=3.2,<4",
   # IANA time zones of exchange sessions; zoneinfo falls back to this
   # package where the OS has no time zone database.
   "tzdata>=2025.1",

@@ -108,7 +108,8 @@ timeframe and provenance details.
 
 Needs Docker Engine, Docker Compose v2, GNU Make, and Python 3 for the
 one-time configuration step. Do not run `make dev` on the same ports.
-The stack runs market :8000, execution :8100, and web :3000. Python runner
+The stack runs market :8000, execution :8100, web :3000 and PostgreSQL 17,
+which holds both engines' data on the `postgres-data` volume. Python runner
 containers start for individual script requests and are removed afterward;
 they are not a fourth persistent service.
 
@@ -130,6 +131,9 @@ settings = {
     "JOSEPH_SERVICE_TOKEN": secrets.token_urlsafe(32),
     "JOSEPH_VAULT_MASTER_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
     "JOSEPH_PREVIEW_SECRET": secrets.token_urlsafe(32),
+    "POSTGRES_PASSWORD": secrets.token_hex(32),
+    "JOSEPH_MARKET_DB_PASSWORD": secrets.token_hex(32),
+    "JOSEPH_EXECUTION_DB_PASSWORD": secrets.token_hex(32),
     "JOSEPH_SCRIPT_RUNTIME": "docker",
     "JOSEPH_LIVE_TRADING_ENABLED": "false",
 }
@@ -151,7 +155,12 @@ PY
 ```
 
 For an **existing installation**, keep its vault key and other working
-credentials. Set `JOSEPH_SCRIPT_RUNTIME=docker` in `deploy/.env` to enable
+credentials. Add `POSTGRES_PASSWORD`, `JOSEPH_MARKET_DB_PASSWORD` and
+`JOSEPH_EXECUTION_DB_PASSWORD` to `deploy/.env` (random letters and digits,
+`python3 -c "import secrets;print(secrets.token_hex(32))"`); an installation
+that ran on SQLite moves its data with
+[the migration procedure](docs/OPERATIONS.md#move-from-sqlite-to-postgresql)
+before it starts on PostgreSQL. Set `JOSEPH_SCRIPT_RUNTIME=docker` in `deploy/.env` to enable
 Indicators → Import and user Python execution. Set
 `JOSEPH_LIVE_TRADING_ENABLED=false` for paper trading. Add Alpaca/Fugle/FRED
 data keys there as needed; missing optional data keys do not prevent startup.
@@ -163,7 +172,7 @@ make compose-up
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 ```
 
-All three persistent services should report `healthy`. Open
+All four persistent services should report `healthy`. Open
 <http://localhost:3000>, refresh after rebuilding, and use **Indicators →
 Import → Choose files… / Choose folder…**. Imported files must define the
 supported [Python script classes](docs/scripting/README.md).
@@ -178,6 +187,12 @@ Set
 `JOSEPH_DOCKER_SOCKET` and, if needed, `DOCKER_GID` for a non-default daemon.
 The market service controls that daemon; use a dedicated/rootless daemon for
 untrusted authors. Setting the runtime to `disabled` omits this access.
+
+`make compose-up-rust` runs the same stack on the Rust Market and Rust
+Execution services (same database, settings and ports), and `make
+compose-up` returns to the Python services; see
+[the Rust services in Compose](docs/OPERATIONS.md#rust-services) for the
+handover and what the Rust Market service does not serve yet.
 
 Stop the stack with `make compose-down`; the data volumes are retained (see
 [Stopping the project](#stopping-the-project)).
@@ -212,9 +227,9 @@ lsof -t -i tcp:8000 -i tcp:8100 -i tcp:3000 -sTCP:LISTEN | xargs -r kill
 ```
 
 **Containers (`make compose-up`).** Stop and remove the stack's containers
-and network; the `market-data` and `execution-data` volumes (databases and
-encrypted broker credentials) are kept, so `make compose-up` resumes where
-it left off:
+and network; the `postgres-data`, `market-data` and `execution-data` volumes
+(databases and encrypted broker credentials) are kept, so `make compose-up`
+resumes where it left off:
 
 ```bash
 make compose-down

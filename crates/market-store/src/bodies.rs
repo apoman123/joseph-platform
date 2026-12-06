@@ -8,9 +8,13 @@
 //! (`state` or `kind`). Updates are compare-and-swap on the exact stored
 //! text, as in Python, so a background pass never overwrites a change made
 //! meanwhile by either service.
+//!
+//! [`BodyStore::commit_evaluation`] stores the outcome of one evaluation
+//! pass atomically: its new signals, their deliveries and the new body, or
+//! nothing when the row changed meanwhile.
 
-use crate::{SqlStore, StoreError, StoreFuture};
-use sqlx::{AssertSqlSafe, Row};
+use crate::{DeliveryRecord, SignalRow, SqlStore, StoreError, StoreFuture, outbox, signals};
+use sqlx::{AnyConnection, AssertSqlSafe, Row};
 
 /// One of the body tables.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,6 +47,19 @@ pub struct BodyRow {
     /// Stored JSON text.
     pub body: String,
 }
+
+/// A signal an evaluation pass produced and the deliveries to queue when it
+/// is new.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignalCommit {
+    /// The signal.
+    pub signal: SignalRow,
+    /// Its deliveries.
+    pub deliveries: Vec<DeliveryRecord>,
+}
+
+/// Builds the row stored after a pass from the number of new signals.
+pub type RowAfter<'a> = &'a (dyn Fn(usize) -> BodyRow + Send + Sync);
 
 /// Port of the scripts API's body tables.
 pub trait BodyStore: Send + Sync {
@@ -82,6 +99,41 @@ pub trait BodyStore: Send + Sync {
         tenant_id: &'a str,
         id: &'a str,
     ) -> StoreFuture<'a, bool>;
+
+    /// Commits one evaluation pass in one transaction: inserts each signal
+    /// of `signals` that is new (by dedupe key or id) with its deliveries,
+    /// then replaces the row with `row(new signal count)` only when its body
+    /// is still `previous`. Returns the indices of the new signals, or None
+    /// (and keeps nothing) when the row changed or was deleted.
+    fn commit_evaluation<'a>(
+        &'a self,
+        table: BodyTable,
+        previous: &'a str,
+        signals: &'a [SignalCommit],
+        row: RowAfter<'a>,
+    ) -> StoreFuture<'a, Option<Vec<usize>>>;
+}
+
+/// Replaces `row` on `conn` when its body is still `previous`.
+async fn replace_on(
+    conn: &mut AnyConnection,
+    table: BodyTable,
+    row: &BodyRow,
+    previous: &str,
+) -> Result<bool, StoreError> {
+    let (name, id, tag) = table.names();
+    let result = sqlx::query(AssertSqlSafe(format!(
+        "UPDATE {name} SET {tag} = $1, body_json = $2 \
+         WHERE tenant_id = $3 AND {id} = $4 AND body_json = $5"
+    )))
+    .bind(row.tag.as_str())
+    .bind(row.body.as_str())
+    .bind(row.tenant_id.as_str())
+    .bind(row.id.as_str())
+    .bind(previous)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }
 
 /// Decodes a body row selected as `tenant_id, id, tag, body_json`.
@@ -170,19 +222,35 @@ impl SqlStore {
         row: &BodyRow,
         previous: &str,
     ) -> Result<bool, StoreError> {
-        let (name, id, tag) = table.names();
-        let result = sqlx::query(AssertSqlSafe(format!(
-            "UPDATE {name} SET {tag} = $1, body_json = $2 \
-             WHERE tenant_id = $3 AND {id} = $4 AND body_json = $5"
-        )))
-        .bind(row.tag.as_str())
-        .bind(row.body.as_str())
-        .bind(row.tenant_id.as_str())
-        .bind(row.id.as_str())
-        .bind(previous)
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() == 1)
+        let mut conn = self.pool.acquire().await?;
+        replace_on(&mut conn, table, row, previous).await
+    }
+
+    /// See [`BodyStore::commit_evaluation`].
+    async fn commit_pass(
+        &self,
+        table: BodyTable,
+        previous: &str,
+        signals: &[SignalCommit],
+        row: RowAfter<'_>,
+    ) -> Result<Option<Vec<usize>>, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let mut created = Vec::new();
+        for (index, commit) in signals.iter().enumerate() {
+            if !signals::insert_signal_on(&mut tx, &commit.signal).await? {
+                continue;
+            }
+            for delivery in &commit.deliveries {
+                outbox::enqueue_on(&mut tx, delivery).await?;
+            }
+            created.push(index);
+        }
+        if !replace_on(&mut tx, table, &row(created.len()), previous).await? {
+            tx.rollback().await?;
+            return Ok(None);
+        }
+        tx.commit().await?;
+        Ok(Some(created))
     }
 
     /// See [`BodyStore::delete_body`].
@@ -244,11 +312,92 @@ impl BodyStore for SqlStore {
     ) -> StoreFuture<'a, bool> {
         Box::pin(self.delete_row(table, tenant_id, id))
     }
+
+    fn commit_evaluation<'a>(
+        &'a self,
+        table: BodyTable,
+        previous: &'a str,
+        signals: &'a [SignalCommit],
+        row: RowAfter<'a>,
+    ) -> StoreFuture<'a, Option<Vec<usize>>> {
+        Box::pin(self.commit_pass(table, previous, signals, row))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{AlertOutbox, DeliveryStatus, SignalFilter, SignalStore};
+    use serde_json::json;
+
+    /// Builds the commit of signal `id` with dedupe `key` and one delivery.
+    fn commit(id: &str, key: &str) -> SignalCommit {
+        let body = json!({
+            "signal_id": id, "tenant_id": "t1", "dedupe_key": key,
+            "strategy_id": "builtin:x", "strategy_version_id": "builtin:x:v1",
+            "instrument_id": "mock:perp:BTCUSD", "kind": "ENTRY_CONFIRMED",
+            "bar_close_ms": 60_000,
+        });
+        SignalCommit {
+            signal: SignalRow::from_contract(body.clone()).unwrap(),
+            deliveries: vec![DeliveryRecord {
+                delivery_id: format!("dlv-{id}"),
+                idempotency_key: format!("{id}:UI:tenant:t1"),
+                tenant_id: "t1".into(),
+                channel: "UI".into(),
+                target: "tenant:t1".into(),
+                payload: body,
+                status: DeliveryStatus::Pending,
+                attempts: 0,
+                next_attempt_ms: 1,
+                last_error: None,
+                created_at_ms: 1,
+                delivered_at_ms: None,
+            }],
+        }
+    }
+
+    /// Commits signals, deliveries and the body together, or nothing when
+    /// the row changed meanwhile.
+    #[tokio::test]
+    async fn commits_an_evaluation_atomically() {
+        let store = SqlStore::connect("sqlite://").await.unwrap();
+        store.migrate().await.unwrap();
+        let table = BodyTable::Activations;
+        store
+            .insert_body(table, &row("t1", "a", "ACTIVE", "{\"v\":1}"))
+            .await
+            .unwrap();
+        let after = |count: usize| row("t1", "a", "ACTIVE", &format!("{{\"new\":{count}}}"));
+        let stale = store
+            .commit_evaluation(table, "{\"v\":0}", &[commit("s1", "k1")], &after)
+            .await
+            .unwrap();
+        assert_eq!(stale, None);
+        assert!(store.get("dlv-s1").await.unwrap().is_none());
+        let all = SignalFilter {
+            limit: 10,
+            ..SignalFilter::default()
+        };
+        assert!(store.query("t1", &all).await.unwrap().is_empty());
+        let created = store
+            .commit_evaluation(
+                table,
+                "{\"v\":1}",
+                &[commit("s1", "k1"), commit("s2", "k1")],
+                &after,
+            )
+            .await
+            .unwrap();
+        assert_eq!(created, Some(vec![0]));
+        assert!(store.get("dlv-s1").await.unwrap().is_some());
+        assert!(store.get("dlv-s2").await.unwrap().is_none());
+        assert_eq!(store.query("t1", &all).await.unwrap().len(), 1);
+        assert_eq!(
+            store.body(table, "t1", "a").await.unwrap().unwrap().body,
+            "{\"new\":1}"
+        );
+    }
 
     /// Builds an activation row.
     fn row(tenant: &str, id: &str, state: &str, body: &str) -> BodyRow {

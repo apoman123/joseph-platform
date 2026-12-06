@@ -46,12 +46,17 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_FRED_API_KEY` | Unset | FRED key for the `treasury:rate:FRED_*` series, or `JOSEPH_FRED_API_KEY_FILE`. |
 | `JOSEPH_YAHOO_ENABLED` | `false` | Opt in to Yahoo Finance: keyless, delayed and, by Yahoo's API terms, for personal, non-commercial use only. Serves the US routes when no Alpaca keys are set, the `nse` venue, the private S&P 500 board and, without the Upstox files, the NIFTY 500 board. Needs `live` mode on loopback. `1`, `true`, `yes` or `on` enable it. See [Yahoo](#yahoo-opt-in-delayed). |
 | `JOSEPH_RUST_DATABASE_URL` | Unset | Market store for the candle cache and the instrument catalog. Unset keeps history in memory. See [Storage](#storage). |
-| `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. Rows that are not contract instruments (Binance lists perpetuals named in Chinese characters, outside the ID alphabet) are skipped and named on stderr. The fixture source embeds a Binance catalog. |
+| `JOSEPH_RUST_CANDLE_MEMORY_BARS` | `250000` | With a store: most closed bars of recent windows kept in process memory across all series (least recently used series are evicted first); `0` reads every closed window from the store. See [Storage](#storage). |
+| `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. Rows that are not contract instruments (Binance lists perpetuals named in Chinese characters, outside the ID alphabet) are skipped and named on stderr. In live mode it is only the seed: the refresh below replaces each venue's rows once the venue answers. The fixture source embeds a Binance catalog. |
+| `JOSEPH_RUST_INSTRUMENT_REFRESH_S` | `60` | Live mode only: seconds between instrument refresh rounds, as the Python registry's maintenance loop. Each round lists, with a 20-second limit, every enabled venue with a Rust listing (Binance USDⓈ-M, Bybit, OKX, Coinbase, Kraken, Hyperliquid with its HIP-3 dexes) that was listed more than five minutes ago (Python's `INSTRUMENT_TTL_MS`) or whose last listing failed, and replaces that venue's catalog rows (in the store when one is configured). A failing venue keeps its rows; IDs outside the contract alphabet are skipped and named on stderr. `0` turns the refresh off, for offline runs. |
 | `JOSEPH_RUST_DEV_TOKENS` | Unset | Comma-separated `token:tenant:user` bearer tokens, in the format of the Market service's `JOSEPH_DEV_TOKENS`. |
 | `JOSEPH_RUST_REQUIRE_AUTH` | Off | Set to `true` to require a bearer token on every `/v1/` and `/internal/` route and the market stream. Requires `JOSEPH_RUST_DEV_TOKENS`. |
 | `JOSEPH_RUST_PYTHON_WORKER` | Unset | JSON array: the command that starts the Market service's Python interpreter, such as `["joseph-market-engine/.venv/bin/python"]` or `["uv", "run", "--frozen", "--project", "joseph-market-engine", "python"]`. Enables the [scripts API](#scripts-api). |
 | `JOSEPH_SCRIPT_PROCESSES` | 2–4 by CPU count | Python worker processes (1–32). |
 | `JOSEPH_RUST_SCRIPT_TIMEOUT_S`, `JOSEPH_RUST_SCRIPT_STARTUP_S` | `60`, `120` | Longest script run; longest worker start (imports and catalog). |
+| `JOSEPH_SCRIPT_RUNTIME`, `JOSEPH_SCRIPT_RUNNER_IMAGE`, `JOSEPH_SCRIPT_TIMEOUT_S`, `JOSEPH_SCRIPT_WORKERS` | `disabled`, `joseph-python-runner:1`, `10`, `2` | The Market service's isolated runtime of tenant source: `docker` runs it in single-use containers of the runner image (`make script-runner`), 1 to 30 seconds per job, 1 to 16 parallel containers. The daemon socket comes from `DOCKER_HOST` (`unix://…`, default `/var/run/docker.sock`); `deploy/docker-compose.scripts.yml` mounts it. |
+| `JOSEPH_SCRIPT_WASM_DIR` | Unset | Directory of Rust script modules (`*.wasm`) installed as `plugin:wasm:<id>` catalog scripts. |
+| `JOSEPH_SCRIPT_PLUGINS_DISABLED`, `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | Unset | Catalog ids listed but not runnable, and ids that must load or the service does not start; both cover Python and Wasm catalog scripts. |
 | `JOSEPH_STRATEGY_INTERVAL_S`, `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED` | `10`, `true` | Seconds between strategy activation passes (at least 1); `false` stops the loop. |
 | `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between alert outbox passes (at least 0.5). The notification channels read the Market service's variables; see [Alerts and notifications](#alerts-and-notifications). |
 | `JOSEPH_EXECUTION_URL`, `JOSEPH_SERVICE_TOKEN`, `JOSEPH_FORWARD_SIGNALS` | `http://localhost:8100`, unset, `true` | Where PAPER and SHADOW entry signals are forwarded; forwarding needs the service token. |
@@ -67,8 +72,29 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 
 A router sends each series to the adapter for its venue and market type.
 Instrument IDs use Joseph's `{venue}:{market_type}:{venue_market_id}` form and
-match the IDs of the Market service. An unrouted venue, a malformed native ID
-or a timeframe the venue does not publish returns `VALIDATION_FAILED`.
+match the IDs of the Market service. An unrouted venue or a malformed native
+ID returns `VALIDATION_FAILED`.
+
+A timeframe of one minute or longer that a crypto venue does not publish is
+folded from the longest native timeframe that tiles it, as the Market service
+does (`DerivedBarsAdapter`): Coinbase `4h` from `1h`; Binance `10m`, `45m` and
+`8h` from `5m`, `15m` and `4h`; Kraken `1w` from `1d`; and so on. A folded bar
+opens with its first child and closes with its last, takes the extreme high
+and low, sums the volumes (quote turnover, trade count and taker buy volume
+only when every child has them) and is final once its span has ended and
+every child is final. A period missing a closed child bar is a gap, not a
+guess. Folded bars are labelled with the child timeframe, such as
+`coinbase.rest.agg1h`; the batch keeps the venue's label. The live stream
+seeds the current period's children over REST and folds the child stream.
+`/v1/venues` lists the folded timeframes under `aggregated_timeframes`. Any
+other timeframe the venue does not publish returns `VALIDATION_FAILED`.
+
+Coinbase and Kraken REST candles lag the bar's end (a Coinbase bar finalized
+at the minute boundary was revised six seconds later in the cutover
+rehearsal), so their REST bars are final only 15 seconds after their end, as
+in the Market service. Until then a bar is live: history batches do not
+report it as a gap, the cache serves it with the open bar, and stream
+recovery repairs only settled bars.
 
 | Venue | Instrument IDs | Timeframes | History page | Live updates |
 | --- | --- | --- | --- | --- |
@@ -254,11 +280,11 @@ define the shapes.
 
 | Route | Behavior |
 | --- | --- |
-| `GET /v1/instruments` | Searches the catalog by `venue`, `market_type`, `q` and `limit` (1–5,000, default 500). Exact base or native ID matches rank first, then base prefixes, status and venue order. The catalog comes from the market store or `JOSEPH_RUST_INSTRUMENTS_FILE`, because the Rust venues do not download instrument metadata yet. |
+| `GET /v1/instruments` | Searches the catalog by `venue`, `market_type`, `q` and `limit` (1–5,000, default 500). Exact base or native ID matches rank first, then base prefixes, status and venue order. The catalog comes from the market store or `JOSEPH_RUST_INSTRUMENTS_FILE` and, in live mode, is refreshed from the venues (`JOSEPH_RUST_INSTRUMENT_REFRESH_S`) with the Python adapters' parsing, checked against `tools/market_listing_goldens.py`. |
 | `GET /v1/candles` | Returns a `CandleBatch` with gaps and the price basis. `REPLAY` returns `MISSING_DATA`. A venue that is not enabled returns `NOT_FOUND`. |
 | `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. On Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, MEXC, Lighter and Deriv it is the Python adapter's snapshot, built from the same venue ticker endpoints with the same fields (last, mark, index, best bid and ask, 24-hour statistics, funding, open interest, feed state and source); `tools/market_snapshot_goldens.py` records Python's output for the fixtures in `joseph-market-engine/fixtures/snapshots/`, which the Rust tests replay. While the instrument's live order book is open (see [order books](#order-books)), its best bid and ask replace the ticker's, in both services. Other venues derive the last price and rolling 24-hour change, volume and turnover from the newest 288 five-minute bars and leave the rest `null`. The DEMO venue builds complete snapshots. |
 | `GET /v1/stream/market` | Serves the resumable market stream described below. |
-| `GET /v1/venues` | Returns a `VenueStatusList` of the venues that report capabilities and feed health. Only the DEMO venue reports them; the live adapters have no capability tables in Rust yet and are not listed. |
+| `GET /v1/venues` | Returns a `VenueStatusList`: the DEMO venue, or every enabled keyless crypto venue (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, Deriv, MEXC, Lighter). Each lists the Market service's description of the venue (`crates/market-engine/fixtures/v1/venue-capabilities.json`, recorded by `tools/market_v1_goldens.py`) with the market types, native, folded and seconds timeframes this service routes and serves, its live order book (`native_ws_book` and `book_snapshot` where the book router serves the venue; the Market service reports the same), and feed health derived like the Market service's: the worst open stream session, else the venue's REST calls (`DEGRADED` within a minute of an error or while polling, `STALE` after 30 seconds of silence on a stream). Exchange and rate venues are not listed yet. |
 | `GET /health` | Public liveness: `status`, `service`, `version`, `demo_only` and the feed state of each reporting venue under `venues`. |
 | `GET /metrics` | Public Prometheus text with the Market service's metric names and help texts; `joseph_http_requests_total` counts requests by route template (`unmatched` for unknown paths) and status. The feed lag, reconnect and revision series are registered but not yet fed by the Rust feeds. |
 
@@ -279,6 +305,32 @@ and `heartbeat` reports the newest sequence. The `signals` channel requires a
 The Rust service does not publish `feed_health` yet and answers it with
 `UNSUPPORTED`.
 
+### Seconds bars
+
+No crypto venue publishes sub-minute klines, so `1s`, `5s`, `15s` and `30s`
+bars are built from public trades, as the Python service builds them
+(`joseph_market_core::trade_bars`, a rule-for-rule port checked against the
+Python builder's output by `tools/trade_bar_vectors.py`). OHLC come from the
+trade prices, volume and quote turnover are sums, `trade_count` counts trade
+records (`null` where the venue aggregates fills), and taker buy volume sums
+the buyer-aggressed quantity (`null` when a trade's side is unknown). Bars
+exist only where the trades are known to be complete: quiet seconds between
+two trades become flat, zero-volume bars at the previous close, nothing is
+filled across an outage, before the first trade or after the last one, and
+the first bar of a stream without a backfill is partial and dropped.
+
+| Venue | History | Live | Labels |
+| --- | --- | --- | --- |
+| Binance USDⓈ-M perpetuals | `aggTrades` over REST, at most 5 requests a call, spaced 250 ms apart, reaching back 48 hours; only the fully covered part, at most the newest 10,000 bars, and the bar at the live edge stays open | `<symbol>@aggTrade`, primed from the previous bar over REST and backfilled after a reconnect | `binance.trades.rest`, `binance.trades` |
+| Hyperliquid | None: bars exist only from a live session; the rest of a window is a gap | `trades` subscription; its replay of recent trades proves continuity after a short reconnect | `hyperliquid.trades` |
+| DEMO | Synthetic trades | Synthetic trades on the clock | `mock.trades` |
+
+Binance spot symbols have no seconds bars, as in Python. A batch's `source`
+is `{venue}.trades` while a live session runs (or without a trade history)
+and `{venue}.trades.rest` otherwise. A live bar becomes final when a later
+trade arrives or when a frame (the venue's heartbeat reply counts) arrives
+1.5 seconds after its end; a late trade re-emits it as a revision.
+
 ### DEMO venue
 
 `JOSEPH_RUST_SOURCE=mock` serves the Market service's deterministic DEMO
@@ -293,10 +345,11 @@ stock), snapshots carry funding and open interest for the perpetuals and
 the latest completed session for the stock, order books are built around
 the snapshot, and the candle stream updates every second and closes bars on
 the clock. Every value is labeled `DEMO` with the source `mock`; the venue is
-never tradable live. The synthetic public trades and the seconds bars built
-from them are not ported, because the Rust service has no trade routes or
-seconds timeframes yet. The cross-service system tests run the Rust Market
-service on this venue.
+never tradable live. `10m` and `45m` bars are generated natively, and the
+venue synthesizes public trades per minute that add up exactly to the
+minute's bar, from which its `1s`, `5s`, `15s` and `30s` bars are folded
+(source `mock.trades`), all value for value as in Python. The
+cross-service system tests run the Rust Market service on this venue.
 
 ## Scripts API
 
@@ -307,27 +360,66 @@ scans need `JOSEPH_RUST_DATABASE_URL`.
 
 | Route | Behavior |
 | --- | --- |
-| `GET /v1/scripts/catalog`, `GET /v1/scripts/catalog/{script_id}` | The built-in and plugin scripts in catalog order (`CatalogList`, `CatalogScript` with public source). |
-| `POST /v1/scripts/{script_id}/run`, `POST /v1/scripts/run-batch` | Runs an indicator, filter or alert, or backtests a strategy (`ScriptResult`, `ScriptBatchResult`). Live indicator windows, declared extra series, calendar periods, result checks and the host-side fill reconciliation follow the Python service. |
+| `GET /v1/scripts`, `POST /v1/scripts`, `GET /v1/scripts/{script_id}`, `DELETE /v1/scripts/{script_id}` | The tenant's scripts (`ScriptList`, `ScriptVersion`): create at version one, read the latest visible version, archive (pinned versions stay importable). Rows live in the Python service's `python_script_versions` and `python_script_heads` tables. |
+| `GET /v1/scripts/{script_id}/versions`, `POST /v1/scripts/{script_id}/versions`, `GET /v1/scripts/{script_id}/versions/{version}` | Immutable version history; a new version needs the current `expected_version` (409 otherwise). |
+| `POST /v1/scripts/validate`, `POST /v1/scripts/import` | Checks source structure and library pins without running anything; saves the scripts among selected files (declared from their classes in the runner). |
+| `GET /v1/scripts/catalog`, `GET /v1/scripts/catalog/{script_id}` | The built-in, plugin and Wasm scripts in catalog order (`CatalogList`, `CatalogScript` with public source). |
+| `POST /v1/scripts/{script_id}/run`, `POST /v1/scripts/run-batch`, `POST /v1/scripts/run-batch/stream` | Runs an indicator, filter or alert, or backtests a strategy (`ScriptResult`, `ScriptBatchResult`, or an NDJSON stream of `ScriptBatchFrame` lines in completion order). Live indicator windows, declared extra series, calendar periods, result checks and the host-side fill reconciliation follow the Python service. A batch with `include_open` refuses each strategy study in its own entry; the indicators still run. |
 | `/v1/strategy-activations` (list, create, get, pause, resume, delete) | `StrategyActivation` rows in the Python service's `strategy_activations` table. AUTO_LIVE is refused with `TRADE_MODE_DISABLED` and rate series with `VALIDATION_FAILED`. A loop evaluates ACTIVE activations on closed bars every `JOSEPH_STRATEGY_INTERVAL_S` and records the signals of orders queued on the newest closed bar. |
 | `GET /v1/signals` | The tenant's signals, newest bar close first (`SignalList`). |
 | `POST /v1/script-scans`, `POST /v1/scripts/{script_id}/scan`, `GET /v1/script-scans/{job_id}`, `POST …/cancel` | Filter scans of a venue's instruments in batches of 25 (`ScanJob` in `python_script_jobs`). |
 
-Built-in and plugin scripts stay Python `joseph_script` classes. A pool of
-Python worker processes runs `crates/market-engine/python/joseph_worker_driver.py`,
-which builds the Python service's catalog (built-ins, then
-`joseph.scripts` entry-point plugins) and runs each bundle the Rust service
-built with `joseph.scripts.worker.run_class`; it never executes source text.
-The Rust service owns everything else: market data, bundles, checks,
-accounting, storage, scheduling and delivery. New signals go to the tenant's
-`signals` stream channel, to the tenant's subscriptions on the
-activation's channels and, for PAPER and SHADOW entries with forwarding on,
-to the Execution service's `/internal/v1/signals`, through the
-`alert_outbox` (see [Alerts and notifications](#alerts-and-notifications)).
+A script runs in one of three ways:
 
-Not ported yet: tenant-authored scripts (`/v1/scripts` authoring, import
-and validation; the Docker runner), Rust (Wasm) catalog scripts, the NDJSON
-batch stream, batch patches against an earlier result, the incremental
+- **Built-in and plugin scripts** stay Python `joseph_script` classes. A
+  pool of Python worker processes runs
+  `crates/market-engine/python/joseph_worker_driver.py`, which builds the
+  Python service's catalog (built-ins, then `joseph.scripts` entry-point
+  plugins) and runs each bundle the Rust service built with
+  `joseph.scripts.worker.run_class`; it never executes source text. A
+  plugin's `source_hash` covers every Python file of its distribution, so
+  a code change without a version bump is a new version.
+- **Wasm catalog scripts** are Rust scripts built with `joseph-script-sdk`
+  (see [Rust scripts](../scripting/RUST_SCRIPTS.md)). Every `*.wasm` file of
+  `JOSEPH_SCRIPT_WASM_DIR` is listed as `plugin:wasm:<declaration id>`
+  (`origin` `plugin`, the file as `package`, the SDK version as
+  `package_version`, protected source, the module's SHA-256 as
+  `source_hash`) and runs in `joseph-script-runner` on a blocking thread. A
+  module that fails to load is skipped and listed in `failures` with entry
+  point `wasm`. The Python service does not load them.
+- **Tenant scripts** run only in the Market service's isolated runtime:
+  single-use containers of the runner image, created ahead of use through
+  the Docker Engine API with no network, a read-only root, an unprivileged
+  user, no capabilities, 256 MiB of memory, one CPU, 32 processes and a
+  private 16 MB `/tmp`, and removed after one job. The worker pool checks
+  tenant source and bodies with the Python service's own models (it parses,
+  never runs, the source), so validation messages are the Python service's.
+  Library pins resolve to the tenant's immutable versions (sixty-four
+  versions, one MB of source and sixteen levels at most, no cycles).
+
+The Rust service owns everything else: market data, bundles, checks,
+accounting, storage, scheduling and delivery. An activation pass commits
+each activation in one transaction (its new signals, their deliveries and
+its checkpoints, only while the row is unchanged), stops before the next
+instrument once the activation was deleted or changed, reports a skipped
+stale bar in the instrument's `last_error`, isolates each activation and
+starts on a fixed cadence. New signals go to the tenant's `signals` stream
+channel, to the tenant's subscriptions on the activation's channels and,
+for PAPER and SHADOW entries with forwarding on, to the Execution service's
+`/internal/v1/signals`, through the `alert_outbox` (see
+[Alerts and notifications](#alerts-and-notifications)). Execution answers a
+redelivered signal with 202, so a 409 is a real conflict and is retried.
+At most four scans run at once per process; a restart fails every scan
+that was still running, so the cap needs no storage.
+
+`tools/market_v1_goldens.py` records the Python service's scripts API on
+the DEMO venue (`fixtures/v1/scripts-cases.json`), and
+`tests/scripts_goldens.rs` replays it on SQLite and PostgreSQL.
+`tests/scripts_wasm.rs` builds the SDK guests and runs them through the
+API; `tests/scripts_docker.rs` runs tenant scripts in the runner image
+with `JOSEPH_SCRIPT_TESTS=1`.
+
+Not ported yet: batch patches against an earlier result, the incremental
 result cache, and loading a derivative's open interest or funding for a
 scan when its snapshot lacks them.
 
@@ -365,7 +457,7 @@ other queued (`tests/alert_handover.rs`, SQLite and PostgreSQL).
 | E-mail | `JOSEPH_SMTP_HOST` and `JOSEPH_SMTP_FROM`; `JOSEPH_SMTP_PORT` (587), `JOSEPH_SMTP_USERNAME`, `JOSEPH_SMTP_PASSWORD` | SMTP with STARTTLS (certificate verified against the WebPKI roots and `SSL_CERT_FILE`), AUTH PLAIN or LOGIN, and the Python service's `text/plain` message. |
 | WhatsApp | `JOSEPH_WHATSAPP_ACCESS_TOKEN`, `JOSEPH_WHATSAPP_PHONE_NUMBER_ID`, `JOSEPH_WHATSAPP_TEMPLATE`; `JOSEPH_WHATSAPP_LANGUAGE` (`en_US`), `JOSEPH_WHATSAPP_API_VERSION` (`v27.0`) | Cloud API template message with the signal as its one parameter. |
 | Web Push | `JOSEPH_WEB_PUSH_PRIVATE_KEY` (raw base64url P-256 key or PKCS#8), `JOSEPH_WEB_PUSH_PUBLIC_KEY`, `JOSEPH_WEB_PUSH_CONTACT` | RFC 8291 `aes128gcm` notification with a VAPID ES256 token; a 404 or 410 disables the device. |
-| Execution | `JOSEPH_SERVICE_TOKEN`; `JOSEPH_EXECUTION_URL`, `JOSEPH_FORWARD_SIGNALS` | PAPER and SHADOW entries to `/internal/v1/signals`. |
+| Execution | `JOSEPH_SERVICE_TOKEN`; `JOSEPH_EXECUTION_URL`, `JOSEPH_FORWARD_SIGNALS` | PAPER and SHADOW entries to `/internal/v1/signals`; a 409 is retried, never counted as delivered. |
 
 The variables are the Market service's, so one deployment configures both
 services. Every secret (`JOSEPH_TELEGRAM_BOT_TOKEN`,
@@ -381,7 +473,9 @@ the service at startup, as in Python.
 
 ## Storage
 
-Set `JOSEPH_RUST_DATABASE_URL` to cache candle history. The service creates
+Set `JOSEPH_RUST_DATABASE_URL` to cache candle history; in Compose it is
+the Market service's PostgreSQL database, the default of the deployment.
+The service creates
 missing tables at startup and keeps existing tables. It accepts SQLx URLs such
 as `sqlite://var/rust-market.db` and `postgres://user@host/db`. It also
 accepts the Market service's SQLAlchemy forms, such as
@@ -389,11 +483,21 @@ accepts the Market service's SQLAlchemy forms, such as
 files use write-ahead logging and a 10-second busy timeout, like the Market
 service.
 
-History is read from the cache first. Closed bars are served from the
-store wherever its coverage proves them complete. The service fetches only the
-uncovered spans and the open bar from the venue and saves the final bars it
-receives. Final bars from the live stream are queued for saving, so a slow
-database never delays updates. A store failure falls back to the venue.
+History is read from the cache first. Closed bars of a recent window are
+served from process memory when it holds the whole closed part
+(`JOSEPH_RUST_CANDLE_MEMORY_BARS`), else from the store wherever its coverage
+proves them complete; the bars read are remembered. The service asks the
+venue, in one request like the Market service, for everything from the first
+uncovered bar on (through the open bar when that is stale too) and writes the
+final bars it receives behind the read. The
+open bar (and a bar whose venue data is still settling) comes from the live
+edge: the live stream keeps it current, and otherwise it is fetched again
+only once it is older than a twelfth of a bar, between one and ten seconds,
+or a bar has closed since, like the Market service's `edge_ttl_ms`.
+Concurrent requests for the same venue window share one venue request.
+Final bars from the live stream are remembered at once and queued for
+saving, so a slow database never delays updates. A store failure falls back
+to the venue.
 Cached series are separated by venue, timeframe, price adjustment and
 adjustment epoch. When a series moves to a new adjustment epoch, the service
 deletes its cached bars from earlier epochs before reading. Synthetic fixture
@@ -458,6 +562,65 @@ it beyond loopback.
 Return to the base deployment by stopping the `binance-rust-feed` service
 with the overlay, then running `up -d --build market web` using only the base
 Compose file and the same project environment.
+
+## Full Rust stack in Compose
+
+[`deploy/docker-compose.rust-market-service.yml`](../../deploy/docker-compose.rust-market-service.yml)
+runs this service as the Market service itself, in place of the Python
+one, and with
+[`docker-compose.rust-execution.yml`](../../deploy/docker-compose.rust-execution.yml)
+the whole stack is Rust: Rust Market, Rust Execution, the Terminal and
+PostgreSQL. One command builds and starts it from `deploy/.env`:
+
+```sh
+make compose-up-rust
+# the same, by hand:
+docker compose -f deploy/docker-compose.yml \
+  -f deploy/docker-compose.rust-market-service.yml \
+  -f deploy/docker-compose.rust-execution.yml --env-file deploy/.env up -d --build --wait
+# exit path back to the Python services (same database):
+make compose-up
+```
+
+The image ([`crates/market-engine/Dockerfile.service`](../../crates/market-engine/Dockerfile.service))
+holds the binary and the Python Market environment its script workers
+run (built-ins and the plugin packages of `MARKET_PLUGIN_REQUIREMENTS`,
+with the same build arguments and secret as the Python image), as user
+10001 on port 8000 with a `/health` healthcheck. The overlay keeps the
+`market` service's name, port, volume, secrets mount and every setting of
+the Python service: the execution URL and service token for signal
+forwarding, the script plugin settings, the strategy and alert loop
+intervals, and every notification channel setting (Telegram, LINE,
+WhatsApp, web push, webhook, SMTP with `JOSEPH_SMTP_PORT`, and the
+`*_FILE` variants of their secrets under `/run/joseph-secrets`), so the
+Rust [alerts module](#alerts-and-notifications), which starts because the
+database URL is set, sees the same configuration as Python's. It adds:
+
+| Setting | Compose value |
+| --- | --- |
+| `JOSEPH_RUST_BIND` | `0.0.0.0:8000` |
+| `JOSEPH_RUST_SOURCE` | `live` (`JOSEPH_RUST_SOURCE`; `mock` for the DEMO venue) |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` unless set |
+| `JOSEPH_RUST_DATABASE_URL` | the Market database (`JOSEPH_MARKET_DATABASE_URL` or the `postgres` service's `joseph_market`) |
+| `JOSEPH_RUST_DEV_TOKENS`, `JOSEPH_RUST_REQUIRE_AUTH` | `JOSEPH_DEV_TOKENS`; `false` unless set |
+| `JOSEPH_RUST_PYTHON_WORKER` | the image's Python (scripts API on: built-in and plugin scripts) |
+| `JOSEPH_SCRIPT_RUNTIME`, `JOSEPH_SCRIPT_RUNNER_IMAGE`, `JOSEPH_SCRIPT_TIMEOUT_S`, `JOSEPH_SCRIPT_WORKERS` | from [`docker-compose.scripts.yml`](../../deploy/docker-compose.scripts.yml), which `make compose-up-rust` adds for `JOSEPH_SCRIPT_RUNTIME=docker` exactly as for the Python service (runner image, socket mount at the default `DOCKER_HOST` path, socket group) |
+| `JOSEPH_SCRIPT_WASM_DIR` | unset; a directory of `*.wasm` catalog scripts, e.g. on the `market-data` volume |
+| `JOSEPH_RUST_INSTRUMENTS_FILE` | unset; a path under `/app/var` seeds the catalog of a fresh database |
+| `JOSEPH_CORS_ORIGINS` | as for the Python service: the Terminal's origin. The service applies the Python CORS policy, and its market stream accepts these origins besides its own pages (Python accepts any origin) |
+| `SSL_CERT_FILE` | `JOSEPH_SMTP_CA_FILE`: a PEM bundle of an internal SMTP CA, added to the e-mail sender's roots |
+
+Both Market services read and write the same shared tables in the same
+format, so the database moves between them in either direction; run one
+of them at a time (recreating `market` stops the old container first).
+Python's own tables stay as they are while Rust runs, and Rust's candle
+cache stays while Python runs.
+
+What the Rust stack does not serve yet, compared with the Python Market
+service: recorded trades and seconds bars, timeframes a venue does not publish, `feed_health`, the
+heatmaps and the MCP server of the Python service, and instrument
+metadata from the venues (seed the catalog, above). The Terminal answers
+those routes' 404s as it does for a venue that is not enabled.
 
 ## Read candle history from Rust
 

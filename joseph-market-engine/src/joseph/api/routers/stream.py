@@ -327,10 +327,14 @@ class _Connection:
         )
 
     async def close(self) -> None:
-        """Releases every channel and feed lease."""
+        """Releases every channel and feed lease, all at once.
+
+        Stopping a feed session closes its venue socket, which can take a
+        moment; the leases are released together so a client holding many
+        channels (or a shutdown) waits for the slowest close, not their sum.
+        """
         await self.hub.close(self.subscription)
-        for key in list(self.leases):
-            await self._release(key)
+        await asyncio.gather(*(self._release(key) for key in list(self.leases)))
 
 
 def build_router(

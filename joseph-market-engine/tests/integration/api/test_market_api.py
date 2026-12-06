@@ -269,6 +269,16 @@ def test_all_venues_served_from_captured_fixtures(
         "cboe",
         "treasury",
     }
+    # Crypto venues with a live order-book feed say so; others keep their
+    # adapter's flags.
+    flags = {
+        v["capabilities"]["venue"]: v["capabilities"]["market_data"]
+        for v in venues["venues"]
+    }
+    for venue in ("binance", "hyperliquid", "lighter", "bitget", "mexc"):
+        assert flags[venue]["native_ws_book"] is True, venue
+        assert flags[venue]["book_snapshot"] is True, venue
+    assert flags["treasury"]["native_ws_book"] is False
     for instrument in (
         "binance:perp:BTCUSDT",
         "hyperliquid:perp:BTC",

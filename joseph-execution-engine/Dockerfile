@@ -31,10 +31,13 @@ RUN useradd --system --uid 10001 --create-home --home-dir /home/joseph joseph \
  && mkdir -p /app/var && chown joseph:joseph /app/var
 WORKDIR /app
 COPY --from=build --chown=joseph:joseph /app/.venv /app/.venv
-# JOSEPH_DATABASE_URL: four slashes make an absolute path on the volume.
+# JOSEPH_DATABASE_URL: four slashes make an absolute path on the volume;
+# Compose points it at PostgreSQL. SJ_LOG_PATH: the Shioaji SDK's log file
+# (extra sinopac), on the writable volume instead of the read-only /app.
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    JOSEPH_DATABASE_URL=sqlite:////app/var/execution.db
+    JOSEPH_DATABASE_URL=sqlite:////app/var/execution.db \
+    SJ_LOG_PATH=/app/var/shioaji.log
 USER joseph
 EXPOSE 8100
 VOLUME ["/app/var"]

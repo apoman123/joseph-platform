@@ -682,3 +682,33 @@ def test_sql_migration_of_retired_kinds(engine: sa.Engine) -> None:
         "signal kind retired with the declarative strategies"
     )
     assert done.payload == legacy["dlv-done"][1]
+
+
+async def test_execution_conflicts_are_retried_not_delivered(
+    outbox: ports.OutboxRepository,
+    manual_clock: clock.ManualClock,
+) -> None:
+    """An execution 409 is a real conflict, never a delivered duplicate."""
+    record = model.new_delivery(
+        _signal(), C.EXECUTION, "execution-engine", manual_clock.now_ms()
+    )
+    outbox.enqueue(record)
+    async with httpx.AsyncClient() as client:
+        with respx.mock() as mock:
+            mock.post("http://exec.local/internal/v1/signals").mock(
+                return_value=httpx.Response(409, json={"code": "CONFLICT"})
+            )
+            forwarder = channels.ExecutionForwarder(
+                client, "http://exec.local", SERVICE_TOKEN
+            )
+            with pytest.raises(model.DeliveryError) as raised:
+                await forwarder.send(record)
+            assert raised.value.retryable
+            worker = dispatcher.OutboxWorker(
+                outbox, {C.EXECUTION: forwarder}, manual_clock
+            )
+            stats = await worker.run_once()
+    assert stats.delivered == 0
+    stored = outbox.get(record.delivery_id)
+    assert stored is not None
+    assert stored.status is model.DeliveryStatus.PENDING

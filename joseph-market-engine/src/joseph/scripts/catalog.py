@@ -39,6 +39,7 @@ import importlib.metadata
 import inspect
 import logging
 import os
+import pathlib
 import re
 import sys
 from collections.abc import Iterable
@@ -175,7 +176,10 @@ class CatalogEntry:
         periods: Declared calendar periods read with ``ctx.period``.
         source: Public module source for built-ins; None (protected) for
             plugins.
-        source_hash: SHA-256 identifying the exact installed code.
+        source_hash: SHA-256 identifying the exact installed code: the
+            built-in's module source, or every Python source file of the
+            plugin's distribution, so a code change is detected even
+            without a version bump.
         enabled: False when disabled by configuration.
         metrics: Market data a filter needs beyond the snapshot
             (``joseph_script.FILTER_METRICS`` names); empty otherwise.
@@ -282,6 +286,64 @@ def _module_source(cls: type) -> str:
         raise errors.ValidationFailedError(
             f"built-in script {cls.__qualname__} has no readable source"
         ) from None
+
+
+def _plugin_sources(cls: type, package: str | None) -> list[bytes]:
+    """Reads the code a plugin class runs, for its source hash.
+
+    Args:
+        cls: Plugin script class.
+        package: Providing distribution, if known.
+
+    Returns:
+        Path and contents of every Python file of the distribution, sorted
+        by path; else the source of the class's module; else nothing.
+    """
+    parts: list[bytes] = []
+    if package is not None:
+        try:
+            files = importlib.metadata.distribution(package).files or ()
+        except importlib.metadata.PackageNotFoundError:
+            files = ()
+        for path in sorted(files, key=str):
+            if path.suffix != ".py":
+                continue
+            try:
+                data = pathlib.Path(path.locate()).read_bytes()
+            except OSError:
+                continue
+            parts.append(f"{path}\n".encode() + data)
+    if parts:
+        return parts
+    module = sys.modules.get(cls.__module__)
+    try:
+        return [inspect.getsource(module or cls).encode()]
+    except (OSError, TypeError):
+        return []
+
+
+def plugin_digest(
+    cls: type, package: str | None, package_version: str | None
+) -> str:
+    """Identifies the installed code of a plugin class.
+
+    Args:
+        cls: Plugin script class.
+        package: Providing distribution, if known.
+        package_version: That distribution's version.
+
+    Returns:
+        Hex SHA-256 of the distribution, version, class and the source of
+        the code it runs (see ``_plugin_sources``).
+    """
+    digest = hashlib.sha256(
+        f"{package}=={package_version}:{cls.__module__}."
+        f"{cls.__qualname__}".encode()
+    )
+    for part in _plugin_sources(cls, package):
+        digest.update(b"\0")
+        digest.update(part)
+    return digest.hexdigest()
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -454,10 +516,7 @@ def make_entry(
             )
         script_id = f"plugin:{entry_point}:{slug}"
         source = None
-        digest = hashlib.sha256(
-            f"{package}=={package_version}:{cls.__module__}."
-            f"{cls.__qualname__}".encode()
-        ).hexdigest()
+        digest = plugin_digest(cls, package, package_version)
     return CatalogEntry(
         script_id=script_id,
         kind=kind,
