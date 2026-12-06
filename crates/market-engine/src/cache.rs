@@ -73,10 +73,12 @@ impl BasisPolicy for RawBasis {
 
 /// One live bar waiting for the store.
 struct PendingWrite {
-    /// Partition of the bar.
+    /// Partition of the bars.
     key: SeriesKey,
-    /// Final bar to write.
-    candle: Candle,
+    /// Final bars to write.
+    candles: Vec<Candle>,
+    /// Spans the bars prove complete.
+    covered: Vec<Span>,
 }
 
 /// Merges `spans` into ascending, disjoint spans, joining touching ones.
@@ -162,6 +164,26 @@ impl Memory {
                 .map(|(_, bar)| bar.clone())
                 .collect(),
         )
+    }
+
+    /// Returns the bars of `key` in `[from_ms, to_ms)` and the covered spans
+    /// overlapping it, whether or not they prove the whole range.
+    fn proven(&self, key: &SeriesKey, from_ms: u64, to_ms: u64) -> (Vec<Candle>, Vec<Span>) {
+        let Some(recent) = self.series.get(key) else {
+            return (Vec::new(), Vec::new());
+        };
+        let bars = recent
+            .bars
+            .range(from_ms..to_ms)
+            .map(|(_, bar)| bar.clone())
+            .collect();
+        let spans = recent
+            .covered
+            .iter()
+            .filter(|span| span.from_ms < to_ms && span.to_ms > from_ms)
+            .copied()
+            .collect();
+        (bars, spans)
     }
 
     /// Replaces the bars of `key` in `[from_ms, to_ms)` with `rows` read from
@@ -338,12 +360,8 @@ impl CachedMarketData {
         let writer = store.clone();
         tokio::spawn(async move {
             while let Some(write) = queue.recv().await {
-                let span = Span {
-                    from_ms: write.candle.start_ms,
-                    to_ms: write.candle.end_ms,
-                };
                 if let Err(err) = writer
-                    .upsert(&write.key, std::slice::from_ref(&write.candle), &[span])
+                    .upsert(&write.key, &write.candles, &write.covered)
                     .await
                 {
                     eprintln!("candle cache write failed: {err}");
@@ -463,30 +481,37 @@ impl CachedMarketData {
         let current = timeframe.floor(settled).unwrap_or(window.to_ms);
         let closed_end = window.to_ms.min(current).max(window.from_ms);
         self.retain_epoch(key).await?;
-        let mut bars: BTreeMap<u64, Candle> = BTreeMap::new();
-        if window.from_ms < closed_end {
+        // The closed part and the live edge are independent: read them at
+        // once, so a cold read waits for one venue round trip, not two.
+        let closed = async {
+            if window.from_ms >= closed_end {
+                return Ok(Ok(Vec::new()));
+            }
             let remembered = self
                 .memory
                 .lock()
                 .expect("candle memory lock is never poisoned")
                 .read(key, window.from_ms, closed_end);
-            let closed = match remembered {
-                Some(rows) => rows,
-                None => match self.load_closed(window, key, closed_end).await? {
-                    Ok(rows) => rows,
-                    Err(err) => return Ok(Err(err)),
-                },
-            };
-            bars.extend(closed.into_iter().map(|bar| (bar.start_ms, bar)));
-        }
-        if closed_end < window.to_ms {
-            let open = match self.live_edge(window, key, closed_end, now).await? {
-                Ok(open) => open,
-                Err(err) => return Ok(Err(err)),
-            };
-            for bar in open {
-                bars.insert(bar.start_ms, bar);
+            match remembered {
+                Some(rows) => Ok(Ok(rows)),
+                None => self.load_closed(window, key, closed_end).await,
             }
+        };
+        let open = async {
+            if closed_end >= window.to_ms {
+                return Ok(Ok(Vec::new()));
+            }
+            self.live_edge(window, key, closed_end, now).await
+        };
+        let (closed, open) = tokio::join!(closed, open);
+        let (closed, open) = match (closed?, open?) {
+            (Ok(closed), Ok(open)) => (closed, open),
+            (Err(err), _) | (_, Err(err)) => return Ok(Err(err)),
+        };
+        let mut bars: BTreeMap<u64, Candle> =
+            closed.into_iter().map(|bar| (bar.start_ms, bar)).collect();
+        for bar in open {
+            bars.insert(bar.start_ms, bar);
         }
         let limit = usize::try_from(window.limit).unwrap_or(usize::MAX);
         let mut rows: Vec<Candle> = bars
@@ -499,9 +524,48 @@ impl CachedMarketData {
         Ok(Ok(rows))
     }
 
+    /// Writes the final `candles` of `key` and the `covered` spans they
+    /// prove: behind the read through the writer queue when the memory
+    /// serves them meanwhile, else before returning.
+    async fn save(
+        &self,
+        key: &SeriesKey,
+        candles: Vec<Candle>,
+        covered: Vec<Span>,
+    ) -> Result<(), joseph_market_store::StoreError> {
+        if candles.is_empty() {
+            return Ok(());
+        }
+        let remembered = self
+            .memory
+            .lock()
+            .expect("candle memory lock is never poisoned")
+            .budget
+            > 0;
+        if remembered {
+            let write = PendingWrite {
+                key: key.clone(),
+                candles,
+                covered,
+            };
+            // The writer only stops with the cache; then write directly.
+            let Err(unsent) = self.writes.send(write).await else {
+                return Ok(());
+            };
+            let write = unsent.0;
+            self.store
+                .upsert(&write.key, &write.candles, &write.covered)
+                .await?;
+            return Ok(());
+        }
+        self.store.upsert(key, &candles, &covered).await?;
+        Ok(())
+    }
+
     /// Loads the closed part `[window.from_ms, closed_end)` of `window` from
-    /// the store, first fetching the spans its coverage lacks, and remembers
-    /// it. Bars a fetch returned that are not final yet are served but not
+    /// the store, fetching the spans its coverage lacks from the venue while
+    /// it reads, and remembers it. Fetched final bars are written behind the
+    /// read; bars a fetch returned that are not final yet are served but not
     /// stored.
     async fn load_closed(
         &self,
@@ -511,43 +575,66 @@ impl CachedMarketData {
     ) -> Result<Result<Vec<Candle>, MarketError>, joseph_market_store::StoreError> {
         let timeframe = window.series.timeframe;
         let mut covered = self.store.coverage(key, window.from_ms, closed_end).await?;
-        let missing = uncovered(window.from_ms, closed_end, &covered);
-        let mut unsettled = Vec::new();
-        for span in fetch_plan(&missing) {
-            let limit = timeframe
-                .count(span.from_ms, span.to_ms)
-                .unwrap_or(window.limit)
-                .clamp(1, window.limit.max(1));
-            let fetched = match self
-                .fetch(HistoryWindow {
-                    series: window.series.clone(),
-                    from_ms: span.from_ms,
-                    to_ms: span.to_ms,
-                    limit,
-                })
-                .await
-            {
-                Ok(fetched) => fetched,
-                Err(err) => return Ok(Err(err)),
-            };
-            let (finals, open): (Vec<Candle>, Vec<Candle>) = fetched
-                .into_iter()
-                .filter(|bar| bar.start_ms >= span.from_ms && bar.end_ms <= span.to_ms)
-                .partition(|bar| bar.is_final);
-            unsettled.extend(open);
-            let proven: Vec<Span> = finals
-                .iter()
-                .map(|bar| Span {
-                    from_ms: bar.start_ms,
-                    to_ms: bar.end_ms,
-                })
-                .collect();
-            if !finals.is_empty() {
-                self.store.upsert(key, &finals, &proven).await?;
-                covered.extend(proven);
+        // Bars written behind earlier reads may not have reached the store
+        // yet; the memory already proves them.
+        let remembered = self
+            .memory
+            .lock()
+            .expect("candle memory lock is never poisoned")
+            .proven(key, window.from_ms, closed_end);
+        covered.extend(remembered.1.iter().copied());
+        let covered_now = merge_spans(covered.clone());
+        let missing = uncovered(window.from_ms, closed_end, &covered_now);
+        let fetches = async {
+            let mut fetched = Vec::new();
+            for span in fetch_plan(&missing) {
+                let limit = timeframe
+                    .count(span.from_ms, span.to_ms)
+                    .unwrap_or(window.limit)
+                    .clamp(1, window.limit.max(1));
+                let rows = self
+                    .fetch(HistoryWindow {
+                        series: window.series.clone(),
+                        from_ms: span.from_ms,
+                        to_ms: span.to_ms,
+                        limit,
+                    })
+                    .await?;
+                fetched.extend(
+                    rows.into_iter()
+                        .filter(|bar| bar.start_ms >= span.from_ms && bar.end_ms <= span.to_ms),
+                );
+            }
+            Ok::<_, MarketError>(fetched)
+        };
+        let (stored, fetched) =
+            tokio::join!(self.store.range(key, window.from_ms, closed_end), fetches);
+        let stored = stored?;
+        let fetched = match fetched {
+            Ok(fetched) => fetched,
+            Err(err) => return Ok(Err(err)),
+        };
+        let mut by_start: BTreeMap<u64, Candle> =
+            stored.into_iter().map(|bar| (bar.start_ms, bar)).collect();
+        for bar in remembered.0 {
+            let merged = merge(by_start.get(&bar.start_ms), bar);
+            if let Some(merged) = merged {
+                by_start.insert(merged.start_ms, merged);
             }
         }
-        let mut rows = self.store.range(key, window.from_ms, closed_end).await?;
+        let (finals, unsettled): (Vec<Candle>, Vec<Candle>) =
+            fetched.into_iter().partition(|bar| bar.is_final);
+        let proven: Vec<Span> = finals
+            .iter()
+            .map(|bar| Span::new(bar.start_ms, bar.end_ms))
+            .collect();
+        for bar in &finals {
+            if let Some(merged) = merge(by_start.get(&bar.start_ms), bar.clone()) {
+                by_start.insert(merged.start_ms, merged);
+            }
+        }
+        covered.extend(proven.iter().copied());
+        let rows: Vec<Candle> = by_start.values().cloned().collect();
         self.memory
             .lock()
             .expect("candle memory lock is never poisoned")
@@ -558,15 +645,11 @@ impl CachedMarketData {
                 &rows,
                 &merge_spans(covered),
             );
-        if !unsettled.is_empty() {
-            let mut by_start: BTreeMap<u64, Candle> =
-                rows.into_iter().map(|bar| (bar.start_ms, bar)).collect();
-            for bar in unsettled {
-                by_start.entry(bar.start_ms).or_insert(bar);
-            }
-            rows = by_start.into_values().collect();
+        self.save(key, finals, proven).await?;
+        for bar in unsettled {
+            by_start.entry(bar.start_ms).or_insert(bar);
         }
-        Ok(Ok(rows))
+        Ok(Ok(by_start.into_values().collect()))
     }
 
     /// Returns the open bars of `[closed_end, window.to_ms)`: the cached live
@@ -616,16 +699,11 @@ impl CachedMarketData {
             Err(err) => return Ok(Err(err)),
         };
         let finals: Vec<Candle> = open.iter().filter(|bar| bar.is_final).cloned().collect();
-        if !finals.is_empty() {
-            let proven: Vec<Span> = finals
-                .iter()
-                .map(|bar| Span {
-                    from_ms: bar.start_ms,
-                    to_ms: bar.end_ms,
-                })
-                .collect();
-            self.store.upsert(key, &finals, &proven).await?;
-        }
+        let proven: Vec<Span> = finals
+            .iter()
+            .map(|bar| Span::new(bar.start_ms, bar.end_ms))
+            .collect();
+        self.save(key, finals, proven).await?;
         self.edges
             .lock()
             .expect("live edge lock is never poisoned")
@@ -752,7 +830,8 @@ impl MarketDataPort for CachedMarketData {
                         .record_final(&key, candle);
                     let _ = writes.try_send(PendingWrite {
                         key: key.clone(),
-                        candle: candle.clone(),
+                        candles: vec![candle.clone()],
+                        covered: vec![Span::new(candle.start_ms, candle.end_ms)],
                     });
                 } else {
                     edges

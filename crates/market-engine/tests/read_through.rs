@@ -97,6 +97,14 @@ fn series() -> Series {
     }
 }
 
+/// Returns the windows `provider` was asked for, in time order: the closed
+/// part and the live edge of a read are fetched at once.
+fn requests(provider: &ScriptedProvider) -> Vec<(u64, u64)> {
+    let mut requests = provider.requests.lock().unwrap().clone();
+    requests.sort_unstable();
+    requests
+}
+
 /// Requests the newest `limit` bars of the test series.
 fn newest(limit: u64) -> HistoryQuery {
     HistoryQuery {
@@ -115,7 +123,7 @@ async fn serves_closed_history_from_memory_and_the_edge_cache() {
     assert_eq!(first.candles.len(), 7);
     assert!(first.complete);
     assert_eq!(
-        *provider.requests.lock().unwrap(),
+        requests(&provider),
         [(CURRENT - 6 * STEP, CURRENT), (CURRENT, CURRENT + STEP)]
     );
     provider.bars.lock().unwrap()[0].close = "99".parse().unwrap();
@@ -128,10 +136,7 @@ async fn serves_closed_history_from_memory_and_the_edge_cache() {
     clock.0.store(CURRENT + 1_000 + 10_000, Ordering::SeqCst);
     let third = market.history(series(), newest(7)).await.unwrap();
     assert_eq!(third.candles, first.candles);
-    assert_eq!(
-        *provider.requests.lock().unwrap(),
-        [(CURRENT, CURRENT + STEP)]
-    );
+    assert_eq!(requests(&provider), [(CURRENT, CURRENT + STEP)]);
 }
 
 /// Reads the closed bars from the store once the memory is off, fetching
@@ -159,10 +164,7 @@ async fn serves_closed_history_from_the_store() {
     clock.0.store(CURRENT + 20_000, Ordering::SeqCst);
     let second = market.history(series(), newest(7)).await.unwrap();
     assert_eq!(second.candles, first.candles);
-    assert_eq!(
-        *provider.requests.lock().unwrap(),
-        [(CURRENT, CURRENT + STEP)]
-    );
+    assert_eq!(requests(&provider), [(CURRENT, CURRENT + STEP)]);
 }
 
 /// Venue whose history answers after a delay, so concurrent reads overlap.
@@ -219,7 +221,7 @@ async fn coalesces_concurrent_venue_fetches() {
         assert_eq!(read.await.unwrap().candles.len(), 7);
     }
     assert_eq!(
-        *provider.requests.lock().unwrap(),
+        requests(&provider),
         [(CURRENT - 6 * STEP, CURRENT), (CURRENT, CURRENT + STEP)]
     );
 }
@@ -271,10 +273,21 @@ async fn fetches_only_uncovered_spans() {
     let second = market.history(series(), newest(7)).await.unwrap();
     assert!(second.complete);
     // The open bar's edge is still fresh; only the gap reaches the venue.
-    assert_eq!(
-        *provider.requests.lock().unwrap(),
-        [(missing, missing + STEP)]
-    );
+    assert_eq!(requests(&provider), [(missing, missing + STEP)]);
+}
+
+/// Returns how many bars of `key` the store holds once it holds `expected`,
+/// or after five seconds: fetched bars are written behind the read.
+async fn stored(store: &SqlStore, key: &SeriesKey, expected: usize) -> usize {
+    let mut count = 0;
+    for _ in 0..500 {
+        count = store.range(key, 0, i64::MAX as u64).await.unwrap().len();
+        if count == expected {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    count
 }
 
 /// Drops cached bars of an older basis epoch before serving the new one.
@@ -292,14 +305,7 @@ async fn isolates_price_basis_epochs() {
             epoch_ms: Some(epoch_ms),
         },
     };
-    assert_eq!(
-        store
-            .range(&key(1_000), 0, i64::MAX as u64)
-            .await
-            .unwrap()
-            .len(),
-        6
-    );
+    assert_eq!(stored(&store, &key(1_000), 6).await, 6);
     for bar in provider.bars.lock().unwrap().iter_mut() {
         bar.close = "50".parse().unwrap();
     }
@@ -311,20 +317,13 @@ async fn isolates_price_basis_epochs() {
             .iter()
             .all(|bar| bar.close == "50".parse().unwrap())
     );
+    assert_eq!(stored(&store, &key(2_000), 6).await, 6);
     assert!(
         store
             .range(&key(1_000), 0, i64::MAX as u64)
             .await
             .unwrap()
             .is_empty()
-    );
-    assert_eq!(
-        store
-            .range(&key(2_000), 0, i64::MAX as u64)
-            .await
-            .unwrap()
-            .len(),
-        6
     );
 }
 
