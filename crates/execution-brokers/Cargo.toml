@@ -1,0 +1,17 @@
+[package]
+name = "joseph-execution-brokers"
+version = "0.1.0"
+description = "Securities broker adapters of the Execution service: Interactive Brokers (TWS API), SinoPac (Shioaji sidecar) and fail-closed Cathay."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+# The bundled time zone database resolves the zone names TWS puts in
+# execution times (e.g. US/Eastern) the way Python's zoneinfo does.
+jiff = { workspace = true, features = ["tzdb-bundle-always", "tz-system"] }
+joseph-execution-core = { path = "../execution-core" }
+regex = "1"
+rust_decimal.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

@@ -119,14 +119,18 @@ printed; `JOSEPH_SYSTEM_RUN_KNOWN_GAPS=1` runs them):
 | Market | Execution | Database | Passed | Known gaps (skipped) | Failed |
 |---|---|---|---|---|---|
 | Python | Python | SQLite | 68 | 0 | 0 |
-| Python | Rust | SQLite | 65 | 3 | 0 |
+| Python | Rust | SQLite | 68 | 0 | 0 |
 | Rust | Python | SQLite | 28 | 40 | 0 |
-| Rust | Rust | SQLite | 25 | 43 | 0 |
+| Rust | Rust | SQLite | 28 | 40 | 0 |
 | Python | Python | PostgreSQL 17 | 68 | 0 | 0 |
-| Python | Rust | PostgreSQL 17 | 65 | 3 | 0 |
+| Python | Rust | PostgreSQL 17 | 68 | 0 | 0 |
 
-Without the gap list the same runs failed exactly the listed cases (Rust
-Execution: 3; Rust Market: 40; both Rust: 43), and nothing else.
+Without the gap list the Rust Market runs failed exactly the 40 listed
+cases and nothing else. Before the Rust broker adapters were merged
+(`crates/execution-brokers`), the three
+`live_arming_system::test_arming_an_unverified_account_is_refused_*` cases
+also failed against the Rust Execution service (generic no-adapter note
+instead of Python's broker gate reason); they pass now.
 
 Gaps, by cause (case names in `src/gaps.rs`):
 
@@ -137,7 +141,6 @@ Gaps, by cause (case names in `src/gaps.rs`):
 | No scripts API in the Rust Market service (`/v1/scripts/*`, `/v1/script-scans`, `/v1/strategy-activations`, `/v1/signals`), no plugin strategies, no signal relay | Rust Market | 13: `anchored_studies_system::*` (2), `cross_service_system::test_every_private_endpoint_requires_auth` (404 instead of 401 on `/v1/strategy-activations`), `demo_stock_system::{test_acme_is_screened_with_listed_security_thresholds, test_volume_delta_on_acme_is_trade_classification}`, `end_to_end_signal_system::*` (3), `market_system::{test_auto_live_cannot_be_activated_from_market_engine, test_builtin_indicator_catalog_and_default_studies, test_signals_are_tenant_scoped, test_strategy_backtest_and_activation_lifecycle}`, `rates_system::test_rate_series_cannot_be_activated` |
 | No `/v1/venues` | Rust Market | `market_system::test_venues_report_capabilities_and_health` |
 | `/health` exists, `/metrics` does not | Rust Market | `market_system::test_health_and_metrics` |
-| No IBKR, SinoPac or Cathay adapter in the Rust Execution service yet (`crates/execution-brokers` in progress): `POST /v1/accounts/{id}/verify` reports the generic "No live trading adapter or credentials" note instead of Python's gate reason (`the broker is not enabled (JOSEPH_IBKR_ENABLED=false)`, `JOSEPH_SINOPAC_ENABLED=false`, the Cathay SDK note); every refusal before that assertion already matches | Rust Execution | 3: `live_arming_system::test_arming_an_unverified_account_is_refused_{cathay,ibkr,sinopac}` |
 
 Fixed in the Rust services while pointing the harness at them: the Rust
 Execution service gained the HTTP market gateway (`JOSEPH_MARKET_GATEWAY=http`)

@@ -206,6 +206,12 @@ fn deliver(engine: &Engine) -> PortResult<usize> {
     engine.oms.dispatch_pending(OUTBOX_BATCH)
 }
 
+/// Runs one broker pass: periodic resync, account binding and broker
+/// events into the OMS (Python `broker_events`).
+fn brokers(engine: &Engine) -> PortResult<usize> {
+    engine.brokers.run_once(&engine.store, &engine.oms)
+}
+
 /// Runs one reconciliation pass.
 fn reconcile(engine: &Engine) -> PortResult<usize> {
     engine.reconciler.run_once().map(|_| 0)
@@ -241,6 +247,14 @@ impl Jobs {
                 receiver.clone(),
                 Arc::clone(engine),
                 reconcile,
+            ),
+            spawn_loop(
+                "brokers",
+                ms(s.tick_interval_ms),
+                false,
+                receiver.clone(),
+                Arc::clone(engine),
+                brokers,
             ),
             spawn_loop(
                 "kill-switch",

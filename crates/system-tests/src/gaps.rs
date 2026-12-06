@@ -32,12 +32,6 @@ const VENUES: &str = "the Rust Market service has no `/v1/venues` route (venue c
 /// The Rust Market service has no metrics.
 const METRICS: &str = "the Rust Market service has `/health` but no `/metrics` route \
                        (Prometheus registry)";
-/// The Rust Execution service has no broker adapters.
-const BROKERS: &str = "the Rust Execution service has no IBKR, SinoPac or Cathay adapter yet \
-                       (`crates/execution-brokers` in progress): verifying a broker account \
-                       reports the generic no-adapter note instead of Python's gate reason \
-                       (`JOSEPH_IBKR_ENABLED=false`, `JOSEPH_SINOPAC_ENABLED=false`, the \
-                       Cathay SDK note); every refusal before it matches";
 
 /// One test that cannot pass against a Rust engine yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +55,7 @@ pub enum Service {
 
 impl Gap {
     /// Returns a gap of the Rust Market service.
-    const fn market(test: &'static str, reason: &'static str) -> Self {
+    pub const fn market(test: &'static str, reason: &'static str) -> Self {
         Self {
             test,
             service: Service::Market,
@@ -70,7 +64,7 @@ impl Gap {
     }
 
     /// Returns a gap of the Rust Execution service.
-    const fn execution(test: &'static str, reason: &'static str) -> Self {
+    pub const fn execution(test: &'static str, reason: &'static str) -> Self {
         Self {
             test,
             service: Service::Execution,
@@ -229,18 +223,6 @@ pub const GAPS: &[Gap] = &[
         "rates_system::test_rate_series_cannot_be_activated",
         SCRIPTS,
     ),
-    Gap::execution(
-        "live_arming_system::test_arming_an_unverified_account_is_refused_cathay",
-        BROKERS,
-    ),
-    Gap::execution(
-        "live_arming_system::test_arming_an_unverified_account_is_refused_ibkr",
-        BROKERS,
-    ),
-    Gap::execution(
-        "live_arming_system::test_arming_an_unverified_account_is_refused_sinopac",
-        BROKERS,
-    ),
 ];
 
 /// Returns the gaps of `test` with `market` and `execution` as the engine
@@ -268,12 +250,7 @@ mod tests {
             gaps_of(test, Implementation::Rust, Implementation::Python).len(),
             1
         );
-        let broker = "live_arming_system::test_arming_an_unverified_account_is_refused_ibkr";
-        assert!(gaps_of(broker, Implementation::Rust, Implementation::Python).is_empty());
-        assert_eq!(
-            gaps_of(broker, Implementation::Python, Implementation::Rust)[0].reason,
-            BROKERS
-        );
+        assert!(gaps_of(test, Implementation::Python, Implementation::Python).is_empty());
     }
 
     /// Checks that every gap names a test once per service.

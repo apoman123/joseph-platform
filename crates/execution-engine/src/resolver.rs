@@ -5,8 +5,12 @@
 //!
 //! The crypto venues ported to `joseph-execution-venues` (Binance, Bitget,
 //! MEXC) resolve to their live adapters ([`AdapterRegistry::with_venue_adapters`]),
-//! which apply Python's gates themselves. Every other venue and broker
-//! resolves to a fail-closed adapter that refuses every call with
+//! which apply Python's gates themselves, and the securities brokers to
+//! their `joseph-execution-brokers` adapters
+//! ([`AdapterRegistry::with_broker_adapters`]): IBKR and SinoPac behind
+//! `JOSEPH_LIVE_TRADING_ENABLED`, their own enable flags and their
+//! configuration, Cathay always fail-closed. Every other venue resolves to
+//! a fail-closed adapter that refuses every call with
 //! `LIVE_TRADING_DISABLED` before anything leaves the process. The
 //! documented capabilities are kept (status `TRADING_UNAVAILABLE`) so
 //! account pages show what the venue would support.
@@ -26,6 +30,7 @@ use joseph_execution_core::ports::{
 };
 use rust_decimal::Decimal;
 
+use joseph_execution_brokers::base::BrokerAdapter;
 use joseph_execution_venues::live::StreamingAdapter;
 
 use crate::shadow::ShadowVenue;
@@ -280,6 +285,8 @@ pub struct AdapterRegistry {
     fallback: Arc<FailClosedAdapter>,
     /// Live crypto venue adapters; they take precedence over `live`.
     pub venues: BTreeMap<String, Arc<dyn StreamingAdapter>>,
+    /// Securities broker adapters; they take precedence over `live`.
+    pub brokers: BTreeMap<String, Arc<dyn BrokerAdapter>>,
 }
 
 impl std::fmt::Debug for AdapterRegistry {
@@ -332,6 +339,7 @@ impl AdapterRegistry {
             live,
             fallback: Arc::new(FailClosedAdapter::new(unknown, NO_LIVE_ADAPTER)),
             venues: BTreeMap::new(),
+            brokers: BTreeMap::new(),
         }
     }
 
@@ -346,10 +354,25 @@ impl AdapterRegistry {
         self
     }
 
-    /// Returns the LIVE adapter of `venue`: its live venue adapter, else
-    /// its fail-closed adapter, else the fallback.
+    /// Returns the registry with the broker `adapters` (`ibkr`,
+    /// `sinopac`, `cathay`) replacing the fail-closed adapters of their
+    /// brokers; they apply the deployment's gates themselves.
+    #[must_use]
+    pub fn with_broker_adapters(
+        mut self,
+        adapters: BTreeMap<String, Arc<dyn BrokerAdapter>>,
+    ) -> Self {
+        self.brokers = adapters;
+        self
+    }
+
+    /// Returns the LIVE adapter of `venue`: its live venue or broker
+    /// adapter, else its fail-closed adapter, else the fallback.
     fn live_adapter(&self, venue: &str) -> Arc<dyn TradingAdapter> {
         if let Some(adapter) = self.venues.get(venue) {
+            return Arc::clone(adapter) as Arc<dyn TradingAdapter>;
+        }
+        if let Some(adapter) = self.brokers.get(venue) {
             return Arc::clone(adapter) as Arc<dyn TradingAdapter>;
         }
         self.live
@@ -369,6 +392,12 @@ impl AdapterRegistry {
         for (venue, adapter) in &self.venues {
             calls
                 .entry(venue.clone())
+                .or_default()
+                .extend(adapter.calls());
+        }
+        for (broker, adapter) in &self.brokers {
+            calls
+                .entry(broker.clone())
                 .or_default()
                 .extend(adapter.calls());
         }

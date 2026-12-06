@@ -18,6 +18,7 @@ path = "src/main.rs"
 axum.workspace = true
 data-encoding.workspace = true
 futures-util.workspace = true
+joseph-execution-brokers = { path = "../execution-brokers" }
 joseph-execution-core = { path = "../execution-core" }
 joseph-execution-venues = { path = "../execution-venues" }
 reqwest.workspace = true
