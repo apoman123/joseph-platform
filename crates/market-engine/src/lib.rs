@@ -3,7 +3,9 @@
 
 pub mod api;
 pub mod cache;
+pub mod demo;
 pub mod fixture;
+pub mod metrics;
 mod orderbook;
 
 use api::{V1, V1Options};
@@ -49,6 +51,13 @@ struct App {
     fixture_mode: bool,
     /// Services of the v1 REST and WebSocket handlers.
     v1: Arc<V1>,
+}
+
+impl FromRef<App> for Arc<metrics::MetricsRegistry> {
+    /// Returns the metrics registry of `app`.
+    fn from_ref(app: &App) -> Self {
+        app.v1.metrics.clone()
+    }
 }
 
 impl FromRef<App> for Arc<V1> {
@@ -112,6 +121,8 @@ pub fn router_with(
         .route("/spike/config", get(config))
         .route("/spike/overview", get(overview))
         .route("/health", get(health))
+        .route("/metrics", get(metrics::endpoint))
+        .route("/v1/venues", get(api::venues::list))
         .route("/v1/candles", get(api::candles::candles))
         .route(
             "/v1/calendars/{calendar_id}/sessions",
@@ -127,18 +138,23 @@ pub fn router_with(
             app.v1.auth.clone(),
             api::auth::require_principal,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            app.v1.metrics.clone(),
+            metrics::count_requests,
+        ))
         .with_state(app)
 }
 
 /// Reports liveness (`GET /health`, public): `status`, `service`,
-/// `version` and `demo_only` like the Python Market service, without its
-/// per-venue feed states.
+/// `version`, `demo_only` and the feed state of each venue that reports
+/// its health, like the Python Market service.
 async fn health(State(app): State<App>) -> Json<Value> {
     Json(json!({
         "status": "ok",
         "service": "joseph-market-engine",
         "version": env!("CARGO_PKG_VERSION"),
         "demo_only": app.fixture_mode,
+        "venues": api::venues::states(&app.v1),
     }))
 }
 

@@ -238,18 +238,27 @@ fn python_driver(spawn: &SpawnConfig) -> Vec<String> {
     }
 }
 
-/// Returns the environment of the Rust Market service on `port`: the
-/// `fixture` source (the Rust service has no `mock` venue) and the harness
-/// tokens.
-fn rust_market_env(port: u16) -> Vec<(String, String)> {
-    vec![
+/// Returns the environment of the Rust Market service on `port`: the Python
+/// instance's `market_env` (database, execution URL, tokens, strategy loop
+/// settings) plus the bind address, the deterministic DEMO venue (`mock`)
+/// and the harness tokens under the Rust service's names.
+fn rust_market_env(port: u16, market_env: &[(String, String)]) -> Vec<(String, String)> {
+    let mut env = market_env.to_vec();
+    let database = market_env
+        .iter()
+        .find(|(name, _)| name == "JOSEPH_DATABASE_URL")
+        .map(|(_, url)| url.clone())
+        .unwrap_or_default();
+    env.extend([
         ("JOSEPH_RUST_BIND".into(), format!("127.0.0.1:{port}")),
-        ("JOSEPH_RUST_SOURCE".into(), "fixture".into()),
+        ("JOSEPH_RUST_SOURCE".into(), "mock".into()),
+        ("JOSEPH_RUST_DATABASE_URL".into(), database),
         (
             "JOSEPH_RUST_DEV_TOKENS".into(),
             format!("{TOKEN_A}:{TENANT_A}:user-a,{TOKEN_B}:{TENANT_B}:user-b"),
         ),
-    ]
+    ]);
+    env
 }
 
 /// Writes the probe plugin module and its distribution metadata to `dir`.
@@ -402,7 +411,7 @@ impl Stack {
                 app: String::new(),
                 app_dir: None,
                 port: market_port,
-                env: rust_market_env(market_port),
+                env: rust_market_env(market_port, &market_env),
                 program: rust_program(RUST_MARKET_BIN),
                 uv_with: Vec::new(),
             },

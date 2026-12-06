@@ -11,7 +11,9 @@ pub mod ids;
 pub mod instruments;
 pub mod snapshot;
 pub mod stream;
+pub mod venues;
 
+use crate::metrics::MetricsRegistry;
 use error::V1Error;
 use joseph_contracts::Venue;
 use joseph_market_core::{Clock, Market};
@@ -36,6 +38,10 @@ pub struct V1Options {
     pub stale_after_ms: u64,
     /// Stream retention and per-client queue bounds.
     pub stream: stream::HubLimits,
+    /// Venues listed by `/v1/venues`, in configuration order.
+    pub venue_status: Vec<Arc<dyn venues::VenueStatusPort>>,
+    /// Prometheus registry served by `/metrics`.
+    pub metrics: Arc<MetricsRegistry>,
 }
 
 impl Default for V1Options {
@@ -49,6 +55,8 @@ impl Default for V1Options {
             snapshots: None,
             stale_after_ms: DEFAULT_STALE_AFTER_MS,
             stream: stream::HubLimits::default(),
+            venue_status: Vec::new(),
+            metrics: Arc::new(MetricsRegistry::standard()),
         }
     }
 }
@@ -71,6 +79,10 @@ pub struct V1 {
     pub stale_after_ms: u64,
     /// Market stream hub.
     pub hub: Arc<stream::StreamHub>,
+    /// Venues listed by `/v1/venues`.
+    pub venue_status: Vec<Arc<dyn venues::VenueStatusPort>>,
+    /// Prometheus registry.
+    pub metrics: Arc<MetricsRegistry>,
 }
 
 impl V1 {
@@ -92,6 +104,8 @@ impl V1 {
             snapshots,
             stale_after_ms: options.stale_after_ms,
             hub,
+            venue_status: options.venue_status,
+            metrics: options.metrics,
         })
     }
 

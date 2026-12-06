@@ -10,6 +10,12 @@ request cases, plus serializer round-trip fixtures, under
 ``crates/market-engine/fixtures/v1/``. Trace IDs are removed from error
 bodies because they are random per request.
 
+It also records the deterministic DEMO venue (``mock``) at two fixed clocks,
+one inside an XNYS session and one on a weekend, in ``demo-venue.json``:
+venues, instruments, candles of every DEMO instrument at several
+timeframes, snapshots and order books. Its data is a pure function of time,
+so the Rust DEMO venue must reproduce it value for value.
+
 Run from the repository root::
 
     uv run --project joseph-market-engine \
@@ -234,6 +240,92 @@ def _batch_roundtrip() -> dict[str, object]:
     return batch.to_contract()
 
 
+DEMO_CLOCKS = {
+    # Tuesday 24 Nov 2026 11:47:13.250 ET, inside the XNYS session.
+    "in_session": 1_795_538_833_250,
+    # Saturday 28 Nov 2026 10:00:00.500 ET, after the early close of the
+    # day after Thanksgiving.
+    "weekend": 1_795_878_000_500,
+}
+"""Fixed service clocks of the DEMO venue goldens."""
+
+_BTC = "mock:perp:BTCUSD"
+_ACME = "mock:stock:ACME"
+
+DEMO_CASES: list[tuple[str, dict[str, str]]] = [
+    ("/v1/venues", {}),
+    ("/v1/instruments", {}),
+    ("/v1/instruments", {"q": "BTC"}),
+    ("/v1/instruments", {"venue": "mock", "market_type": "stock"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1m", "limit": "30"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "5m", "limit": "120"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "15m", "limit": "20"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1h", "limit": "48"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "4h", "limit": "12"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1d", "limit": "10"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1w", "limit": "4"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1M", "limit": "3"}),
+    (
+        "/v1/candles",
+        {
+            "instrument_id": _BTC,
+            "tf": "1m",
+            "from_ms": "1795455000000",
+            "to_ms": "1795455600000",
+            "limit": "5000",
+        },
+    ),
+    ("/v1/candles", {"instrument_id": "mock:perp:ETHUSD", "tf": "5m", "limit": "12"}),
+    ("/v1/candles", {"instrument_id": "mock:perp:SOLUSD", "tf": "1h", "limit": "12"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1m", "limit": "20"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1h", "limit": "20"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1d", "limit": "10"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1w", "limit": "3"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1M", "limit": "2"}),
+    ("/v1/market/snapshot", {"instrument_id": _BTC}),
+    ("/v1/market/snapshot", {"instrument_id": "mock:perp:ETHUSD"}),
+    ("/v1/market/snapshot", {"instrument_id": "mock:perp:SOLUSD"}),
+    ("/v1/market/snapshot", {"instrument_id": _ACME}),
+    ("/v1/market/orderbook", {"instrument_id": _BTC, "depth": "20"}),
+    ("/v1/market/orderbook", {"instrument_id": _ACME, "depth": "5"}),
+]
+"""Request cases of the DEMO venue goldens, at every clock."""
+
+
+def build_demo() -> dict[str, object]:
+    """Runs the Python application with the DEMO venue at fixed clocks.
+
+    Returns:
+        Clock name to ``{"now_ms", "cases"}``, each case
+        ``{"path", "query", "status", "body"}``.
+    """
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": "mock",
+            "JOSEPH_DEMO_ONLY": "true",
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+        }
+    )
+    documents: dict[str, object] = {}
+    for name, now_ms in DEMO_CLOCKS.items():
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(now_ms)
+        )
+        app = bootstrap.create_application(container)
+        with testclient.TestClient(app) as client:
+            cases = [
+                {
+                    "path": path,
+                    "query": query,
+                    **_record(client.get(path, params=query)),
+                }
+                for path, query in DEMO_CASES
+            ]
+        documents[name] = {"now_ms": now_ms, "cases": cases}
+    return documents
+
+
 def build() -> dict[str, object]:
     """Runs the Python application over the fixtures and collects goldens.
 
@@ -270,6 +362,7 @@ def build() -> dict[str, object]:
                 ),
             }
     documents["candle-batch-split.json"] = _batch_roundtrip()
+    documents["demo-venue.json"] = build_demo()
     documents["meta.json"] = {
         "now_ms": NOW_MS,
         "stale_after_ms": settings.snapshot_stale_after_ms,

@@ -23,6 +23,7 @@ use joseph_market_engine::{
     },
     cache::{CachedMarketData, RawBasis},
     choose,
+    demo::{self, DemoVenue},
     fixture::FixtureFeed,
     router_with, with_binance_spot_overview, with_nifty_overview, with_rust_terminal,
     with_sp500_overview,
@@ -83,6 +84,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut yahoo_overview: Option<Arc<YahooOverview>> = None;
     let mut books = None;
     let mut venues = vec![Venue::Binance];
+    let mut demo_venue = None;
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -96,6 +98,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 }
                 let fixtures = Arc::new(FixtureFeed::new());
                 (fixtures.clone(), fixtures, true)
+            }
+            // The deterministic DEMO venue of the Python service, on the
+            // real clock: the system tests' and demos' only venue.
+            "mock" => {
+                if enable_overview || nifty.is_some() || yahoo_enabled {
+                    return Err(
+                        "live overview feeds and Yahoo require JOSEPH_RUST_SOURCE=live".into(),
+                    );
+                }
+                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+                let venue = Arc::new(DemoVenue::new(clock.clone(), demo::STREAM_INTERVAL));
+                venues = vec![Venue::Mock];
+                demo_venue = Some(venue.clone());
+                (clock, venue, true)
             }
             // `binance` predates the other venues and remains an alias of `live`.
             "binance" | "live" => {
@@ -117,7 +133,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 books = Some(live_books(&list, clock.clone())?);
                 (clock, Arc::new(router), false)
             }
-            _ => return Err("JOSEPH_RUST_SOURCE must be fixture, binance or live".into()),
+            _ => {
+                return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
+            }
         };
     let store = match env::var("JOSEPH_RUST_DATABASE_URL") {
         Ok(url) if !url.is_empty() => {
@@ -128,6 +146,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         _ => None,
     };
     let provider: Arc<dyn MarketDataPort> = match &store {
+        // DEMO bars are a pure function of time; caching them adds nothing.
+        Some(_) if demo_venue.is_some() => provider,
         Some(store) => Arc::new(CachedMarketData::new(
             provider,
             store.clone(),
@@ -136,10 +156,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )),
         None => provider,
     };
+    let instruments = match &demo_venue {
+        Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
+        None => instrument_directory(store.as_ref(), fixture).await?,
+    };
     let options = V1Options {
         venues,
         auth: auth_policy()?,
-        instruments: instrument_directory(store.as_ref(), fixture).await?,
+        instruments,
+        snapshots: demo_venue
+            .clone()
+            .map(|demo| demo as Arc<dyn joseph_market_engine::api::snapshot::SnapshotPort>),
+        venue_status: demo_venue
+            .clone()
+            .map(|demo| demo as Arc<dyn joseph_market_engine::api::venues::VenueStatusPort>)
+            .into_iter()
+            .collect(),
         stale_after_ms: match env::var("JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS") {
             Ok(value) => value.parse()?,
             Err(_) => joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
@@ -149,6 +181,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut market = Market::new(provider, clock.clone());
     if let Some(books) = books {
         market = market.with_books(Arc::new(books), BookSettings::default());
+    }
+    if let Some(demo) = &demo_venue {
+        market = market.with_books(demo.clone(), BookSettings::default());
     }
     let listener = tokio::net::TcpListener::bind(bind).await?;
     eprintln!(
