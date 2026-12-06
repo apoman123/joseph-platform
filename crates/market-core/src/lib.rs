@@ -37,6 +37,13 @@ const MAX_RETRY: Duration = Duration::from_secs(8);
 const SUBSCRIBER_BUFFER: usize = 256;
 /// History calls one session-calendar batch may make while each makes progress.
 const MAX_REFRESH_ROUNDS: usize = 64;
+/// How long after its end a REST bar of a venue whose live bars are polled
+/// stays open, so that a lagging venue's last values are in it: Coinbase's
+/// candles lag the minute, and a bar finalized at the boundary was revised
+/// six seconds later in the cutover rehearsal. The Python service applies
+/// the same delay (`POLL_SETTLE_MS`). Stream recovery of a polled series
+/// repairs only the bars settled by then.
+pub const POLL_SETTLE_MS: u64 = 15_000;
 
 /// A stream of validated candles or recoverable feed errors.
 pub type CandleStream = Pin<Box<dyn Stream<Item = Result<Candle, MarketError>> + Send>>;
@@ -616,10 +623,15 @@ impl Market {
             // the live stream. Some venues replay a snapshot of older bars on
             // subscribe; forwarding them would move clients backwards in time.
             let stream_floor = repair_start;
+            let settle_ms = match app.provider.validate(&series).map(|caps| caps.live) {
+                Ok(LiveMode::Polling { .. }) => POLL_SETTLE_MS,
+                _ => 0,
+            };
             loop {
                 let failure = match app.provider.connect(series.clone()).await {
                     Ok(mut upstream) => {
-                        let Some(end) = grid.closed_end(app.clock.now_ms()) else {
+                        let settled = app.clock.now_ms().saturating_sub(settle_ms);
+                        let Some(end) = grid.closed_end(settled) else {
                             yield Err(MarketError::Unavailable);
                             break;
                         };
@@ -1215,5 +1227,85 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    /// Polled venue whose bar that closed five seconds ago has not settled.
+    struct Unsettled;
+
+    impl MarketDataPort for Unsettled {
+        /// Serves one-minute bars polled over REST.
+        fn capabilities(&self, _instrument: &Instrument) -> Result<Capabilities, MarketError> {
+            Ok(Capabilities {
+                timeframes: &[Timeframe::Minute],
+                history_page: 300,
+                live: LiveMode::Polling {
+                    interval: Duration::from_secs(5),
+                },
+            })
+        }
+
+        /// Reports polled REST data.
+        fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+            (FeedState::Poll, Source::BINANCE_REST)
+        }
+
+        /// Returns the settled first bar and the unsettled second one.
+        fn history(
+            &self,
+            window: HistoryWindow,
+        ) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+            let mut unsettled = bar(false, 101, 61_000);
+            unsettled.start_ms = 60_000;
+            unsettled.end_ms = 120_000;
+            let rows = [bar(true, 100, 59_000), unsettled]
+                .into_iter()
+                .filter(|candle| {
+                    candle.start_ms >= window.from_ms && candle.start_ms < window.to_ms
+                })
+                .collect();
+            Box::pin(async move { Ok(rows) })
+        }
+
+        /// Polls the forming third bar.
+        fn connect(&self, _series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+            Box::pin(async move {
+                let mut forming = bar(false, 102, 124_000);
+                forming.start_ms = 120_000;
+                forming.end_ms = 180_000;
+                let stream: CandleStream = Box::pin(async_stream::stream! {
+                    yield Ok(forming);
+                    pending::<()>().await;
+                });
+                Ok(stream)
+            })
+        }
+    }
+
+    /// Clock five seconds after the second one-minute bar closed.
+    struct JustClosed;
+
+    impl Clock for JustClosed {
+        /// Returns 125,000 UTC milliseconds.
+        fn now_ms(&self) -> u64 {
+            125_000
+        }
+    }
+
+    /// Resumes a polled stream without waiting for the bar that has not
+    /// settled yet, instead of failing its repair.
+    #[tokio::test]
+    async fn polled_streams_repair_only_settled_bars() {
+        let market = Market::new(Arc::new(Unsettled), Arc::new(JustClosed));
+        let series = Series {
+            instrument: "binance:spot:BTCUSDT".parse().unwrap(),
+            timeframe: Timeframe::Minute,
+        };
+        let mut stream = market.subscribe(series).unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(2), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.start_ms, 120_000);
     }
 }
