@@ -13,6 +13,12 @@
 //! With `JOSEPH_RUST_DATABASE_URL` the candle cache also keeps recent closed
 //! windows in memory, at most `JOSEPH_RUST_CANDLE_MEMORY_BARS` bars (250,000
 //! by default; 0 turns the memory off).
+//!
+//! In live mode the instrument catalog (seeded from
+//! `JOSEPH_RUST_INSTRUMENTS_FILE` or the store's cache) is refreshed from the
+//! venues like the Python registry: every `JOSEPH_RUST_INSTRUMENT_REFRESH_S`
+//! seconds (60 by default; 0 turns the refresh off) each venue listed more
+//! than five minutes ago, or whose last listing failed, is listed again.
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
@@ -27,6 +33,7 @@ use joseph_market_engine::{
     },
     app_with,
     cache::{self, CachedMarketData, RawBasis},
+    catalog::{self, CatalogRefresher, CatalogSink, SharedDirectory, StoreSink},
     choose,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
@@ -171,7 +178,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let instruments = match &demo_venue {
         Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
-        None => instrument_directory(store.as_ref(), fixture).await?,
+        None => {
+            let (directory, sink) = instrument_directory(store.as_ref(), fixture).await?;
+            // Live venues re-list their instruments like the Python registry.
+            let tick: u64 = env_or("JOSEPH_RUST_INSTRUMENT_REFRESH_S", 60)?;
+            if !fixture && tick > 0 {
+                let sources = catalog::live_sources(&venues, &clock)?;
+                Arc::new(CatalogRefresher::new(sources, sink, clock.clone()))
+                    .spawn(Duration::from_secs(tick));
+            }
+            directory
+        }
     };
     let options = V1Options {
         venues,
@@ -361,10 +378,11 @@ fn auth_policy() -> Result<AuthPolicy, Box<dyn Error>> {
 /// `JOSEPH_RUST_INSTRUMENTS_FILE`, else the embedded catalog in `fixture`
 /// mode. With a `store` the listings replace each venue's cached rows and
 /// the directory reads the cache; otherwise they are served from memory.
+/// Also returns the sink through which refreshed listings replace them.
 async fn instrument_directory(
     store: Option<&Arc<SqlStore>>,
     fixture: bool,
-) -> Result<Arc<dyn InstrumentDirectory>, Box<dyn Error>> {
+) -> Result<(Arc<dyn InstrumentDirectory>, Arc<dyn CatalogSink>), Box<dyn Error>> {
     let seed = match nonempty_path("JOSEPH_RUST_INSTRUMENTS_FILE") {
         Some(path) => {
             let (listings, skipped) =
@@ -382,7 +400,8 @@ async fn instrument_directory(
         None => None,
     };
     let Some(store) = store else {
-        return Ok(Arc::new(StaticDirectory::new(seed.unwrap_or_default())));
+        let directory = Arc::new(SharedDirectory::new(seed.unwrap_or_default()));
+        return Ok((directory.clone(), directory));
     };
     if let Some(listings) = seed {
         let mut by_venue: Vec<(Venue, Vec<CatalogEntry>)> = Vec::new();
@@ -399,7 +418,10 @@ async fn instrument_directory(
         }
     }
     let catalog: Arc<dyn InstrumentCatalog> = store.clone();
-    Ok(Arc::new(CatalogDirectory::new(catalog)))
+    Ok((
+        Arc::new(CatalogDirectory::new(catalog.clone())),
+        Arc::new(StoreSink(catalog)),
+    ))
 }
 
 /// Routes the order books of each venue in the comma-separated, already
