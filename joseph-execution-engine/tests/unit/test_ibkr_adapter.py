@@ -695,26 +695,27 @@ async def test_account_summary_and_positions() -> None:
     }
 
 
+def _held(symbol: str, con_id: int, exchange: str) -> fake_ib.FakeContract:
+    """Builds a position contract as TWS reports it.
+
+    Args:
+        symbol: Symbol.
+        con_id: Contract id.
+        exchange: Exchange field (no primary exchange).
+
+    Returns:
+        Contract.
+    """
+    return fake_ib.FakeContract(symbol, "", exchange=exchange, conId=con_id)
+
+
 async def test_positions_after_restart_qualify_unknown_contracts() -> None:
     """Holdings this process never qualified are looked up by contract id.
 
     TWS position messages carry no primary exchange.
     """
     rig = _Rig()
-
-    def held(symbol: str, con_id: int, exchange: str) -> fake_ib.FakeContract:
-        """Builds a position contract as TWS reports it.
-
-        Args:
-            symbol: Symbol.
-            con_id: Contract id.
-            exchange: Exchange field (no primary exchange).
-
-        Returns:
-            Contract.
-        """
-        return fake_ib.FakeContract(symbol, "", exchange=exchange, conId=con_id)
-
+    held = _held
     rig.ib.listings = {
         11: fake_ib.FakeContract("MSFT", "NASDAQ", conId=11),
         12: fake_ib.FakeContract("BRK B", "NYSE", conId=12),
