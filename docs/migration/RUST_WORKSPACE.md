@@ -36,7 +36,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
-| `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
+| `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `mock` for the Market service's deterministic DEMO venue (see [DEMO venue](#demo-venue)), or `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
 | `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates, and `nse` (needs `JOSEPH_YAHOO_ENABLED`) for NSE India. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed Binance, Bybit and Hyperliquid markets also serve order books. |
 | `JOSEPH_TW_DATA_SOURCE` | `twse` | `twse` reads the official TWSE and TPEx daily reports. `fugle` reads Fugle for every Taiwan timeframe. |
 | `JOSEPH_FUGLE_API_KEY` | Unset | Fugle market-data key, or `JOSEPH_FUGLE_API_KEY_FILE` naming a file that holds it. |
@@ -49,6 +49,12 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. Rows that are not contract instruments (Binance lists perpetuals named in Chinese characters, outside the ID alphabet) are skipped and named on stderr. The fixture source embeds a Binance catalog. |
 | `JOSEPH_RUST_DEV_TOKENS` | Unset | Comma-separated `token:tenant:user` bearer tokens, in the format of the Market service's `JOSEPH_DEV_TOKENS`. |
 | `JOSEPH_RUST_REQUIRE_AUTH` | Off | Set to `true` to require a bearer token on every `/v1/` and `/internal/` route and the market stream. Requires `JOSEPH_RUST_DEV_TOKENS`. |
+| `JOSEPH_RUST_PYTHON_WORKER` | Unset | JSON array: the command that starts the Market service's Python interpreter, such as `["joseph-market-engine/.venv/bin/python"]` or `["uv", "run", "--frozen", "--project", "joseph-market-engine", "python"]`. Enables the [scripts API](#scripts-api). |
+| `JOSEPH_SCRIPT_PROCESSES` | 2–4 by CPU count | Python worker processes (1–32). |
+| `JOSEPH_RUST_SCRIPT_TIMEOUT_S`, `JOSEPH_RUST_SCRIPT_STARTUP_S` | `60`, `120` | Longest script run; longest worker start (imports and catalog). |
+| `JOSEPH_STRATEGY_INTERVAL_S`, `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED` | `10`, `true` | Seconds between strategy activation passes (at least 1); `false` stops the loop. |
+| `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between signal delivery passes (at least 0.5). |
+| `JOSEPH_EXECUTION_URL`, `JOSEPH_SERVICE_TOKEN`, `JOSEPH_FORWARD_SIGNALS` | `http://localhost:8100`, unset, `true` | Where PAPER and SHADOW entry signals are forwarded; forwarding needs the service token. |
 | `JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS` | `30000` | Age at which `/v1/market/snapshot` reports `stale`. |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
 | `JOSEPH_RUST_TERMINAL_DIR` | unset | Output of `tools/build-terminal-app.sh`; when set, the Rust/Wasm Terminal shell is served at `/terminal/`. See [the Rust Terminal](RUST_TERMINAL.md). |
@@ -249,8 +255,11 @@ define the shapes.
 | --- | --- |
 | `GET /v1/instruments` | Searches the catalog by `venue`, `market_type`, `q` and `limit` (1–5,000, default 500). Exact base or native ID matches rank first, then base prefixes, status and venue order. The catalog comes from the market store or `JOSEPH_RUST_INSTRUMENTS_FILE`, because the Rust venues do not download instrument metadata yet. |
 | `GET /v1/candles` | Returns a `CandleBatch` with gaps and the price basis. `REPLAY` returns `MISSING_DATA`. A venue that is not enabled returns `NOT_FOUND`. |
-| `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. The last price and rolling 24-hour change, volume and turnover come from the newest 288 five-minute bars of the series. Book, mark, index, funding and open interest stay `null` until the venues have ticker adapters. |
+| `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. The last price and rolling 24-hour change, volume and turnover come from the newest 288 five-minute bars of the series. Book, mark, index, funding and open interest stay `null` until the venues have ticker adapters. The DEMO venue builds complete snapshots. |
 | `GET /v1/stream/market` | Serves the resumable market stream described below. |
+| `GET /v1/venues` | Returns a `VenueStatusList` of the venues that report capabilities and feed health. Only the DEMO venue reports them; the live adapters have no capability tables in Rust yet and are not listed. |
+| `GET /health` | Public liveness: `status`, `service`, `version`, `demo_only` and the feed state of each reporting venue under `venues`. |
+| `GET /metrics` | Public Prometheus text with the Market service's metric names and help texts; `joseph_http_requests_total` counts requests by route template (`unmatched` for unknown paths) and status. The feed lag, reconnect and revision series are registered but not yet fed by the Rust feeds. |
 
 A socket can hold several channels. Each unusable channel spec gets its own
 `error` envelope and the rest are subscribed; `subscribed` then lists every
@@ -268,6 +277,59 @@ and `heartbeat` reports the newest sequence. The `signals` channel requires a
 `UNAUTHENTICATED` error, and the server closes the socket with code 1008.
 The Rust service does not publish `feed_health` yet and answers it with
 `UNSUPPORTED`.
+
+### DEMO venue
+
+`JOSEPH_RUST_SOURCE=mock` serves the Market service's deterministic DEMO
+venue (`mock`, the Python `market_data/adapters/mock.py`) on the real
+clock: `mock:perp:BTCUSD`, `mock:perp:ETHUSD`, `mock:perp:SOLUSD` and the
+DEMO stock `mock:stock:ACME` on the XNYS calendar. Prices are a pure
+function of the instrument and time, computed with the Python venue's
+noise layers, float arithmetic and decimal rounding, so both services
+return the same values for the same request and clock. Candles of every
+timeframe from `1m` to `1M` carry taker buy volume (`classified` for the
+stock), snapshots carry funding and open interest for the perpetuals and
+the latest completed session for the stock, order books are built around
+the snapshot, and the candle stream updates every second and closes bars on
+the clock. Every value is labeled `DEMO` with the source `mock`; the venue is
+never tradable live. The synthetic public trades and the seconds bars built
+from them are not ported, because the Rust service has no trade routes or
+seconds timeframes yet. The cross-service system tests run the Rust Market
+service on this venue.
+
+## Scripts API
+
+With `JOSEPH_RUST_PYTHON_WORKER` set, the service ports the Market service's
+scripts API with its routes, models, status codes and messages. Every route
+needs a bearer token (checked before the body), and activations, signals and
+scans need `JOSEPH_RUST_DATABASE_URL`.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/scripts/catalog`, `GET /v1/scripts/catalog/{script_id}` | The built-in and plugin scripts in catalog order (`CatalogList`, `CatalogScript` with public source). |
+| `POST /v1/scripts/{script_id}/run`, `POST /v1/scripts/run-batch` | Runs an indicator, filter or alert, or backtests a strategy (`ScriptResult`, `ScriptBatchResult`). Live indicator windows, declared extra series, calendar periods, result checks and the host-side fill reconciliation follow the Python service. |
+| `/v1/strategy-activations` (list, create, get, pause, resume, delete) | `StrategyActivation` rows in the Python service's `strategy_activations` table. AUTO_LIVE is refused with `TRADE_MODE_DISABLED` and rate series with `VALIDATION_FAILED`. A loop evaluates ACTIVE activations on closed bars every `JOSEPH_STRATEGY_INTERVAL_S` and records the signals of orders queued on the newest closed bar. |
+| `GET /v1/signals` | The tenant's signals, newest bar close first (`SignalList`). |
+| `POST /v1/script-scans`, `POST /v1/scripts/{script_id}/scan`, `GET /v1/script-scans/{job_id}`, `POST …/cancel` | Filter scans of a venue's instruments in batches of 25 (`ScanJob` in `python_script_jobs`). |
+
+Built-in and plugin scripts stay Python `joseph_script` classes. A pool of
+Python worker processes runs `crates/market-engine/python/joseph_worker_driver.py`,
+which builds the Python service's catalog (built-ins, then
+`joseph.scripts` entry-point plugins) and runs each bundle the Rust service
+built with `joseph.scripts.worker.run_class`; it never executes source text.
+The Rust service owns everything else: market data, bundles, checks,
+accounting, storage, scheduling and delivery. New signals go to the tenant's
+`signals` stream channel and, for PAPER and SHADOW entries with forwarding
+on, to the Execution service's `/internal/v1/signals` through the
+`alert_outbox` with the Python dispatcher's retries and dead letters.
+
+Not ported yet: tenant-authored scripts (`/v1/scripts` authoring, import
+and validation; the Docker runner), Rust (Wasm) catalog scripts, alert jobs
+(`/v1/script-alerts`), the NDJSON batch stream, batch patches against an
+earlier result, the incremental result cache, external notification
+channels (a delivery to one is dead-lettered as "no sender configured"),
+and loading a derivative's open interest or funding for a scan when its
+snapshot lacks them.
 
 ## Storage
 
@@ -418,7 +480,9 @@ pnpm --dir joseph-terminal --filter @joseph/web exec playwright test --config pl
 
 Contract tests check the Rust v1 responses and stream envelopes against
 the JSON Schemas. They also compare responses with goldens recorded from the
-Market service for the same Binance fixtures. After a Market contract changes,
+Market service for the same Binance fixtures, and the DEMO venue's venues,
+instruments, candles, snapshots and order books at two fixed clocks
+(`fixtures/v1/demo-venue.json`, `tests/demo_venue.rs`). After a Market contract changes,
 regenerate the goldens and rerun the tests. Store tests always run on SQLite.
 They read a database written by the Market service. When `uv` or a synced
 `joseph-market-engine/.venv` is available, they also write a database for the

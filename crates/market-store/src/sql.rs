@@ -235,9 +235,11 @@ mod tests {
                 "candle_cache",
                 "candle_cache_coverage",
                 "instrument_catalog",
+                "python_script_jobs",
                 "signals",
                 "sparse_bar_coverage",
-                "sparse_bars"
+                "sparse_bars",
+                "strategy_activations"
             ]
         );
     }

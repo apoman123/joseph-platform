@@ -236,6 +236,38 @@ pub async fn require_principal(
     next.run(request).await
 }
 
+/// A caller authenticated by its bearer header, whatever the policy: the
+/// private routes (scripts, scans, activations, signals) always require
+/// one, as the Python service's `get_principal` dependency does. It is
+/// resolved before the request body is read, so an anonymous request is a
+/// 401 even when its body is invalid.
+pub struct Authenticated(pub Principal);
+
+impl<S> axum::extract::FromRequestParts<S> for Authenticated
+where
+    Arc<super::V1>: axum::extract::FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = V1Error;
+
+    /// Returns the principal the policy middleware stored, or authenticates
+    /// the `Authorization` header of `parts`.
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        if let Some(principal) = parts.extensions.get::<Principal>() {
+            return Ok(Self(principal.clone()));
+        }
+        let v1 = <Arc<super::V1> as axum::extract::FromRef<S>>::from_ref(state);
+        let header = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok());
+        Ok(Self(v1.auth.authenticator.authenticate_header(header)?))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

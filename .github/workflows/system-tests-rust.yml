@@ -2,8 +2,10 @@
 # Python and Rust engines. It starts the same DEMO topology as the Python
 # system tests (market engine with the mock venue only, execution engine
 # with LIVE off, plus the clocked and LIVE-gate engines on first use) and
-# runs the ignored cross-service tests. Cases with a documented gap for a
-# mix (crates/system-tests/src/gaps.rs) are skipped with their reason.
+# runs the ignored cross-service tests; the Rust Market runs its catalog
+# scripts in the synced joseph-market-engine environment. Cases with a
+# documented gap for a mix (crates/system-tests/src/gaps.rs, empty today)
+# are skipped with their reason.
 # Manual and nightly while the Python suite (ci-cd.yml, job `system`)
 # remains the blocking baseline.
 name: system-tests-rust
@@ -32,6 +34,8 @@ jobs:
           - {market: rust, execution: rust, database: sqlite}
           - {market: python, execution: python, database: postgres}
           - {market: python, execution: rust, database: postgres}
+          - {market: rust, execution: python, database: postgres}
+          - {market: rust, execution: rust, database: postgres}
     services:
       postgres:
         image: postgres:17-alpine

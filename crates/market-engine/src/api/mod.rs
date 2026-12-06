@@ -3,15 +3,19 @@
 //! service's contracts: instruments, candles, snapshots, the market stream,
 //! the error envelope and bearer-token authentication.
 
+pub mod activations;
 pub mod auth;
 pub mod calendars;
 pub mod candles;
 pub mod error;
 pub mod ids;
 pub mod instruments;
+pub mod scripts;
 pub mod snapshot;
 pub mod stream;
+pub mod venues;
 
+use crate::metrics::MetricsRegistry;
 use error::V1Error;
 use joseph_contracts::Venue;
 use joseph_market_core::{Clock, Market};
@@ -36,6 +40,12 @@ pub struct V1Options {
     pub stale_after_ms: u64,
     /// Stream retention and per-client queue bounds.
     pub stream: stream::HubLimits,
+    /// Venues listed by `/v1/venues`, in configuration order.
+    pub venue_status: Vec<Arc<dyn venues::VenueStatusPort>>,
+    /// Prometheus registry served by `/metrics`.
+    pub metrics: Arc<MetricsRegistry>,
+    /// Scripts application, when a Python script worker is configured.
+    pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
 }
 
 impl Default for V1Options {
@@ -49,8 +59,27 @@ impl Default for V1Options {
             snapshots: None,
             stale_after_ms: DEFAULT_STALE_AFTER_MS,
             stream: stream::HubLimits::default(),
+            venue_status: Vec::new(),
+            metrics: Arc::new(MetricsRegistry::standard()),
+            scripts: None,
         }
     }
+}
+
+/// Returns the contract `OrderBook` of `instrument` at `depth`, or None
+/// when the market serves no book for it.
+pub async fn orderbook_contract(
+    v1: &V1,
+    instrument: &joseph_contracts::Instrument,
+    depth: usize,
+) -> Option<serde_json::Value> {
+    let book = v1
+        .market
+        .books()?
+        .snapshot(instrument.clone(), depth)
+        .await
+        .ok()?;
+    serde_json::to_value(book).ok()
 }
 
 /// Services shared by the v1 handlers.
@@ -71,6 +100,12 @@ pub struct V1 {
     pub stale_after_ms: u64,
     /// Market stream hub.
     pub hub: Arc<stream::StreamHub>,
+    /// Venues listed by `/v1/venues`.
+    pub venue_status: Vec<Arc<dyn venues::VenueStatusPort>>,
+    /// Prometheus registry.
+    pub metrics: Arc<MetricsRegistry>,
+    /// Scripts application, when configured.
+    pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
 }
 
 impl V1 {
@@ -92,6 +127,9 @@ impl V1 {
             snapshots,
             stale_after_ms: options.stale_after_ms,
             hub,
+            venue_status: options.venue_status,
+            metrics: options.metrics,
+            scripts: options.scripts,
         })
     }
 

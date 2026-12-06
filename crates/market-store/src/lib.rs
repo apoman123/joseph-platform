@@ -10,6 +10,7 @@
 //! the other wrote. The candle cache and the instrument catalog are new
 //! tables owned by the Rust service.
 
+mod bodies;
 mod candles;
 mod catalog;
 mod outbox;
@@ -20,6 +21,7 @@ mod sparse;
 mod sql;
 mod url;
 
+pub use bodies::{BodyRow, BodyStore, BodyTable};
 pub use catalog::CatalogEntry;
 pub use joseph_contracts::{Candle, Instrument, MarketType, PriceAdjustment, Timeframe, Venue};
 pub use outbox::{DeliveryRecord, DeliveryStatus};
