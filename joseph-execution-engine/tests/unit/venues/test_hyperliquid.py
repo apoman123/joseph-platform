@@ -784,9 +784,7 @@ async def test_open_order_without_timestamp_reads() -> None:
 
 
 @respx.mock
-async def test_amend_sends_a_given_zero_instead_of_keeping_the_venue_value() -> (
-    None
-):
+async def test_amend_refuses_a_given_zero_instead_of_keeping_it() -> None:
     """A zero price or size is not "not given"; it is checked and refused."""
     open_status = {
         "status": "order",

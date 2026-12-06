@@ -300,6 +300,30 @@ def valid_price(price: decimal.Decimal, sz_decimals: int) -> bool:
     return price_wire(price, sz_decimals, decimal.ROUND_HALF_EVEN) == price
 
 
+def _check_price(price: decimal.Decimal, sz_decimals: int, what: str) -> None:
+    """Refuses a price the venue would not accept, before signing.
+
+    Args:
+        price: Price or trigger price.
+        sz_decimals: Asset size decimals.
+        what: ``price`` or ``trigger price``, for the message.
+
+    Raises:
+        OrderRejectedError: ``INVALID_TICK_SIZE`` for a price that is not
+            positive or breaks the 5-significant-figure rule.
+    """
+    if price <= 0:
+        raise errors.OrderRejectedError(
+            f"{what} must be positive", venue=VENUE, code="INVALID_TICK_SIZE"
+        )
+    if not valid_price(price, sz_decimals):
+        raise errors.OrderRejectedError(
+            f"{what} breaks the 5-significant-figure rule",
+            venue=VENUE,
+            code="INVALID_TICK_SIZE",
+        )
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class Asset:
     """Perpetual asset metadata from ``meta``.
@@ -1119,18 +1143,9 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
         else:
             if request.trigger_price is None:
                 raise AssertionError("stop orders carry a trigger price")
-            if request.trigger_price <= 0:
-                raise errors.OrderRejectedError(
-                    "trigger price must be positive",
-                    venue=VENUE,
-                    code="INVALID_TICK_SIZE",
-                )
-            if not valid_price(request.trigger_price, asset.sz_decimals):
-                raise errors.OrderRejectedError(
-                    "trigger price breaks the 5-significant-figure rule",
-                    venue=VENUE,
-                    code="INVALID_TICK_SIZE",
-                )
+            _check_price(
+                request.trigger_price, asset.sz_decimals, "trigger price"
+            )
             market = kind is enums.OrderType.STOP_MARKET
             if market:
                 price = price_wire(
@@ -1150,16 +1165,7 @@ class HyperliquidAdapter(live.LiveVenueAdapter[HyperliquidSession]):
                 "tpsl": "sl",
             }
             order_type = {"trigger": trigger}
-        if price <= 0:
-            raise errors.OrderRejectedError(
-                "price must be positive", venue=VENUE, code="INVALID_TICK_SIZE"
-            )
-        if not valid_price(price, asset.sz_decimals):
-            raise errors.OrderRejectedError(
-                "price breaks the 5-significant-figure rule",
-                venue=VENUE,
-                code="INVALID_TICK_SIZE",
-            )
+        _check_price(price, asset.sz_decimals, "price")
         order = {
             "a": asset.index,
             "b": buy,

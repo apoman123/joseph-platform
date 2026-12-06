@@ -824,7 +824,6 @@ def order_cases() -> list[dict[str, Any]]:
                     "amend_order",
                     client_order_id=CID,
                     quantity_base="0.002",
-                    limit_price="0",
                 ),
                 step(
                     "amend_order",

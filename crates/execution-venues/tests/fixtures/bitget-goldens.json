@@ -1246,6 +1246,136 @@
    ]
   },
   {
+   "name": "null_data_is_unreadable",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "bitget",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "FOK",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": true,
+      "position_modes": [
+       "ONE_WAY",
+       "HEDGE"
+      ],
+      "margin_modes": [
+       "isolated",
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Unified Trading Account (API v3) place-order with clientOid; Classic accounts must upgrade to UTA; stop orders are trigger strategy orders.",
+       "INTERNAL: bitget sent an unreadable answer: settings"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "error": {
+      "class": "ExecutionError",
+      "code": "INTERNAL",
+      "message": "bitget sent an unreadable answer: assets",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/market/time",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"serverTime\": \"1795000000000\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/settings",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "DIUTS1LcHQqdoXUp6Hddv84OFMC7bu9hGNMXQ3UGA9w=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/account/assets",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "sFtiFF6s4AEZaQXxSKDh4td+EHNMaqDW1JrRxmkxRb8=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": null}"
+     }
+    }
+   ]
+  },
+  {
    "name": "unhealthy_venue",
    "venue": "bitget",
    "credentials": {
@@ -1567,6 +1697,26 @@
       "status": 200,
       "headers": {},
       "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"orderId\": \"1288888888888888888\", \"clientOid\": \"j0123456789abcdef0123456789abcd\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/account/set-leverage",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "OggVkP1JiX7uA4FOJS9D+X+7+Wd8ABmoEGkNk9yCt6Q=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": "{\"category\":\"USDT-FUTURES\",\"symbol\":\"BTCUSDT\",\"leverage\":\"5\",\"marginMode\":\"isolated\",\"posSide\":\"long\"}",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {}}"
      }
     },
     {
@@ -2950,6 +3100,95 @@
    ]
   },
   {
+   "name": "query_without_order_id_maps_nothing",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": null,
+      "status": "ACKNOWLEDGED",
+      "filled_base": "0",
+      "reason": null,
+      "ts_ms": 1795000000500
+     }
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 0
+     },
+     "result": [
+      {
+       "exchange_fill_id": "120000",
+       "client_order_id": "",
+       "price": "94993.5",
+       "quantity_base": "0.001",
+       "fee": "0.6417006",
+       "fee_asset": "USDT",
+       "liquidity": "taker",
+       "ts_ms": 1794990000000
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/order-info",
+     "query": "clientOid=j0123456789abcdef0123456789abcd",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "KeriO/S2dLOD9GfVVesCA/dB7/3RaJSVzAItguEijGg=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"clientOid\": \"j0123456789abcdef0123456789abcd\", \"price\": \"50000\", \"qty\": \"0.002\", \"orderStatus\": \"live\", \"side\": \"buy\", \"cumExecQty\": \"0\", \"avgPrice\": \"0\", \"cancelReason\": \"\", \"createdTime\": \"1795000000000\", \"updatedTime\": \"1795000000500\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/trade/fills",
+     "query": "category=USDT-FUTURES&limit=100&startTime=1794913600000",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "access-key": "fake-api-key",
+      "access-sign": "b9ECKBfu/q3YxArmMPh95t/8bHtwt/TyI7gujq+Sh3U=",
+      "access-timestamp": "1795000000000",
+      "access-passphrase": "fake-passphrase",
+      "content-type": "application/json",
+      "locale": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": \"00000\", \"msg\": \"success\", \"requestTime\": 1, \"data\": {\"list\": [{\"execId\": \"120000\", \"clientOid\": \"\", \"category\": \"USDT-FUTURES\", \"symbol\": \"BTCUSDT\", \"side\": \"buy\", \"execPrice\": \"94993.5\", \"execQty\": \"0.001\", \"execValue\": \"94.99\", \"tradeScope\": \"taker\", \"feeDetail\": [{\"feeCoin\": \"USDT\", \"fee\": \"-0.6417006\"}], \"execTime\": \"1794990000000\", \"createdTime\": \"1794990000000\"}], \"cursor\": \"\"}}"
+     }
+    }
+   ]
+  },
+  {
    "name": "amend_limit",
    "venue": "bitget",
    "credentials": {
@@ -3420,7 +3659,7 @@
       },
       {
        "exchange_fill_id": "120003",
-       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
        "price": "94993.5",
        "quantity_base": "0.001",
        "fee": "0.6417006",
@@ -4823,6 +5062,58 @@
        "{\"event\": \"subscribe\"}",
        "{\"event\": \"subscribe\"}"
       ]
+     }
+    ],
+    "urls": [
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private",
+     "wss://ws.bitget.com/v3/ws/private"
+    ],
+    "sent": [
+     [
+      "{\"op\": \"login\", \"args\": [{\"apiKey\": \"fake-api-key\", \"passphrase\": \"fake-passphrase\", \"timestamp\": \"1795000000\", \"sign\": \"fkdCN2NfpqpeS2g5xZx8gAsnYjTSPAqgL1NRRLVLas8=\"}]}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_login_times_out",
+   "venue": "bitget",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret",
+    "passphrase": "fake-passphrase"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 1
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "bitget private stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": []
+    }
+   ],
+   "http": [],
+   "ws": {
+    "scripts": [
+     {
+      "frames": []
      }
     ],
     "urls": [

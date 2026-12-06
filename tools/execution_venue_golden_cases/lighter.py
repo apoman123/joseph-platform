@@ -645,10 +645,9 @@ def negotiation_cases() -> list[dict[str, Any]]:
             credentials=keys_of(-1),
         ),
         case(
-            "account_zero_refused_by_the_signer",
+            "account_zero_refused",
             [step("capabilities"), step("account_snapshot")],
             credentials=keys_of(0),
-            http=[ROOT, account()],
         ),
         case(
             "malformed_key_refused_by_the_signer",
@@ -695,13 +694,24 @@ def negotiation_cases() -> list[dict[str, Any]]:
                 get(
                     "/api/v1/apikeys", {"code": 21100, "message": "no account"}
                 ),
+                # The adapter asks again: the venue answered, so the key is
+                # refused rather than unchecked.
+                get(
+                    "/api/v1/apikeys", {"code": 21100, "message": "no account"}
+                ),
             ],
         ),
         case(
             "api_keys_http_error",
             [step("capabilities")],
             credentials=keys_of(35),
-            http=[ROOT, get("/api/v1/apikeys", "upstream busy", 502)],
+            http=[
+                ROOT,
+                get("/api/v1/apikeys", "upstream busy", 502),
+                # The adapter asks again: a non-200 answer means the venue
+                # is unavailable, not that the key is unregistered.
+                get("/api/v1/apikeys", "upstream busy", 502),
+            ],
         ),
         case(
             "account_not_found",
@@ -885,6 +895,8 @@ def submit_cases() -> list[dict[str, Any]]:
                 refused(21105, "nonce too high"),
                 nonce(13),
                 refused(21104, "invalid nonce"),
+                # The rejected nonce 13 is never used again.
+                nonce(14),
                 send(),
             ],
         ),
@@ -919,6 +931,28 @@ def submit_cases() -> list[dict[str, Any]]:
                     **request(quantity_base="3000000000", limit_price="1"),
                 ),
                 step("submit_order", **request(client_order_id=f"{CID}-ok")),
+            ],
+            http=[ORDER_BOOKS, nonce(3), send()],
+        ),
+        case(
+            "prices_beyond_c_int_are_off_the_grid",
+            [
+                step("submit_order", **request(limit_price="214748364.8")),
+                step(
+                    "submit_order",
+                    **request(
+                        order_type="stop_limit",
+                        limit_price="100",
+                        trigger_price="214748364.8",
+                    ),
+                ),
+                step(
+                    "submit_order",
+                    **request(
+                        client_order_id=f"{CID}-max",
+                        limit_price="214748364.7",
+                    ),
+                ),
             ],
             http=[ORDER_BOOKS, nonce(3), send()],
         ),
@@ -1229,7 +1263,8 @@ def stream_cases() -> list[dict[str, Any]]:
             "private_stream_subscribes_with_auth",
             [step("stream", count=100)],
             known=[known()],
-            http=[*resync, ORDER_BOOKS, *resync],
+            # The login loads the markets; the parser does no I/O.
+            http=[ORDER_BOOKS, *resync, *resync],
             ws=[
                 {
                     "frames": [
@@ -1252,7 +1287,7 @@ def stream_cases() -> list[dict[str, Any]]:
         case(
             "private_stream_auth_refused",
             [step("stream", count=10)],
-            http=resync,
+            http=[ORDER_BOOKS, *resync],
             ws=[
                 {
                     "frames": [
@@ -1266,7 +1301,7 @@ def stream_cases() -> list[dict[str, Any]]:
             "private_stream_testnet_url",
             [step("stream", count=4)],
             credentials=keys_of(21, environment="testnet"),
-            http=resync,
+            http=[ORDER_BOOKS, *resync],
             ws=[{"frames": []}],
         ),
     ]

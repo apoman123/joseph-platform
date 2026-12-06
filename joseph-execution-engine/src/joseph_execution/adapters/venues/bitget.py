@@ -819,7 +819,9 @@ class BitgetFuturesAdapter(live.LiveVenueAdapter[BitgetSession]):
         leverage = wire.text(request.leverage)
         pos_side = ""
         if mode == "isolated":
-            pos_side = "long" if request.side is enums.OrderSide.BUY else "short"
+            pos_side = (
+                "long" if request.side is enums.OrderSide.BUY else "short"
+            )
         key = (symbol, mode, pos_side)
         if session.configured.get(key) == leverage:
             return
