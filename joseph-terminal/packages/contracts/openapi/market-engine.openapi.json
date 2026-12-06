@@ -203,7 +203,7 @@
         "type": "object"
       },
       "CatalogInput": {
-        "description": "A declared input of a built-in or plugin script.\n\nAttributes:\n    default: JSON default value.\n    title: Settings label.\n    minimum: Optional inclusive numeric lower bound.\n    maximum: Optional inclusive numeric upper bound.\n    options: Optional accepted values.\n    step: Optional numeric step.\n    group: Optional settings section.\n    tooltip: Optional help text.",
+        "description": "A declared input of a built-in or plugin script.\n\nAttributes:\n    default: JSON default value.\n    title: Settings label.\n    minimum: Optional inclusive numeric lower bound; an integer bound\n        stays an integer.\n    maximum: Optional inclusive numeric upper bound.\n    options: Optional accepted values.\n    step: Optional numeric step.\n    group: Optional settings section.\n    tooltip: Optional help text.",
         "properties": {
           "default": {
             "$ref": "#/components/schemas/JsonValue"
@@ -215,6 +215,9 @@
           "maximum": {
             "anyOf": [
               {
+                "type": "integer"
+              },
+              {
                 "type": "number"
               },
               {
@@ -225,6 +228,9 @@
           },
           "minimum": {
             "anyOf": [
+              {
+                "type": "integer"
+              },
               {
                 "type": "number"
               },
@@ -250,6 +256,9 @@
           },
           "step": {
             "anyOf": [
+              {
+                "type": "integer"
+              },
               {
                 "type": "number"
               },

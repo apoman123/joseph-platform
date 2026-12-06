@@ -2482,7 +2482,8 @@ export interface Inputs1 {
  * Attributes:
  *     default: JSON default value.
  *     title: Settings label.
- *     minimum: Optional inclusive numeric lower bound.
+ *     minimum: Optional inclusive numeric lower bound; an integer bound
+ *         stays an integer.
  *     maximum: Optional inclusive numeric upper bound.
  *     options: Optional accepted values.
  *     step: Optional numeric step.
