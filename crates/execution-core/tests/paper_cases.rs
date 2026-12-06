@@ -10,16 +10,21 @@ mod common;
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{
     AAPL, BTC, FlakyMarket, Market, TSMC, YUANTA_US20, d, new_york, taipei, xtai_sessions, ymd,
 };
 use joseph_execution_core::domain::accounts::paper_account_id;
+use joseph_execution_core::domain::market::{
+    BookView, InstrumentMeta, MarketQuote, TradingSession,
+};
 use joseph_execution_core::enums::{
     HealthState, MarginMode, OrderSide, OrderState, OrderType, TimeInForce,
 };
-use joseph_execution_core::paper::{FaultPlan, PaperVenue};
-use joseph_execution_core::ports::{TradingAdapter, VenueOrderRequest};
+use joseph_execution_core::memory::StaticMarketData;
+use joseph_execution_core::paper::{FaultPlan, PaperVenue, QuoteCache};
+use joseph_execution_core::ports::{MarketData, PortResult, TradingAdapter, VenueOrderRequest};
 use rust_decimal::Decimal;
 
 /// Start time of the crypto cases (the Python `ManualClock` default).
@@ -603,4 +608,90 @@ fn paper_maps_market_data_errors_to_unknowns() {
         }))
         .unwrap();
     assert_eq!(us.fills[0].price, d("190.01"));
+}
+
+/// Market data that counts quote reads.
+#[derive(Debug)]
+struct Counting {
+    /// Delegate.
+    inner: Arc<StaticMarketData>,
+    /// Quote reads so far.
+    quotes: AtomicUsize,
+}
+
+impl MarketData for Counting {
+    /// Returns the delegate's metadata.
+    fn instrument(&self, instrument_id: &str) -> PortResult<Option<InstrumentMeta>> {
+        self.inner.instrument(instrument_id)
+    }
+    /// Counts and returns the delegate's quote.
+    fn quote(&self, instrument_id: &str) -> PortResult<Option<MarketQuote>> {
+        self.quotes.fetch_add(1, Ordering::SeqCst);
+        self.inner.quote(instrument_id)
+    }
+    /// Returns the delegate's book.
+    fn order_book(&self, instrument_id: &str, depth: usize) -> PortResult<Option<BookView>> {
+        self.inner.order_book(instrument_id, depth)
+    }
+    /// Returns the delegate's sessions.
+    fn sessions(
+        &self,
+        calendar: &str,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> PortResult<Option<Vec<TradingSession>>> {
+        self.inner.sessions(calendar, start_ms, end_ms)
+    }
+    /// Returns the delegate's previous close.
+    fn previous_close(&self, instrument_id: &str) -> PortResult<Option<Decimal>> {
+        self.inner.previous_close(instrument_id)
+    }
+}
+
+/// A tick reads each instrument once; ticks reuse it within the interval
+/// (Python `test_resting_orders_share_one_quote_per_instrument`).
+#[test]
+fn resting_orders_share_one_quote_per_instrument() {
+    let market = Market::new(START_MS);
+    let counting = Arc::new(Counting {
+        inner: market.data.clone(),
+        quotes: AtomicUsize::new(0),
+    });
+    let reads = || counting.quotes.load(Ordering::SeqCst);
+    let quotes = Arc::new(QuoteCache::new(
+        counting.clone(),
+        market.clock.clone(),
+        3_000,
+    ));
+    let sim = PaperVenue::new(counting.clone(), market.clock.clone(), "paper").with_quotes(quotes);
+    for index in 0..5 {
+        sim.submit_order(&crypto_req_with(&format!("rest-{index}"), |r| {
+            gtc_limit(r, "90000");
+        }))
+        .unwrap();
+    }
+    assert_eq!(reads(), 5);
+    sim.tick();
+    assert_eq!(reads(), 5);
+    market.clock.advance(3_000);
+    sim.tick();
+    assert_eq!(reads(), 6);
+    market.clock.advance(1_000);
+    sim.tick();
+    assert_eq!(reads(), 6);
+    market.clock.advance(2_000);
+    sim.tick();
+    assert_eq!(reads(), 7);
+    let every_tick = PaperVenue::new(counting.clone(), market.clock.clone(), "paper");
+    for index in 0..3 {
+        every_tick
+            .submit_order(&crypto_req_with(&format!("each-{index}"), |r| {
+                gtc_limit(r, "90000");
+            }))
+            .unwrap();
+    }
+    let before = reads();
+    every_tick.tick();
+    every_tick.tick();
+    assert_eq!(reads(), before + 2);
 }
