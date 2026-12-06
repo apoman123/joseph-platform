@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Read-only market application and its provider and clock ports.
 
+pub mod aggregate;
 pub mod book;
 pub mod books;
 pub mod calendar;
@@ -10,6 +11,7 @@ pub mod price_basis;
 mod router;
 pub mod session_bars;
 
+pub use aggregate::Aggregated;
 pub use books::{BookPort, BookRouter, BookSettings, OrderBooks};
 pub use coverage::{CandleCoverage, Span};
 pub use router::MarketRouter;

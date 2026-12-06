@@ -6,7 +6,7 @@ r"""Records Python Market v1 responses as goldens for the Rust service.
 Runs the existing Python Market application in process with the recorded
 Binance USD-M fixtures (no network) and a fixed clock, then writes the
 responses of ``/v1/instruments``, ``/v1/market/snapshot`` and ``/v1/candles``
-request cases, plus serializer round-trip fixtures, under
+request cases (including ``10m`` bars the engine folds from ``5m``), plus serializer round-trip fixtures, under
 ``crates/market-engine/fixtures/v1/``. Trace IDs are removed from error
 bodies because they are random per request.
 
@@ -99,6 +99,24 @@ CANDLE_CASES = [
     {"instrument_id": "okx:spot:BTC-USDT", "tf": "5m"},
 ]
 """Error cases of ``/v1/candles``; the success case is perpetual-5m-v1.json."""
+
+AGGREGATED_CASES = [
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "10m",
+        "from_ms": "1795276800000",
+        "to_ms": "1795277700000",
+    },
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "10m",
+        "from_ms": "1795276800000",
+        "to_ms": "1795277700000",
+        "limit": "1",
+    },
+]
+"""Cases of ``/v1/candles`` at ``10m``, which Binance does not publish: the
+engine folds the recorded ``5m`` klines (the only ones the fixture serves)."""
 
 
 def _fixture(name: str) -> Any:
@@ -365,6 +383,9 @@ def build() -> dict[str, object]:
                 ),
                 "candles-error-cases.json": _cases(
                     client, "/v1/candles", CANDLE_CASES
+                ),
+                "candles-aggregated-cases.json": _cases(
+                    client, "/v1/candles", AGGREGATED_CASES
                 ),
             }
     documents["candle-batch-split.json"] = _batch_roundtrip()
