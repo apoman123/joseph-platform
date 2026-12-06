@@ -7,9 +7,10 @@ adapter implements the synchronous `TradingAdapter` port of
 account events; the service wires them in
 [`crates/execution-engine`](../../docs/migration/RUST_EXECUTION.md).
 
-Ported: the shared layer, **Binance** USDⓈ-M, **Bitget** UTA (API v3) and
-**MEXC** futures (with Protobuf pushes). Hyperliquid and Lighter are not
-ported yet; the service keeps them fail-closed.
+Ported: the shared layer, **Binance** USDⓈ-M, **Bitget** UTA (API v3),
+**Hyperliquid** perpetuals (API wallet signing: msgpack action hash and
+EIP-712 phantom agent) and **MEXC** futures (with Protobuf pushes). Lighter
+is not ported yet; the service keeps it fail-closed.
 
 - [Safety](#safety)
 - [Module map](#module-map)
@@ -58,6 +59,7 @@ fake.
 | `directory.py` | `directory` (repository directory in `execution-engine` `venues`) |
 | `catalog.py` | `catalog` |
 | `binance.py`, `bitget.py`, `mexc.py`, `mexc_protobuf.py` | `binance`, `bitget`, `mexc`, `mexc_protobuf` |
+| `hyperliquid.py` | `hyperliquid` (adapter), `hyperliquid_signing` (msgpack, action hash, EIP-712 digest, secp256k1 signing, price rule) |
 | `testing/venue_fakes.py` | `testing` (`ScriptedConnector`), `timer::ManualTimer` |
 | `reconciliation/live_streams.py` | `execution-engine` `live_streams` |
 | — | `pyjson` (Python `json.dumps` bytes, `str()`/`int()` of venue values), `errors`, `runtime`, `timer`, `log` |
@@ -100,8 +102,9 @@ impl VenueProtocol for Hyperliquid {
 - `pyjson::Json` writes Python `json.dumps` bytes (insertion order,
   `ensure_ascii`, compact or default separators) for signed bodies;
   `pyjson::{get, py_str, py_int, truthy, ...}` read answers with Python's
-  semantics. EIP-712/msgpack (Hyperliquid) or the native Lighter signer
-  plug in as venue-private signing code; `signing` holds the HMAC helpers.
+  semantics. Venue-private signing code plugs in beside the adapter
+  (`hyperliquid_signing` for EIP-712/msgpack; the native Lighter signer
+  next); `signing` holds the HMAC helpers.
 - `wire::{cloid_of, client_id_of_cloid}` (Hyperliquid 128-bit cloids),
   `wire::index_of(cid, 48)` (Lighter `client_order_index`) and
   `wire::{compact_id_of, client_id_of_compact}` are ported and covered by
@@ -123,18 +126,21 @@ impl VenueProtocol for Hyperliquid {
 
 | Test | Covers |
 | --- | --- |
-| unit tests | codecs, signing, JSON bytes, limiter, credentials, error tables, Protobuf transcription against the vendored `.proto` files |
-| `tests/goldens.rs` | 93 cases (Binance 34, Bitget 29, MEXC 30; 268 HTTP exchanges, 210 port calls) recorded from the Python adapters, replayed against a local mock venue: every request's method, path, signed query, headers and body, every WebSocket URL and frame sent, and every port outcome must match byte for byte |
+| unit tests | codecs, signing, JSON bytes, limiter, credentials, error tables, Protobuf transcription against the vendored `.proto` files, the Hyperliquid SDK's published signing vectors |
+| `tests/goldens.rs` | 120 cases (Binance 34, Bitget 29, Hyperliquid 27, MEXC 30; 403 HTTP exchanges, 316 port calls) recorded from the Python adapters, replayed against a local mock venue: every request's method, path, signed query, headers and body (47 agent-signed Hyperliquid actions with their nonces, expiries and signatures), every WebSocket URL and frame sent, and every port outcome must match byte for byte |
+| `tests/hyperliquid_signing.rs` | the `vectors` of `hyperliquid-goldens.json`, recorded with `msgpack` and `eth-account`: key parsing and addresses, msgpack bytes, action hashes, EIP-712 digests and 548 RFC 6979 signatures (`r`, `s`, `v`) across keys, vaults, expiries and both networks, the price rule and the error mapping |
 | `tests/vectors.rs` | HMAC hex/Base64, Bitget signatures, query encoding, client id codecs and decimals from Python |
 | `tests/streams.rs` | the reconnect loop (backoff, resubscribe, resync, pings, keepalives, giving up, refusals, session age) and the default connector against a local WebSocket server |
-| `tests/live_ws.rs` | each venue's private stream over real local WebSockets (login signatures checked by the server, JSON and Protobuf pushes) |
+| `tests/live_ws.rs` | each venue's private stream over real local WebSockets (login signatures or Hyperliquid's subscriptions checked by the server, JSON and Protobuf pushes) |
 
 Regenerate the fixtures after changing a Python adapter or a case
-(`tools/execution_venue_golden_cases/<venue>.py`):
+(`tools/execution_venue_golden_cases/<venue>.py`); the Hyperliquid case
+module also records its signing vectors (`vectors()`) and needs the
+`hyperliquid` extra (`eth-account`, `msgpack`):
 
 ```sh
-uv run --project joseph-execution-engine python tools/execution_venue_goldens.py \
-  crates/execution-venues/tests/fixtures
+uv run --project joseph-execution-engine --extra hyperliquid \
+  python tools/execution_venue_goldens.py crates/execution-venues/tests/fixtures
 ```
 
 ## Known differences
@@ -149,3 +155,11 @@ uv run --project joseph-execution-engine python tools/execution_venue_goldens.py
   stream's idle timeout (Python waits for the connection to die).
 - Unreadable venue answers (Python `KeyError`/`ValueError`) are `INTERNAL`
   errors; on submit the OMS treats them as unknown outcomes, like Python.
+  For Hyperliquid this includes answers where Python fails with
+  `AttributeError`/`TypeError` (for example a string order status).
+- Hyperliquid's stream URL can be overridden with the `ws_url` and
+  `testnet_ws_url` keys; by default it is derived from the REST host as in
+  Python (`https://` to `wss://`, plus `/ws`).
+- Hyperliquid's agent key is parsed once per session (Python re-reads it
+  for every signature); leverage beyond the 64-bit range is refused as not
+  whole instead of being sent.

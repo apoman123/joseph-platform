@@ -14,7 +14,9 @@
 //! * [`credentials`], [`directory`] — the credential source (the vault in
 //!   production) and the read-only OMS order directory;
 //! * [`catalog`] — documented capabilities and the adapter factory;
-//! * [`binance`], [`bitget`], [`mexc`] — the HMAC-signed venues.
+//! * [`binance`], [`bitget`], [`mexc`] — the HMAC-signed venues;
+//! * [`hyperliquid`], [`hyperliquid_signing`] — the API wallet (EIP-712)
+//!   signed venue.
 //!
 //! The trading port is synchronous; adapters run their async I/O on a
 //! [`runtime::VenueRuntime`] and block the calling thread for the answer,
@@ -27,6 +29,8 @@ pub mod credentials;
 pub mod directory;
 pub mod errors;
 pub mod http;
+pub mod hyperliquid;
+pub mod hyperliquid_signing;
 pub mod live;
 pub mod log;
 pub mod mexc;

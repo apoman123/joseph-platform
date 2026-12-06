@@ -1,7 +1,7 @@
 [package]
 name = "joseph-execution-venues"
 version = "0.1.0"
-description = "Live crypto venue adapters (Binance, Bitget, MEXC) behind the joseph-execution-core trading port."
+description = "Live crypto venue adapters (Binance, Bitget, Hyperliquid, MEXC) behind the joseph-execution-core trading port."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,11 +12,13 @@ data-encoding.workspace = true
 futures-util.workspace = true
 hmac.workspace = true
 joseph-execution-core = { path = "../execution-core" }
+k256.workspace = true
 prost.workspace = true
 reqwest.workspace = true
 rust_decimal.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+sha3.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tokio-tungstenite.workspace = true
 

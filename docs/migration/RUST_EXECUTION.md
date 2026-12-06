@@ -10,7 +10,7 @@ response shapes and error envelopes. This is stage 5 of the
 與全端切換"; data cutover per "資料切換與回滾").
 
 **Safety.** PAPER and SHADOW run on simulators. LIVE orders on Binance,
-Bitget and MEXC accounts go to the venue adapters of
+Bitget, Hyperliquid and MEXC accounts go to the venue adapters of
 [`crates/execution-venues`](../../crates/execution-venues/README.md), behind
 exactly Python's gates: the global `JOSEPH_LIVE_TRADING_ENABLED` gate (off
 by default), credentials opened from the vault per call, account
@@ -24,7 +24,7 @@ broker adapters of
 which open only when `JOSEPH_LIVE_TRADING_ENABLED`, the broker's own
 `JOSEPH_IBKR_ENABLED` / `JOSEPH_SINOPAC_ENABLED` (both off by default) and
 its configuration are all present; a gated broker opens no socket and
-starts no sidecar. Cathay, Hyperliquid and Lighter still end in a
+starts no sidecar. Cathay and Lighter still end in a
 fail-closed adapter that refuses before anything leaves the process. Python
 has no per-venue enable flag for crypto venues, so neither has this
 service. Until the HTTP market gateway is ported (see follow-ups) the Risk
@@ -128,7 +128,7 @@ accepting, running passes finish, nothing in flight is cut off):
 | Responses | 75-step golden scenario against the Python service: equal up to id allocation order (see below); 2xx bodies validate against `execution.schema.json`, errors against `ErrorResponse`. |
 | Validation | Pydantic rules and messages of `api/schemas.py` (extra fields, patterns, lengths, literals, lax booleans and integers, `body.<path>` locations, JSON decode position). |
 | PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). |
-| LIVE | Same gates as Python (preview token, global gate, verification, arming, consent, Risk Gateway, kill switch). Binance, Bitget and MEXC adapters send requests byte-identical to Python's (signing goldens). IBKR sends `ib_async`'s bytes and decodes TWS messages as `ib_async` does (wire goldens); SinoPac maps orders, tags, fees and states as Python and drives Shioaji through the sidecar. Hyperliquid, Lighter and Cathay fail closed. |
+| LIVE | Same gates as Python (preview token, global gate, verification, arming, consent, Risk Gateway, kill switch). Binance, Bitget, Hyperliquid and MEXC adapters send requests byte-identical to Python's (signing goldens; Hyperliquid's EIP-712 signatures included). IBKR sends `ib_async`'s bytes and decodes TWS messages as `ib_async` does (wire goldens); SinoPac maps orders, tags, fees and states as Python and drives Shioaji through the sidecar. Lighter and Cathay fail closed. |
 | Metrics, user stream | Same Prometheus text and stream envelopes, sequencing, filters, replay window and `snapshot_required`. |
 
 Known differences (all covered or documented by the tests):
@@ -139,8 +139,8 @@ Known differences (all covered or documented by the tests):
 - Repeating quotients in risk-check `observed` texts carry 28 decimals in
   Rust instead of Python's 28 significant digits (core README).
 - `INTERNAL` errors return `internal error` instead of the storage message.
-- `JOSEPH_MARKET_GATEWAY=http` and the Hyperliquid and Lighter adapters are
-  not ported (see follow-ups).
+- `JOSEPH_MARKET_GATEWAY=http` and the Lighter adapter are not ported
+  (see follow-ups).
 - Broker adapter differences (and the Python behaviours kept on purpose)
   are listed in the
   [crate README](../../crates/execution-brokers/README.md#known-differences).
@@ -162,6 +162,7 @@ Known differences (all covered or documented by the tests):
 | `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
 | `tests/flows.rs` | signal intake -> risk -> OMS -> PAPER -> audit over HTTP; SHADOW recording; LIVE refused at every gate with no adapter call; restart recovery (outbox resumes, unknown ACK reconciled without a second submit); background loops and graceful shutdown; user stream auth, filters and replay |
 | `tests/venues.rs` | a vault-stored Binance key against a local mock of the Binance API that checks every signature: unverified and unarmed accounts and unpreviewed orders are refused, a verified, armed, previewed LIVE order is sent signed and acknowledged, a kill switch blocks new exposure before the adapter, the gate off sends nothing; the stream supervisor applies a venue fill; the resolver's documented capabilities equal the venue catalog |
+| `tests/hyperliquid_live.rs` | a vault-stored Hyperliquid API wallet key against a local mock of the Hyperliquid API that recovers the EIP-712 signer of every action: unverified accounts are refused; a verified, armed, previewed LIVE order sends an agent-signed `updateLeverage` and `order` and is acknowledged |
 
 | `tests/brokers.rs` | the default deployment and the LIVE flag alone never reach a broker (Python's refusal messages); an enabled IBKR broker reads the account number sealed in the vault and fails closed while the gateway is unreachable |
 
@@ -248,9 +249,9 @@ unit-of-work lock serializes writers inside one process only.
 
 ## Follow-ups
 
-- The Hyperliquid (EIP-712/msgpack signing) and Lighter (native signer)
-  adapters on the shared layer of `joseph-execution-venues`. Until then
-  those venues stay fail-closed and with the Python service.
+- The Lighter (native signer) adapter on the shared layer of
+  `joseph-execution-venues`. Until then Lighter stays fail-closed and with
+  the Python service.
 - A Cathay adapter once Cathay publishes an SDK (it stays fail-closed,
   `CATHAY_AWAITING_SDK`, exactly as in Python).
 - Deployment of the Shioaji sidecar next to the Rust service (an image with
