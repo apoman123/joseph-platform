@@ -3255,6 +3255,7 @@ dependencies = [
  "axum",
  "data-encoding",
  "futures-util",
+ "joseph-execution-brokers",
  "joseph-execution-core",
  "joseph-execution-venues",
  "jsonschema",

@@ -20,6 +20,7 @@ use joseph_execution_core::ports::{
 use joseph_execution_core::reconciliation::Reconciler;
 use joseph_execution_core::risk::gateway::RiskGateway;
 
+use crate::brokers::{self, BrokerPump};
 use crate::config::{ClosedMarketPolicy, Settings};
 use crate::live_streams::{self, LiveStreamSupervisor};
 use crate::metrics::MetricsRegistry;
@@ -121,6 +122,8 @@ pub struct Engine {
     pub walk_instruments: Vec<String>,
     /// Private streams of live crypto accounts.
     pub live_streams: Arc<LiveStreamSupervisor>,
+    /// Securities broker adapters and their event pump.
+    pub brokers: Arc<BrokerPump>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -140,6 +143,9 @@ impl Engine {
     /// A database or vault key failure.
     pub fn build(settings: Settings, overrides: Overrides) -> Result<Self, BuildError> {
         joseph_execution_venues::log::set_logger(redact::log);
+        joseph_execution_brokers::log::set_sink(Arc::new(|level: &str, message: &str| {
+            redact::log(level, message);
+        }));
         if settings.vault_key_ephemeral {
             redact::log(
                 "WARNING",
@@ -187,14 +193,27 @@ impl Engine {
             Arc::clone(&clock),
         )
         .map_err(BuildError::Venues)?;
+        let broker_adapters = brokers::build_broker_adapters(
+            settings.live_trading_enabled,
+            &settings.brokers,
+            Arc::clone(&market_port),
+            Arc::clone(&clock),
+            Arc::clone(&store),
+            vault.clone(),
+        );
         let registry = Arc::new(
             AdapterRegistry::new(
                 Arc::clone(&paper),
                 Arc::clone(&shadow),
                 settings.live_trading_enabled,
             )
-            .with_venue_adapters(venue_adapters.clone()),
+            .with_venue_adapters(venue_adapters.clone())
+            .with_broker_adapters(broker_adapters.clone()),
         );
+        let broker_pump = Arc::new(BrokerPump::new(
+            broker_adapters,
+            settings.brokers.resync_interval(),
+        ));
         let resolver: Arc<dyn AdapterResolver> = registry.clone();
         let hub = Arc::new(UserStreamHub::new(Arc::clone(&clock), DEFAULT_RETENTION));
         let metrics = Arc::new(MetricsRegistry::new());
@@ -302,6 +321,7 @@ impl Engine {
             metrics,
             walk_instruments: vec![MOCK_BTC.into(), MOCK_ETH.into(), MOCK_SOL.into()],
             live_streams,
+            brokers: broker_pump,
         })
     }
 }

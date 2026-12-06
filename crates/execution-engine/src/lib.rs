@@ -14,15 +14,20 @@
 //! * [`services`] — account, deployment and signal-intake services;
 //! * [`shadow`], [`resolver`] — the SHADOW recorder and the adapter
 //!   registry (PAPER and SHADOW simulate; LIVE resolves to the crypto venue
-//!   adapters of `joseph-execution-venues` behind Python's gates, or to
-//!   fail-closed adapters);
+//!   adapters of `joseph-execution-venues` and the broker adapters of
+//!   `joseph-execution-brokers` behind Python's gates, or to fail-closed
+//!   adapters);
+//! * [`brokers`] — the broker account lookup, adapter factory and broker
+//!   event pump;
 //! * [`venues`], [`live_streams`] — venue settings, the vault credential
 //!   source, the OMS order directory and the private stream supervisor;
 //! * [`jobs`] — background loops (simulator pump, outbox delivery,
-//!   reconciliation, kill-switch enforcement) with graceful shutdown.
+//!   broker events, reconciliation, kill-switch enforcement) with graceful
+//!   shutdown.
 
 pub mod api;
 pub mod app;
+pub mod brokers;
 pub mod config;
 pub mod handover;
 pub mod jobs;
