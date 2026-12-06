@@ -392,6 +392,61 @@ def venue_state_vectors() -> list[dict[str, object]]:
         {"status": "PendingCancel", "filled": 0.0},
         {"status": "ValidationError", "filled": 0.0},
         {"status": "Submitted", "filled": 0.0, "perm_id": 0, "order_id": 0},
+        # A refused cancel: ib_async marks the trade Cancelled (10148).
+        {
+            "status": "Cancelled",
+            "filled": 0.0,
+            "log": [
+                (0, "", "Submitted"),
+                (0, "", "PendingCancel"),
+                (10148, "Error 10148, reqId 12: cannot cancel", "Cancelled"),
+            ],
+        },
+        # A refused modification (fills and warnings in between).
+        {
+            "status": "Cancelled",
+            "filled": 0.0,
+            "log": [
+                (0, "", "Submitted"),
+                (0, "Modify", "Submitted"),
+                (0, "Fill 1.0@2.0", "Submitted"),
+                (399, "Warning 399, reqId 12: note", "ValidationError"),
+                (201, "Error 201, reqId 12: rejected", "Cancelled"),
+            ],
+        },
+        # A real cancel after a refused modification and a refused cancel.
+        {
+            "status": "Cancelled",
+            "filled": 0.0,
+            "log": [
+                (0, "", "Submitted"),
+                (0, "Modify", "Submitted"),
+                (201, "Error 201, reqId 12: rejected", "Cancelled"),
+                (0, "", "PendingCancel"),
+                (161, "Error 161, reqId 12: not cancellable", "Cancelled"),
+                (0, "", "Cancelled"),
+            ],
+        },
+        # Bookkeeping messages are not reasons.
+        {
+            "status": "Cancelled",
+            "filled": 0.0,
+            "log": [
+                (0, "", "Submitted"),
+                (0, "Modify", "Submitted"),
+                (0, "Modified", "Submitted"),
+                (0, "", "Cancelled"),
+            ],
+        },
+        # A placement rejection after its PendingSubmit is not a refusal.
+        {
+            "status": "Cancelled",
+            "filled": 0.0,
+            "log": [
+                (0, "", "PendingSubmit"),
+                (201, "Error 201, reqId 12: rejected", "Cancelled"),
+            ],
+        },
     ]
     vectors = []
     for case in cases:
@@ -406,17 +461,21 @@ def venue_state_vectors() -> list[dict[str, object]]:
         log = [
             ib_async.TradeLogEntry(
                 datetime.datetime(2026, 1, 5, tzinfo=datetime.UTC),
-                case["status"],
-                message,
-                code,
+                entry[2] if len(entry) > 2 else case["status"],
+                entry[1],
+                entry[0],
             )
-            for code, message in case.get("log", [])
+            for entry in case.get("log", [])
         ]
         trade = ib_async.Trade(ib_async.Stock("AAPL"), order, status, [], log)
         vectors.append(
             {
                 "case": plain(case),
                 "known": ["DU1234567"],
+                "refused": ibkr.refused(trade),
+                "status_before_refusal": ibkr.status_before_refusal(trade)
+                if ibkr.refused(trade)
+                else None,
                 "state": plain(
                     ibkr.venue_state(
                         trade,
@@ -441,6 +500,8 @@ def venue_fill_vectors() -> list[dict[str, object]]:
         (4.0, 190.01, 1.25, "USD", True, 1),
         (6.0, 190.0, 0.0, "", False, 2),
         (0.1 + 0.2, 0.30000000000000004, 0.35, "USD", True, 3),
+        # IBKR's unset double is beyond the decimal range: zero.
+        (5.0, 190.0, 1.7976931348623157e308, "USD", True, 2),
     ]
     vectors = []
     for shares, price, commission, currency, reported, liquidity in cases:
@@ -623,6 +684,8 @@ def request_messages(server_version: int) -> dict[str, object]:
     out["req_account_summary_100"] = last_hex(capture)
     client.reqContractDetails(8, contract)
     out["req_contract_details_8"] = last_hex(capture)
+    client.reqContractDetails(9, ib_async.Contract(conId=265598))
+    out["req_contract_details_by_con_id_9"] = last_hex(capture)
     client.cancelOrder(12)
     out["cancel_order_12"] = last_hex(capture)
     orders = []

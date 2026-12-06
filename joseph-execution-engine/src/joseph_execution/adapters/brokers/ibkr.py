@@ -14,12 +14,17 @@ extra ``ibkr``). IB Gateway ports: paper 4002 / live 4001 (TWS: 7497 /
 * Orders: MKT, LMT, STP, STP LMT; TIF DAY/GTC/IOC; ``outsideRth``; the
   Joseph client order id travels in ``orderRef`` and is used to find the
   order again after a timeout or restart.
-* Events: ``orderStatusEvent``, ``execDetailsEvent``,
-  ``commissionReportEvent`` (fills wait briefly for their commission),
-  ``errorEvent`` (201 rejected, 202 canceled, 1100/1101/1102
+* Events: ``orderStatusEvent``, ``openOrderEvent`` (answers to
+  modifications), ``execDetailsEvent``, ``commissionReportEvent`` (fills
+  wait briefly for their commission), ``errorEvent`` (201 rejected, 202
+  canceled, refused cancels and modifications, 1100/1101/1102
   connectivity, 100 pacing) and ``disconnectedEvent`` (jittered
   reconnect followed by a resync of open/completed orders and
-  executions).
+  executions, which rebinds tracked orders to the new session's trades).
+* Refusals: ``ib_async`` marks a trade ``Cancelled`` on any non-warning
+  order error, including IBKR's refusal of a cancel or a modification,
+  which leaves the order as it was. The adapter recognizes those errors,
+  reports ``CONFLICT`` and puts the status back.
 * Pacing: at most ``max_messages_per_s`` order-path requests per second
   (IBKR allows 50 messages/s; ``ib_async`` itself throttles at 45/s).
 
@@ -115,6 +120,11 @@ _CANCEL_ERRORS = frozenset({135, 161, 10147, 10148})
 _ORDER_ERRORS = frozenset({103, 110, 200, 201, 203, 434})
 # 202 "order canceled": a cancel, not a rejection.
 _CANCELED_CODE = 202
+# Trade log messages ib_async writes for itself (not reasons).
+_BOOKKEEPING = frozenset({"Modify", "Modified"})
+# Longest wait for an answer to a resync request, an account summary or a
+# contract lookup.
+_REQUEST_TIMEOUT_S = 30.0
 # Maximum order age for which IBKR's open and completed-order lists (the
 # completed list covers today) are trusted to prove an order's absence.
 _COMPLETED_WINDOW_MS = 12 * 3_600_000
@@ -157,6 +167,11 @@ class IbClient(Protocol):
     @property
     def orderStatusEvent(self) -> IbEvent:  # noqa: N802 - mirrors ib_async's camelCase IB attribute
         """Fires with the trade on every order status change."""
+        ...
+
+    @property
+    def openOrderEvent(self) -> IbEvent:  # noqa: N802 - mirrors ib_async's camelCase IB attribute
+        """Fires with the trade on an ``openOrder`` outside a request."""
         ...
 
     @property
@@ -363,6 +378,17 @@ class IbFactory(Protocol):
         """
         ...
 
+    def contract(self, con_id: int) -> Any:
+        """Creates a contract known only by its IBKR contract id.
+
+        Args:
+            con_id: IBKR contract id.
+
+        Returns:
+            Contract to qualify.
+        """
+        ...
+
     def order(self, fields: dict[str, Any]) -> Any:
         """Creates an ``Order``.
 
@@ -424,6 +450,17 @@ class IbAsyncFactory:
         return self._ib.Stock(
             symbol, "SMART", "USD", primaryExchange=primary_exchange
         )
+
+    def contract(self, con_id: int) -> Any:
+        """Creates ``ib_async.Contract(conId=...)``.
+
+        Args:
+            con_id: IBKR contract id.
+
+        Returns:
+            Contract.
+        """
+        return self._ib.Contract(conId=con_id)
 
     def order(self, fields: dict[str, Any]) -> Any:
         """Creates ``ib_async.Order``.
@@ -590,8 +627,102 @@ def mask_accounts(text: str, known: Iterable[str] = ()) -> str:
     return _ACCOUNT_NUMBER.sub(lambda m: base.mask(m.group()), text)
 
 
+def _code(entry: Any) -> int:
+    """Returns the error code of a trade log entry.
+
+    Args:
+        entry: ``ib_async.TradeLogEntry``.
+
+    Returns:
+        Error code, 0 when none.
+    """
+    return int(getattr(entry, "errorCode", 0) or 0)
+
+
+def _skipped(entry: Any) -> bool:
+    """Tells whether a log entry says nothing about a cancel or modify.
+
+    Args:
+        entry: ``ib_async.TradeLogEntry``.
+
+    Returns:
+        True for fills (``Fill 10.0@190.01``) and warnings (``ib_async``
+        logs them with status ``ValidationError``).
+    """
+    if str(getattr(entry, "message", "")).startswith("Fill "):
+        return True
+    return str(entry.status) == "ValidationError" and _code(entry) != 0
+
+
+def _refusal_at(log: Sequence[Any], index: int) -> bool:
+    """Tells whether a log entry is IBKR refusing a cancel or modification.
+
+    ``ib_async`` marks a trade ``Cancelled`` on any non-warning order
+    error, including a refused cancel (``_CANCEL_ERRORS``) and an error
+    answering a modification (the entry before it, fills and warnings
+    aside, is ``Modify``). Either leaves the order as it was.
+
+    Args:
+        log: ``Trade.log``.
+        index: Entry to classify.
+
+    Returns:
+        True for such a refusal.
+    """
+    entry = log[index]
+    code = _code(entry)
+    if not code or str(entry.status) != "Cancelled":
+        return False
+    if code in _CANCEL_ERRORS:
+        return True
+    for earlier in reversed(log[:index]):
+        if not _skipped(earlier):
+            return str(getattr(earlier, "message", "")) == "Modify"
+    return False
+
+
+def refused(trade: Any) -> bool:
+    """Tells whether a trade is ``Cancelled`` only by a refusal.
+
+    Args:
+        trade: ``ib_async.Trade``.
+
+    Returns:
+        True when the status is ``Cancelled`` and the latest log entry is
+        a refused cancel or modification (see ``_refusal_at``).
+    """
+    log = list(trade.log)
+    return (
+        str(trade.orderStatus.status) == "Cancelled"
+        and bool(log)
+        and _refusal_at(log, len(log) - 1)
+    )
+
+
+def status_before_refusal(trade: Any) -> str:
+    """Returns the status a refused cancel or modification left in place.
+
+    Args:
+        trade: ``ib_async.Trade`` whose latest log entry is a refusal.
+
+    Returns:
+        Status of the entry before the refusal, fills and warnings aside
+        (``PendingCancel`` after a cancel request, the working status of
+        the ``Modify`` entry after a modification); ``PendingCancel``
+        when the log has none.
+    """
+    log = list(trade.log)
+    for entry in reversed(log[:-1]):
+        if not _skipped(entry):
+            return str(entry.status)
+    return "PendingCancel"
+
+
 def _last_error(trade: Any) -> int:
-    """Returns the error code of the trade's latest log entry.
+    """Returns the error code of the trade's latest error entry.
+
+    Refused cancels and modifications are skipped: they did not end the
+    order.
 
     Args:
         trade: ``ib_async.Trade``.
@@ -599,15 +730,19 @@ def _last_error(trade: Any) -> int:
     Returns:
         Error code, 0 when none.
     """
-    for entry in reversed(list(trade.log)):
-        code = int(getattr(entry, "errorCode", 0) or 0)
-        if code:
+    log = list(trade.log)
+    for index in range(len(log) - 1, -1, -1):
+        code = _code(log[index])
+        if code and not _refusal_at(log, index):
             return code
     return 0
 
 
 def _last_message(trade: Any) -> str | None:
-    """Returns the latest non-empty log message.
+    """Returns the latest log message that can explain an order's end.
+
+    ``ib_async``'s own bookkeeping (``Modify``, ``Modified``, fills) and
+    refused cancels and modifications are skipped.
 
     Args:
         trade: ``ib_async.Trade``.
@@ -615,10 +750,35 @@ def _last_message(trade: Any) -> str | None:
     Returns:
         Message or ``None``.
     """
-    for entry in reversed(list(trade.log)):
-        if getattr(entry, "message", ""):
-            return str(entry.message)
+    log = list(trade.log)
+    for index in range(len(log) - 1, -1, -1):
+        message = str(getattr(log[index], "message", "") or "")
+        if (
+            not message
+            or message in _BOOKKEEPING
+            or message.startswith("Fill ")
+            or _refusal_at(log, index)
+        ):
+            continue
+        return message
     return None
+
+
+def _answered(trade: Any, marker: int) -> bool:
+    """Tells whether IBKR answered a modification logged at ``marker``.
+
+    Args:
+        trade: ``ib_async.Trade``.
+        marker: Index of the ``Modify`` entry in ``trade.log``.
+
+    Returns:
+        True once an entry after it reports a status (``Modified`` or a
+        status change); fills, warnings and errors are not answers.
+    """
+    log = list(trade.log)
+    return any(
+        _code(entry) == 0 and not _skipped(entry) for entry in log[marker + 1 :]
+    )
 
 
 def map_status(trade: Any, error_code: int = 0) -> enums.OrderState | None:
@@ -626,7 +786,9 @@ def map_status(trade: Any, error_code: int = 0) -> enums.OrderState | None:
 
     ``ib_async`` marks an order whose placement failed as ``Cancelled``
     with the error code in the trade log, so a ``Cancelled`` order with a
-    non-202 error is a rejection.
+    non-202 error is a rejection. It also marks a trade ``Cancelled`` when
+    IBKR refuses a cancel or a modification (see ``refused``); such an
+    order was not canceled, so its state is unknown.
 
     Args:
         trade: ``ib_async.Trade``.
@@ -634,8 +796,8 @@ def map_status(trade: Any, error_code: int = 0) -> enums.OrderState | None:
 
     Returns:
         State, or ``None`` for transitional or unknown statuses
-        (PendingCancel, ValidationError, ApiUpdate) that must not be
-        reported.
+        (PendingCancel, ValidationError, ApiUpdate, refusals) that must
+        not be reported.
     """
     status = str(trade.orderStatus.status)
     filled = exact_filled(trade)
@@ -644,13 +806,30 @@ def map_status(trade: Any, error_code: int = 0) -> enums.OrderState | None:
     if status == "Filled":
         return _State.FILLED
     if status in ("Cancelled", "ApiCancelled"):
-        code = _last_error(trade) or error_code
-        if filled == 0 and code and code != _CANCELED_CODE:
-            return _State.REJECTED
-        return _State.CANCELED
+        return None if refused(trade) else _ended(trade, filled, error_code)
     if status == "Inactive":
         return _State.REJECTED
     return None
+
+
+def _ended(
+    trade: Any, filled: decimal.Decimal, error_code: int
+) -> enums.OrderState:
+    """Tells a rejected order from a canceled one.
+
+    Args:
+        trade: ``Cancelled`` ``ib_async.Trade`` (not a refusal).
+        filled: Shares filled.
+        error_code: Error recorded by the adapter for the order, if any.
+
+    Returns:
+        REJECTED for an unfilled order ended by an error other than 202,
+        else CANCELED.
+    """
+    code = _last_error(trade) or error_code
+    if filled == 0 and code and code != _CANCELED_CODE:
+        return _State.REJECTED
+    return _State.CANCELED
 
 
 def exact_filled(trade: Any) -> decimal.Decimal:
@@ -856,6 +1035,10 @@ class IbkrAdapter:
         self._instruments: dict[int, str] = {}
         self._order_errors: dict[int, tuple[int, str]] = {}
         self._cancel_errors: dict[int, str] = {}
+        self._amend_errors: dict[int, str] = {}
+        self._amending: dict[int, dict[str, float]] = {}
+        self._amend_echoes: set[int] = set()
+        self._unlisted: set[int] = set()
         self._cancel_requested: dict[str, int] = {}
         self._pending_fills: dict[str, Any] = {}
         self._events = base.EventBuffer()
@@ -931,7 +1114,8 @@ class IbkrAdapter:
     async def _connected(self) -> IbClient:
         """Returns a connected client, connecting when needed.
 
-        A new connection is followed by a resync of orders and executions.
+        A new connection rebinds tracked orders to the session's trades
+        and is followed by a resync of orders and executions.
 
         Returns:
             Client.
@@ -968,6 +1152,9 @@ class IbkrAdapter:
                     f"IB Gateway unreachable at {cfg.host}:{cfg.port} "
                     f"({type(err).__name__})"
                 ) from err
+            # The new session's trades (open and completed orders) replace
+            # the old ones before any call can use them.
+            self._rebind(ib)
             self._health = enums.HealthState.HEALTHY
         await self._resync(ib)
         return ib
@@ -999,6 +1186,7 @@ class IbkrAdapter:
             ib: Client to subscribe to.
         """
         ib.orderStatusEvent.connect(self._on_status)
+        ib.openOrderEvent.connect(self._on_open_order)
         ib.execDetailsEvent.connect(self._on_exec)
         ib.commissionReportEvent.connect(self._on_commission)
         ib.errorEvent.connect(self._on_error)
@@ -1109,6 +1297,28 @@ class IbkrAdapter:
         """
         self._emit_state(trade)
 
+    def _on_open_order(self, trade: Any) -> None:
+        """Handles ``openOrderEvent``: IBKR's echo of a modified order.
+
+        A modification is answered when the echo carries the requested
+        values (``ib_async`` copies them into ``trade.order``). For an
+        order whose status the modification leaves unchanged, such as a
+        ``PreSubmitted`` stop, the echo is the only answer.
+
+        Args:
+            trade: ``ib_async.Trade``.
+        """
+        order_id = int(trade.order.orderId or 0)
+        wanted = self._amending.get(order_id)
+        if wanted is None:
+            return
+        echoed = all(
+            float(getattr(trade.order, name) or 0.0) == value
+            for name, value in wanted.items()
+        )
+        if echoed:
+            self._amend_echoes.add(order_id)
+
     def _on_exec(self, trade: Any, fill: Any) -> None:
         """Handles ``execDetailsEvent``: waits briefly for the commission.
 
@@ -1186,6 +1396,8 @@ class IbkrAdapter:
         # 502: cannot connect, 504: not connected, 1300: socket port reset.
         elif code in (502, 504, 1300):
             self._health = enums.HealthState.UNAVAILABLE
+        elif self._undo_refusal(req_id, code, message):
+            pass
         elif code in _CANCEL_ERRORS:
             self._cancel_errors[req_id] = message
         elif code in _ORDER_ERRORS or code == _CANCELED_CODE:
@@ -1194,6 +1406,34 @@ class IbkrAdapter:
             if trade is not None:
                 self._emit_state(trade)
         _LOG.info("IBKR message %s (req %s): %s", code, req_id, message)
+
+    def _undo_refusal(self, order_id: int, code: int, message: str) -> bool:
+        """Puts back the status of an order IBKR refused to cancel or modify.
+
+        ``ib_async`` has just marked the trade ``Cancelled`` (see
+        ``refused``), but IBKR left the order as it was; a later status
+        from IBKR must register as a change.
+
+        Args:
+            order_id: IBKR order id.
+            code: TWS error code.
+            message: Masked error text.
+
+        Returns:
+            True when the error refused a cancel or modification of a
+            tracked order (recorded for the waiting call).
+        """
+        trade = self._trade_by_order_id(order_id)
+        if trade is None or not refused(trade):
+            return False
+        if _code(list(trade.log)[-1]) != code:
+            return False
+        trade.orderStatus.status = status_before_refusal(trade)
+        if code in _CANCEL_ERRORS:
+            self._cancel_errors[order_id] = message
+        else:
+            self._amend_errors[order_id] = message
+        return True
 
     def _trade_by_order_id(self, order_id: int) -> Any | None:
         """Finds a tracked trade by IBKR order id.
@@ -1233,6 +1473,9 @@ class IbkrAdapter:
     async def _resync(self, ib: IbClient) -> int:
         """Re-reads open/completed orders and executions; emits changes.
 
+        Each request waits at most ``_REQUEST_TIMEOUT_S``. Tracked orders
+        are rebound to the session's trades (see ``_rebind``).
+
         Args:
             ib: Client.
 
@@ -1241,14 +1484,22 @@ class IbkrAdapter:
         """
         try:
             await self._pacer.acquire()
-            await ib.reqAllOpenOrdersAsync()
+            await asyncio.wait_for(
+                ib.reqAllOpenOrdersAsync(), _REQUEST_TIMEOUT_S
+            )
             await self._pacer.acquire()
-            await ib.reqCompletedOrdersAsync(True)
+            await asyncio.wait_for(
+                ib.reqCompletedOrdersAsync(True), _REQUEST_TIMEOUT_S
+            )
             await self._pacer.acquire()
-            await ib.reqExecutionsAsync(None)
+            await asyncio.wait_for(
+                ib.reqExecutionsAsync(None), _REQUEST_TIMEOUT_S
+            )
         except (OSError, ConnectionError, TimeoutError) as err:
             _LOG.warning("IBKR resync failed: %s", type(err).__name__)
+            self._rebind(ib)
             return 0
+        self._rebind(ib)
         emitted = 0
         for trade in ib.trades():
             cid = str(trade.order.orderRef)
@@ -1269,6 +1520,25 @@ class IbkrAdapter:
             ):
                 emitted += 1
         return emitted
+
+    def _rebind(self, ib: IbClient) -> None:
+        """Points tracked orders at the session's trade objects.
+
+        ``ib_async`` clears its trades on a disconnect and builds new ones
+        from the open and completed orders after the reconnect; the old
+        objects never change again, so cancels and waits on them would
+        time out. An order the session does not know keeps its old trade.
+
+        Args:
+            ib: Client.
+        """
+        current: dict[str, Any] = {}
+        for trade in ib.trades():
+            current.setdefault(str(trade.order.orderRef), trade)
+        for cid, tracked in self._tracked.items():
+            fresh = current.get(cid)
+            if fresh is not None and fresh is not tracked.trade:
+                tracked.trade = fresh
 
     async def resync(self) -> int:
         """Resynchronizes when connected (periodic safety net).
@@ -1357,11 +1627,19 @@ class IbkrAdapter:
             NetLiquidation (USD when blank).
 
         Raises:
-            AdapterUnavailableError: When the summary lacks NetLiquidation
+            AdapterUnavailableError: When the summary is not answered in
+                time or the connection drops, when it lacks NetLiquidation
                 or AvailableFunds, or reports either one blank.
         """
         ib, number = await self._session("account_snapshot", account_id)
-        values = await ib.accountSummaryAsync(number)
+        try:
+            values = await asyncio.wait_for(
+                ib.accountSummaryAsync(number), _REQUEST_TIMEOUT_S
+            )
+        except (OSError, ConnectionError, TimeoutError) as err:
+            raise errors.AdapterUnavailableError(
+                f"IBKR account summary failed ({type(err).__name__})"
+            ) from err
         rows = {
             str(v.tag): (str(v.value), str(v.currency))
             for v in values
@@ -1465,11 +1743,15 @@ class IbkrAdapter:
         Returns:
             Positions on Nasdaq/NYSE/Cboe BZX (ETFs traded through Joseph
             keep their ``etf`` id; others default to ``stock``).
+
+        Raises:
+            AdapterUnavailableError: When the contract of a holding cannot
+                be looked up (no answer in time, connection dropped).
         """
         ib, number = await self._session("list_positions", account_id)
         result = []
         for pos in ib.positions(number):
-            instrument_id = self._instrument_for(pos.contract)
+            instrument_id = await self._position_instrument(pos.contract)
             if instrument_id is None:
                 continue
             result.append(
@@ -1479,6 +1761,75 @@ class IbkrAdapter:
                     entry_price=base.exact_decimal(float(pos.avgCost)),
                 )
             )
+        return result
+
+    async def _position_instrument(self, contract: Any) -> str | None:
+        """Maps the contract of a position, qualifying it when needed.
+
+        TWS position messages carry no primary exchange, so a stock this
+        process has not qualified yet is looked up by its contract id
+        (paced like every request). Results are cached.
+
+        Args:
+            contract: ``ib_async.Contract`` of the position.
+
+        Returns:
+            Instrument id, or ``None`` for non-stock contracts, unknown
+            contract ids and listings outside Nasdaq/NYSE/Cboe BZX.
+
+        Raises:
+            AssertionError: When called before the client exists.
+        """
+        con_id = int(contract.conId or 0)
+        known = self._instruments.get(con_id)
+        if known is not None:
+            return known
+        if str(contract.secType) != "STK" or con_id in self._unlisted:
+            return None
+        if con_id and not str(contract.primaryExchange or ""):
+            if self._factory is None:
+                raise AssertionError("connected before positions are read")
+            qualified = await self._qualify(self._factory.contract(con_id))
+            if qualified is None:
+                return None
+            contract = qualified
+        found = self._instrument_for(contract)
+        if con_id:
+            if found is None:
+                self._unlisted.add(con_id)
+            else:
+                self._instruments[con_id] = found
+        return found
+
+    async def _qualify(self, contract: Any) -> Any | None:
+        """Qualifies one contract (paced, bounded by ``_REQUEST_TIMEOUT_S``).
+
+        Args:
+            contract: Contract to qualify.
+
+        Returns:
+            Qualified contract, or ``None`` when IBKR does not know it or
+            the request is ambiguous.
+
+        Raises:
+            AdapterUnavailableError: When IBKR does not answer in time or
+                the connection drops (nothing was decided).
+            AssertionError: When called before the client exists.
+        """
+        if self._ib is None:
+            raise AssertionError("connected before contracts are qualified")
+        await self._pacer.acquire()
+        try:
+            qualified = await asyncio.wait_for(
+                self._ib.qualifyContractsAsync(contract), _REQUEST_TIMEOUT_S
+            )
+        except (OSError, ConnectionError, TimeoutError) as err:
+            raise errors.AdapterUnavailableError(
+                f"IBKR contract lookup failed ({type(err).__name__})"
+            ) from err
+        result = qualified[0] if qualified else None
+        if result is None or isinstance(result, list):
+            return None
         return result
 
     async def list_recent_fills(
@@ -1517,7 +1868,8 @@ class IbkrAdapter:
             Qualified contract.
 
         Raises:
-            AdapterUnavailableError: When IBKR cannot identify it.
+            AdapterUnavailableError: When IBKR cannot identify it, or the
+                lookup fails.
         """
         cached = self._contracts.get(instrument_id)
         if cached is not None:
@@ -1535,13 +1887,11 @@ class IbkrAdapter:
         primary = primary_exchange(
             None if meta is None else meta.listing_exchange, ref.venue
         )
-        if self._factory is None or self._ib is None:
+        if self._factory is None:
             raise AssertionError("connected before contracts are qualified")
         contract = self._factory.stock(ib_symbol(ref.symbol), primary)
-        await self._pacer.acquire()
-        qualified = await self._ib.qualifyContractsAsync(contract)
-        result = qualified[0] if qualified else None
-        if result is None or isinstance(result, list):
+        result = await self._qualify(contract)
+        if result is None:
             raise errors.AdapterUnavailableError(
                 f"IBKR could not identify {instrument_id} on {primary}",
                 code="UNSUPPORTED",
@@ -1700,12 +2050,15 @@ class IbkrAdapter:
                 keep it.
 
         Returns:
-            State after the modification, or the current state when IBKR
-            has not answered within the acknowledgement timeout.
+            State once IBKR has answered the modification: a status change
+            or ``Modified`` entry in the trade log, or an ``openOrder``
+            echo carrying the requested values.
 
         Raises:
             ExecutionError: ``NOT_FOUND`` or ``CONFLICT`` (not working,
                 refused by IBKR, or transitional).
+            AdapterTimeoutError: IBKR did not answer within the
+                acknowledgement timeout (outcome unknown).
         """
         ib, _ = await self._session("amend_order", account_id)
         trade = self._find(ib, client_order_id)
@@ -1714,26 +2067,41 @@ class IbkrAdapter:
         if str(trade.orderStatus.status) not in _WORKING:
             raise errors.ExecutionError("CONFLICT", "IBKR order is not working")
         order = trade.order
+        wanted: dict[str, float] = {}
         if limit_price is not None:
             order.lmtPrice = plain(limit_price)
+            wanted["lmtPrice"] = float(limit_price)
         if trigger_price is not None:
             order.auxPrice = plain(trigger_price)
+            wanted["auxPrice"] = float(trigger_price)
         if quantity_base is not None:
             order.totalQuantity = int(quantity_base)
+            wanted["totalQuantity"] = float(int(quantity_base))
         order_id = int(order.orderId)
-        self._order_errors.pop(order_id, None)
+        self._amend_errors.pop(order_id, None)
+        self._amend_echoes.discard(order_id)
+        # ib_async logs "Modify" synchronously in placeOrder; IBKR's answer
+        # is whatever follows it.
         marker = len(list(trade.log))
         await self._pacer.acquire()
-        ib.placeOrder(trade.contract, order)
-        await self._await(
-            trade,
-            lambda t: len(list(t.log)) > marker,
-            lambda: (
-                None
-                if order_id not in self._order_errors
-                else self._order_errors[order_id][1]
-            ),
-        )
+        self._amending[order_id] = wanted
+        try:
+            ib.placeOrder(trade.contract, order)
+            answered = await self._await(
+                trade,
+                lambda t: (
+                    order_id not in self._amend_errors
+                    and (order_id in self._amend_echoes or _answered(t, marker))
+                ),
+                lambda: self._amend_errors.get(order_id),
+            )
+        finally:
+            self._amending.pop(order_id, None)
+            self._amend_echoes.discard(order_id)
+        if not answered:
+            raise errors.AdapterTimeoutError(
+                "IBKR did not answer the modification in time"
+            )
         state = self._state(trade, self._clock.now_ms())
         if state is None:
             raise errors.ExecutionError(
