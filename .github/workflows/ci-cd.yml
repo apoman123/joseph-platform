@@ -320,16 +320,6 @@ jobs:
             context: joseph-execution-engine
           - image: joseph-terminal
             context: joseph-terminal
-          # The Rust services build from the repository root (the Cargo
-          # workspace) and run in place of the Python ones through the
-          # deploy/docker-compose.rust-*.yml overlays.
-          - image: joseph-rust-market-engine
-            context: .
-            file: crates/market-engine/Dockerfile.service
-            plugins: true
-          - image: joseph-rust-execution-engine
-            context: .
-            file: crates/execution-engine/Dockerfile
     steps:
       - uses: actions/checkout@v7
       # GHCR image names must be lower case.
