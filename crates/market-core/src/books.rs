@@ -23,6 +23,7 @@ use futures_util::{
     future::{BoxFuture, ready},
 };
 use joseph_contracts::{Instrument, MarketType, OrderBook, Source, Venue};
+use rust_decimal::Decimal;
 use std::{
     collections::HashMap,
     pin::Pin,
@@ -320,6 +321,23 @@ impl OrderBooks {
             .unwrap_or_else(PoisonError::into_inner)
             .get(instrument)
             .and_then(Weak::upgrade)
+    }
+
+    /// Returns the best bid and ask of `instrument`'s live book while one is
+    /// open, synced and fresh, without opening one.
+    pub fn live_top(&self, instrument: &Instrument) -> Option<(Decimal, Decimal)> {
+        let feed = self.active(instrument)?;
+        let view = lock(&feed.book).view(
+            instrument,
+            feed.capabilities.live_source,
+            1,
+            self.clock.now_ms(),
+            self.stale_after_ms(),
+        );
+        match (view.stale, view.bids.first(), view.asks.first()) {
+            (false, Some(bid), Some(ask)) => Some((bid.0, ask.0)),
+            _ => None,
+        }
     }
 
     /// Returns the number of instruments held open by snapshot requests.
