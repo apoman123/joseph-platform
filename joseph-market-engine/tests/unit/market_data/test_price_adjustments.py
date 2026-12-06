@@ -191,6 +191,13 @@ async def test_factors_round_like_the_python_decimal_context() -> None:
     )[_BEFORE]
     assert str(third) == "0.6666666666666666666666666667"
     assert _D(3) * third == _D(2)
+    factor = price_adjustments.daily_factors(
+        [_bar(_BEFORE, "263.15", tf=_TF.D1)],
+        [_bar(_BEFORE, "389.77", tf=_TF.D1)],
+    )[_BEFORE]
+    assert str(factor) == "1.481170435113053391601748052"
+    assert str(_D("2819.56") * factor) == "4176.248912027360820824624737"
+    assert str(_D(101071365) / factor) == "68237498.26756805295430638584"
 
 
 async def _unexpected_daily_lookup(

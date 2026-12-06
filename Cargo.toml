@@ -42,6 +42,9 @@ pyo3 = { version = "0.30", features = ["abi3-py312"] }
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 jsonschema = { version = "0.64", default-features = false }
 k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+# Exact factor arithmetic: market-core rounds products and quotients once,
+# as Python's decimal context does.
+num-bigint = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 ring = "0.17"
 rust_decimal = { version = "1", features = ["serde-with-str"] }

@@ -3393,6 +3393,7 @@ dependencies = [
  "futures-util",
  "jiff 0.2.46",
  "joseph-contracts",
+ "num-bigint",
  "rust_decimal",
  "serde",
  "serde_json",

@@ -10,6 +10,7 @@ async-stream.workspace = true
 futures-util.workspace = true
 jiff.workspace = true
 joseph-contracts = { path = "../contracts" }
+num-bigint.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true

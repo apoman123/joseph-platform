@@ -17,7 +17,8 @@
 use crate::{Clock, MarketError, calendar::ExchangeCalendar};
 use futures_util::future::BoxFuture;
 use joseph_contracts::{Candle, Instrument, Timeframe};
-use rust_decimal::{Decimal, RoundingStrategy};
+use num_bigint::BigUint;
+use rust_decimal::Decimal;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     future::Future,
@@ -58,16 +59,106 @@ pub fn today_start(calendar: Option<&ExchangeCalendar>, now_ms: u64) -> u64 {
 /// Significant digits of Python's default decimal context, in which the
 /// Market service derives and applies adjustment factors.
 const PYTHON_DIGITS: u32 = 28;
+/// Largest scale of a `Decimal`.
+const MAX_SCALE: u32 = 28;
 
-/// Rounds an adjustment result as the Market service's Python arithmetic
-/// does: to 28 significant digits, ties to even, without trailing zeros.
-/// `rust_decimal` keeps up to 29 digits, so without this a factor-scaled
-/// price would differ from Python's in its last digit.
-pub fn python_rounded(value: Decimal) -> Decimal {
-    value
-        .round_sf_with_strategy(PYTHON_DIGITS, RoundingStrategy::MidpointNearestEven)
-        .unwrap_or(value)
-        .normalize()
+/// Returns ten to the power `exponent`.
+fn ten_to(exponent: u32) -> BigUint {
+    BigUint::from(10_u32).pow(exponent)
+}
+
+/// Returns the magnitude of `value`'s mantissa and its scale.
+fn parts(value: Decimal) -> (BigUint, u32) {
+    (
+        BigUint::from(value.mantissa().unsigned_abs()),
+        value.scale(),
+    )
+}
+
+/// Rounds the exact quotient `numerator / denominator` (a positive
+/// denominator), negated when `negative`, as Python's default decimal
+/// context rounds a result: to 28 significant digits, ties to even. The
+/// result drops trailing zeros. Returns None when the rounded value does
+/// not fit a `Decimal`.
+fn python_quotient(negative: bool, numerator: &BigUint, denominator: &BigUint) -> Option<Decimal> {
+    if *numerator == BigUint::ZERO {
+        return Some(Decimal::ZERO);
+    }
+    let low = ten_to(PYTHON_DIGITS - 1);
+    let high = ten_to(PYTHON_DIGITS);
+    let width = |value: &BigUint| i64::try_from(value.to_str_radix(10).len()).unwrap_or(i64::MAX);
+    // Decimal exponent that puts 28 digits before the point.
+    let mut exponent = i64::from(PYTHON_DIGITS) - width(numerator) + width(denominator);
+    loop {
+        let quotient = shifted(numerator, denominator, exponent)?.0;
+        if quotient >= high {
+            exponent -= 1;
+        } else if quotient < low {
+            exponent += 1;
+        } else {
+            break;
+        }
+    }
+    // A Decimal holds at most 28 decimal places, so a value below 0.1 keeps
+    // fewer significant digits than Python's; it is still rounded once.
+    let exponent = exponent.min(i64::from(MAX_SCALE));
+    let (mut quotient, remainder, divisor) = shifted(numerator, denominator, exponent)?;
+    let twice = remainder * 2_u32;
+    if twice > divisor || (twice == divisor && quotient.bit(0)) {
+        quotient += 1_u32;
+    }
+    if exponent < 0 {
+        quotient *= ten_to(u32::try_from(exponent.unsigned_abs()).ok()?);
+    }
+    let mantissa = i128::try_from(quotient).ok()?;
+    let mantissa = if negative { -mantissa } else { mantissa };
+    let scale = u32::try_from(exponent.max(0)).ok()?;
+    Decimal::try_from_i128_with_scale(mantissa, scale)
+        .ok()
+        .map(|value| value.normalize())
+}
+
+/// Returns the integer quotient, remainder and divisor of
+/// `numerator * 10^exponent / denominator`.
+fn shifted(
+    numerator: &BigUint,
+    denominator: &BigUint,
+    exponent: i64,
+) -> Option<(BigUint, BigUint, BigUint)> {
+    let shift = u32::try_from(exponent.unsigned_abs()).ok()?;
+    let (scaled, divisor) = if exponent >= 0 {
+        (numerator * ten_to(shift), denominator.clone())
+    } else {
+        (numerator.clone(), denominator * ten_to(shift))
+    };
+    Some((&scaled / &divisor, &scaled % &divisor, divisor))
+}
+
+/// Multiplies `left` by `right` and rounds the exact product once, as the
+/// Market service's Python arithmetic does (28 significant digits, ties to
+/// even, no trailing zeros). `rust_decimal` keeps up to 29 digits and
+/// rounds its own product first, so its result can differ from Python's in
+/// the last digit.
+pub fn python_mul(left: Decimal, right: Decimal) -> Decimal {
+    let ((a, left_scale), (b, right_scale)) = (parts(left), parts(right));
+    let negative = left.is_sign_negative() != right.is_sign_negative();
+    python_quotient(negative, &(a * b), &ten_to(left_scale + right_scale)).unwrap_or(left * right)
+}
+
+/// Divides `left` by `right` and rounds the exact quotient once, as the
+/// Market service's Python arithmetic does. Returns None for a zero divisor.
+pub fn python_div(left: Decimal, right: Decimal) -> Option<Decimal> {
+    if right.is_zero() {
+        return None;
+    }
+    let ((a, left_scale), (b, right_scale)) = (parts(left), parts(right));
+    let negative = left.is_sign_negative() != right.is_sign_negative();
+    python_quotient(
+        negative,
+        &(a * ten_to(right_scale)),
+        &(b * ten_to(left_scale)),
+    )
+    .or_else(|| left.checked_div(right))
 }
 
 /// Derives factors from the `raw` and provider-`adjusted` daily closes of
@@ -96,11 +187,9 @@ pub fn daily_factors(raw: &[Candle], adjusted: &[Candle]) -> Result<Factors, Mar
             {
                 return Err(MarketError::DataError("invalid daily adjustment evidence"));
             }
-            let factor = other
-                .close
-                .checked_div(bar.close)
+            let factor = python_div(other.close, bar.close)
                 .ok_or(MarketError::DataError("invalid daily adjustment evidence"))?;
-            Ok((*start, python_rounded(factor)))
+            Ok((*start, factor))
         })
         .collect()
 }
@@ -317,16 +406,14 @@ impl DailyPriceNormalizer {
             .map(|(mut bar, day)| {
                 let factor = selected.get(&day).copied().unwrap_or(Decimal::ONE);
                 for price in [&mut bar.open, &mut bar.high, &mut bar.low, &mut bar.close] {
-                    *price = python_rounded(*price * factor);
+                    *price = python_mul(*price, factor);
                 }
                 if split_volume {
-                    bar.base_volume = bar
-                        .base_volume
-                        .checked_div(factor)
-                        .map_or(bar.base_volume, python_rounded);
+                    bar.base_volume =
+                        python_div(bar.base_volume, factor).unwrap_or(bar.base_volume);
                     bar.taker_buy_base_volume = bar
                         .taker_buy_base_volume
-                        .map(|volume| volume.checked_div(factor).map_or(volume, python_rounded));
+                        .map(|volume| python_div(volume, factor).unwrap_or(volume));
                 }
                 if day < current {
                     bar.source = bar.source.adjusted();
@@ -705,7 +792,23 @@ mod tests {
         )
         .unwrap()[&BEFORE];
         assert_eq!(third.to_string(), "0.6666666666666666666666666667");
-        assert_eq!(python_rounded(Decimal::from(3) * third).to_string(), "2");
+        assert_eq!(python_mul(Decimal::from(3), third).to_string(), "2");
+        // Rounding `rust_decimal`'s own product to 28 digits misses
+        // Python's last digit here: the product must be rounded once.
+        let factor = daily_factors(
+            &[bar(BEFORE, "263.15", Timeframe::Day)],
+            &[bar(BEFORE, "389.77", Timeframe::Day)],
+        )
+        .unwrap()[&BEFORE];
+        assert_eq!(factor.to_string(), "1.481170435113053391601748052");
+        assert_eq!(
+            python_mul(dec("2819.56"), factor).to_string(),
+            "4176.248912027360820824624737"
+        );
+        assert_eq!(
+            python_div(dec("101071365"), factor).unwrap().to_string(),
+            "68237498.26756805295430638584"
+        );
     }
 
     /// Keeps native live prices without any daily lookup.
