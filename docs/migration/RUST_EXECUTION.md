@@ -10,7 +10,7 @@ response shapes and error envelopes. This is stage 5 of the
 與全端切換"; data cutover per "資料切換與回滾").
 
 **Safety.** PAPER and SHADOW run on simulators. LIVE orders on Binance,
-Bitget, Hyperliquid and MEXC accounts go to the venue adapters of
+Bitget, Hyperliquid, Lighter and MEXC accounts go to the venue adapters of
 [`crates/execution-venues`](../../crates/execution-venues/README.md), behind
 exactly Python's gates: the global `JOSEPH_LIVE_TRADING_ENABLED` gate (off
 by default), credentials opened from the vault per call, account
@@ -24,7 +24,7 @@ broker adapters of
 which open only when `JOSEPH_LIVE_TRADING_ENABLED`, the broker's own
 `JOSEPH_IBKR_ENABLED` / `JOSEPH_SINOPAC_ENABLED` (both off by default) and
 its configuration are all present; a gated broker opens no socket and
-starts no sidecar. Cathay and Lighter still end in a
+starts no sidecar. Cathay still ends in a
 fail-closed adapter that refuses before anything leaves the process. Python
 has no per-venue enable flag for crypto venues, so neither has this
 service. LIVE orders need live quotes: with `JOSEPH_MARKET_GATEWAY=http`
@@ -107,7 +107,7 @@ accepting, running passes finish, nothing in flight is cut off):
 | `adapters/market_static.py` | `joseph_execution_core::demo_market` |
 | `adapters/shadow.py` | `shadow` |
 | `adapters/resolver.py`, `adapters/venues/base.FailClosedVenueAdapter`, venue `DOCUMENTED` capabilities | `resolver` |
-| `adapters/venues/{live,http,ws,wire,signing,ratelimit,catalog,binance,bitget,mexc,mexc_protobuf}.py` | crate `joseph-execution-venues` |
+| `adapters/venues/{live,http,ws,wire,signing,ratelimit,catalog,binance,bitget,hyperliquid,lighter,mexc,mexc_protobuf}.py` | crate `joseph-execution-venues` (Lighter's native `lighter-sdk` signer ported to Rust in `lighter_signer`/`lighter_crypto`) |
 | `adapters/venues/{credentials.VaultCredentialSource,directory.RepositoryOrderDirectory}`, `platform/config.venue_settings`, `bootstrap._live_adapters` | `venues` |
 | `reconciliation/live_streams.py` | `live_streams` |
 | `adapters/brokers/{base,capabilities,catalog,ibkr,sinopac,cathay}.py` | crate `joseph-execution-brokers` (`ib_async` itself: its native `ibkr::wire` and `ibkr::session`; Shioaji: the sidecar `adapters/brokers/shioaji_sidecar.py`) |
@@ -133,7 +133,7 @@ accepting, running passes finish, nothing in flight is cut off):
 | Responses | 75-step golden scenario against the Python service: equal up to id allocation order (see below); 2xx bodies validate against `execution.schema.json`, errors against `ErrorResponse`. |
 | Validation | Pydantic rules and messages of `api/schemas.py` (extra fields, patterns, lengths, literals, lax booleans and integers, `body.<path>` locations, JSON decode position). |
 | PAPER / SHADOW | Same simulators (core) and SHADOW recorder (decision mark, hypothetical price, deviation in bps). |
-| LIVE | Same gates as Python (preview token, global gate, verification, arming, consent, Risk Gateway, kill switch). Binance, Bitget, Hyperliquid and MEXC adapters send requests byte-identical to Python's (signing goldens; Hyperliquid's EIP-712 signatures included). IBKR sends `ib_async`'s bytes and decodes TWS messages as `ib_async` does (wire goldens); SinoPac maps orders, tags, fees and states as Python and drives Shioaji through the sidecar. Lighter and Cathay fail closed. |
+| LIVE | Same gates as Python (preview token, global gate, verification, arming, consent, Risk Gateway, kill switch). Binance, Bitget, Hyperliquid and MEXC adapters send requests byte-identical to Python's (signing goldens; Hyperliquid's EIP-712 signatures included). Lighter sends Python's requests with transactions and auth tokens signed like the SDK's native signer (randomized Schnorr signatures verified, every other byte compared; signer vectors re-signed byte for byte). IBKR sends `ib_async`'s bytes and decodes TWS messages as `ib_async` does (wire goldens); SinoPac maps orders, tags, fees and states as Python and drives Shioaji through the sidecar. Cathay fails closed. |
 | Market gateway | `static` (DEMO) and `http`. The HTTP gateway sends the Python requests (`/v1/instruments?venue=&q=<native>` with an exact id match, `/v1/market/snapshot`, `/v1/market/orderbook?depth=`, `/v1/calendars/{id}/sessions?from_ms=&to_ms=`, `/v1/candles?tf=1d&limit=5`) without credentials, with a 5 s timeout and no redirects, and keeps the Python caches (instrument metadata 300 s, sessions 1 h per calendar and window hours, previous close 5 min, failures never cached). A transport error, timeout, non-200 status, body that is not JSON or JSON that is not an object answers `None`, so risk sees UNKNOWN and fails closed. |
 | Metrics, user stream | Same Prometheus text and stream envelopes, sequencing, filters, replay window and `snapshot_required`. |
 
@@ -145,7 +145,9 @@ Known differences (all covered or documented by the tests):
 - Repeating quotients in risk-check `observed` texts carry 28 decimals in
   Rust instead of Python's 28 significant digits (core README).
 - `INTERNAL` errors return `internal error` instead of the storage message.
-- The Lighter adapter is not ported (see follow-ups).
+- Lighter signs with a pure-Rust port of the SDK's native signer, so it
+  needs no `lighter` extra or native library (crate README, "Lighter
+  signing").
 - Broker adapter differences (and the Python behaviours kept on purpose)
   are listed in the
   [crate README](../../crates/execution-brokers/README.md#known-differences).
@@ -314,9 +316,6 @@ exited, and rollback step "start Python" fails until Rust has exited.
 
 ## Follow-ups
 
-- The Lighter (native signer) adapter on the shared layer of
-  `joseph-execution-venues`. Until then Lighter stays fail-closed and with
-  the Python service.
 - A Cathay adapter once Cathay publishes an SDK (it stays fail-closed,
   `CATHAY_AWAITING_SDK`, exactly as in Python).
 - Deployment of the Shioaji sidecar next to the Rust service (an image with

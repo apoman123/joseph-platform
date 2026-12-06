@@ -1,0 +1,4892 @@
+{
+ "now_ms": 1795000000000,
+ "account_id": "acct",
+ "cases": [
+  {
+   "name": "gate_off_refuses_trading_but_reads",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": false
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "Live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED=false)."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "lighter: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "1"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "lighter: live trading is switched off on this deployment (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "78717.29",
+      "available_margin": "77431.24",
+      "currency": "USDC",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no_credentials",
+   "venue": "lighter",
+   "credentials": null,
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "No API credentials are stored for this account."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "lighter: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "LIVE_TRADING_DISABLED",
+      "message": "lighter: no API credentials are stored for this account; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "incomplete_credentials",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "lighter credentials are incomplete; missing api_key_index"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "lighter credentials are incomplete; missing api_key_index; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "reserved_key_index",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "2"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "api_key_index must be 4-254 (0-3 are reserved for Lighter's own apps)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "api_key_index must be 4-254 (0-3 are reserved for Lighter's own apps); nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "non_integer_indexes",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": " x",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "account_index and api_key_index must be integers"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "negative_account_index",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "-1",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "api_key_index must be 4-254 (0-3 are reserved for Lighter's own apps)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": []
+  },
+  {
+   "name": "account_zero_refused_by_the_signer",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "0",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: the Lighter signer could not load the key (Exception)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "78717.29",
+      "available_margin": "77431.24",
+      "currency": "USDC",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=0",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "malformed_key_refused_by_the_signer",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "30",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: the Lighter signer could not load the key (Exception)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "the Lighter signer could not load the key (Exception)",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mainnet_negotiation_and_caches",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "0x11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "31",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "MAINNET: orders go to the real lighter market.",
+       "API key index 4 verified for account 31.",
+       "Standard tier limits apply (60 requests per minute).",
+       "Leverage and margin mode are the account's market settings.",
+       "Orders are accepted asynchronously; the stream confirms them."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "HEALTHY"
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "MAINNET: orders go to the real lighter market.",
+       "API key index 4 verified for account 31.",
+       "Standard tier limits apply (60 requests per minute).",
+       "Leverage and margin mode are the account's market settings.",
+       "Orders are accepted asynchronously; the stream confirms them."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=31",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 31, \"api_key_index\": 0, \"nonce\": 3, \"public_key\": \"6ae7186aba9a49420ffe8728e575263d54a19dfab83d9601752b8a97cdea331db0052b5a8aa82490\"}, {\"account_index\": 31, \"api_key_index\": 4, \"nonce\": 3, \"public_key\": \"44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad25685cef154524558a3fb\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=31",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "registered_key_differs",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "32",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: permission missing: this API key is not registered for account 32 at index 4 (private key does not match the one on Lighter. ownPubKey: 44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad256)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: permission missing: this API key is not registered for account 32 at index 4 (private key does not match the one on Lighter. ownPubKey: 44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad256)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "advance",
+     "args": {
+      "seconds": 31.0
+     },
+     "result": null
+    },
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "MAINNET: orders go to the real lighter market.",
+       "API key index 4 verified for account 32.",
+       "Standard tier limits apply (60 requests per minute).",
+       "Leverage and margin mode are the account's market settings.",
+       "Orders are accepted asynchronously; the stream confirms them."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=32",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 32, \"api_key_index\": 4, \"nonce\": 3, \"public_key\": \"6ae7186aba9a49420ffe8728e575263d54a19dfab83d9601752b8a97cdea331db0052b5a8aa82490\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=32",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 32, \"api_key_index\": 4, \"nonce\": 3, \"public_key\": \"6ae7186aba9a49420ffe8728e575263d54a19dfab83d9601752b8a97cdea331db0052b5a8aa82490\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=32",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 32, \"api_key_index\": 4, \"nonce\": 3, \"public_key\": \"44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad25685cef154524558a3fb\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=32",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "key_index_not_registered",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "33",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: permission missing: this API key is not registered for account 33 at index 4 (failed to get Api Keys. err: no api key returned for index 4 on api key 4)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=33",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 33, \"api_key_index\": 5, \"nonce\": 3, \"public_key\": \"44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad25685cef154524558a3fb\"}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "api_keys_error_code",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "34",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: permission missing: this API key is not registered for account 34 at index 4 (failed to get Api Keys. err: no account on api key 4)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=34",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 21100, \"message\": \"no account\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "api_keys_http_error",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "35",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: permission missing: this API key is not registered for account 35 at index 4 (failed to get Api Keys. err: upstream busy on api key 4)"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=35",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 502,
+      "headers": {},
+      "body": "upstream busy"
+     }
+    }
+   ]
+  },
+  {
+   "name": "account_not_found",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "36",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "AUTH_SCOPE_MISSING: permission missing: Lighter account not found"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=36",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 36, \"api_key_index\": 4, \"nonce\": 3, \"public_key\": \"44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad25685cef154524558a3fb\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=36",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": []}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unhealthy_venue",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "TRADING_UNAVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "Venue health check failed: ORDER_UNKNOWN: lighter answered HTTP 503; outcome unknown"
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    },
+    {
+     "op": "health",
+     "args": {},
+     "result": "UNAVAILABLE"
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 503,
+      "headers": {},
+      "body": "<html>busy</html>"
+     }
+    }
+   ]
+  },
+  {
+   "name": "testnet_negotiation",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "37",
+    "api_key_index": "4",
+    "environment": "testnet"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "capabilities",
+     "args": {},
+     "result": {
+      "venue": "lighter",
+      "status": "AVAILABLE",
+      "order_types": [
+       "market",
+       "limit",
+       "stop_market",
+       "stop_limit"
+      ],
+      "time_in_force": [
+       "GTC",
+       "IOC",
+       "POST_ONLY"
+      ],
+      "native_reduce_only": true,
+      "native_stop_loss": true,
+      "native_take_profit": true,
+      "native_oco": false,
+      "amend": true,
+      "batch": false,
+      "position_modes": [
+       "ONE_WAY"
+      ],
+      "margin_modes": [
+       "cross"
+      ],
+      "client_order_id": true,
+      "query_by_client_id": true,
+      "notes": [
+       "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
+       "SANDBOX: orders go to the Lighter testnet; no real funds.",
+       "API key index 4 verified for account 37.",
+       "Standard tier limits apply (60 requests per minute).",
+       "Leverage and margin mode are the account's market settings.",
+       "Orders are accepted asynchronously; the stream confirms them."
+      ],
+      "tradable_venues": [],
+      "cash_account": false,
+      "short_selling": false,
+      "outside_rth": false,
+      "odd_lot": false,
+      "queue_market_when_closed": false,
+      "simulation": false,
+      "currencies": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=37",
+     "headers": {
+      "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"api_keys\": [{\"account_index\": 37, \"api_key_index\": 4, \"nonce\": 3, \"public_key\": \"44deab6d577184dafa2f73eb64ebd1cee338cbc94469ca48af9a816b6ad25685cef154524558a3fb\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=37",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "limit_orders_scale_to_integers",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+      "side": "buy",
+      "order_type": "limit",
+      "quantity_base": "0.00042",
+      "time_in_force": "IOC",
+      "reduce_only": true,
+      "limit_price": "149000",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:ETH",
+      "client_order_id": "j0123456789abcdef0123456789abcd-x",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "1.5",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "3000.25",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-x",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 42}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A2%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691972%2C%22ExpiredAt%22%3A1796546090972%2C%22Nonce%22%3A42%2C%22Sig%22%3A%2233C3Lqu3cSI6aMUaMiXjuok1YJoSEU2MBMj9cs%2BDVUsfHzc3gLkqFwzZy%2B%2FHSPcIsGBHjVk1FBiaI9gJcdZFpPLdlxoXm5dPA3owMU0i0yU%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A17391802179309%2C%22BaseAmount%22%3A42%2C%22Price%22%3A1490000%2C%22IsAsk%22%3A0%2C%22Type%22%3A0%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A1%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796546090973%2C%22Nonce%22%3A43%2C%22Sig%22%3A%224ibnc9z%2FSE2elnDzoT2mWhMmFcIOikQ5KNeDWtGfuGUIQYwieOVXI8Ufud1TvYyAoj22nEm%2FHVGqrgjtxA5aNdl6oLSZ3gDb9p2kIzxmE3c%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A0%2C%22ClientOrderIndex%22%3A170944436177913%2C%22BaseAmount%22%3A15000%2C%22Price%22%3A300025%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691974%2C%22ExpiredAt%22%3A1796546090974%2C%22Nonce%22%3A44%2C%22Sig%22%3A%22dXis3gJJPbsaVVBUo5Nop9HgyRfy1wXk9VtHf6TC%2FtZ2UYNsFXC%2FJe10Zr1LcmcWMQ4Qqq%2B2U46viv1ckVq%2BXgpqa1oJFwTvJ6kQ4OS4l3I%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "market_and_stop_orders_carry_worst_prices",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true,
+    "market_slippage_bps": 100
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "buy",
+      "order_type": "market",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": null,
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-m",
+      "side": "sell",
+      "order_type": "market",
+      "quantity_base": "0.001",
+      "time_in_force": "IOC",
+      "reduce_only": false,
+      "limit_price": null,
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-m",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+      "side": "sell",
+      "order_type": "stop_market",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": true,
+      "limit_price": null,
+      "margin_mode": "cross",
+      "trigger_price": "90000"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-sl",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp2",
+      "side": "buy",
+      "order_type": "stop_limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "89000",
+      "margin_mode": "cross",
+      "trigger_price": "90000.3"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp2",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBookDetails",
+     "query": "market_id=1",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_book_details\": [{\"symbol\": \"BTC\", \"market_id\": 1, \"last_trade_price\": 95000}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 1}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A959500%2C%22IsAsk%22%3A0%2C%22Type%22%3A1%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796546090977%2C%22Nonce%22%3A1%2C%22Sig%22%3A%22kF98%2BHIf2QPlFdGwuHkdO78fnAVIZrDISNOAtH4cdTJLkwQxzjk0crFL0JVzf0uCiVTKbURY%2FcHMp%2BRKokLOODFeRL30P1M139fOP3EYBzs%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBookDetails",
+     "query": "market_id=1",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_book_details\": [{\"symbol\": \"BTC\", \"market_id\": 1, \"last_trade_price\": 95000}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A30461536106499%2C%22BaseAmount%22%3A100%2C%22Price%22%3A940500%2C%22IsAsk%22%3A1%2C%22Type%22%3A1%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796546090978%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22ouHpbzD0S4EiK0C9WaLC8nyA9Zxe2MqAQKb3JRjbS2CEKcTyMIIcTh4qwwAwjhOOUnDfCDJPkbjQ%2BSvXpF85nXhxzNYA51xidN%2Fq67yW%2FGM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A170050150816812%2C%22BaseAmount%22%3A100%2C%22Price%22%3A891000%2C%22IsAsk%22%3A1%2C%22Type%22%3A2%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A1%2C%22TriggerPrice%22%3A900000%2C%22OrderExpiry%22%3A1798964691979%2C%22ExpiredAt%22%3A1796546090979%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22JwZnAX0u1BJONjD0s%2B%2B%2FGdl0XxKER4kyDCLMowkrTkFtj0MXv%2FlfLrg1p%2BQ2KY1nxL3gjmPL0X4ukhBVcUB4VHxf3UPbmxGFb539a047cEQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A273597553790576%2C%22BaseAmount%22%3A100%2C%22Price%22%3A890000%2C%22IsAsk%22%3A0%2C%22Type%22%3A3%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A900003%2C%22OrderExpiry%22%3A1798964691980%2C%22ExpiredAt%22%3A1796546090980%2C%22Nonce%22%3A4%2C%22Sig%22%3A%22mlmNTyJ3JOA3iz1SEuJfqSe8iX%2Fdf1j680twE0m7quvv46H6w7aDP0TS9Gjo1%2Fj3UnjHF3zpP%2FPk%2BtByEw8NeipHOivYw0ejg0Ltwu9O%2BVQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "local_refusals_send_nothing",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "FOK",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED_ORDER_TYPE",
+      "message": "lighter does not support limit FOK orders; nothing was sent",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0000001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: size must have at most 5 decimals",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: size must have at most 5 decimals",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "1.25",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: price is off the price grid",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "stop_market",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": null,
+      "margin_mode": "cross",
+      "trigger_price": "1.25"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: trigger price is off the price grid",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:NOPE",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "lighter has no perpetual 'NOPE'",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "binance:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "UNSUPPORTED",
+      "message": "lighter trades perpetuals only; got 'binance:perp:BTC'",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "market",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": null,
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "no lighter reference price for BTC",
+      "retryable": false,
+      "details": {}
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBookDetails",
+     "query": "market_id=1",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_book_details\": [{}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "nonce_resync_rejections_and_unknown_outcomes",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-a",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-a",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INSUFFICIENT_MARGIN: not enough margin to create the order (21739)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-b",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "lighter answered HTTP 502; outcome unknown",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-c",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-c",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: invalid nonce (21104)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-d",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-d",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 5}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691983%2C%22ExpiredAt%22%3A1796546090983%2C%22Nonce%22%3A5%2C%22Sig%22%3A%22433X%2FJNUklhmmMOdbgH0Y%2F2be%2BpPYJMXN7NKdH8%2FqHOXvwiI8cQFNp52%2BKUH7R8CuTjThObNvLvh3cZao8Beaq1irohJ%2BYD1WZU1eBWG9lk%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21104, \"message\": \"invalid nonce\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 9}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691985%2C%22ExpiredAt%22%3A1796546090985%2C%22Nonce%22%3A9%2C%22Sig%22%3A%22nx55xqg0D6MUiSMez8FVfYPrCC18Shc4rcPxpHMVjQ%2BfYdL4j1d3K4MjZGRl1R3Y6FfBSjisRcXqYgZb52RJOoMcYD2FoPm6BTAU6d5s3Do%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A121906060834692%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691986%2C%22ExpiredAt%22%3A1796546090986%2C%22Nonce%22%3A10%2C%22Sig%22%3A%22yQNywgRoCOjg00oUF1zifLUqEWdujhTtEoPxOCpcH5vFMvRjZFRQIUtVMd5drfT4XdzuRUJjwVFD1P%2FwaABinlaeNB6pe6JtXBVG6eA6yHI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21739, \"message\": \"not enough margin to create the order\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A117422347453631%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691987%2C%22ExpiredAt%22%3A1796546090987%2C%22Nonce%22%3A10%2C%22Sig%22%3A%22M30TdVKrDiAe9NmyTeD%2BpKFQm2KxHtOVrZP596h4m5zL6WbuWF%2F0JUsf%2FXAPPVgx7WWoZtA41uwXlkyWI%2BP%2FE87a052TVk5nHI%2BROk%2FkMQg%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 502,
+      "headers": {},
+      "body": "bad gateway"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 12}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A20870723836291%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691988%2C%22ExpiredAt%22%3A1796546090988%2C%22Nonce%22%3A12%2C%22Sig%22%3A%22tWyWDV%2BGRuWJrxAQ3i5h3XVF37PHB2rSYtWPtyRFHbzPBKi%2BN8JOFhDHBu4XIvHm974z96X0metsIUrDvSaMUIhe%2FheNP9KAn6casuLLNW8%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21105, \"message\": \"nonce too high\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 13}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A20870723836291%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691989%2C%22ExpiredAt%22%3A1796546090989%2C%22Nonce%22%3A13%2C%22Sig%22%3A%22MxjSxJ3bRorajPSlBxyQ2WSfOOKMe78RGiG94JzQOIMLxpV1EMFCZt6rDD%2FdFAm1Yg6IikJQAqO4kl3%2FDf4%2FFYGe8b6Vn94gfH8HFCwZISM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21104, \"message\": \"invalid nonce\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A271112240302170%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691990%2C%22ExpiredAt%22%3A1796546090990%2C%22Nonce%22%3A13%2C%22Sig%22%3A%22Pj9Rrh99hQwtk0sEGVRw8yUxPm4FnXo%2BIbwXg1I577H7dnUGOhFnNIgKPe6xWRCB6S%2BnzNN%2BcOOpo%2ByWNAQfT53bBdZGNSPx818xWTpu7DE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "venue_rejections_map_to_errors",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-21702",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-21702",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: invalid price tick (21702)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-21701",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-21701",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: invalid size (21701)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-21600",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-21600",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "NOT_FOUND: order not found (21600)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-21120",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-21120",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "AUTH_SCOPE_MISSING: permission missing: the Lighter API key is not registered for this account/index or the account tier forbids it (api key not found (21120))",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-21111",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-21111",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INSUFFICIENT_MARGIN: not enough margin (21111)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-23000",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "lighter throttled: too many requests (23000)",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-29999",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-29999",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: unknown failure (29999)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-s",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-s",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED:  (400)",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-t",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "error": {
+      "class": "RateLimitedError",
+      "code": "RATE_LIMITED",
+      "message": "lighter rate limit hit (HTTP 429); request not executed",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "advance",
+     "args": {
+      "seconds": 11.0
+     },
+     "result": null
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-u",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-u",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 7}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A9723401453329%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691992%2C%22ExpiredAt%22%3A1796546090992%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22rX86r0316cTbjoEuv5Rvs0eEWT5Jhit%2Fp2k8cbrfbrvvNS6YPg0IDmBg9oRNtbFeSSepvn%2B2PeMa7WvDDtB%2BdDYaiBQKFV3JKDmRjRVSAis%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21702, \"message\": \"invalid price tick\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A257368351565426%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691993%2C%22ExpiredAt%22%3A1796546090993%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22G6%2BhMRDbH6XfYlo3fNARRer3Cu773JJMnrkcXpYSbVNTGJ%2B2a7O1eik3YWDtRzn7YWmJAwce8m%2FFzx7mJ71FQkMJ32po51BLbnXMIpPh6T0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21701, \"message\": \"invalid size\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A80835922100017%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691994%2C%22ExpiredAt%22%3A1796546090994%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22JrNnvYrcUUBz6SX%2FVRUo3%2FdPKpMzX9axeDZfXspEfw3XmVjQMhprPdsfG%2FjQ%2BV%2FgkEopvISSgoTWo7y14d4I3zy6r%2FA3IAqQ3gmgiJ3Isw8%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21600, \"message\": \"order not found\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A88915777435457%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691995%2C%22ExpiredAt%22%3A1796546090995%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22RAmIg3Wxwj5oAcRASuxEc3bf1%2BpBA%2FkHBuUITqp6ThpBH6A3ZgPPSD8C3S7UqfxRZX7oI9VKzel3zZap1rBkOQfiWaWYh8j31PsdkbU5WnM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21120, \"message\": \"api key not found\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A245213239387886%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691996%2C%22ExpiredAt%22%3A1796546090996%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22Lzkf1uZMsOTTuy3fbycwNeVAEVIOQZy3udsezeOiC9tlShWTucMxPHV9DuXC%2FCaEgfQC6vlcMb%2FhubCTvplrdfYgOKw5aEmX8y1pfxT02CI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21111, \"message\": \"not enough margin\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A50704890733701%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691997%2C%22ExpiredAt%22%3A1796546090997%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22fioKO06A9w8YYcjGQTKyEFKKxBtMsbt54FBx1K5%2Ba8Fi31mwNfRNIPb4ykxnkFwqkypTrnjtQuh5Rv8DZmsZS34cN5lli6yLAw%2FgZEvRhQ0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 23000, \"message\": \"too many requests\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A232550604874712%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691998%2C%22ExpiredAt%22%3A1796546090998%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22C%2BZpEfyCNt52keE1h5L8rQhmQcw%2BlUYG2hSlYwGhQ1vjebA7Rn00IYNs2jEnryfx28MLcrwHVZhGuJgXkrO5u8hYOob101eUxvFCV6z0fTI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 29999, \"message\": \"unknown failure\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A2863092721428%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692000%2C%22ExpiredAt%22%3A1796546091000%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22uNfmgIQth7Rh7eLZvIveEeFBDDwDt%2FE4mzxjVzyk71p4%2FoTpcXilU5QV760pTaiqcAQ7N4tuLfwVX%2FybIFDBChq5Fr%2ByQTaL1D9nGvRIZnE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": \"x\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A162750981552286%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692001%2C%22ExpiredAt%22%3A1796546091001%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22sMDj84tnJpZ13GzkWMBp1V8ZLfuDS%2Fgfmz7vNht7C3kJE3TMmKEbc4qpQhB6EDZS6LxS91O0qcMcI74c7%2BbaeOSqgSdyQ3%2BQxvG6ppA6LHw%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 429,
+      "headers": {},
+      "body": "slow down"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A50404650006688%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692002%2C%22ExpiredAt%22%3A1796546091002%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22TV5jDiTZR6ImvSC2MVB%2Fn84%2BmoX%2BHfnGGz04vWxz2rmscDwZFSpsMwyDdmKzWJbXY2KO3GfxRxC3c36mBgZl11%2FjtunvTIdsI%2FJm9484XlI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "signer_refuses_out_of_range_amounts",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "3000000000",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "1",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "VALIDATION_FAILED: lighter signer refused the transaction: BaseAmount should not be larger than 281474976710655",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-ok",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-ok",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 3}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A191911208690099%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692005%2C%22ExpiredAt%22%3A1796546091005%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22RgFgmNZllP8hkMnWWlUqLtJhm3%2FEYG5awkI0xDJBrhCPhFC8V3Y7YhHGeKXeWdefFhqbfp4o0LWLqPhiqc%2ByLQBc8jFkovRL2gyUHRkoXzQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "testnet_orders_sign_for_chain_300",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4",
+    "environment": "testnet"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 2}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692007%2C%22ExpiredAt%22%3A1796546091007%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22bbDLrgqnRznrH1%2BQ%2BQnRoFLgtE7jP4kHIVrvfWhIuXBfa03j7o0LbPuFc5Ciq7Y%2BnnON%2B2%2BTlFnXTBWnCETtgCe0g%2FZS%2B%2F9OxS8D5PCnJnE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "query_cancel_modify_by_client_index",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    },
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "PARTIALLY_FILLED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "CANCEL_PENDING",
+      "filled_base": "0.0004",
+      "reason": "cancel accepted",
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "FILLED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "149000"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "PARTIALLY_FILLED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "quantity_base": "0.002",
+      "trigger_price": "90000.3"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "PARTIALLY_FILLED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "1.25"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "VALIDATION_FAILED",
+      "message": "amendment is off the market grid",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "150000.5",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-tp1",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp1"
+     },
+     "error": {
+      "class": "AdapterTimeoutError",
+      "code": "ORDER_UNKNOWN",
+      "message": "lighter create transaction not executed yet",
+      "retryable": true,
+      "details": {}
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "jeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     },
+     "result": null
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"open\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"open\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 1}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=15&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22ExpiredAt%22%3A1796546091011%2C%22Nonce%22%3A1%2C%22Sig%22%3A%22Fkr%2FfUda8P0rKPZDLRuUCm30YDUMtEs%2Fcr4Khk9N%2FrBJB2GYr1AsHDkHFOqQm%2Fm46nU980YPKy5F9qOJaTEG3w%2FvzH1TwyQXFUIHmovqu10%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"filled\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"open\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=17&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22BaseAmount%22%3A60%2C%22Price%22%3A1490000%2C%22TriggerPrice%22%3A0%2C%22ExpiredAt%22%3A1796546091012%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22bRoC7MYVS59xKueQxyTsL3F5ksigeY4e0AZJZmB40R9tR8vCWAHQIfJ7Q3H5EDJ%2BDAPdSTOcxXNyMKHMt0Vxq%2B7zoRQwckQESbqG%2FYwlvz0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"open\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=17&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22BaseAmount%22%3A200%2C%22Price%22%3A1500005%2C%22TriggerPrice%22%3A900003%2C%22ExpiredAt%22%3A1796546091014%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22EMIo3eFKxc7AjUDvC1iceXXJV9C%2FNju8NH4xnbZ4lymBBsLPIvoOELpN01VFYhWE%2Bu04XzGNpXuW3Tx4X%2FMXq%2FhGkEct7dhK9ME0N%2B0SDjM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"open\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A17391802179309%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692015%2C%22ExpiredAt%22%3A1796546091015%2C%22Nonce%22%3A4%2C%22Sig%22%3A%224d8AKFmEdxXNB2%2F2ZtQAQARkz5%2BEJNBmPvhZak11nFJBgRWboDuGX30vRYY4E%2FjqafmHtwmx0E%2F8H0u6AKyMsH%2BQvg3F%2FgbOF%2Frn1OWzBw0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"tx_hash\": \"0xpending\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=17391802179309",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/tx",
+     "query": "by=hash&value=0xpending",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"status\": 1}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=10999851309401",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel_and_amend_unknown_orders",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "NOT_FOUND",
+      "message": "order not found",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "149000"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "NOT_FOUND",
+      "message": "order not found",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "cancel_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-x"
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "lighter needs the market of j0123456789abcdef0123456789abcd-x",
+      "retryable": false,
+      "details": {}
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp9"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd-tp9",
+      "exchange_order_id": "281474976710656",
+      "status": "EXPIRED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999999991
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=170944436177913",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 170944436177913, \"market_index\": 1, \"status\": \"open\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=160520876180718",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 160520876180718, \"market_index\": 1, \"status\": \"canceled-expired\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": null, \"timestamp\": 1794999999991}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "terminal_statuses_and_foreign_indexes",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "REJECTED",
+      "filled_base": "0.0004",
+      "reason": "canceled-post-only",
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "exchange_order_id": "281474976710656",
+      "status": "CANCELED",
+      "filled_base": "0",
+      "reason": "canceled",
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "cidx:7",
+      "exchange_order_id": "281474976710656",
+      "status": "PARTIALLY_FILLED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    },
+    {
+     "op": "get_order_by_client_id",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd"
+     },
+     "result": {
+      "client_order_id": "cidx:x",
+      "exchange_order_id": "281474976710656",
+      "status": "PARTIALLY_FILLED",
+      "filled_base": "0.0004",
+      "reason": null,
+      "ts_ms": 1794999995000
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"canceled-post-only\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 105892390652854, \"market_index\": 1, \"status\": \"canceled\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": 7, \"market_index\": 1, \"status\": \"in-progress\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountOrders",
+     "query": "account_index=21&client_order_indexes=105892390652854",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 281474976710656, \"client_order_index\": \"x\", \"market_index\": 1, \"status\": \"pending\", \"initial_base_amount\": \"0.001\", \"filled_base_amount\": \"0.0004\", \"remaining_base_amount\": \"0.0006\", \"price\": \"150000.5\", \"trigger_price\": \"0\", \"updated_at\": 1794999995}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "reads_balances_positions_orders_and_fills",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "result": {
+      "equity": "78717.29",
+      "available_margin": "77431.24",
+      "currency": "USDC",
+      "ts_ms": 1795000000000,
+      "settled_cash": null,
+      "unsettled_cash": null
+     }
+    },
+    {
+     "op": "list_positions",
+     "args": {},
+     "result": [
+      {
+       "instrument_id": "lighter:perp:BTC",
+       "signed_qty": "-0.5",
+       "entry_price": "1704.29",
+       "unmanaged_note": null
+      }
+     ]
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": [
+      {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": "9",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1795000000000
+      },
+      {
+       "client_order_id": "cidx:99",
+       "exchange_order_id": "10",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 0
+      }
+     ]
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 1794999940000
+     },
+     "result": [
+      {
+       "exchange_fill_id": "80",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "101",
+       "quantity_base": "2",
+       "fee": "0.0606",
+       "fee_asset": "USDC",
+       "liquidity": "taker",
+       "ts_ms": 1794999995000
+      },
+      {
+       "exchange_fill_id": "77",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "100",
+       "quantity_base": "0.5",
+       "fee": "0.0014",
+       "fee_asset": "USDC",
+       "liquidity": "maker",
+       "ts_ms": 1794999999000
+      }
+     ]
+    },
+    {
+     "op": "advance",
+     "args": {
+      "ms": 24900000
+     },
+     "result": null
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": []
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:c87bc4e5acc4dd0ce390d612f609574b127263a0cdd07a002523d3cf9530a7e849e1f3c04f6f35209737b9a9a57fa8bdb4054908fbd2f7219584444a9f7ffcbd056800b99159b7f1a4f46a81da147076"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": [{\"order_index\": 9, \"client_order_index\": 105892390652854, \"status\": \"open\", \"filled_base_amount\": \"0\", \"timestamp\": 1795000000}, {\"order_index\": 10, \"client_order_index\": 99, \"status\": \"open\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/trades",
+     "query": "sort_by=timestamp&limit=100&account_index=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:c87bc4e5acc4dd0ce390d612f609574b127263a0cdd07a002523d3cf9530a7e849e1f3c04f6f35209737b9a9a57fa8bdb4054908fbd2f7219584444a9f7ffcbd056800b99159b7f1a4f46a81da147076"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"trades\": [{\"trade_id\": 77, \"price\": \"100\", \"size\": \"0.5\", \"usd_amount\": \"50\", \"ask_account_id\": 21, \"bid_account_id\": 9, \"ask_client_id\": 105892390652854, \"is_maker_ask\": true, \"maker_fee\": 28, \"taker_fee\": 200, \"timestamp\": 1794999999000}, {\"trade_id\": 78, \"price\": \"100\", \"size\": \"1\", \"ask_account_id\": 5, \"bid_account_id\": 9}, {\"trade_id\": 79, \"price\": \"100\", \"size\": \"1\", \"ask_account_id\": 21, \"ask_client_id\": 12345, \"timestamp\": 1795000000000}, {\"trade_id\": 80, \"price\": \"101\", \"size\": \"2\", \"usd_amount\": \"0\", \"ask_account_id\": 7, \"bid_account_id\": 21, \"bid_client_id\": 105892390652854, \"is_maker_ask\": true, \"maker_fee\": 0, \"taker_fee\": 300, \"timestamp\": 1794999995}, {\"trade_id\": 81, \"price\": \"1\", \"size\": \"1\", \"ask_account_id\": 21, \"ask_client_id\": 105892390652854, \"timestamp\": 1}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795050100:21:4:b69d67cc33b9efc3ac9ab5ac3d73338cb9d4e41f0ae2bb343acee1330112d86dacc5013109ae3c4b6e9ce09647ff2878a1903e54e1e90e019f15a7a87f326e518b03e9e393fd2c2fc6d01386463bbf2a"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unknown_account_and_errors",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "account_snapshot",
+     "args": {},
+     "error": {
+      "class": "VenuePermissionError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "permission missing: Lighter account not found",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "error": {
+      "class": "VenuePermissionError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "permission missing: the Lighter API key is not registered for this account/index or the account tier forbids it (invalid auth (20013))",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": "20013"
+      }
+     }
+    },
+    {
+     "op": "list_positions",
+     "args": {},
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "VALIDATION_FAILED",
+      "message": "x (21100)",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": "21100"
+      }
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:9c0aa3b1d125d248c670ac2478f0ce7525c2c7efbb6e98c2eed8c56214d605844f1467554897133a95722d85442f62e26c03d721539e44848e183655ba41b658c2e9d4995174404d3bf7900b491b8a24"
+     },
+     "body": null,
+     "response": {
+      "status": 401,
+      "headers": {},
+      "body": "{\"code\": 20013, \"message\": \"invalid auth\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\": 21100, \"message\": \"x\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "private_stream_subscribes_with_auth",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 100
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "lighter account stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": [
+      {
+       "account_id": "acct",
+       "sequence": 1,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "78717.29",
+        "available_margin": "77431.24",
+        "currency": "USDC",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 2,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "3",
+        "status": "REJECTED",
+        "filled_base": "0",
+        "reason": "canceled-post-only",
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 3,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "1",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "100",
+        "quantity_base": "0.1",
+        "fee": "0.002",
+        "fee_asset": "USDC",
+        "liquidity": "taker",
+        "ts_ms": 1795000002000
+       },
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 4,
+       "order": null,
+       "fill": {
+        "exchange_fill_id": "2",
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "price": "100",
+        "quantity_base": "0.1",
+        "fee": "0",
+        "fee_asset": "USDC",
+        "liquidity": "taker",
+        "ts_ms": 1795000003000
+       },
+       "position": null,
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 5,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "lighter:perp:BTC",
+        "signed_qty": "0.2",
+        "entry_price": "95000",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 6,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "lighter:perp:ETH",
+        "signed_qty": "-3",
+        "entry_price": null,
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 7,
+       "order": null,
+       "fill": null,
+       "position": {
+        "instrument_id": "lighter:perp:77",
+        "signed_qty": "0",
+        "entry_price": "0",
+        "unmanaged_note": null
+       },
+       "balance": null,
+       "resync": false
+      },
+      {
+       "account_id": "acct",
+       "sequence": 8,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "78717.29",
+        "available_margin": "77431.24",
+        "currency": "USDC",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      },
+      {
+       "account_id": "acct",
+       "sequence": 9,
+       "order": {
+        "client_order_id": "j0123456789abcdef0123456789abcd",
+        "exchange_order_id": "3",
+        "status": "REJECTED",
+        "filled_base": "0",
+        "reason": "canceled-post-only",
+        "ts_ms": 1795000001000
+       },
+       "fill": null,
+       "position": null,
+       "balance": null,
+       "resync": false
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/trades",
+     "query": "sort_by=timestamp&limit=100&account_index=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"trades\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/trades",
+     "query": "sort_by=timestamp&limit=100&account_index=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"trades\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    }
+   ],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"type\":\"connected\",\"session_id\":\"s\"}",
+       "{\"channel\": \"account_all_orders:21\", \"type\": \"update/account_all_orders\", \"orders\": {\"1\": [{\"order_index\": 3, \"client_order_index\": 105892390652854, \"status\": \"canceled-post-only\", \"filled_base_amount\": \"0\", \"timestamp\": 1795000001}]}}",
+       "{\"type\": \"update/account_all_trades\", \"trades\": {\"1\": [{\"trade_id\": 1, \"price\": \"100\", \"size\": \"0.1\", \"ask_account_id\": 21, \"ask_client_id\": 105892390652854, \"is_maker_ask\": false, \"taker_fee\": 200, \"timestamp\": 1795000002000}]}}",
+       "{\"type\": \"subscribed/account_all_trades\", \"trades\": [{\"trade_id\": 2, \"price\": \"100\", \"size\": \"0.1\", \"bid_account_id\": 21, \"bid_client_id\": 105892390652854, \"is_maker_ask\": true, \"maker_fee\": 20, \"timestamp\": 1795000003000}, {\"trade_id\": 3, \"ask_account_id\": 8, \"bid_account_id\": 9}]}",
+       "{\"type\": \"update/account_all_positions\", \"positions\": {\"1\": {\"market_id\": 1, \"sign\": 1, \"position\": \"0.2\", \"avg_entry_price\": \"95000\"}, \"0\": {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": -1, \"position\": \"3\", \"avg_entry_price\": \"\"}}}",
+       "{\"type\": \"update/account_all_positions\", \"positions\": [{\"market_id\": 77, \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}",
+       "{\"error\": {\"code\": 30009, \"message\": \"slow down\"}}",
+       "{\"type\":\"pong\"}",
+       "not json",
+       "[1, 2]"
+      ],
+      "error": true
+     },
+     {
+      "frames": [
+       "{\"channel\": \"account_all_orders:21\", \"type\": \"update/account_all_orders\", \"orders\": {\"1\": [{\"order_index\": 3, \"client_order_index\": 105892390652854, \"status\": \"canceled-post-only\", \"filled_base_amount\": \"0\", \"timestamp\": 1795000001}]}}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream",
+     "wss://mainnet.zklighter.elliot.ai/stream"
+    ],
+    "sent": [
+     [
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}"
+     ],
+     [
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
+      "{\"type\": \"ping\"}",
+      "{\"type\": \"ping\"}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_auth_refused",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 10
+     },
+     "error": {
+      "class": "VenuePermissionError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "permission missing: the Lighter API key is not registered for this account/index or the account tier forbids it (invalid auth (20013))",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": "20013"
+      }
+     },
+     "result": [
+      {
+       "account_id": "acct",
+       "sequence": 1,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "78717.29",
+        "available_margin": "77431.24",
+        "currency": "USDC",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/trades",
+     "query": "sort_by=timestamp&limit=100&account_index=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"trades\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    }
+   ],
+   "ws": {
+    "scripts": [
+     {
+      "frames": [
+       "{\"type\":\"connected\"}",
+       "{\"error\": {\"code\": 20013, \"message\": \"invalid auth\"}}"
+      ]
+     }
+    ],
+    "urls": [
+     "wss://mainnet.zklighter.elliot.ai/stream"
+    ],
+    "sent": [
+     [
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f\"}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_testnet_url",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4",
+    "environment": "testnet"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 4
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "lighter account stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": [
+      {
+       "account_id": "acct",
+       "sequence": 1,
+       "order": null,
+       "fill": null,
+       "position": null,
+       "balance": {
+        "equity": "78717.29",
+        "available_margin": "77431.24",
+        "currency": "USDC",
+        "ts_ms": 1795000000000,
+        "settled_cash": null,
+        "unsettled_cash": null
+       },
+       "resync": true
+      }
+     ]
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/trades",
+     "query": "sort_by=timestamp&limit=100&account_index=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"trades\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/accountActiveOrders",
+     "query": "account_index=21&market_id=255",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "authorization": "1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"orders\": []}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/account",
+     "query": "by=index&value=21",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": []}]}"
+     }
+    }
+   ],
+   "ws": {
+    "scripts": [
+     {
+      "frames": []
+     }
+    ],
+    "urls": [
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream",
+     "wss://api.testnet.lighter.xyz/stream"
+    ],
+    "sent": [
+     [
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58\"}",
+      "{\"type\": \"ping\"}",
+      "{\"type\": \"ping\"}"
+     ]
+    ]
+   }
+  }
+ ]
+}

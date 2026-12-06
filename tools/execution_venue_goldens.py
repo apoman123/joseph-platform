@@ -49,6 +49,7 @@ from joseph_execution.adapters.venues import catalog
 from joseph_execution.adapters.venues import credentials
 from joseph_execution.adapters.venues import directory
 from joseph_execution.adapters.venues import hyperliquid
+from joseph_execution.adapters.venues import lighter
 from joseph_execution.adapters.venues import live
 from joseph_execution.adapters.venues import mexc
 from joseph_execution.adapters.venues import signing
@@ -69,7 +70,7 @@ DROPPED_HEADERS = frozenset(
     {"host", "accept", "accept-encoding", "connection", "content-length"}
 )
 """Transport headers whose values differ between HTTP stacks."""
-VENUES = ("binance", "bitget", "hyperliquid", "mexc")
+VENUES = ("binance", "bitget", "hyperliquid", "mexc", "lighter")
 JITTER = 0.5
 """Backoff jitter of every stream (the Rust replay uses the same value).
 
@@ -81,6 +82,7 @@ _ADAPTERS: dict[str, Callable[..., live.LiveVenueAdapter[Any]]] = {
     "bitget": bitget.BitgetFuturesAdapter,
     "hyperliquid": hyperliquid.HyperliquidAdapter,
     "mexc": mexc.MexcFuturesAdapter,
+    "lighter": lighter.LighterAdapter,
 }
 
 
@@ -546,6 +548,9 @@ async def run_case(case: dict[str, Any]) -> dict[str, Any]:
         for k in case.get("known", [])
     ]
     options = {"live_trading_enabled": True, **case.get("options", {})}
+    # A case may add constructor arguments (Lighter's native signer factory).
+    hook = case.get("adapter_kwargs")
+    extra = {} if hook is None else hook(scripted, wall)
     adapter = _ADAPTERS[venue](
         catalog.DOCUMENTED[venue],
         credentials.StaticCredentials(
@@ -558,6 +563,7 @@ async def run_case(case: dict[str, Any]) -> dict[str, Any]:
         connect=connector,
         monotonic=mono,
         sleep=mono.sleep,
+        **extra,
     )
     steps = []
     for step in case["steps"]:
@@ -631,7 +637,7 @@ def vectors() -> dict[str, Any]:
         "s0123456789abcdef0123456789abcd",
         "x" * 40,
     ]
-    plain_out = []
+    plain_out: list[dict[str, Any]] = []
     for params in plain:
         try:
             plain_out.append(
@@ -738,6 +744,11 @@ def main(argv: list[str]) -> int:
             )
             + "\n"
         )
+        # A case module may add fixtures (Lighter's signer vectors).
+        for name, data in getattr(module, "fixtures", dict)().items():
+            (out / name).write_text(
+                json.dumps(data, indent=1, ensure_ascii=False) + "\n"
+            )
     (out / "venue-vectors.json").write_text(
         json.dumps(vectors(), indent=1, ensure_ascii=False) + "\n"
     )

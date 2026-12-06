@@ -364,6 +364,9 @@ pub fn harness(case: &Value, now_ms: i64, base_url: &str, url_keys: &[&str]) -> 
     if let Some(window) = options["recv_window_ms"].as_i64() {
         venue_options.recv_window_ms = window;
     }
+    if let Some(bps) = options["market_slippage_bps"].as_i64() {
+        venue_options.market_slippage_bps = bps;
+    }
     let known = case["known"]
         .as_array()
         .map(Vec::as_slice)
@@ -625,6 +628,19 @@ pub fn replay(
     url_keys: &[&str],
     build: impl Fn(VenueDeps) -> Arc<dyn StreamingAdapter>,
 ) -> usize {
+    replay_with(venue, url_keys, build, |_, r, _| r, |_, f, _| f)
+}
+
+/// Replays like [`replay`], comparing requests and sent frames after
+/// `request` and `frame` rewrite them; both get the case and whether the
+/// value is the Rust adapter's (`true`) or the recorded Python one.
+pub fn replay_with(
+    venue: &str,
+    url_keys: &[&str],
+    build: impl Fn(VenueDeps) -> Arc<dyn StreamingAdapter>,
+    request: impl Fn(&Value, Received, bool) -> Received,
+    frame: impl Fn(&Value, String, bool) -> String,
+) -> usize {
     let fixture = fixture(&format!("{venue}-goldens.json"));
     let now_ms = fixture["now_ms"].as_i64().expect("the fixture has now_ms");
     let cases = fixture["cases"].as_array().expect("the fixture has cases");
@@ -661,7 +677,11 @@ pub fn replay(
             "{venue}/{name}: request count"
         );
         for (index, (got, want)) in received.iter().zip(&expected).enumerate() {
-            assert_eq!(got, want, "{venue}/{name}: request {index} differs");
+            assert_eq!(
+                request(case, got.clone(), true),
+                request(case, want.clone(), false),
+                "{venue}/{name}: request {index} differs"
+            );
         }
         assert_eq!(mock.unused(), 0, "{venue}/{name}: unused answers");
         if case.get("ws").is_some() {
@@ -682,10 +702,17 @@ pub fn replay(
                         .into_iter()
                         .flatten()
                         .filter_map(text)
+                        .map(|f| frame(case, f, false))
                         .collect()
                 })
                 .collect();
-            assert_eq!(h.connector.sent(), sent, "{venue}/{name}: frames sent");
+            let got: Vec<Vec<String>> = h
+                .connector
+                .sent()
+                .into_iter()
+                .map(|frames| frames.into_iter().map(|f| frame(case, f, true)).collect())
+                .collect();
+            assert_eq!(got, sent, "{venue}/{name}: frames sent");
         }
     }
     cases.len()

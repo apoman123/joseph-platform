@@ -17,6 +17,9 @@ use joseph_execution_core::ports::VenueEvent;
 use joseph_execution_venues::binance::Binance;
 use joseph_execution_venues::bitget::{self, Bitget};
 use joseph_execution_venues::hyperliquid::Hyperliquid;
+use joseph_execution_venues::lighter::Lighter;
+use joseph_execution_venues::lighter_crypto::{self, Fp5};
+use joseph_execution_venues::lighter_signer::{self, ApiKey};
 use joseph_execution_venues::live::{LiveVenueAdapter, StreamingAdapter, VenueDeps};
 use joseph_execution_venues::mexc::Mexc;
 use joseph_execution_venues::mexc_protobuf::{AssetChange, ContractWrapper};
@@ -375,5 +378,85 @@ async fn hyperliquid_stream_over_websocket() {
         ]
     );
     assert!(bodies.iter().all(|b| b["user"] == master.as_str()));
+    assert!(http.mismatches().is_empty(), "{:?}", http.mismatches());
+}
+
+/// Lighter: the three account channels subscribe with an auth token the
+/// server verifies against the fake key's public key, then the snapshot
+/// (with the token in `Authorization`) and pushed order updates arrive.
+#[tokio::test(flavor = "multi_thread")]
+async fn lighter_stream_over_websocket() {
+    let private = "11".repeat(40);
+    let public = ApiKey::parse(&private).unwrap().public_key();
+    let ws = serve_ws("/stream", move |mut socket: WebSocket| async move {
+        for channel in [
+            "account_all_orders",
+            "account_all_trades",
+            "account_all_positions",
+        ] {
+            let subscribe = next_text(&mut socket).await;
+            assert_eq!(subscribe["type"], "subscribe");
+            assert_eq!(subscribe["channel"], format!("{channel}/21"));
+            let token = subscribe["auth"].as_str().unwrap();
+            let (message, sig) = token.rsplit_once(':').unwrap();
+            assert_eq!(message, "1795025200:21:4");
+            let hash = lighter_signer::auth_message_hash(message).unwrap();
+            let sig: [u8; 80] = data_encoding::HEXLOWER
+                .decode(sig.as_bytes())
+                .unwrap()
+                .try_into()
+                .unwrap();
+            assert!(lighter_crypto::verify(
+                public,
+                Fp5::from_le_bytes(&hash),
+                &sig
+            ));
+        }
+        let push = json!({"type": "update/account_all_orders", "orders": {"1": [{
+            "order_index": 5, "client_order_index": 77, "status": "open",
+            "filled_base_amount": "0.5", "timestamp": 1_795_000_001}]}});
+        let _ = socket.send(Message::Text(push.to_string().into())).await;
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    })
+    .await;
+    let account = json!({"code": 200, "accounts": [
+        {"total_asset_value": "5", "available_balance": "4", "positions": []}]});
+    let http = MockVenue::start_async(vec![
+        ok("GET", "/api/v1/trades", &json!({"code": 200, "trades": []})),
+        ok(
+            "GET",
+            "/api/v1/accountActiveOrders",
+            &json!({"code": 200, "orders": []}),
+        ),
+        ok("GET", "/api/v1/account", &account),
+        ok("GET", "/api/v1/account", &account),
+    ])
+    .await;
+    let adapter: Arc<dyn StreamingAdapter> = Arc::new(LiveVenueAdapter::new(Lighter::new(deps(
+        &[
+            ("api_private_key", &private),
+            ("account_index", "21"),
+            ("api_key_index", "4"),
+        ],
+        &[
+            ("rest_url", http.base_url.clone()),
+            ("ws_url", format!("{ws}/stream")),
+        ],
+    ))));
+    let got = events(&adapter, 2).await;
+    assert!(got[0].resync);
+    assert_eq!(
+        got[0].balance.as_ref().unwrap().available_margin,
+        rust_decimal::Decimal::from(4)
+    );
+    let order = got[1].order.as_ref().unwrap();
+    assert_eq!(order.client_order_id, "cidx:77");
+    assert_eq!(order.ts_ms, 1_795_000_001_000);
+    let received = http.received();
+    assert!(
+        received[..2]
+            .iter()
+            .all(|r| r.headers["authorization"].starts_with("1795025200:21:4:"))
+    );
     assert!(http.mismatches().is_empty(), "{:?}", http.mismatches());
 }

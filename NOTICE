@@ -3,3 +3,20 @@ Original license text: licenses/MIT-joseph-original.txt.
 
 Terminal component attribution: joseph-terminal/NOTICE and
 joseph-terminal/docs/THIRD_PARTY_NOTICES.md.
+
+Lighter signer port (crates/execution-venues/src/lighter_crypto.rs and
+crates/execution-venues/src/lighter_signer.rs, Apache License 2.0):
+Rust translations of parts of
+  - github.com/elliottech/poseidon_crypto v0.0.15 (Goldilocks field,
+    quintic extension, Poseidon2, ECgFp5 curve, Schnorr signatures), and
+  - github.com/elliottech/lighter-go at commit
+    e8687faa091ae78de3da78fc338a11c48b4de87e (transaction validation,
+    hashing and JSON layout, auth tokens; Copyright © 2023 ZkLighter
+    Protocol),
+the sources of the native signer bundled with lighter-sdk 1.1.9. Both are
+licensed under the Apache License 2.0; the license text is in
+licenses/Apache-2.0-lighter.txt (copied unmodified from the poseidon_crypto
+repository, SHA-256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4,
+identical to lighter-go's). The files were translated from Go to Rust by
+the Joseph Platform contributors in 2026; the changes are listed in each
+file's module documentation. No upstream NOTICE file exists.
