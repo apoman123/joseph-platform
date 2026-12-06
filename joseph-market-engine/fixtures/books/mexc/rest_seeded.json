@@ -1,0 +1,96 @@
+{
+  "description": "Futures depth seeded from GET /api/v1/contract/depth: an old push is ignored, a push bridging the snapshot version applies, a contiguous push applies, then a gap. Contracts are converted with contract_size 0.0001.",
+  "instrument_id": "mexc:perp:BTC_USDT",
+  "params": {
+    "contract_size": "0.0001"
+  },
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000001,
+      "text": "{\"channel\":\"rs.sub.depth\",\"data\":\"success\",\"ts\":1700000000001}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000020,
+      "status": 200,
+      "text": "{\"success\":true,\"code\":0,\"data\":{\"asks\":[[50000.5,1000,2],[50001.0,2500,1]],\"bids\":[[50000.0,30000,4],[49999.5,500,1]],\"version\":100,\"timestamp\":1700000000000}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000030,
+      "text": "{\"symbol\":\"BTC_USDT\",\"data\":{\"asks\":[[50000.5,0,0]],\"bids\":[],\"begin\":95,\"end\":100,\"version\":100},\"channel\":\"push.depth\",\"ts\":1700000000025}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000040,
+      "text": "{\"symbol\":\"BTC_USDT\",\"data\":{\"asks\":[[50000.5,800,1]],\"bids\":[[50000.2,1500,1]],\"begin\":98,\"end\":103,\"version\":103},\"channel\":\"push.depth\",\"ts\":1700000000035}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000050,
+      "text": "{\"symbol\":\"BTC_USDT\",\"data\":{\"asks\":[],\"bids\":[[49999.5,0,0]],\"begin\":104,\"end\":104,\"version\":104},\"channel\":\"push.depth\",\"ts\":1700000000045}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000055,
+      "text": "{\"channel\":\"pong\",\"data\":1700000000055}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000056,
+      "text": "{\"symbol\":\"ETH_USDT\",\"data\":{\"asks\":[[3000.1,5,1]],\"bids\":[],\"begin\":1,\"end\":1,\"version\":1},\"channel\":\"push.depth\",\"ts\":1700000000050}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000060,
+      "text": "{\"symbol\":\"BTC_USDT\",\"data\":{\"asks\":[[50002,10,1]],\"bids\":[],\"begin\":107,\"end\":109,\"version\":109},\"channel\":\"push.depth\",\"ts\":1700000000055}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "changed",
+    "ignored",
+    "changed",
+    "changed",
+    "skipped",
+    "skipped",
+    "gap"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "mexc.ws"
+  },
+  "book": {
+    "instrument_id": "mexc:perp:BTC_USDT",
+    "venue_sequence": 104,
+    "snapshot_ts_ms": 1700000000045,
+    "received_at_ms": 1700000000050,
+    "bids": [
+      [
+        "50000.2",
+        "0.15"
+      ],
+      [
+        "50000",
+        "3"
+      ]
+    ],
+    "asks": [
+      [
+        "50000.5",
+        "0.08"
+      ],
+      [
+        "50001",
+        "0.25"
+      ]
+    ],
+    "depth": 2,
+    "stale": true,
+    "source": "mexc.ws",
+    "checksum_verified": null
+  }
+}

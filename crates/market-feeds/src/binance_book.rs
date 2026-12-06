@@ -279,6 +279,7 @@ pub(crate) fn parse_snapshot(
         sequence: Some(snapshot.last_update_id),
         venue_ts_ms: snapshot.transaction_ms.unwrap_or(now_ms),
         received_at_ms: now_ms,
+        checksum: None,
     })
 }
 
@@ -340,6 +341,7 @@ pub(crate) fn parse_frame(
         asks: levels(&event.a)?,
         venue_ts_ms: event.transaction_ms.unwrap_or(event.event_ms),
         received_at_ms: now_ms,
+        checksum: None,
     }))
 }
 
@@ -435,6 +437,7 @@ mod tests {
             sequence: Some(158),
             venue_ts_ms: 0,
             received_at_ms: 0,
+            checksum: None,
         }))
         .unwrap();
         let updates: Vec<_> = frames(include_str!("../fixtures/binance/ws_perp_depth.json"))
@@ -470,5 +473,49 @@ mod tests {
         assert!(parse_frame(raw, "BNBBTC", true, 0).is_err());
         assert!(parse_frame(r#"{"code":1,"msg":"bad"}"#, "BTCUSDT", false, 0).is_err());
         assert!(parse_frame(r#"{"e":"depthUpdate","s":"BTCUSDT"}"#, "BTCUSDT", false, 0).is_err());
+    }
+
+    /// Decodes the diff events of one symbol for the fixture replay.
+    struct FixtureDecoder {
+        /// Native symbol.
+        symbol: String,
+        /// Whether the events are USD-M events.
+        perp: bool,
+    }
+
+    impl crate::depth::Decode for FixtureDecoder {
+        /// Converts one diff event into an increment.
+        fn frame(&mut self, raw: &str, now_ms: u64) -> Result<Vec<BookUpdate>, MarketError> {
+            Ok(parse_frame(raw, &self.symbol, self.perp, now_ms)?
+                .map(BookUpdate::Delta)
+                .into_iter()
+                .collect())
+        }
+    }
+
+    /// Replays the shared Binance fixtures.
+    #[test]
+    fn replays_shared_fixtures() {
+        for (name, case) in crate::depth::fixtures::cases("binance") {
+            let instrument: Instrument = case["instrument_id"].as_str().unwrap().parse().unwrap();
+            let perp = perpetual(&instrument).unwrap();
+            let mut decoder = FixtureDecoder {
+                symbol: instrument.venue_market_id().to_owned(),
+                perp,
+            };
+            let rule = if perp {
+                SequenceRule::Chained
+            } else {
+                SequenceRule::Bridged
+            };
+            crate::depth::fixtures::replay(
+                &name,
+                &case,
+                &mut decoder,
+                &parse_snapshot,
+                rule,
+                LIVE_DEPTH,
+            );
+        }
     }
 }

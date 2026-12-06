@@ -339,6 +339,15 @@ impl Drop for Harness {
 
 /// Wires Hyperliquid, Bybit and Binance adapters to local mocks at `now`.
 async fn setup(now: u64) -> Harness {
+    let settings = BookSettings {
+        idle_after: Duration::from_millis(200),
+        ..BookSettings::default()
+    };
+    setup_with(now, settings).await
+}
+
+/// Starts the mock venues and an API whose books use `settings` at fake time `now`.
+async fn setup_with(now: u64, settings: BookSettings) -> Harness {
     let venues = Arc::new(MockVenues {
         now: AtomicU64::new(now),
         ..MockVenues::default()
@@ -393,8 +402,8 @@ async fn setup(now: u64) -> Harness {
         .route(Venue::Hyperliquid, MarketType::Perp, hyperliquid)
         .route(Venue::Bybit, MarketType::Perp, bybit)
         .route(Venue::Binance, MarketType::Perp, binance);
-    let market = Market::new(Arc::new(candles), clock.clone())
-        .with_books(Arc::new(books), BookSettings::default());
+    let market =
+        Market::new(Arc::new(candles), clock.clone()).with_books(Arc::new(books), settings);
     let (api, server) = serve(router(market, clock, PathBuf::from("missing"), false)).await;
     Harness {
         api,
@@ -488,7 +497,11 @@ async fn eventually(check: impl Fn() -> bool) {
 /// Serves the captured Hyperliquid book as the v1 golden and validates queries.
 #[tokio::test]
 async fn serves_rest_order_books_matching_the_golden() {
-    let harness = setup(BOOK_NOW).await;
+    let rest_only = BookSettings {
+        idle_after: Duration::ZERO,
+        ..BookSettings::default()
+    };
+    let harness = setup_with(BOOK_NOW, rest_only).await;
     let (status, body) = get_json(
         harness.api,
         "/v1/market/orderbook?instrument_id=hyperliquid:perp:BTC&depth=5",
@@ -515,6 +528,30 @@ async fn serves_rest_order_books_matching_the_golden() {
         assert_eq!(status, 422, "{query}");
         assert_eq!(body["code"], "VALIDATION_FAILED");
     }
+}
+
+/// Opens one live book for repeated REST requests and closes it once idle.
+#[tokio::test]
+async fn serves_rest_requests_from_an_on_demand_live_book() {
+    let harness = setup(BOOK_NOW).await;
+    let path = "/v1/market/orderbook?instrument_id=hyperliquid:perp:BTC&depth=5";
+    for _ in 0..3 {
+        let (status, book) = get_json(harness.api, path).await;
+        assert_eq!(status, 200);
+        assert_eq!(book["source"], "hyperliquid.ws");
+        assert_eq!(book["stale"], false);
+        assert_eq!(book["depth"], 5);
+    }
+    let (_, deep) = get_json(
+        harness.api,
+        "/v1/market/orderbook?instrument_id=hyperliquid:perp:BTC&depth=50",
+    )
+    .await;
+    assert_eq!(deep["source"], "hyperliquid.ws");
+    assert_eq!(deep["depth"], 20);
+    assert_eq!(harness.venues.hl_books.load(Ordering::SeqCst), 1);
+    let venues = harness.venues.clone();
+    eventually(move || venues.hl_books_closed.load(Ordering::SeqCst) == 1).await;
 }
 
 /// Shares one upstream `l2Book` subscription and closes it after the last client leaves.

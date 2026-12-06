@@ -1,0 +1,103 @@
+{
+  "description": "Spot diff stream seeded by GET /api/v3/depth: an old event is dropped, the next bridges lastUpdateId, a gap loses sync, an invalid symbol is rejected and a new snapshot resyncs.",
+  "instrument_id": "binance:spot:BNBBTC",
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000001,
+      "text": "{\"result\":null,\"id\":1}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000005,
+      "status": 200,
+      "text": "{\"lastUpdateId\":1027024,\"bids\":[[\"4.00000000\",\"431.00000000\"],[\"3.99000000\",\"9.00000000\"]],\"asks\":[[\"4.00000200\",\"12.00000000\"],[\"4.01000000\",\"18.00000000\"]]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000105,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000100,\"s\":\"BNBBTC\",\"U\":1027020,\"u\":1027024,\"b\":[[\"3.99000000\",\"9.00000000\"]],\"a\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000205,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000200,\"s\":\"BNBBTC\",\"U\":1027025,\"u\":1027027,\"b\":[[\"4.00000000\",\"0.00000000\"],[\"3.98000000\",\"5.00000000\"]],\"a\":[[\"4.00000200\",\"10.00000000\"]]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000210,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000205,\"s\":\"ETHBTC\",\"U\":1,\"u\":2,\"b\":[],\"a\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000305,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000300,\"s\":\"BNBBTC\",\"U\":1027030,\"u\":1027031,\"b\":[],\"a\":[[\"4.02000000\",\"1.00000000\"]]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000405,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000400,\"s\":\"BNBBTC\",\"U\":1027032,\"u\":1027033,\"b\":[],\"a\":[]}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000450,
+      "status": 400,
+      "text": "{\"code\":-1121,\"msg\":\"Invalid symbol.\"}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000500,
+      "status": 200,
+      "text": "{\"lastUpdateId\":1027040,\"bids\":[[\"3.98000000\",\"5.00000000\"]],\"asks\":[[\"4.00000200\",\"7.50000000\"]]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000605,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000600,\"s\":\"BNBBTC\",\"U\":1027038,\"u\":1027041,\"b\":[[\"3.97000000\",\"1.00000000\"]],\"a\":[]}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "changed",
+    "ignored",
+    "changed",
+    "skipped",
+    "gap",
+    "no_snapshot",
+    "error",
+    "changed",
+    "changed"
+  ],
+  "view": {
+    "now_ms": 1700000000700,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "binance.ws"
+  },
+  "book": {
+    "instrument_id": "binance:spot:BNBBTC",
+    "venue_sequence": 1027041,
+    "snapshot_ts_ms": 1700000000600,
+    "received_at_ms": 1700000000605,
+    "bids": [
+      [
+        "3.98",
+        "5"
+      ],
+      [
+        "3.97",
+        "1"
+      ]
+    ],
+    "asks": [
+      [
+        "4.000002",
+        "7.5"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "binance.ws",
+    "checksum_verified": null
+  }
+}

@@ -1,0 +1,29 @@
+{
+ "captured_at_ms": 1796569838951,
+ "url": "wss://ws.kraken.com/v2",
+ "subscribe": {
+  "method": "subscribe",
+  "params": {
+   "channel": "book",
+   "symbol": [
+    "BTC/USD"
+   ],
+   "depth": 10
+  }
+ },
+ "frames": [
+  "{\"channel\":\"book\",\"type\":\"snapshot\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[{\"price\":46067.6,\"qty\":0.00010000},{\"price\":46066.5,\"qty\":0.04717060},{\"price\":46066.0,\"qty\":0.01130100},{\"price\":46065.9,\"qty\":1.00139030},{\"price\":46065.7,\"qty\":0.00006000},{\"price\":46063.4,\"qty\":0.00006000},{\"price\":46061.1,\"qty\":0.00006000},{\"price\":46061.0,\"qty\":0.11364277},{\"price\":46060.8,\"qty\":0.05606000},{\"price\":46058.8,\"qty\":0.00006000}],\"asks\":[{\"price\":46076.9,\"qty\":0.05606000},{\"price\":46077.0,\"qty\":0.10000000},{\"price\":46078.7,\"qty\":0.05097769},{\"price\":46083.8,\"qty\":0.36100319},{\"price\":46083.9,\"qty\":0.06000000},{\"price\":46084.7,\"qty\":0.12331000},{\"price\":46086.5,\"qty\":0.10811047},{\"price\":46086.6,\"qty\":0.26311708},{\"price\":46086.8,\"qty\":1.66678000},{\"price\":46087.2,\"qty\":0.35759138}],\"checksum\":4180059066,\"timestamp\":\"2026-12-06T15:10:38.621373Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[{\"price\":46066.0,\"qty\":0.27629147}],\"asks\":[],\"checksum\":3326150324,\"timestamp\":\"2026-12-06T15:10:38.630615Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46086.6,\"qty\":0.00000000},{\"price\":46087.3,\"qty\":7.24226189}],\"checksum\":2172810611,\"timestamp\":\"2026-12-06T15:10:38.630803Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46086.7,\"qty\":0.35759138}],\"checksum\":138114253,\"timestamp\":\"2026-12-06T15:10:38.630803Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46076.9,\"qty\":0.00000000},{\"price\":46087.3,\"qty\":7.24226189}],\"checksum\":2887375172,\"timestamp\":\"2026-12-06T15:10:38.631314Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46077.1,\"qty\":0.00006000}],\"checksum\":3962373233,\"timestamp\":\"2026-12-06T15:10:38.634669Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46068.0,\"qty\":0.32983966}],\"checksum\":3741861373,\"timestamp\":\"2026-12-06T15:10:38.644752Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46076.5,\"qty\":0.58988344}],\"checksum\":3713827115,\"timestamp\":\"2026-12-06T15:10:38.644994Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46080.4,\"qty\":0.53188750}],\"checksum\":4018739394,\"timestamp\":\"2026-12-06T15:10:38.645091Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[{\"price\":46067.8,\"qty\":0.34581173}],\"asks\":[],\"checksum\":1949005326,\"timestamp\":\"2026-12-06T15:10:38.645172Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[{\"price\":46067.1,\"qty\":0.56721543}],\"asks\":[],\"checksum\":39185892,\"timestamp\":\"2026-12-06T15:10:38.645204Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46076.5,\"qty\":0.00000000},{\"price\":46086.7,\"qty\":0.35759138}],\"checksum\":1850797103,\"timestamp\":\"2026-12-06T15:10:38.646292Z\"}]}",
+  "{\"channel\":\"book\",\"type\":\"update\",\"data\":[{\"symbol\":\"BTC/USD\",\"bids\":[],\"asks\":[{\"price\":46083.7,\"qty\":0.10811047}],\"checksum\":3979490714,\"timestamp\":\"2026-12-06T15:10:38.646341Z\"}]}"
+ ]
+}
