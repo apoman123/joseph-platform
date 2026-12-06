@@ -1,0 +1,32 @@
+{
+  "market": [
+    {"metric": "typical_ms.p50", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "typical_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "typical_ms.p99", "better": "lower", "max_ratio": 1.25, "baseline_slack": 0.5},
+    {"metric": "large_ms.p50", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "large_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "large_ms.p99", "better": "lower", "max_ratio": 1.25, "baseline_slack": 0.5},
+    {"metric": "cold_ms.p95", "better": "lower", "max_ratio": 1.1},
+    {"metric": "recent_ms.p95", "better": "lower", "max_ratio": 1.5},
+    {"metric": "fan_out.latency_ms.p95", "better": "lower", "max_ratio": 1.1, "max_value": 250},
+    {"metric": "fan_out.spread_ms.p95", "better": "lower", "max_ratio": 1.1, "max_value": 100},
+    {"metric": "fan_out.loss_ratio", "better": "lower", "max_value": 0.0},
+    {"metric": "streaming.rss_mean_mib", "better": "lower", "max_ratio": 1.0, "baseline_slack": 0.25},
+    {"metric": "streaming.cpu_pct", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.5},
+    {"metric": "idle.rss_mean_mib", "better": "lower", "max_ratio": 1.0, "baseline_slack": 0.25},
+    {"metric": "startup_s", "better": "lower", "max_ratio": 1.1}
+  ],
+  "execution": [
+    {"metric": "intent.http_ms.p50", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "intent.http_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "intent.http_ms.p99", "better": "lower", "max_ratio": 1.25, "baseline_slack": 0.5},
+    {"metric": "intent.stream_ack_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "throughput.orders_per_s", "better": "higher", "max_ratio": 1.1, "baseline_slack": 0.2},
+    {"metric": "throughput.latency_ms.p95", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.25},
+    {"metric": "loaded.rss_mean_mib", "better": "lower", "max_ratio": 1.0, "baseline_slack": 0.25},
+    {"metric": "loaded.cpu_pct", "better": "lower", "max_ratio": 1.1, "baseline_slack": 0.5},
+    {"metric": "idle.rss_mean_mib", "better": "lower", "max_ratio": 1.0, "baseline_slack": 0.25},
+    {"metric": "idle.cpu_pct", "better": "lower", "max_ratio": 1.1},
+    {"metric": "startup_s", "better": "lower", "max_ratio": 1.1}
+  ]
+}
