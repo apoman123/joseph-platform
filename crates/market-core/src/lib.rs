@@ -825,7 +825,7 @@ fn record(bars: &mut BTreeMap<u64, Candle>, incoming: Candle) -> Option<Candle> 
 
 /// Merges `incoming` with the optional `previous` observation of the same bar.
 /// Returns a changed candle or None for an identical or superseded update.
-pub(crate) fn merge(previous: Option<&Candle>, mut incoming: Candle) -> Option<Candle> {
+pub fn merge(previous: Option<&Candle>, mut incoming: Candle) -> Option<Candle> {
     let Some(old) = previous else {
         return Some(incoming);
     };

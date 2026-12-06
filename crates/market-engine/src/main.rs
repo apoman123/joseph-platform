@@ -9,6 +9,10 @@
 //! US stock routes when no Alpaca keys are configured, the `nse` venue, the
 //! private S&P 500 board and, without the Upstox files, the NIFTY 500 board.
 //! A configured credentialed source always wins over Yahoo.
+//!
+//! With `JOSEPH_RUST_DATABASE_URL` the candle cache also keeps recent closed
+//! windows in memory, at most `JOSEPH_RUST_CANDLE_MEMORY_BARS` bars (250,000
+//! by default; 0 turns the memory off).
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
@@ -22,7 +26,7 @@ use joseph_market_engine::{
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
     },
     app_with,
-    cache::{CachedMarketData, RawBasis},
+    cache::{self, CachedMarketData, RawBasis},
     choose,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
@@ -149,12 +153,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let provider: Arc<dyn MarketDataPort> = match &store {
         // DEMO bars are a pure function of time; caching them adds nothing.
         Some(_) if demo_venue.is_some() => provider,
-        Some(store) => Arc::new(CachedMarketData::new(
-            provider,
-            store.clone(),
-            Arc::new(RawBasis),
-            clock.clone(),
-        )),
+        Some(store) => Arc::new(
+            CachedMarketData::new(provider, store.clone(), Arc::new(RawBasis), clock.clone())
+                .with_memory_bars(env_or(
+                    "JOSEPH_RUST_CANDLE_MEMORY_BARS",
+                    cache::DEFAULT_MEMORY_BARS,
+                )?),
+        ),
         None => provider,
     };
     // Timeframes a live venue does not publish are folded from shorter
