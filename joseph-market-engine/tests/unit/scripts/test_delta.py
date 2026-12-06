@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import random
 from typing import Any
 
@@ -88,9 +89,9 @@ def test_patches_rebuild_the_new_value_without_touching_the_base(
     new = _mutate(generator, old, 4)
     frozen = copy.deepcopy(old)
     patch = delta.diff(old, new)
-    assert delta.apply(old, patch) == new
-    assert old == frozen
-    assert (patch == {}) is (old == new)
+    assert delta.same(delta.apply(old, patch), new)
+    assert delta.same(old, frozen)
+    assert (patch == {}) is delta.same(old, new)
 
 
 def test_appended_points_send_only_the_tail() -> None:
@@ -131,6 +132,45 @@ def test_appended_points_send_only_the_tail() -> None:
     shifted = {**old, "plots": [{"name": "EMA", "points": points[1:]}]}
     replaced = delta.diff(old, shifted)["$o"]["plots"]["$p"]["0"]
     assert replaced == {"$o": {"points": {"$v": points[1:]}}}
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (1, True),
+        (0, False),
+        (1, 1.0),
+        (True, 1.0),
+        ([1, 2], [True, 2]),
+        ({"a": 0}, {"a": False}),
+        ([{"v": 1}] * 10, [{"v": 1}] * 9 + [{"v": 1.0}]),
+    ],
+)
+def test_type_changes_are_patched(old: Any, new: Any) -> None:
+    """A value equal under Python's == but of another JSON type is sent."""
+    assert old == new
+    assert not delta.same(old, new)
+    patched = delta.apply(old, delta.diff(old, new))
+    assert json.dumps(patched) == json.dumps(new)
+
+
+def test_equal_values_need_no_patch() -> None:
+    """-0.0 equals 0.0, and key order does not matter."""
+    assert (
+        delta.diff(
+            {"a": [0.0, {"b": 1, "c": 2}]}, {"a": [-0.0, {"c": 2, "b": 1}]}
+        )
+        == {}
+    )
+    assert delta.same([None, "x", 2.5], [None, "x", 2.5])
+    assert not delta.same({"a": 1}, {"b": 1})
+    assert not delta.same([1], [1, 2])
+
+
+def test_deleted_keys_are_sorted() -> None:
+    """$d lists removed keys in sorted order, whatever the held order."""
+    old = {"z": 1, "b": 2, "keep": 3, "a": 4}
+    assert delta.diff(old, {"keep": 3}) == {"$o": {}, "$d": ["a", "b", "z"]}
 
 
 def test_mismatched_patches_are_rejected() -> None:

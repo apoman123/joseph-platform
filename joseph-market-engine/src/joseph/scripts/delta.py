@@ -13,13 +13,19 @@ result instead of the whole result. Patch nodes are exactly one of::
     {"$l": length, "$p": {"i": node}}   resize a list, patch or add items
 
 An empty object is an unchanged result. Applying a patch never needs the
-engine's state: ``apply(base, diff(base, new)) == new``.
+engine's state: ``apply(base, diff(base, new))`` is ``new``, with the same
+JSON types. Values compare as JSON, not as Python: ``true`` differs from
+``1`` and ``1`` from ``1.0``, so a patch never leaves the client's old type
+behind. Deleted keys (``$d``) are sorted, so both Market services send the
+same patch.
 """
 
 from __future__ import annotations
 
 import collections
 import hashlib
+import pickle
+from collections.abc import Iterable
 from typing import Any
 
 _REPLACE_ABOVE = 0.5
@@ -46,6 +52,35 @@ def etag(encoded: bytes) -> str:
     return hashlib.sha256(encoded).hexdigest()[:32]
 
 
+def same(old: Any, new: Any) -> bool:
+    """Tells whether two decoded JSON values are equal as JSON.
+
+    Python's ``==`` treats ``True`` as ``1`` and ``1`` as ``1.0``; a patch
+    built on it would keep the client's old ``1`` where the result now holds
+    ``true``. Values of different JSON types, and integers and floats,
+    differ here; floats compare by value, so ``-0.0`` equals ``0.0``.
+
+    Args:
+        old: Decoded JSON value.
+        new: Decoded JSON value.
+
+    Returns:
+        Whether the values and the types of all their parts are equal.
+    """
+    kind = type(old)
+    if kind is not type(new):
+        return False
+    if kind is dict:
+        return len(old) == len(new) and all(
+            key in new and same(value, new[key]) for key, value in old.items()
+        )
+    if kind is list:
+        return len(old) == len(new) and all(
+            same(item, other) for item, other in zip(old, new, strict=True)
+        )
+    return bool(old == new)
+
+
 def diff(old: Any, new: Any) -> dict[str, Any]:
     """Describes how to turn one JSON value into another.
 
@@ -54,40 +89,81 @@ def diff(old: Any, new: Any) -> dict[str, Any]:
         new: JSON value it should end with.
 
     Returns:
-        A patch node; ``{}`` only when the top-level values are equal.
+        A patch node; ``{}`` only when the top-level values are the same
+        JSON (see ``same``).
     """
-    if old == new:
-        return {}
-    return _node(old, new)
+    node = _node(old, new)
+    return {} if node is None else node
 
 
-def _node(old: Any, new: Any) -> dict[str, Any]:
-    """Builds the patch node of two different JSON values.
+def _changed(old: Any, new: Any, keys: Iterable[Any]) -> list[Any]:
+    """Finds the keys or indices whose values are not the same JSON.
+
+    Python's ``==`` runs in C and never calls different JSON equal, so it
+    settles every unequal part. The parts it calls equal are confirmed
+    together by their pickles, which also encode types; only when those
+    differ (a type changed under ``==``) are they compared one by one.
+
+    Args:
+        old: Held dict or list.
+        new: Wanted value of the same type.
+        keys: Keys or indices present in both, in order.
+
+    Returns:
+        The keys or indices that changed, in order.
+    """
+    keys = list(keys)
+    changed = {key for key in keys if old[key] != new[key]}
+    kept = [key for key in keys if key not in changed]
+    if pickle.dumps([old[key] for key in kept], protocol=5) != pickle.dumps(
+        [new[key] for key in kept], protocol=5
+    ):
+        changed.update(key for key in kept if not same(old[key], new[key]))
+    return [key for key in keys if key in changed]
+
+
+def _node(old: Any, new: Any) -> dict[str, Any] | None:
+    """Builds the patch node of two JSON values.
 
     Args:
         old: Held value.
-        new: Different wanted value.
+        new: Wanted value.
 
     Returns:
-        A replacement, object or list node.
+        A replacement, object or list node; None when the values are the
+        same JSON (see ``same``).
     """
-    if isinstance(old, dict) and isinstance(new, dict):
-        changes = {
-            key: _node(old[key], value) if key in old else {"$v": value}
-            for key, value in new.items()
-            if key not in old or old[key] != value
-        }
+    kind = type(old)
+    if kind is not type(new):
+        return {"$v": new}
+    if kind is dict:
+        changes: dict[str, Any] = {}
+        for key in _changed(old, new, (key for key in new if key in old)):
+            child = _node(old[key], new[key])
+            if child is not None:
+                changes[key] = child
+        changes.update(
+            {key: {"$v": value} for key, value in new.items() if key not in old}
+        )
+        removed = sorted(key for key in old if key not in new)
+        if not changes and not removed:
+            return None
         node: dict[str, Any] = {"$o": changes}
-        removed = [key for key in old if key not in new]
         if removed:
             node["$d"] = removed
         return node
-    if isinstance(old, list) and isinstance(new, list):
+    if kind is list:
         shared = min(len(old), len(new))
-        changed = [index for index in range(shared) if old[index] != new[index]]
+        changed = _changed(old, new, range(shared))
         if shared > _PATCH_SHORT and len(changed) > shared * _REPLACE_ABOVE:
             return {"$v": new}
-        items = {str(index): _node(old[index], new[index]) for index in changed}
+        if not changed and len(old) == len(new):
+            return None
+        items: dict[str, Any] = {}
+        for index in changed:
+            child = _node(old[index], new[index])
+            if child is not None:
+                items[str(index)] = child
         items.update(
             {
                 str(index): {"$v": new[index]}
@@ -95,7 +171,7 @@ def _node(old: Any, new: Any) -> dict[str, Any]:
             }
         )
         return {"$l": len(new), "$p": items}
-    return {"$v": new}
+    return None if old == new else {"$v": new}
 
 
 def apply(base: Any, patch: dict[str, Any]) -> Any:

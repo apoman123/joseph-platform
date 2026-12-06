@@ -80,7 +80,18 @@ async def test_identical_waiters_share_work_despite_cancellation() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "changed", ["tenant", "source", "version", "inputs", "bars", "libraries"]
+    "changed",
+    [
+        "tenant",
+        "source",
+        "source_hash",
+        "version",
+        "inputs",
+        "bars",
+        "libraries",
+        "commission_bps",
+        "instrument",
+    ],
 )
 async def test_exact_keys_isolate_tenants_versions_parameters_and_dependencies(
     changed: str,
@@ -112,6 +123,10 @@ async def test_exact_keys_isolate_tenants_versions_parameters_and_dependencies(
         updated[changed] = {"length": 3}
     elif changed == "libraries":
         updated[changed] = {"math": {"version": 2}}
+    elif changed == "commission_bps":
+        updated[changed] = 5.0
+    elif changed == "instrument":
+        updated[changed] = {"instrument_id": "mock:perp:ETHUSD"}
     elif changed != "tenant":
         updated[changed] = "different"
     await cache.run("b" if changed == "tenant" else "a", updated, execute)
@@ -120,10 +135,15 @@ async def test_exact_keys_isolate_tenants_versions_parameters_and_dependencies(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "revision", ["last", "append", "old", "extra", "period", "window"]
+    "revision",
+    ["last", "append", "old", "extra", "later_extra", "period", "window"],
 )
 async def test_only_unchanged_historical_prefixes_resume(revision: str) -> None:
-    """Last-bar changes resume; historical or auxiliary revisions reset."""
+    """Last-bar changes resume; historical or auxiliary revisions reset.
+
+    An auxiliary bar that ends after the snapshot's prefix is new data the
+    prefix never saw, so it resumes.
+    """
     cache = execution_cache.ExecutionCache()
     calls: list[dict[str, Any]] = []
 
@@ -155,12 +175,18 @@ async def test_only_unchanged_historical_prefixes_resume(revision: str) -> None:
         updated["bars"][0]["close"] = 9
     elif revision == "extra":
         updated["extra_series"]["daily"][0]["close"] = 9
+    elif revision == "later_extra":
+        updated["extra_series"]["daily"].append(
+            {"time_ms": 60, "end_ms": 120, "close": 2}
+        )
     elif revision == "period":
         updated["periods"]["1d"][0] = [-1, 1440]
     else:
         updated["bars"] = updated["bars"][1:]
     await cache.run("a", updated, execute)
-    assert ("_checkpoint" in calls[1]) is (revision in {"last", "append"})
+    assert ("_checkpoint" in calls[1]) is (
+        revision in {"last", "append", "later_extra"}
+    )
 
 
 @pytest.mark.asyncio
