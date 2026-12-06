@@ -146,7 +146,7 @@ fn interval(timeframe: Timeframe) -> Option<&'static str> {
         Timeframe::Day => "D",
         Timeframe::Week => "W",
         Timeframe::Month => "M",
-        Timeframe::EightHours => return None,
+        _ => return None,
     })
 }
 

@@ -194,7 +194,7 @@ fn interval(timeframe: Timeframe) -> Result<&'static str, MarketError> {
         Timeframe::FourHours => "4h",
         Timeframe::TwelveHours => "12h",
         Timeframe::Day => "1d",
-        Timeframe::SixHours | Timeframe::EightHours | Timeframe::Week | Timeframe::Month => {
+        _ => {
             return Err(MarketError::InvalidRequest(
                 "timeframe is not offered by the venue",
             ));

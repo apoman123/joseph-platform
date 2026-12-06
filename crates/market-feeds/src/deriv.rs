@@ -180,9 +180,7 @@ fn granularity(timeframe: Timeframe) -> Option<u64> {
         Timeframe::FourHours => 14_400,
         Timeframe::EightHours => 28_800,
         Timeframe::Day => 86_400,
-        Timeframe::SixHours | Timeframe::TwelveHours | Timeframe::Week | Timeframe::Month => {
-            return None;
-        }
+        _ => return None,
     })
 }
 
