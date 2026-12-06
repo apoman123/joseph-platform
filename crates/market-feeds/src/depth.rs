@@ -83,6 +83,13 @@ pub(crate) fn text_levels<P: AsRef<str>, Q: AsRef<str>>(
         .collect()
 }
 
+/// Converts an RFC 3339 time `raw` with up to nanosecond precision (Kraken,
+/// Coinbase) to UTC epoch milliseconds, dropping the sub-millisecond part.
+pub(crate) fn rfc3339_floor_ms(raw: &str) -> Result<u64, MarketError> {
+    let time: jiff::Timestamp = raw.parse().map_err(|_| MarketError::Unavailable)?;
+    u64::try_from(time.as_millisecond()).map_err(|_| MarketError::Unavailable)
+}
+
 /// Returns the level `(price, quantity)`, or Unavailable for a nonpositive
 /// price or a negative quantity.
 pub(crate) fn level(price: Decimal, quantity: Decimal) -> Result<Level, MarketError> {
@@ -173,6 +180,15 @@ mod tests {
         assert!(text_levels(&[("1e3", "1")]).is_err());
         assert!(text_levels(&[("0", "1")]).is_err());
         assert!(text_levels(&[("1", "-1")]).is_err());
+        assert_eq!(
+            rfc3339_floor_ms("2026-12-06T14:59:14.423933571Z").unwrap(),
+            1_796_569_154_423
+        );
+        assert_eq!(
+            rfc3339_floor_ms("2026-12-06T14:59:14Z").unwrap(),
+            1_796_569_154_000
+        );
+        assert!(rfc3339_floor_ms("yesterday").is_err());
     }
 }
 
