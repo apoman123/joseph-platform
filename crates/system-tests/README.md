@@ -239,9 +239,21 @@ given.
 | `test_compose_launcher.py::test_compose_selects_runner_and_socket_permissions[*]` (5 cases) | — | not ported: tests `make compose-up` against a fake `docker` binary |
 | `test_code_standards.py` (4 tests) | — | not ported: Python style checks of the Python suite (GPY rules); Rust style is `rustfmt`/Clippy |
 
-Restart recovery has no Python system test yet (it is covered inside the
-engines' own test suites), so there is nothing to port. A future recovery
-case can stop an `EngineProcess` and start the same `EngineSpec` again on the
-same database.
+Restart recovery has no Python system test to port; this crate adds one,
+`crash_recovery_system::test_paper_state_survives_killing_both_services`.
+It starts a Market and an Execution service of its own (`CrashPair`, on its
+own databases or PostgreSQL schemas), opens an ETH position, then four
+times places a resting order, starts a burst of small orders and cancels,
+kills both services with SIGKILL 1.5 s into the burst and starts them again
+on the same databases. The Execution implementation alternates so every
+handover happens once: Python -> Python -> Rust -> Rust -> Python (from Rust
+when `JOSEPH_SYSTEM_EXECUTION_ENGINE=rust`), so the case needs the Rust
+binaries in every mix. After each restart no interrupted order may stay
+pending (RESERVED, SUBMITTING, UNKNOWN_RECONCILING, CANCEL_PENDING, or a
+market order still working), reconciliation (every second here) may flag no
+position, the ETH position keeps its quantity, entry price and realized PnL,
+the simulator's settled cash equals the starting cash plus the realized PnL
+the database holds, the resting order's cancel lands (the restored
+simulator still holds it) and a new order passes risk and fills.
 The browser flows of `joseph-terminal/apps/web/e2e-fullstack` (Playwright
 against the same DEMO engines) are the browser tier and stay there.
