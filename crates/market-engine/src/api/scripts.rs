@@ -13,12 +13,13 @@ use crate::scripts::{
     ScriptsHost,
     catalog::is_json,
     models::{ScriptBatchRun, ScriptRun, parse_body, valid_script_ref},
+    scans,
 };
 use axum::{
     Json,
     body::Bytes,
     extract::{Path, Query, State},
-    http::header,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
@@ -107,4 +108,47 @@ pub async fn run_batch(
     );
     let results = host(&v1)?.run_batch(&v1, &request, tf).await?;
     Ok(Json(json!({"results": results})))
+}
+
+/// `POST /v1/script-scans`: scans a market with the request's filters
+/// (202 `ScanJob`, pending).
+pub async fn scan(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    body: Bytes,
+) -> Result<Response, V1Error> {
+    let job = scans::submit(&v1, &principal, None, &body).await?;
+    Ok((StatusCode::ACCEPTED, Json(json!(job))).into_response())
+}
+
+/// `POST /v1/scripts/{script_id}/scan`: scans with a path filter plus the
+/// request's conditions (202 `ScanJob`).
+pub async fn scan_with(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(script_id): Path<String>,
+    body: Bytes,
+) -> Result<Response, V1Error> {
+    let job = scans::submit(&v1, &principal, Some(&script_id), &body).await?;
+    Ok((StatusCode::ACCEPTED, Json(json!(job))).into_response())
+}
+
+/// `GET /v1/script-scans/{job_id}`: the scan's progress (`ScanJob`).
+pub async fn scan_progress(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(job_id): Path<String>,
+) -> Result<Json<Value>, V1Error> {
+    let job = scans::get(host(&v1)?, &principal, &job_id).await?;
+    Ok(Json(json!(job)))
+}
+
+/// `POST /v1/script-scans/{job_id}/cancel`: cancels a running scan.
+pub async fn scan_cancel(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(job_id): Path<String>,
+) -> Result<Json<Value>, V1Error> {
+    let job = scans::cancel(host(&v1)?, &principal, &job_id).await?;
+    Ok(Json(json!(job)))
 }

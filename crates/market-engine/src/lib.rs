@@ -144,6 +144,19 @@ pub fn app_with(
         .route("/v1/scripts/run-batch", post(api::scripts::run_batch))
         .route("/v1/scripts/{script_id}/run", post(api::scripts::run))
         .route(
+            "/v1/scripts/{script_id}/scan",
+            post(api::scripts::scan_with),
+        )
+        .route("/v1/script-scans", post(api::scripts::scan))
+        .route(
+            "/v1/script-scans/{job_id}",
+            get(api::scripts::scan_progress),
+        )
+        .route(
+            "/v1/script-scans/{job_id}/cancel",
+            post(api::scripts::scan_cancel),
+        )
+        .route(
             "/v1/strategy-activations",
             get(api::activations::list).post(api::activations::create),
         )

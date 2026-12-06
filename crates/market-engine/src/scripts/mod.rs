@@ -14,6 +14,7 @@ pub mod activations;
 pub mod catalog;
 pub mod models;
 pub mod python;
+pub mod scans;
 pub mod signals;
 
 use crate::api::{V1, auth::Principal, error::V1Error, snapshot::format_decimal};
@@ -87,6 +88,8 @@ pub struct ScriptsHost {
     anchors: Mutex<Anchors>,
     /// Activation and job storage.
     pub store: Option<Arc<joseph_market_store::SqlStore>>,
+    /// Scans in progress.
+    pub scans: scans::ScanTasks,
 }
 
 impl ScriptsHost {
@@ -103,12 +106,16 @@ impl ScriptsHost {
         let listed = pool.request("catalog", json!({})).await?;
         let catalog: Catalog = serde_json::from_value(listed)
             .map_err(|err| WorkerError::Unavailable(format!("malformed catalog: {err}")))?;
+        if let Some(store) = &store {
+            scans::fail_interrupted(store).await;
+        }
         Ok(Arc::new(Self {
             catalog,
             pool,
             settings,
             anchors: Mutex::default(),
             store,
+            scans: scans::ScanTasks::default(),
         }))
     }
 

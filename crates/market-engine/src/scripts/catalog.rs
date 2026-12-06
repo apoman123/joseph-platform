@@ -134,9 +134,20 @@ pub fn is_json(text: &str) -> bool {
     serde_json::from_str::<Value>(text).is_ok()
 }
 
+/// Formats a JSON value like Python's `str` of the decoded value.
+fn py_str(value: &Value) -> String {
+    match value {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
 /// Validates `overrides` of the declared inputs of `entry` (Python
-/// `jobs.check_inputs`): every name declared, JSON types matching the
-/// default, numbers within bounds and values among the options.
+/// `jobs.check_inputs`): every name declared, booleans for booleans,
+/// numbers for numbers, numbers within bounds and values among the options.
 pub fn check_inputs(entry: &CatalogEntry, overrides: &Map<String, Value>) -> Result<(), V1Error> {
     for (name, value) in overrides {
         let Some(spec) = entry.inputs.get(name) else {
@@ -146,36 +157,37 @@ pub fn check_inputs(entry: &CatalogEntry, overrides: &Map<String, Value>) -> Res
             )));
         };
         let default = &spec["default"];
-        let same_type = match default {
-            Value::Bool(_) => value.is_boolean(),
-            Value::Number(_) => value.is_number(),
-            Value::String(_) => value.is_string(),
-            Value::Array(_) => value.is_array(),
-            Value::Object(_) => value.is_object(),
-            Value::Null => true,
-        };
-        if !same_type {
-            return Err(V1Error::validation(format!(
-                "input {name} of {} has the wrong type",
-                entry.script_id
-            )));
+        if default.is_boolean() != value.is_boolean() || (default.is_number() && !value.is_number())
+        {
+            let kind = match default {
+                Value::Bool(_) => "bool",
+                Value::Number(number) if number.is_f64() => "float",
+                Value::Number(_) => "int",
+                Value::String(_) => "str",
+                Value::Array(_) => "list",
+                Value::Object(_) => "dict",
+                Value::Null => "NoneType",
+            };
+            return Err(V1Error::validation(format!("{name} must be a {kind}")));
         }
-        if let Some(number) = value.as_f64() {
+        if let Some(number) = value.as_f64().filter(|_| value.is_number()) {
             let below = spec["minimum"].as_f64().is_some_and(|min| number < min);
             let above = spec["maximum"].as_f64().is_some_and(|max| number > max);
             if below || above {
                 return Err(V1Error::validation(format!(
-                    "input {name} of {} is out of range",
-                    entry.script_id
+                    "{name} must be between {} and {}",
+                    py_str(&spec["minimum"]),
+                    py_str(&spec["maximum"])
                 )));
             }
         }
         if let Some(options) = spec["options"].as_array()
             && !options.contains(value)
         {
+            let listed: Vec<String> = options.iter().map(py_str).collect();
             return Err(V1Error::validation(format!(
-                "input {name} of {} is not one of its options",
-                entry.script_id
+                "{name} must be one of {}",
+                listed.join(", ")
             )));
         }
     }

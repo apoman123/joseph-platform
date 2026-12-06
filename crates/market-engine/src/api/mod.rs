@@ -66,6 +66,22 @@ impl Default for V1Options {
     }
 }
 
+/// Returns the contract `OrderBook` of `instrument` at `depth`, or None
+/// when the market serves no book for it.
+pub async fn orderbook_contract(
+    v1: &V1,
+    instrument: &joseph_contracts::Instrument,
+    depth: usize,
+) -> Option<serde_json::Value> {
+    let book = v1
+        .market
+        .books()?
+        .snapshot(instrument.clone(), depth)
+        .await
+        .ok()?;
+    serde_json::to_value(book).ok()
+}
+
 /// Services shared by the v1 handlers.
 pub struct V1 {
     /// Read-only candle market.

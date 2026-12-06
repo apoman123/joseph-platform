@@ -14,11 +14,6 @@ use crate::config::Implementation;
 /// Variable that runs the listed tests instead of skipping them.
 pub const RUN_KNOWN_GAPS: &str = "JOSEPH_SYSTEM_RUN_KNOWN_GAPS";
 
-/// The Rust Market service has no scripts API.
-const SCRIPTS: &str = "the Rust Market service has no scripts API (`/v1/scripts/*`, \
-                       `/v1/script-scans`, `/v1/strategy-activations`, `/v1/signals`), no \
-                       plugin strategies and no signal relay to the Execution service";
-
 /// One test that cannot pass against a Rust engine yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gap {
@@ -59,67 +54,25 @@ impl Gap {
     }
 }
 
-/// Every documented gap, by test.
-pub const GAPS: &[Gap] = &[
-    Gap::market(
-        "anchored_studies_system::test_anchor_beyond_the_run_limit_is_reported",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "anchored_studies_system::test_anchored_vwap_starts_at_its_anchor_bar",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "cross_service_system::test_every_private_endpoint_requires_auth",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "demo_stock_system::test_acme_is_screened_with_listed_security_thresholds",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "demo_stock_system::test_volume_delta_on_acme_is_trade_classification",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "end_to_end_signal_system::test_activation_signal_becomes_one_paper_order",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "end_to_end_signal_system::test_builtin_strategy_activation_evaluates_cleanly",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "end_to_end_signal_system::test_probe_catalog_entry_is_a_plugin_strategy",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "market_system::test_auto_live_cannot_be_activated_from_market_engine",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "market_system::test_builtin_indicator_catalog_and_default_studies",
-        SCRIPTS,
-    ),
-    Gap::market("market_system::test_signals_are_tenant_scoped", SCRIPTS),
-    Gap::market(
-        "market_system::test_snapshot_orderbook_and_builtin_filter_scan",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "market_system::test_strategy_backtest_and_activation_lifecycle",
-        SCRIPTS,
-    ),
-    Gap::market(
-        "rates_system::test_rate_series_cannot_be_activated",
-        SCRIPTS,
-    ),
-];
+/// Every documented gap, by test. Empty: every case passes against every
+/// mix of Python and Rust engines (see `crates/system-tests/README.md`).
+pub const GAPS: &[Gap] = &[];
 
 /// Returns the gaps of `test` with `market` and `execution` as the engine
 /// implementations (several when both engines lack something).
 pub fn gaps_of(test: &str, market: Implementation, execution: Implementation) -> Vec<&'static Gap> {
-    GAPS.iter()
+    gaps_in(GAPS, test, market, execution)
+}
+
+/// Returns the gaps of `test` in `list` for the `market` and `execution`
+/// implementations.
+fn gaps_in<'a>(
+    list: &'a [Gap],
+    test: &str,
+    market: Implementation,
+    execution: Implementation,
+) -> Vec<&'a Gap> {
+    list.iter()
         .filter(|gap| gap.test == test)
         .filter(|gap| match gap.service {
             Service::Market => market == Implementation::Rust,
@@ -136,12 +89,24 @@ mod tests {
     #[test]
     fn gaps_follow_the_engine_mix() {
         let test = "market_system::test_signals_are_tenant_scoped";
-        assert!(gaps_of(test, Implementation::Python, Implementation::Rust).is_empty());
+        let list = [
+            Gap::market(test, "no signals"),
+            Gap::execution(test, "no orders"),
+        ];
         assert_eq!(
-            gaps_of(test, Implementation::Rust, Implementation::Python).len(),
+            gaps_in(&list, test, Implementation::Rust, Implementation::Python).len(),
             1
         );
-        assert!(gaps_of(test, Implementation::Python, Implementation::Python).is_empty());
+        assert_eq!(
+            gaps_in(&list, test, Implementation::Python, Implementation::Rust)[0].service,
+            Service::Execution
+        );
+        assert_eq!(
+            gaps_in(&list, test, Implementation::Rust, Implementation::Rust).len(),
+            2
+        );
+        assert!(gaps_in(&list, test, Implementation::Python, Implementation::Python).is_empty());
+        assert!(gaps_of(test, Implementation::Rust, Implementation::Rust).is_empty());
     }
 
     /// Checks that every gap names a test once per service.
