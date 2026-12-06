@@ -815,41 +815,71 @@ impl<P: VenueProtocol> LiveVenueAdapter<P> {
     ) -> BoxStream<'static, PortResult<VenueEvent>> {
         let shared = Arc::clone(&self.shared);
         let account = account_id.to_owned();
-        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        // Demand-driven like Python's async generator: the venue task only
+        // advances the stream when the consumer asks for the next event,
+        // and stops (closing the connection) when the consumer drops it.
+        let (demand, mut demands) = tokio::sync::mpsc::channel::<Reply>(1);
         let runtime = shared.ctx().deps.runtime.clone();
         runtime.handle().spawn(async move {
+            let Some(mut reply) = demands.recv().await else {
+                return;
+            };
             let session = match shared.guard(&account, "stream_account_events", false).await {
                 Ok(session) => session,
                 Err(err) => {
-                    let _ = sender.send(Err(err)).await;
+                    let _ = reply.send(Some(Err(err)));
                     return;
                 }
             };
             let driver = P::stream_driver(Arc::clone(&shared.protocol), Arc::clone(&session));
             let deps = shared.ctx().stream_deps(Arc::clone(&session.base().stream));
             let mut updates = run_private_stream(driver, deps);
-            while let Some(item) = updates.next().await {
-                let event = item.map(|(update, replayed)| VenueEvent {
-                    account_id: account.clone(),
-                    sequence: shared.next_seq(),
-                    order: update.order,
-                    fill: update.fill,
-                    position: update.position,
-                    balance: update.balance,
-                    resync: replayed,
+            loop {
+                let item = updates.next().await.map(|item| {
+                    item.map(|(update, replayed)| VenueEvent {
+                        account_id: account.clone(),
+                        sequence: shared.next_seq(),
+                        order: update.order,
+                        fill: update.fill,
+                        position: update.position,
+                        balance: update.balance,
+                        resync: replayed,
+                    })
                 });
-                if sender.send(event).await.is_err() {
+                let last = !matches!(item, Some(Ok(_)));
+                if reply.send(item).is_err() || last {
                     return;
+                }
+                match demands.recv().await {
+                    Some(next) => reply = next,
+                    None => return,
                 }
             }
         });
         Box::pin(async_stream::stream! {
-            while let Some(item) = receiver.recv().await {
-                yield item;
+            loop {
+                let (sender, receiver) = tokio::sync::oneshot::channel();
+                if demand.send(sender).await.is_err() {
+                    break;
+                }
+                match receiver.await {
+                    Ok(Some(item)) => {
+                        let last = item.is_err();
+                        yield item;
+                        if last {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
             }
         })
     }
 }
+
+/// The answer channel of one demanded stream event (`None`: the stream
+/// ended).
+type Reply = tokio::sync::oneshot::Sender<Option<PortResult<VenueEvent>>>;
 
 impl<P: VenueProtocol> TradingAdapter for LiveVenueAdapter<P> {
     /// Returns the venue code.
