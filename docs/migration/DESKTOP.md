@@ -295,9 +295,23 @@ The Terminal window can call these through `window.__TAURI__.core.invoke`
 | `handoff_offer` | `text` | `{code, address}`; result in the `joseph-desktop://handoff-finished` event |
 | `handoff_receive` | `address`, `code` | `{format, text}` |
 
-Wiring the Terminal UI to these (token storage, export through the dialog,
-`__JOSEPH_DESKTOP_IMPORT__` with drawings) is TypeScript work not done here;
-until then the shell works with the unchanged Terminal as described above.
+The Terminal (`joseph-terminal/apps/web`) uses them when
+`window.__JOSEPH_DESKTOP__` and the Tauri API are present
+(`composition/desktop-bridge.ts`); in a browser nothing changes:
+
+- Session tokens (`composition/session-tokens.ts`): at startup the Terminal
+  reads each engine's token from the OS keychain, keyed by the origin of the
+  Market or Execution API URL; a stored token takes precedence over the
+  build-time development token, and requests wait for that read. `save` and
+  `forget` write and clear the keychain entry. The Terminal has no sign-in
+  screen yet, so nothing in the UI calls them today.
+- Workspace files (`features/shell/workspace-files.ts`): Import workspace
+  and Export workspace use the native open and save dialogs and the
+  Terminal's own importer, so drawings come through; the Terminal registers
+  `window.__JOSEPH_DESKTOP_IMPORT__` for files the shell opens (tray, launch
+  argument, handoff).
+- Links: the command "Copy workspace desktop link (joseph://)" copies
+  `joseph://open?ws=<token>`, the same token as the `#ws=` share link.
 
 ## Verified on Linux
 

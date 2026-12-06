@@ -82,7 +82,7 @@ export function useHeatmapData(
     () =>
       new PythonClient({
         baseUrl: runtime.config.marketApiUrl ?? '',
-        getToken: () => runtime.config.devToken,
+        getToken: runtime.sessionTokens.provider('market'),
       }),
     [runtime]
   );

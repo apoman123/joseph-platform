@@ -35,6 +35,7 @@ NEXT_PUBLIC_DEV_TOKEN=dev-local-token              # development only
 - A configured market engine ends DEMO mode and never falls back to synthetic data: failures show as *Stale* or *Unavailable*. Without an execution engine, trading fails closed.
 - The browser sends order intents only; venue credentials, signing and the LIVE switch stay in the execution engine, which risk-checks every order.
 - Production needs a server-side session instead of `NEXT_PUBLIC_DEV_TOKEN`; never put real credentials in `NEXT_PUBLIC_*`.
+- In the Joseph desktop app (`window.__JOSEPH_DESKTOP__`), a Market or Execution session token stored in the OS keychain for the engine's origin takes precedence over `NEXT_PUBLIC_DEV_TOKEN`; workspace import and export use the native file dialogs, and **Copy workspace desktop link** copies a `joseph://open?ws=…` link.
 
 The `Dockerfile` builds a standalone image on port 3000; pass the same variables as `--build-arg` (none gives a DEMO image).
 

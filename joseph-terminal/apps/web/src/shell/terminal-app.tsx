@@ -36,6 +36,7 @@ import {
   marketOverviewOpen,
   setMarketOverview,
 } from '../features/shell/market-overview';
+import {installDesktopImporter} from '../features/shell/workspace-files';
 import {ChartGrid} from './chart-grid';
 import {ChartTabs} from './chart-tabs';
 import {CommandPalette, StatusBar, Toasts} from './chrome';
@@ -123,6 +124,11 @@ export function TerminalApp(): ReactElement {
 
   useEffect(() => {
     importShareLink(runtime);
+    // In the desktop app, files it opens (tray, launch argument, handoff)
+    // come to this importer, drawings included.
+    const removeImporter = runtime.desktop
+      ? installDesktopImporter(runtime, window)
+      : null;
     const onKey = (event: KeyboardEvent) => {
       if (runtime.hotkeys.handle(event)) {
         event.preventDefault();
@@ -135,6 +141,7 @@ export function TerminalApp(): ReactElement {
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onUnload);
+      removeImporter?.();
       runtime.flush();
     };
   }, [runtime]);
