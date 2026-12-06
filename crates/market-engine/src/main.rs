@@ -21,11 +21,13 @@ use joseph_market_engine::{
         auth::{AuthPolicy, Authenticator, StaticTokens},
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
     },
+    app_with,
     cache::{CachedMarketData, RawBasis},
     choose,
+    demo::{self, DemoVenue},
     fixture::FixtureFeed,
-    router_with, with_binance_spot_overview, with_nifty_overview, with_rust_terminal,
-    with_sp500_overview,
+    scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
+    with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
 };
 use joseph_market_feeds::{
     Binance, BinanceBook, BinanceBookEndpoints, BinanceEndpoints, Bitget, BitgetEndpoints, Bybit,
@@ -45,7 +47,7 @@ use joseph_market_feeds::{
     yahoo::{Yahoo, YahooConfig, YahooEndpoints, overview::YahooOverview},
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
-use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
 const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken,hyperliquid";
@@ -83,6 +85,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut yahoo_overview: Option<Arc<YahooOverview>> = None;
     let mut books = None;
     let mut venues = vec![Venue::Binance];
+    let mut demo_venue = None;
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -96,6 +99,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 }
                 let fixtures = Arc::new(FixtureFeed::new());
                 (fixtures.clone(), fixtures, true)
+            }
+            // The deterministic DEMO venue of the Python service, on the
+            // real clock: the system tests' and demos' only venue.
+            "mock" => {
+                if enable_overview || nifty.is_some() || yahoo_enabled {
+                    return Err(
+                        "live overview feeds and Yahoo require JOSEPH_RUST_SOURCE=live".into(),
+                    );
+                }
+                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+                let venue = Arc::new(DemoVenue::new(clock.clone(), demo::STREAM_INTERVAL));
+                venues = vec![Venue::Mock];
+                demo_venue = Some(venue.clone());
+                (clock, venue, true)
             }
             // `binance` predates the other venues and remains an alias of `live`.
             "binance" | "live" => {
@@ -117,7 +134,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 books = Some(live_books(&list, clock.clone())?);
                 (clock, Arc::new(router), false)
             }
-            _ => return Err("JOSEPH_RUST_SOURCE must be fixture, binance or live".into()),
+            _ => {
+                return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
+            }
         };
     let store = match env::var("JOSEPH_RUST_DATABASE_URL") {
         Ok(url) if !url.is_empty() => {
@@ -128,6 +147,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         _ => None,
     };
     let provider: Arc<dyn MarketDataPort> = match &store {
+        // DEMO bars are a pure function of time; caching them adds nothing.
+        Some(_) if demo_venue.is_some() => provider,
         Some(store) => Arc::new(CachedMarketData::new(
             provider,
             store.clone(),
@@ -136,13 +157,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )),
         None => provider,
     };
+    let instruments = match &demo_venue {
+        Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
+        None => instrument_directory(store.as_ref(), fixture).await?,
+    };
     let options = V1Options {
         venues,
         auth: auth_policy()?,
-        instruments: instrument_directory(store.as_ref(), fixture).await?,
+        instruments,
+        snapshots: demo_venue
+            .clone()
+            .map(|demo| demo as Arc<dyn joseph_market_engine::api::snapshot::SnapshotPort>),
+        venue_status: demo_venue
+            .clone()
+            .map(|demo| demo as Arc<dyn joseph_market_engine::api::venues::VenueStatusPort>)
+            .into_iter()
+            .collect(),
         stale_after_ms: match env::var("JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS") {
             Ok(value) => value.parse()?,
             Err(_) => joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
+        },
+        scripts: match scripts_settings()? {
+            Some(settings) => Some(ScriptsHost::start(settings, store.clone()).await?),
+            None => None,
         },
         ..V1Options::default()
     };
@@ -150,12 +187,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(books) = books {
         market = market.with_books(Arc::new(books), BookSettings::default());
     }
+    if let Some(demo) = &demo_venue {
+        market = market.with_books(demo.clone(), BookSettings::default());
+    }
     let listener = tokio::net::TcpListener::bind(bind).await?;
     eprintln!(
         "Joseph Rust migration server listening at {}",
         listener.local_addr()?
     );
-    let mut app = router_with(market, clock.clone(), wasm_dir, fixture, options);
+    let (mut app, v1) = app_with(market, clock.clone(), wasm_dir, fixture, options);
+    scripts::spawn_background(&v1);
     if let Some(overview) = overview {
         app = with_binance_spot_overview(app, overview);
     }
@@ -472,6 +513,76 @@ impl SharedSources {
         self.treasury = Some(treasury.clone());
         Ok(treasury)
     }
+}
+
+/// Returns the value of environment variable `name` parsed as `T`, or
+/// `default` when it is unset or blank.
+fn env_or<T: std::str::FromStr>(name: &str, default: T) -> Result<T, Box<dyn Error>> {
+    match env::var(name) {
+        Ok(value) if !value.trim().is_empty() => value
+            .trim()
+            .parse()
+            .map_err(|_| format!("{name} has an invalid value").into()),
+        _ => Ok(default),
+    }
+}
+
+/// Returns whether the boolean variable `name` is on (`1`, `true`, `yes`,
+/// `on`), `default` when unset.
+fn env_flag(name: &str, default: bool) -> bool {
+    match env::var(name) {
+        Ok(value) if !value.trim().is_empty() => matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        ),
+        _ => default,
+    }
+}
+
+/// Returns the interval in seconds of variable `name`, `default` when unset
+/// and at least `minimum`, as the Python settings bound it; a value that is
+/// not a finite number is a configuration error.
+fn interval(name: &str, default: f64, minimum: f64) -> Result<Duration, Box<dyn Error>> {
+    let seconds: f64 = env_or(name, default)?;
+    if !seconds.is_finite() {
+        return Err(format!("{name} must be a finite number of seconds").into());
+    }
+    Ok(Duration::from_secs_f64(seconds.max(minimum)))
+}
+
+/// Reads the scripts settings: `JOSEPH_RUST_PYTHON_WORKER` (a JSON array,
+/// the command that starts the Market service's Python interpreter) enables
+/// the scripts API; the rest are the Python service's variables. Returns
+/// None without a worker command.
+fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
+    let raw = env::var("JOSEPH_RUST_PYTHON_WORKER").unwrap_or_default();
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
+    let command: Vec<String> = serde_json::from_str(&raw)
+        .map_err(|_| "JOSEPH_RUST_PYTHON_WORKER must be a JSON array of strings")?;
+    if command.is_empty() {
+        return Err("JOSEPH_RUST_PYTHON_WORKER names no command".into());
+    }
+    let cpus = std::thread::available_parallelism().map_or(2, usize::from);
+    let seconds = |name: &str, default: u64, minimum: u64| -> Result<Duration, Box<dyn Error>> {
+        Ok(Duration::from_secs(env_or(name, default)?.max(minimum)))
+    };
+    let nonempty = |name: &str| env::var(name).ok().filter(|value| !value.trim().is_empty());
+    Ok(Some(ScriptsSettings {
+        worker: WorkerSettings {
+            command,
+            processes: env_or("JOSEPH_SCRIPT_PROCESSES", cpus.clamp(2, 4))?,
+            timeout: seconds("JOSEPH_RUST_SCRIPT_TIMEOUT_S", 60, 1)?,
+            startup: seconds("JOSEPH_RUST_SCRIPT_STARTUP_S", 120, 1)?,
+        },
+        strategy_interval: interval("JOSEPH_STRATEGY_INTERVAL_S", 10.0, 1.0)?,
+        activations_enabled: env_flag("JOSEPH_STRATEGY_ACTIVATIONS_ENABLED", true),
+        alert_interval: interval("JOSEPH_ALERT_INTERVAL_S", 2.0, 0.5)?,
+        execution_url: nonempty("JOSEPH_EXECUTION_URL"),
+        service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
+        forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),
+    }))
 }
 
 /// Interprets the nonempty value of environment variable `name` as a file path.

@@ -28,10 +28,13 @@ pub enum Transport {
     WebSocket,
     /// A published CSV download, such as the US Treasury yield curves.
     Csv,
+    /// Generated in process by the deterministic DEMO venue; the label is
+    /// the bare origin, `mock`, as the Python service writes it.
+    Synthetic,
 }
 
 impl Transport {
-    /// Every transport in label order.
+    /// Every transport written as a label suffix, in label order.
     const ALL: [Self; 3] = [Self::Rest, Self::WebSocket, Self::Csv];
 
     /// Returns the label suffix for this transport.
@@ -40,6 +43,7 @@ impl Transport {
             Self::Rest => "rest",
             Self::WebSocket => "ws",
             Self::Csv => "csv",
+            Self::Synthetic => "synthetic",
         }
     }
 }
@@ -123,6 +127,8 @@ impl Source {
     pub const MOCK_REST: Self = Self::new(Venue::Mock, Transport::Rest);
     /// Synthetic bars using native stream semantics.
     pub const MOCK_WS: Self = Self::new(Venue::Mock, Transport::WebSocket);
+    /// The deterministic DEMO venue's own label, `mock`.
+    pub const MOCK: Self = Self::new(Venue::Mock, Transport::Synthetic);
 
     /// Builds the label for data from `venue` over `transport`.
     pub const fn new(venue: Venue, transport: Transport) -> Self {
@@ -197,8 +203,11 @@ impl FromStr for Source {
 
     /// Parses `value` as `{origin}.{transport}` with optional `.delayed` and
     /// `.adjusted` suffixes in that order, where the origin is a v1 venue or a
-    /// known data provider.
+    /// known data provider, or as the DEMO venue's bare `mock` label.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if value == Venue::Mock.as_str() {
+            return Ok(Self::MOCK);
+        }
         let mut parts = value.split('.');
         let (Some(origin), Some(transport)) = (parts.next(), parts.next()) else {
             return Err(SourceError);
@@ -245,6 +254,9 @@ impl TryFrom<String> for Source {
 impl Display for Source {
     /// Writes the dotted label to `formatter`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.transport == Transport::Synthetic {
+            return formatter.write_str(self.origin.as_str());
+        }
         write!(
             formatter,
             "{}.{}",
@@ -314,6 +326,7 @@ mod tests {
                     .adjusted(),
             ),
             ("twse.rest", Source::new(Venue::Twse, Transport::Rest)),
+            ("mock", Source::MOCK),
         ] {
             assert_eq!(text.parse::<Source>(), Ok(source));
             assert_eq!(
@@ -348,6 +361,8 @@ mod tests {
             "yahoo.rest.adjusted.delayed",
             "yahoo.rest.delayed.delayed",
             "yahoo.delayed",
+            "mock.synthetic",
+            "treasury",
         ] {
             assert_eq!(text.parse::<Source>(), Err(SourceError), "{text}");
         }

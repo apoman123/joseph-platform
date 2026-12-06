@@ -55,6 +55,33 @@ impl V1Error {
         )
     }
 
+    /// Returns this error with the invalid request `field` and its `message`.
+    #[must_use]
+    pub fn with_field(mut self, field: impl Into<String>, message: impl Into<String>) -> Self {
+        self.field_errors.push((field.into(), message.into()));
+        self
+    }
+
+    /// Returns a 422 `UNSUPPORTED` error with `message`.
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "UNSUPPORTED",
+            message,
+            false,
+        )
+    }
+
+    /// Returns a 409 `CONFLICT` error with `message`.
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, "CONFLICT", message, false)
+    }
+
+    /// Returns a 403 `FORBIDDEN` error with `message`.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::FORBIDDEN, "FORBIDDEN", message, false)
+    }
+
     /// Returns a 404 `NOT_FOUND` error with `message`.
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, "NOT_FOUND", message, false)

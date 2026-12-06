@@ -14,10 +14,12 @@ joseph-contracts = { path = "../contracts" }
 joseph-market-core = { path = "../market-core" }
 joseph-market-feeds = { path = "../market-feeds" }
 joseph-market-store = { path = "../market-store" }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process"] }
 
 [dev-dependencies]
 jiff.workspace = true

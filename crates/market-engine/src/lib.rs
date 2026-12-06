@@ -3,8 +3,11 @@
 
 pub mod api;
 pub mod cache;
+pub mod demo;
 pub mod fixture;
+pub mod metrics;
 mod orderbook;
+pub mod scripts;
 
 use api::{V1, V1Options};
 use axum::{
@@ -12,7 +15,7 @@ use axum::{
     extract::{FromRef, Path, State},
     http::{StatusCode, header},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use joseph_market_core::{Clock, Market, MarketError};
 use joseph_market_feeds::overview::{BinanceSpotOverview, SpotBoard};
@@ -51,6 +54,13 @@ struct App {
     v1: Arc<V1>,
 }
 
+impl FromRef<App> for Arc<metrics::MetricsRegistry> {
+    /// Returns the metrics registry of `app`.
+    fn from_ref(app: &App) -> Self {
+        app.v1.metrics.clone()
+    }
+}
+
 impl FromRef<App> for Arc<V1> {
     /// Returns the v1 services of `app`.
     fn from_ref(app: &App) -> Self {
@@ -78,14 +88,26 @@ pub fn router_with(
     fixture_mode: bool,
     options: V1Options,
 ) -> Router {
+    app_with(market, clock, wasm_dir, fixture_mode, options).0
+}
+
+/// Mounts the routes like [`router_with`] and also returns the v1 services,
+/// which the background jobs (strategy activations, signal delivery) use.
+pub fn app_with(
+    market: Market,
+    clock: Arc<dyn Clock>,
+    wasm_dir: PathBuf,
+    fixture_mode: bool,
+    options: V1Options,
+) -> (Router, Arc<V1>) {
     let v1 = V1::new(market, clock.clone(), options);
     let app = App {
         clock,
         wasm_dir,
         fixture_mode,
-        v1,
+        v1: v1.clone(),
     };
-    Router::new()
+    let router = Router::new()
         .route(
             "/",
             get(|| async { Html(include_str!("../web/index.html")) }),
@@ -112,6 +134,45 @@ pub fn router_with(
         .route("/spike/config", get(config))
         .route("/spike/overview", get(overview))
         .route("/health", get(health))
+        .route("/metrics", get(metrics::endpoint))
+        .route("/v1/venues", get(api::venues::list))
+        .route("/v1/scripts/catalog", get(api::scripts::catalog))
+        .route(
+            "/v1/scripts/catalog/{script_id}",
+            get(api::scripts::catalog_script),
+        )
+        .route("/v1/scripts/run-batch", post(api::scripts::run_batch))
+        .route("/v1/scripts/{script_id}/run", post(api::scripts::run))
+        .route(
+            "/v1/scripts/{script_id}/scan",
+            post(api::scripts::scan_with),
+        )
+        .route("/v1/script-scans", post(api::scripts::scan))
+        .route(
+            "/v1/script-scans/{job_id}",
+            get(api::scripts::scan_progress),
+        )
+        .route(
+            "/v1/script-scans/{job_id}/cancel",
+            post(api::scripts::scan_cancel),
+        )
+        .route(
+            "/v1/strategy-activations",
+            get(api::activations::list).post(api::activations::create),
+        )
+        .route(
+            "/v1/strategy-activations/{activation_id}",
+            get(api::activations::get).delete(api::activations::delete),
+        )
+        .route(
+            "/v1/strategy-activations/{activation_id}/pause",
+            post(api::activations::pause),
+        )
+        .route(
+            "/v1/strategy-activations/{activation_id}/resume",
+            post(api::activations::resume),
+        )
+        .route("/v1/signals", get(api::activations::signals))
         .route("/v1/candles", get(api::candles::candles))
         .route(
             "/v1/calendars/{calendar_id}/sessions",
@@ -127,18 +188,24 @@ pub fn router_with(
             app.v1.auth.clone(),
             api::auth::require_principal,
         ))
-        .with_state(app)
+        .layer(axum::middleware::from_fn_with_state(
+            app.v1.metrics.clone(),
+            metrics::count_requests,
+        ))
+        .with_state(app);
+    (router, v1)
 }
 
 /// Reports liveness (`GET /health`, public): `status`, `service`,
-/// `version` and `demo_only` like the Python Market service, without its
-/// per-venue feed states.
+/// `version`, `demo_only` and the feed state of each venue that reports
+/// its health, like the Python Market service.
 async fn health(State(app): State<App>) -> Json<Value> {
     Json(json!({
         "status": "ok",
         "service": "joseph-market-engine",
         "version": env!("CARGO_PKG_VERSION"),
         "demo_only": app.fixture_mode,
+        "venues": api::venues::states(&app.v1),
     }))
 }
 
