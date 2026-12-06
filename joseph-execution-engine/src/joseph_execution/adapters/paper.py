@@ -346,6 +346,10 @@ class PaperTradingAdapter:
         self._starting = starting_equity
         self._starting_cash = dict(starting_cash or {})
         self._quotes = quotes or QuoteCache(market_data, clock)
+        # Matching awaits market data, so submissions, cancels and ticks
+        # take turns (as the Rust simulator's lock makes them): a tick must
+        # not match an order whose submission is still matching it.
+        self._matching = asyncio.Lock()
         self._accounts: dict[str, _SimAccount] = {}
         self._seq = 0
         self._fill_seq = 0
@@ -548,6 +552,24 @@ class PaperTradingAdapter:
             AdapterUnavailableError: When the simulator is down.
             AdapterTimeoutError: For injected timeouts.
         """
+        async with self._matching:
+            return await self._submit(request)
+
+    async def _submit(
+        self, request: trading.VenueOrderRequest
+    ) -> trading.VenueSubmitResult:
+        """Implements ``submit_order`` while holding the matching lock.
+
+        Args:
+            request: Order.
+
+        Returns:
+            Result.
+
+        Raises:
+            AdapterUnavailableError: When the simulator is down.
+            AdapterTimeoutError: For injected timeouts.
+        """
         self.submit_calls += 1
         faults = self.faults
         if faults.unavailable:
@@ -597,6 +619,25 @@ class PaperTradingAdapter:
         self, account_id: str, client_order_id: str
     ) -> trading.VenueOrderState:
         """Cancels an open order (venue truth decides races).
+
+        Args:
+            account_id: Account.
+            client_order_id: Client id.
+
+        Returns:
+            State after the cancel.
+
+        Raises:
+            ExecutionError: ``NOT_FOUND`` for unknown orders.
+            AdapterTimeoutError: For injected cancel timeouts.
+        """
+        async with self._matching:
+            return await self._cancel(account_id, client_order_id)
+
+    async def _cancel(
+        self, account_id: str, client_order_id: str
+    ) -> trading.VenueOrderState:
+        """Implements ``cancel_order`` while holding the matching lock.
 
         Args:
             account_id: Account.
@@ -879,6 +920,15 @@ class PaperTradingAdapter:
 
     async def tick(self) -> int:
         """Evaluates every open order against current quotes.
+
+        Returns:
+            Number of fills produced.
+        """
+        async with self._matching:
+            return await self._tick()
+
+    async def _tick(self) -> int:
+        """Implements ``tick`` while holding the matching lock.
 
         Returns:
             Number of fills produced.
