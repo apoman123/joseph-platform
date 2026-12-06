@@ -1708,6 +1708,63 @@
    ]
   },
   {
+   "name": "zero_contract_size_is_an_invalid_lot",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.0005",
+      "time_in_force": "POST_ONLY",
+      "reduce_only": false,
+      "limit_price": "150000",
+      "leverage": "2",
+      "margin_mode": "isolated"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_LOT_SIZE: 0.0005 is not a whole number of 0 contracts",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    }
+   ]
+  },
+  {
    "name": "contract_disallows_api_trading",
    "venue": "mexc",
    "credentials": {
@@ -3182,7 +3239,7 @@
        "quantity_base": "0.0005",
        "fee": "0",
        "fee_asset": "USDT",
-       "liquidity": "taker",
+       "liquidity": "maker",
        "ts_ms": 1795000000000
       }
      ]
@@ -3339,6 +3396,97 @@
    ]
   },
   {
+   "name": "zero_order_ids_are_not_mapped",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "list_open_orders",
+     "args": {},
+     "result": [
+      {
+       "client_order_id": "manual-0",
+       "exchange_order_id": "0",
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": null,
+       "ts_ms": 1794999995000
+      }
+     ]
+    },
+    {
+     "op": "list_recent_fills",
+     "args": {
+      "since_ms": 0
+     },
+     "result": []
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/open_orders",
+     "query": "page_num=1&page_size=100",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "9675f9a6a6be8bdf37fd13385e25e2aa1c14312163e3d28df601e1fca52779b2",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"resultList\": [{\"orderId\": 0, \"symbol\": \"BTC_USDT\", \"positionId\": 0, \"price\": 150000, \"vol\": 5, \"leverage\": 2, \"side\": 3, \"category\": 1, \"orderType\": 2, \"dealAvgPrice\": 0, \"dealVol\": 0, \"orderMargin\": 3.75, \"takerFee\": 0, \"makerFee\": 0, \"profit\": 0, \"feeCurrency\": \"USDT\", \"openType\": 1, \"state\": 2, \"externalOid\": \"manual-0\", \"errorCode\": 0, \"usedMargin\": 0, \"createTime\": 1794999990000, \"updateTime\": 1794999995000}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/contract/detail",
+     "query": "symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"BTC_USDT\", \"contractSize\": 0.0001, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/private/order/list/order_deals/v3",
+     "query": "page_num=1&page_size=100&symbol=BTC_USDT",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "apikey": "fake-api-key",
+      "request-time": "1795000000000",
+      "signature": "855e56154af2d8c6b78dac545918784b624648c2490af233ac0096effe9fc2c5",
+      "recv-window": "5",
+      "content-type": "application/json",
+      "language": "en-US"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": \"d0\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"orderId\": 0, \"timestamp\": 1795000000000}]}"
+     }
+    }
+   ]
+  },
+  {
    "name": "plan_order_without_id",
    "venue": "mexc",
    "credentials": {
@@ -3454,7 +3602,7 @@
      "args": {},
      "result": {
       "equity": "32.8",
-      "available_margin": "31",
+      "available_margin": "0",
       "currency": "USDT",
       "ts_ms": 1795000000000,
       "settled_cash": null,
@@ -3502,6 +3650,16 @@
        "fee_asset": "USDT",
        "liquidity": "maker",
        "ts_ms": 1794999999000
+      },
+      {
+       "exchange_fill_id": "9466823346",
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "price": "1",
+       "quantity_base": "0.0001",
+       "fee": "0",
+       "fee_asset": "USDT",
+       "liquidity": "maker",
+       "ts_ms": 1794999999500
       },
       {
        "exchange_fill_id": "9466823344",
@@ -3560,20 +3718,6 @@
     {
      "method": "GET",
      "path": "/api/v1/contract/detail",
-     "query": "symbol=ADA_USDT",
-     "headers": {
-      "user-agent": "joseph-execution/0.5"
-     },
-     "body": null,
-     "response": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"success\": true, \"code\": 0, \"data\": {\"symbol\": \"ADA_USDT\", \"contractSize\": 1, \"priceUnit\": 0.1, \"volUnit\": 1, \"minVol\": 1, \"apiAllowed\": true}}"
-     }
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/contract/detail",
      "query": "symbol=BTC_USDT",
      "headers": {
       "user-agent": "joseph-execution/0.5"
@@ -3622,7 +3766,7 @@
      "response": {
       "status": 200,
       "headers": {},
-      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": \"9466823344\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 0.18695, \"fee\": 0.01, \"feeCurrency\": \"USDT\", \"orderId\": \"7\", \"timestamp\": 1795000000000, \"taker\": true}, {\"id\": \"9466823345\", \"symbol\": \"BTC_USDT\", \"vol\": 2, \"price\": 1, \"fee\": 0, \"orderId\": \"7\", \"timestamp\": 1794999999000, \"isTaker\": false}, {\"id\": \"old\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"orderId\": \"7\", \"timestamp\": 1}, {\"id\": \"1\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"fee\": 0, \"orderId\": \"999\", \"timestamp\": 1795000000000}]}"
+      "body": "{\"success\": true, \"code\": 0, \"data\": [{\"id\": \"9466823344\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 0.18695, \"fee\": 0.01, \"feeCurrency\": \"USDT\", \"orderId\": \"7\", \"timestamp\": 1795000000000, \"taker\": true}, {\"id\": \"9466823345\", \"symbol\": \"BTC_USDT\", \"vol\": 2, \"price\": 1, \"fee\": 0, \"orderId\": \"7\", \"timestamp\": 1794999999000, \"isTaker\": false}, {\"id\": \"9466823346\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"fee\": 0, \"orderId\": \"7\", \"timestamp\": 1794999999500}, {\"id\": \"old\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"orderId\": \"7\", \"timestamp\": 1}, {\"id\": \"1\", \"symbol\": \"BTC_USDT\", \"vol\": 1, \"price\": 1, \"fee\": 0, \"orderId\": \"999\", \"timestamp\": 1795000000000}]}"
      }
     },
     {
@@ -4236,6 +4380,57 @@
        "{\"channel\":\"pong\",\"data\":1}",
        "{\"channel\":\"pong\",\"data\":1}"
       ]
+     }
+    ],
+    "urls": [
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge",
+     "wss://contract.mexc.com/edge"
+    ],
+    "sent": [
+     [
+      "{\"method\": \"login\", \"param\": {\"apiKey\": \"fake-api-key\", \"reqTime\": \"1795000000000\", \"signature\": \"de0631817da80d7b4e7ca00e031e1e3b07d4d9f8fae4ed483a9c2c6c15b09434\"}}"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_stream_login_times_out",
+   "venue": "mexc",
+   "credentials": {
+    "api_key": "fake-api-key",
+    "api_secret": "fake-secret"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "stream",
+     "args": {
+      "count": 1
+     },
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "VENUE_UNAVAILABLE",
+      "message": "mexc private stream failed 8 times in a row",
+      "retryable": false,
+      "details": {}
+     },
+     "result": []
+    }
+   ],
+   "http": [],
+   "ws": {
+    "scripts": [
+     {
+      "frames": []
      }
     ],
     "urls": [

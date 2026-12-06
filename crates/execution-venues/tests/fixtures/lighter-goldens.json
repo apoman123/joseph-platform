@@ -483,7 +483,7 @@
       "query_by_client_id": true,
       "notes": [
        "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
-       "api_key_index must be 4-254 (0-3 are reserved for Lighter's own apps)"
+       "account_index must be a positive integer (Lighter's signer refuses 0 and below)"
       ],
       "tradable_venues": [],
       "cash_account": false,
@@ -499,7 +499,7 @@
    "http": []
   },
   {
-   "name": "account_zero_refused_by_the_signer",
+   "name": "account_zero_refused",
    "venue": "lighter",
    "credentials": {
     "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
@@ -544,7 +544,7 @@
       "query_by_client_id": true,
       "notes": [
        "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
-       "AUTH_SCOPE_MISSING: the Lighter signer could not load the key (Exception)"
+       "account_index must be a positive integer (Lighter's signer refuses 0 and below)"
       ],
       "tradable_venues": [],
       "cash_account": false,
@@ -559,46 +559,16 @@
     {
      "op": "account_snapshot",
      "args": {},
-     "result": {
-      "equity": "78717.29",
-      "available_margin": "77431.24",
-      "currency": "USDC",
-      "ts_ms": 1795000000000,
-      "settled_cash": null,
-      "unsettled_cash": null
+     "error": {
+      "class": "AdapterUnavailableError",
+      "code": "AUTH_SCOPE_MISSING",
+      "message": "account_index must be a positive integer (Lighter's signer refuses 0 and below); nothing was sent",
+      "retryable": false,
+      "details": {}
      }
     }
    ],
-   "http": [
-    {
-     "method": "GET",
-     "path": "/",
-     "query": "",
-     "headers": {
-      "user-agent": "joseph-execution/0.5"
-     },
-     "body": null,
-     "response": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"status\": 200, \"network_id\": 1, \"timestamp\": 1795000000}"
-     }
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/account",
-     "query": "by=index&value=0",
-     "headers": {
-      "user-agent": "joseph-execution/0.5"
-     },
-     "body": null,
-     "response": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"code\": 200, \"accounts\": [{\"account_index\": 21, \"total_asset_value\": \"78717.29\", \"available_balance\": \"77431.24\", \"positions\": [{\"market_id\": 1, \"symbol\": \"BTC\", \"sign\": -1, \"position\": \"0.5\", \"avg_entry_price\": \"1704.29\"}, {\"market_id\": 0, \"symbol\": \"ETH\", \"sign\": 1, \"position\": \"0\", \"avg_entry_price\": \"0\"}]}]}"
-     }
-    }
-   ]
+   "http": []
   },
   {
    "name": "malformed_key_refused_by_the_signer",
@@ -1297,6 +1267,20 @@
       "headers": {},
       "body": "{\"code\": 21100, \"message\": \"no account\"}"
      }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=34",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 21100, \"message\": \"no account\"}"
+     }
     }
    ]
   },
@@ -1346,7 +1330,7 @@
       "query_by_client_id": true,
       "notes": [
        "Official lighter-sdk SignerClient with API key index and nonce; client_order_index (uint48) for cancel, modify and accountOrders lookups; orders are accepted asynchronously.",
-       "AUTH_SCOPE_MISSING: permission missing: this API key is not registered for account 35 at index 4 (failed to get Api Keys. err: upstream busy on api key 4)"
+       "VENUE_UNAVAILABLE: lighter could not check the API key: the venue did not answer (failed to get Api Keys. err: upstream busy on api key 4)"
       ],
       "tradable_venues": [],
       "cash_account": false,
@@ -1380,6 +1364,20 @@
      "query": "account_index=35",
      "headers": {
       "user-agent": "Go-http-client/1.1"
+     },
+     "body": null,
+     "response": {
+      "status": 502,
+      "headers": {},
+      "body": "upstream busy"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/apikeys",
+     "query": "account_index=35",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
      },
      "body": null,
      "response": {
@@ -1813,7 +1811,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A2%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691972%2C%22ExpiredAt%22%3A1796546090972%2C%22Nonce%22%3A42%2C%22Sig%22%3A%2233C3Lqu3cSI6aMUaMiXjuok1YJoSEU2MBMj9cs%2BDVUsfHzc3gLkqFwzZy%2B%2FHSPcIsGBHjVk1FBiaI9gJcdZFpPLdlxoXm5dPA3owMU0i0yU%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A2%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182797%2C%22ExpiredAt%22%3A1796571581797%2C%22Nonce%22%3A42%2C%22Sig%22%3A%22EhzuL9qIAWuyOYiix%2FC5PJjI6AplO2cHMfxlM67cmoiBeYVBGKxXAVM2fhTBAWQrpe8majGlUYO99Eu6hMMZTn%2BR6sBacDqy137aCYcwTAg%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -1828,7 +1826,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A17391802179309%2C%22BaseAmount%22%3A42%2C%22Price%22%3A1490000%2C%22IsAsk%22%3A0%2C%22Type%22%3A0%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A1%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796546090973%2C%22Nonce%22%3A43%2C%22Sig%22%3A%224ibnc9z%2FSE2elnDzoT2mWhMmFcIOikQ5KNeDWtGfuGUIQYwieOVXI8Ufud1TvYyAoj22nEm%2FHVGqrgjtxA5aNdl6oLSZ3gDb9p2kIzxmE3c%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A17391802179309%2C%22BaseAmount%22%3A42%2C%22Price%22%3A1490000%2C%22IsAsk%22%3A0%2C%22Type%22%3A0%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A1%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796571581798%2C%22Nonce%22%3A43%2C%22Sig%22%3A%22OOHokKwcNxk9EgxxOrPVjajhuk6Xxsc2lnFzVvZyRXZnnG3hQsEnYt2NJYkxovaDaoSo9RzzuvT8It0KgNqGM3bKApmanQCCEMfFyYBvElY%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -1843,7 +1841,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A0%2C%22ClientOrderIndex%22%3A170944436177913%2C%22BaseAmount%22%3A15000%2C%22Price%22%3A300025%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691974%2C%22ExpiredAt%22%3A1796546090974%2C%22Nonce%22%3A44%2C%22Sig%22%3A%22dXis3gJJPbsaVVBUo5Nop9HgyRfy1wXk9VtHf6TC%2FtZ2UYNsFXC%2FJe10Zr1LcmcWMQ4Qqq%2B2U46viv1ckVq%2BXgpqa1oJFwTvJ6kQ4OS4l3I%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A0%2C%22ClientOrderIndex%22%3A170944436177913%2C%22BaseAmount%22%3A15000%2C%22Price%22%3A300025%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182799%2C%22ExpiredAt%22%3A1796571581799%2C%22Nonce%22%3A44%2C%22Sig%22%3A%22AsIhy%2BS6YCH1vf27hobWUIg3sY1bl4tgXZkbQRF5UI9%2FQWX7DwfUA20Qe%2F5%2B1j8FRIsth75er9S%2BR9Y24U7wu93VytzcG4GDjIndtOMEciE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2024,7 +2022,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A959500%2C%22IsAsk%22%3A0%2C%22Type%22%3A1%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796546090977%2C%22Nonce%22%3A1%2C%22Sig%22%3A%22kF98%2BHIf2QPlFdGwuHkdO78fnAVIZrDISNOAtH4cdTJLkwQxzjk0crFL0JVzf0uCiVTKbURY%2FcHMp%2BRKokLOODFeRL30P1M139fOP3EYBzs%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A959500%2C%22IsAsk%22%3A0%2C%22Type%22%3A1%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796571581802%2C%22Nonce%22%3A1%2C%22Sig%22%3A%22Lgpgt9akRSh4ZSC1OulAJA6c2uPVP5k6cnqnyIyO9WOrUVzJRwDlF6Fb65qGu15HVnBQeJ6MRObEcHmz8q4X4e9EJAF8L1GhiKh%2BQR%2F%2FIXI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2053,7 +2051,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A30461536106499%2C%22BaseAmount%22%3A100%2C%22Price%22%3A940500%2C%22IsAsk%22%3A1%2C%22Type%22%3A1%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796546090978%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22ouHpbzD0S4EiK0C9WaLC8nyA9Zxe2MqAQKb3JRjbS2CEKcTyMIIcTh4qwwAwjhOOUnDfCDJPkbjQ%2BSvXpF85nXhxzNYA51xidN%2Fq67yW%2FGM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A30461536106499%2C%22BaseAmount%22%3A100%2C%22Price%22%3A940500%2C%22IsAsk%22%3A1%2C%22Type%22%3A1%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A0%2C%22ExpiredAt%22%3A1796571581803%2C%22Nonce%22%3A2%2C%22Sig%22%3A%225PkUm1s%2F%2FFCzcvD7R0HW7kapt9BKZtbaFclxqvaqHOAhkCO4ySjmcLSllfk%2BJx79eHIVdu99gE77Uno2bdJg%2BIIbZFL1XrG6HEc%2BnTof%2FE4%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2068,7 +2066,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A170050150816812%2C%22BaseAmount%22%3A100%2C%22Price%22%3A891000%2C%22IsAsk%22%3A1%2C%22Type%22%3A2%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A1%2C%22TriggerPrice%22%3A900000%2C%22OrderExpiry%22%3A1798964691979%2C%22ExpiredAt%22%3A1796546090979%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22JwZnAX0u1BJONjD0s%2B%2B%2FGdl0XxKER4kyDCLMowkrTkFtj0MXv%2FlfLrg1p%2BQ2KY1nxL3gjmPL0X4ukhBVcUB4VHxf3UPbmxGFb539a047cEQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A170050150816812%2C%22BaseAmount%22%3A100%2C%22Price%22%3A891000%2C%22IsAsk%22%3A1%2C%22Type%22%3A2%2C%22TimeInForce%22%3A0%2C%22ReduceOnly%22%3A1%2C%22TriggerPrice%22%3A900000%2C%22OrderExpiry%22%3A1798990182804%2C%22ExpiredAt%22%3A1796571581804%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22r5EKzpbVGYt3nMcc3KDX24hv9Njiz4yrpPhmjve56nqZX%2BVCImzAFIjLeBTPnRGuoTlgUuQgmsDvn35o4XE5%2FmGvJGcBEF8XUarS7dCeqis%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2083,7 +2081,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A273597553790576%2C%22BaseAmount%22%3A100%2C%22Price%22%3A890000%2C%22IsAsk%22%3A0%2C%22Type%22%3A3%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A900003%2C%22OrderExpiry%22%3A1798964691980%2C%22ExpiredAt%22%3A1796546090980%2C%22Nonce%22%3A4%2C%22Sig%22%3A%22mlmNTyJ3JOA3iz1SEuJfqSe8iX%2Fdf1j680twE0m7quvv46H6w7aDP0TS9Gjo1%2Fj3UnjHF3zpP%2FPk%2BtByEw8NeipHOivYw0ejg0Ltwu9O%2BVQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A273597553790576%2C%22BaseAmount%22%3A100%2C%22Price%22%3A890000%2C%22IsAsk%22%3A0%2C%22Type%22%3A3%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A900003%2C%22OrderExpiry%22%3A1798990182805%2C%22ExpiredAt%22%3A1796571581805%2C%22Nonce%22%3A4%2C%22Sig%22%3A%22%2BG%2FZpSum5K6w3pVORF2zKGdgRUGe4IewQAodZa83qAHtJ5wkeRivJ0e0icfgraiJkG62dJ2%2BMHMEFYuu1WFx7TNLZcmx6%2FPUE%2FFGA53n1j8%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2502,7 +2500,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691983%2C%22ExpiredAt%22%3A1796546090983%2C%22Nonce%22%3A5%2C%22Sig%22%3A%22433X%2FJNUklhmmMOdbgH0Y%2F2be%2BpPYJMXN7NKdH8%2FqHOXvwiI8cQFNp52%2BKUH7R8CuTjThObNvLvh3cZao8Beaq1irohJ%2BYD1WZU1eBWG9lk%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182808%2C%22ExpiredAt%22%3A1796571581808%2C%22Nonce%22%3A5%2C%22Sig%22%3A%22om%2BR7vCNCmfVWMhqtBoTDZ%2BtKSF%2FnkiZELMgMUBMy%2BhxTaGAcv7APMDaZKkb55nlyd8cMaA0J5fZQaUB209JJ21dUB8EfCMZTqmeaJUjOFg%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -2531,7 +2529,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691985%2C%22ExpiredAt%22%3A1796546090985%2C%22Nonce%22%3A9%2C%22Sig%22%3A%22nx55xqg0D6MUiSMez8FVfYPrCC18Shc4rcPxpHMVjQ%2BfYdL4j1d3K4MjZGRl1R3Y6FfBSjisRcXqYgZb52RJOoMcYD2FoPm6BTAU6d5s3Do%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182809%2C%22ExpiredAt%22%3A1796571581809%2C%22Nonce%22%3A9%2C%22Sig%22%3A%22ZM9FQ66wYClIYLMRNiIArd7nN%2BH%2BNzoOA4JrNs%2FphWVUrhXaGR6dK3bD2N%2BJzmhLLUPeLYUA8fA1bTqKGqTIDp9uvI63zZs36GoCx6BYS0k%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2546,7 +2544,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A121906060834692%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691986%2C%22ExpiredAt%22%3A1796546090986%2C%22Nonce%22%3A10%2C%22Sig%22%3A%22yQNywgRoCOjg00oUF1zifLUqEWdujhTtEoPxOCpcH5vFMvRjZFRQIUtVMd5drfT4XdzuRUJjwVFD1P%2FwaABinlaeNB6pe6JtXBVG6eA6yHI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A121906060834692%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182810%2C%22ExpiredAt%22%3A1796571581810%2C%22Nonce%22%3A10%2C%22Sig%22%3A%22rN9sHnQ%2FtCYl2MPlCkerTUjIjAxjhw2o%2BNJxYHvqSU3pVyLV%2FVoTU%2F8kCIhoWb3%2BAmou2PshVKb%2BKoVYCKQGRPVkoJY4ilPv32qd6A2O8BA%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -2561,7 +2559,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A117422347453631%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691987%2C%22ExpiredAt%22%3A1796546090987%2C%22Nonce%22%3A10%2C%22Sig%22%3A%22M30TdVKrDiAe9NmyTeD%2BpKFQm2KxHtOVrZP596h4m5zL6WbuWF%2F0JUsf%2FXAPPVgx7WWoZtA41uwXlkyWI%2BP%2FE87a052TVk5nHI%2BROk%2FkMQg%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A117422347453631%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182811%2C%22ExpiredAt%22%3A1796571581811%2C%22Nonce%22%3A10%2C%22Sig%22%3A%22Q73OC3slAWvkm61x2%2BdlXBrrEHnVjYabLEuRiTBD42NNmmEabUHdfGMyNsc4W76OLWvkPqrcEQMs5YsFoY5RGkkU17ppaCiaGr70g%2FJre10%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 502,
       "headers": {},
@@ -2590,7 +2588,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A20870723836291%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691988%2C%22ExpiredAt%22%3A1796546090988%2C%22Nonce%22%3A12%2C%22Sig%22%3A%22tWyWDV%2BGRuWJrxAQ3i5h3XVF37PHB2rSYtWPtyRFHbzPBKi%2BN8JOFhDHBu4XIvHm974z96X0metsIUrDvSaMUIhe%2FheNP9KAn6casuLLNW8%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A20870723836291%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182812%2C%22ExpiredAt%22%3A1796571581812%2C%22Nonce%22%3A12%2C%22Sig%22%3A%22myUJ%2Fuhi3qoKKZj2LZM4h0gE0s9b5z37nY4R1Ig2ULrodA1ZSf3xJnBK66rZbkThXwm824I3y0fxjQdwGBRjRST4Yvup6hIq%2FbIXITK3uUE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -2619,11 +2617,25 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A20870723836291%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691989%2C%22ExpiredAt%22%3A1796546090989%2C%22Nonce%22%3A13%2C%22Sig%22%3A%22MxjSxJ3bRorajPSlBxyQ2WSfOOKMe78RGiG94JzQOIMLxpV1EMFCZt6rDD%2FdFAm1Yg6IikJQAqO4kl3%2FDf4%2FFYGe8b6Vn94gfH8HFCwZISM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A20870723836291%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182813%2C%22ExpiredAt%22%3A1796571581813%2C%22Nonce%22%3A13%2C%22Sig%22%3A%22YAylIkSK23ieIs19mVrP8rTbGIwLiVe%2Be9MqO0ktIGriPHj9vrhueLvlY3KQiJSsHez7HKHdKi5HM5eXwtXg0Rs3dPHVIrqZBIZRDEZgrFQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
       "body": "{\"code\": 21104, \"message\": \"invalid nonce\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 14}"
      }
     },
     {
@@ -2634,7 +2646,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A271112240302170%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691990%2C%22ExpiredAt%22%3A1796546090990%2C%22Nonce%22%3A13%2C%22Sig%22%3A%22Pj9Rrh99hQwtk0sEGVRw8yUxPm4FnXo%2BIbwXg1I577H7dnUGOhFnNIgKPe6xWRCB6S%2BnzNN%2BcOOpo%2ByWNAQfT53bBdZGNSPx818xWTpu7DE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A271112240302170%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182816%2C%22ExpiredAt%22%3A1796571581816%2C%22Nonce%22%3A14%2C%22Sig%22%3A%22vZ4FdqY9EZA%2Blq2Yw30E6khpybl5B4DknEilpekLrH4CmU45nvF0UKTD%2BMjEoU5QQ8pV1KQNSFTDgCcY89otoDoOYvOIA6X4M8k0TCroUGk%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -2951,7 +2963,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A9723401453329%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691992%2C%22ExpiredAt%22%3A1796546090992%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22rX86r0316cTbjoEuv5Rvs0eEWT5Jhit%2Fp2k8cbrfbrvvNS6YPg0IDmBg9oRNtbFeSSepvn%2B2PeMa7WvDDtB%2BdDYaiBQKFV3JKDmRjRVSAis%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A9723401453329%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182818%2C%22ExpiredAt%22%3A1796571581818%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22eHBH5Y2DA0GU%2FuWQ4HrV47z5hnld%2BZu9nfa0iQb9TQl00hf4FKebJGraCsQsSMi97U2r%2FG5wALgexIaxdDqTDBwH5PUFjk8XsTBZNw6wZis%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -2966,7 +2978,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A257368351565426%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691993%2C%22ExpiredAt%22%3A1796546090993%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22G6%2BhMRDbH6XfYlo3fNARRer3Cu773JJMnrkcXpYSbVNTGJ%2B2a7O1eik3YWDtRzn7YWmJAwce8m%2FFzx7mJ71FQkMJ32po51BLbnXMIpPh6T0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A257368351565426%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182819%2C%22ExpiredAt%22%3A1796571581819%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22cxh%2FD2m9fe4Uo%2BSRub9FX4wiJfwyscn6CJavLQ1QDpGLX%2BvQlM5xU%2B%2FXMVh8tu7HYEfqfUMYSQtFySh53PCXkqp4VIBwLHUUXeM%2B7sWuthU%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -2981,7 +2993,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A80835922100017%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691994%2C%22ExpiredAt%22%3A1796546090994%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22JrNnvYrcUUBz6SX%2FVRUo3%2FdPKpMzX9axeDZfXspEfw3XmVjQMhprPdsfG%2FjQ%2BV%2FgkEopvISSgoTWo7y14d4I3zy6r%2FA3IAqQ3gmgiJ3Isw8%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A80835922100017%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182820%2C%22ExpiredAt%22%3A1796571581820%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22HOoEaZ2P3%2B2ajdDn7MSBW4HVkEOwfBtJTy4D2z%2FAbAPcpUd3RPX9ewyvB57eq3vyYbrJ2InlJt4DdHw2sKWKVmu0bnqSj2a49N%2B3YeyeTiw%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -2996,7 +3008,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A88915777435457%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691995%2C%22ExpiredAt%22%3A1796546090995%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22RAmIg3Wxwj5oAcRASuxEc3bf1%2BpBA%2FkHBuUITqp6ThpBH6A3ZgPPSD8C3S7UqfxRZX7oI9VKzel3zZap1rBkOQfiWaWYh8j31PsdkbU5WnM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A88915777435457%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182821%2C%22ExpiredAt%22%3A1796571581821%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22YVjRwh64gU2nbjTyUTyR7uB%2BuLC2w5Ku5gE2iW2ohe9%2BVYkhyMa0JBAVY%2FbXuzsO4DPgcEtOMpWJEAoQAFgeV9ZvlsthxomUiYvo0lKqaFk%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -3011,7 +3023,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A245213239387886%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691996%2C%22ExpiredAt%22%3A1796546090996%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22Lzkf1uZMsOTTuy3fbycwNeVAEVIOQZy3udsezeOiC9tlShWTucMxPHV9DuXC%2FCaEgfQC6vlcMb%2FhubCTvplrdfYgOKw5aEmX8y1pfxT02CI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A245213239387886%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182822%2C%22ExpiredAt%22%3A1796571581822%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22U7QeJFaYMzyGviKco54aV%2BbpdbXz9Qk7O4AkC5Hyqt9kFZLNZxvDHPlg38QVxJV4Ebo%2BfponKrybFK6n4W%2F%2B1TobUseSNUSIg9acTniuXhk%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -3026,7 +3038,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A50704890733701%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691997%2C%22ExpiredAt%22%3A1796546090997%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22fioKO06A9w8YYcjGQTKyEFKKxBtMsbt54FBx1K5%2Ba8Fi31mwNfRNIPb4ykxnkFwqkypTrnjtQuh5Rv8DZmsZS34cN5lli6yLAw%2FgZEvRhQ0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A50704890733701%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182823%2C%22ExpiredAt%22%3A1796571581823%2C%22Nonce%22%3A7%2C%22Sig%22%3A%220XHWwKTbz1y%2FRKeYnE0MHrR9kmmW3pHu8GESE8yEFqSnnIUGVzO7RveMmOwg8ORAYxX2YEO2ZoRzcP7ZFH0GtByVl%2Fl7AVtyBJj5nMpaRFw%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -3041,7 +3053,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A232550604874712%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964691998%2C%22ExpiredAt%22%3A1796546090998%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22C%2BZpEfyCNt52keE1h5L8rQhmQcw%2BlUYG2hSlYwGhQ1vjebA7Rn00IYNs2jEnryfx28MLcrwHVZhGuJgXkrO5u8hYOob101eUxvFCV6z0fTI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A232550604874712%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182824%2C%22ExpiredAt%22%3A1796571581824%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22A2vhoyuGjtxXgHYm93yxvk2LDEII4CsHG4lewIxTYRLJ8JYUuUr6Nvq%2B1jpBQ4BJ%2FTLT6%2FG5XL1p43S6Hhyw9rc4ZqZMKI97ON5vOp3BbGM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -3056,7 +3068,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A2863092721428%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692000%2C%22ExpiredAt%22%3A1796546091000%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22uNfmgIQth7Rh7eLZvIveEeFBDDwDt%2FE4mzxjVzyk71p4%2FoTpcXilU5QV760pTaiqcAQ7N4tuLfwVX%2FybIFDBChq5Fr%2ByQTaL1D9nGvRIZnE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A2863092721428%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182825%2C%22ExpiredAt%22%3A1796571581825%2C%22Nonce%22%3A7%2C%22Sig%22%3A%225RixAyUt6zjDgAIZIPq7PI7SHfVGRywzPfQOqzqZTtVuOEZyRlP7Vy5bt%2FujXJkn5cWWnYx%2FpPCYdwCnHPG3Lc9PT%2BGytW%2BIwFw3Xn5XtR4%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 400,
       "headers": {},
@@ -3071,7 +3083,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A162750981552286%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692001%2C%22ExpiredAt%22%3A1796546091001%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22sMDj84tnJpZ13GzkWMBp1V8ZLfuDS%2Fgfmz7vNht7C3kJE3TMmKEbc4qpQhB6EDZS6LxS91O0qcMcI74c7%2BbaeOSqgSdyQ3%2BQxvG6ppA6LHw%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A162750981552286%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182827%2C%22ExpiredAt%22%3A1796571581827%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22aTyXxUpBxfRmp00%2FoD%2BFpX1KDRosq7zSu0FAPffULpvy3CVI0o%2FyVrEUthu4DS2AR2TCOGwu36dLvXGLd2fC%2B3g59JAhjR09ErPqECGhDGw%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 429,
       "headers": {},
@@ -3086,7 +3098,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A50404650006688%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692002%2C%22ExpiredAt%22%3A1796546091002%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22TV5jDiTZR6ImvSC2MVB%2Fn84%2BmoX%2BHfnGGz04vWxz2rmscDwZFSpsMwyDdmKzWJbXY2KO3GfxRxC3c36mBgZl11%2FjtunvTIdsI%2FJm9484XlI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A50404650006688%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182828%2C%22ExpiredAt%22%3A1796571581828%2C%22Nonce%22%3A7%2C%22Sig%22%3A%22Ps2BN4YCEq4tfD%2FKngkgOoUw6D6MoYiApe59xQ4XnqstVlxBkQ6dB%2F7g02Kf1jKnupYVRUJ4fht4LzSzhB8QvL%2FWwcMDmFdy2QamdHEOpCE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3198,7 +3210,146 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A191911208690099%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692005%2C%22ExpiredAt%22%3A1796546091005%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22RgFgmNZllP8hkMnWWlUqLtJhm3%2FEYG5awkI0xDJBrhCPhFC8V3Y7YhHGeKXeWdefFhqbfp4o0LWLqPhiqc%2ByLQBc8jFkovRL2gyUHRkoXzQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A191911208690099%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182830%2C%22ExpiredAt%22%3A1796571581830%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22OjGvFe8%2BPTm7nO%2B6hbHf1BjJekGrajZQWOikv3fMuFDVOx8P1QN8G6wfUMF9zW%2F6TfFfElfioceAlzTlHjfwnRNLEdOcbvSoL6sNxqiuzV4%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"message\": \"{}\", \"tx_hash\": \"0xfeed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "prices_beyond_c_int_are_off_the_grid",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [],
+   "steps": [
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "214748364.8",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: price is off the price grid",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "side": "sell",
+      "order_type": "stop_limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "100",
+      "margin_mode": "cross",
+      "trigger_price": "214748364.8"
+     },
+     "result": {
+      "accepted": false,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd",
+       "exchange_order_id": null,
+       "status": "REJECTED",
+       "filled_base": "0",
+       "reason": "INVALID_TICK_SIZE: trigger price is off the price grid",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    },
+    {
+     "op": "submit_order",
+     "args": {
+      "instrument_id": "lighter:perp:BTC",
+      "client_order_id": "j0123456789abcdef0123456789abcd-max",
+      "side": "sell",
+      "order_type": "limit",
+      "quantity_base": "0.001",
+      "time_in_force": "GTC",
+      "reduce_only": false,
+      "limit_price": "214748364.7",
+      "margin_mode": "cross"
+     },
+     "result": {
+      "accepted": true,
+      "state": {
+       "client_order_id": "j0123456789abcdef0123456789abcd-max",
+       "exchange_order_id": null,
+       "status": "ACKNOWLEDGED",
+       "filled_base": "0",
+       "reason": "accepted by lighter",
+       "ts_ms": 1795000000000
+      },
+      "fills": []
+     }
+    }
+   ],
+   "http": [
+    {
+     "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/nextNonce",
+     "query": "account_index=21&api_key_index=4",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"nonce\": 3}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/sendTx",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5",
+      "content-type": "application/x-www-form-urlencoded"
+     },
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A117732425571262%2C%22BaseAmount%22%3A100%2C%22Price%22%3A2147483647%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182832%2C%22ExpiredAt%22%3A1796571581832%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22fuCzS6JV1ykWRx6FUAYk7rO%2F5q2cUa5wfqGau7CMQnDf61GQAac%2BTlLAN%2BNs8ym9mPFfJ5jCGtuDRW6ZedVrlI%2BhdL4iM0RVNia12RFBrUk%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3285,7 +3436,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692007%2C%22ExpiredAt%22%3A1796546091007%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22bbDLrgqnRznrH1%2BQ%2BQnRoFLgtE7jP4kHIVrvfWhIuXBfa03j7o0LbPuFc5Ciq7Y%2BnnON%2B2%2BTlFnXTBWnCETtgCe0g%2FZS%2B%2F9OxS8D5PCnJnE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A105892390652854%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182834%2C%22ExpiredAt%22%3A1796571581834%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22Iz0RBvALCWCCJskhPnFxr30MHdDyyzYhtek4TrMQmuRq6trwuD0iPukFbjXztcX9JaAvAClsgHkmLNDEn6haUz9Tma8cTYbzyCO6%2FYpEsRY%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3293,6 +3444,80 @@
      }
     }
    ]
+  },
+  {
+   "name": "amend_zero_values_are_refused",
+   "venue": "lighter",
+   "credentials": {
+    "api_private_key": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "account_index": "21",
+    "api_key_index": "4"
+   },
+   "options": {
+    "live_trading_enabled": true
+   },
+   "known": [
+    {
+     "client_order_id": "j0123456789abcdef0123456789abcd",
+     "instrument_id": "lighter:perp:BTC",
+     "order_type": "limit",
+     "exchange_order_id": null
+    }
+   ],
+   "steps": [
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "limit_price": "0"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "VALIDATION_FAILED",
+      "message": "price must be positive",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "quantity_base": "0"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "VALIDATION_FAILED",
+      "message": "quantity must be positive",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    },
+    {
+     "op": "amend_order",
+     "args": {
+      "client_order_id": "j0123456789abcdef0123456789abcd",
+      "trigger_price": "0"
+     },
+     "error": {
+      "class": "OrderRejectedError",
+      "code": "VALIDATION_FAILED",
+      "message": "trigger price must be positive",
+      "retryable": false,
+      "details": {
+       "venue": "lighter",
+       "venue_code": null
+      }
+     }
+    }
+   ],
+   "http": []
   },
   {
    "name": "query_cancel_modify_by_client_index",
@@ -3464,7 +3689,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3479,7 +3704,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3524,7 +3749,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=15&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22ExpiredAt%22%3A1796546091011%2C%22Nonce%22%3A1%2C%22Sig%22%3A%22Fkr%2FfUda8P0rKPZDLRuUCm30YDUMtEs%2Fcr4Khk9N%2FrBJB2GYr1AsHDkHFOqQm%2Fm46nU980YPKy5F9qOJaTEG3w%2FvzH1TwyQXFUIHmovqu10%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=15&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22ExpiredAt%22%3A1796571581837%2C%22Nonce%22%3A1%2C%22Sig%22%3A%22IbctDPOI4eeJeIPS%2FFnl6yh%2BvSN2wktcNJt6yaz%2F7heiK1BXQVQFDpjbrh%2Fm4e%2F8%2F21xQuXKkMvZBGz3c62ApytM7FRDrQNguYeIRha2VFQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3537,7 +3762,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3552,7 +3777,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3569,7 +3794,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=17&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22BaseAmount%22%3A60%2C%22Price%22%3A1490000%2C%22TriggerPrice%22%3A0%2C%22ExpiredAt%22%3A1796546091012%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22bRoC7MYVS59xKueQxyTsL3F5ksigeY4e0AZJZmB40R9tR8vCWAHQIfJ7Q3H5EDJ%2BDAPdSTOcxXNyMKHMt0Vxq%2B7zoRQwckQESbqG%2FYwlvz0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=17&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22BaseAmount%22%3A60%2C%22Price%22%3A1490000%2C%22TriggerPrice%22%3A0%2C%22ExpiredAt%22%3A1796571581839%2C%22Nonce%22%3A2%2C%22Sig%22%3A%22%2BcNxwu0DCTsPpC%2F4y8EnGKBIMR3d0dsUUN7qS66iAotw1AKq9PdOeR9TKuDbGjfvTuyyMQwhe7GzcuUTmBTNmaoTvZRVnaCPtKbE1xk8ZyI%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3582,7 +3807,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3599,7 +3824,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=17&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22BaseAmount%22%3A200%2C%22Price%22%3A1500005%2C%22TriggerPrice%22%3A900003%2C%22ExpiredAt%22%3A1796546091014%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22EMIo3eFKxc7AjUDvC1iceXXJV9C%2FNju8NH4xnbZ4lymBBsLPIvoOELpN01VFYhWE%2Bu04XzGNpXuW3Tx4X%2FMXq%2FhGkEct7dhK9ME0N%2B0SDjM%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=17&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22Index%22%3A105892390652854%2C%22BaseAmount%22%3A200%2C%22Price%22%3A1500005%2C%22TriggerPrice%22%3A900003%2C%22ExpiredAt%22%3A1796571581840%2C%22Nonce%22%3A3%2C%22Sig%22%3A%22Sm2WEDuODQBRGCHAucrvu2S0Jt2KqIna3ytg%2BzIEChr2TuWoA%2FzhD0P3tagmU8ElbOwAvmKLCuQ6rskaKZKzEKkzpQVJuCjWjDdkFVdCAnE%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3612,7 +3837,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3629,7 +3854,7 @@
       "user-agent": "joseph-execution/0.5",
       "content-type": "application/x-www-form-urlencoded"
      },
-     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A17391802179309%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798964692015%2C%22ExpiredAt%22%3A1796546091015%2C%22Nonce%22%3A4%2C%22Sig%22%3A%224d8AKFmEdxXNB2%2F2ZtQAQARkz5%2BEJNBmPvhZak11nFJBgRWboDuGX30vRYY4E%2FjqafmHtwmx0E%2F8H0u6AKyMsH%2BQvg3F%2FgbOF%2Frn1OWzBw0%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
+     "body": "tx_type=14&tx_info=%7B%22AccountIndex%22%3A21%2C%22ApiKeyIndex%22%3A4%2C%22MarketIndex%22%3A1%2C%22ClientOrderIndex%22%3A17391802179309%2C%22BaseAmount%22%3A100%2C%22Price%22%3A1500005%2C%22IsAsk%22%3A1%2C%22Type%22%3A0%2C%22TimeInForce%22%3A1%2C%22ReduceOnly%22%3A0%2C%22TriggerPrice%22%3A0%2C%22OrderExpiry%22%3A1798990182841%2C%22ExpiredAt%22%3A1796571581841%2C%22Nonce%22%3A4%2C%22Sig%22%3A%224rGrhD8%2BEx%2BUJl1K5OmCyLiogAujZgYgpupo8T3ZBGS5UNIsCU%2FrR7p3cGGjZeJ2zBF%2BIJbcTpOMNS7aP%2FyeJPG9FqORyCq1dvcYBB8Z5lQ%3D%22%2C%22L2TxAttributes%22%3Anull%7D",
      "response": {
       "status": 200,
       "headers": {},
@@ -3642,7 +3867,7 @@
      "query": "account_index=21&client_order_indexes=17391802179309",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3671,7 +3896,7 @@
      "query": "account_index=21&client_order_indexes=10999851309401",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:031dbe1284493a92ee0df380caca46863b117323f646ae331fa256518bf8f8dc4e674df88d078926787a0b071844861c6e9bd673131f32c5e7648b5fb731af767cb1ddc1099aab9cb6584acd34ff425c"
+      "authorization": "1795025200:21:4:114b6a2fe50e62d5299de039d47f15539022a7013e22d4c3581671d7c73753eed17e11c9a8166c56a1323573526652b1770e7cc12ca26f3e0b51ff7c9ca1f9d402ec478af8d00e539e05fbe1c1f89c6e"
      },
      "body": null,
      "response": {
@@ -3770,7 +3995,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+      "authorization": "1795025200:21:4:690b330cac0141691f58753de605b9938c4b2e5aa64ef89939e443b8ccf78904c642592ff5b0ce27967461097645d3b9b815d58b92f65e46b988187145c3153538d83b0ae06e5fa4948a25484b10662b"
      },
      "body": null,
      "response": {
@@ -3785,7 +4010,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+      "authorization": "1795025200:21:4:690b330cac0141691f58753de605b9938c4b2e5aa64ef89939e443b8ccf78904c642592ff5b0ce27967461097645d3b9b815d58b92f65e46b988187145c3153538d83b0ae06e5fa4948a25484b10662b"
      },
      "body": null,
      "response": {
@@ -3800,7 +4025,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+      "authorization": "1795025200:21:4:690b330cac0141691f58753de605b9938c4b2e5aa64ef89939e443b8ccf78904c642592ff5b0ce27967461097645d3b9b815d58b92f65e46b988187145c3153538d83b0ae06e5fa4948a25484b10662b"
      },
      "body": null,
      "response": {
@@ -3815,7 +4040,7 @@
      "query": "account_index=21&client_order_indexes=170944436177913",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+      "authorization": "1795025200:21:4:690b330cac0141691f58753de605b9938c4b2e5aa64ef89939e443b8ccf78904c642592ff5b0ce27967461097645d3b9b815d58b92f65e46b988187145c3153538d83b0ae06e5fa4948a25484b10662b"
      },
      "body": null,
      "response": {
@@ -3830,7 +4055,7 @@
      "query": "account_index=21&client_order_indexes=160520876180718",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:6c0f70c15fe938d2dc97566908410df2d96a356b55eb5b91f763e14ae0fc3078a830cc55f6ca697f2df2199699be1291142f6806f17d74380a10e96ba149a387c85ede585cf64ea66c8e83bd5c4be85a"
+      "authorization": "1795025200:21:4:690b330cac0141691f58753de605b9938c4b2e5aa64ef89939e443b8ccf78904c642592ff5b0ce27967461097645d3b9b815d58b92f65e46b988187145c3153538d83b0ae06e5fa4948a25484b10662b"
      },
      "body": null,
      "response": {
@@ -3925,7 +4150,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+      "authorization": "1795025200:21:4:03874faf22188cafc13bf6e38eeafaf023cc3293b2457a5b12f20b3ddb7916932a0a7116a5cdcb7870979962ce51ee9151a920188641592afd62c63aed4226aeecdbf38099ac26cde746004d0b358d27"
      },
      "body": null,
      "response": {
@@ -3940,7 +4165,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+      "authorization": "1795025200:21:4:03874faf22188cafc13bf6e38eeafaf023cc3293b2457a5b12f20b3ddb7916932a0a7116a5cdcb7870979962ce51ee9151a920188641592afd62c63aed4226aeecdbf38099ac26cde746004d0b358d27"
      },
      "body": null,
      "response": {
@@ -3955,7 +4180,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+      "authorization": "1795025200:21:4:03874faf22188cafc13bf6e38eeafaf023cc3293b2457a5b12f20b3ddb7916932a0a7116a5cdcb7870979962ce51ee9151a920188641592afd62c63aed4226aeecdbf38099ac26cde746004d0b358d27"
      },
      "body": null,
      "response": {
@@ -3970,7 +4195,7 @@
      "query": "account_index=21&client_order_indexes=105892390652854",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:8583810737b5ba25154194c0eb5023e4dc889ddccf35d7245599136c9b25fd5a4cd189766b5e297a81d4c4773be13707e72221c3ac2e3caa92f20a06098bcbd7b6541258198fa028c93a48ad3e558854"
+      "authorization": "1795025200:21:4:03874faf22188cafc13bf6e38eeafaf023cc3293b2457a5b12f20b3ddb7916932a0a7116a5cdcb7870979962ce51ee9151a920188641592afd62c63aed4226aeecdbf38099ac26cde746004d0b358d27"
      },
      "body": null,
      "response": {
@@ -4123,7 +4348,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:c87bc4e5acc4dd0ce390d612f609574b127263a0cdd07a002523d3cf9530a7e849e1f3c04f6f35209737b9a9a57fa8bdb4054908fbd2f7219584444a9f7ffcbd056800b99159b7f1a4f46a81da147076"
+      "authorization": "1795025200:21:4:9173a98467de14c207dd56f57c08056b17dd6000dfb490ab66609ef9fd55729d290e5602239b8713372aa885646ea4cefcb6d434676de4d004dc7a4d6a048f5cb102da8db49d70e639cc6d27ee761c73"
      },
      "body": null,
      "response": {
@@ -4138,7 +4363,7 @@
      "query": "sort_by=timestamp&limit=100&account_index=21",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:c87bc4e5acc4dd0ce390d612f609574b127263a0cdd07a002523d3cf9530a7e849e1f3c04f6f35209737b9a9a57fa8bdb4054908fbd2f7219584444a9f7ffcbd056800b99159b7f1a4f46a81da147076"
+      "authorization": "1795025200:21:4:9173a98467de14c207dd56f57c08056b17dd6000dfb490ab66609ef9fd55729d290e5602239b8713372aa885646ea4cefcb6d434676de4d004dc7a4d6a048f5cb102da8db49d70e639cc6d27ee761c73"
      },
      "body": null,
      "response": {
@@ -4153,7 +4378,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795050100:21:4:b69d67cc33b9efc3ac9ab5ac3d73338cb9d4e41f0ae2bb343acee1330112d86dacc5013109ae3c4b6e9ce09647ff2878a1903e54e1e90e019f15a7a87f326e518b03e9e393fd2c2fc6d01386463bbf2a"
+      "authorization": "1795050100:21:4:bf5b46cb57d85f7e14acc0a29f0b41f62b4a6d922a021a87e4eba31f184c771f3c9bdfba30d0200cd6baa7bf24ac2d283485d13534c78434b4b898c9159df23f20661736cd9d719e83304593dd17a437"
      },
      "body": null,
      "response": {
@@ -4241,7 +4466,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:9c0aa3b1d125d248c670ac2478f0ce7525c2c7efbb6e98c2eed8c56214d605844f1467554897133a95722d85442f62e26c03d721539e44848e183655ba41b658c2e9d4995174404d3bf7900b491b8a24"
+      "authorization": "1795025200:21:4:47b98b912b9bb0afc2025461e47486b95643234e5fe1ed7691e2e5dfd4d8cb7c509a02b4efbc4f437f0d6dcc7203887d10dbae02a1186f3245ce826d52b0a025ad3c66b6c86e8d993136e554b120b810"
      },
      "body": null,
      "response": {
@@ -4447,11 +4672,25 @@
    "http": [
     {
      "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
      "path": "/api/v1/trades",
      "query": "sort_by=timestamp&limit=100&account_index=21",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+      "authorization": "1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07"
      },
      "body": null,
      "response": {
@@ -4466,7 +4705,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+      "authorization": "1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07"
      },
      "body": null,
      "response": {
@@ -4505,25 +4744,11 @@
     },
     {
      "method": "GET",
-     "path": "/api/v1/orderBooks",
-     "query": "",
-     "headers": {
-      "user-agent": "joseph-execution/0.5"
-     },
-     "body": null,
-     "response": {
-      "status": 200,
-      "headers": {},
-      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
-     }
-    },
-    {
-     "method": "GET",
      "path": "/api/v1/trades",
      "query": "sort_by=timestamp&limit=100&account_index=21",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+      "authorization": "1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07"
      },
      "body": null,
      "response": {
@@ -4538,7 +4763,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b"
+      "authorization": "1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07"
      },
      "body": null,
      "response": {
@@ -4612,14 +4837,14 @@
     ],
     "sent": [
      [
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}"
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07\"}"
      ],
      [
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:7ce092796045898943fd5669d1e65df887b5147e857c71be752a53ea969f753df01020539dc1b4770ba313e58bc9d52ef3e0db54eefb23550bfc26506436fed7b6ba39f1234c11bf06d40c5738b0b53b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:8f478377f96d70064b671cda70fe3d89e08ad2640367780ffb8ce7f51e00934869cbdd84276fe472ff8c66ad493284f414536dc9029a58b942b4ad23f690e466deb6e4c746539831b383691aeeec3a07\"}",
       "{\"type\": \"ping\"}",
       "{\"type\": \"ping\"}"
      ]
@@ -4677,11 +4902,25 @@
    "http": [
     {
      "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
      "path": "/api/v1/trades",
      "query": "sort_by=timestamp&limit=100&account_index=21",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f"
+      "authorization": "1795025200:21:4:197bc381312d36d776bcd5bc985408b1a6a0405abeb7a034226ef0b37ee695f1e07b2aad090f1a54ce7ac91884b7a495fca2e82a22b4d5983394123d0c1288b59c2381cd401334c9eea9c220fce52e37"
      },
      "body": null,
      "response": {
@@ -4696,7 +4935,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f"
+      "authorization": "1795025200:21:4:197bc381312d36d776bcd5bc985408b1a6a0405abeb7a034226ef0b37ee695f1e07b2aad090f1a54ce7ac91884b7a495fca2e82a22b4d5983394123d0c1288b59c2381cd401334c9eea9c220fce52e37"
      },
      "body": null,
      "response": {
@@ -4748,9 +4987,9 @@
     ],
     "sent": [
      [
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:8feefcb91599445fbc0477ee30c60723ae6fd3e872df9c976b97673c7839f9a236d66258cb4b2f3132aacf80d2217ef4ebc51a54a7e92adad97bbe627056d9c4a642f803d6fee93b58087e474aa0902f\"}"
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:197bc381312d36d776bcd5bc985408b1a6a0405abeb7a034226ef0b37ee695f1e07b2aad090f1a54ce7ac91884b7a495fca2e82a22b4d5983394123d0c1288b59c2381cd401334c9eea9c220fce52e37\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:197bc381312d36d776bcd5bc985408b1a6a0405abeb7a034226ef0b37ee695f1e07b2aad090f1a54ce7ac91884b7a495fca2e82a22b4d5983394123d0c1288b59c2381cd401334c9eea9c220fce52e37\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:197bc381312d36d776bcd5bc985408b1a6a0405abeb7a034226ef0b37ee695f1e07b2aad090f1a54ce7ac91884b7a495fca2e82a22b4d5983394123d0c1288b59c2381cd401334c9eea9c220fce52e37\"}"
      ]
     ]
    }
@@ -4804,11 +5043,25 @@
    "http": [
     {
      "method": "GET",
+     "path": "/api/v1/orderBooks",
+     "query": "",
+     "headers": {
+      "user-agent": "joseph-execution/0.5"
+     },
+     "body": null,
+     "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"code\": 200, \"order_books\": [{\"symbol\": \"ETH\", \"market_id\": 0, \"market_type\": \"perp\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}, {\"symbol\": \"BTC\", \"market_id\": 1, \"market_type\": \"perp\", \"supported_size_decimals\": 5, \"supported_price_decimals\": 1}, {\"symbol\": \"ETH/USDC\", \"market_id\": 2048, \"market_type\": \"spot\", \"supported_size_decimals\": 4, \"supported_price_decimals\": 2}]}"
+     }
+    },
+    {
+     "method": "GET",
      "path": "/api/v1/trades",
      "query": "sort_by=timestamp&limit=100&account_index=21",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58"
+      "authorization": "1795025200:21:4:30be3b6a2ab3e96c65b71555fb249e3a55bc2862f1f2a4c13f536f1e5f8bb8f02a10332f608d5726bd7878239b36f81bc3704218f3ff703ef7ca71cc996784badc6b6cbf5ad6f7d1c528d4f350ab800b"
      },
      "body": null,
      "response": {
@@ -4823,7 +5076,7 @@
      "query": "account_index=21&market_id=255",
      "headers": {
       "user-agent": "joseph-execution/0.5",
-      "authorization": "1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58"
+      "authorization": "1795025200:21:4:30be3b6a2ab3e96c65b71555fb249e3a55bc2862f1f2a4c13f536f1e5f8bb8f02a10332f608d5726bd7878239b36f81bc3704218f3ff703ef7ca71cc996784badc6b6cbf5ad6f7d1c528d4f350ab800b"
      },
      "body": null,
      "response": {
@@ -4879,9 +5132,9 @@
     ],
     "sent": [
      [
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58\"}",
-      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:67fb0119ff010337cbf3599ec269bd2b464ed7ec5dc295b50ce35255e173ad4735680d70f8a5cc5bd808bfb82ddbb735406caa9e7c1fcac8f7441a1f190371301cc1d76b29383ae56b8a5c47fe43eb58\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_orders/21\", \"auth\": \"1795025200:21:4:30be3b6a2ab3e96c65b71555fb249e3a55bc2862f1f2a4c13f536f1e5f8bb8f02a10332f608d5726bd7878239b36f81bc3704218f3ff703ef7ca71cc996784badc6b6cbf5ad6f7d1c528d4f350ab800b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_trades/21\", \"auth\": \"1795025200:21:4:30be3b6a2ab3e96c65b71555fb249e3a55bc2862f1f2a4c13f536f1e5f8bb8f02a10332f608d5726bd7878239b36f81bc3704218f3ff703ef7ca71cc996784badc6b6cbf5ad6f7d1c528d4f350ab800b\"}",
+      "{\"type\": \"subscribe\", \"channel\": \"account_all_positions/21\", \"auth\": \"1795025200:21:4:30be3b6a2ab3e96c65b71555fb249e3a55bc2862f1f2a4c13f536f1e5f8bb8f02a10332f608d5726bd7878239b36f81bc3704218f3ff703ef7ca71cc996784badc6b6cbf5ad6f7d1c528d4f350ab800b\"}",
       "{\"type\": \"ping\"}",
       "{\"type\": \"ping\"}"
      ]

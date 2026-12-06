@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Axum HTTP and WebSocket adapters for the OpenTern migration slice.
 
+pub mod alerts;
 pub mod api;
 pub mod cache;
 pub mod catalog;
@@ -184,6 +185,7 @@ pub fn app_with(
         .route("/v1/instruments", get(api::instruments::list))
         .route("/v1/market/snapshot", get(api::snapshot::snapshot))
         .route("/v1/stream/market", get(api::stream::upgrade))
+        .merge(api::alerts::routes())
         .fallback(api::error::not_found)
         .method_not_allowed_fallback(api::error::method_not_allowed)
         .route_layer(axum::middleware::from_fn_with_state(

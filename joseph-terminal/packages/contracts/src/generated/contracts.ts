@@ -3767,7 +3767,7 @@ export interface AlertSubscription {
 export interface AlertSubscriptionList {
   subscriptions: AlertSubscription[];
   /**
-   * Channels the server has credentials for; others dead-letter with a clear reason.
+   * Channels the server has credentials for; deliveries on other channels stay pending until a service with credentials sends them.
    */
   configured_channels: (
     | 'UI'

@@ -472,6 +472,15 @@ Large gaps, reported rather than fixed:
    e-mail, WhatsApp and web-push notifications Python queued before the
    handover (419 in the rehearsal). Until the senders are ported, either
    leave the dispatcher to Python or keep undeliverable channels pending.
+   **Fixed for alerts:** the Rust service now ports alert jobs
+   (`/v1/script-alerts`), subscriptions (`/v1/alerts/*`) and every
+   notification channel (webhook, Telegram, LINE, e-mail, WhatsApp, Web
+   Push), configured by the Market service's variables. Both dispatchers
+   claim only deliveries on channels they can send, so a channel without
+   credentials stays pending, never dead-lettered, and either service
+   delivers or resumes what the other queued (SQLite and PostgreSQL,
+   `crates/market-engine/tests/alert_handover.rs`). See
+   [Alerts and notifications](RUST_WORKSPACE.md#alerts-and-notifications).
 3. **Aggregated timeframes.** Python serves timeframes a venue does not
    publish by folding a shorter one (Coinbase `4h` from `1h`; Binance
    `10m`, `45m`, `8h`); the Rust service refuses them with
@@ -546,7 +555,8 @@ Smaller findings:
     `JOSEPH_TICK_INTERVAL_MS`) brought it to 1 %, and on PostgreSQL Rust
     used 1.8 % against Python's 3.5 %. See the benchmarks.
 19. **Python lists alert jobs without an order**; on PostgreSQL the order
-    changes after updates.
+    changes after updates. **Fixed:** both services list a tenant's alert
+    jobs newest first, then by id, and subscriptions by storage key.
 20. **Not exercised:** Taiwan and US sessions (the rehearsal ran on a
     Sunday, and Taiwan data needs a Fugle key, so `sparse_bars` stayed
     empty), Yahoo, LIVE trading and private streams, broker adapters, and

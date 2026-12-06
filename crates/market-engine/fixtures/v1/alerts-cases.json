@@ -1,0 +1,1137 @@
+{
+  "now_ms": 1795538833250,
+  "step_ms": 1000,
+  "tokens": {
+    "t1": "alerts-token-1",
+    "t2": "alerts-token-2"
+  },
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/v1/alerts/subscriptions",
+      "tenant": null,
+      "body": null,
+      "status": 401,
+      "response": {
+        "code": "UNAUTHENTICATED",
+        "message": "Sign in to use this endpoint.",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/alerts/subscriptions",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": {
+        "subscriptions": [],
+        "configured_channels": [
+          "TELEGRAM",
+          "UI",
+          "WEBHOOK"
+        ],
+        "web_push_public_key": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/tg-main",
+      "tenant": "t1",
+      "body": {
+        "channel": "TELEGRAM",
+        "target": " @joseph_alerts ",
+        "kinds": [
+          "CUSTOM_ALERT"
+        ],
+        "quiet_hours": {
+          "start": "22:00",
+          "end": "07:30",
+          "tz": "Asia/Taipei"
+        }
+      },
+      "status": 200,
+      "response": {
+        "subscription_id": "tg-main",
+        "channel": "TELEGRAM",
+        "target": "@joseph_alerts",
+        "kinds": [
+          "CUSTOM_ALERT"
+        ],
+        "min_severity": "INFO",
+        "strategy_ids": [],
+        "enabled": true,
+        "quiet_hours": {
+          "start": "22:00",
+          "end": "07:30",
+          "tz": "Asia/Taipei",
+          "bypass_severities": [
+            "CRITICAL"
+          ]
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/hook-1",
+      "tenant": "t1",
+      "body": {
+        "subscription_id": "hook-1",
+        "channel": "WEBHOOK",
+        "target": "https://hooks.example.test/joseph",
+        "min_severity": "WARNING",
+        "strategy_ids": [
+          "builtin:channel",
+          "builtin:ema"
+        ],
+        "quiet_hours": null
+      },
+      "status": 200,
+      "response": {
+        "subscription_id": "hook-1",
+        "channel": "WEBHOOK",
+        "target": "https://hooks.example.test/joseph",
+        "kinds": [],
+        "min_severity": "WARNING",
+        "strategy_ids": [
+          "builtin:channel",
+          "builtin:ema"
+        ],
+        "enabled": true,
+        "quiet_hours": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/mail-1",
+      "tenant": "t1",
+      "body": {
+        "channel": "EMAIL",
+        "target": "trader@example.test"
+      },
+      "status": 200,
+      "response": {
+        "subscription_id": "mail-1",
+        "channel": "EMAIL",
+        "target": "trader@example.test",
+        "kinds": [],
+        "min_severity": "INFO",
+        "strategy_ids": [],
+        "enabled": true,
+        "quiet_hours": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/tg-main",
+      "tenant": "t2",
+      "body": {
+        "channel": "TELEGRAM",
+        "target": "-100123"
+      },
+      "status": 200,
+      "response": {
+        "subscription_id": "tg-main",
+        "channel": "TELEGRAM",
+        "target": "-100123",
+        "kinds": [],
+        "min_severity": "INFO",
+        "strategy_ids": [],
+        "enabled": true,
+        "quiet_hours": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/Bad_Id",
+      "tenant": "t1",
+      "body": {
+        "channel": "EMAIL"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "invalid subscription_id",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "subscription_id": "a2",
+        "channel": "EMAIL",
+        "target": "a@b.co"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "subscription_id in the body does not match the path",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "SMS"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "channel must be one of TELEGRAM, WHATSAPP, WEB_PUSH, LINE, EMAIL, WEBHOOK",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "TELEGRAM",
+        "target": "@x"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "TELEGRAM target must be a numeric chat id or @channel name",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "WHATSAPP",
+        "target": "+0123"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "WHATSAPP target must be an international number such as +14155552671",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "LINE",
+        "target": "U123"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "LINE target must be a LINE user/group id (U, C or R followed by 32 hex)",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "WEBHOOK",
+        "target": "http://hooks.example.test"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "WEBHOOK target must be an https:// URL",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "EMAIL",
+        "target": "a@b.co",
+        "min_severity": "HIGH"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "invalid min_severity",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "EMAIL",
+        "target": "a@b.co",
+        "quiet_hours": {
+          "start": "22:00",
+          "end": "07:00",
+          "tz": "Mars/Base"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "unknown time zone 'Mars/Base'",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "EMAIL",
+        "target": "a@b.co",
+        "quiet_hours": {
+          "start": "late",
+          "end": "07:00"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "invalid time 'late'",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": {
+        "channel": "EMAIL",
+        "target": "a@b.co",
+        "kinds": [
+          "WATCHING_AOI"
+        ]
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "unknown signal kinds WATCHING_AOI; use CUSTOM_ALERT, ENTRY_CONFIRMED, POSITION_EXITED",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/push-1",
+      "tenant": "t1",
+      "body": {
+        "channel": "WEB_PUSH",
+        "target": "device-00000000000000000000000000000000"
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "register this device before saving push notifications",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/push-1",
+      "tenant": "t1",
+      "body": {
+        "channel": "WEB_PUSH",
+        "target": "device-00000000000000000000000000000000",
+        "web_push": {
+          "endpoint": "https://push.example.test/x",
+          "keys": {
+            "p256dh": "AA",
+            "auth": "AA"
+          }
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "invalid Web Push registration or device identifier",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/alerts/subscriptions/a1",
+      "tenant": "t1",
+      "body": [
+        "not",
+        "an",
+        "object"
+      ],
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "Input should be a valid dictionary"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/alerts/subscriptions",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": {
+        "subscriptions": [
+          {
+            "subscription_id": "mail-1",
+            "channel": "EMAIL",
+            "target": "trader@example.test",
+            "kinds": [],
+            "min_severity": "INFO",
+            "strategy_ids": [],
+            "enabled": true,
+            "quiet_hours": null
+          },
+          {
+            "subscription_id": "hook-1",
+            "channel": "WEBHOOK",
+            "target": "https://hooks.example.test/joseph",
+            "kinds": [],
+            "min_severity": "WARNING",
+            "strategy_ids": [
+              "builtin:channel",
+              "builtin:ema"
+            ],
+            "enabled": true,
+            "quiet_hours": null
+          },
+          {
+            "subscription_id": "tg-main",
+            "channel": "TELEGRAM",
+            "target": "@joseph_alerts",
+            "kinds": [
+              "CUSTOM_ALERT"
+            ],
+            "min_severity": "INFO",
+            "strategy_ids": [],
+            "enabled": true,
+            "quiet_hours": {
+              "start": "22:00",
+              "end": "07:30",
+              "tz": "Asia/Taipei",
+              "bypass_severities": [
+                "CRITICAL"
+              ]
+            }
+          }
+        ],
+        "configured_channels": [
+          "TELEGRAM",
+          "UI",
+          "WEBHOOK"
+        ],
+        "web_push_public_key": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/alerts/subscriptions",
+      "tenant": "t2",
+      "body": null,
+      "status": 200,
+      "response": {
+        "subscriptions": [
+          {
+            "subscription_id": "tg-main",
+            "channel": "TELEGRAM",
+            "target": "-100123",
+            "kinds": [],
+            "min_severity": "INFO",
+            "strategy_ids": [],
+            "enabled": true,
+            "quiet_hours": null
+          }
+        ],
+        "configured_channels": [
+          "TELEGRAM",
+          "UI",
+          "WEBHOOK"
+        ],
+        "web_push_public_key": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/alerts/subscriptions/tg-main/test",
+      "tenant": "t1",
+      "body": null,
+      "status": 202,
+      "response": {
+        "delivery_id": "{delivery:0}",
+        "channel": "TELEGRAM",
+        "status": "PENDING",
+        "attempts": 0,
+        "last_error": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/alerts/deliveries/{delivery:0}",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": {
+        "delivery_id": "{delivery:0}",
+        "channel": "TELEGRAM",
+        "status": "PENDING",
+        "attempts": 0,
+        "last_error": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/alerts/deliveries/{delivery:0}",
+      "tenant": "t2",
+      "body": null,
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "notification delivery not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/alerts/subscriptions/mail-1/test",
+      "tenant": "t1",
+      "body": null,
+      "status": 422,
+      "response": {
+        "code": "UNSUPPORTED",
+        "message": "enable this destination and configure server credentials before sending a test",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/alerts/subscriptions/missing/test",
+      "tenant": "t1",
+      "body": null,
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "notification subscription not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/alerts/deliveries/dlv-missing",
+      "tenant": "t1",
+      "body": null,
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "notification delivery not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/alerts/subscriptions/mail-1",
+      "tenant": "t1",
+      "body": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/alerts/subscriptions/mail-1",
+      "tenant": "t1",
+      "body": null,
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "notification subscription not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/alerts/subscriptions/tg-main",
+      "tenant": "t2",
+      "body": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "GET",
+      "path": "/v1/script-alerts",
+      "tenant": null,
+      "body": null,
+      "status": 401,
+      "response": {
+        "code": "UNAUTHENTICATED",
+        "message": "Sign in to use this endpoint.",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": []
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 201,
+      "response": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:0}",
+        "created_at_ms": 1795538867250,
+        "last_processed_ms": 1795538867250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [
+          "tg-main",
+          "hook-1"
+        ]
+      },
+      "status": 201,
+      "response": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [
+          "tg-main",
+          "hook-1"
+        ],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:1}",
+        "created_at_ms": 1795538868250,
+        "last_processed_ms": 1795538868250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 1,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "pin version 0 for built-in and plugin scripts and a positive version for your own scripts",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:price",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "this script role cannot publish alert conditions",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "level": 1
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "builtin:channel has no input level",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [
+          "tg-main",
+          "mail-1"
+        ]
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "select only owned external notification subscriptions",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "surprise": true
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.surprise",
+            "message": "Extra inputs are not permitted"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 1,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.history_bars",
+            "message": "Input should be greater than or equal to 2"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:nothing",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "script builtin:nothing is not installed",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/script-alerts/{job:0}",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 30,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [
+          "hook-1"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [
+          "hook-1"
+        ],
+        "enabled": false,
+        "history_bars": 30,
+        "job_id": "{job:0}",
+        "created_at_ms": 1795538867250,
+        "last_processed_ms": 1795538876250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/script-alerts/{job:0}",
+      "tenant": "t2",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "owned script job not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/script-alerts/missing",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        }
+      },
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "owned script job not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": [
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [
+            "tg-main",
+            "hook-1"
+          ],
+          "enabled": false,
+          "history_bars": 20,
+          "job_id": "{job:1}",
+          "created_at_ms": 1795538868250,
+          "last_processed_ms": 1795538868250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel"
+        },
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [
+            "hook-1"
+          ],
+          "enabled": false,
+          "history_bars": 30,
+          "job_id": "{job:0}",
+          "created_at_ms": 1795538867250,
+          "last_processed_ms": 1795538876250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/script-alerts",
+      "tenant": "t2",
+      "body": null,
+      "status": 200,
+      "response": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/script-alerts/{job:1}",
+      "tenant": "t2",
+      "body": null,
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "owned script job not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/script-alerts/{job:1}",
+      "tenant": "t1",
+      "body": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/script-alerts/{job:1}",
+      "tenant": "t1",
+      "body": null,
+      "status": 404,
+      "response": {
+        "code": "NOT_FOUND",
+        "message": "owned script job not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": [
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [
+            "hook-1"
+          ],
+          "enabled": false,
+          "history_bars": 30,
+          "job_id": "{job:0}",
+          "created_at_ms": 1795538867250,
+          "last_processed_ms": 1795538876250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel"
+        }
+      ]
+    }
+  ]
+}

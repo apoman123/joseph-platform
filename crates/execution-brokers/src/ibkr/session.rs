@@ -85,6 +85,9 @@ pub enum ConnState {
 pub enum Emitted {
     /// `orderStatusEvent(trade)`.
     Status(TradeRef),
+    /// `openOrderEvent(trade)`: an `openOrder` outside an open-orders
+    /// request, such as IBKR's echo of a modification.
+    OpenOrder(TradeRef),
     /// `execDetailsEvent(trade, fill)`.
     Exec(TradeRef, FillRef),
     /// `commissionReportEvent(trade, fill, report)`.
@@ -433,7 +436,7 @@ impl Session {
                 contract,
                 order,
                 status,
-            } => self.on_open_order(order_id, contract, *order, status),
+            } => out.extend(self.on_open_order(order_id, contract, *order, status)),
             Incoming::OpenOrderEnd => self.end_request(ReqKey::OpenOrders),
             Incoming::CompletedOrder {
                 contract,
@@ -519,14 +522,16 @@ impl Session {
         out
     }
 
-    /// `Wrapper.openOrder`: updates a known trade or creates one.
+    /// `Wrapper.openOrder`: updates a known trade or creates one; outside
+    /// an open-orders request `openOrderEvent` fires.
     fn on_open_order(
         &mut self,
         order_id: i64,
         contract: Contract,
         mut order: Order,
         status: String,
-    ) {
+    ) -> Vec<Emitted> {
+        let mut out = Vec::new();
         if order.get("whatIf").truthy() {
             // A what-if answer; the adapter never sends what-if orders.
         } else {
@@ -564,9 +569,15 @@ impl Session {
                 self.trades.insert(key, Arc::clone(&trade));
                 trade
             };
-            self.perm_to_trade.entry(perm_id).or_insert(trade);
+            self.perm_to_trade
+                .entry(perm_id)
+                .or_insert_with(|| Arc::clone(&trade));
+            if !self.is_request(ReqKey::OpenOrders) {
+                out.push(Emitted::OpenOrder(trade));
+            }
         }
         self.update_req_id(order_id + 1);
+        out
     }
 
     /// `Wrapper.completedOrder`: records a finished order unless its

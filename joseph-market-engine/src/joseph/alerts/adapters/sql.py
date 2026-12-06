@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
@@ -211,7 +212,11 @@ class SqlOutbox:
         return True
 
     def due(
-        self, now_ms: int, limit: int, lease_ms: int
+        self,
+        now_ms: int,
+        limit: int,
+        lease_ms: int,
+        channels: Collection[str] | None = None,
     ) -> Sequence[model.DeliveryRecord]:
         """Claims due deliveries inside one transaction.
 
@@ -223,16 +228,23 @@ class SqlOutbox:
             now_ms: Current time in UTC epoch ms.
             limit: Maximum records.
             lease_ms: Lease duration in ms.
+            channels: Channel names to claim; ``None`` claims every channel.
+                Deliveries on other channels stay pending and untouched.
 
         Returns:
             Claimed records as read before the lease, oldest due first.
         """
+        if channels is not None and not channels:
+            return []
+        conditions = [
+            OUTBOX.c.status == model.DeliveryStatus.PENDING.value,
+            OUTBOX.c.next_attempt_ms <= now_ms,
+        ]
+        if channels is not None:
+            conditions.append(OUTBOX.c.channel.in_(sorted(channels)))
         query = (
             sa.select(OUTBOX)
-            .where(
-                OUTBOX.c.status == model.DeliveryStatus.PENDING.value,
-                OUTBOX.c.next_attempt_ms <= now_ms,
-            )
+            .where(*conditions)
             .order_by(
                 OUTBOX.c.next_attempt_ms,
                 OUTBOX.c.created_at_ms,
@@ -478,10 +490,13 @@ class SqlSubscriptionRepository:
             tenant_id: Owning tenant.
 
         Returns:
-            The tenant's subscriptions in no particular order.
+            The tenant's subscriptions ordered by storage key, the order
+            the Rust Market service lists them in.
         """
-        query = sa.select(SUBSCRIPTIONS.c.body_json).where(
-            SUBSCRIPTIONS.c.tenant_id == tenant_id
+        query = (
+            sa.select(SUBSCRIPTIONS.c.body_json)
+            .where(SUBSCRIPTIONS.c.tenant_id == tenant_id)
+            .order_by(SUBSCRIPTIONS.c.subscription_id)
         )
         with self.engine.connect() as conn:
             return [

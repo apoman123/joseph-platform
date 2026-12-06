@@ -721,10 +721,6 @@ impl Shared {
             OrderState::Rejected
         } else if ok {
             // A successful price or quantity update changes no state.
-            // Python records it as a failure ("UpdatePrice failed"), which
-            // turns every successful amendment into a CONFLICT once the
-            // callback arrives before the check; the port does not (see
-            // the crate README).
             return;
         } else {
             state.cancel_requested.remove(&cid);
