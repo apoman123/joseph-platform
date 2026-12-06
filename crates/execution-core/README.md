@@ -34,9 +34,14 @@ adapters are still to come.
 
 - **Decimals.** Money, prices and quantities are `rust_decimal::Decimal`
   and contract decimal strings on the wire (`decimals::fmt` matches
-  Python's `fmt`). Both sides divide with 28 significant digits; a
-  repeating quotient (e.g. a price-band deviation shown in a risk check's
-  `observed` text) can differ in its last digit.
+  Python's `fmt`). Stored and served quotients (average fill and entry
+  prices, position and preview margins) are computed with
+  `decimals::py_div`, `py_mul` and `py_add`, Python's default context:
+  every step rounds half-even to 28 significant digits, so both services
+  write and return the same text. Plain `Decimal` division keeps 28
+  decimal places instead; where it remains (e.g. a price-band deviation
+  shown in a risk check's `observed` text) a repeating quotient can differ
+  in its last digits.
 - **Ports are blocking.** Python awaits adapters with `wait_for`; here an
   adapter reports a timed-out call as `ExecutionError::adapter_timeout`
   (`is_timeout`), a refused-before-send call as `adapter_unavailable`

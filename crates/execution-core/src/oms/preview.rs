@@ -187,7 +187,7 @@ pub fn estimate(
     let margin = if request.reduce_only {
         Decimal::ZERO
     } else {
-        notional / request.leverage + fee
+        decimals::py_add(decimals::py_div(notional, request.leverage), fee)
     };
     Estimates {
         reference_price: Some(reference),

@@ -7,7 +7,7 @@
 
 use rust_decimal::Decimal;
 
-use crate::decimals::HUNDRED;
+use crate::decimals::{HUNDRED, py_add, py_div, py_mul};
 use crate::enums::{AssetClass, FeedState, InstrumentStatus, OrderSide};
 
 /// Calendar id of markets that never close (contract `CalendarId`).
@@ -223,10 +223,10 @@ impl BookView {
         let mut cost = Decimal::ZERO;
         for (price, size) in self.levels(side) {
             let take = remaining.min(*size);
-            cost += take * *price;
+            cost = py_add(cost, py_mul(take, *price));
             remaining -= take;
             if remaining <= Decimal::ZERO {
-                return Some(cost / quantity);
+                return Some(py_div(cost, quantity));
             }
         }
         None
