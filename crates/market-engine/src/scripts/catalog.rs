@@ -145,6 +145,15 @@ fn py_str(value: &Value) -> String {
     }
 }
 
+/// Returns whether two JSON values are equal like the decoded Python
+/// values: numbers by value (`10.0 == 10`), the rest structurally.
+fn same_value(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        _ => left == right,
+    }
+}
+
 /// Validates `overrides` of the declared inputs of `entry` (Python
 /// `jobs.check_inputs`): every name declared, booleans for booleans,
 /// numbers for numbers, numbers within bounds and values among the options.
@@ -182,7 +191,7 @@ pub fn check_inputs(entry: &CatalogEntry, overrides: &Map<String, Value>) -> Res
             }
         }
         if let Some(options) = spec["options"].as_array()
-            && !options.contains(value)
+            && !options.iter().any(|option| same_value(option, value))
         {
             let listed: Vec<String> = options.iter().map(py_str).collect();
             return Err(V1Error::validation(format!(

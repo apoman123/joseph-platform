@@ -539,6 +539,17 @@ fn env_flag(name: &str, default: bool) -> bool {
     }
 }
 
+/// Returns the interval in seconds of variable `name`, `default` when unset
+/// and at least `minimum`, as the Python settings bound it; a value that is
+/// not a finite number is a configuration error.
+fn interval(name: &str, default: f64, minimum: f64) -> Result<Duration, Box<dyn Error>> {
+    let seconds: f64 = env_or(name, default)?;
+    if !seconds.is_finite() {
+        return Err(format!("{name} must be a finite number of seconds").into());
+    }
+    Ok(Duration::from_secs_f64(seconds.max(minimum)))
+}
+
 /// Reads the scripts settings: `JOSEPH_RUST_PYTHON_WORKER` (a JSON array,
 /// the command that starts the Market service's Python interpreter) enables
 /// the scripts API; the rest are the Python service's variables. Returns
@@ -565,13 +576,9 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
             timeout: seconds("JOSEPH_RUST_SCRIPT_TIMEOUT_S", 60, 1)?,
             startup: seconds("JOSEPH_RUST_SCRIPT_STARTUP_S", 120, 1)?,
         },
-        strategy_interval: Duration::from_secs_f64(
-            env_or("JOSEPH_STRATEGY_INTERVAL_S", 10.0_f64)?.max(0.1),
-        ),
+        strategy_interval: interval("JOSEPH_STRATEGY_INTERVAL_S", 10.0, 1.0)?,
         activations_enabled: env_flag("JOSEPH_STRATEGY_ACTIVATIONS_ENABLED", true),
-        alert_interval: Duration::from_secs_f64(
-            env_or("JOSEPH_ALERT_INTERVAL_S", 2.0_f64)?.max(0.1),
-        ),
+        alert_interval: interval("JOSEPH_ALERT_INTERVAL_S", 2.0, 0.5)?,
         execution_url: nonempty("JOSEPH_EXECUTION_URL"),
         service_token: nonempty("JOSEPH_SERVICE_TOKEN"),
         forward_signals: env_flag("JOSEPH_FORWARD_SIGNALS", true),

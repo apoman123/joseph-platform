@@ -10,7 +10,7 @@
 //! per line on standard input and output; see the driver.
 //!
 //! A worker handles one request at a time and stops a run that exceeds the
-//! time limit itself (`TimeoutError`). A worker that does not answer within
+//! time limit itself (`Expired`). A worker that does not answer within
 //! a grace period after the limit, sends a reply that is too large or
 //! malformed, or exits is killed; the next request starts a new one. Workers
 //! share the service's process group, so stopping the group stops them, and
@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use std::{
     process::Stdio,
     sync::{
-        Mutex, PoisonError,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -176,47 +176,28 @@ impl Worker {
     }
 }
 
-/// Bounded pool of Python worker processes.
-pub struct WorkerPool {
+/// Shared state of the pool, owned by the request tasks.
+struct Shared {
     /// Settings.
     settings: WorkerSettings,
     /// Idle workers.
     idle: Mutex<Vec<Worker>>,
     /// One permit per process.
-    permits: Semaphore,
-    /// Request ids.
-    next_id: AtomicU64,
+    permits: Arc<Semaphore>,
 }
 
-impl WorkerPool {
-    /// Creates a pool with `settings`; workers start on first use.
-    pub fn new(settings: WorkerSettings) -> Self {
-        let processes = settings.processes.clamp(1, 32);
-        Self {
-            settings,
-            idle: Mutex::new(Vec::new()),
-            permits: Semaphore::new(processes),
-            next_id: AtomicU64::new(1),
-        }
+impl Shared {
+    /// Returns `worker` to the idle list.
+    fn release(&self, worker: Worker) {
+        self.idle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(worker);
     }
 
-    /// Sends `op` with `fields` to a worker and returns its result.
-    pub async fn request(&self, op: &str, fields: Value) -> Result<Value, WorkerError> {
-        let mut message = json!({"id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": op});
-        if let (Some(target), Value::Object(extra)) = (message.as_object_mut(), fields) {
-            target.extend(extra);
-        }
-        let mut text = serde_json::to_vec(&message)
-            .map_err(|_| WorkerError::Script("ValueError: inputs are not JSON".into()))?;
-        if text.len() > MAX_REQUEST_BYTES {
-            return Err(WorkerError::TooLarge("script input is too large"));
-        }
-        text.push(b'\n');
-        let _permit = self
-            .permits
-            .acquire()
-            .await
-            .map_err(|_| WorkerError::Unavailable("the pool is closed".into()))?;
+    /// Runs one request line `text` on an idle or new worker. The worker is
+    /// returned to the idle list unless it failed or ran out of time.
+    async fn run(&self, text: Vec<u8>) -> Result<Value, WorkerError> {
         let idle = self
             .idle
             .lock()
@@ -243,12 +224,57 @@ impl WorkerPool {
             Err(_) => Err(WorkerError::Timeout(self.settings.timeout.as_secs())),
         }
     }
+}
 
-    /// Returns `worker` to the idle list.
-    fn release(&self, worker: Worker) {
-        self.idle
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(worker);
+/// Bounded pool of Python worker processes.
+///
+/// Each request runs in its own task that owns the worker, so a caller that
+/// goes away (a client disconnect, an aborted scan) never kills a worker in
+/// the middle of a run: the run finishes and the worker returns to the pool.
+pub struct WorkerPool {
+    /// State shared with the request tasks.
+    shared: Arc<Shared>,
+    /// Request ids.
+    next_id: AtomicU64,
+}
+
+impl WorkerPool {
+    /// Creates a pool with `settings`; workers start on first use.
+    pub fn new(settings: WorkerSettings) -> Self {
+        let processes = settings.processes.clamp(1, 32);
+        Self {
+            shared: Arc::new(Shared {
+                settings,
+                idle: Mutex::new(Vec::new()),
+                permits: Arc::new(Semaphore::new(processes)),
+            }),
+            next_id: AtomicU64::new(1),
+        }
+    }
+
+    /// Sends `op` with `fields` to a worker and returns its result.
+    pub async fn request(&self, op: &str, fields: Value) -> Result<Value, WorkerError> {
+        let mut message = json!({"id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": op});
+        if let (Some(target), Value::Object(extra)) = (message.as_object_mut(), fields) {
+            target.extend(extra);
+        }
+        let mut text = serde_json::to_vec(&message)
+            .map_err(|_| WorkerError::Script("ValueError: inputs are not JSON".into()))?;
+        if text.len() > MAX_REQUEST_BYTES {
+            return Err(WorkerError::TooLarge("script input is too large"));
+        }
+        text.push(b'\n');
+        let shared = self.shared.clone();
+        let task = tokio::spawn(async move {
+            let _permit = shared
+                .permits
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| WorkerError::Unavailable("the pool is closed".into()))?;
+            shared.run(text).await
+        });
+        task.await
+            .map_err(|_| WorkerError::Unavailable("the worker task failed".into()))?
     }
 }

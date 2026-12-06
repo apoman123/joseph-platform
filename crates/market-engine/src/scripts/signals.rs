@@ -334,7 +334,10 @@ pub async fn deliver_once(v1: &V1, http: &reqwest::Client) {
             }
             Err(err) => {
                 let dead = !err.retryable || attempts >= MAX_ATTEMPTS;
-                let delay = err.retry_after_ms.unwrap_or_else(|| backoff_ms(attempts));
+                let delay = err
+                    .retry_after_ms
+                    .filter(|ms| *ms > 0)
+                    .unwrap_or_else(|| backoff_ms(attempts));
                 eprintln!(
                     "delivery {} on {} failed (attempt {attempts}): {}",
                     record.delivery_id, record.channel, err.message

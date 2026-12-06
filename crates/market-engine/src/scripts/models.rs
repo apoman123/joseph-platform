@@ -84,6 +84,24 @@ pub fn valid_script_ref(id: &str) -> bool {
     slug(id, b"-", 62)
 }
 
+/// Rewrites the numbers in `value` the way pydantic stores decoded JSON:
+/// integers keep their digits, other numbers become the shortest float text
+/// (`2.50` → `2.5`, `1e3` → `1000.0`). Stored bodies then match what the
+/// Python service would write, so its compare-and-swap updates succeed on
+/// rows the Rust service wrote.
+pub fn normalize_numbers(value: &mut Value) {
+    match value {
+        Value::Number(number) if !(number.is_i64() || number.is_u64()) => {
+            if let Some(float) = number.as_f64().and_then(serde_json::Number::from_f64) {
+                *number = float;
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(normalize_numbers),
+        Value::Object(map) => map.values_mut().for_each(normalize_numbers),
+        _ => {}
+    }
+}
+
 /// Checks the Python `JsonInputs` bound: finite JSON of at most 64 KiB.
 pub fn check_inputs_size(inputs: &Map<String, Value>) -> Result<(), V1Error> {
     let size = serde_json::to_vec(inputs).map_or(usize::MAX, |text| text.len());
@@ -641,6 +659,15 @@ mod tests {
         assert!(valid_script_ref("my-script"));
         assert!(!valid_script_ref("Builtin:ema"));
         assert!(!valid_script_ref("plugin:x"));
+    }
+
+    /// Stores numbers as pydantic writes them back.
+    #[test]
+    fn normalizes_numbers_like_pydantic() {
+        let mut value: Value =
+            serde_json::from_str(r#"{"a":2.50,"b":[1e3,7],"c":"2.50"}"#).unwrap();
+        normalize_numbers(&mut value);
+        assert_eq!(value.to_string(), r#"{"a":2.5,"b":[1000.0,7],"c":"2.50"}"#);
     }
 
     /// Rejects unknown fields and wrong types like `extra=forbid, strict`.

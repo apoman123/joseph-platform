@@ -17,7 +17,7 @@ each request line with one reply line carrying the request ``id``:
   [...]}``: each script is the catalog ``describe()`` plus ``source``,
   ``periods`` and ``language``.
 * ``{"id", "op": "run", "script_id", "bundle", "timeout_s"}`` returns the
-  worker result of ``run_class``, raising ``TimeoutError`` past
+  worker result of ``run_class``, failing with ``Expired`` past
   ``timeout_s`` seconds.
 * ``{"id", "op": "ping"}`` returns ``{}``.
 
@@ -119,6 +119,14 @@ def _describe(entry: Any) -> dict[str, Any]:
     }
 
 
+class Expired(BaseException):
+    """A run exceeded its time limit.
+
+    A ``BaseException``, so the per-symbol ``except Exception`` of filter
+    scans in ``run_class`` cannot swallow it and keep running.
+    """
+
+
 def _expired(signum: int, frame: Any) -> None:
     """Stops a run that exceeded its time limit.
 
@@ -127,10 +135,10 @@ def _expired(signum: int, frame: Any) -> None:
         frame: Interrupted frame (unused).
 
     Raises:
-        TimeoutError: Always.
+        Expired: Always.
     """
     del signum, frame
-    raise TimeoutError("script run exceeded its time limit")
+    raise Expired("script run exceeded its time limit")
 
 
 def main() -> int:
@@ -193,7 +201,7 @@ def main() -> int:
                 result = {}
             else:
                 raise ValueError(f"unknown op {op!r}")
-        except Exception as exc:  # noqa: BLE001 - Reported to the host.
+        except (Exception, Expired) as exc:  # noqa: BLE001 - Reported to the host.
             _reply(
                 protocol,
                 {

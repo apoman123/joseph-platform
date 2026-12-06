@@ -388,8 +388,12 @@ pub async fn create(
     principal: &Principal,
     body: &[u8],
 ) -> Result<StrategyActivation, V1Error> {
-    let request: StrategyActivationInput = super::models::parse_body(body)?;
+    let mut request: StrategyActivationInput = super::models::parse_body(body)?;
     request.validate()?;
+    request
+        .inputs
+        .values_mut()
+        .for_each(super::models::normalize_numbers);
     let entry = check(host, principal, &request)?;
     let store = store(host)?;
     let now = v1.clock.now_ms() as i64;

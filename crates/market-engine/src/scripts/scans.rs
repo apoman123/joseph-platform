@@ -34,14 +34,44 @@ const MAX_RUNNING: usize = 4;
 /// Snapshot age at which a filter's snapshot is stale.
 const STALE_MS: u64 = 60_000;
 
-/// Running scan tasks by job id.
+/// Running scan tasks by job id: a slot is reserved before the job is
+/// stored and holds the task's abort handle once it runs.
 #[derive(Default)]
-pub struct ScanTasks(Mutex<HashMap<String, AbortHandle>>);
+pub struct ScanTasks(Mutex<HashMap<String, Option<AbortHandle>>>);
 
 impl ScanTasks {
     /// Locks the task map.
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, AbortHandle>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Option<AbortHandle>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reserves the slot of `job_id`, or refuses a fifth running scan.
+    fn reserve(&self, job_id: &str) -> Result<(), V1Error> {
+        let mut tasks = self.lock();
+        if tasks.len() >= MAX_RUNNING {
+            return Err(V1Error::conflict(
+                "four scans are already running; wait or cancel one",
+            ));
+        }
+        tasks.insert(job_id.to_owned(), None);
+        Ok(())
+    }
+}
+
+/// Frees a scan's slot when its task ends, panics or is aborted.
+struct Slot {
+    /// Services holding the task map.
+    v1: Arc<V1>,
+    /// Job id.
+    job_id: String,
+}
+
+impl Drop for Slot {
+    /// Removes the slot.
+    fn drop(&mut self) {
+        if let Some(host) = self.v1.scripts.as_ref() {
+            host.scans.lock().remove(&self.job_id);
+        }
     }
 }
 
@@ -296,6 +326,9 @@ fn resolve_filters<'a>(
             check_inputs(entry, &condition.inputs)?;
             let mut inputs = entry.defaults();
             inputs.extend(condition.inputs.clone());
+            inputs
+                .values_mut()
+                .for_each(super::models::normalize_numbers);
             Ok(Filter { entry, inputs })
         })
         .collect()
@@ -318,11 +351,12 @@ pub async fn submit(
     let tf = validate(&request)?;
     require_write(principal)?;
     let filters = resolve_filters(host, script_id, &request)?;
-    if host.scans.lock().len() >= MAX_RUNNING {
-        return Err(V1Error::conflict(
-            "four scans are already running; wait or cancel one",
-        ));
-    }
+    let job_id = ids_hex(32);
+    host.scans.reserve(&job_id)?;
+    let slot = Slot {
+        v1: v1.clone(),
+        job_id: job_id.clone(),
+    };
     let pins: Vec<ScanConditionPin> = filters
         .iter()
         .map(|filter| ScanConditionPin {
@@ -334,7 +368,7 @@ pub async fn submit(
         })
         .collect();
     let job = ScanJob {
-        job_id: ids_hex(32),
+        job_id,
         script_id: pins[0].script_id.clone(),
         version: pins[0].version,
         status: "pending".into(),
@@ -358,15 +392,14 @@ pub async fn submit(
         let job = job.clone();
         let tenant = principal.tenant_id.clone();
         async move {
-            run(&v1, &tenant, job.clone(), &request, tf).await;
-            if let Some(host) = v1.scripts.as_ref() {
-                host.scans.lock().remove(&job.job_id);
-            }
+            let _slot = slot;
+            run(&v1, &tenant, job, &request, tf).await;
         }
     });
-    host.scans
-        .lock()
-        .insert(job.job_id.clone(), task.abort_handle());
+    // The slot is gone when the task already ended.
+    if let Some(handle) = host.scans.lock().get_mut(&job.job_id) {
+        *handle = Some(task.abort_handle());
+    }
     Ok(job)
 }
 
@@ -402,17 +435,25 @@ pub async fn cancel(
     job_id: &str,
 ) -> Result<ScanJob, V1Error> {
     require_write(principal)?;
-    let (mut job, text) = read(host, &principal.tenant_id, job_id).await?;
-    if matches!(job.status.as_str(), "pending" | "running") {
+    read(host, &principal.tenant_id, job_id).await?;
+    // Stop the task first, so it cannot write progress over the cancellation.
+    if let Some(Some(task)) = host.scans.lock().remove(job_id) {
+        task.abort();
+    }
+    loop {
+        let (mut job, text) = read(host, &principal.tenant_id, job_id).await?;
+        if !matches!(job.status.as_str(), "pending" | "running") {
+            return Ok(job);
+        }
         job.status = "cancelled".into();
-        let _ = store(host)?
+        if store(host)?
             .replace_body(BodyTable::ScriptJobs, &job.row(&principal.tenant_id), &text)
-            .await;
-        if let Some(task) = host.scans.lock().remove(job_id) {
-            task.abort();
+            .await
+            .map_err(super::activations::internal)?
+        {
+            return Ok(job);
         }
     }
-    Ok(job)
 }
 
 /// Stores `job` over `previous`; false when the row changed (cancelled).
