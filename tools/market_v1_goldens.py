@@ -6,9 +6,9 @@ r"""Records Python Market v1 responses as goldens for the Rust service.
 Runs the existing Python Market application in process with the recorded
 Binance USD-M fixtures (no network) and a fixed clock, then writes the
 responses of ``/v1/instruments``, ``/v1/market/snapshot`` and ``/v1/candles``
-request cases, plus serializer round-trip fixtures, under
-``crates/market-engine/fixtures/v1/``. Trace IDs are removed from error
-bodies because they are random per request.
+request cases (including ``10m`` bars the engine folds from ``5m``), plus
+serializer round-trip fixtures, under ``crates/market-engine/fixtures/v1/``.
+Trace IDs are removed from error bodies because they are random per request.
 
 It also records the deterministic DEMO venue (``mock``) at two fixed clocks,
 one inside an XNYS session and one on a weekend, in ``demo-venue.json``:
@@ -22,6 +22,9 @@ validation, library pins, imports, archiving and the refusals of tenant
 source, the catalog, a run, a batch and the NDJSON batch stream (its frames
 sorted by index). ``created_at_ms`` (wall time) and ``etag`` (a hash of each
 service's own encoding) are left out.
+
+It records the static capabilities of the keyless crypto venues as well
+(``venue-capabilities.json``), which the Rust ``/v1/venues`` lists.
 
 Run from the repository root::
 
@@ -106,6 +109,24 @@ CANDLE_CASES = [
     {"instrument_id": "okx:spot:BTC-USDT", "tf": "5m"},
 ]
 """Error cases of ``/v1/candles``; the success case is perpetual-5m-v1.json."""
+
+AGGREGATED_CASES = [
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "10m",
+        "from_ms": "1795276800000",
+        "to_ms": "1795277700000",
+    },
+    {
+        "instrument_id": "binance:perp:BTCUSDT",
+        "tf": "10m",
+        "from_ms": "1795276800000",
+        "to_ms": "1795277700000",
+        "limit": "1",
+    },
+]
+"""Cases of ``/v1/candles`` at ``10m``, which Binance does not publish: the
+engine folds the recorded ``5m`` klines (the only ones the fixture serves)."""
 
 
 def _fixture(name: str) -> Any:
@@ -272,6 +293,18 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1d", "limit": "10"}),
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1w", "limit": "4"}),
     ("/v1/candles", {"instrument_id": _BTC, "tf": "1M", "limit": "3"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "10m", "limit": "30"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "45m", "limit": "20"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "1s", "limit": "120"}),
+    ("/v1/candles", {"instrument_id": _BTC, "tf": "5s", "limit": "60"}),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:ETHUSD", "tf": "15s", "limit": "40"},
+    ),
+    (
+        "/v1/candles",
+        {"instrument_id": "mock:perp:SOLUSD", "tf": "30s", "limit": "30"},
+    ),
     (
         "/v1/candles",
         {
@@ -295,6 +328,10 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1d", "limit": "10"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1w", "limit": "3"}),
     ("/v1/candles", {"instrument_id": _ACME, "tf": "1M", "limit": "2"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "10m", "limit": "12"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "45m", "limit": "10"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "1s", "limit": "90"}),
+    ("/v1/candles", {"instrument_id": _ACME, "tf": "15s", "limit": "40"}),
     ("/v1/market/snapshot", {"instrument_id": _BTC}),
     ("/v1/market/snapshot", {"instrument_id": "mock:perp:ETHUSD"}),
     ("/v1/market/snapshot", {"instrument_id": "mock:perp:SOLUSD"}),
@@ -303,6 +340,42 @@ DEMO_CASES: list[tuple[str, dict[str, str]]] = [
     ("/v1/market/orderbook", {"instrument_id": _ACME, "depth": "5"}),
 ]
 """Request cases of the DEMO venue goldens, at every clock."""
+
+
+CRYPTO_VENUES = (
+    "binance,bybit,okx,coinbase,kraken,hyperliquid,bitget,deriv,mexc,lighter"
+)
+"""Keyless venues whose static capabilities the Rust ``/v1/venues`` reuses."""
+
+
+def build_venue_capabilities() -> list[object]:
+    """Records the contract capabilities of every keyless crypto venue.
+
+    The venues are built offline (every request answers 503) without trade
+    recording, so only the adapters' static capabilities and the engine's
+    aggregated timeframes appear; feed health is runtime state and is left
+    out.
+
+    Returns:
+        The ``capabilities`` object of each venue in configuration order.
+    """
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": CRYPTO_VENUES,
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+        }
+    )
+    with respx.mock(assert_all_called=False) as routes:
+        routes.route().mock(return_value=httpx.Response(503))
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(NOW_MS)
+        )
+        app = bootstrap.create_application(container)
+        with testclient.TestClient(app) as client:
+            response = client.get("/v1/venues")
+            response.raise_for_status()
+            return [row["capabilities"] for row in response.json()["venues"]]
 
 
 def build_demo() -> dict[str, object]:
@@ -666,10 +739,15 @@ def build() -> dict[str, object]:
                 "candles-error-cases.json": _cases(
                     client, "/v1/candles", CANDLE_CASES
                 ),
+                "candles-aggregated-cases.json": _cases(
+                    client, "/v1/candles", AGGREGATED_CASES
+                ),
             }
     documents["candle-batch-split.json"] = _batch_roundtrip()
     documents["demo-venue.json"] = build_demo()
     documents["scripts-cases.json"] = build_scripts()
+
+    documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {
         "now_ms": NOW_MS,
         "stale_after_ms": settings.snapshot_stale_after_ms,

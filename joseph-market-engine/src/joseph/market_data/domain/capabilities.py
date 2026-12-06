@@ -86,6 +86,9 @@ class VenueCapabilities:
         requires_credentials: The data source needs an API key.
         credentials_configured: Whether that key is configured on this
             deployment (always True when none is required).
+        settle_ms: How long after its end a REST bar may still change at
+            the venue (polled venues whose REST candles lag); such a bar is
+            neither final nor a gap until then. Not part of the contract.
     """
 
     venue: instruments.Venue
@@ -101,6 +104,7 @@ class VenueCapabilities:
     data_delay_ms: int | None = None
     requires_credentials: bool = False
     credentials_configured: bool = True
+    settle_ms: int = 0
 
     def __post_init__(self) -> None:
         """Validates that derived timeframes are declared timeframes.

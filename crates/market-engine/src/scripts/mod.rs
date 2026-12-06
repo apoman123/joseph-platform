@@ -769,23 +769,8 @@ pub fn source_bars(batch: &CandleBatch, request: &ScriptRun) -> SourceBars {
 /// Returns the nominal length of `tf` in milliseconds (the longest month
 /// for `1M`), as Python's `duration_ms` orders timeframes.
 pub fn duration_ms(tf: Timeframe) -> u64 {
-    const MINUTE: u64 = 60_000;
-    match tf {
-        Timeframe::Minute => MINUTE,
-        Timeframe::ThreeMinutes => 3 * MINUTE,
-        Timeframe::FiveMinutes => 5 * MINUTE,
-        Timeframe::FifteenMinutes => 15 * MINUTE,
-        Timeframe::ThirtyMinutes => 30 * MINUTE,
-        Timeframe::Hour => 60 * MINUTE,
-        Timeframe::TwoHours => 120 * MINUTE,
-        Timeframe::FourHours => 240 * MINUTE,
-        Timeframe::SixHours => 360 * MINUTE,
-        Timeframe::EightHours => 480 * MINUTE,
-        Timeframe::TwelveHours => 720 * MINUTE,
-        Timeframe::Day => 1_440 * MINUTE,
-        Timeframe::Week => 7 * 1_440 * MINUTE,
-        Timeframe::Month => 31 * 1_440 * MINUTE,
-    }
+    // A month counts as its longest length, 31 days.
+    tf.duration_ms().unwrap_or(31 * 86_400_000)
 }
 
 /// Picks the lower timeframe of an `auto` intrabar request (Python

@@ -12,8 +12,8 @@
 use crate::{
     http::{self, MAX_RESPONSE_BYTES},
     normalize::{
-        Ohlcv, Receipt, candle, exact_decimal, number_decimal, rest_final, rfc3339_ms,
-        seconds_to_ms,
+        Ohlcv, Receipt, candle, exact_decimal, number_decimal, rfc3339_ms, seconds_to_ms,
+        settled_final,
     },
     ws,
 };
@@ -23,7 +23,8 @@ use joseph_contracts::{
     Candle, FeedState, Instrument, MarketType, Source, Timeframe, Transport, Venue,
 };
 use joseph_market_core::{
-    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError, Series,
+    CandleStream, Capabilities, Clock, HistoryWindow, LiveMode, MarketDataPort, MarketError,
+    POLL_SETTLE_MS, Series,
 };
 use serde::Deserialize;
 use serde_json::{Number, Value};
@@ -254,6 +255,11 @@ impl MarketDataPort for Kraken {
         })
     }
 
+    /// Returns [`POLL_SETTLE_MS`]: the venue's REST candles lag the bar's end.
+    fn settle_ms(&self, _instrument: &Instrument) -> u64 {
+        POLL_SETTLE_MS
+    }
+
     /// Reports live REST provenance for Kraken history.
     fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
         (FeedState::Live, REST)
@@ -335,7 +341,7 @@ pub(crate) fn parse_ohlc(
                     feed_state: FeedState::Live,
                     received_at_ms: now_ms,
                     event_ts_ms: None,
-                    is_final: rest_final(end_ms, now_ms),
+                    is_final: settled_final(end_ms, now_ms),
                 },
             )
         })

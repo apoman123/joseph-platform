@@ -222,6 +222,17 @@ class OrderBookHub:
         """
         return (instrument.venue, instrument.market_type) in self._feeds
 
+    def serves_venue(self, venue: instruments.Venue) -> bool:
+        """Returns whether a feed is routed for any market type of a venue.
+
+        Args:
+            venue: Venue.
+
+        Returns:
+            Whether the hub serves a live book of the venue.
+        """
+        return any(routed is venue for routed, _ in self._feeds)
+
     @property
     def live_feeds(self) -> int:
         """Number of instruments with a running live feed."""

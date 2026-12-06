@@ -46,7 +46,9 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_FRED_API_KEY` | Unset | FRED key for the `treasury:rate:FRED_*` series, or `JOSEPH_FRED_API_KEY_FILE`. |
 | `JOSEPH_YAHOO_ENABLED` | `false` | Opt in to Yahoo Finance: keyless, delayed and, by Yahoo's API terms, for personal, non-commercial use only. Serves the US routes when no Alpaca keys are set, the `nse` venue, the private S&P 500 board and, without the Upstox files, the NIFTY 500 board. Needs `live` mode on loopback. `1`, `true`, `yes` or `on` enable it. See [Yahoo](#yahoo-opt-in-delayed). |
 | `JOSEPH_RUST_DATABASE_URL` | Unset | Market store for the candle cache and the instrument catalog. Unset keeps history in memory. See [Storage](#storage). |
-| `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. Rows that are not contract instruments (Binance lists perpetuals named in Chinese characters, outside the ID alphabet) are skipped and named on stderr. The fixture source embeds a Binance catalog. |
+| `JOSEPH_RUST_CANDLE_MEMORY_BARS` | `250000` | With a store: most closed bars of recent windows kept in process memory across all series (least recently used series are evicted first); `0` reads every closed window from the store. See [Storage](#storage). |
+| `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. Rows that are not contract instruments (Binance lists perpetuals named in Chinese characters, outside the ID alphabet) are skipped and named on stderr. In live mode it is only the seed: the refresh below replaces each venue's rows once the venue answers. The fixture source embeds a Binance catalog. |
+| `JOSEPH_RUST_INSTRUMENT_REFRESH_S` | `60` | Live mode only: seconds between instrument refresh rounds, as the Python registry's maintenance loop. Each round lists, with a 20-second limit, every enabled venue with a Rust listing (Binance USDⓈ-M, Bybit, OKX, Coinbase, Kraken, Hyperliquid with its HIP-3 dexes) that was listed more than five minutes ago (Python's `INSTRUMENT_TTL_MS`) or whose last listing failed, and replaces that venue's catalog rows (in the store when one is configured). A failing venue keeps its rows; IDs outside the contract alphabet are skipped and named on stderr. `0` turns the refresh off, for offline runs. |
 | `JOSEPH_RUST_DEV_TOKENS` | Unset | Comma-separated `token:tenant:user` bearer tokens, in the format of the Market service's `JOSEPH_DEV_TOKENS`. |
 | `JOSEPH_RUST_REQUIRE_AUTH` | Off | Set to `true` to require a bearer token on every `/v1/` and `/internal/` route and the market stream. Requires `JOSEPH_RUST_DEV_TOKENS`. |
 | `JOSEPH_RUST_PYTHON_WORKER` | Unset | JSON array: the command that starts the Market service's Python interpreter, such as `["joseph-market-engine/.venv/bin/python"]` or `["uv", "run", "--frozen", "--project", "joseph-market-engine", "python"]`. Enables the [scripts API](#scripts-api). |
@@ -70,8 +72,29 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 
 A router sends each series to the adapter for its venue and market type.
 Instrument IDs use Joseph's `{venue}:{market_type}:{venue_market_id}` form and
-match the IDs of the Market service. An unrouted venue, a malformed native ID
-or a timeframe the venue does not publish returns `VALIDATION_FAILED`.
+match the IDs of the Market service. An unrouted venue or a malformed native
+ID returns `VALIDATION_FAILED`.
+
+A timeframe of one minute or longer that a crypto venue does not publish is
+folded from the longest native timeframe that tiles it, as the Market service
+does (`DerivedBarsAdapter`): Coinbase `4h` from `1h`; Binance `10m`, `45m` and
+`8h` from `5m`, `15m` and `4h`; Kraken `1w` from `1d`; and so on. A folded bar
+opens with its first child and closes with its last, takes the extreme high
+and low, sums the volumes (quote turnover, trade count and taker buy volume
+only when every child has them) and is final once its span has ended and
+every child is final. A period missing a closed child bar is a gap, not a
+guess. Folded bars are labelled with the child timeframe, such as
+`coinbase.rest.agg1h`; the batch keeps the venue's label. The live stream
+seeds the current period's children over REST and folds the child stream.
+`/v1/venues` lists the folded timeframes under `aggregated_timeframes`. Any
+other timeframe the venue does not publish returns `VALIDATION_FAILED`.
+
+Coinbase and Kraken REST candles lag the bar's end (a Coinbase bar finalized
+at the minute boundary was revised six seconds later in the cutover
+rehearsal), so their REST bars are final only 15 seconds after their end, as
+in the Market service. Until then a bar is live: history batches do not
+report it as a gap, the cache serves it with the open bar, and stream
+recovery repairs only settled bars.
 
 | Venue | Instrument IDs | Timeframes | History page | Live updates |
 | --- | --- | --- | --- | --- |
@@ -257,11 +280,11 @@ define the shapes.
 
 | Route | Behavior |
 | --- | --- |
-| `GET /v1/instruments` | Searches the catalog by `venue`, `market_type`, `q` and `limit` (1–5,000, default 500). Exact base or native ID matches rank first, then base prefixes, status and venue order. The catalog comes from the market store or `JOSEPH_RUST_INSTRUMENTS_FILE`, because the Rust venues do not download instrument metadata yet. |
+| `GET /v1/instruments` | Searches the catalog by `venue`, `market_type`, `q` and `limit` (1–5,000, default 500). Exact base or native ID matches rank first, then base prefixes, status and venue order. The catalog comes from the market store or `JOSEPH_RUST_INSTRUMENTS_FILE` and, in live mode, is refreshed from the venues (`JOSEPH_RUST_INSTRUMENT_REFRESH_S`) with the Python adapters' parsing, checked against `tools/market_listing_goldens.py`. |
 | `GET /v1/candles` | Returns a `CandleBatch` with gaps and the price basis. `REPLAY` returns `MISSING_DATA`. A venue that is not enabled returns `NOT_FOUND`. |
 | `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. The last price and rolling 24-hour change, volume and turnover come from the newest 288 five-minute bars of the series. Book, mark, index, funding and open interest stay `null` until the venues have ticker adapters. The DEMO venue builds complete snapshots. |
 | `GET /v1/stream/market` | Serves the resumable market stream described below. |
-| `GET /v1/venues` | Returns a `VenueStatusList` of the venues that report capabilities and feed health. Only the DEMO venue reports them; the live adapters have no capability tables in Rust yet and are not listed. |
+| `GET /v1/venues` | Returns a `VenueStatusList`: the DEMO venue, or every enabled keyless crypto venue (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, Deriv, MEXC, Lighter). Each lists the Market service's description of the venue (`crates/market-engine/fixtures/v1/venue-capabilities.json`, recorded by `tools/market_v1_goldens.py`) with the market types, native, folded and seconds timeframes this service routes and serves, its live order book (`native_ws_book` and `book_snapshot` where the book router serves the venue; the Market service reports the same), and feed health derived like the Market service's: the worst open stream session, else the venue's REST calls (`DEGRADED` within a minute of an error or while polling, `STALE` after 30 seconds of silence on a stream). Exchange and rate venues are not listed yet. |
 | `GET /health` | Public liveness: `status`, `service`, `version`, `demo_only` and the feed state of each reporting venue under `venues`. |
 | `GET /metrics` | Public Prometheus text with the Market service's metric names and help texts; `joseph_http_requests_total` counts requests by route template (`unmatched` for unknown paths) and status. The feed lag, reconnect and revision series are registered but not yet fed by the Rust feeds. |
 
@@ -282,6 +305,32 @@ and `heartbeat` reports the newest sequence. The `signals` channel requires a
 The Rust service does not publish `feed_health` yet and answers it with
 `UNSUPPORTED`.
 
+### Seconds bars
+
+No crypto venue publishes sub-minute klines, so `1s`, `5s`, `15s` and `30s`
+bars are built from public trades, as the Python service builds them
+(`joseph_market_core::trade_bars`, a rule-for-rule port checked against the
+Python builder's output by `tools/trade_bar_vectors.py`). OHLC come from the
+trade prices, volume and quote turnover are sums, `trade_count` counts trade
+records (`null` where the venue aggregates fills), and taker buy volume sums
+the buyer-aggressed quantity (`null` when a trade's side is unknown). Bars
+exist only where the trades are known to be complete: quiet seconds between
+two trades become flat, zero-volume bars at the previous close, nothing is
+filled across an outage, before the first trade or after the last one, and
+the first bar of a stream without a backfill is partial and dropped.
+
+| Venue | History | Live | Labels |
+| --- | --- | --- | --- |
+| Binance USDⓈ-M perpetuals | `aggTrades` over REST, at most 5 requests a call, spaced 250 ms apart, reaching back 48 hours; only the fully covered part, at most the newest 10,000 bars, and the bar at the live edge stays open | `<symbol>@aggTrade`, primed from the previous bar over REST and backfilled after a reconnect | `binance.trades.rest`, `binance.trades` |
+| Hyperliquid | None: bars exist only from a live session; the rest of a window is a gap | `trades` subscription; its replay of recent trades proves continuity after a short reconnect | `hyperliquid.trades` |
+| DEMO | Synthetic trades | Synthetic trades on the clock | `mock.trades` |
+
+Binance spot symbols have no seconds bars, as in Python. A batch's `source`
+is `{venue}.trades` while a live session runs (or without a trade history)
+and `{venue}.trades.rest` otherwise. A live bar becomes final when a later
+trade arrives or when a frame (the venue's heartbeat reply counts) arrives
+1.5 seconds after its end; a late trade re-emits it as a revision.
+
 ### DEMO venue
 
 `JOSEPH_RUST_SOURCE=mock` serves the Market service's deterministic DEMO
@@ -296,10 +345,11 @@ stock), snapshots carry funding and open interest for the perpetuals and
 the latest completed session for the stock, order books are built around
 the snapshot, and the candle stream updates every second and closes bars on
 the clock. Every value is labeled `DEMO` with the source `mock`; the venue is
-never tradable live. The synthetic public trades and the seconds bars built
-from them are not ported, because the Rust service has no trade routes or
-seconds timeframes yet. The cross-service system tests run the Rust Market
-service on this venue.
+never tradable live. `10m` and `45m` bars are generated natively, and the
+venue synthesizes public trades per minute that add up exactly to the
+minute's bar, from which its `1s`, `5s`, `15s` and `30s` bars are folded
+(source `mock.trades`), all value for value as in Python. The
+cross-service system tests run the Rust Market service on this venue.
 
 ## Scripts API
 
@@ -433,11 +483,21 @@ accepts the Market service's SQLAlchemy forms, such as
 files use write-ahead logging and a 10-second busy timeout, like the Market
 service.
 
-History is read from the cache first. Closed bars are served from the
-store wherever its coverage proves them complete. The service fetches only the
-uncovered spans and the open bar from the venue and saves the final bars it
-receives. Final bars from the live stream are queued for saving, so a slow
-database never delays updates. A store failure falls back to the venue.
+History is read from the cache first. Closed bars of a recent window are
+served from process memory when it holds the whole closed part
+(`JOSEPH_RUST_CANDLE_MEMORY_BARS`), else from the store wherever its coverage
+proves them complete; the bars read are remembered. The service asks the
+venue, in one request like the Market service, for everything from the first
+uncovered bar on (through the open bar when that is stale too) and writes the
+final bars it receives behind the read. The
+open bar (and a bar whose venue data is still settling) comes from the live
+edge: the live stream keeps it current, and otherwise it is fetched again
+only once it is older than a twelfth of a bar, between one and ten seconds,
+or a bar has closed since, like the Market service's `edge_ttl_ms`.
+Concurrent requests for the same venue window share one venue request.
+Final bars from the live stream are remembered at once and queued for
+saving, so a slow database never delays updates. A store failure falls back
+to the venue.
 Cached series are separated by venue, timeframe, price adjustment and
 adjustment epoch. When a series moves to a new adjustment epoch, the service
 deletes its cached bars from earlier epochs before reading. Synthetic fixture

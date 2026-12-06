@@ -9,10 +9,21 @@
 //! US stock routes when no Alpaca keys are configured, the `nse` venue, the
 //! private S&P 500 board and, without the Upstox files, the NIFTY 500 board.
 //! A configured credentialed source always wins over Yahoo.
+//!
+//! With `JOSEPH_RUST_DATABASE_URL` the candle cache also keeps recent closed
+//! windows in memory, at most `JOSEPH_RUST_CANDLE_MEMORY_BARS` bars (250,000
+//! by default; 0 turns the memory off).
+//!
+//! In live mode the instrument catalog (seeded from
+//! `JOSEPH_RUST_INSTRUMENTS_FILE` or the store's cache) is refreshed from the
+//! venues like the Python registry: every `JOSEPH_RUST_INSTRUMENT_REFRESH_S`
+//! seconds (60 by default; 0 turns the refresh off) each venue listed more
+//! than five minutes ago, or whose last listing failed, is listed again.
 
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
-    BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    Aggregated, BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    seconds::SecondsBars,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
@@ -21,13 +32,16 @@ use joseph_market_engine::{
         V1Options,
         auth::{AuthPolicy, Authenticator, StaticTokens},
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
+        venues::VenueStatusPort,
     },
     app_with,
-    cache::{CachedMarketData, RawBasis},
+    cache::{self, CachedMarketData, RawBasis},
+    catalog::{self, CatalogRefresher, CatalogSink, SharedDirectory, StoreSink},
     choose, cors,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
+    venue_status::{LiveVenue, Tracked, VenueHealth},
     with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
 };
 use joseph_market_feeds::{
@@ -49,6 +63,14 @@ use joseph_market_feeds::{
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
 use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+
+/// The live router, its venues in list order and each venue's health with
+/// its routed market types.
+type LiveRoutes = (
+    MarketRouter,
+    Vec<Venue>,
+    Vec<(Arc<VenueHealth>, Vec<MarketType>)>,
+);
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
 const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken,hyperliquid";
@@ -87,6 +109,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut books = None;
     let mut venues = vec![Venue::Binance];
     let mut demo_venue = None;
+    let mut live_venues: Vec<Arc<dyn VenueStatusPort>> = Vec::new();
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -130,10 +153,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     None
                 };
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
-                let (router, routed) = live_router(&list, binance, yahoo, clock.clone())?;
+                let (router, routed, healths) = live_router(&list, binance, yahoo, clock.clone())?;
                 venues = routed;
-                books = Some(live_books(&list, clock.clone())?);
-                (clock, Arc::new(router), false)
+                let book_router = live_books(&list, clock.clone())?;
+                let booked: Vec<Venue> = book_router.routes().into_iter().map(|(v, _)| v).collect();
+                books = Some(book_router);
+                let router: Arc<dyn MarketDataPort> = Arc::new(router);
+                live_venues = healths
+                    .into_iter()
+                    .filter_map(|(health, market_types)| {
+                        let book = booked.contains(&health.venue());
+                        LiveVenue::new(health, market_types, router.clone())
+                            .map(|venue| venue.with_book(book))
+                    })
+                    .map(|venue| Arc::new(venue) as Arc<dyn VenueStatusPort>)
+                    .collect();
+                (clock, router, false)
             }
             _ => {
                 return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
@@ -150,17 +185,35 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let provider: Arc<dyn MarketDataPort> = match &store {
         // DEMO bars are a pure function of time; caching them adds nothing.
         Some(_) if demo_venue.is_some() => provider,
-        Some(store) => Arc::new(CachedMarketData::new(
-            provider,
-            store.clone(),
-            Arc::new(RawBasis),
-            clock.clone(),
-        )),
+        Some(store) => Arc::new(
+            CachedMarketData::new(provider, store.clone(), Arc::new(RawBasis), clock.clone())
+                .with_memory_bars(env_or(
+                    "JOSEPH_RUST_CANDLE_MEMORY_BARS",
+                    cache::DEFAULT_MEMORY_BARS,
+                )?),
+        ),
         None => provider,
+    };
+    // Timeframes a live venue does not publish are folded from shorter
+    // native bars above the cache, which then serves the child bars.
+    let provider: Arc<dyn MarketDataPort> = if fixture {
+        provider
+    } else {
+        Arc::new(Aggregated::new(provider, clock.clone()))
     };
     let instruments = match &demo_venue {
         Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
-        None => instrument_directory(store.as_ref(), fixture).await?,
+        None => {
+            let (directory, sink) = instrument_directory(store.as_ref(), fixture).await?;
+            // Live venues re-list their instruments like the Python registry.
+            let tick: u64 = env_or("JOSEPH_RUST_INSTRUMENT_REFRESH_S", 60)?;
+            if !fixture && tick > 0 {
+                let sources = catalog::live_sources(&venues, &clock)?;
+                Arc::new(CatalogRefresher::new(sources, sink, clock.clone()))
+                    .spawn(Duration::from_secs(tick));
+            }
+            directory
+        }
     };
     // The Terminal calls this service from its own origin, as it calls the
     // Python Market service (JOSEPH_CORS_ORIGINS, the same default).
@@ -174,8 +227,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map(|demo| demo as Arc<dyn joseph_market_engine::api::snapshot::SnapshotPort>),
         venue_status: demo_venue
             .clone()
-            .map(|demo| demo as Arc<dyn joseph_market_engine::api::venues::VenueStatusPort>)
+            .map(|demo| demo as Arc<dyn VenueStatusPort>)
             .into_iter()
+            .chain(live_venues)
             .collect(),
         stale_after_ms: match env::var("JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS") {
             Ok(value) => value.parse()?,
@@ -242,20 +296,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 /// Routes each venue in the comma-separated `venues` list to its public
 /// adapter, reusing `binance` and the optional opt-in `yahoo` source and
-/// timestamping data with `clock`. Returns the router and the venues in list
-/// order, or an error for an unknown, duplicate or empty list entry.
+/// timestamping data with `clock`. Every venue's provider records its feed
+/// health. Returns the router, the venues in list order and each venue's
+/// health with its routed market types, or an error for an unknown,
+/// duplicate or empty list entry.
 fn live_router(
     venues: &str,
     binance: Arc<Binance>,
     yahoo: Option<Arc<Yahoo>>,
     clock: Arc<dyn Clock>,
-) -> Result<(MarketRouter, Vec<Venue>), Box<dyn Error>> {
+) -> Result<LiveRoutes, Box<dyn Error>> {
     let mut router = MarketRouter::new();
     let mut shared = SharedSources {
         yahoo,
         ..SharedSources::default()
     };
     let mut seen = Vec::new();
+    let mut healths = Vec::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
             .parse()
@@ -265,10 +322,14 @@ fn live_router(
         }
         seen.push(venue);
         let routes: Vec<(MarketType, Arc<dyn MarketDataPort>)> = match venue {
-            Venue::Binance => vec![
-                (MarketType::Spot, binance.clone()),
-                (MarketType::Perp, binance.clone()),
-            ],
+            Venue::Binance => {
+                // Seconds bars of the perpetuals are built from aggTrades.
+                let binance = Arc::new(SecondsBars::new(binance.clone(), clock.clone()));
+                vec![
+                    (MarketType::Spot, binance.clone()),
+                    (MarketType::Perp, binance),
+                ]
+            }
             Venue::Bybit => {
                 let bybit = Arc::new(Bybit::new(BybitEndpoints::default(), clock.clone())?);
                 vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
@@ -291,10 +352,14 @@ fn live_router(
             )],
             Venue::Hyperliquid => vec![(
                 MarketType::Perp,
-                Arc::new(Hyperliquid::new(
-                    HyperliquidEndpoints::default(),
+                // Seconds bars are built from the live trade stream.
+                Arc::new(SecondsBars::new(
+                    Arc::new(Hyperliquid::new(
+                        HyperliquidEndpoints::default(),
+                        clock.clone(),
+                    )?),
                     clock.clone(),
-                )?),
+                )),
             )],
             Venue::Bitget => {
                 let bitget = Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?);
@@ -342,11 +407,20 @@ fn live_router(
             Venue::Treasury => vec![(MarketType::Rate, shared.treasury(&clock)?)],
             _ => return Err(format!("the Rust slice has no live adapter for {venue}").into()),
         };
+        let health = Arc::new(VenueHealth::new(
+            venue,
+            clock.clone(),
+            joseph_market_engine::api::DEFAULT_STALE_AFTER_MS,
+        ));
+        let mut market_types = Vec::new();
         for (market_type, provider) in routes {
-            router = router.route(venue, market_type, provider);
+            market_types.push(market_type);
+            let tracked = Arc::new(Tracked::new(provider, health.clone()));
+            router = router.route(venue, market_type, tracked);
         }
+        healths.push((health, market_types));
     }
-    Ok((router, seen))
+    Ok((router, seen, healths))
 }
 
 /// Builds the bearer-token policy from `JOSEPH_RUST_DEV_TOKENS` and
@@ -369,10 +443,11 @@ fn auth_policy() -> Result<AuthPolicy, Box<dyn Error>> {
 /// `JOSEPH_RUST_INSTRUMENTS_FILE`, else the embedded catalog in `fixture`
 /// mode. With a `store` the listings replace each venue's cached rows and
 /// the directory reads the cache; otherwise they are served from memory.
+/// Also returns the sink through which refreshed listings replace them.
 async fn instrument_directory(
     store: Option<&Arc<SqlStore>>,
     fixture: bool,
-) -> Result<Arc<dyn InstrumentDirectory>, Box<dyn Error>> {
+) -> Result<(Arc<dyn InstrumentDirectory>, Arc<dyn CatalogSink>), Box<dyn Error>> {
     let seed = match nonempty_path("JOSEPH_RUST_INSTRUMENTS_FILE") {
         Some(path) => {
             let (listings, skipped) =
@@ -390,7 +465,8 @@ async fn instrument_directory(
         None => None,
     };
     let Some(store) = store else {
-        return Ok(Arc::new(StaticDirectory::new(seed.unwrap_or_default())));
+        let directory = Arc::new(SharedDirectory::new(seed.unwrap_or_default()));
+        return Ok((directory.clone(), directory));
     };
     if let Some(listings) = seed {
         let mut by_venue: Vec<(Venue, Vec<CatalogEntry>)> = Vec::new();
@@ -407,7 +483,10 @@ async fn instrument_directory(
         }
     }
     let catalog: Arc<dyn InstrumentCatalog> = store.clone();
-    Ok(Arc::new(CatalogDirectory::new(catalog)))
+    Ok((
+        Arc::new(CatalogDirectory::new(catalog.clone())),
+        Arc::new(StoreSink(catalog)),
+    ))
 }
 
 /// Returns the live order-book settings, reading how long a book opened

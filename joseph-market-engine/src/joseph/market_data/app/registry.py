@@ -12,12 +12,15 @@ and never merges them. A venue that cannot be reached is reported in
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import Mapping
 
 from joseph.domain import errors as domain_errors
 from joseph.domain import instruments
 from joseph.market_data.app import ports
+
+_LOG = logging.getLogger(__name__)
 
 # Search rank of each status: tradable instruments first, delisted last.
 _STATUS_ORDER = {
@@ -57,6 +60,7 @@ class InstrumentRegistry:
         ] = {}
         self._warmup_started = 0.0
         self._maintenance: asyncio.Task[None] | None = None
+        self._skipped: set[str] = set()
 
     def start_warmup(self) -> None:
         """Starts background metadata loading and recovery.
@@ -118,12 +122,44 @@ class InstrumentRegistry:
         """
         try:
             async with asyncio.timeout(20):
-                return await self._adapters[venue].list_instruments()
+                rows = await self._adapters[venue].list_instruments()
         except TimeoutError as exc:
             raise domain_errors.VenueUnavailableError(
                 f"{venue.value} instrument discovery timed out; "
                 "retrying in background"
             ) from exc
+        return self._canonical(rows)
+
+    def _canonical(
+        self, rows: list[instruments.Instrument]
+    ) -> list[instruments.Instrument]:
+        """Keeps the instruments whose ids the contract accepts.
+
+        A venue may list a symbol outside the contract alphabet, such as a
+        Binance perpetual named in Chinese characters. The API could not
+        accept its id back, so it is left out of the catalog, like the Rust
+        Market service does, and named in the log once per process.
+
+        Args:
+            rows: Instruments as the adapter listed them.
+
+        Returns:
+            The rows with a contract ``InstrumentId``, in the same order.
+        """
+        kept: list[instruments.Instrument] = []
+        for row in rows:
+            if instruments.is_canonical(row.instrument_id):
+                kept.append(row)
+                continue
+            text = str(row.instrument_id)
+            if text not in self._skipped:
+                self._skipped.add(text)
+                _LOG.warning(
+                    "skipping instrument %r: its id is outside the contract "
+                    "InstrumentId pattern",
+                    text,
+                )
+        return kept
 
     async def _load(
         self, venue: instruments.Venue

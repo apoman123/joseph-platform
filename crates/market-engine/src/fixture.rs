@@ -71,7 +71,7 @@ impl MarketDataPort for FixtureFeed {
             ));
         }
         Ok(Capabilities {
-            timeframes: &Timeframe::ALL,
+            timeframes: &Timeframe::KLINES,
             history_page: 5_000,
             live: LiveMode::NativeWebSocket,
         })

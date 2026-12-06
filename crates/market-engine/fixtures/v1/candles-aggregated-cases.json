@@ -1,0 +1,115 @@
+[
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "10m",
+      "from_ms": "1795276800000",
+      "to_ms": "1795277700000"
+    },
+    "status": 200,
+    "body": {
+      "schema_version": 1,
+      "instrument_id": "binance:perp:BTCUSDT",
+      "timeframe": "10m",
+      "candles": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": "10m",
+          "start_ms": 1795276800000,
+          "end_ms": 1795277400000,
+          "open": "59910.3",
+          "high": "59959.6",
+          "low": "59785.6",
+          "close": "59812.9",
+          "base_volume": "1041.09",
+          "quote_turnover": "62315195.8034",
+          "trade_count": 36644,
+          "taker_buy_base_volume": "483.354",
+          "taker_buy_method": "taker",
+          "is_final": true,
+          "revision": 0,
+          "source": "binance.rest.agg5m",
+          "feed_state": "LIVE",
+          "received_at_ms": 1795277530000,
+          "event_ts_ms": null
+        },
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": "10m",
+          "start_ms": 1795277400000,
+          "end_ms": 1795278000000,
+          "open": "59812.9",
+          "high": "59887.9",
+          "low": "59758.3",
+          "close": "59802",
+          "base_volume": "257.166",
+          "quote_turnover": "15384560.9801",
+          "trade_count": 9503,
+          "taker_buy_base_volume": "119.124",
+          "taker_buy_method": "taker",
+          "is_final": false,
+          "revision": 0,
+          "source": "binance.rest.agg5m",
+          "feed_state": "LIVE",
+          "received_at_ms": 1795277530000,
+          "event_ts_ms": null
+        }
+      ],
+      "feed_state": "LIVE",
+      "source": "binance.rest",
+      "as_of_ms": 1795277530000,
+      "complete": true,
+      "gaps": [],
+      "price_adjustment": "RAW"
+    }
+  },
+  {
+    "query": {
+      "instrument_id": "binance:perp:BTCUSDT",
+      "tf": "10m",
+      "from_ms": "1795276800000",
+      "to_ms": "1795277700000",
+      "limit": "1"
+    },
+    "status": 200,
+    "body": {
+      "schema_version": 1,
+      "instrument_id": "binance:perp:BTCUSDT",
+      "timeframe": "10m",
+      "candles": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "timeframe": "10m",
+          "start_ms": 1795277400000,
+          "end_ms": 1795278000000,
+          "open": "59812.9",
+          "high": "59887.9",
+          "low": "59758.3",
+          "close": "59802",
+          "base_volume": "257.166",
+          "quote_turnover": "15384560.9801",
+          "trade_count": 9503,
+          "taker_buy_base_volume": "119.124",
+          "taker_buy_method": "taker",
+          "is_final": false,
+          "revision": 0,
+          "source": "binance.rest.agg5m",
+          "feed_state": "LIVE",
+          "received_at_ms": 1795277530000,
+          "event_ts_ms": null
+        }
+      ],
+      "feed_state": "LIVE",
+      "source": "binance.rest",
+      "as_of_ms": 1795277530000,
+      "complete": false,
+      "gaps": [
+        {
+          "from_ms": 1795276800000,
+          "to_ms": 1795277400000
+        }
+      ],
+      "price_adjustment": "RAW"
+    }
+  }
+]

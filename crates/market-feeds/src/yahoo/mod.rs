@@ -99,7 +99,7 @@ const QUOTE_BATCH: usize = 50;
 /// One civil day in milliseconds.
 const DAY_MS: u64 = 86_400_000;
 /// Every v1 timeframe from one minute to one month.
-const TIMEFRAMES: &[Timeframe] = &Timeframe::ALL;
+const TIMEFRAMES: &[Timeframe] = &Timeframe::KLINES;
 
 /// Locks `mutex`, recovering the data of a panicked holder.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -145,9 +145,19 @@ struct Native {
 /// Returns the Yahoo basis of `timeframe`.
 const fn native(timeframe: Timeframe) -> Native {
     let (interval, timeframe, depth_ms) = match timeframe {
-        Timeframe::Minute | Timeframe::ThreeMinutes => ("1m", Timeframe::Minute, Some(7 * DAY_MS)),
-        Timeframe::FiveMinutes => ("5m", Timeframe::FiveMinutes, Some(59 * DAY_MS)),
-        Timeframe::FifteenMinutes => ("15m", Timeframe::FifteenMinutes, Some(59 * DAY_MS)),
+        // Seconds bars are not offered; the arm only keeps the match total.
+        Timeframe::Second
+        | Timeframe::FiveSeconds
+        | Timeframe::FifteenSeconds
+        | Timeframe::ThirtySeconds
+        | Timeframe::Minute
+        | Timeframe::ThreeMinutes => ("1m", Timeframe::Minute, Some(7 * DAY_MS)),
+        Timeframe::FiveMinutes | Timeframe::TenMinutes => {
+            ("5m", Timeframe::FiveMinutes, Some(59 * DAY_MS))
+        }
+        Timeframe::FifteenMinutes | Timeframe::FortyFiveMinutes => {
+            ("15m", Timeframe::FifteenMinutes, Some(59 * DAY_MS))
+        }
         Timeframe::ThirtyMinutes => ("30m", Timeframe::ThirtyMinutes, Some(59 * DAY_MS)),
         Timeframe::Hour
         | Timeframe::TwoHours

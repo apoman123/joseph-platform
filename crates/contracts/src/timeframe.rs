@@ -11,6 +11,18 @@ const MONDAY_MS: i64 = 4 * DAY_MS;
 /// UTC-aligned candle intervals of the v1 contract served by the Rust slice.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub enum Timeframe {
+    /// A one-second bar, built from public trades.
+    #[serde(rename = "1s")]
+    Second,
+    /// A five-second bar, built from public trades.
+    #[serde(rename = "5s")]
+    FiveSeconds,
+    /// A fifteen-second bar, built from public trades.
+    #[serde(rename = "15s")]
+    FifteenSeconds,
+    /// A thirty-second bar, built from public trades.
+    #[serde(rename = "30s")]
+    ThirtySeconds,
     /// A one-minute bar.
     #[serde(rename = "1m")]
     Minute,
@@ -20,12 +32,18 @@ pub enum Timeframe {
     /// A five-minute bar.
     #[serde(rename = "5m")]
     FiveMinutes,
+    /// A ten-minute bar.
+    #[serde(rename = "10m")]
+    TenMinutes,
     /// A fifteen-minute bar.
     #[serde(rename = "15m")]
     FifteenMinutes,
     /// A thirty-minute bar.
     #[serde(rename = "30m")]
     ThirtyMinutes,
+    /// A forty-five-minute bar.
+    #[serde(rename = "45m")]
+    FortyFiveMinutes,
     /// A one-hour bar.
     #[serde(rename = "1h")]
     Hour,
@@ -56,8 +74,62 @@ pub enum Timeframe {
 }
 
 impl Timeframe {
-    /// Every interval, shortest first.
-    pub const ALL: [Self; 14] = [
+    /// Every contract interval, shortest first.
+    pub const ALL: [Self; 20] = [
+        Self::Second,
+        Self::FiveSeconds,
+        Self::FifteenSeconds,
+        Self::ThirtySeconds,
+        Self::Minute,
+        Self::ThreeMinutes,
+        Self::FiveMinutes,
+        Self::TenMinutes,
+        Self::FifteenMinutes,
+        Self::ThirtyMinutes,
+        Self::FortyFiveMinutes,
+        Self::Hour,
+        Self::TwoHours,
+        Self::FourHours,
+        Self::SixHours,
+        Self::EightHours,
+        Self::TwelveHours,
+        Self::Day,
+        Self::Week,
+        Self::Month,
+    ];
+
+    /// The seconds intervals, which the engine builds from public trades.
+    pub const SECONDS: [Self; 4] = [
+        Self::Second,
+        Self::FiveSeconds,
+        Self::FifteenSeconds,
+        Self::ThirtySeconds,
+    ];
+
+    /// Every interval of one minute and longer, shortest first.
+    pub const MINUTE_AND_ABOVE: [Self; 16] = [
+        Self::Minute,
+        Self::ThreeMinutes,
+        Self::FiveMinutes,
+        Self::TenMinutes,
+        Self::FifteenMinutes,
+        Self::ThirtyMinutes,
+        Self::FortyFiveMinutes,
+        Self::Hour,
+        Self::TwoHours,
+        Self::FourHours,
+        Self::SixHours,
+        Self::EightHours,
+        Self::TwelveHours,
+        Self::Day,
+        Self::Week,
+        Self::Month,
+    ];
+
+    /// The intervals of one minute and longer that venues commonly publish
+    /// as klines, shortest first: [`Self::MINUTE_AND_ABOVE`] without `10m`
+    /// and `45m`.
+    pub const KLINES: [Self; 14] = [
         Self::Minute,
         Self::ThreeMinutes,
         Self::FiveMinutes,
@@ -74,15 +146,38 @@ impl Timeframe {
         Self::Month,
     ];
 
+    /// Returns whether this is a seconds interval built from public trades.
+    pub const fn is_seconds(self) -> bool {
+        matches!(
+            self,
+            Self::Second | Self::FiveSeconds | Self::FifteenSeconds | Self::ThirtySeconds
+        )
+    }
+
+    /// Returns the duration in milliseconds of a fixed interval, or None
+    /// for a calendar month.
+    pub const fn duration_ms(self) -> Option<u64> {
+        match self.fixed_ms() {
+            Some(ms) => Some(ms.unsigned_abs()),
+            None => None,
+        }
+    }
+
     /// Returns the duration in milliseconds for a fixed interval.
     /// Month boundaries depend on the calendar and return None.
     const fn fixed_ms(self) -> Option<i64> {
         Some(match self {
+            Self::Second => 1_000,
+            Self::FiveSeconds => 5_000,
+            Self::FifteenSeconds => 15_000,
+            Self::ThirtySeconds => 30_000,
             Self::Minute => 60_000,
             Self::ThreeMinutes => 180_000,
             Self::FiveMinutes => 300_000,
+            Self::TenMinutes => 600_000,
             Self::FifteenMinutes => 900_000,
             Self::ThirtyMinutes => 1_800_000,
+            Self::FortyFiveMinutes => 2_700_000,
             Self::Hour => 3_600_000,
             Self::TwoHours => 7_200_000,
             Self::FourHours => 14_400_000,
@@ -199,11 +294,17 @@ impl Display for Timeframe {
     /// Writes the case-sensitive v1 timeframe token to `formatter`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
+            Self::Second => "1s",
+            Self::FiveSeconds => "5s",
+            Self::FifteenSeconds => "15s",
+            Self::ThirtySeconds => "30s",
             Self::Minute => "1m",
             Self::ThreeMinutes => "3m",
             Self::FiveMinutes => "5m",
+            Self::TenMinutes => "10m",
             Self::FifteenMinutes => "15m",
             Self::ThirtyMinutes => "30m",
+            Self::FortyFiveMinutes => "45m",
             Self::Hour => "1h",
             Self::TwoHours => "2h",
             Self::FourHours => "4h",
@@ -241,6 +342,33 @@ mod tests {
         assert_eq!(Timeframe::Month.count(start, march), Some(2));
         assert_eq!(Timeframe::Month.newest_window(march, 2), Some(start));
         assert_eq!(Timeframe::Month.ceil(leap_feb - 1), Some(leap_feb));
+    }
+
+    /// Serializes every contract token in the schema's order and aligns the
+    /// seconds and odd-minute intervals to the UTC epoch grid.
+    #[test]
+    fn covers_every_contract_token() {
+        let tokens: Vec<String> = Timeframe::ALL.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            tokens,
+            [
+                "1s", "5s", "15s", "30s", "1m", "3m", "5m", "10m", "15m", "30m", "45m", "1h", "2h",
+                "4h", "6h", "8h", "12h", "1d", "1w", "1M"
+            ]
+        );
+        for timeframe in Timeframe::ALL {
+            let json = serde_json::to_string(&timeframe).unwrap();
+            assert_eq!(serde_json::from_str::<Timeframe>(&json).unwrap(), timeframe);
+        }
+        assert!(Timeframe::SECONDS.iter().all(|tf| tf.is_seconds()));
+        assert!(!Timeframe::MINUTE_AND_ABOVE.iter().any(|tf| tf.is_seconds()));
+        assert_eq!(
+            Timeframe::FortyFiveMinutes.floor(2_700_001),
+            Some(2_700_000)
+        );
+        assert_eq!(Timeframe::FiveSeconds.end_of(10_000), Some(15_000));
+        assert_eq!(Timeframe::TenMinutes.duration_ms(), Some(600_000));
+        assert_eq!(Timeframe::Month.duration_ms(), None);
     }
 
     /// Aligns weeks to Mondays, including a query starting at the epoch.

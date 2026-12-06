@@ -144,7 +144,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_HTTP_TIMEOUT_S`†, `JOSEPH_POLL_INTERVAL_S`† | `10`, `5` (≥1) | Venue HTTP timeout; REST polling |
 | `JOSEPH_SNAPSHOT_STALE_AFTER_MS`†, `JOSEPH_STREAM_RETENTION`† | `30000`, `2000` | Stale age; envelopes kept per stream for resume |
 | `JOSEPH_ORDERBOOK_IDLE_S`† | `60` (≥0) | Seconds a crypto venue's live order book, opened by `/v1/market/orderbook`, stays open after the last request; `0` serves every request from a paced REST snapshot ([order books](migration/RUST_WORKSPACE.md#order-books)) |
-| `JOSEPH_MAX_ANCHORED_BARS`† | `50000` (≥2000) | Deep history kept and refreshed per candle series (the store keeps at least 20,000 bars, so it always holds a whole script run; script runs read at most 5,000 bars whatever this says) |
+| `JOSEPH_MAX_ANCHORED_BARS`† | `50000` (≥2000) | Deep history kept and refreshed per candle series; when a series is full, a newly read window evicts the bars outside it (older first), so deep windows stay readable in a long-running process. The store keeps at least 20,000 bars, so it always holds a whole script run; script runs read at most 5,000 bars whatever this says |
 | `JOSEPH_SCRIPT_PLUGIN_PACKAGES` | `*` | [Plugin](#script-plugins) entry points (`joseph.scripts`) to load: `*` (all), `none`, or comma-separated entry-point names; built-ins always load |
 | `JOSEPH_SCRIPT_PLUGINS_DISABLED` | empty | Comma-separated catalog ids (e.g. `builtin:rsi`, `plugin:<entry>:<id>`), listed but not runnable |
 | `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | empty | Comma-separated catalog ids that must load enabled, else startup fails |
@@ -222,6 +222,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | Symptom | Action |
 |---|---|
 | Feed STALE or gaps | Check *Data health* and `probe_venues.py`; new exposure is already blocked |
+| Market stream clients drop with `keepalive ping timeout` | The engine's event loop stalled. Trade-archive writes run on their own thread; look for other slow database commits (a full disk, slow `fsync`) |
 | Charts slow to load | TWSE/TPEx daily history is paced at one month per 2 s and fills in progressively (scroll back for more); Alpaca shares 200 requests/min across US venues. Compare `scripts/bench_chart_history.py` with the numbers in [Market data scope](MARKET_DATA_SCOPE.md#loading-and-live-price-latency) |
 | `ORDER_UNKNOWN` / `UNKNOWN_RECONCILING` | Do **not** resubmit. The reconciler queries by client order id; if it cannot, the order is flagged for manual intervention: check the venue, then cancel or confirm |
 | Position mismatch blocks an account | A holding Joseph did not open, or a missed fill. Resolve it at the venue, or use a dedicated account |

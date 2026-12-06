@@ -432,6 +432,33 @@ none of the resting orders was accepted; neither repeated in three
 isolated replays, the medians are unaffected, and the benchmark now waits
 for the stream subscription before sending (a loaded host connected late).
 
+### Rerun after the market-data fixes (PostgreSQL)
+
+After closing gaps 3, 4, 8, 10–13, 16 and 17 the Market benchmark ran again
+on PostgreSQL (3 runs, medium plan, the same cache of 3,183,244 bars
+restored from a dump before each run) for `main` and for the fixes, on the
+same host and day (2026-12-06, 15:50–17:05 UTC). Binance had banned the
+host's IP, so both runs used `perf.py --exclude-venue binance` (Binance left
+out of both services, its windows and its fan-out channels) and the Python
+service ran without its trade recorder (`JOSEPH_TRADE_RECORDING=false`).
+Medians of p50 / p95 / p99 in milliseconds:
+
+| Metric | Python, before | Rust, before | Python, after | Rust, after |
+| --- | --- | --- | --- | --- |
+| Closed 500-bar window, warm | 6.32 / 9.46 / 14.2 | 5.99 / 8.06 / 8.94 | 6.94 / 13.7 / 18.6 | 1.55 / 1.93 / 2.83 |
+| Closed 5,000-bar 1m window, warm | 53.5 / 6,661 / 7,462 | 42.9 / 131 / 146 | 57.6 / 6,460 / 7,312 | 10.6 / 65.6 / 83.2 |
+| 500 bars ending now | 7.11 / 633 / 668 | 58.6 / 990 / 1,284 | 6.58 / 603 / 662 | 1.91 / 79.8 / 328 |
+| First read of a window | 334 / 3,000 / 6,095 | 7.53 / 50.4 / 124 | 333 / 2,960 / 5,440 | 7.47 / 63.6 / 98.8 |
+| Idle / streaming RSS (MiB) | 366 / 386 | 105 / 118 | 367 / 401 | 167 / 175 |
+| Fan-out deliveries per second | 553 | 713 | 540 | 710 |
+| Start until ready (s) | 2.87 | 2.23 | 3.37 | 1.96 |
+
+`check_tolerances.py` failed `main` on `recent_ms.p95` (990 against the
+bound 950) and `fan_out.loss_ratio` (a few lost deliveries); it passes every
+rule for the fixes. One process meets the targets, so Redis was not added.
+Results: `perf/20261206T155015Z-market-postgres` (before) and
+`perf/20261206T164736Z-market-postgres` (after).
+
 ### Tolerances
 
 [`tolerances.json`](../../tools/rehearsal/tolerances.json) holds the
@@ -527,6 +554,14 @@ Large gaps, reported rather than fixed:
    publish by folding a shorter one (Coinbase `4h` from `1h`; Binance
    `10m`, `45m`, `8h`); the Rust service refuses them with
    `VALIDATION_FAILED` (8 Coinbase `4h` windows of every Market run).
+   **Fixed:** the Rust Market folds them like Python
+   (`joseph_market_core::aggregate`: same bars, completeness, finality and
+   `.agg{child}` labels; Binance `8h` is folded from `4h` in both). Tests:
+   `aggregate::tests`, `tests/aggregated.rs` against Python goldens
+   (`candles-aggregated-cases.json`). Seconds bars are served on Binance
+   perpetuals, Hyperliquid and the DEMO venue as Python builds them
+   (`market-core` `trade_bars`, `seconds`; `tests/seconds_bars.rs`); Bitget,
+   MEXC and Lighter seconds bars are still missing in Rust.
 4. **Rust candle reads on SQLite and the open bar.** Warm reads of closed
    windows come from the database: on SQLite 2.6 to 2.9 times slower than
    Python's in-memory store (16 ms against 6 ms for 500 bars), on
@@ -535,6 +570,13 @@ Large gaps, reported rather than fixed:
    read that reaches the current bar also asks the venue for it again
    (57–67 ms against Python's 6 ms): under many charts this multiplies venue
    requests that Python serves from its stream.
+   **Fixed:** the read-through cache keeps recent closed windows in a
+   bounded memory (`JOSEPH_RUST_CANDLE_MEMORY_BARS`), serves the open bar
+   from an edge cache the live stream keeps current (refetched after a
+   twelfth of a bar, 1–10 s, like Python), fetches the edge concurrently
+   with the closed part, writes fetched bars behind the read and shares one
+   venue request among identical concurrent fetches. Tests:
+   `cache::tests`, `tests/read_through.rs`. See [the rerun](#rerun-after-the-market-data-fixes-postgresql): every PostgreSQL tolerance passes.
 5. **PAPER market orders on real prices need a Market order book, which
    the Python Market service has only for Binance and Hyperliquid.** With
    the HTTP gateway, PAPER market orders on Bybit, OKX and Coinbase were
@@ -587,6 +629,8 @@ Smaller findings:
 
 8. **Python Market lists contract-invalid instrument IDs** (the five
    Binance perpetuals above): its own candle route cannot accept them.
+   **Fixed:** the Python registry skips and logs them like Rust
+   (`test_registry_contract_ids.py`).
 9. **Venue load of the Python services.** The paper simulator reads a full
    Market snapshot per instrument with open orders or positions on every
    one-second tick (four Binance requests, or Hyperliquid info requests of
@@ -599,16 +643,27 @@ Smaller findings:
     50,000 1m bars back as gaps (`JOSEPH_MAX_ANCHORED_BARS`), although a
     fresh process served them; the reference history of the Binance 1m
     series therefore covers 35 of the planned 90 days. The Rust cache
-    holds the full 90 days.
+    holds the full 90 days. **Fixed:** the store, full of recent bars,
+    evicted the deep window it had just fetched as the oldest bars; it now
+    spares the bars just written (`test_deep_history.py`).
 11. **Python Market WebSocket keepalive.** The recorder's socket was
     closed with "keepalive ping timeout" four times in about three hours
     (three on SQLite, one on PostgreSQL); the recorder now resumes with
-    `last_sequence`.
+    `last_sequence`. **Fixed:** the trade recorder committed its archive
+    on the event loop, so a slow commit starved the pings; archive writes
+    now run on one writer thread
+    (`test_archive_writes_never_block_the_event_loop`).
 12. **Slow Python Market shutdown.** SIGTERM took up to 35 s with stream
-    clients connected (Rust: under 1 s).
+    clients connected (Rust: under 1 s). **Fixed:** venue sockets waited up
+    to 10 s for Binance's close frame (about 9 s late), one feed after
+    another; they now wait at most 1 s and stop concurrently (18.2 s to
+    1.2 s in a measured run; `test_ws_close.py`,
+    `test_close_stops_sessions_concurrently`).
 13. **Known differences** kept out of the pass/fail comparisons and listed
     in each report: the Rust Kraken adapter keeps Kraken's trade count
     (`trade_count`), Python's drops it (14,500 of 96,000 compared bars);
+    **fixed:** the contract field is the venue's trade count, so Python
+    keeps it too (`test_public_venues.py`);
     paper account cash and equity depend on the in-memory simulator
     (finding 1).
 14. **Fixed: PostgreSQL driver.** Both Python services documented
@@ -623,10 +678,22 @@ Smaller findings:
     (volume 2.13), then sent revision 1 six seconds later (volume 27.71);
     the cache holds the revised bar. Coinbase's REST candles lag the
     minute, so a consumer acting on the first final sees a partial bar.
+    Python had the same flaw. **Fixed** in both: Coinbase and Kraken REST
+    bars are final only 15 s after their end (`POLL_SETTLE_MS`); a settling
+    bar is live, not a gap, and Rust stream recovery repairs only settled
+    bars (`coinbase::tests::finalizes_bars_once_settled`,
+    `polled_streams_repair_only_settled_bars`, `test_poll_settle.py`).
 17. **The Rust catalog does not refresh.** Rust serves the instrument
     file it was started with; during the 1.5-hour run Hyperliquid changed
     the tick size of `xyz/NBIS` and only Python, which rereads the venues,
-    picked it up.
+    picked it up. **Fixed:** the Rust Market lists Binance, Bybit, OKX,
+    Coinbase, Kraken and Hyperliquid itself, parsed like Python, on
+    Python's cadence (every 60 s, a venue at most every 5 minutes;
+    `JOSEPH_RUST_INSTRUMENT_REFRESH_S`), skipping and naming invalid IDs
+    (`catalog::tests`, `tests/catalog_refresh.rs`). Bitget, Deriv, MEXC and
+    Lighter keep their seeded rows. `/v1/venues` now lists every enabled
+    crypto venue with its capabilities and feed health, as Python does
+    (`tests/live_venues.rs`).
 18. **Rust Execution idle CPU on SQLite.** On the seed database the Rust
     service used 6 % of a core at idle against Python's 3 %; disabling the
     one-second loops (the simulator tick and the broker pass share
