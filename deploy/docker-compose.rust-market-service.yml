@@ -36,8 +36,13 @@ services:
       # /app/var, e.g. /app/var/instruments.json.
       JOSEPH_RUST_INSTRUMENTS_FILE: ${JOSEPH_RUST_INSTRUMENTS_FILE:-}
       # Scripts API: the image's Python Market environment runs the built-in
-      # and plugin scripts (JOSEPH_SCRIPT_PROCESSES workers).
+      # and plugin scripts (JOSEPH_SCRIPT_PROCESSES workers, the base file's
+      # plugin settings); tenant scripts run in the isolated runner when
+      # docker-compose.scripts.yml is added, as for the Python service.
       JOSEPH_RUST_PYTHON_WORKER: '["/app/.venv/bin/python"]'
+      # Rust (Wasm) catalog scripts: a directory of *.wasm modules, e.g.
+      # copied to /app/var/wasm-scripts on the market-data volume.
+      JOSEPH_SCRIPT_WASM_DIR: ${JOSEPH_SCRIPT_WASM_DIR:-}
       JOSEPH_RUST_SCRIPT_TIMEOUT_S: ${JOSEPH_RUST_SCRIPT_TIMEOUT_S:-60}
       JOSEPH_RUST_SCRIPT_STARTUP_S: ${JOSEPH_RUST_SCRIPT_STARTUP_S:-120}
       # Alerts and notification channels: the base file's settings (the

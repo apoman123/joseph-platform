@@ -189,11 +189,11 @@ compose-up: ## Build and run the full stack with PostgreSQL in containers (needs
 	esac; \
 	"$${compose[@]}" up -d --build --wait
 
-# The Rust services run no tenant-authored scripts, so no Docker socket.
+# The scripts overlay (JOSEPH_SCRIPT_RUNTIME=docker) wires the Rust Market
+# service to the runner exactly as the Python one.
 # Back to Python: make compose-up (recreates market and execution).
 compose-up-rust: ## Build and run the full Rust stack (Rust Market + Rust Execution + web + PostgreSQL)
-	JOSEPH_SCRIPT_RUNTIME=disabled $(MAKE) --no-print-directory compose-up \
-	  COMPOSE_OVERLAYS="$(RUST_STACK_OVERLAYS)"
+	$(MAKE) --no-print-directory compose-up COMPOSE_OVERLAYS="$(RUST_STACK_OVERLAYS)"
 
 compose-down: ## Stop the container stack (volumes kept)
 	docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
