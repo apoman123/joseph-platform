@@ -1,0 +1,325 @@
+// Copyright 2026 apoman123
+// SPDX-License-Identifier: MIT
+//! Wasm catalog scripts: Rust guests of `crates/script-sdk/guests`, built
+//! offline for `wasm32-unknown-unknown`, installed from
+//! `JOSEPH_SCRIPT_WASM_DIR` next to the Python catalog and run through the
+//! scripts API on the DEMO venue: listing, runs of each role, a filter
+//! scan, failures, the module hash, disabled and required ids.
+//!
+//! The Python catalog runs in the Market service's Python environment; the
+//! tests skip without one unless `JOSEPH_REQUIRE_PYTHON_COMPAT=1`.
+
+mod support;
+
+use joseph_market_core::{BookSettings, Market};
+use joseph_market_engine::{
+    api::{
+        V1Options,
+        auth::{AuthPolicy, StaticTokens},
+        instruments::StaticDirectory,
+        snapshot::SnapshotPort,
+    },
+    app_with,
+    demo::{self, DemoVenue},
+    scripts::{ScriptsHost, ScriptsSettings, python::WorkerSettings},
+};
+use joseph_market_store::SqlStore;
+use joseph_script_runner::guest_build::{GuestBuild, Toolchain, build_guests};
+use reqwest::Client;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+use support::{Contracts, TestClock, serve};
+
+/// Tuesday 24 Nov 2026 11:47:13.250 ET, inside the XNYS session.
+const NOW_MS: u64 = 1_795_538_833_250;
+/// The DEMO perpetual.
+const BTC: &str = "mock:perp:BTCUSD";
+
+/// Returns the built guest modules by library name, building them once.
+fn guests() -> &'static BTreeMap<String, Vec<u8>> {
+    static GUESTS: OnceLock<BTreeMap<String, Vec<u8>>> = OnceLock::new();
+    GUESTS.get_or_init(|| {
+        let manifest =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+        let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("script-guests");
+        let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+        build_guests(&request)
+            .unwrap_or_else(|error| panic!("building the guests failed: {error}"))
+            .into_iter()
+            .map(|artifact| (artifact.name, std::fs::read(&artifact.path).unwrap()))
+            .collect()
+    })
+}
+
+/// Returns the Market service's Python, or None (failing under
+/// `JOSEPH_REQUIRE_PYTHON_COMPAT=1`) without one.
+fn python() -> Option<Vec<String>> {
+    let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine");
+    let venv = project.join(".venv/bin/python");
+    let mut command = vec![
+        "env".to_owned(),
+        "JOSEPH_SCRIPT_PLUGIN_PACKAGES=none".to_owned(),
+        format!("PYTHONPATH={}", project.join("src").display()),
+    ];
+    if venv.is_file() {
+        command.push(venv.display().to_string());
+        return Some(command);
+    }
+    if Command::new("uv")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+    {
+        let project = project.display().to_string();
+        command
+            .extend(["uv", "run", "--frozen", "--project", &project, "python"].map(str::to_owned));
+        return Some(command);
+    }
+    assert!(
+        std::env::var("JOSEPH_REQUIRE_PYTHON_COMPAT").as_deref() != Ok("1"),
+        "uv or a synced joseph-market-engine/.venv is required for the Wasm script tests"
+    );
+    eprintln!("skipping the Wasm script tests: no Market Python environment");
+    None
+}
+
+/// Writes the indicator, filter and strategy guests and a broken module
+/// into a fresh directory named `label`; returns it.
+fn module_dir(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("joseph-wasm-{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let modules = guests();
+    for (name, file) in [
+        ("guest_indicator_ema", "ema.wasm"),
+        ("guest_filter_trend", "trend.wasm"),
+        ("guest_strategy_cross", "cross.wasm"),
+    ] {
+        std::fs::write(dir.join(file), &modules[name]).unwrap();
+    }
+    std::fs::write(dir.join("broken.wasm"), b"not wasm").unwrap();
+    std::fs::write(dir.join("notes.txt"), b"ignored").unwrap();
+    dir
+}
+
+/// Returns scripts settings with `command`, the modules of `dir`, and the
+/// `disabled` and `required` ids.
+fn settings(
+    command: Vec<String>,
+    dir: &Path,
+    disabled: &[&str],
+    required: &[&str],
+) -> ScriptsSettings {
+    let mut settings = ScriptsSettings::with_worker(WorkerSettings {
+        command,
+        processes: 2,
+        timeout: Duration::from_secs(120),
+        startup: Duration::from_secs(300),
+    });
+    settings.wasm_dir = Some(dir.to_owned());
+    settings.disabled = disabled.iter().map(|id| (*id).to_owned()).collect();
+    settings.required = required.iter().map(|id| (*id).to_owned()).collect();
+    settings
+}
+
+/// Serves the DEMO venue with `host`; returns the base URL.
+async fn serve_demo(host: Arc<ScriptsHost>) -> String {
+    let clock = TestClock::at(NOW_MS);
+    let venue = Arc::new(DemoVenue::new(clock.clone(), demo::STREAM_INTERVAL));
+    let options = V1Options {
+        venues: vec![joseph_contracts::Venue::Mock],
+        auth: AuthPolicy {
+            authenticator: Arc::new(StaticTokens::parse("token-1:t1:u1").unwrap()),
+            required: true,
+        },
+        instruments: Arc::new(StaticDirectory::new(venue.listings(NOW_MS))),
+        snapshots: Some(venue.clone() as Arc<dyn SnapshotPort>),
+        scripts: Some(host),
+        ..V1Options::default()
+    };
+    let market =
+        Market::new(venue.clone(), clock.clone()).with_books(venue, BookSettings::default());
+    let (app, _) = app_with(market, clock, PathBuf::new(), true, options);
+    format!("http://{}", serve(app).await.0)
+}
+
+/// Posts `body` to `path` of `base` as tenant `t1`; returns status and JSON.
+async fn post(base: &str, path: &str, body: &Value) -> (u16, Value) {
+    let response = Client::new()
+        .post(format!("{base}{path}"))
+        .bearer_auth("token-1")
+        .json(body)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+/// Lists, runs and scans with Wasm catalog scripts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wasm_scripts_join_the_catalog_and_run() {
+    let Some(command) = python() else { return };
+    let dir = module_dir("run");
+    let store = Arc::new(SqlStore::connect("sqlite://").await.unwrap());
+    store.migrate().await.unwrap();
+    let host = ScriptsHost::start(
+        settings(command, &dir, &["plugin:wasm:rust_sma_cross_strategy"], &[]),
+        Some(store),
+    )
+    .await
+    .unwrap();
+    let ema = host.catalog.get("plugin:wasm:rust_ema").unwrap();
+    let digest: String = Sha256::digest(&guests()["guest_indicator_ema"])
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(ema.source_hash, digest);
+    let base = serve_demo(host).await;
+    let contracts = Contracts::load();
+
+    let catalog: Value = Client::new()
+        .get(format!("{base}/v1/scripts/catalog"))
+        .bearer_auth("token-1")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    contracts.assert_valid("python-scripts", "CatalogList", &catalog);
+    let listed = catalog["scripts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["script_id"] == "plugin:wasm:rust_ema")
+        .unwrap();
+    assert_eq!(
+        (
+            &listed["origin"],
+            &listed["package"],
+            &listed["source_available"]
+        ),
+        (&json!("plugin"), &json!("ema.wasm"), &json!(false))
+    );
+    assert_eq!(listed["inputs"]["length"]["minimum"], json!(1));
+    let failure = &catalog["failures"][0];
+    assert_eq!(
+        (&failure["entry_point"], &failure["distribution"]),
+        (&json!("wasm"), &json!("broken.wasm"))
+    );
+    assert_eq!(catalog["failures"].as_array().map(Vec::len), Some(1));
+
+    let run = json!({"instrument_id": BTC, "tf": "5m", "limit": 100});
+    let (status, result) = post(&base, "/v1/scripts/plugin:wasm:rust_ema/run", &run).await;
+    assert_eq!(status, 200, "{result}");
+    contracts.assert_valid("python-scripts", "ScriptResult", &result);
+    assert_eq!(result["source_hash"], json!(digest));
+    assert_eq!(
+        result["plots"][0]["points"].as_array().map(Vec::len),
+        Some(99)
+    );
+
+    let (status, refused) = post(
+        &base,
+        "/v1/scripts/plugin:wasm:rust_sma_cross_strategy/run",
+        &run,
+    )
+    .await;
+    assert_eq!(
+        (status, refused["code"].as_str()),
+        (422, Some("UNSUPPORTED"))
+    );
+
+    let (status, failed) = post(
+        &base,
+        "/v1/scripts/plugin:wasm:rust_ema/run",
+        &json!({"instrument_id": BTC, "tf": "5m", "limit": 100, "inputs": {"length": 0}}),
+    )
+    .await;
+    assert_eq!(status, 422, "{failed}");
+    assert!(
+        failed["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("plugin:wasm:rust_ema failed: "),
+        "{failed}"
+    );
+
+    let (status, job) = post(
+        &base,
+        "/v1/script-scans",
+        &json!({"venue": "mock", "market_type": "perp", "history_bars": 50, "tf": "5m",
+                "conditions": [{"script_id": "plugin:wasm:rust_above_average",
+                                "inputs": {"length": 10}}]}),
+    )
+    .await;
+    assert_eq!(status, 202, "{job}");
+    let path = format!("/v1/script-scans/{}", job["job_id"].as_str().unwrap());
+    let mut job = job;
+    for _ in 0..600 {
+        if !matches!(job["status"].as_str(), Some("pending" | "running")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        job = Client::new()
+            .get(format!("{base}{path}"))
+            .bearer_auth("token-1")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+    }
+    assert_eq!(job["status"], "complete", "{job}");
+    contracts.assert_valid("python-scripts", "ScanJob", &job);
+    assert_eq!(job["total"], 3);
+    assert!(job["errors"].as_array().unwrap().is_empty(), "{job}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Runs a Wasm strategy and refuses a host whose required id did not load.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wasm_strategies_simulate_and_required_ids_must_load() {
+    let Some(command) = python() else { return };
+    let dir = module_dir("required");
+    let missing = ScriptsHost::start(
+        settings(command.clone(), &dir, &[], &["plugin:wasm:rust_nothing"]),
+        None,
+    )
+    .await;
+    assert!(
+        missing
+            .err()
+            .is_some_and(|err| err.to_string().contains("plugin:wasm:rust_nothing"))
+    );
+    let host = ScriptsHost::start(
+        settings(command, &dir, &[], &["plugin:wasm:rust_sma_cross_strategy"]),
+        None,
+    )
+    .await
+    .unwrap();
+    let base = serve_demo(host).await;
+    let (status, result) = post(
+        &base,
+        "/v1/scripts/plugin:wasm:rust_sma_cross_strategy/run",
+        &json!({"instrument_id": BTC, "tf": "5m", "limit": 300}),
+    )
+    .await;
+    assert_eq!(status, 200, "{result}");
+    Contracts::load().assert_valid("python-scripts", "ScriptResult", &result);
+    assert_eq!(result["kind"], "strategy");
+    assert_eq!(
+        result["metrics"]["fill_count"].as_f64(),
+        result["fills"].as_array().map(|fills| fills.len() as f64)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
