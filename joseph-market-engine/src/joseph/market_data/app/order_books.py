@@ -21,7 +21,8 @@ import contextlib
 import dataclasses
 import logging
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
+from collections.abc import Mapping
 from typing import Protocol
 
 from joseph.domain import clock as clock_lib
@@ -135,7 +136,16 @@ class BookSettings:
 
 
 class _Feed:
-    """A running live book of one instrument."""
+    """A running live book of one instrument.
+
+    Attributes:
+        capabilities: Capabilities resolved when the feed started.
+        book: The local book.
+        until: Monotonic time after which the feed is closed.
+        changed: Event set on every change, then replaced.
+        rejected: Reason the venue rejected the instrument, if it did.
+        task: The feed task.
+    """
 
     def __init__(self, capabilities: BookCapabilities, until: float) -> None:
         """Initializes an empty feed.
@@ -161,7 +171,13 @@ class _Feed:
 
 @dataclasses.dataclass(slots=True)
 class _RestEntry:
-    """A REST fallback snapshot and when it was fetched."""
+    """A REST fallback snapshot and when it was fetched.
+
+    Attributes:
+        at: Monotonic fetch time.
+        depth: Levels per side requested.
+        book: The venue's book.
+    """
 
     at: float
     depth: int
@@ -369,10 +385,11 @@ class OrderBookHub:
         Args:
             live: Feed state.
         """
-        while (remaining := live.until - time.monotonic()) > 0:
+        # Requests move the deadline, so sleep until it stops moving.
+        while (remaining := live.until - time.monotonic()) > 0:  # noqa: ASYNC110 - moving deadline
             await asyncio.sleep(remaining)
 
-    async def _connect_loop(  # noqa: PLR0912 - one recovery loop
+    async def _connect_loop(
         self,
         instrument: instruments.InstrumentId,
         feed: BookFeed,

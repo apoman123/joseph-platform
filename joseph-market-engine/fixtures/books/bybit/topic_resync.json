@@ -1,0 +1,100 @@
+{
+  "description": "Linear orderbook.200 topic: snapshot, contiguous delta, a skipped u loses sync, a new snapshot resyncs and an old delta is ignored.",
+  "instrument_id": "bybit:perp:BTCUSDT",
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000001,
+      "text": "{\"success\":true,\"ret_msg\":\"\",\"conn_id\":\"synthetic\",\"op\":\"subscribe\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000005,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"snapshot\",\"ts\":1700000000000,\"data\":{\"s\":\"BTCUSDT\",\"b\":[[\"37000.10\",\"1.500\"],[\"37000.00\",\"0.250\"]],\"a\":[[\"37000.20\",\"0.750\"],[\"37000.30\",\"1.125\"]],\"u\":400,\"seq\":9400},\"cts\":1699999999998}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000025,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"delta\",\"ts\":1700000000020,\"data\":{\"s\":\"BTCUSDT\",\"b\":[[\"37000.10\",\"0\"],[\"36999.90\",\"2.000\"]],\"a\":[[\"37000.20\",\"0.500\"]],\"u\":401,\"seq\":9401},\"cts\":1700000000018}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000030,
+      "text": "{\"topic\":\"orderbook.200.ETHUSDT\",\"type\":\"delta\",\"ts\":1700000000028,\"data\":{\"s\":\"ETHUSDT\",\"b\":[],\"a\":[],\"u\":1,\"seq\":9001},\"cts\":1700000000026}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000045,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"delta\",\"ts\":1700000000040,\"data\":{\"s\":\"BTCUSDT\",\"b\":[],\"a\":[[\"37000.40\",\"1.000\"]],\"u\":403,\"seq\":9403},\"cts\":1700000000038}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000050,
+      "text": "{\"success\":true,\"ret_msg\":\"pong\",\"conn_id\":\"synthetic\",\"op\":\"ping\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000065,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"delta\",\"ts\":1700000000060,\"data\":{\"s\":\"BTCUSDT\",\"b\":[],\"a\":[],\"u\":404,\"seq\":9404},\"cts\":1700000000058}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000105,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"snapshot\",\"ts\":1700000000100,\"data\":{\"s\":\"BTCUSDT\",\"b\":[[\"37001.00\",\"3.000\"]],\"a\":[[\"37001.50\",\"0.010\"]],\"u\":500,\"seq\":9500},\"cts\":1700000000098}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000125,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"delta\",\"ts\":1700000000120,\"data\":{\"s\":\"BTCUSDT\",\"b\":[[\"37001.20\",\"0.400\"]],\"a\":[],\"u\":501,\"seq\":9501},\"cts\":1700000000118}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000135,
+      "text": "{\"topic\":\"orderbook.200.BTCUSDT\",\"type\":\"delta\",\"ts\":1700000000130,\"data\":{\"s\":\"BTCUSDT\",\"b\":[[\"37001.30\",\"9.000\"]],\"a\":[],\"u\":500,\"seq\":9500},\"cts\":1700000000128}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "changed",
+    "changed",
+    "skipped",
+    "gap",
+    "skipped",
+    "no_snapshot",
+    "changed",
+    "changed",
+    "ignored"
+  ],
+  "view": {
+    "now_ms": 1700000000200,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "bybit.ws"
+  },
+  "book": {
+    "instrument_id": "bybit:perp:BTCUSDT",
+    "venue_sequence": 501,
+    "snapshot_ts_ms": 1700000000120,
+    "received_at_ms": 1700000000125,
+    "bids": [
+      [
+        "37001.2",
+        "0.4"
+      ],
+      [
+        "37001",
+        "3"
+      ]
+    ],
+    "asks": [
+      [
+        "37001.5",
+        "0.01"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "bybit.ws",
+    "checksum_verified": null
+  }
+}

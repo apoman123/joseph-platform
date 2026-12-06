@@ -185,7 +185,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut market = Market::new(provider, clock.clone());
     if let Some(books) = books {
-        market = market.with_books(Arc::new(books), BookSettings::default());
+        market = market.with_books(Arc::new(books), book_settings()?);
     }
     if let Some(demo) = &demo_venue {
         market = market.with_books(demo.clone(), BookSettings::default());
@@ -390,34 +390,86 @@ async fn instrument_directory(
     Ok(Arc::new(CatalogDirectory::new(catalog)))
 }
 
+/// Returns the live order-book settings, reading how long a book opened
+/// by snapshot requests stays open from `JOSEPH_RUST_ORDERBOOK_IDLE_S`.
+fn book_settings() -> Result<BookSettings, Box<dyn Error>> {
+    let mut settings = BookSettings::default();
+    if let Ok(value) = env::var("JOSEPH_RUST_ORDERBOOK_IDLE_S") {
+        settings.idle_after = Duration::try_from_secs_f64(value.parse()?)
+            .map_err(|_| "JOSEPH_RUST_ORDERBOOK_IDLE_S must be a nonnegative number")?;
+    }
+    Ok(settings)
+}
+
 /// Routes the order books of each venue in the comma-separated, already
 /// validated `venues` list that has a book adapter, timestamping data with
-/// `clock`. Venues without one are left out.
+/// `clock`. Venues without one (Deriv publishes no book) are left out.
 fn live_books(venues: &str, clock: Arc<dyn Clock>) -> Result<BookRouter, Box<dyn Error>> {
+    use joseph_market_feeds::{
+        bitget_book::{BitgetBook, BitgetBookEndpoints},
+        coinbase_book::{CoinbaseBook, CoinbaseBookEndpoints},
+        kraken_book::{KrakenBook, KrakenBookEndpoints},
+        lighter_book::{LighterBook, LighterBookEndpoints},
+        mexc_book::{MexcBook, MexcBookEndpoints},
+        okx_book::{OkxBook, OkxBookEndpoints},
+    };
     let mut books = BookRouter::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
             .parse()
             .map_err(|_| format!("unknown venue {name:?}"))?;
+        let both = |provider: Arc<dyn BookPort>| {
+            vec![
+                (MarketType::Spot, provider.clone()),
+                (MarketType::Perp, provider),
+            ]
+        };
         let routes: Vec<(MarketType, Arc<dyn BookPort>)> = match venue {
-            Venue::Binance => {
-                let binance = Arc::new(BinanceBook::new(
-                    BinanceBookEndpoints::default(),
+            Venue::Binance => both(Arc::new(BinanceBook::new(
+                BinanceBookEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Bybit => both(Arc::new(BybitBook::new(
+                BybitEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Okx => both(Arc::new(OkxBook::new(
+                OkxBookEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Bitget => both(Arc::new(BitgetBook::new(
+                BitgetBookEndpoints::default(),
+                clock.clone(),
+            )?)),
+            Venue::Coinbase => vec![(
+                MarketType::Spot,
+                Arc::new(CoinbaseBook::new(
+                    CoinbaseBookEndpoints::default(),
                     clock.clone(),
-                )?);
-                vec![
-                    (MarketType::Spot, binance.clone()),
-                    (MarketType::Perp, binance),
-                ]
-            }
-            Venue::Bybit => {
-                let bybit = Arc::new(BybitBook::new(BybitEndpoints::default(), clock.clone())?);
-                vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
-            }
+                )?),
+            )],
+            Venue::Kraken => vec![(
+                MarketType::Spot,
+                Arc::new(KrakenBook::new(
+                    KrakenBookEndpoints::default(),
+                    clock.clone(),
+                )?),
+            )],
             Venue::Hyperliquid => vec![(
                 MarketType::Perp,
                 Arc::new(Hyperliquid::new(
                     HyperliquidEndpoints::default(),
+                    clock.clone(),
+                )?),
+            )],
+            Venue::Mexc => vec![(
+                MarketType::Perp,
+                Arc::new(MexcBook::new(MexcBookEndpoints::default(), clock.clone())?),
+            )],
+            Venue::Lighter => vec![(
+                MarketType::Perp,
+                Arc::new(LighterBook::new(
+                    LighterBookEndpoints::default(),
                     clock.clone(),
                 )?),
             )],

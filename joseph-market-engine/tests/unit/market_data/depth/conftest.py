@@ -20,6 +20,7 @@ import json
 import pathlib
 from collections.abc import Callable
 from typing import Any
+from typing import TypeAlias
 
 import pytest
 
@@ -30,7 +31,7 @@ from joseph.market_data.domain import local_book
 
 _FIXTURES = pathlib.Path(__file__).resolve().parents[4] / "fixtures" / "books"
 
-Rest = Callable[[int, str, int], local_book.BookSnapshot]
+Rest: TypeAlias = Callable[[int, str, int], local_book.BookSnapshot]
 """Parses a REST reply ``(status, body, received_at_ms)``."""
 
 
@@ -53,7 +54,7 @@ class BookFixtures:
             for path in paths
         ]
 
-    def replay(  # noqa: PLR0913 - mirrors the Rust harness
+    def replay(
         self,
         name: str,
         case: dict[str, Any],

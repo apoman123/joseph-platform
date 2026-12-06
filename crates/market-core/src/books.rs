@@ -219,7 +219,7 @@ pub struct OrderBooks {
     /// Feeds held open for snapshot requests, with their expiry.
     held: Arc<Mutex<HashMap<Instrument, Held>>>,
     /// Last REST fallback per instrument; its lock makes callers share one request.
-    rest: Arc<Mutex<HashMap<Instrument, Arc<AsyncMutex<Option<RestEntry>>>>>>,
+    rest: Arc<Mutex<HashMap<Instrument, RestSlot>>>,
     /// Instruments a feed rejected as invalid, with the time and reason.
     rejected: Arc<Mutex<HashMap<Instrument, (Instant, &'static str)>>>,
 }
@@ -231,6 +231,9 @@ struct Held {
     /// Time after which the lease is released.
     until: Instant,
 }
+
+/// The last REST fallback of one instrument; its lock serializes fetches.
+type RestSlot = Arc<AsyncMutex<Option<RestEntry>>>;
 
 /// A REST fallback snapshot and when it was fetched.
 struct RestEntry {
@@ -329,7 +332,8 @@ impl OrderBooks {
     /// request when it keeps enough levels (or the REST endpoint keeps no
     /// more); the request opens or keeps that book open and waits up to
     /// `sync_wait` for it. Otherwise a paced REST snapshot capped at the
-    /// venue's limit serves it. Returns InvalidRequest unless `depth` is 1
+    /// venue's limit serves it; a provider without a live feed (live depth
+    /// 0) serves every request itself. Returns InvalidRequest unless `depth` is 1
     /// to 1,000, or when the venue rejected the instrument.
     pub async fn snapshot(
         &self,
@@ -347,15 +351,19 @@ impl OrderBooks {
         {
             return Err(MarketError::InvalidRequest(reason));
         }
-        if depth <= capabilities.live_depth
-            || capabilities.live_depth >= capabilities.snapshot_depth
+        if (depth <= capabilities.live_depth
+            || capabilities.live_depth >= capabilities.snapshot_depth)
+            && let Some(view) = self.live_view(&instrument, capabilities, depth).await?
         {
-            if let Some(view) = self.live_view(&instrument, capabilities, depth).await? {
-                return Ok(view);
-            }
+            return Ok(view);
         }
-        self.rest_snapshot(instrument, depth.min(capabilities.snapshot_depth))
-            .await
+        let depth = depth.min(capabilities.snapshot_depth);
+        if capabilities.live_depth == 0 {
+            // A provider without a live feed (the DEMO venue) is no venue
+            // to pace: it computes every book.
+            return self.port.book_snapshot(instrument, depth).await;
+        }
+        self.rest_snapshot(instrument, depth).await
     }
 
     /// Returns a fresh live view of `instrument` with `depth` levels per

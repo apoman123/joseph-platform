@@ -56,6 +56,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between signal delivery passes (at least 0.5). |
 | `JOSEPH_EXECUTION_URL`, `JOSEPH_SERVICE_TOKEN`, `JOSEPH_FORWARD_SIGNALS` | `http://localhost:8100`, unset, `true` | Where PAPER and SHADOW entry signals are forwarded; forwarding needs the service token. |
 | `JOSEPH_RUST_SNAPSHOT_STALE_AFTER_MS` | `30000` | Age at which `/v1/market/snapshot` reports `stale`. |
+| `JOSEPH_RUST_ORDERBOOK_IDLE_S` | `60` | Seconds a live order book opened by `/v1/market/orderbook` stays open after the last request; `0` serves those requests from running streams or a paced REST snapshot. See [order books](#order-books). |
 | `JOSEPH_RUST_WASM_DIR` | `target/terminal-web` | Directory containing the generated browser binaries and loader. |
 | `JOSEPH_RUST_TERMINAL_DIR` | unset | Output of `tools/build-terminal-app.sh`; when set, the Rust/Wasm Terminal shell is served at `/terminal/`. See [the Rust Terminal](RUST_TERMINAL.md). |
 | `JOSEPH_RUST_SPOT_OVERVIEW` | Off | Set to `true` in `live` mode on a loopback listener to enable the private Binance spot board. |

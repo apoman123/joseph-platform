@@ -293,6 +293,31 @@ class VenueHttp:
             return err.status_code, err.response_text
         return response.status_code, response.text
 
+    async def post_reply(
+        self, path: str, body: dict[str, Any]
+    ) -> tuple[int, str]:
+        """Performs a JSON POST and returns the status and body, 4xx included.
+
+        Args:
+            path: Path appended to the base URL.
+            body: JSON body.
+
+        Returns:
+            ``(status, body text)`` of a response below HTTP 500.
+
+        Raises:
+            errors.RateLimitedError: On HTTP 418/429.
+            errors.VenueUnavailableError: On timeouts, transport errors and
+                5xx responses.
+        """
+        try:
+            response = await self._request("POST", path, json_body=body)
+        except HttpStatusError as err:
+            if err.response_text is None:
+                raise
+            return err.status_code, err.response_text
+        return response.status_code, response.text
+
     async def post(self, path: str, body: dict[str, Any]) -> Any:
         """Performs a JSON POST and parses JSON.
 

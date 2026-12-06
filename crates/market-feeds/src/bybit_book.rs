@@ -341,4 +341,37 @@ mod tests {
         );
         assert!(parse_frame(r#"{"topic":"orderbook.200.BTCUSDT","type":"other","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[],"u":1}}"#, topic, 0).is_err());
     }
+
+    /// Decodes the order-book topic of one symbol for the fixture replay.
+    struct FixtureDecoder {
+        /// Subscribed topic.
+        topic: String,
+    }
+
+    impl crate::depth::Decode for FixtureDecoder {
+        /// Converts one topic push into a book update.
+        fn frame(&mut self, raw: &str, now_ms: u64) -> Result<Vec<BookUpdate>, MarketError> {
+            Ok(parse_frame(raw, &self.topic, now_ms)?.into_iter().collect())
+        }
+    }
+
+    /// Replays the shared Bybit fixtures.
+    #[test]
+    fn replays_shared_fixtures() {
+        for (name, case) in crate::depth::fixtures::cases("bybit") {
+            let instrument: Instrument = case["instrument_id"].as_str().unwrap().parse().unwrap();
+            let symbol = market(&instrument).unwrap().symbol.to_owned();
+            let mut decoder = FixtureDecoder {
+                topic: format!("orderbook.{LIVE_DEPTH}.{symbol}"),
+            };
+            crate::depth::fixtures::replay(
+                &name,
+                &case,
+                &mut decoder,
+                &|status, body, now_ms| parse_snapshot(status, body, &symbol, now_ms),
+                SequenceRule::Contiguous,
+                LIVE_DEPTH,
+            );
+        }
+    }
 }

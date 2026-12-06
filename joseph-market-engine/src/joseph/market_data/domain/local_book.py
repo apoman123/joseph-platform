@@ -18,11 +18,13 @@ normalizes them.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import decimal
 import enum
 import zlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
+from collections.abc import Sequence
 from typing import TypeAlias
 
 from joseph.domain import instruments
@@ -187,7 +189,7 @@ def _plain(value: decimal.Decimal) -> str:
 
 
 class LocalBook:
-    """One instrument's order book with sequence validation and bounded depth."""
+    """One instrument's order book with sequence checks and bounded depth."""
 
     def __init__(self, rule: SequenceRule, max_levels: int) -> None:
         """Creates an empty, unsynced book.
@@ -429,11 +431,11 @@ class LocalBook:
                     if index < len(side):
                         parts.extend(_plain(value) for value in side[index])
             return crc32_signed(":".join(parts))
-        text = "".join(
-            _plain(value).replace(".", "").lstrip("0")
-            for level in asks[:10] + bids[:10]
-            for value in level
-        )
+        digits: list[str] = []
+        for price, quantity in asks[:10] + bids[:10]:
+            for value in (price, quantity):
+                digits.append(_plain(value).replace(".", "").lstrip("0"))
+        text = "".join(digits)
         return zlib.crc32(text.encode("ascii"))
 
     def _crossed(self) -> bool:
@@ -518,11 +520,9 @@ def rest_book(
         Order book.
     """
     book = LocalBook(SequenceRule.SNAPSHOTS_ONLY, MAX_DEPTH)
-    try:
+    # A crossed snapshot keeps its levels and is reported as stale.
+    with contextlib.suppress(OutOfSyncError):
         book.apply(snapshot)
-    except OutOfSyncError:
-        # A crossed snapshot keeps its levels and is reported as stale.
-        pass
     return book.view(
         instrument_id, source, depth, snapshot.received_at_ms, 2**63
     )

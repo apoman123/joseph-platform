@@ -289,18 +289,7 @@ impl Hyperliquid {
             .post(&json!({"type": "l2Book", "coin": coin}))
             .await?;
         let now_ms = self.info.clock.now_ms();
-        match reply.status {
-            200 => {}
-            400 | 422 => {
-                return Err(MarketError::InvalidRequest(
-                    "instrument is not listed by the venue",
-                ));
-            }
-            _ => return Err(MarketError::Unavailable),
-        }
-        let book: L2Book =
-            serde_json::from_slice(&reply.body).map_err(|_| MarketError::Unavailable)?;
-        let snapshot = book.snapshot(&coin, now_ms)?;
+        let snapshot = parse_book_reply(reply.status, &reply.body, &coin, now_ms)?;
         Ok(rest_book(&instrument, REST, snapshot, depth))
     }
 
@@ -580,6 +569,28 @@ impl L2Book {
             checksum: None,
         })
     }
+}
+
+/// Parses a REST `l2Book` reply with HTTP `status` and `body` for `coin`
+/// received at `now_ms`. HTTP 400 and 422 return InvalidRequest; other
+/// failures, another coin and malformed levels return Unavailable.
+pub(crate) fn parse_book_reply(
+    status: u16,
+    body: &[u8],
+    coin: &str,
+    now_ms: u64,
+) -> Result<BookSnapshot, MarketError> {
+    match status {
+        200 => {}
+        400 | 422 => {
+            return Err(MarketError::InvalidRequest(
+                "instrument is not listed by the venue",
+            ));
+        }
+        _ => return Err(MarketError::Unavailable),
+    }
+    let book: L2Book = serde_json::from_slice(body).map_err(|_| MarketError::Unavailable)?;
+    book.snapshot(coin, now_ms)
 }
 
 /// Parses a WebSocket text `raw` for `coin` at receipt time `now_ms` into a
@@ -953,5 +964,38 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// Decodes the `l2Book` pushes of one coin for the fixture replay.
+    struct FixtureDecoder {
+        /// Native coin.
+        coin: String,
+    }
+
+    impl crate::depth::Decode for FixtureDecoder {
+        /// Converts one push into a snapshot.
+        fn frame(&mut self, raw: &str, now_ms: u64) -> Result<Vec<BookUpdate>, MarketError> {
+            Ok(parse_book_frame(raw, &self.coin, now_ms)?
+                .into_iter()
+                .collect())
+        }
+    }
+
+    /// Replays the shared Hyperliquid fixtures.
+    #[test]
+    fn replays_shared_fixtures() {
+        for (name, case) in crate::depth::fixtures::cases("hyperliquid") {
+            let instrument: Instrument = case["instrument_id"].as_str().unwrap().parse().unwrap();
+            let coin = coin(&instrument).unwrap();
+            let mut decoder = FixtureDecoder { coin: coin.clone() };
+            crate::depth::fixtures::replay(
+                &name,
+                &case,
+                &mut decoder,
+                &|status, body, now_ms| parse_book_reply(status, body, &coin, now_ms),
+                SequenceRule::SnapshotsOnly,
+                BOOK_LEVELS,
+            );
+        }
     }
 }

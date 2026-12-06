@@ -73,6 +73,8 @@ def test_rust_orderbook_matches_contract_and_python(
             "JOSEPH_ENABLED_VENUES": "hyperliquid",
             "JOSEPH_DATABASE_URL": "sqlite://",
             "JOSEPH_TRADE_RECORDING": "false",
+            # The golden is a REST book; no live book connection offline.
+            "JOSEPH_ORDERBOOK_IDLE_S": "0",
         }
     )
     with respx.mock(assert_all_called=False) as routes:

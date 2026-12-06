@@ -18,8 +18,11 @@ import datetime
 import decimal
 import json
 import re
-from collections.abc import AsyncIterator, Iterable, Sequence
-from typing import Any, Protocol
+from collections.abc import AsyncIterator
+from collections.abc import Iterable
+from collections.abc import Sequence
+from typing import Any
+from typing import Protocol
 
 import websockets
 
@@ -184,7 +187,7 @@ def text_levels(
             not isinstance(row, Sequence)
             or isinstance(row, str)
             or len(row) < 2
-        ):  # noqa: PLR2004 - price and quantity
+        ):
             raise unavailable()
         parsed.append(level(text_decimal(row[0]), text_decimal(row[1])))
     return tuple(parsed)

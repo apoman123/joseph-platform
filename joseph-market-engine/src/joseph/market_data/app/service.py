@@ -45,6 +45,7 @@ from joseph.market_data.adapters import http
 from joseph.market_data.adapters import replay as replay_lib
 from joseph.market_data.app import candle_store
 from joseph.market_data.app import feed_router
+from joseph.market_data.app import order_books as order_books_lib
 from joseph.market_data.app import ports
 from joseph.market_data.app import registry
 from joseph.market_data.app import trade_archive
@@ -414,6 +415,7 @@ class MarketDataService:
         stale_after_ms: int = 30_000,
         max_refresh_bars: int = 60_000,
         recorded: trade_archive.RecordedTrades | None = None,
+        order_books: order_books_lib.OrderBookHub | None = None,
     ) -> None:
         """Initializes the service.
 
@@ -429,8 +431,11 @@ class MarketDataService:
                 across rounds (covers an anchored study's window).
             recorded: Optional recorded-trade archive (seconds history
                 across restarts and true delta on covered bars).
+            order_books: Optional live order books of the crypto venues;
+                other venues keep their adapter's REST book.
         """
         self._adapters = dict(adapters)
+        self._order_books = order_books
         self.registry = instrument_registry
         self._store = store
         self._router = router
@@ -1211,6 +1216,10 @@ class MarketDataService:
     ) -> market.OrderBook:
         """Returns an order-book snapshot.
 
+        Crypto venues with a book feed serve a live book opened on demand
+        (shared by every caller and closed when idle), falling back to a
+        paced REST snapshot; other venues read their adapter's REST book.
+
         Args:
             instrument_id: Canonical instrument id or its string.
             depth: Levels per side (1..1000).
@@ -1226,6 +1235,13 @@ class MarketDataService:
             raise errors.ValidationFailedError("depth must be 1..1000")
         instrument = as_instrument_id(instrument_id)
         adapter = self.adapter(instrument.venue)
+        if self._order_books is not None and self._order_books.serves(
+            instrument
+        ):
+            return await self._call(
+                instrument.venue,
+                self._order_books.snapshot(instrument, depth),
+            )
         book: market.OrderBook = await self._call(
             instrument.venue, adapter.fetch_order_book(instrument, depth)
         )

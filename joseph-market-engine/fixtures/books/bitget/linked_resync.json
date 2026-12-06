@@ -1,0 +1,90 @@
+{
+  "description": "Spot books channel: snapshot, an update linked by pseq (with a stray checksum, ignored), a pseq gap, a resync snapshot, and pushes of other instruments.",
+  "instrument_id": "bitget:spot:BTCUSDT",
+  "messages": [
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000001,
+      "text": "{\"event\":\"subscribe\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"}}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000010,
+      "text": "{\"action\":\"snapshot\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"},\"data\":[{\"asks\":[[\"101.50\",\"2.000\"],[\"102\",\"1\"]],\"bids\":[[\"100.5\",\"1\"],[\"100\",\"3\"]],\"ts\":\"1700000000000\",\"seq\":1000,\"pseq\":0}],\"ts\":1700000000003}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000110,
+      "text": "{\"action\":\"update\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"},\"data\":[{\"asks\":[[\"101.50\",\"0\"]],\"bids\":[[\"100.8\",\"0.25\"]],\"ts\":\"1700000000100\",\"seq\":1003,\"pseq\":1000,\"checksum\":12345}],\"ts\":1700000000103}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000120,
+      "text": "pong"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000210,
+      "text": "{\"action\":\"update\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"},\"data\":[{\"asks\":[],\"bids\":[[\"99\",\"1\"]],\"ts\":\"1700000000200\",\"seq\":1010,\"pseq\":1005}],\"ts\":1700000000203}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000310,
+      "text": "{\"action\":\"snapshot\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"},\"data\":[{\"asks\":[[\"101\",\"1\"]],\"bids\":[[\"100.9\",\"2\"]],\"ts\":\"1700000000300\",\"seq\":2000,\"pseq\":0}],\"ts\":1700000000303}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000410,
+      "text": "{\"action\":\"update\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"},\"data\":[{\"asks\":[[\"101\",\"0.5\"]],\"bids\":[],\"ts\":\"1700000000400\",\"seq\":2001,\"pseq\":2000}],\"ts\":1700000000403}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000420,
+      "text": "{\"action\":\"update\",\"arg\":{\"instType\":\"SPOT\",\"channel\":\"books\",\"instId\":\"ETHUSDT\"},\"data\":[{\"asks\":[[\"3000\",\"1\"]],\"bids\":[],\"ts\":\"1700000000410\",\"seq\":7,\"pseq\":6}],\"ts\":1700000000413}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000430,
+      "text": "{\"action\":\"update\",\"arg\":{\"instType\":\"USDT-FUTURES\",\"channel\":\"books\",\"instId\":\"BTCUSDT\"},\"data\":[{\"asks\":[[\"101\",\"9\"]],\"bids\":[],\"ts\":\"1700000000420\",\"seq\":9,\"pseq\":8}],\"ts\":1700000000423}"
+    }
+  ],
+  "outcomes": [
+    "skipped",
+    "changed",
+    "changed",
+    "skipped",
+    "gap",
+    "changed",
+    "changed",
+    "skipped",
+    "skipped"
+  ],
+  "view": {
+    "now_ms": 1700000000500,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "bitget.ws"
+  },
+  "book": {
+    "instrument_id": "bitget:spot:BTCUSDT",
+    "venue_sequence": 2001,
+    "snapshot_ts_ms": 1700000000400,
+    "received_at_ms": 1700000000410,
+    "bids": [
+      [
+        "100.9",
+        "2"
+      ]
+    ],
+    "asks": [
+      [
+        "101",
+        "0.5"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "bitget.ws",
+    "checksum_verified": null
+  }
+}

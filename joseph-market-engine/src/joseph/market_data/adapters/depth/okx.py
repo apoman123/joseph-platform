@@ -71,15 +71,15 @@ def inst_id(instrument: instruments.InstrumentId) -> str:
     if instrument.venue is not instruments.Venue.OKX:
         shape = False
     elif instrument.market_type is instruments.MarketType.PERP:
-        shape = len(parts) == 3 and parts[1:] == ["USDT", "SWAP"]  # noqa: PLR2004 - BASE-USDT-SWAP
+        shape = len(parts) == 3 and parts[1:] == ["USDT", "SWAP"]
     elif instrument.market_type is instruments.MarketType.SPOT:
-        shape = len(parts) == 2  # noqa: PLR2004 - BASE-QUOTE
+        shape = len(parts) == 2
     else:
         shape = False
     if (
         shape
         and all(_PART.fullmatch(part) for part in parts)
-        and len(native) <= 32  # noqa: PLR2004 - venue limit
+        and len(native) <= 32
     ):
         return native
     raise errors.ValidationFailedError("invalid OKX instrument ID")
@@ -163,7 +163,7 @@ def parse_snapshot(
         raise common.unavailable()
     if reply.get("code") != "0":
         raise _failure(reply.get("code"))
-    if status != 200:  # noqa: PLR2004 - HTTP OK
+    if status != 200:
         raise common.unavailable()
     data = reply.get("data")
     if not isinstance(data, list) or not data or not isinstance(data[0], dict):
@@ -208,7 +208,7 @@ class Decoder:
             return []
         message = common.loads(raw)
         if not isinstance(message, dict):
-            raise common.unavailable()
+            return []
         if message.get("event") == "error":
             raise _failure(message.get("code"))
         arg = message.get("arg")
@@ -290,7 +290,7 @@ class OkxBookFeed(common.WsBookFeed):
     def capabilities(
         self, instrument: instruments.InstrumentId
     ) -> order_books.BookCapabilities:
-        """Serves spot and USDT swap books whose increments name the previous ID.
+        """Serves spot and USDT swap books linked by ``prevSeqId``.
 
         Args:
             instrument: Instrument.

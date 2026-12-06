@@ -375,6 +375,10 @@ class Settings:
         snapshot_stale_after_ms: Age at which snapshots and feeds are
             flagged stale, in milliseconds,
             ``JOSEPH_SNAPSHOT_STALE_AFTER_MS``. Default 30000.
+        orderbook_idle_s: Time a crypto venue's live order book, opened
+            by a ``/v1/market/orderbook`` request, stays open after the last
+            one, in seconds, ``JOSEPH_ORDERBOOK_IDLE_S``. Default 60; 0
+            serves every request from a paced REST snapshot.
         stream_retention: Envelopes the stream hub keeps, across all
             channels, for clients resuming with ``last_sequence``,
             ``JOSEPH_STREAM_RETENTION``. Default 2000.
@@ -545,6 +549,7 @@ class Settings:
     http_timeout_s: float = 10.0
     poll_interval_s: float = 5.0
     snapshot_stale_after_ms: int = 30_000
+    orderbook_idle_s: float = 60.0
     stream_retention: int = 2_000
     strategy_activations_enabled: bool = True
     strategy_interval_s: float = 10.0
@@ -769,6 +774,9 @@ class Settings:
             ),
             snapshot_stale_after_ms=int(
                 source.get("JOSEPH_SNAPSHOT_STALE_AFTER_MS", "30000")
+            ),
+            orderbook_idle_s=max(
+                0.0, float(source.get("JOSEPH_ORDERBOOK_IDLE_S", "60"))
             ),
             stream_retention=int(source.get("JOSEPH_STREAM_RETENTION", "2000")),
             strategy_activations_enabled=_bool(
