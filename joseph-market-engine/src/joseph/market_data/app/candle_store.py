@@ -126,7 +126,8 @@ class CandleStore:
         """Merges one candle.
 
         Evicts the oldest bars of the series (and the coverage over them)
-        when the merge pushes it past its bound.
+        when the merge pushes it past its bound, never the merged bar itself
+        (see ``upsert_many``).
 
         Args:
             candle: Candle to store.
@@ -135,36 +136,90 @@ class CandleStore:
             The merge outcome; the stored bar is unchanged when
             ``result.changed`` is false.
         """
-        key = (candle.instrument_id, candle.timeframe)
         with self._lock:
-            series = self._series.setdefault(key, _Series())
-            result = candle_rules.merge_candle(
-                series.bars.get(candle.start_ms), candle
+            result = self._merge(candle)
+            self._evict(
+                (candle.instrument_id, candle.timeframe),
+                candle.start_ms,
+                candle.start_ms,
             )
-            if result.changed:
-                if candle.start_ms not in series.bars:
-                    bisect.insort(series.starts, candle.start_ms)
-                series.bars[candle.start_ms] = result.candle
-                if result.action is candle_rules.MergeAction.REVISED:
-                    self.revisions += 1
-                bound = (
-                    self._max_seconds
-                    if candle.timeframe.is_seconds
-                    else self._max
-                )
-                excess = len(series.starts) - bound
-                if excess > 0:
-                    for oldest in series.starts[:excess]:
-                        del series.bars[oldest]
-                    del series.starts[:excess]
-                    series.floor_ms = series.starts[0]
-                    series.clip_coverage()
             return result
+
+    def _merge(self, candle: market.Candle) -> candle_rules.MergeResult:
+        """Merges one candle without evicting; the caller holds the lock.
+
+        Args:
+            candle: Candle to store.
+
+        Returns:
+            The merge outcome.
+        """
+        key = (candle.instrument_id, candle.timeframe)
+        series = self._series.setdefault(key, _Series())
+        result = candle_rules.merge_candle(
+            series.bars.get(candle.start_ms), candle
+        )
+        if result.changed:
+            if candle.start_ms not in series.bars:
+                bisect.insort(series.starts, candle.start_ms)
+            series.bars[candle.start_ms] = result.candle
+            if result.action is candle_rules.MergeAction.REVISED:
+                self.revisions += 1
+        return result
+
+    def _evict(self, key: SeriesKey, keep_from: int, keep_to: int) -> None:
+        """Trims a series to its bound, sparing the bars just written.
+
+        The bars starting in ``[keep_from, keep_to]`` were just merged and
+        are what the caller reads next. Bars older than them are evicted
+        first, then bars newer than them, so a deep window fetched into a
+        series full of recent bars stays readable instead of evicting
+        itself; the live edge evicted instead is repaired by the next read
+        that needs it. Only when the kept range alone exceeds the bound are
+        its oldest bars evicted. The caller holds the lock.
+
+        Args:
+            key: Series to trim.
+            keep_from: Start of the oldest bar just written, epoch ms.
+            keep_to: Start of the newest bar just written, epoch ms.
+        """
+        series = self._series.get(key)
+        if series is None:
+            return
+        bound = self._max_seconds if key[1].is_seconds else self._max
+        excess = len(series.starts) - bound
+        if excess <= 0:
+            return
+        older = bisect.bisect_left(series.starts, keep_from)
+        newer = len(series.starts) - bisect.bisect_right(
+            series.starts, keep_to
+        )
+        bottom = min(excess, older)
+        top = min(excess - bottom, newer)
+        bottom += excess - bottom - top
+        if top:
+            cut = series.starts[-top]
+            for newest in series.starts[-top:]:
+                del series.bars[newest]
+            del series.starts[-top:]
+            # The coverage above the evicted bars no longer has its bars.
+            series.coverage = candle_rules.clip_spans(
+                series.coverage, 0, cut
+            )
+        if bottom:
+            for oldest in series.starts[:bottom]:
+                del series.bars[oldest]
+            del series.starts[:bottom]
+            series.floor_ms = series.starts[0]
+        series.clip_coverage()
 
     def upsert_many(
         self, rows: list[market.Candle]
     ) -> list[candle_rules.MergeResult]:
         """Merges many candles in time order.
+
+        A series pushed past its bound keeps every merged bar it can hold:
+        bars outside the merged range are evicted first (see ``_evict``).
 
         Args:
             rows: Candles of any series, in any order.
@@ -173,10 +228,17 @@ class CandleStore:
             One merge result per candle, ordered by start and then by
             receive time (the order they were merged in).
         """
-        return [
-            self.upsert(c)
-            for c in sorted(rows, key=lambda c: (c.start_ms, c.received_at_ms))
-        ]
+        ordered = sorted(rows, key=lambda c: (c.start_ms, c.received_at_ms))
+        spans: dict[SeriesKey, tuple[int, int]] = {}
+        with self._lock:
+            results = [self._merge(c) for c in ordered]
+            for c in ordered:
+                key = (c.instrument_id, c.timeframe)
+                low, high = spans.get(key, (c.start_ms, c.start_ms))
+                spans[key] = (min(low, c.start_ms), max(high, c.start_ms))
+            for key, (low, high) in spans.items():
+                self._evict(key, low, high)
+        return results
 
     def add_coverage(
         self,
