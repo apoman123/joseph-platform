@@ -13,6 +13,7 @@
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
     Aggregated, BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
+    seconds::SecondsBars,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
@@ -252,10 +253,11 @@ fn live_router(
         }
         seen.push(venue);
         let routes: Vec<(MarketType, Arc<dyn MarketDataPort>)> = match venue {
-            Venue::Binance => vec![
-                (MarketType::Spot, binance.clone()),
-                (MarketType::Perp, binance.clone()),
-            ],
+            Venue::Binance => {
+                // Seconds bars of the perpetuals are built from aggTrades.
+                let binance = Arc::new(SecondsBars::new(binance.clone(), clock.clone()));
+                vec![(MarketType::Spot, binance.clone()), (MarketType::Perp, binance)]
+            }
             Venue::Bybit => {
                 let bybit = Arc::new(Bybit::new(BybitEndpoints::default(), clock.clone())?);
                 vec![(MarketType::Spot, bybit.clone()), (MarketType::Perp, bybit)]
@@ -278,10 +280,14 @@ fn live_router(
             )],
             Venue::Hyperliquid => vec![(
                 MarketType::Perp,
-                Arc::new(Hyperliquid::new(
-                    HyperliquidEndpoints::default(),
+                // Seconds bars are built from the live trade stream.
+                Arc::new(SecondsBars::new(
+                    Arc::new(Hyperliquid::new(
+                        HyperliquidEndpoints::default(),
+                        clock.clone(),
+                    )?),
                     clock.clone(),
-                )?),
+                )),
             )],
             Venue::Bitget => {
                 let bitget = Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?);

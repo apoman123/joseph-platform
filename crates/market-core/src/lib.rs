@@ -569,6 +569,9 @@ impl Market {
     /// `limit`, for stream recovery. Returns them when `grid` accepts the
     /// repair, asking the provider for closed-market spans only when bars
     /// are missing; returns Unavailable while a missing bar stays unproven.
+    /// Seconds bars are not repaired here: their provider's trade stream
+    /// primes and backfills itself, and quiet seconds after the last trade
+    /// have no bar until a later trade proves them.
     async fn repair(
         &self,
         series: &Series,
@@ -577,7 +580,7 @@ impl Market {
         end: u64,
         limit: u64,
     ) -> Result<Vec<Candle>, MarketError> {
-        if start >= end {
+        if start >= end || series.timeframe.is_seconds() {
             return Ok(Vec::new());
         }
         let mut repair = self

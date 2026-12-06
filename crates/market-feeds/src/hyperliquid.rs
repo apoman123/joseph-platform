@@ -92,13 +92,13 @@ impl Default for HyperliquidEndpoints {
 
 /// Bounded `POST /info` client shared by history and live confirmation.
 #[derive(Clone)]
-struct Info {
+pub(crate) struct Info {
     /// Shared bounded HTTP client.
     http: reqwest::Client,
     /// Full `/info` URL.
     url: String,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl Info {
@@ -128,9 +128,9 @@ impl Info {
 /// Converts Hyperliquid candles, funding and books to Joseph v1 objects.
 pub struct Hyperliquid {
     /// REST client.
-    info: Info,
+    pub(crate) info: Info,
     /// Configured venue endpoints.
-    endpoints: HyperliquidEndpoints,
+    pub(crate) endpoints: HyperliquidEndpoints,
 }
 
 /// Longest coin name accepted, on the main dex or after a HIP-3 dex.
@@ -143,7 +143,7 @@ const MAX_DEX: usize = 16;
 /// Returns InvalidRequest for other venues or market types and for names
 /// other than 1–32 ASCII letters and digits, optionally preceded by a dex of
 /// 1–16 lowercase ASCII letters and digits and a slash.
-fn coin(instrument: &Instrument) -> Result<String, MarketError> {
+pub(crate) fn coin(instrument: &Instrument) -> Result<String, MarketError> {
     let id = instrument.venue_market_id();
     let (dex, name) = match id.split_once('/') {
         Some((dex, name)) => (Some(dex), name),
