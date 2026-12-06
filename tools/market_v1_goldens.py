@@ -426,7 +426,12 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
     ),
     ("POST", "/v1/scripts", _OWNER, _script("wrong", "indicator", _STRATEGY)),
     ("POST", "/v1/scripts/validate", _OWNER, _script("x", "indicator", "def")),
-    ("POST", "/v1/scripts/validate", _OWNER, _script("x", "indicator", _INDICATOR)),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script("x", "indicator", _INDICATOR),
+    ),
     ("POST", "/v1/scripts", _OWNER, _script("my-lib", "library", _LIBRARY)),
     (
         "POST",
@@ -471,9 +476,7 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
         "POST",
         "/v1/scripts/my-ema/versions",
         _OWNER,
-        _script(
-            "my-ema", "indicator", _INDICATOR + "\n", expected_version=1
-        ),
+        _script("my-ema", "indicator", _INDICATOR + "\n", expected_version=1),
     ),
     (
         "POST",

@@ -47,6 +47,25 @@ CREATE TABLE outbox (
 	CONSTRAINT uq_outbox_key UNIQUE (aggregate_id, event_key), 
 	UNIQUE (event_id)
 );
+CREATE TABLE python_script_heads (
+	tenant_id VARCHAR(128) NOT NULL, 
+	script_id VARCHAR(64) NOT NULL, 
+	version INTEGER NOT NULL, 
+	PRIMARY KEY (tenant_id, script_id)
+);
+INSERT INTO "python_script_heads" VALUES('tenant-01','close-plot',2);
+INSERT INTO "python_script_heads" VALUES('tenant-02','close-plot',1);
+CREATE TABLE python_script_versions (
+	tenant_id VARCHAR(128) NOT NULL, 
+	script_id VARCHAR(64) NOT NULL, 
+	version INTEGER NOT NULL, 
+	body_json TEXT NOT NULL, 
+	PRIMARY KEY (tenant_id, script_id, version)
+);
+INSERT INTO "python_script_versions" VALUES('tenant-01','close-plot',1,'{"script_id":"close-plot","kind":"indicator","name":"Close-Plot","source":"from joseph_script import Indicator\n\n\nclass Close(Indicator):\n    def on_bar(self, ctx):\n        ctx.plot(''Close'', ctx.bar[''close''])\n","overlay":true,"defaults":{"length":20},"libraries":{},"expected_version":null,"requests":{},"declared":false,"module":null,"modules":{},"inputs":{},"short_title":"","description":"","category":"","periods":[],"metrics":[],"version":1,"source_hash":"sha256:522592c4182630c13c8fba184b82f8d4b622df049d1b2f4c069d45977e2c724a","created_at_ms":1795000000000}');
+INSERT INTO "python_script_versions" VALUES('tenant-01','close-plot',2,'{"script_id":"close-plot","kind":"indicator","name":"Close-Plot","source":"from joseph_script import Indicator\n\n\nclass Close(Indicator):\n    def on_bar(self, ctx):\n        ctx.plot(''Close'', ctx.bar[''close''])\n\n","overlay":true,"defaults":{"length":21.5},"libraries":{},"expected_version":null,"requests":{},"declared":false,"module":null,"modules":{},"inputs":{"length":{"default":20,"title":"Length","minimum":1.0,"maximum":null,"options":null,"step":null,"group":"","tooltip":""}},"short_title":"","description":"","category":"","periods":[],"metrics":[],"version":2,"source_hash":"sha256:0ddbcb4e704bade23cae21f683a65454ce1f162cd96539f9564b62ea003461d8","created_at_ms":1795000060000}');
+INSERT INTO "python_script_versions" VALUES('tenant-01','old-lib',1,'{"script_id":"old-lib","kind":"library","name":"Old-Lib","source":"from joseph_script import Library\n\n\nclass Helpers(Library):\n    def exports(self):\n        return {''one'': 1}\n","overlay":true,"defaults":{},"libraries":{},"expected_version":null,"requests":{},"declared":false,"module":null,"modules":{},"inputs":{},"short_title":"","description":"","category":"","periods":[],"metrics":[],"version":1,"source_hash":"sha256:ffeb10d4b1ab38042f3d5f6e53d150f956ca59aaf31a10b49b78270ebb58b9e4","created_at_ms":1795000120000}');
+INSERT INTO "python_script_versions" VALUES('tenant-02','close-plot',1,'{"script_id":"close-plot","kind":"indicator","name":"Close-Plot","source":"from joseph_script import Indicator\n\n\nclass Close(Indicator):\n    def on_bar(self, ctx):\n        ctx.plot(''Close'', ctx.bar[''close''])\n","overlay":true,"defaults":{},"libraries":{},"expected_version":null,"requests":{},"declared":false,"module":null,"modules":{},"inputs":{},"short_title":"","description":"","category":"","periods":[],"metrics":[],"version":1,"source_hash":"sha256:e2ae8f597a8568041b0b3a5dacd2c26acf3f27765b8a8f8b4839ad5aa7fe17a9","created_at_ms":1795000180000}');
 CREATE TABLE signals (
 	signal_id VARCHAR(64) NOT NULL, 
 	tenant_id VARCHAR(128) NOT NULL, 
