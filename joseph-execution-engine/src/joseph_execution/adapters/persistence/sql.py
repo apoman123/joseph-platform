@@ -679,6 +679,7 @@ class SqlOrders(_Repo):
         intent_id: str | None = None,
         parent_order_id: str | None = None,
         limit: int = 500,
+        mode: enums.OrderMode | None = None,
     ) -> list[orders.Order]:
         """Lists orders newest first.
 
@@ -689,6 +690,7 @@ class SqlOrders(_Repo):
             intent_id: Intent.
             parent_order_id: Parent.
             limit: Maximum.
+            mode: Order mode.
 
         Returns:
             Orders.
@@ -705,6 +707,8 @@ class SqlOrders(_Repo):
             query = query.where(c.intent_id == intent_id)
         if parent_order_id is not None:
             query = query.where(c.parent_order_id == parent_order_id)
+        if mode is not None:
+            query = query.where(c.mode == mode.value)
         query = query.order_by(c.created_at_ms.desc(), c.order_id.desc())
         return [
             _order_from_row(r) for r in self.conn.execute(query.limit(limit))

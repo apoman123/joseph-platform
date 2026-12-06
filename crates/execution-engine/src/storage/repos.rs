@@ -1209,6 +1209,9 @@ impl OrderRepository for SqlUnitOfWork<'_> {
         if let Some(parent) = &query.parent_order_id {
             stmt = filter(stmt, "parent_order_id", parent);
         }
+        if let Some(mode) = query.mode {
+            stmt = filter(stmt, "mode", mode.as_str());
+        }
         if !query.states.is_empty() {
             let marks = query
                 .states

@@ -203,7 +203,8 @@ async def pump_brokers(container: Container) -> int:
     """Binds accounts with working LIVE orders and applies broker events.
 
     Accounts with a LIVE order in a ``_LIVE_OPEN`` state (among the newest
-    2,000 orders in those states) are bound to their broker adapter first,
+    2,000 LIVE orders in those states; the database filters the mode, so
+    an idle pass reads no row) are bound to their broker adapter first,
     so the adapter collects their events; then every queued event is
     applied through the order management service (OMS).
 
@@ -217,8 +218,10 @@ async def pump_brokers(container: Container) -> int:
     if not brokers:
         return 0
     with container.uow_factory() as uow:
-        working = uow.orders.list(states=_LIVE_OPEN, limit=2000)
-        ids = {o.account_id for o in working if o.mode is enums.OrderMode.LIVE}
+        working = uow.orders.list(
+            states=_LIVE_OPEN, mode=enums.OrderMode.LIVE, limit=2000
+        )
+        ids = {o.account_id for o in working}
         found = [uow.accounts.get(account_id) for account_id in sorted(ids)]
     for account in found:
         if account is not None and account.venue in brokers:

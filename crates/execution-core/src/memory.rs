@@ -613,6 +613,7 @@ impl OrderRepository for MemoryState {
                         .parent_order_id
                         .as_ref()
                         .is_none_or(|p| o.parent_order_id.as_ref() == Some(p))
+                    && query.mode.is_none_or(|m| o.mode == m)
             })
             .collect();
         rows.sort_by(|a, b| {

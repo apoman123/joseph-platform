@@ -476,6 +476,8 @@ pub struct OrderQuery {
     pub intent_id: Option<String>,
     /// Parent filter.
     pub parent_order_id: Option<String>,
+    /// Order mode filter.
+    pub mode: Option<OrderMode>,
     /// Maximum rows.
     pub limit: usize,
 }
@@ -489,6 +491,7 @@ impl Default for OrderQuery {
             states: Vec::new(),
             intent_id: None,
             parent_order_id: None,
+            mode: None,
             limit: 500,
         }
     }

@@ -284,6 +284,7 @@ class OrderRepository(Protocol):
         intent_id: str | None = None,
         parent_order_id: str | None = None,
         limit: int = 500,
+        mode: enums.OrderMode | None = None,
     ) -> list[orders.Order]:
         """Lists orders, newest first.
 
@@ -296,6 +297,7 @@ class OrderRepository(Protocol):
             intent_id: Intent filter.
             parent_order_id: Parent filter (protective child orders).
             limit: Maximum rows.
+            mode: Order mode filter.
 
         Returns:
             Orders, newest first by creation time.
