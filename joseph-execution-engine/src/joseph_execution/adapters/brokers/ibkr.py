@@ -2080,10 +2080,10 @@ class IbkrAdapter:
         order_id = int(order.orderId)
         self._amend_errors.pop(order_id, None)
         self._amend_echoes.discard(order_id)
-        # ib_async logs "Modify" synchronously in placeOrder; IBKR's answer
-        # is whatever follows it.
-        marker = len(list(trade.log))
         await self._pacer.acquire()
+        # ib_async logs "Modify" synchronously in placeOrder, at this index;
+        # IBKR's answer is whatever follows it.
+        marker = len(list(trade.log))
         self._amending[order_id] = wanted
         try:
             ib.placeOrder(trade.contract, order)

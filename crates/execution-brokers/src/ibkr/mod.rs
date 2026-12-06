@@ -1456,7 +1456,7 @@ impl TradingAdapter for IbkrAdapter {
             .lock()
             .find(client_order_id)
             .ok_or_else(|| ExecutionError::new(ErrorCode::NotFound, "unknown IBKR order"))?;
-        let (contract, order, marker, wanted) = {
+        let (contract, order, wanted) = {
             let _inner = shared.lock();
             let mut guard = lock(&trade);
             if !WORKING.contains(&guard.status.status.as_str()) {
@@ -1479,12 +1479,7 @@ impl TradingAdapter for IbkrAdapter {
                 guard.order.set("totalQuantity", Py::Int(shares));
                 wanted.push(("totalQuantity", shares as f64));
             }
-            (
-                guard.contract.clone(),
-                guard.order.clone(),
-                guard.log.len(),
-                wanted,
-            )
+            (guard.contract.clone(), guard.order.clone(), wanted)
         };
         let order_id = order.int("orderId");
         {
@@ -1493,10 +1488,11 @@ impl TradingAdapter for IbkrAdapter {
             inner.amend_echoes.remove(&order_id);
         }
         shared.pacer.acquire();
-        {
-            // The session logs "Modify" synchronously; IBKR's answer is
-            // whatever follows it.
+        let marker = {
+            // The session logs "Modify" synchronously, at this index;
+            // IBKR's answer is whatever follows it.
             let mut inner = shared.lock();
+            let marker = lock(&trade).log.len();
             inner.amending.insert(order_id, wanted);
             if let Err(name) = inner.session.place_order(&contract, order) {
                 inner.amending.remove(&order_id);
@@ -1504,7 +1500,8 @@ impl TradingAdapter for IbkrAdapter {
                     "IBKR placeOrder raised {name}"
                 )));
             }
-        }
+            marker
+        };
         let answered = shared.await_trade(
             &trade,
             |inner, t| {
