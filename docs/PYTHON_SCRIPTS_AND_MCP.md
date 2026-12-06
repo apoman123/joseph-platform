@@ -266,8 +266,10 @@ them too.
   and months on 24x7 markets; sessions, their weeks and months on exchanges).
 - **Data-window values.** `ctx.plot(name, value, display="data_window")` lists
   a value in the legend's data window without drawing it.
-- **Runs** read up to 5,000 bars (`limit`), with `from_ms`/`to_ms` bounds and
-  `include_open` for a provisional last bar (indicators only).
+- **Runs** read up to 5,000 bars (`limit`, the newest of the window; an
+  anchor further back is reported as outside the loaded bars), with
+  `from_ms`/`to_ms` bounds and `include_open` for a provisional last bar (indicators only; in a batch,
+  each strategy study fails in its own entry and the indicators still run).
   `POST /v1/scripts/run-batch` (`ScriptBatchRun`: the run fields plus `runs`,
   one through sixteen `{script_id, version?, inputs}` entries) runs several
   studies over one fetch of the chart candles and answers `ScriptBatchResult`,
@@ -322,24 +324,35 @@ owned script.
 `script_id` (and `version` for tenant scripts, the latest when omitted),
 one to twenty `instrument_ids`, `tf`, `inputs`, `mode` (`ALERT_ONLY`, `PAPER`
 or `SHADOW`; `AUTO_LIVE` returns 409 `TRADE_MODE_DISABLED`), notification
-`channels` (default `UI`) and `history_bars` (50–2000, the warm-up). Activations
+`channels` (default `UI`) and `history_bars` (50–2000 inclusive, the
+warm-up). Activations
 persist across restarts; `POST .../{id}/pause`, `.../resume` and `DELETE` manage
 them, and `GET` shows the last evaluation and errors per instrument.
 
-Every `JOSEPH_STRATEGY_INTERVAL_S` seconds the engine re-runs each active
-activation. An order queued on the newest closed bar becomes a signal: an entry
-that opens or reverses the position is `ENTRY_CONFIRMED` with direction,
-planned entry (the bar close), stop, target and reward/risk; a close, or the
-closing half of a reversal, is `POSITION_EXITED`. Deduplication includes
-tenant, activation, source hash, instrument, bar and kind. Each instrument's
+Passes start every `JOSEPH_STRATEGY_INTERVAL_S` seconds, however long a pass
+takes (a pass longer than the interval skips the missed starts), and re-run
+each active activation; one activation's failure never stops the others. An
+order queued on the newest closed bar becomes a signal: an entry that opens
+or reverses the position is `ENTRY_CONFIRMED` with direction, planned entry
+(the bar close), stop, target and reward/risk (rounded half-even to two
+decimals; none when the stop equals the entry); a close, or the closing half
+of a reversal, is `POSITION_EXITED`. Deduplication includes tenant,
+activation, source hash, instrument, bar and kind. Each instrument's
 checkpoint starts at activation or resume time, so history never fires, and a
 bar that closed more than twice the timeframe (at least two minutes) ago is
-skipped. Signals use the normal routing: the UI and selected subscriptions, and
+skipped: the checkpoint moves past it and the instrument's `last_error` says
+so until the next bar is evaluated. A pass stores an activation's new
+signals, their deliveries and its checkpoints in one transaction, and only
+while the activation is unchanged: a pause, resume, change or delete during
+the pass discards it, so a crash or a concurrent change never loses or
+duplicates a signal. Signals use the normal routing: the UI and selected subscriptions, and
 for `PAPER` and `SHADOW` the execution engine, whose deployments bind the
 activation's `strategy_version_id` (`<script_id>:v<version>`, or
 `<catalog id>:v<12 hash digits>` for built-in and plugin classes). A built-in or
 plugin whose installed code changed reports an error until a new activation
-adopts it. Tenant strategies need the isolated runtime.
+adopts it; a plugin's code identity covers every Python file of its
+distribution, so a code change is noticed without a version bump. Tenant
+strategies need the isolated runtime.
 
 These conventions follow TradingView's [strategy execution model](https://www.tradingview.com/pine-script-docs/concepts/strategies/).
 This simulator does not submit broker orders. Existing live trading remains in
@@ -355,7 +368,10 @@ inheriting `joseph_script.Filter` (`matches(self, ctx) -> bool`) or
 `builtin:<id>`. Built-ins (and installed plugins) run in process, so scans and
 alerts on them need no Docker runtime; owned scripts still run only in the
 isolated runner. The public source of a built-in can be copied into the editor
-and saved as an owned script.
+and saved as an owned script. Input overrides must have the JSON type of the
+declared default (boolean, number, text, list or object). At most four scans
+run at once; the count is per process and needs no storage, because a
+restart fails every scan that was still pending or running.
 
 Built-in filters (inputs in parentheses; *operator* is `above`, `below` or
 `between` with `value` and `value2`):

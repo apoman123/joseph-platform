@@ -1,24 +1,35 @@
 // Copyright 2026 apoman123
 // SPDX-License-Identifier: MIT
 //! The scripts API's application layer: a port of the Python service's
-//! `scripts/service.py` for catalog scripts.
+//! `scripts/service.py`.
 //!
 //! The Rust service owns the routes, validation, tenancy, market data,
-//! bundles, result checks and accounting. Built-in and plugin scripts are
-//! Python `joseph_script` classes run by the [`python::WorkerPool`]; the
-//! worker only executes the bundle the host built. Tenant-authored source
-//! scripts and Rust (Wasm) catalog scripts are not served yet.
+//! bundles, result checks and accounting. A script runs in one of three
+//! ways:
+//!
+//! - built-in and plugin scripts are Python `joseph_script` classes run by
+//!   the [`python::WorkerPool`]; the worker only executes the bundle the
+//!   host built;
+//! - Wasm catalog scripts are Rust scripts run by `joseph-script-runner`
+//!   ([`wasm`]);
+//! - tenant scripts ([`tenant`]) are Python source run only in single-use
+//!   Docker containers ([`docker`]).
 
 pub mod accounting;
 pub mod activations;
 pub mod catalog;
+pub mod docker;
 pub mod models;
 pub mod python;
 pub mod scans;
 pub mod signals;
+pub mod tenant;
+pub mod wasm;
 
 use crate::api::{V1, auth::Principal, error::V1Error, snapshot::format_decimal};
 use catalog::{Catalog, CatalogEntry, is_catalog_id};
+use docker::{DockerRunner, DockerSettings};
+use futures_util::{Stream, StreamExt, stream::FuturesUnordered};
 use joseph_contracts::{CandleBatch, Instrument, Timeframe};
 use joseph_market_core::{HistoryQuery, Series, calendar};
 use models::{ScriptBatchEntry, ScriptBatchRun, ScriptResult, ScriptRun, SeriesRequest};
@@ -26,7 +37,8 @@ use python::{WorkerError, WorkerPool, WorkerSettings};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -58,6 +70,148 @@ pub struct ScriptsSettings {
     pub service_token: Option<String>,
     /// Whether entry signals of PAPER/SHADOW activations are forwarded.
     pub forward_signals: bool,
+    /// Isolated runtime of tenant source.
+    pub docker: DockerSettings,
+    /// Directory of Wasm catalog scripts (`JOSEPH_SCRIPT_WASM_DIR`).
+    pub wasm_dir: Option<PathBuf>,
+    /// Catalog ids listed but not runnable
+    /// (`JOSEPH_SCRIPT_PLUGINS_DISABLED`); the Python worker reads the same
+    /// variable for its classes.
+    pub disabled: Vec<String>,
+    /// Catalog ids that must load (`JOSEPH_SCRIPT_PLUGINS_REQUIRED`).
+    pub required: Vec<String>,
+}
+
+impl ScriptsSettings {
+    /// Returns settings with `worker`, the Python defaults, no Docker
+    /// runtime, no Wasm scripts and the activation loop off.
+    pub fn with_worker(worker: WorkerSettings) -> Self {
+        Self {
+            worker,
+            strategy_interval: Duration::from_secs(10),
+            activations_enabled: false,
+            alert_interval: Duration::from_secs(2),
+            execution_url: None,
+            service_token: None,
+            forward_signals: true,
+            docker: DockerSettings::default(),
+            wasm_dir: None,
+            disabled: Vec::new(),
+            required: Vec::new(),
+        }
+    }
+}
+
+/// How a resolved script runs.
+#[derive(Clone, Debug)]
+pub enum Source<'a> {
+    /// A built-in, plugin or Wasm catalog entry.
+    Catalog(&'a CatalogEntry),
+    /// A tenant version, run in the Docker runner.
+    Tenant(Arc<tenant::TenantScript>),
+}
+
+/// A runnable script: a catalog entry or an immutable tenant version
+/// (Python `ResolvedScript`).
+#[derive(Clone, Debug)]
+pub struct Resolved<'a> {
+    /// Tenant slug or catalog id.
+    pub script_id: String,
+    /// Tenant version, or 0 for catalog scripts.
+    pub version: i64,
+    /// Role.
+    pub kind: String,
+    /// Display title.
+    pub name: String,
+    /// Whether plots share the price pane.
+    pub overlay: bool,
+    /// Default input values.
+    pub defaults: Map<String, Value>,
+    /// Declared additional series by alias.
+    pub requests: Vec<(String, SeriesRequest)>,
+    /// Exact source identity.
+    pub source_hash: String,
+    /// Calendar periods whose bounds the host computes.
+    pub periods: Vec<String>,
+    /// Market data a filter loads beyond the snapshot.
+    pub metrics: Vec<String>,
+    /// How it runs.
+    pub source: Source<'a>,
+}
+
+/// Returns the strings of a JSON array `value`.
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+impl<'a> Resolved<'a> {
+    /// Resolves catalog `entry`.
+    pub fn catalog(entry: &'a CatalogEntry) -> Self {
+        Self {
+            script_id: entry.script_id.clone(),
+            version: 0,
+            kind: entry.kind.clone(),
+            name: entry.title.clone(),
+            overlay: entry.overlay,
+            defaults: entry.defaults(),
+            requests: entry.series_requests(),
+            source_hash: entry.source_hash.clone(),
+            periods: entry.periods.clone(),
+            metrics: entry.metrics.clone(),
+            source: Source::Catalog(entry),
+        }
+    }
+
+    /// Resolves tenant version `script`.
+    pub fn tenant(script: tenant::TenantScript) -> Self {
+        let body = &script.body;
+        let requests = body["requests"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(alias, spec)| {
+                serde_json::from_value(spec.clone())
+                    .ok()
+                    .map(|request| (alias.clone(), request))
+            })
+            .collect();
+        Self {
+            script_id: script.text_field("script_id").to_owned(),
+            version: script.version(),
+            kind: script.text_field("kind").to_owned(),
+            name: script.text_field("name").to_owned(),
+            overlay: body["overlay"].as_bool().unwrap_or(true),
+            defaults: body["defaults"].as_object().cloned().unwrap_or_default(),
+            requests,
+            source_hash: script.text_field("source_hash").to_owned(),
+            periods: strings(&body["periods"]),
+            metrics: strings(&body["metrics"]),
+            source: Source::Tenant(Arc::new(script)),
+        }
+    }
+
+    /// Returns the catalog entry, None for tenant source.
+    pub fn entry(&self) -> Option<&'a CatalogEntry> {
+        match &self.source {
+            Source::Catalog(entry) => Some(entry),
+            Source::Tenant(_) => None,
+        }
+    }
+
+    /// Returns the identity execution deployments bind (Python
+    /// `version_id`): `<id>:v<version>` for tenant versions and
+    /// `<catalog id>:v<first 12 hash digits>` for catalog scripts.
+    pub fn strategy_version_id(&self) -> String {
+        match &self.source {
+            Source::Catalog(entry) => entry.strategy_version_id(),
+            Source::Tenant(_) => format!("{}:v{}", self.script_id, self.version),
+        }
+    }
 }
 
 /// Key of a live window: instrument, timeframe token and limit.
@@ -91,25 +245,55 @@ pub struct ScriptsHost {
     pub store: Option<Arc<joseph_market_store::SqlStore>>,
     /// Scans in progress.
     pub scans: scans::ScanTasks,
+    /// Isolated runtime of tenant source.
+    pub docker: Arc<DockerRunner>,
 }
 
 impl ScriptsHost {
-    /// Starts one worker, loads the catalog and returns the host.
+    /// Starts one worker, loads the catalog (the Python classes, then the
+    /// Wasm modules) and returns the host.
     ///
     /// # Errors
     ///
-    /// Returns why the Python worker could not start or list its catalog.
+    /// Returns why the Python worker could not start or list its catalog,
+    /// why the Wasm directory could not be read, or which required ids did
+    /// not load.
     pub async fn start(
         settings: ScriptsSettings,
         store: Option<Arc<joseph_market_store::SqlStore>>,
     ) -> Result<Arc<Self>, WorkerError> {
         let pool = WorkerPool::new(settings.worker.clone());
         let listed = pool.request("catalog", json!({})).await?;
-        let catalog: Catalog = serde_json::from_value(listed)
+        let mut catalog: Catalog = serde_json::from_value(listed)
             .map_err(|err| WorkerError::Unavailable(format!("malformed catalog: {err}")))?;
+        if let Some(dir) = &settings.wasm_dir {
+            let taken: HashSet<String> = catalog
+                .scripts
+                .iter()
+                .map(|entry| entry.script_id.clone())
+                .collect();
+            let loaded =
+                wasm::load(dir, &settings.disabled, &taken).map_err(WorkerError::Unavailable)?;
+            catalog.scripts.extend(loaded.entries);
+            catalog.failures.extend(loaded.failures);
+        }
+        let missing: Vec<&str> = settings
+            .required
+            .iter()
+            .filter(|id| catalog.get(id).is_err())
+            .map(String::as_str)
+            .collect();
+        if !missing.is_empty() {
+            return Err(WorkerError::Unavailable(format!(
+                "required scripts did not load: {}",
+                missing.join(", ")
+            )));
+        }
         if let Some(store) = &store {
             scans::fail_interrupted(store).await;
         }
+        let docker = DockerRunner::new(settings.docker.clone());
+        docker.start();
         Ok(Arc::new(Self {
             catalog,
             pool,
@@ -117,22 +301,83 @@ impl ScriptsHost {
             anchors: Mutex::default(),
             store,
             scans: scans::ScanTasks::default(),
+            docker,
         }))
     }
 
     /// Resolves a runnable script (Python `ScriptService.resolve`): catalog
-    /// ids from the catalog; tenant source scripts are not served yet.
-    pub fn resolve(&self, script_id: &str) -> Result<&CatalogEntry, V1Error> {
+    /// ids from the catalog, tenant slugs as `version` of `tenant_id`'s
+    /// script (the latest visible one when None).
+    ///
+    /// # Errors
+    ///
+    /// 404 for an absent script or version, 422 `UNSUPPORTED` for a
+    /// disabled catalog script.
+    pub async fn resolve(
+        &self,
+        tenant_id: &str,
+        script_id: &str,
+        version: Option<i64>,
+    ) -> Result<Resolved<'_>, V1Error> {
         if is_catalog_id(script_id) {
-            return self.catalog.get(script_id);
+            return self.catalog.get(script_id).map(Resolved::catalog);
         }
-        Err(V1Error::not_found("script not found"))
+        let script = tenant::get(self, tenant_id, script_id, version).await?;
+        Ok(Resolved::tenant(script))
     }
 
-    /// Runs catalog `entry` on `bundle` (with its kind) in a worker; a
-    /// failure is a 422 naming the script.
-    pub async fn execute(&self, entry: &CatalogEntry, mut bundle: Value) -> Result<Value, V1Error> {
-        bundle["kind"] = json!(entry.kind);
+    /// Returns whether `script` can run here: catalog scripts always, tenant
+    /// source with the Docker runtime (Python `runnable`).
+    pub fn runnable(&self, script: &Resolved<'_>) -> bool {
+        script.entry().is_some() || self.docker.enabled()
+    }
+
+    /// Sends a tenant-script operation `op` with `fields` to a Python
+    /// worker; a worker failure is a 500.
+    pub async fn driver(&self, op: &str, fields: Value) -> Result<Value, V1Error> {
+        self.pool
+            .request(op, fields)
+            .await
+            .map_err(activations::internal)
+    }
+
+    /// Runs `script` on `bundle` (with its kind): a Python class in a worker,
+    /// a Wasm module on a blocking thread, or tenant source (with its pinned
+    /// libraries of `tenant_id`) in the Docker runner. A catalog script's
+    /// failure is a 422 naming it.
+    pub async fn execute(
+        &self,
+        tenant_id: &str,
+        script: &Resolved<'_>,
+        mut bundle: Value,
+    ) -> Result<Value, V1Error> {
+        bundle["kind"] = json!(script.kind);
+        let entry = match &script.source {
+            Source::Catalog(entry) => *entry,
+            Source::Tenant(version) => {
+                if !self.docker.enabled() {
+                    return Err(V1Error::unsupported(tenant::RUNTIME_OFF));
+                }
+                let mut full =
+                    tenant::bundle(self, tenant_id, &version.body, HashSet::new(), &mut (0, 0))
+                        .await?;
+                if let (Some(target), Value::Object(fields)) = (full.as_object_mut(), bundle) {
+                    target.extend(fields);
+                }
+                return self.docker.run(&full).await;
+            }
+        };
+        let failed =
+            |text: String| V1Error::validation(format!("{} failed: {text}", entry.script_id));
+        if let Some(module) = &entry.wasm {
+            let identity = wasm::Identity::of(entry);
+            let module = module.clone();
+            return tokio::task::spawn_blocking(move || wasm::run(&identity, &module, &bundle))
+                .await
+                .map_err(|_| "RuntimeError: the Wasm run stopped".to_owned())
+                .and_then(|outcome| outcome)
+                .map_err(failed);
+        }
         self.pool
             .request(
                 "run",
@@ -140,17 +385,18 @@ impl ScriptsHost {
             )
             .await
             .map_err(|err| {
-                let text = match err {
+                failed(match err {
                     WorkerError::Script(text) => text,
                     other => format!("RuntimeError: {other}"),
-                };
-                V1Error::validation(format!("{} failed: {text}", entry.script_id))
+                })
             })
     }
 
     /// Fetches the chart candles of `request` (Python `fetch`): a live
     /// indicator request (provisional bar, no range) fetches extra bars and
-    /// keeps its window's first bar across refreshes.
+    /// keeps its window's first bar across refreshes. A run reads at most
+    /// [`MAX_LIMIT`] bars, the newest of its window, whatever
+    /// `JOSEPH_MAX_ANCHORED_BARS` says (Python `fetch`).
     pub async fn fetch(
         &self,
         v1: &V1,
@@ -213,21 +459,28 @@ impl ScriptsHost {
         batch.gaps.retain(|gap| gap.to_ms > first);
     }
 
-    /// Runs a script (Python `ScriptService.run`) on `source` candles, or
-    /// fetches them.
+    /// Runs a script of `tenant_id` (Python `ScriptService.run`) on
+    /// `source` candles, or fetches them.
     pub async fn run(
         &self,
         v1: &V1,
+        tenant_id: &str,
         script_id: &str,
         request: &ScriptRun,
         tf: Timeframe,
         source: Option<&CandleBatch>,
     ) -> Result<ScriptResult, V1Error> {
-        let entry = self.resolve(script_id)?;
+        let version = request
+            .version
+            .and_then(|version| i64::try_from(version).ok());
+        let entry = self.resolve(tenant_id, script_id, version).await?;
         if entry.kind == "library" {
             return Err(V1Error::unsupported(
                 "libraries export reusable code; run an importing indicator or strategy",
             ));
+        }
+        if !self.runnable(&entry) {
+            return Err(V1Error::unsupported(tenant::RUNTIME_OFF));
         }
         if request.include_open && entry.kind != "indicator" {
             return Err(V1Error::validation(
@@ -258,10 +511,10 @@ impl ScriptsHost {
             let snapshot = v1.snapshots.snapshot(&instrument).await?;
             data["snapshot"] = snapshot.to_contract(v1.clock.now_ms(), FILTER_STALE_MS);
         }
-        let mut inputs = entry.defaults();
+        let mut inputs = entry.defaults.clone();
         inputs.extend(request.inputs.clone());
         let mut extra = Map::new();
-        for (alias, declared) in entry.series_requests() {
+        for (alias, declared) in entry.requests.clone() {
             let bars = request_bars(v1, &declared, request, tf, &prepared.bars, &inputs).await?;
             extra.insert(alias, Value::Array(bars));
         }
@@ -278,64 +531,116 @@ impl ScriptsHost {
         object.insert("commission_bps".into(), json!(request.commission_bps));
         object.insert("slippage_bps".into(), json!(request.slippage_bps));
         object.insert("overlay".into(), json!(entry.overlay));
-        let result = self.execute(entry, data).await?;
-        shape(entry, result, &prepared, request, batch)
+        let result = self.execute(tenant_id, &entry, data).await?;
+        shape(&entry, result, &prepared, request, batch)
     }
 
-    /// Runs the studies of `request` over one fetch (Python `run_batch`):
-    /// each study fails on its own.
-    pub async fn run_batch(
+    /// Fetches the candles every study of a batch `request` shares.
+    pub async fn fetch_batch(
         &self,
         v1: &V1,
         request: &ScriptBatchRun,
         tf: Timeframe,
-    ) -> Result<Vec<ScriptBatchEntry>, V1Error> {
+    ) -> Result<CandleBatch, V1Error> {
         let shared = request.single(&models::ScriptBatchItem {
             script_id: String::new(),
             version: request.version,
             inputs: Map::new(),
             base_etag: None,
         });
-        let source = self.fetch(v1, &shared, tf).await?;
-        let runs = request.runs.iter().map(|item| {
-            let single = request.single(item);
-            let source = &source;
-            async move {
-                match self
-                    .run(v1, &item.script_id, &single, tf, Some(source))
-                    .await
-                {
-                    Ok(result) => {
-                        let encoded = serde_json::to_vec(&result).unwrap_or_default();
-                        let tag = etag(&encoded);
-                        if item.base_etag.as_deref() == Some(tag.as_str()) {
-                            return ScriptBatchEntry {
-                                script_id: item.script_id.clone(),
-                                result: None,
-                                error: None,
-                                etag: Some(tag),
-                                patch: Some(Map::new()),
-                            };
-                        }
-                        ScriptBatchEntry {
-                            script_id: item.script_id.clone(),
-                            result: Some(result),
-                            error: None,
-                            etag: Some(tag),
-                            patch: None,
-                        }
-                    }
-                    Err(err) => ScriptBatchEntry {
+        self.fetch(v1, &shared, tf).await
+    }
+
+    /// Runs study `index` of `request` for `tenant_id` on `source` without
+    /// letting its failure stop the others (Python `_batch_entry`).
+    pub async fn batch_entry(
+        &self,
+        v1: &V1,
+        tenant_id: &str,
+        request: &ScriptBatchRun,
+        tf: Timeframe,
+        index: usize,
+        source: &CandleBatch,
+    ) -> ScriptBatchEntry {
+        let item = &request.runs[index];
+        let single = request.single(item);
+        match self
+            .run(v1, tenant_id, &item.script_id, &single, tf, Some(source))
+            .await
+        {
+            Ok(result) => {
+                let encoded = serde_json::to_vec(&result).unwrap_or_default();
+                let tag = etag(&encoded);
+                if item.base_etag.as_deref() == Some(tag.as_str()) {
+                    return ScriptBatchEntry {
                         script_id: item.script_id.clone(),
                         result: None,
-                        error: Some(err.message().chars().take(500).collect()),
-                        etag: None,
-                        patch: None,
-                    },
+                        error: None,
+                        etag: Some(tag),
+                        patch: Some(Map::new()),
+                    };
+                }
+                ScriptBatchEntry {
+                    script_id: item.script_id.clone(),
+                    result: Some(result),
+                    error: None,
+                    etag: Some(tag),
+                    patch: None,
                 }
             }
-        });
+            Err(err) => ScriptBatchEntry {
+                script_id: item.script_id.clone(),
+                result: None,
+                error: Some(err.message().chars().take(500).collect()),
+                etag: None,
+                patch: None,
+            },
+        }
+    }
+
+    /// Runs the studies of `request` for `tenant_id` over one fetch (Python
+    /// `run_batch`): each study fails on its own; results in request order.
+    pub async fn run_batch(
+        &self,
+        v1: &V1,
+        tenant_id: &str,
+        request: &ScriptBatchRun,
+        tf: Timeframe,
+    ) -> Result<Vec<ScriptBatchEntry>, V1Error> {
+        let source = self.fetch_batch(v1, request, tf).await?;
+        let runs = (0..request.runs.len())
+            .map(|index| self.batch_entry(v1, tenant_id, request, tf, index, &source));
         Ok(futures_util::future::join_all(runs).await)
+    }
+}
+
+/// Streams the studies of `request` for `tenant_id` on the fetched `source`
+/// as each completes (Python `batch_entries`): `(index, entry)` in
+/// completion order. Dropping the stream drops the studies still running.
+pub fn batch_stream(
+    v1: Arc<V1>,
+    host: Arc<ScriptsHost>,
+    tenant_id: String,
+    request: ScriptBatchRun,
+    tf: Timeframe,
+    source: CandleBatch,
+) -> impl Stream<Item = (usize, ScriptBatchEntry)> {
+    async_stream::stream! {
+        let mut pending: FuturesUnordered<_> = (0..request.runs.len())
+            .map(|index| {
+                let (v1, host, tenant_id, request, source) =
+                    (&v1, &host, &tenant_id, &request, &source);
+                async move {
+                    let entry = host
+                        .batch_entry(v1, tenant_id, request, tf, index, source)
+                        .await;
+                    (index, entry)
+                }
+            })
+            .collect();
+        while let Some(done) = pending.next().await {
+            yield done;
+        }
     }
 }
 
@@ -629,7 +934,7 @@ pub fn period_bounds(
 /// Checks a worker `result` and shapes it into a validated result (Python
 /// `ScriptService.run`, after execution).
 fn shape(
-    entry: &CatalogEntry,
+    entry: &Resolved<'_>,
     mut result: Value,
     prepared: &SourceBars,
     request: &ScriptRun,
@@ -664,7 +969,7 @@ fn shape(
     };
     for (key, value) in [
         ("script_id", json!(entry.script_id)),
-        ("version", json!(0)),
+        ("version", json!(entry.version)),
         ("kind", json!(entry.kind)),
         ("source_hash", json!(entry.source_hash)),
         ("instrument_id", json!(request.instrument_id)),

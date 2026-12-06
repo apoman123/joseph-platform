@@ -52,6 +52,9 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_RUST_PYTHON_WORKER` | Unset | JSON array: the command that starts the Market service's Python interpreter, such as `["joseph-market-engine/.venv/bin/python"]` or `["uv", "run", "--frozen", "--project", "joseph-market-engine", "python"]`. Enables the [scripts API](#scripts-api). |
 | `JOSEPH_SCRIPT_PROCESSES` | 2–4 by CPU count | Python worker processes (1–32). |
 | `JOSEPH_RUST_SCRIPT_TIMEOUT_S`, `JOSEPH_RUST_SCRIPT_STARTUP_S` | `60`, `120` | Longest script run; longest worker start (imports and catalog). |
+| `JOSEPH_SCRIPT_RUNTIME`, `JOSEPH_SCRIPT_RUNNER_IMAGE`, `JOSEPH_SCRIPT_TIMEOUT_S`, `JOSEPH_SCRIPT_WORKERS` | `disabled`, `joseph-python-runner:1`, `10`, `2` | The Market service's isolated runtime of tenant source: `docker` runs it in single-use containers of the runner image (`make script-runner`), 1 to 30 seconds per job, 1 to 16 parallel containers. The daemon socket comes from `DOCKER_HOST` (`unix://…`, default `/var/run/docker.sock`); `deploy/docker-compose.scripts.yml` mounts it. |
+| `JOSEPH_SCRIPT_WASM_DIR` | Unset | Directory of Rust script modules (`*.wasm`) installed as `plugin:wasm:<id>` catalog scripts. |
+| `JOSEPH_SCRIPT_PLUGINS_DISABLED`, `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | Unset | Catalog ids listed but not runnable, and ids that must load or the service does not start; both cover Python and Wasm catalog scripts. |
 | `JOSEPH_STRATEGY_INTERVAL_S`, `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED` | `10`, `true` | Seconds between strategy activation passes (at least 1); `false` stops the loop. |
 | `JOSEPH_ALERT_INTERVAL_S` | `2` | Seconds between alert outbox passes (at least 0.5). The notification channels read the Market service's variables; see [Alerts and notifications](#alerts-and-notifications). |
 | `JOSEPH_EXECUTION_URL`, `JOSEPH_SERVICE_TOKEN`, `JOSEPH_FORWARD_SIGNALS` | `http://localhost:8100`, unset, `true` | Where PAPER and SHADOW entry signals are forwarded; forwarding needs the service token. |
@@ -307,27 +310,66 @@ scans need `JOSEPH_RUST_DATABASE_URL`.
 
 | Route | Behavior |
 | --- | --- |
-| `GET /v1/scripts/catalog`, `GET /v1/scripts/catalog/{script_id}` | The built-in and plugin scripts in catalog order (`CatalogList`, `CatalogScript` with public source). |
-| `POST /v1/scripts/{script_id}/run`, `POST /v1/scripts/run-batch` | Runs an indicator, filter or alert, or backtests a strategy (`ScriptResult`, `ScriptBatchResult`). Live indicator windows, declared extra series, calendar periods, result checks and the host-side fill reconciliation follow the Python service. |
+| `GET /v1/scripts`, `POST /v1/scripts`, `GET /v1/scripts/{script_id}`, `DELETE /v1/scripts/{script_id}` | The tenant's scripts (`ScriptList`, `ScriptVersion`): create at version one, read the latest visible version, archive (pinned versions stay importable). Rows live in the Python service's `python_script_versions` and `python_script_heads` tables. |
+| `GET /v1/scripts/{script_id}/versions`, `POST /v1/scripts/{script_id}/versions`, `GET /v1/scripts/{script_id}/versions/{version}` | Immutable version history; a new version needs the current `expected_version` (409 otherwise). |
+| `POST /v1/scripts/validate`, `POST /v1/scripts/import` | Checks source structure and library pins without running anything; saves the scripts among selected files (declared from their classes in the runner). |
+| `GET /v1/scripts/catalog`, `GET /v1/scripts/catalog/{script_id}` | The built-in, plugin and Wasm scripts in catalog order (`CatalogList`, `CatalogScript` with public source). |
+| `POST /v1/scripts/{script_id}/run`, `POST /v1/scripts/run-batch`, `POST /v1/scripts/run-batch/stream` | Runs an indicator, filter or alert, or backtests a strategy (`ScriptResult`, `ScriptBatchResult`, or an NDJSON stream of `ScriptBatchFrame` lines in completion order). Live indicator windows, declared extra series, calendar periods, result checks and the host-side fill reconciliation follow the Python service. A batch with `include_open` refuses each strategy study in its own entry; the indicators still run. |
 | `/v1/strategy-activations` (list, create, get, pause, resume, delete) | `StrategyActivation` rows in the Python service's `strategy_activations` table. AUTO_LIVE is refused with `TRADE_MODE_DISABLED` and rate series with `VALIDATION_FAILED`. A loop evaluates ACTIVE activations on closed bars every `JOSEPH_STRATEGY_INTERVAL_S` and records the signals of orders queued on the newest closed bar. |
 | `GET /v1/signals` | The tenant's signals, newest bar close first (`SignalList`). |
 | `POST /v1/script-scans`, `POST /v1/scripts/{script_id}/scan`, `GET /v1/script-scans/{job_id}`, `POST …/cancel` | Filter scans of a venue's instruments in batches of 25 (`ScanJob` in `python_script_jobs`). |
 
-Built-in and plugin scripts stay Python `joseph_script` classes. A pool of
-Python worker processes runs `crates/market-engine/python/joseph_worker_driver.py`,
-which builds the Python service's catalog (built-ins, then
-`joseph.scripts` entry-point plugins) and runs each bundle the Rust service
-built with `joseph.scripts.worker.run_class`; it never executes source text.
-The Rust service owns everything else: market data, bundles, checks,
-accounting, storage, scheduling and delivery. New signals go to the tenant's
-`signals` stream channel, to the tenant's subscriptions on the
-activation's channels and, for PAPER and SHADOW entries with forwarding on,
-to the Execution service's `/internal/v1/signals`, through the
-`alert_outbox` (see [Alerts and notifications](#alerts-and-notifications)).
+A script runs in one of three ways:
 
-Not ported yet: tenant-authored scripts (`/v1/scripts` authoring, import
-and validation; the Docker runner), Rust (Wasm) catalog scripts, the NDJSON
-batch stream, batch patches against an earlier result, the incremental
+- **Built-in and plugin scripts** stay Python `joseph_script` classes. A
+  pool of Python worker processes runs
+  `crates/market-engine/python/joseph_worker_driver.py`, which builds the
+  Python service's catalog (built-ins, then `joseph.scripts` entry-point
+  plugins) and runs each bundle the Rust service built with
+  `joseph.scripts.worker.run_class`; it never executes source text. A
+  plugin's `source_hash` covers every Python file of its distribution, so
+  a code change without a version bump is a new version.
+- **Wasm catalog scripts** are Rust scripts built with `joseph-script-sdk`
+  (see [Rust scripts](../scripting/RUST_SCRIPTS.md)). Every `*.wasm` file of
+  `JOSEPH_SCRIPT_WASM_DIR` is listed as `plugin:wasm:<declaration id>`
+  (`origin` `plugin`, the file as `package`, the SDK version as
+  `package_version`, protected source, the module's SHA-256 as
+  `source_hash`) and runs in `joseph-script-runner` on a blocking thread. A
+  module that fails to load is skipped and listed in `failures` with entry
+  point `wasm`. The Python service does not load them.
+- **Tenant scripts** run only in the Market service's isolated runtime:
+  single-use containers of the runner image, created ahead of use through
+  the Docker Engine API with no network, a read-only root, an unprivileged
+  user, no capabilities, 256 MiB of memory, one CPU, 32 processes and a
+  private 16 MB `/tmp`, and removed after one job. The worker pool checks
+  tenant source and bodies with the Python service's own models (it parses,
+  never runs, the source), so validation messages are the Python service's.
+  Library pins resolve to the tenant's immutable versions (sixty-four
+  versions, one MB of source and sixteen levels at most, no cycles).
+
+The Rust service owns everything else: market data, bundles, checks,
+accounting, storage, scheduling and delivery. An activation pass commits
+each activation in one transaction (its new signals, their deliveries and
+its checkpoints, only while the row is unchanged), stops before the next
+instrument once the activation was deleted or changed, reports a skipped
+stale bar in the instrument's `last_error`, isolates each activation and
+starts on a fixed cadence. New signals go to the tenant's `signals` stream
+channel, to the tenant's subscriptions on the activation's channels and,
+for PAPER and SHADOW entries with forwarding on, to the Execution service's
+`/internal/v1/signals`, through the `alert_outbox` (see
+[Alerts and notifications](#alerts-and-notifications)). Execution answers a
+redelivered signal with 202, so a 409 is a real conflict and is retried.
+At most four scans run at once per process; a restart fails every scan
+that was still running, so the cap needs no storage.
+
+`tools/market_v1_goldens.py` records the Python service's scripts API on
+the DEMO venue (`fixtures/v1/scripts-cases.json`), and
+`tests/scripts_goldens.rs` replays it on SQLite and PostgreSQL.
+`tests/scripts_wasm.rs` builds the SDK guests and runs them through the
+API; `tests/scripts_docker.rs` runs tenant scripts in the runner image
+with `JOSEPH_SCRIPT_TESTS=1`.
+
+Not ported yet: batch patches against an earlier result, the incremental
 result cache, and loading a derivative's open interest or funding for a
 scan when its snapshot lacks them.
 
@@ -365,7 +407,7 @@ other queued (`tests/alert_handover.rs`, SQLite and PostgreSQL).
 | E-mail | `JOSEPH_SMTP_HOST` and `JOSEPH_SMTP_FROM`; `JOSEPH_SMTP_PORT` (587), `JOSEPH_SMTP_USERNAME`, `JOSEPH_SMTP_PASSWORD` | SMTP with STARTTLS (certificate verified against the WebPKI roots and `SSL_CERT_FILE`), AUTH PLAIN or LOGIN, and the Python service's `text/plain` message. |
 | WhatsApp | `JOSEPH_WHATSAPP_ACCESS_TOKEN`, `JOSEPH_WHATSAPP_PHONE_NUMBER_ID`, `JOSEPH_WHATSAPP_TEMPLATE`; `JOSEPH_WHATSAPP_LANGUAGE` (`en_US`), `JOSEPH_WHATSAPP_API_VERSION` (`v27.0`) | Cloud API template message with the signal as its one parameter. |
 | Web Push | `JOSEPH_WEB_PUSH_PRIVATE_KEY` (raw base64url P-256 key or PKCS#8), `JOSEPH_WEB_PUSH_PUBLIC_KEY`, `JOSEPH_WEB_PUSH_CONTACT` | RFC 8291 `aes128gcm` notification with a VAPID ES256 token; a 404 or 410 disables the device. |
-| Execution | `JOSEPH_SERVICE_TOKEN`; `JOSEPH_EXECUTION_URL`, `JOSEPH_FORWARD_SIGNALS` | PAPER and SHADOW entries to `/internal/v1/signals`. |
+| Execution | `JOSEPH_SERVICE_TOKEN`; `JOSEPH_EXECUTION_URL`, `JOSEPH_FORWARD_SIGNALS` | PAPER and SHADOW entries to `/internal/v1/signals`; a 409 is retried, never counted as delivered. |
 
 The variables are the Market service's, so one deployment configures both
 services. Every secret (`JOSEPH_TELEGRAM_BOT_TOKEN`,

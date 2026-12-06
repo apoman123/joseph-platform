@@ -250,6 +250,10 @@ fn to_decimal_6(value: f64) -> Decimal {
     Decimal::from_str(&format!("{value:.6}")).unwrap_or_default()
 }
 
+/// Precision of DEMO `change_24h_pct`: four decimals, rounded half-even
+/// (Python `_PERCENT_STEP`).
+const PERCENT_STEP: Decimal = Decimal::from_parts(1, 0, 0, false, 4);
+
 /// Returns the multiple of `step` nearest `value`, ties to even.
 fn round_to_step(value: Decimal, step: Decimal) -> Decimal {
     (value / step).round_dp_with_strategy(0, RoundingStrategy::MidpointNearestEven) * step
@@ -532,7 +536,8 @@ impl DemoVenue {
             best_ask: Some(ask),
             turnover_24h_quote: Some(round_to_step(turnover, Decimal::new(1, 2))),
             volume_24h_base: Some(volume),
-            change_24h_pct: python_percent(last - first_open, first_open),
+            change_24h_pct: python_percent(last - first_open, first_open)
+                .map(|pct| round_to_step(pct, PERCENT_STEP)),
             funding: Some(Self::funding(instrument, spec, now_ms)),
             open_interest: Some(OpenInterest {
                 instrument: instrument.clone(),
@@ -584,7 +589,8 @@ impl DemoVenue {
             }),
             volume_24h_base: session.map(|session| session.base_volume),
             change_24h_pct: session
-                .and_then(|session| python_percent(session.close - session.open, session.open)),
+                .and_then(|session| python_percent(session.close - session.open, session.open))
+                .map(|pct| round_to_step(pct, PERCENT_STEP)),
             funding: None,
             open_interest: None,
         })

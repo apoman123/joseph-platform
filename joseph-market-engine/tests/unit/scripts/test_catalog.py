@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import dataclasses
+import importlib
 import importlib.metadata
+import pathlib
+import sys
 from typing import Any
 from typing import ClassVar
 from typing import cast
@@ -233,3 +236,93 @@ def test_alert_limit_keeps_the_newest_events() -> None:
     assert len(alerts) == worker.ALERT_LIMIT
     assert alerts[-1]["message"] == f"bar {count - 1}"
     assert alerts[0]["message"] == "bar 25"
+
+
+_PLUGIN = '''
+import joseph_script
+
+from hashprobe import helpers
+
+
+class Probe(joseph_script.Indicator):
+    """Plots a helper value."""
+
+    ID = "probe"
+
+    def on_bar(self, ctx):
+        """Plots."""
+        ctx.plot("Probe", helpers.VALUE)
+'''
+"""Source of a plugin module whose code lives partly in a helper."""
+
+
+def _install_probe(root: pathlib.Path, helper: str) -> type:
+    """Writes the ``hashprobe`` distribution and imports its class afresh.
+
+    Args:
+        root: Directory added to ``sys.path``.
+        helper: Source of ``hashprobe/helpers.py``.
+
+    Returns:
+        The plugin class.
+    """
+    package = root / "hashprobe"
+    package.mkdir(exist_ok=True)
+    (package / "__init__.py").write_text(_PLUGIN)
+    (package / "helpers.py").write_text(helper)
+    info = root / "hashprobe-1.0.dist-info"
+    info.mkdir(exist_ok=True)
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: hashprobe\nVersion: 1.0\n"
+    )
+    (info / "RECORD").write_text(
+        "hashprobe/__init__.py,,\nhashprobe/helpers.py,,\n"
+    )
+    for name in ("hashprobe", "hashprobe.helpers"):
+        sys.modules.pop(name, None)
+    importlib.invalidate_caches()
+    module = importlib.import_module("hashprobe")
+    return cast("type", module.Probe)
+
+
+def test_plugin_hash_follows_its_source(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A code change without a version bump changes the plugin hash."""
+    monkeypatch.syspath_prepend(str(tmp_path))
+    first = catalog.make_entry(
+        _install_probe(tmp_path, "VALUE = 1.0\n"),
+        origin="plugin",
+        entry_point="probe",
+        package="hashprobe",
+        package_version="1.0",
+    )
+    same = catalog.make_entry(
+        _install_probe(tmp_path, "VALUE = 1.0\n"),
+        origin="plugin",
+        entry_point="probe",
+        package="hashprobe",
+        package_version="1.0",
+    )
+    changed = catalog.make_entry(
+        _install_probe(tmp_path, "VALUE = 2.0\n"),
+        origin="plugin",
+        entry_point="probe",
+        package="hashprobe",
+        package_version="1.0",
+    )
+    assert first.source_hash == same.source_hash
+    assert changed.source_hash != first.source_hash
+    assert changed.package_version == first.package_version
+    for name in ("hashprobe", "hashprobe.helpers"):
+        sys.modules.pop(name, None)
+
+
+def test_plugin_hash_without_distribution_reads_the_module() -> None:
+    """An entry point without metadata hashes its class's module source."""
+    entry = catalog.make_entry(
+        Echo, origin="plugin", entry_point="echo", package=None
+    )
+    expected = catalog.plugin_digest(Echo, None, None)
+    assert entry.source_hash == expected
+    assert expected != catalog.plugin_digest(NoId, None, None)

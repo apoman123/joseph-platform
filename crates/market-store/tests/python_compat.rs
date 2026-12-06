@@ -12,8 +12,9 @@
 
 use joseph_contracts::BuyVolumeMethod;
 use joseph_market_store::{
-    AlertOutbox, Basis, CandleRepository, DeliveryRecord, DeliveryStatus, Instrument, SeriesKey,
-    SignalFilter, SignalRow, SignalStore, Span, SparseBar, SparseBarArchive, SqlStore, Timeframe,
+    AlertOutbox, Basis, CandleRepository, DeliveryRecord, DeliveryStatus, Instrument, ScriptSave,
+    ScriptStore, SeriesKey, SignalFilter, SignalRow, SignalStore, Span, SparseBar,
+    SparseBarArchive, SqlStore, Timeframe,
 };
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -32,9 +33,11 @@ const SIGNALS: &str =
 /// SQL dump of a database the Python adapters wrote.
 const PYTHON_DUMP: &str = include_str!("../fixtures/python-market.sql");
 /// Python tables whose definitions migration must leave untouched.
-const PYTHON_TABLES: [&str; 5] = [
+const PYTHON_TABLES: [&str; 7] = [
     "alert_outbox",
     "alert_subscriptions",
+    "python_script_heads",
+    "python_script_versions",
     "signals",
     "sparse_bar_coverage",
     "sparse_bars",
@@ -222,6 +225,96 @@ async fn write_dataset(store: &SqlStore) {
     for signal in signals() {
         assert!(store.insert(&signal).await.unwrap());
     }
+    let rows = scripts();
+    for (tenant, body, _) in &rows {
+        let version = body["version"].as_i64().unwrap();
+        let expected = (version > 1).then_some(version - 1);
+        let saved = store
+            .save_script(
+                tenant,
+                body["script_id"].as_str().unwrap(),
+                version,
+                &body.to_string(),
+                expected,
+            )
+            .await
+            .unwrap();
+        assert_eq!(saved, ScriptSave::Saved);
+    }
+    for (tenant, body, _) in &rows {
+        let script_id = body["script_id"].as_str().unwrap();
+        let visible = rows
+            .iter()
+            .any(|(other, row, head)| other == tenant && row["script_id"] == script_id && *head);
+        if !visible {
+            store.archive_script(tenant, script_id).await.unwrap();
+        }
+    }
+}
+
+/// Returns the dataset's tenant script versions: tenant, body and whether
+/// it is the visible head.
+fn scripts() -> Vec<(String, Value, bool)> {
+    dataset()["scripts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["tenant_id"].as_str().unwrap().to_owned(),
+                row["body"].clone(),
+                row["head"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// Checks the tenant script versions of `store`.
+async fn assert_scripts(store: &SqlStore) {
+    for (tenant, body, head) in scripts() {
+        let script_id = body["script_id"].as_str().unwrap();
+        let version = body["version"].as_i64().unwrap();
+        let stored = store
+            .script_version(&tenant, script_id, Some(version))
+            .await
+            .unwrap()
+            .unwrap();
+        let stored: Value = serde_json::from_str(&stored).unwrap();
+        assert!(same_json(&stored, &body), "{tenant}/{script_id} v{version}");
+        if head {
+            let latest = store
+                .script_version(&tenant, script_id, None)
+                .await
+                .unwrap()
+                .unwrap();
+            let latest: Value = serde_json::from_str(&latest).unwrap();
+            assert!(same_json(&latest, &body), "{tenant}/{script_id} head");
+        }
+    }
+    assert!(
+        store
+            .script_version("tenant-01", "old-lib", None)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let visible = store
+        .script_versions("tenant-01", None, 10, 0)
+        .await
+        .unwrap();
+    assert_eq!(visible.len(), 1);
+    let history: Vec<i64> = store
+        .script_versions("tenant-01", Some("close-plot"), 10, 0)
+        .await
+        .unwrap()
+        .iter()
+        .map(|text| {
+            serde_json::from_str::<Value>(text).unwrap()["version"]
+                .as_i64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(history, [2, 1]);
 }
 
 /// Checks that `store` holds exactly the shared dataset, however written.
@@ -278,6 +371,7 @@ async fn assert_dataset(store: &SqlStore) {
             got.signal_id
         );
     }
+    assert_scripts(store).await;
 }
 
 /// Writes rows of each kind through Rust into the database at `store` and

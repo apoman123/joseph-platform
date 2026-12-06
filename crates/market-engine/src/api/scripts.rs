@@ -1,8 +1,9 @@
 // Copyright 2026 apoman123
 // SPDX-License-Identifier: MIT
-//! `/v1/scripts/*`: the catalog and runs of built-in and plugin scripts,
-//! with the Python service's routes, models, status codes and messages
-//! (`api/routers/scripts.py`). Every route requires a bearer token.
+//! `/v1/scripts/*`: tenant scripts (versions, validation, imports), the
+//! catalog of built-in, plugin and Wasm scripts, runs, batches and the NDJSON
+//! batch stream, with the Python service's routes, models, status codes and
+//! messages (`api/routers/scripts.py`). Every route requires a bearer token.
 
 use super::{
     V1,
@@ -10,20 +11,21 @@ use super::{
     error::{Params, V1Error},
 };
 use crate::scripts::{
-    ScriptsHost,
+    ScriptsHost, batch_stream,
     catalog::is_json,
     models::{ScriptBatchRun, ScriptRun, parse_body, valid_script_ref},
-    scans,
+    scans, tenant,
 };
 use axum::{
     Json,
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{Path, Query, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use futures_util::StreamExt;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{convert::Infallible, sync::Arc};
 
 /// Script roles of the Python `ScriptKind`.
 const KINDS: [&str; 5] = ["indicator", "strategy", "library", "filter", "alert"];
@@ -39,6 +41,140 @@ pub fn host(v1: &V1) -> Result<&Arc<ScriptsHost>, V1Error> {
 fn raw_json(text: String) -> Response {
     debug_assert!(is_json(&text));
     ([(header::CONTENT_TYPE, "application/json")], text).into_response()
+}
+
+/// Reads the `limit` (1 to 100, default 100) and `offset` (default 0) of a
+/// script listing from `pairs`.
+fn window(pairs: Vec<(String, String)>) -> Result<(u64, u64), V1Error> {
+    let mut params = Params::new(pairs);
+    let limit = params.integer("limit", Some(1), Some(100)).unwrap_or(100);
+    let offset = params.integer("offset", Some(0), None).unwrap_or(0);
+    params.finish()?;
+    Ok((limit as u64, offset as u64))
+}
+
+/// Returns the Python `ScriptList` JSON of stored version `rows` read with
+/// `limit` from `offset`.
+fn script_list(host: &ScriptsHost, rows: &[String], limit: u64, offset: u64) -> Response {
+    let next = if rows.len() as u64 == limit {
+        (offset + limit).to_string()
+    } else {
+        "null".to_owned()
+    };
+    raw_json(format!(
+        "{{\"scripts\":[{}],\"runtime_enabled\":{},\"next_offset\":{next}}}",
+        rows.join(","),
+        host.docker.enabled()
+    ))
+}
+
+/// `GET /v1/scripts`: the caller's visible scripts (`ScriptList`).
+pub async fn list(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Query(pairs): Query<Vec<(String, String)>>,
+) -> Result<Response, V1Error> {
+    let (limit, offset) = window(pairs)?;
+    let host = host(&v1)?;
+    let rows = tenant::list(host, &principal.tenant_id, None, limit, offset).await?;
+    Ok(script_list(host, &rows, limit, offset))
+}
+
+/// `POST /v1/scripts`: creates a script at version one (201
+/// `ScriptVersion`).
+pub async fn create(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    body: Bytes,
+) -> Result<Response, V1Error> {
+    let saved = tenant::save(host(&v1)?, &principal, &body, None).await?;
+    Ok((StatusCode::CREATED, raw_json(saved)).into_response())
+}
+
+/// `POST /v1/scripts/import`: saves the scripts among selected files
+/// (`ScriptImportResult`).
+pub async fn import(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    body: Bytes,
+) -> Result<Json<Value>, V1Error> {
+    Ok(Json(tenant::import(host(&v1)?, &principal, &body).await?))
+}
+
+/// `POST /v1/scripts/validate`: checks source and pins without running.
+pub async fn validate(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    body: Bytes,
+) -> Result<Json<Value>, V1Error> {
+    Ok(Json(tenant::validate(host(&v1)?, &principal, &body).await?))
+}
+
+/// `GET /v1/scripts/{script_id}`: the latest visible version.
+pub async fn get_script(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(script_id): Path<String>,
+) -> Result<Response, V1Error> {
+    let script = tenant::get(host(&v1)?, &principal.tenant_id, &script_id, None).await?;
+    Ok(raw_json(script.text))
+}
+
+/// `GET /v1/scripts/{script_id}/versions`: the version history, newest
+/// first (`ScriptList`).
+pub async fn versions(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(script_id): Path<String>,
+    Query(pairs): Query<Vec<(String, String)>>,
+) -> Result<Response, V1Error> {
+    let (limit, offset) = window(pairs)?;
+    let host = host(&v1)?;
+    let rows = tenant::list(host, &principal.tenant_id, Some(&script_id), limit, offset).await?;
+    Ok(script_list(host, &rows, limit, offset))
+}
+
+/// `GET /v1/scripts/{script_id}/versions/{version}`: one pinned version,
+/// archived or not.
+pub async fn get_version(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path((script_id, version)): Path<(String, String)>,
+) -> Result<Response, V1Error> {
+    let invalid = |message: &str| {
+        V1Error::validation("The request is invalid.").with_field("path.version", message)
+    };
+    let version: i64 = version.trim().parse().map_err(|_| {
+        invalid("Input should be a valid integer, unable to parse string as an integer")
+    })?;
+    if version < 1 {
+        return Err(invalid("Input should be greater than or equal to 1"));
+    }
+    let script = tenant::get(host(&v1)?, &principal.tenant_id, &script_id, Some(version)).await?;
+    Ok(raw_json(script.text))
+}
+
+/// `POST /v1/scripts/{script_id}/versions`: appends a version when its
+/// `expected_version` still matches (201 `ScriptVersion`).
+pub async fn save_version(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(script_id): Path<String>,
+    body: Bytes,
+) -> Result<Response, V1Error> {
+    let saved = tenant::save(host(&v1)?, &principal, &body, Some(&script_id)).await?;
+    Ok((StatusCode::CREATED, raw_json(saved)).into_response())
+}
+
+/// `DELETE /v1/scripts/{script_id}`: archives the script (204); pinned
+/// versions stay importable.
+pub async fn archive(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    Path(script_id): Path<String>,
+) -> Result<StatusCode, V1Error> {
+    tenant::archive(host(&v1)?, &principal, &script_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /v1/scripts/catalog`: the catalog scripts of `kind` (or all) and
@@ -81,13 +217,15 @@ pub async fn catalog_script(
 /// strategy (`ScriptRun` → `ScriptResult`).
 pub async fn run(
     State(v1): State<Arc<V1>>,
-    Authenticated(_): Authenticated,
+    Authenticated(principal): Authenticated,
     Path(script_id): Path<String>,
     body: Bytes,
 ) -> Result<Json<Value>, V1Error> {
     let request: ScriptRun = parse_body(&body)?;
     let tf = request.check()?;
-    let result = host(&v1)?.run(&v1, &script_id, &request, tf, None).await?;
+    let result = host(&v1)?
+        .run(&v1, &principal.tenant_id, &script_id, &request, tf, None)
+        .await?;
     Ok(Json(json!(result)))
 }
 
@@ -95,7 +233,7 @@ pub async fn run(
 /// candles (`ScriptBatchRun` → `ScriptBatchResult`).
 pub async fn run_batch(
     State(v1): State<Arc<V1>>,
-    Authenticated(_): Authenticated,
+    Authenticated(principal): Authenticated,
     body: Bytes,
 ) -> Result<Json<Value>, V1Error> {
     let request: ScriptBatchRun = parse_body(&body)?;
@@ -106,8 +244,47 @@ pub async fn run_batch(
             .iter()
             .all(|item| valid_script_ref(&item.script_id))
     );
-    let results = host(&v1)?.run_batch(&v1, &request, tf).await?;
+    let results = host(&v1)?
+        .run_batch(&v1, &principal.tenant_id, &request, tf)
+        .await?;
     Ok(Json(json!({"results": results})))
+}
+
+/// `POST /v1/scripts/run-batch/stream`: the studies of a batch as an
+/// NDJSON stream (`application/x-ndjson`, not cached), one
+/// `ScriptBatchFrame` (`index`, `entry`) per line in completion order. A
+/// failure to fetch the shared candles is an ordinary error response; a
+/// study's failure stays in its frame.
+pub async fn stream_batch(
+    State(v1): State<Arc<V1>>,
+    Authenticated(principal): Authenticated,
+    body: Bytes,
+) -> Result<Response, V1Error> {
+    let request: ScriptBatchRun = parse_body(&body)?;
+    let tf = request.check()?;
+    let host = host(&v1)?.clone();
+    let source = host.fetch_batch(&v1, &request, tf).await?;
+    let frames = batch_stream(
+        v1.clone(),
+        host,
+        principal.tenant_id.clone(),
+        request,
+        tf,
+        source,
+    )
+    .map(|(index, entry)| {
+        let line = format!("{}\n", json!({"index": index, "entry": entry}));
+        Ok::<_, Infallible>(Bytes::from(line))
+    });
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::HeaderName::from_static("x-accel-buffering"), "no"),
+        ],
+        Body::from_stream(frames),
+    )
+        .into_response())
 }
 
 /// `POST /v1/script-scans`: scans a market with the request's filters

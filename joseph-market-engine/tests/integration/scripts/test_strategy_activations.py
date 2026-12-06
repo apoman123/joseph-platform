@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from collections.abc import Iterator
 from typing import Any
 
+import pydantic
 import pytest
 import sqlalchemy as sa
 from fastapi import testclient
@@ -16,15 +18,18 @@ from sqlalchemy import pool
 
 from joseph import bootstrap
 from joseph.alerts.adapters import memory as alert_memory
+from joseph.alerts.adapters import sql as alerts_sql
 from joseph.alerts.domain import model as alert_model
 from joseph.domain import clock
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.platform import config
+from joseph.platform import db
 from joseph.scripts import activations
 from joseph.scripts import models
 from joseph.scripts import service as script_service
 from joseph.signals.adapters import memory as signal_memory
+from joseph.signals.adapters import sql as signals_sql
 from joseph.signals.app import ports as signal_ports
 from joseph.signals.app import service as signal_service
 
@@ -89,6 +94,8 @@ class _Scripts:
         position: Simulated position after the next run.
         closed: Start of the newest closed bar of the next run.
         runs: Number of runs.
+        during_run: Called inside every run, before it returns.
+        failing: Instruments whose runs raise a non-domain error.
     """
 
     def __init__(self, manual: clock.ManualClock) -> None:
@@ -104,6 +111,8 @@ class _Scripts:
         self.position = 0.0
         self.closed = NOW - BAR_MS
         self.runs = 0
+        self.during_run: Callable[[], None] | None = None
+        self.failing: set[str] = set()
 
     def resolve(
         self, tenant_id: str, script_id: str, version: int | None = None
@@ -159,9 +168,16 @@ class _Scripts:
 
         Returns:
             A strategy result whose newest bar closes at ``closed + BAR_MS``.
+
+        Raises:
+            RuntimeError: For an instrument in ``failing``.
         """
         del principal
         self.runs += 1
+        if request.instrument_id in self.failing:
+            raise RuntimeError("unexpected failure")
+        if self.during_run is not None:
+            self.during_run()
         return models.ScriptResult.model_validate(
             {
                 "script_id": script_id,
@@ -274,7 +290,9 @@ def _request(**changes: Any) -> activations.StrategyActivationInput:
     return activations.StrategyActivationInput.model_validate(body | changes)
 
 
-def _close_bar(harness: _Harness, orders: list[dict[str, Any]]) -> None:
+def _close_bar(
+    harness: _Harness | _SqlHarness, orders: list[dict[str, Any]]
+) -> None:
     """Advances one bar and scripts orders on the newly closed bar.
 
     Args:
@@ -540,3 +558,260 @@ def test_strategy_backtest_returns_orders_and_trades(
     assert len(body["trades"]) >= body["metrics"]["trade_count"]
     for order in body["orders"]:
         assert order["action"] in {"short", "close"}
+
+
+ETH = "binance:perp:ETHUSDT"
+"""Second activated instrument."""
+
+
+@dataclasses.dataclass
+class _SqlHarness:
+    """Activation service over the SQL signal store and outbox.
+
+    Attributes:
+        clock: Manual clock.
+        scripts: Script stand-in.
+        engine: SQLite engine holding every table.
+        outbox: Delivery outbox on that engine.
+        service: Activation service.
+    """
+
+    clock: clock.ManualClock
+    scripts: _Scripts
+    engine: sa.Engine
+    outbox: alerts_sql.SqlOutbox
+    service: activations.StrategyActivations
+
+
+class _CrashingOutbox(alerts_sql.SqlOutbox):
+    """SQL outbox that crashes while queueing, like a process dying.
+
+    Attributes:
+        crash: Whether the next enqueue raises.
+    """
+
+    crash = True
+
+    def enqueue(
+        self,
+        record: alert_model.DeliveryRecord,
+        connection: sa.Connection | None = None,
+    ) -> bool:
+        """Queues a delivery unless crashing.
+
+        Args:
+            record: Delivery.
+            connection: Transaction to join.
+
+        Returns:
+            Whether it was new.
+
+        Raises:
+            RuntimeError: While ``crash`` is set.
+        """
+        if self.crash:
+            raise RuntimeError("crashed between recording and queueing")
+        return super().enqueue(record, connection)
+
+
+def _sql_harness(outbox: type[alerts_sql.SqlOutbox]) -> _SqlHarness:
+    """Builds an activation service whose signals and outbox are SQL.
+
+    The database is in-memory SQLite, or a PostgreSQL schema under
+    ``JOSEPH_TEST_POSTGRES_URL``.
+
+    Args:
+        outbox: Outbox class to use.
+
+    Returns:
+        The harness.
+    """
+    manual = clock.ManualClock(NOW)
+    engine = db.create_engine("sqlite://")
+    signals_sql.create_schema(engine)
+    alerts_sql.create_schema(engine)
+    scripts = _Scripts(manual)
+    sink = outbox(engine)
+    return _SqlHarness(
+        clock=manual,
+        scripts=scripts,
+        engine=engine,
+        outbox=sink,
+        service=activations.StrategyActivations(
+            scripts,  # type: ignore[arg-type]  # a stub stands in for ScriptService
+            engine,
+            history=signal_service.SignalService(
+                signals_sql.SqlSignalRepository(engine)
+            ),
+            subscriptions=alert_memory.InMemorySubscriptionRepository(),
+            outbox=sink,
+            forward_execution=True,
+        ),
+    )
+
+
+def _stored(engine: sa.Engine) -> tuple[int, int]:
+    """Counts stored signals and queued deliveries.
+
+    Args:
+        engine: Database.
+
+    Returns:
+        Signal rows and outbox rows.
+    """
+    with engine.connect() as connection:
+        signal_rows = connection.execute(
+            sa.select(sa.func.count()).select_from(signals_sql.SIGNALS)
+        ).scalar_one()
+        outbox_rows = connection.execute(
+            sa.select(sa.func.count()).select_from(alerts_sql.OUTBOX)
+        ).scalar_one()
+    return int(signal_rows), int(outbox_rows)
+
+
+ENTRY = [{"action": "long", "quantity": 1, "stop": 95.0, "target": 110.0}]
+"""A long entry with a stop and a target."""
+
+
+async def test_a_pause_during_the_pass_discards_its_signals() -> None:
+    """A failed compare-and-swap records and routes nothing."""
+    harness = _sql_harness(alerts_sql.SqlOutbox)
+    activation = harness.service.create(OWNER, _request())
+    _close_bar(harness, ENTRY)
+
+    def pause() -> None:
+        """Pauses the activation while it is evaluated."""
+        harness.service.set_state(OWNER, activation.activation_id, "PAUSED")
+
+    harness.scripts.during_run = pause
+    assert await harness.service.run_once() == 0
+    assert _stored(harness.engine) == (0, 0)
+    stored = harness.service.get(OWNER, activation.activation_id)
+    assert (stored.state, stored.emitted) == ("PAUSED", 0)
+
+
+async def test_deleting_an_activation_stops_its_running_pass() -> None:
+    """A deleted activation is not evaluated on its other instruments."""
+    harness = _sql_harness(alerts_sql.SqlOutbox)
+    activation = harness.service.create(
+        OWNER, _request(instrument_ids=["binance:perp:BTCUSDT", ETH])
+    )
+    _close_bar(harness, ENTRY)
+
+    def delete() -> None:
+        """Deletes the activation while it is evaluated."""
+        harness.service.delete(OWNER, activation.activation_id)
+
+    harness.scripts.during_run = delete
+    assert await harness.service.run_once() == 0
+    assert harness.scripts.runs == 1
+    assert _stored(harness.engine) == (0, 0)
+
+
+async def test_a_crash_before_queueing_loses_no_signal() -> None:
+    """Signals and their deliveries commit together or not at all."""
+    harness = _sql_harness(_CrashingOutbox)
+    activation = harness.service.create(OWNER, _request())
+    _close_bar(harness, ENTRY)
+    assert await harness.service.run_once() == 0
+    assert _stored(harness.engine) == (0, 0)
+    assert harness.service.get(OWNER, activation.activation_id).emitted == 0
+    assert isinstance(harness.outbox, _CrashingOutbox)
+    harness.outbox.crash = False
+    assert await harness.service.run_once() == 1
+    assert _stored(harness.engine) == (1, 2)
+    assert harness.service.get(OWNER, activation.activation_id).emitted == 1
+
+
+async def test_one_failing_activation_does_not_stop_the_pass() -> None:
+    """A non-domain error is isolated to its own activation."""
+    harness = _sql_harness(alerts_sql.SqlOutbox)
+    harness.service.create(OWNER, _request())
+    healthy = harness.service.create(OWNER, _request(instrument_ids=[ETH]))
+    harness.scripts.failing = {"binance:perp:BTCUSDT"}
+    _close_bar(harness, ENTRY)
+    assert await harness.service.run_once() == 1
+    assert harness.service.get(OWNER, healthy.activation_id).emitted == 1
+
+
+async def test_a_skipped_stale_bar_is_reported(harness: _Harness) -> None:
+    """The checkpoint moves past a stale bar and last_error says so."""
+    activation = harness.service.create(OWNER, _request())
+    _close_bar(harness, ENTRY)
+    harness.clock.advance(60 * BAR_MS)
+    assert await harness.service.run_once() == 0
+    status = harness.service.get(OWNER, activation.activation_id).instruments[
+        "binance:perp:BTCUSDT"
+    ]
+    assert status.last_processed_ms == harness.scripts.closed + BAR_MS
+    assert (status.last_error or "").startswith(activations.STALE_PREFIX)
+    assert await harness.service.run_once() == 0
+    kept = harness.service.get(OWNER, activation.activation_id).instruments[
+        "binance:perp:BTCUSDT"
+    ]
+    assert kept.last_error == status.last_error
+    harness.scripts.closed += 60 * BAR_MS
+    _close_bar(harness, [])
+    await harness.service.run_once()
+    fresh = harness.service.get(OWNER, activation.activation_id).instruments[
+        "binance:perp:BTCUSDT"
+    ]
+    assert fresh.last_error is None
+
+
+async def test_reward_risk_rounds_half_even_and_needs_a_risk(
+    harness: _Harness,
+) -> None:
+    """Reward/risk rounds half-even and is absent when entry equals stop."""
+    harness.service.create(OWNER, _request())
+    _close_bar(
+        harness,
+        [{"action": "long", "quantity": 1, "stop": 99.5, "target": 100.998}],
+    )
+    assert await harness.service.run_once() == 1
+    harness.scripts.position = 1.0
+    _close_bar(
+        harness,
+        [{"action": "short", "quantity": 1, "stop": 100.0, "target": 90.0}],
+    )
+    assert await harness.service.run_once() == 2
+    found = harness.signals.query(OWNER, signal_ports.SignalFilter())
+    entries = {s.direction: s for s in found if s.kind == "ENTRY_CONFIRMED"}
+    assert str(entries["LONG"].rr) == "2.00"
+    assert entries["SHORT"].rr is None
+
+
+def test_passes_start_on_a_fixed_cadence() -> None:
+    """A pass's duration does not delay the next start."""
+    assert activations.next_pass_at(100.0, 10.0, 103.0) == 110.0
+    assert activations.next_pass_at(100.0, 10.0, 110.0) == 120.0
+    assert activations.next_pass_at(100.0, 10.0, 125.0) == 130.0
+
+
+def test_history_bars_accepts_the_warmup_minimum() -> None:
+    """50 closed bars is the smallest accepted history; 49 is refused."""
+    assert _request(history_bars=50).history_bars == 50
+    with pytest.raises(pydantic.ValidationError):
+        _request(history_bars=49)
+
+
+def test_joined_inserts_report_new_rows_only() -> None:
+    """insert_or_ignore tells a new row from a duplicate on every database."""
+    engine = db.create_engine("sqlite://")
+    signals_sql.create_schema(engine)
+    values = {
+        "signal_id": "sig-1",
+        "tenant_id": "tenant-a",
+        "dedupe_key": "key",
+        "strategy_id": "builtin:test",
+        "strategy_version_id": "builtin:test:v1",
+        "instrument_id": "binance:perp:BTCUSDT",
+        "kind": "ENTRY_CONFIRMED",
+        "bar_close_ms": 1,
+        "body_json": "{}",
+    }
+    with engine.begin() as connection:
+        assert db.insert_or_ignore(connection, signals_sql.SIGNALS, values)
+        assert not db.insert_or_ignore(
+            connection, signals_sql.SIGNALS, values | {"signal_id": "sig-2"}
+        )

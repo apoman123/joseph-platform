@@ -373,6 +373,24 @@ pub async fn enqueue_signal(
     now_ms: u64,
     forward: bool,
 ) {
+    for record in &route_signal(store, signal, channels, now_ms, forward).await {
+        if let Err(err) = store.enqueue(record).await {
+            eprintln!("outbox enqueue failed: {err}");
+        }
+    }
+}
+
+/// Returns the deliveries of a new `signal` to the UI, the tenant's
+/// subscriptions on `channels` and, when `forward` holds, the Execution
+/// service, without queueing them, for callers that queue them in their own
+/// transaction (Python `deliveries.route`).
+pub async fn route_signal(
+    store: &SqlStore,
+    signal: &Value,
+    channels: &BTreeSet<String>,
+    now_ms: u64,
+    forward: bool,
+) -> Vec<joseph_market_store::DeliveryRecord> {
     let tenant = signal["tenant_id"].as_str().unwrap_or_default();
     let subscriptions: Vec<Subscription> = match store.subscriptions(tenant).await {
         Ok(rows) => rows
@@ -392,17 +410,13 @@ pub async fn enqueue_signal(
         Some(&format!("tenant:{tenant}")),
         forward,
     );
-    for record in &routed.deliveries {
-        if let Err(err) = store.enqueue(record).await {
-            eprintln!("outbox enqueue failed: {err}");
-        }
-    }
-    for (subscription_id, reason) in routed.suppressed {
+    for (subscription_id, reason) in &routed.suppressed {
         eprintln!(
             "signal {} suppressed for {subscription_id}: {reason}",
             signal["signal_id"].as_str().unwrap_or_default()
         );
     }
+    routed.deliveries
 }
 
 /// Counts of one outbox pass.

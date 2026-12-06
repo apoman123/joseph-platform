@@ -6,7 +6,7 @@ use crate::{
     sql::{from_db, json_text, parse_json, to_db},
 };
 use serde_json::Value;
-use sqlx::{AssertSqlSafe, Row, any::AnyRow};
+use sqlx::{AnyConnection, AssertSqlSafe, Row, any::AnyRow};
 
 /// Columns of `signals` in insert order.
 const COLUMNS: &str = "signal_id, tenant_id, dedupe_key, strategy_id, strategy_version_id, \
@@ -103,25 +103,35 @@ enum Bind {
     Int(i64),
 }
 
+/// Inserts `signal` on `conn` unless its dedupe key or ID exists; returns
+/// whether it was new. Joins the transaction open on `conn`, if any.
+pub(crate) async fn insert_signal_on(
+    conn: &mut AnyConnection,
+    signal: &SignalRow,
+) -> Result<bool, StoreError> {
+    let result = sqlx::query(AssertSqlSafe(format!(
+        "INSERT INTO signals ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+             ON CONFLICT DO NOTHING"
+    )))
+    .bind(signal.signal_id.as_str())
+    .bind(signal.tenant_id.as_str())
+    .bind(signal.dedupe_key.as_str())
+    .bind(signal.strategy_id.as_str())
+    .bind(signal.strategy_version_id.as_str())
+    .bind(signal.instrument_id.as_str())
+    .bind(signal.kind.as_str())
+    .bind(to_db(signal.bar_close_ms, "bar_close_ms")?)
+    .bind(json_text(&signal.body)?)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 impl SqlStore {
     /// Inserts `signal` unless its dedupe key or ID exists.
     async fn insert_signal(&self, signal: &SignalRow) -> Result<bool, StoreError> {
-        let result = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO signals ({COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-             ON CONFLICT DO NOTHING"
-        )))
-        .bind(signal.signal_id.as_str())
-        .bind(signal.tenant_id.as_str())
-        .bind(signal.dedupe_key.as_str())
-        .bind(signal.strategy_id.as_str())
-        .bind(signal.strategy_version_id.as_str())
-        .bind(signal.instrument_id.as_str())
-        .bind(signal.kind.as_str())
-        .bind(to_db(signal.bar_close_ms, "bar_close_ms")?)
-        .bind(json_text(&signal.body)?)
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() == 1)
+        let mut conn = self.pool.acquire().await?;
+        insert_signal_on(&mut conn, signal).await
     }
 
     /// Returns signal `signal_id` of `tenant_id`.
