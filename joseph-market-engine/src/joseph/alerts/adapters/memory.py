@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import threading
+from collections.abc import Collection
 from collections.abc import Sequence
 
 from joseph.alerts.domain import model
@@ -26,9 +27,12 @@ class InMemorySubscriptionRepository:
             tenant_id: Owning tenant.
 
         Returns:
-            The tenant's subscriptions in insertion order.
+            The tenant's subscriptions ordered by id, the storage key here.
         """
-        return [s for s in self._rows.values() if s.tenant_id == tenant_id]
+        return sorted(
+            (s for s in self._rows.values() if s.tenant_id == tenant_id),
+            key=lambda s: s.subscription_id,
+        )
 
     def upsert(self, subscription: model.Subscription) -> None:
         """Creates or replaces a subscription by its id.
@@ -79,7 +83,11 @@ class InMemoryOutbox:
             return True
 
     def due(
-        self, now_ms: int, limit: int, lease_ms: int
+        self,
+        now_ms: int,
+        limit: int,
+        lease_ms: int,
+        channels: Collection[str] | None = None,
     ) -> Sequence[model.DeliveryRecord]:
         """Claims due pending deliveries.
 
@@ -87,6 +95,7 @@ class InMemoryOutbox:
             now_ms: Current time in UTC epoch ms.
             limit: Maximum records.
             lease_ms: Lease duration in ms.
+            channels: Channel names to claim; ``None`` claims every channel.
 
         Returns:
             Claimed records (as they were before leasing), oldest due first.
@@ -98,6 +107,7 @@ class InMemoryOutbox:
                     for r in self._rows.values()
                     if r.status is model.DeliveryStatus.PENDING
                     and r.next_attempt_ms <= now_ms
+                    and (channels is None or r.channel.value in channels)
                 ),
                 key=lambda r: (
                     r.next_attempt_ms,
