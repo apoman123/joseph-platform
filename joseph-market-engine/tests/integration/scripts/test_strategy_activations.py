@@ -24,6 +24,7 @@ from joseph.domain import clock
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.platform import config
+from joseph.platform import db
 from joseph.scripts import activations
 from joseph.scripts import models
 from joseph.scripts import service as script_service
@@ -616,6 +617,9 @@ class _CrashingOutbox(alerts_sql.SqlOutbox):
 def _sql_harness(outbox: type[alerts_sql.SqlOutbox]) -> _SqlHarness:
     """Builds an activation service whose signals and outbox are SQL.
 
+    The database is in-memory SQLite, or a PostgreSQL schema under
+    ``JOSEPH_TEST_POSTGRES_URL``.
+
     Args:
         outbox: Outbox class to use.
 
@@ -623,11 +627,7 @@ def _sql_harness(outbox: type[alerts_sql.SqlOutbox]) -> _SqlHarness:
         The harness.
     """
     manual = clock.ManualClock(NOW)
-    engine = sa.create_engine(
-        "sqlite+pysqlite:///:memory:",
-        poolclass=pool.StaticPool,
-        connect_args={"check_same_thread": False},
-    )
+    engine = db.create_engine("sqlite://")
     signals_sql.create_schema(engine)
     alerts_sql.create_schema(engine)
     scripts = _Scripts(manual)
@@ -793,3 +793,25 @@ def test_history_bars_accepts_the_warmup_minimum() -> None:
     assert _request(history_bars=50).history_bars == 50
     with pytest.raises(pydantic.ValidationError):
         _request(history_bars=49)
+
+
+def test_joined_inserts_report_new_rows_only() -> None:
+    """insert_or_ignore tells a new row from a duplicate on every database."""
+    engine = db.create_engine("sqlite://")
+    signals_sql.create_schema(engine)
+    values = {
+        "signal_id": "sig-1",
+        "tenant_id": "tenant-a",
+        "dedupe_key": "key",
+        "strategy_id": "builtin:test",
+        "strategy_version_id": "builtin:test:v1",
+        "instrument_id": "binance:perp:BTCUSDT",
+        "kind": "ENTRY_CONFIRMED",
+        "bar_close_ms": 1,
+        "body_json": "{}",
+    }
+    with engine.begin() as connection:
+        assert db.insert_or_ignore(connection, signals_sql.SIGNALS, values)
+        assert not db.insert_or_ignore(
+            connection, signals_sql.SIGNALS, values | {"signal_id": "sig-2"}
+        )

@@ -73,13 +73,22 @@ def insert_or_ignore(
         True when the row was inserted, False for a duplicate.
     """
     name = connection.dialect.name
+    key = next(iter(table.primary_key.columns))
+    # RETURNING tells inserted rows apart: psycopg does not report a
+    # skipped conflict's row count.
     if name == "postgresql":
         statement: sa.Executable = (
-            postgresql.insert(table).values(**values).on_conflict_do_nothing()
+            postgresql.insert(table)
+            .values(**values)
+            .on_conflict_do_nothing()
+            .returning(key)
         )
     elif name == "sqlite":
         statement = (
-            sqlite.insert(table).values(**values).on_conflict_do_nothing()
+            sqlite.insert(table)
+            .values(**values)
+            .on_conflict_do_nothing()
+            .returning(key)
         )
     else:
         try:
@@ -88,7 +97,7 @@ def insert_or_ignore(
         except sa.exc.IntegrityError:
             return False
         return True
-    return connection.execute(statement).rowcount == 1
+    return connection.execute(statement).first() is not None
 
 
 _SQLITE_BUSY_TIMEOUT_MS = 10_000
