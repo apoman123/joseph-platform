@@ -507,6 +507,15 @@ impl Stack {
         &self.http
     }
 
+    /// Returns how the engines were started, when this harness started
+    /// them (`None` in URL mode).
+    pub fn spawn_config(&self) -> Option<&SpawnConfig> {
+        match &self.target {
+            Target::Spawn(spawn) => Some(spawn),
+            Target::External(_) => None,
+        }
+    }
+
     /// Returns the work directory with the databases and server logs, when
     /// this harness started the engines.
     pub fn work_dir(&self) -> Option<&Path> {
@@ -648,6 +657,212 @@ impl Stack {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         while let Some(mut process) = processes.pop() {
+            process.stop();
+        }
+        if let Some(schemas) = &self.schemas {
+            schemas.drop_all();
+        }
+    }
+}
+
+/// A Market and an Execution service of their own, on their own databases,
+/// for crash drills: both can be killed with SIGKILL at once and started
+/// again on the same databases and ports, the Execution service as either
+/// implementation.
+#[derive(Debug)]
+pub struct CrashPair {
+    /// How the harness starts engines.
+    spawn: SpawnConfig,
+    /// Connection pool for health checks.
+    http: Client,
+    /// Directory of the pair's SQLite files and logs.
+    work: PathBuf,
+    /// The Market service.
+    market_spec: EngineSpec,
+    /// Environment of the Execution service (keys kept across restarts).
+    execution_env: Vec<(String, String)>,
+    /// Port of the Execution service.
+    execution_port: u16,
+    /// Directory of the Rust service binaries.
+    rust_bin: PathBuf,
+    /// The running Market service.
+    market: Option<EngineProcess>,
+    /// The running Execution service.
+    execution: Option<EngineProcess>,
+    /// PostgreSQL schemas of the pair, when it uses PostgreSQL.
+    schemas: Option<Schemas>,
+    /// Starts so far (log file suffix).
+    starts: usize,
+}
+
+impl CrashPair {
+    /// Starts a pair under `spawn` with the Execution service as
+    /// `execution`; `extra` adds Execution variables.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError`] when an engine cannot start or is unhealthy.
+    pub fn start(
+        spawn: &SpawnConfig,
+        execution: Implementation,
+        extra: &[(&str, String)],
+    ) -> Result<Self, HarnessError> {
+        let work = spawn.work_dir.join("crash-pair");
+        fs::create_dir_all(&work)
+            .map_err(|err| HarnessError::io(format!("creating {}", work.display()), err))?;
+        let probe = work.join("probe-plugin");
+        fs::create_dir_all(&probe)
+            .map_err(|err| HarnessError::io(format!("creating {}", probe.display()), err))?;
+        install_probe(&probe)?;
+        let rust_bin = rust_binaries(spawn)?;
+        let schemas = spawn.postgres_url.as_deref().map(Schemas::new);
+        let database = |instance: &str, file: &Path| match &schemas {
+            Some(schemas) => schemas.create(instance),
+            None => Ok(format!("sqlite:///{}", file.display())),
+        };
+        let (market_port, execution_port) = (free_port()?, free_port()?);
+        let market_url = format!("http://127.0.0.1:{market_port}");
+        let mut market_env = common_env();
+        market_env.extend([
+            ("PYTHONPATH".into(), pythonpath_with(&probe)),
+            (
+                "JOSEPH_DATABASE_URL".into(),
+                database("crash-market", &work.join("market.db"))?,
+            ),
+            (
+                "JOSEPH_EXECUTION_URL".into(),
+                format!("http://127.0.0.1:{execution_port}"),
+            ),
+            ("JOSEPH_ENABLED_VENUES".into(), "mock".into()),
+            ("JOSEPH_DEMO_ONLY".into(), "true".into()),
+            (
+                "JOSEPH_MAX_ANCHORED_BARS".into(),
+                MAX_ANCHORED_BARS.to_string(),
+            ),
+        ]);
+        let market_spec = match spawn.market_engine {
+            Implementation::Python => EngineSpec {
+                name: "crash-market".into(),
+                project: MARKET.into(),
+                app: MARKET_APP.into(),
+                app_dir: None,
+                port: market_port,
+                env: market_env,
+                program: None,
+                uv_with: python_driver(spawn),
+            },
+            Implementation::Rust => EngineSpec {
+                name: "crash-market".into(),
+                project: MARKET.into(),
+                app: String::new(),
+                app_dir: None,
+                port: market_port,
+                env: rust_market_env(spawn, market_port, &market_env),
+                program: Some(rust_bin.join(RUST_MARKET_BIN)),
+                uv_with: Vec::new(),
+            },
+        };
+        let execution_env = execution_env_url(
+            &database("crash-execution", &work.join("execution.db"))?,
+            &market_url,
+            extra,
+        )?;
+        let mut pair = Self {
+            spawn: spawn.clone(),
+            http: Client::builder().build()?,
+            work,
+            market_spec,
+            execution_env,
+            execution_port,
+            rust_bin,
+            market: None,
+            execution: None,
+            schemas,
+            starts: 0,
+        };
+        pair.restart(execution)?;
+        Ok(pair)
+    }
+
+    /// Returns the Market service base URL.
+    pub fn market_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.market_spec.port)
+    }
+
+    /// Returns the Execution service base URL.
+    pub fn execution_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.execution_port)
+    }
+
+    /// Returns the server logs of the current processes.
+    pub fn logs(&self) -> Vec<PathBuf> {
+        [&self.market, &self.execution]
+            .into_iter()
+            .flatten()
+            .map(|process| process.log_path().to_path_buf())
+            .collect()
+    }
+
+    /// Kills both services at once with SIGKILL, as a power loss would.
+    pub fn kill(&mut self) {
+        let processes = [self.execution.take(), self.market.take()];
+        for mut process in processes.into_iter().flatten() {
+            process.kill();
+        }
+    }
+
+    /// Starts both services again on the same databases and ports, the
+    /// Execution service as `execution`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError`] when an engine cannot start or is unhealthy.
+    pub fn restart(&mut self, execution: Implementation) -> Result<(), HarnessError> {
+        self.kill();
+        self.starts += 1;
+        let mut market = self.market_spec.clone();
+        market.name = format!("crash-market-{}", self.starts);
+        let mut env = self.execution_env.clone();
+        let program = match execution {
+            Implementation::Python => None,
+            Implementation::Rust => {
+                env.push((
+                    "JOSEPH_EXECUTION_BIND".into(),
+                    format!("127.0.0.1:{}", self.execution_port),
+                ));
+                Some(self.rust_bin.join(RUST_EXECUTION_BIN))
+            }
+        };
+        let execution = EngineSpec {
+            name: format!("crash-execution-{}-{}", self.starts, execution.name()),
+            project: EXECUTION.into(),
+            app: EXECUTION_APP.into(),
+            app_dir: None,
+            port: self.execution_port,
+            env,
+            program,
+            uv_with: python_driver(&self.spawn),
+        };
+        let venvs = self.spawn.engine_venvs.clone();
+        let mut process =
+            EngineProcess::start(&market, &self.spawn.root, venvs.as_deref(), &self.work)?;
+        process.wait_healthy(&self.http, self.spawn.startup_timeout)?;
+        self.market = Some(process);
+        let mut process =
+            EngineProcess::start(&execution, &self.spawn.root, venvs.as_deref(), &self.work)?;
+        process.wait_healthy(&self.http, self.spawn.startup_timeout)?;
+        self.execution = Some(process);
+        Ok(())
+    }
+}
+
+impl Drop for CrashPair {
+    /// Stops both services and drops the pair's schemas.
+    fn drop(&mut self) {
+        for process in [&mut self.execution, &mut self.market]
+            .into_iter()
+            .flatten()
+        {
             process.stop();
         }
         if let Some(schemas) = &self.schemas {
