@@ -197,6 +197,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     let (mut app, v1) = app_with(market, clock.clone(), wasm_dir, fixture, options);
     scripts::spawn_background(&v1);
+    if let Some(host) = v1.scripts.clone().filter(|host| host.docker.enabled()) {
+        // Remove the containers created ahead of use before exiting, as the
+        // Python service closes its runner on shutdown.
+        tokio::spawn(async move {
+            stop_signal().await;
+            host.docker.close().await;
+            std::process::exit(0);
+        });
+    }
     if let Some(overview) = overview {
         app = with_binance_spot_overview(app, overview);
     }
@@ -597,6 +606,21 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
         disabled: names("JOSEPH_SCRIPT_PLUGINS_DISABLED"),
         required: names("JOSEPH_SCRIPT_PLUGINS_REQUIRED"),
     }))
+}
+
+/// Waits for SIGTERM or SIGINT.
+async fn stop_signal() {
+    let mut terminate =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = async {
+            match terminate.as_mut() {
+                Some(signal) => { signal.recv().await; }
+                None => std::future::pending::<()>().await,
+            }
+        } => {}
+    }
 }
 
 /// Returns the comma-separated items of environment variable `name`.
