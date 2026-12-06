@@ -156,7 +156,11 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         {
             "channel": "EMAIL",
             "target": "a@b.co",
-            "quiet_hours": {"start": "22:00", "end": "07:00", "tz": "Mars/Base"},
+            "quiet_hours": {
+                "start": "22:00",
+                "end": "07:00",
+                "tz": "Mars/Base",
+            },
         },
     ),
     (

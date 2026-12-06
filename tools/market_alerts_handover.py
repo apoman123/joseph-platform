@@ -52,9 +52,9 @@ from joseph.signals.adapters import sql as signal_sql
 from joseph.signals.domain import signal as signal_domain
 
 TENANT = "t1"
-BOT_TOKEN = "000000:handover-fake-bot-token"
+BOT_TOKEN = "000000:handover-fake-bot-token"  # noqa: S105 - fake test value
 """Fake Telegram token the Rust test configures too."""
-WEBHOOK_SECRET = "handover-fake-webhook-secret"
+WEBHOOK_SECRET = "handover-fake-webhook-secret"  # noqa: S105 - fake test value
 """Fake webhook secret the Rust test configures too."""
 NOW_MS = 1_795_538_833_250
 """Routing time of queued signals."""
@@ -148,7 +148,7 @@ def queue(url: str, number: int, hook: str) -> dict[str, Any]:
         outbox,
         repository,
         clock.ManualClock(NOW_MS),
-        strategy_channels=lambda tenant, version: CHANNELS,
+        strategy_channels=lambda _tenant, _version: CHANNELS,
     ).route(_signal(number))
     return {
         "deliveries": [
