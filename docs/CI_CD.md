@@ -20,6 +20,7 @@ A newer `ci-cd` run cancels an older one on the same branch or pull request, exc
 | `terminal` | Contract generation check, format, lint (ESLint and stylelint), types, Vitest with coverage, boundaries, secret scan, licences, `pnpm audit`, build |
 | `terminal-e2e` | DEMO browser tests and accessibility |
 | `engines` (×2) | ruff format, ruff, pydoclint and the Google-style checks ([standards](standards/CODING_STANDARDS.md)), `mypy --strict`, pytest with coverage, OpenAPI drift, licences, `pip-audit` |
+| `engines-postgres` (×2) | Each engine's pytest suite on a PostgreSQL 17 service (`JOSEPH_TEST_POSTGRES_URL`): every test engine gets a fresh schema; `psycopg` is added with `uv run --with` for this run only |
 | `system` | Python style checks and `mypy --strict` of `system-tests`, then both engines as real processes over HTTP and WebSocket |
 | `fullstack` | Browser tests against the terminal and both engines |
 | `images` (×3) | After all test jobs, for pushes to `main` and `v*` tags |

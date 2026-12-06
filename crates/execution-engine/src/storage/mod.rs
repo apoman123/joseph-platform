@@ -29,13 +29,17 @@ mod pyjson;
 mod repos;
 mod schema;
 mod url;
+mod writer_lock;
 
 pub use pyjson::dumps as python_json;
 pub use repos::SqlUnitOfWork;
 pub use schema::TABLES;
+pub use writer_lock::{
+    ADVISORY_CLASS, LOCK_FILE_SUFFIX, MONITOR_INTERVAL, WriterLock, WriterLockError, lock_file_path,
+};
 
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError, RwLock};
 use std::time::Duration;
 
 use joseph_execution_core::domain::audit::AuditEvent;
@@ -46,6 +50,7 @@ use sqlx::any::{AnyPoolOptions, install_default_drivers};
 use sqlx::{Any, AnyConnection, AnyPool, AssertSqlSafe, Executor, Row, Transaction};
 
 use url::Target;
+use writer_lock::Fence;
 
 /// How long a SQLite writer waits for another writer, as in the Python service.
 const SQLITE_BUSY_TIMEOUT_MS: u32 = 10_000;
@@ -283,6 +288,10 @@ struct Inner {
     clock: Arc<dyn Clock>,
     /// Serializes units of work (Python's process-wide lock).
     writer: Mutex<()>,
+    /// Database the store connects to.
+    target: Target,
+    /// PostgreSQL writer lock every commit checks, once taken.
+    fence: RwLock<Option<Fence>>,
     /// Runtime that drives the pool; declared last so it drops last.
     runtime: DbRuntime,
 }
@@ -399,6 +408,7 @@ impl SqlStore {
             ),
         };
         let connect_url = target.sqlx_url();
+        let stored_target = target.clone();
         let handle = runtime.handle().ok_or(StorageError::Stopped)?.clone();
         let pool = block_on_handle(&handle, async move { options.connect(&connect_url).await })??;
         Ok(Self {
@@ -407,12 +417,14 @@ impl SqlStore {
                 backend,
                 clock,
                 writer: Mutex::new(()),
+                target: stored_target,
+                fence: RwLock::new(None),
                 runtime,
             }),
         })
     }
 
-    /// Creates every table, index and (on SQLite) audit trigger that is
+    /// Creates every table, index and audit trigger (SQLite or PostgreSQL) that is
     /// missing, exactly as the Python service does at startup. Existing
     /// tables are left unchanged.
     ///
@@ -428,13 +440,11 @@ impl SqlStore {
             .iter()
             .map(|s| schema::render(s, auto))
             .collect();
-        if self.inner.backend == Backend::Sqlite {
-            statements.extend(
-                schema::SQLITE_AUDIT_TRIGGERS
-                    .iter()
-                    .map(|s| (*s).to_owned()),
-            );
-        }
+        let triggers = match self.inner.backend {
+            Backend::Sqlite => schema::SQLITE_AUDIT_TRIGGERS,
+            Backend::Postgres => schema::POSTGRES_AUDIT_TRIGGERS,
+        };
+        statements.extend(triggers.iter().map(|s| (*s).to_owned()));
         let pool = self.inner.pool.clone();
         self.block(async move {
             let mut conn = pool.acquire().await?;
@@ -504,8 +514,25 @@ impl SqlStore {
         };
         match (result, failure) {
             (Ok(value), None) => {
-                self.block(async move { tx.commit().await })?
-                    .map_err(StorageError::from)?;
+                let fence = *self
+                    .inner
+                    .fence
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner);
+                self.block(async move {
+                    let mut tx = tx;
+                    if let Some(fence) = fence {
+                        // Fencing: commit only while this process is the writer.
+                        if !fence.holds(&mut tx).await? {
+                            let _ = tx.rollback().await;
+                            return Ok(Err(StorageError::Invalid(
+                                "the execution writer lock was lost; nothing was committed".into(),
+                            )));
+                        }
+                    }
+                    tx.commit().await.map(Ok)
+                })?
+                .map_err(StorageError::from)??;
                 Ok(value)
             }
             (Ok(_), Some(err)) | (Err(err), _) => {

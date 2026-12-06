@@ -15,6 +15,7 @@ import json
 import pathlib
 import threading
 import types
+from collections.abc import Callable
 from collections.abc import Mapping
 from collections.abc import Sequence
 
@@ -23,6 +24,7 @@ from sqlalchemy import exc as sa_exc
 from sqlalchemy import pool as sa_pool
 
 from joseph_execution.adapters.persistence import schema
+from joseph_execution.adapters.persistence import writer_lock
 from joseph_execution.domain import accounts
 from joseph_execution.domain import audit
 from joseph_execution.domain import decimals
@@ -89,7 +91,8 @@ def create_engine(url: str) -> sa.Engine:
 
     In-memory SQLite uses a single shared connection so every unit of work
     sees the same database. File-based SQLite runs in WAL mode, and on
-    SQLite the audit table gets triggers that make it append-only.
+    SQLite and PostgreSQL the audit table gets triggers that make it
+    append-only.
 
     Args:
         url: SQLAlchemy URL, e.g. ``sqlite:///./var/execution.db``.
@@ -114,9 +117,13 @@ def create_engine(url: str) -> sa.Engine:
     else:
         engine = sa.create_engine(url, pool_pre_ping=True)
     schema.METADATA.create_all(engine)
-    if engine.dialect.name == "sqlite":
+    triggers = {
+        "sqlite": schema.SQLITE_AUDIT_TRIGGERS,
+        "postgresql": schema.POSTGRES_AUDIT_TRIGGERS,
+    }.get(engine.dialect.name, ())
+    if triggers:
         with engine.begin() as conn:
-            for statement in schema.SQLITE_AUDIT_TRIGGERS:
+            for statement in triggers:
                 conn.exec_driver_sql(statement)
     return engine
 
@@ -125,7 +132,12 @@ class SqlUnitOfWorkFactory:
     """Creates SQL units of work that one process-wide lock serializes.
 
     The lock is used for every engine; it matters most for SQLite, which
-    allows a single writer.
+    allows a single writer. Once the cross-process writer lock is taken on
+    PostgreSQL, ``fence`` is set and every unit of work commits only while
+    that lock is held.
+
+    Attributes:
+        fence: PostgreSQL writer-lock fence checked before every commit.
     """
 
     def __init__(self, engine: sa.Engine) -> None:
@@ -136,6 +148,7 @@ class SqlUnitOfWorkFactory:
         """
         self._engine = engine
         self._lock = threading.RLock()
+        self.fence: writer_lock.Fence | None = None
 
     def __call__(self) -> SqlUnitOfWork:
         """Returns a new unit of work.
@@ -143,7 +156,34 @@ class SqlUnitOfWorkFactory:
         Returns:
             Unit of work (use as a context manager).
         """
-        return SqlUnitOfWork(self._engine, self._lock)
+        return SqlUnitOfWork(self._engine, self._lock, self.fence)
+
+    def acquire_writer_lock(
+        self,
+        engine_name: str = "python",
+        on_lost: Callable[[], None] | None = None,
+    ) -> writer_lock.WriterLock:
+        """Takes the database's cross-process writer lock.
+
+        On PostgreSQL every later unit of work of this factory commits only
+        while the lock is held.
+
+        Args:
+            engine_name: Name recorded for diagnostics.
+            on_lost: Called once when a PostgreSQL lock is lost (default:
+                the process exits at once).
+
+        Returns:
+            The held lock.
+
+        Raises:
+            writer_lock.WriterLockHeldError: When another process holds it.
+        """
+        lock, fence = writer_lock.acquire(
+            self._engine, engine_name=engine_name, on_lost=on_lost
+        )
+        self.fence = fence
+        return lock
 
 
 class _Repo:
@@ -1569,15 +1609,22 @@ class SqlUnitOfWork:
         live_arming: Account LIVE arming repository.
     """
 
-    def __init__(self, engine: sa.Engine, lock: threading.RLock) -> None:
+    def __init__(
+        self,
+        engine: sa.Engine,
+        lock: threading.RLock,
+        fence: writer_lock.Fence | None = None,
+    ) -> None:
         """Initializes the unit of work.
 
         Args:
             engine: Engine.
             lock: Serialization lock.
+            fence: Writer-lock fence checked before the commit, if any.
         """
         self._engine = engine
         self._lock = lock
+        self._fence = fence
         self._conn: sa.Connection | None = None
         self._tx: sa.RootTransaction | None = None
         self.accounts = SqlAccounts(self)
@@ -1621,6 +1668,24 @@ class SqlUnitOfWork:
             raise
         return self
 
+    def _commit(self, tx: sa.RootTransaction) -> None:
+        """Commits, after checking the writer-lock fence if there is one.
+
+        Args:
+            tx: The unit's transaction.
+
+        Raises:
+            writer_lock.WriterLockLostError: When the fence fails; the
+                transaction is rolled back.
+        """
+        if self._fence is not None:
+            try:
+                self._fence.check(self.connection)
+            except writer_lock.WriterLockLostError:
+                tx.rollback()
+                raise
+        tx.commit()
+
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
@@ -1637,7 +1702,7 @@ class SqlUnitOfWork:
         try:
             if self._tx is not None:
                 if exc_type is None:
-                    self._tx.commit()
+                    self._commit(self._tx)
                 else:
                     self._tx.rollback()
         finally:

@@ -23,6 +23,7 @@ use joseph_execution_core::risk::gateway::RiskGateway;
 use crate::brokers::{self, BrokerPump};
 use crate::config::{ClosedMarketPolicy, Settings};
 use crate::live_streams::{self, LiveStreamSupervisor};
+use crate::market_http::{GatewayBuildError, HttpMarketData};
 use crate::metrics::MetricsRegistry;
 use crate::redact;
 use crate::resolver::AdapterRegistry;
@@ -49,6 +50,9 @@ pub enum BuildError {
     /// The live venue adapters could not start.
     #[error("venue adapters: {0}")]
     Venues(joseph_execution_core::error::ExecutionError),
+    /// The HTTP market gateway could not be created.
+    #[error(transparent)]
+    Market(#[from] GatewayBuildError),
 }
 
 /// Replaceable collaborators, for tests and restart drills.
@@ -58,7 +62,9 @@ pub struct Overrides {
     pub clock: Option<Arc<dyn Clock>>,
     /// Id generator (default: UUIDv7).
     pub ids: Option<Arc<dyn IdGenerator>>,
-    /// DEMO market (default: a new one on the clock).
+    /// DEMO market (default: a new one on the clock with
+    /// `JOSEPH_MARKET_GATEWAY=static`, the HTTP gateway with `http`); an
+    /// override wins over the setting.
     pub market: Option<Arc<DemoMarket>>,
     /// PAPER simulator (default: a new one); sharing it across two engines
     /// models a venue that outlives a service restart.
@@ -90,8 +96,10 @@ pub struct Engine {
     pub ids: Arc<dyn IdGenerator>,
     /// Storage.
     pub store: Arc<SqlStore>,
-    /// DEMO market gateway.
-    pub market: Arc<DemoMarket>,
+    /// Market data gateway (DEMO or HTTP).
+    pub market: Arc<dyn MarketData>,
+    /// The DEMO market behind `market`, when it is the static gateway.
+    pub demo_market: Option<Arc<DemoMarket>>,
     /// PAPER simulator.
     pub paper: Arc<PaperVenue>,
     /// SHADOW recorder.
@@ -163,10 +171,15 @@ impl Engine {
                 Arc::new(store)
             }
         };
-        let market = overrides
-            .market
-            .unwrap_or_else(|| Arc::new(DemoMarket::new(Arc::clone(&clock))));
-        let market_port: Arc<dyn MarketData> = market.clone();
+        let demo_market = match overrides.market {
+            Some(market) => Some(market),
+            None if settings.market_gateway == "http" => None,
+            None => Some(Arc::new(DemoMarket::new(Arc::clone(&clock)))),
+        };
+        let market_port: Arc<dyn MarketData> = match &demo_market {
+            Some(market) => market.clone(),
+            None => Arc::new(HttpMarketData::new(&settings.market_url)?),
+        };
         let paper = overrides.paper.unwrap_or_else(|| {
             let cash: HashMap<String, rust_decimal::Decimal> = settings
                 .paper_twd_starting_cash
@@ -296,7 +309,7 @@ impl Engine {
         let intake = Arc::new(SignalIntake::new(
             Arc::clone(&store),
             Arc::clone(&oms),
-            market_port,
+            Arc::clone(&market_port),
             Arc::clone(&clock),
             Arc::clone(&ids),
         ));
@@ -305,7 +318,8 @@ impl Engine {
             clock,
             ids,
             store,
-            market,
+            market: Arc::clone(&market_port),
+            demo_market,
             paper,
             shadow,
             registry,

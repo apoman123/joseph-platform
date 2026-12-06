@@ -4,7 +4,10 @@
 //! Python's gates (global gate, account verification and arming, preview
 //! tokens, Risk Gateway, kill switch) in front of the Binance adapter, a
 //! local mock of the Binance REST API that checks every signature, and the
-//! private stream supervisor applying venue fills through the OMS.
+//! private stream supervisor applying venue fills through the OMS. With
+//! `JOSEPH_MARKET_GATEWAY=http` the Risk Gateway prices LIVE orders from a
+//! (mock) Market service: a fresh LIVE snapshot passes `data.quote_fresh`,
+//! a stale or DEMO one refuses, as in Python.
 
 mod support;
 
@@ -218,10 +221,22 @@ impl MockBinance {
 /// Builds an engine with the global gate `gate` whose Binance adapter
 /// talks to `mock`, and lists BTCUSDT in its market.
 fn binance_engine(gate: bool, mock: &MockBinance) -> Arc<Engine> {
+    binance_engine_on(gate, mock, None)
+}
+
+/// Builds an engine like [`binance_engine`]; with `market_url` it prices
+/// from that Market service (`JOSEPH_MARKET_GATEWAY=http`), else from the
+/// DEMO market with BTCUSDT on a LIVE feed.
+fn binance_engine_on(gate: bool, mock: &MockBinance, market_url: Option<String>) -> Arc<Engine> {
     let base = mock.base.clone();
+    let http = market_url.is_some();
     let test = engine_with(
         None,
         move |s| {
+            if let Some(url) = market_url {
+                s.market_gateway = "http".into();
+                s.market_url = url;
+            }
             s.live_trading_enabled = gate;
             s.venues.urls = BTreeMap::from([(
                 "binance".to_owned(),
@@ -234,6 +249,9 @@ fn binance_engine(gate: bool, mock: &MockBinance) -> Arc<Engine> {
         None,
         None,
     );
+    if http {
+        return test.engine;
+    }
     let mut meta = InstrumentMeta::new(
         BTCUSDT,
         "binance",
@@ -246,11 +264,167 @@ fn binance_engine(gate: bool, mock: &MockBinance) -> Arc<Engine> {
     meta.max_leverage = Some(Decimal::from(20));
     // The Market service's feed is live in production; the DEMO market
     // stands in for it here.
-    test.engine.market.set_feed_state(FeedState::Live);
+    let demo = test
+        .engine
+        .demo_market
+        .as_ref()
+        .expect("the static gateway");
+    demo.set_feed_state(FeedState::Live);
+    demo.add_instrument(meta, Some(Decimal::from(95_000)));
     test.engine
-        .market
-        .add_instrument(meta, Some(Decimal::from(95_000)));
-    test.engine
+}
+
+/// Snapshot the mock Market service serves: `(feed_state, as_of_ms)`.
+type Snapshot = Arc<Mutex<(&'static str, i64)>>;
+
+/// Serves BTCUSDT's instrument, snapshot and book like the Market service,
+/// with the snapshot's feed state and time from `snapshot`; returns the
+/// base URL.
+fn mock_market(snapshot: Snapshot) -> String {
+    use axum::extract::State;
+    use axum::routing::get;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = axum::Router::new()
+        .route(
+            "/v1/instruments",
+            get(|| async {
+                axum::Json(json!({"instruments": [{
+                    "instrument_id": BTCUSDT,
+                    "key": {"venue": "binance", "quote": "USDT"},
+                    "tick_size": "0.1", "lot_size": "0.001", "min_qty": "0.001",
+                    "min_notional": "5", "max_leverage": "20", "status": "TRADING",
+                    "calendar": "24x7", "asset_class": "CRYPTO"
+                }]}))
+            }),
+        )
+        .route(
+            "/v1/market/snapshot",
+            get(|State(snapshot): State<Snapshot>| async move {
+                let (feed_state, as_of_ms) =
+                    *snapshot.lock().unwrap_or_else(PoisonError::into_inner);
+                axum::Json(json!({
+                    "instrument_id": BTCUSDT, "mark": "95000", "last": "95000",
+                    "best_bid": "94999.9", "best_ask": "95000.1",
+                    "feed_state": feed_state, "as_of_ms": as_of_ms, "stale": false
+                }))
+            }),
+        )
+        .route(
+            "/v1/market/orderbook",
+            get(|| async {
+                axum::Json(json!({
+                    "instrument_id": BTCUSDT, "bids": [["94999.9", "5"]],
+                    "asks": [["95000.1", "5"]], "snapshot_ts_ms": START_MS, "stale": false
+                }))
+            }),
+        )
+        .with_state(snapshot);
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            axum::serve(listener, app).await.unwrap();
+        });
+    });
+    base
+}
+
+/// Returns the outcome of `name` in the risk checks of `preview`.
+fn check_outcome(
+    preview: &joseph_execution_core::oms::service::PreviewResult,
+    name: &str,
+) -> String {
+    preview
+        .decision
+        .checks
+        .iter()
+        .find(|check| check.check == name)
+        .map(|check| format!("{:?}", check.outcome))
+        .unwrap_or_default()
+}
+
+/// With the HTTP market gateway a verified, armed LIVE order is priced
+/// from the Market service: a fresh LIVE snapshot passes `data.quote_fresh`
+/// and the order reaches the venue; a stale or DEMO snapshot refuses it
+/// before the adapter.
+#[tokio::test(flavor = "multi_thread")]
+async fn live_orders_price_from_the_market_service() {
+    let mock = Arc::new(
+        tokio::task::spawn_blocking(MockBinance::start)
+            .await
+            .unwrap(),
+    );
+    let snapshot: Snapshot = Arc::new(Mutex::new(("LIVE", START_MS)));
+    let market_url = mock_market(Arc::clone(&snapshot));
+    let venue = Arc::clone(&mock);
+    let engine =
+        tokio::task::spawn_blocking(move || binance_engine_on(true, &venue, Some(market_url)))
+            .await
+            .unwrap();
+    assert!(engine.demo_market.is_none());
+    let m = Arc::clone(&mock);
+    tokio::task::spawn_blocking(move || {
+        let e = engine;
+        let account = connect(&e);
+        e.accounts.verify(&tenant_a(), &account).unwrap();
+        let code = totp(TOTP, e.clock.now_ms()).unwrap();
+        e.live
+            .arm(&tenant_a(), &account, &code, true, None)
+            .unwrap();
+        let fresh = e
+            .oms
+            .preview(&tenant_a(), &live_buy(&account), None)
+            .unwrap();
+        assert_eq!(
+            check_outcome(&fresh, "data.quote_fresh"),
+            "Pass",
+            "{:?}",
+            fresh.decision
+        );
+        assert!(fresh.allowed, "{:?}", fresh.decision);
+        let (allowed, submitted) = preview_and_submit(&e, &live_buy(&account), "http-1");
+        assert!(allowed);
+        assert_eq!(submitted.unwrap().orders[0].state, OrderState::Acknowledged);
+        let sent = m
+            .routes()
+            .iter()
+            .filter(|r| *r == "POST /fapi/v1/order")
+            .count();
+        assert_eq!(sent, 1);
+        for (feed_state, as_of_ms) in [("LIVE", START_MS - 600_000), ("DEMO", START_MS)] {
+            *snapshot.lock().unwrap_or_else(PoisonError::into_inner) = (feed_state, as_of_ms);
+            let refused = e
+                .oms
+                .preview(&tenant_a(), &live_buy(&account), None)
+                .unwrap();
+            assert!(!refused.allowed, "{feed_state} {as_of_ms}");
+            assert_ne!(
+                check_outcome(&refused, "data.quote_fresh"),
+                "Pass",
+                "{feed_state}"
+            );
+            let (allowed, blocked) = preview_and_submit(
+                &e,
+                &live_buy(&account),
+                &format!("http-{feed_state}-{as_of_ms}"),
+            );
+            assert!(!allowed);
+            assert!(blocked.unwrap().orders.is_empty());
+        }
+        let after = m
+            .routes()
+            .iter()
+            .filter(|r| *r == "POST /fapi/v1/order")
+            .count();
+        assert_eq!(after, 1, "refused orders never reach the venue");
+    })
+    .await
+    .unwrap();
 }
 
 /// Connects a Binance account of tenant A with the fake keys and returns

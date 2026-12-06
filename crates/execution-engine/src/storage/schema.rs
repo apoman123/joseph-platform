@@ -278,6 +278,20 @@ pub(crate) const SQLITE_AUDIT_TRIGGERS: &[&str] = &[
     audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END",
 ];
 
+/// PostgreSQL triggers with the same rule (Python
+/// `POSTGRES_AUDIT_TRIGGERS`), also refusing TRUNCATE.
+pub(crate) const POSTGRES_AUDIT_TRIGGERS: &[&str] = &[
+    "CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN
+    RAISE EXCEPTION 'audit log is append-only'; END $$",
+    "CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE ON
+    audit_events FOR EACH ROW EXECUTE FUNCTION audit_append_only()",
+    "CREATE OR REPLACE TRIGGER audit_no_delete BEFORE DELETE ON
+    audit_events FOR EACH ROW EXECUTE FUNCTION audit_append_only()",
+    "CREATE OR REPLACE TRIGGER audit_no_truncate BEFORE TRUNCATE ON
+    audit_events FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()",
+];
+
 /// Returns `statement` for the dialect whose auto-increment key type is
 /// `auto` (`INTEGER` or `SERIAL`).
 pub(crate) fn render(statement: &str, auto: &str) -> String {

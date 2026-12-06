@@ -10,6 +10,10 @@
 //! | `JOSEPH_SYSTEM_WORK_DIR` | Directory for databases, the probe plugin and server logs (default: a new temporary directory) |
 //! | `JOSEPH_SYSTEM_STARTUP_TIMEOUT_S` | Health-check budget per engine in seconds (default 120) |
 //! | `JOSEPH_SYSTEM_ROOT` | Repository root (default: two levels above this crate) |
+//! | `JOSEPH_SYSTEM_MARKET_ENGINE` | `python` (default) or `rust`: which Market service to start |
+//! | `JOSEPH_SYSTEM_EXECUTION_ENGINE` | `python` (default) or `rust`: which Execution service to start (every execution instance) |
+//! | `JOSEPH_SYSTEM_POSTGRES_URL` | `postgres://` server: every engine instance gets its own new schema there instead of a SQLite file (Python engines run with `uv run --with psycopg[binary]`); schemas are dropped when the stack stops |
+//! | `JOSEPH_SYSTEM_RUST_BIN_DIR` | Directory with prebuilt `joseph-market-engine`, `joseph-execution-engine` and `joseph-system-clocked-execution`; when unset the harness builds them with `cargo build` into its own target directory |
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -37,8 +41,65 @@ pub const WORK_DIR: &str = "JOSEPH_SYSTEM_WORK_DIR";
 pub const STARTUP_TIMEOUT_S: &str = "JOSEPH_SYSTEM_STARTUP_TIMEOUT_S";
 /// Repository root override.
 pub const ROOT: &str = "JOSEPH_SYSTEM_ROOT";
+/// Market implementation to start.
+pub const MARKET_ENGINE: &str = "JOSEPH_SYSTEM_MARKET_ENGINE";
+/// Execution implementation to start.
+pub const EXECUTION_ENGINE: &str = "JOSEPH_SYSTEM_EXECUTION_ENGINE";
+/// PostgreSQL server for the engines' databases.
+pub const POSTGRES_URL: &str = "JOSEPH_SYSTEM_POSTGRES_URL";
+/// Directory of prebuilt Rust service binaries.
+pub const RUST_BIN_DIR: &str = "JOSEPH_SYSTEM_RUST_BIN_DIR";
 /// Default health-check budget per engine.
 pub const DEFAULT_STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Which implementation of a service the harness starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Implementation {
+    /// The Python service under `uv`/`uvicorn`.
+    #[default]
+    Python,
+    /// The Rust service binary.
+    Rust,
+}
+
+impl Implementation {
+    /// Returns the lower-case name (`python` or `rust`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Python => "python",
+            Self::Rust => "rust",
+        }
+    }
+}
+
+/// Reads the implementation variable `name` through `lookup`.
+fn implementation(
+    lookup: &impl Fn(&str) -> Option<String>,
+    name: &str,
+) -> Result<Implementation, HarnessError> {
+    match lookup(name).as_deref().map(str::trim) {
+        None | Some("" | "python") => Ok(Implementation::Python),
+        Some("rust") => Ok(Implementation::Rust),
+        Some(other) => Err(HarnessError::Config(format!(
+            "{name}={other:?} must be python or rust"
+        ))),
+    }
+}
+
+/// Returns the Market and Execution implementations named by the
+/// environment (also in URL mode, where they describe the running stack).
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a value other than `python` or
+/// `rust`.
+pub fn implementations_from_env() -> Result<(Implementation, Implementation), HarnessError> {
+    let lookup = |name: &str| env::var(name).ok();
+    Ok((
+        implementation(&lookup, MARKET_ENGINE)?,
+        implementation(&lookup, EXECUTION_ENGINE)?,
+    ))
+}
 
 /// Where the system tests find the engines.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +121,21 @@ pub struct SpawnConfig {
     pub work_dir: PathBuf,
     /// Health-check budget per engine.
     pub startup_timeout: Duration,
+    /// Market service to start.
+    pub market_engine: Implementation,
+    /// Execution service to start (every execution instance).
+    pub execution_engine: Implementation,
+    /// Prebuilt Rust binaries; `None` builds them on first use.
+    pub rust_bin_dir: Option<PathBuf>,
+    /// PostgreSQL server for the databases; `None` uses SQLite files.
+    pub postgres_url: Option<String>,
+}
+
+impl SpawnConfig {
+    /// Returns whether any service runs as a Rust binary.
+    pub fn uses_rust(&self) -> bool {
+        self.market_engine == Implementation::Rust || self.execution_engine == Implementation::Rust
+    }
 }
 
 /// Base URLs of an already running stack.
@@ -133,6 +209,12 @@ pub fn target_from(lookup: impl Fn(&str) -> Option<String>) -> Result<Target, Ha
                     .map(PathBuf::from),
                 work_dir,
                 startup_timeout,
+                market_engine: implementation(&lookup, MARKET_ENGINE)?,
+                execution_engine: implementation(&lookup, EXECUTION_ENGINE)?,
+                rust_bin_dir: lookup(RUST_BIN_DIR)
+                    .filter(|value| !value.trim().is_empty())
+                    .map(PathBuf::from),
+                postgres_url: url(&lookup, POSTGRES_URL),
             }))
         }
         _ => Err(HarnessError::Config(format!(
@@ -185,6 +267,26 @@ mod tests {
         assert_eq!(spawn.startup_timeout, DEFAULT_STARTUP_TIMEOUT);
         assert!(spawn.engine_venvs.is_none());
         assert!(spawn.root.join("system-tests").is_dir());
+        assert_eq!(spawn.market_engine, Implementation::Python);
+        assert_eq!(spawn.execution_engine, Implementation::Python);
+        assert!(!spawn.uses_rust());
+    }
+
+    /// Checks that each service can run as its Rust binary.
+    #[test]
+    fn selects_rust_engines() {
+        let Target::Spawn(spawn) = target_from(lookup(&[
+            (EXECUTION_ENGINE, "rust"),
+            (RUST_BIN_DIR, "/opt/joseph/bin"),
+        ]))
+        .expect("valid selection") else {
+            panic!("expected spawn mode");
+        };
+        assert_eq!(spawn.market_engine, Implementation::Python);
+        assert_eq!(spawn.execution_engine, Implementation::Rust);
+        assert_eq!(spawn.rust_bin_dir, Some(PathBuf::from("/opt/joseph/bin")));
+        assert!(spawn.uses_rust());
+        assert!(target_from(lookup(&[(MARKET_ENGINE, "java")])).is_err());
     }
 
     /// Checks that both URLs select an external stack, trimmed.

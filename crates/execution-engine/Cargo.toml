@@ -21,6 +21,7 @@ futures-util.workspace = true
 joseph-execution-brokers = { path = "../execution-brokers" }
 joseph-execution-core = { path = "../execution-core" }
 joseph-execution-venues = { path = "../execution-venues" }
+reqwest.workspace = true
 ring.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
@@ -31,5 +32,4 @@ tokio = { workspace = true, features = ["signal"] }
 
 [dev-dependencies]
 jsonschema = { workspace = true, features = ["arbitrary-precision"] }
-reqwest.workspace = true
 tokio-tungstenite.workspace = true

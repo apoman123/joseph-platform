@@ -3500,16 +3500,21 @@ dependencies = [
 name = "joseph-system-tests"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "data-encoding",
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "jiff 0.2.46",
+ "joseph-execution-core",
+ "joseph-execution-engine",
  "jsonschema",
  "reqwest 0.12.28",
  "rust_decimal",
  "serde_json",
  "sha1 0.10.7",
+ "sqlx",
  "thiserror 2.0.21",
+ "tokio",
  "tungstenite",
  "uuid",
 ]

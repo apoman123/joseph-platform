@@ -263,3 +263,17 @@ SQLITE_AUDIT_TRIGGERS = (
     """CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON
     audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END""",
 )
+
+# The same rule on PostgreSQL (also refusing TRUNCATE), in the schema the
+# connection's search_path selects. Shared with the Rust service.
+POSTGRES_AUDIT_TRIGGERS = (
+    """CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN
+    RAISE EXCEPTION 'audit log is append-only'; END $$""",
+    """CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE ON
+    audit_events FOR EACH ROW EXECUTE FUNCTION audit_append_only()""",
+    """CREATE OR REPLACE TRIGGER audit_no_delete BEFORE DELETE ON
+    audit_events FOR EACH ROW EXECUTE FUNCTION audit_append_only()""",
+    """CREATE OR REPLACE TRIGGER audit_no_truncate BEFORE TRUNCATE ON
+    audit_events FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()""",
+)

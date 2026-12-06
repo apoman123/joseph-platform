@@ -21,6 +21,7 @@
 //!   event pump;
 //! * [`venues`], [`live_streams`] — venue settings, the vault credential
 //!   source, the OMS order directory and the private stream supervisor;
+//! * [`market_http`] — the HTTP market gateway (`JOSEPH_MARKET_GATEWAY=http`);
 //! * [`jobs`] — background loops (simulator pump, outbox delivery,
 //!   broker events, reconciliation, kill-switch enforcement) with graceful
 //!   shutdown.
@@ -32,6 +33,7 @@ pub mod config;
 pub mod handover;
 pub mod jobs;
 pub mod live_streams;
+pub mod market_http;
 pub mod metrics;
 pub mod redact;
 pub mod resolver;
