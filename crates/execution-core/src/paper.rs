@@ -32,7 +32,7 @@ use crate::decimals::{self, BPS};
 use crate::domain::accounts::{TradingCapabilities, paper_currency};
 use crate::domain::equities;
 use crate::domain::market::{BookView, InstrumentMeta, MarketQuote};
-use crate::domain::simulation::{OrderRecord, Settlement, as_stored};
+use crate::domain::simulation::{OrderRecord, Settlement, ledger_amount};
 use crate::enums::{
     HealthState, OrderSide, OrderState, OrderType, PriceBasis, TimeInForce, TradingStatus,
 };
@@ -468,9 +468,10 @@ impl PaperVenue {
         }
         for fill in snapshot.fills {
             let acct = inner.acct(&fill.account_id);
-            acct.realized += fill.realized_pnl;
+            let realized = ledger_amount(fill.realized_pnl);
+            acct.realized += realized;
             match fill.settlement {
-                None => acct.cash_delta += fill.realized_pnl,
+                None => acct.cash_delta += realized,
                 Some(settlement) => {
                     acct.pending.push(Pending {
                         settles_at_ms: settlement.settles_at_ms,
@@ -998,7 +999,9 @@ impl PaperVenue {
         let now = self.clock.now_ms();
         let sequence = inner.next_seq();
         let acct = inner.acct(account_id);
-        let realized_before = acct.realized;
+        // PnL realized by this fill net of its fee, computed like the OMS
+        // position (`Position::apply_fill`).
+        let mut fill_realized = -fee;
         let order = &mut acct.orders[index];
         let req = order.request.clone();
         let fill = VenueFill {
@@ -1044,7 +1047,7 @@ impl PaperVenue {
             } else {
                 Decimal::NEGATIVE_ONE
             };
-            acct.realized += (price - entry.unwrap_or(price)) * closing * direction;
+            fill_realized += (price - entry.unwrap_or(price)) * closing * direction;
             let new_qty = qty + delta;
             let new_entry = if new_qty.is_zero() {
                 None
@@ -1056,12 +1059,11 @@ impl PaperVenue {
             acct.positions
                 .insert(req.instrument_id.clone(), (new_qty, new_entry));
         }
-        acct.realized -= fee;
-        // The ledger keeps each fill's amounts as the database stores them
-        // (no trailing zeros), so a restored simulator reports the same
-        // cash text as the one that wrote them.
-        let realized = as_stored(acct.realized - realized_before);
-        acct.realized = realized_before + realized;
+        // The ledger adds each fill's amounts at a fixed scale, exactly and
+        // in any order, so a simulator restored from the stored fills (by
+        // either service) reports the same cash, byte for byte.
+        let realized = ledger_amount(fill_realized);
+        acct.realized += realized;
         match terms.settles_at_ms {
             None => acct.cash_delta += realized,
             Some(settles_at_ms) => {
@@ -1072,7 +1074,7 @@ impl PaperVenue {
                     gross
                 };
                 let settlement = Settlement {
-                    amount: as_stored(flow - fee),
+                    amount: ledger_amount(flow - fee),
                     settles_at_ms,
                 };
                 acct.pending.push(Pending {

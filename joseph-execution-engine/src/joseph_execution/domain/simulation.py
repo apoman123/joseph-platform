@@ -79,17 +79,31 @@ class LedgerFill:
     settlement: Settlement | None
 
 
-def as_stored(value: decimal.Decimal) -> decimal.Decimal:
-    """Returns a value as the database gives it back.
+LEDGER_PLACES = 12
+"""Decimal places of the simulators' cash ledger amounts."""
+
+_LEDGER_CONTEXT = decimal.Context(prec=60, rounding=decimal.ROUND_HALF_EVEN)
+
+
+def ledger_amount(value: decimal.Decimal) -> decimal.Decimal:
+    """Returns a cash amount as the simulators' ledger adds it.
+
+    Each fill's realized PnL and settlement flow is rounded half-even to
+    ``LEDGER_PLACES`` decimals and written without trailing zeros. Sums of
+    such amounts are exact (in Python's 28 digits as in Rust's decimals)
+    whatever their order, so cash rebuilt from the stored fills equals, to
+    the last digit, the cash the simulator accumulated fill by fill.
 
     Args:
-        value: Decimal.
+        value: Amount.
 
     Returns:
-        The same number written without trailing zeros (``decimals.fmt``)
-        and parsed again.
+        The rounded amount, normalized.
     """
-    return decimals.to_decimal(decimals.fmt(value))
+    rounded = value.quantize(
+        decimal.Decimal(1).scaleb(-LEDGER_PLACES), context=_LEDGER_CONTEXT
+    )
+    return decimals.to_decimal(decimals.fmt(rounded))
 
 
 def sequence_of(identifier: str | None, prefix: str) -> int:

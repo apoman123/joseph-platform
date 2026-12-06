@@ -42,11 +42,13 @@ outside the repository.
 
 Write authority moved Python -> Rust -> Python on both backends without a
 data difference, after fixing one Rust rounding bug and one Rust startup
-bug. Two things block calling the cutover done: the PAPER simulators lose
-their state on every restart in both services (gap 1), and the Rust Market
+bug. One thing still blocks calling the cutover done: the Rust Market
 service does not yet carry alert jobs or any external notification channel,
 so with its dispatcher running it dead-letters the notifications Python
-queued before the handover (gap 2).
+queued before the handover (gap 2). The PAPER simulators losing their state
+on every restart (gap 1) is fixed: a rerun of the Execution rehearsal on
+PostgreSQL flagged no position and refused no order for unknown account
+state.
 On SQLite the Rust Market candle reads miss the latency tolerances
 (gap 4).
 
@@ -230,8 +232,9 @@ every order and every simulator tick (finding 9). The
    left RESERVED or SUBMITTING), then the other service starts on the
    database. Every pending SUBMIT must be dispatched or reconciled, with one
    primary order per intent, no duplicate client order ID and no order
-   filled beyond its quantity. The drills trade on a tenant the seed never
-   used (see the PAPER-state gap).
+   filled beyond its quantity. The bursts trade on a tenant of their own,
+   so its order counts can be checked; since gap 1 was fixed the seed
+   tenants keep their positions through every restart as well.
 
 | Check | SQLite | PostgreSQL |
 | --- | --- | --- |
@@ -292,8 +295,8 @@ gate off) under the project name `rh-compose`:
 | `down -v --rmi all` | — | containers, volumes and images removed |
 
 While running on the HTTP gateway the Python Execution service appended 37
-`position.mismatch` audit events: its fresh paper simulator does not know
-the positions in the database (see the PAPER-state gap). There is no
+`position.mismatch` audit events: its fresh paper simulator did not know
+the positions in the database (gap 1, since fixed). There is no
 Compose service, image or overlay for the Rust Execution service yet, so
 its cutover was rehearsed with processes only.
 

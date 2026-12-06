@@ -802,9 +802,10 @@ class PaperTradingAdapter:
             )
         for fill in snapshot.fills:
             state = self._acct(fill.account_id)
-            state.realized += fill.realized_pnl
+            realized = simulation.ledger_amount(fill.realized_pnl)
+            state.realized += realized
             if fill.settlement is None:
-                state.cash_delta += fill.realized_pnl
+                state.cash_delta += realized
             else:
                 state.pending.append(
                     _Pending(
@@ -1353,7 +1354,9 @@ class PaperTradingAdapter:
         if fee is None:
             rate = self._maker if maker else self._taker
             fee = quantity * price * rate / decimals.BPS
-        realized_before = state.realized
+        # PnL realized by this fill net of its fee, computed like the OMS
+        # position (``Position.apply_fill``).
+        fill_realized = -fee
         fill = trading.VenueFill(
             exchange_fill_id=f"{self._name}-fill-{self._fill_seq}",
             client_order_id=req.client_order_id,
@@ -1384,7 +1387,7 @@ class PaperTradingAdapter:
         else:
             closing = min(abs(qty), quantity)
             direction = decimals.ONE if qty > 0 else -decimals.ONE
-            state.realized += (price - (entry or price)) * closing * direction
+            fill_realized += (price - (entry or price)) * closing * direction
             new_qty = qty + delta
             new_entry = (
                 None
@@ -1392,19 +1395,18 @@ class PaperTradingAdapter:
                 else (entry if abs(delta) <= abs(qty) else price)
             )
             state.positions[req.instrument_id] = (new_qty, new_entry)
-        state.realized -= fee
-        # The ledger keeps each fill's amounts as the database stores them
-        # (no trailing zeros), so a restored simulator reports the same
-        # cash text as the one that wrote them.
-        realized = simulation.as_stored(state.realized - realized_before)
-        state.realized = realized_before + realized
+        # The ledger adds each fill's amounts at a fixed scale, exactly and
+        # in any order, so a simulator restored from the stored fills (by
+        # either service) reports the same cash, byte for byte.
+        realized = simulation.ledger_amount(fill_realized)
+        state.realized += realized
         if settles_at_ms is None:
             state.cash_delta += realized
         else:
             gross = quantity * price
             flow = -gross if req.side is enums.OrderSide.BUY else gross
             settlement = simulation.Settlement(
-                amount=simulation.as_stored(flow - fee),
+                amount=simulation.ledger_amount(flow - fee),
                 settles_at_ms=settles_at_ms,
             )
             state.pending.append(

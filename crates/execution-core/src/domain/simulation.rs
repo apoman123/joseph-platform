@@ -7,7 +7,7 @@
 //! transaction as the change it belongs to, so a restarted simulator
 //! (Python or Rust) resumes exactly where the database says it was.
 
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 
 use crate::enums::{OrderMode, OrderState};
 
@@ -59,13 +59,21 @@ pub struct LedgerFill {
     pub settlement: Option<Settlement>,
 }
 
-/// Returns `value` as the database gives it back: the same number without
-/// trailing zeros (Python `decimals.to_decimal(decimals.fmt(value))`).
-pub fn as_stored(value: Decimal) -> Decimal {
-    if value.is_zero() {
+/// Decimal places of the simulators' cash ledger amounts.
+pub const LEDGER_PLACES: u32 = 12;
+
+/// Returns a cash amount as the simulators' ledger adds it (Python
+/// `ledger_amount`): rounded half-even to [`LEDGER_PLACES`] decimals,
+/// without trailing zeros. Sums of such amounts are exact whatever their
+/// order, so cash rebuilt from the stored fills equals, to the last
+/// digit, the cash the simulator accumulated fill by fill.
+pub fn ledger_amount(value: Decimal) -> Decimal {
+    let rounded =
+        value.round_dp_with_strategy(LEDGER_PLACES, RoundingStrategy::MidpointNearestEven);
+    if rounded.is_zero() {
         Decimal::ZERO
     } else {
-        value.normalize()
+        rounded.normalize()
     }
 }
 
@@ -95,11 +103,22 @@ mod tests {
         assert_eq!(sequence_of(None, "paper-"), 0);
     }
 
-    /// Checks that stored amounts drop trailing zeros like Python.
+    /// Checks the ledger rounding (half-even, 12 places) and that amounts
+    /// carry no trailing zeros, like Python.
     #[test]
-    fn stored_amounts_have_no_trailing_zeros() {
-        assert_eq!(as_stored(d("-0.475000")).to_string(), "-0.475");
-        assert_eq!(as_stored(d("0.000")).to_string(), "0");
-        assert_eq!(as_stored(d("100.00")).to_string(), "100");
+    fn ledger_amounts_round_half_even_to_twelve_places() {
+        assert_eq!(ledger_amount(d("-0.475000")).to_string(), "-0.475");
+        assert_eq!(ledger_amount(d("0.000")).to_string(), "0");
+        assert_eq!(ledger_amount(d("100.00")).to_string(), "100");
+        assert_eq!(
+            ledger_amount(d("1.2345678901234567")).to_string(),
+            "1.234567890123"
+        );
+        assert_eq!(ledger_amount(d("0.0000000000005")).to_string(), "0");
+        assert_eq!(
+            ledger_amount(d("0.0000000000015")).to_string(),
+            "0.000000000002"
+        );
+        assert_eq!(ledger_amount(d("-0.0000000000001")).to_string(), "0");
     }
 }
