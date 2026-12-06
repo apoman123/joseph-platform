@@ -399,6 +399,29 @@ same library calls it makes), and a hosted feed.
 
 ## Signing
 
+**Decision (2026-12-06): releases are not OS code signed.** The maintainer
+has no Apple Developer ID or Windows certificate and accepts the operating
+systems' warnings. The packages are what the default workflow builds:
+ad hoc signed on macOS, unsigned on Windows. To install one:
+
+- **macOS:** open the `.dmg` and copy the app to Applications. On first
+  start Gatekeeper refuses the quarantined app. Allow it in System Settings
+  > Privacy & Security > Open Anyway (macOS 15 no longer offers right-click
+  Open for this), or run
+  `xattr -dr com.apple.quarantine "/Applications/Joseph Terminal.app"`.
+  SideStore and similar tools sideload iOS and iPadOS apps through a
+  developer certificate; they do not install macOS apps, and the ad hoc
+  signature is all the desktop app needs on Apple Silicon.
+- **Windows:** SmartScreen warns about the unsigned MSI ("Windows protected
+  your PC"). Choose More info > Run anyway.
+
+This decision covers only OS code signing. The updater's Ed25519 key is
+separate and still needed for a hosted update feed (see
+[Updates](#updates)): it is what lets the app trust a downloaded update.
+Updates the app downloads itself are not marked as downloaded from the
+internet the way browser downloads are, so the warnings above are expected
+on the first install only; this has not yet been checked on real machines.
+
 GitHub's runners build, test and attest the packages, but GitHub cannot
 issue an Apple Developer ID or a Windows code-signing certificate. What runs
 without any secret:
@@ -412,8 +435,7 @@ without any secret:
 - **Ad-hoc signing on macOS** (`signingIdentity: "-"`) for unsigned builds,
   so they run on Apple Silicon. An ad-hoc signed app downloaded through a
   browser is quarantined and Gatekeeper blocks it until the user allows it
-  (right-click Open, or System Settings > Privacy & Security > Open Anyway,
-  or `xattr -d com.apple.quarantine "Joseph Terminal.app"`).
+  (see the installation steps above).
 
 The secret-based path is unchanged: run the workflow with `sign` on once the
 secrets exist. The workflow never creates secrets or variables; the
