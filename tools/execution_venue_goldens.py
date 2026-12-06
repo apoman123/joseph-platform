@@ -19,8 +19,10 @@ It also records unit vectors of the signing and wire helpers. The Rust
 tests ``tests/goldens.rs`` and ``tests/vectors.rs`` replay the cases
 against local mock servers and compare byte for byte. Case definitions
 live in ``tools/execution_venue_golden_cases/<venue>.py``; scripted answers
-follow the venues' documented response shapes. No real venue is called
-and every credential is fake.
+follow the venues' documented response shapes. A case module may also
+define ``vectors()``, whose venue-specific vectors (Hyperliquid's msgpack
+bytes, action hashes and signatures) go under ``vectors`` in the venue's
+goldens. No real venue is called and every credential is fake.
 
 Run it from the repository root::
 
@@ -46,6 +48,7 @@ from joseph_execution.adapters.venues import bitget
 from joseph_execution.adapters.venues import catalog
 from joseph_execution.adapters.venues import credentials
 from joseph_execution.adapters.venues import directory
+from joseph_execution.adapters.venues import hyperliquid
 from joseph_execution.adapters.venues import live
 from joseph_execution.adapters.venues import mexc
 from joseph_execution.adapters.venues import signing
@@ -66,7 +69,7 @@ DROPPED_HEADERS = frozenset(
     {"host", "accept", "accept-encoding", "connection", "content-length"}
 )
 """Transport headers whose values differ between HTTP stacks."""
-VENUES = ("binance", "bitget", "mexc")
+VENUES = ("binance", "bitget", "hyperliquid", "mexc")
 JITTER = 0.5
 """Backoff jitter of every stream (the Rust replay uses the same value).
 
@@ -76,6 +79,7 @@ ping schedules read, so a random jitter would make the goldens vary."""
 _ADAPTERS: dict[str, Callable[..., live.LiveVenueAdapter[Any]]] = {
     "binance": binance.BinanceFuturesAdapter,
     "bitget": bitget.BitgetFuturesAdapter,
+    "hyperliquid": hyperliquid.HyperliquidAdapter,
     "mexc": mexc.MexcFuturesAdapter,
 }
 
@@ -722,10 +726,13 @@ def main(argv: list[str]) -> int:
             f"execution_venue_golden_cases.{venue}"
         )
         cases = [asyncio.run(run_case(c)) for c in module.cases()]
+        recorded = {"now_ms": NOW_MS, "account_id": ACCOUNT, "cases": cases}
+        if hasattr(module, "vectors"):
+            recorded["vectors"] = module.vectors()
         target = out / f"{venue}-goldens.json"
         target.write_text(
             json.dumps(
-                {"now_ms": NOW_MS, "account_id": ACCOUNT, "cases": cases},
+                recorded,
                 indent=1,
                 ensure_ascii=False,
             )

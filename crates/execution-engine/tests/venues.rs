@@ -510,7 +510,7 @@ async fn live_gate_off_sends_nothing() {
              (JOSEPH_LIVE_TRADING_ENABLED); nothing was sent"
         );
         assert!(m.routes().is_empty(), "no venue call: {:?}", m.routes());
-        // Hyperliquid and Lighter stay fail-closed in this service.
+        // The live Hyperliquid adapter refuses too while the gate is off.
         let caps = engine.registry.live["hyperliquid"]
             .capabilities("x")
             .unwrap();

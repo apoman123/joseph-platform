@@ -16,6 +16,7 @@ use futures_util::StreamExt;
 use joseph_execution_core::ports::VenueEvent;
 use joseph_execution_venues::binance::Binance;
 use joseph_execution_venues::bitget::{self, Bitget};
+use joseph_execution_venues::hyperliquid::Hyperliquid;
 use joseph_execution_venues::live::{LiveVenueAdapter, StreamingAdapter, VenueDeps};
 use joseph_execution_venues::mexc::Mexc;
 use joseph_execution_venues::mexc_protobuf::{AssetChange, ContractWrapper};
@@ -302,5 +303,77 @@ async fn mexc_stream_over_websocket() {
         got[2].balance.as_ref().unwrap().equity,
         rust_decimal::Decimal::from(22)
     );
+    assert!(http.mismatches().is_empty(), "{:?}", http.mismatches());
+}
+
+/// Hyperliquid: the stream subscribes the master account's order, fill
+/// and clearinghouse channels (no login), then the snapshot and pushed
+/// order updates arrive; plain-text greetings are ignored.
+#[tokio::test(flavor = "multi_thread")]
+async fn hyperliquid_stream_over_websocket() {
+    let master = format!("0x{}", "ab".repeat(20));
+    let user = master.clone();
+    let ws = serve_ws("/ws", move |mut socket: WebSocket| {
+        let user = user.clone();
+        async move {
+            for kind in ["orderUpdates", "userFills", "clearinghouseState"] {
+                let subscribe = next_text(&mut socket).await;
+                assert_eq!(subscribe["method"], "subscribe");
+                assert_eq!(subscribe["subscription"]["type"], kind);
+                assert_eq!(subscribe["subscription"]["user"], user.as_str());
+            }
+            let hello = "Websocket connection established.";
+            let _ = socket.send(Message::Text(hello.into())).await;
+            let push = json!({"channel": "orderUpdates", "data": [{
+                "order": {"coin": "BTC", "side": "B", "limitPx": "50000", "sz": "0.001",
+                          "oid": 42, "timestamp": 1, "origSz": "0.001",
+                          "cloid": "0x000123456789abcdef0123456789abcd"},
+                "status": "open", "statusTimestamp": 7}]});
+            let _ = socket.send(Message::Text(push.to_string().into())).await;
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }
+    })
+    .await;
+    let state = json!({"marginSummary": {"accountValue": "3", "totalMarginUsed": "1"}});
+    let http = MockVenue::start_async(vec![
+        ok("POST", "/info", &json!([])),
+        ok("POST", "/info", &json!([])),
+        ok("POST", "/info", &state),
+        ok("POST", "/info", &state),
+    ])
+    .await;
+    let key = format!("0x{}", "11".repeat(32));
+    let adapter: Arc<dyn StreamingAdapter> =
+        Arc::new(LiveVenueAdapter::new(Hyperliquid::new(deps(
+            &[("agent_private_key", &key), ("account_address", &master)],
+            &[
+                ("rest_url", http.base_url.clone()),
+                ("ws_url", format!("{ws}/ws")),
+            ],
+        ))));
+    let got = events(&adapter, 2).await;
+    let balance = got[0].balance.as_ref().unwrap();
+    assert!(got[0].resync);
+    assert_eq!(balance.available_margin, rust_decimal::Decimal::from(2));
+    let order = got[1].order.as_ref().unwrap();
+    assert!(!got[1].resync);
+    assert_eq!(order.client_order_id, "j0123456789abcdef0123456789abcd");
+    assert_eq!(order.exchange_order_id.as_deref(), Some("42"));
+    let bodies: Vec<Value> = http
+        .received()
+        .iter()
+        .map(|r| serde_json::from_str(r.body.as_deref().unwrap()).unwrap())
+        .collect();
+    let kinds: Vec<&str> = bodies.iter().map(|b| b["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "userFillsByTime",
+            "frontendOpenOrders",
+            "clearinghouseState",
+            "clearinghouseState"
+        ]
+    );
+    assert!(bodies.iter().all(|b| b["user"] == master.as_str()));
     assert!(http.mismatches().is_empty(), "{:?}", http.mismatches());
 }
