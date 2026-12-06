@@ -1,0 +1,83 @@
+{
+  "description": "USD-M diff stream seeded by GET /fapi/v1/depth: an old event is dropped, the first applied event straddles lastUpdateId, pu chains, a replayed event is ignored, an event without pu is rejected and a pu gap loses sync.",
+  "instrument_id": "binance:perp:BTCUSDT",
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000060,
+      "status": 200,
+      "text": "{\"lastUpdateId\":158,\"E\":1700000000051,\"T\":1700000000050,\"bids\":[[\"37000.00\",\"1.000\"]],\"asks\":[[\"37001.00\",\"1.000\"]]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000080,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000079,\"T\":1700000000078,\"s\":\"BTCUSDT\",\"U\":140,\"u\":150,\"pu\":139,\"b\":[[\"36990.00\",\"2.000\"]],\"a\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000100,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000099,\"T\":1700000000098,\"s\":\"BTCUSDT\",\"U\":157,\"u\":160,\"pu\":149,\"b\":[[\"37000.10\",\"1.000\"]],\"a\":[[\"37000.20\",\"0.500\"]]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000200,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000199,\"T\":1700000000198,\"s\":\"BTCUSDT\",\"U\":161,\"u\":165,\"pu\":160,\"b\":[[\"37000.10\",\"0\"]],\"a\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000210,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000199,\"T\":1700000000198,\"s\":\"BTCUSDT\",\"U\":161,\"u\":165,\"pu\":160,\"b\":[[\"37000.10\",\"0\"]],\"a\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000250,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000249,\"s\":\"BTCUSDT\",\"U\":166,\"u\":167,\"b\":[],\"a\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000300,
+      "text": "{\"e\":\"depthUpdate\",\"E\":1700000000299,\"T\":1700000000298,\"s\":\"BTCUSDT\",\"U\":170,\"u\":172,\"pu\":168,\"b\":[],\"a\":[]}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "ignored",
+    "changed",
+    "changed",
+    "ignored",
+    "error",
+    "gap"
+  ],
+  "view": {
+    "now_ms": 1700000000400,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "binance.ws"
+  },
+  "book": {
+    "instrument_id": "binance:perp:BTCUSDT",
+    "venue_sequence": 165,
+    "snapshot_ts_ms": 1700000000198,
+    "received_at_ms": 1700000000200,
+    "bids": [
+      [
+        "37000",
+        "1"
+      ]
+    ],
+    "asks": [
+      [
+        "37000.2",
+        "0.5"
+      ],
+      [
+        "37001",
+        "1"
+      ]
+    ],
+    "depth": 2,
+    "stale": true,
+    "source": "binance.ws",
+    "checksum_verified": null
+  }
+}

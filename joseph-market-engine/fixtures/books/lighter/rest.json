@@ -1,0 +1,63 @@
+{
+  "description": "GET /api/v1/orderBookOrders aggregated per price (two asks at 45990.0 merge), a throttle (code 429) and an error frame.",
+  "instrument_id": "lighter:perp:BTC",
+  "params": {
+    "market_id": 1
+  },
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000020,
+      "status": 200,
+      "text": "{\"code\":200,\"total_asks\":3,\"asks\":[{\"order_index\":1,\"order_id\":\"1\",\"owner_account_index\":5,\"initial_base_amount\":\"1.00000\",\"remaining_base_amount\":\"0.50000\",\"price\":\"45990.0\",\"order_expiry\":0,\"transaction_time\":1},{\"order_index\":2,\"order_id\":\"2\",\"owner_account_index\":6,\"initial_base_amount\":\"0.20000\",\"remaining_base_amount\":\"0.20000\",\"price\":\"45991.5\",\"order_expiry\":0,\"transaction_time\":2},{\"order_index\":3,\"order_id\":\"3\",\"owner_account_index\":7,\"initial_base_amount\":\"0.30000\",\"remaining_base_amount\":\"0.25000\",\"price\":\"45990.0\",\"order_expiry\":0,\"transaction_time\":3}],\"total_bids\":1,\"bids\":[{\"order_index\":4,\"order_id\":\"4\",\"owner_account_index\":8,\"initial_base_amount\":\"2.00000\",\"remaining_base_amount\":\"1.50000\",\"price\":\"45989.5\",\"order_expiry\":0,\"transaction_time\":4}]}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000030,
+      "status": 200,
+      "text": "{\"code\":429,\"message\":\"Too Many Requests\"}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000040,
+      "text": "{\"error\":{\"code\":30005,\"message\":\"Invalid Channel\"}}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 5,
+    "stale_after_ms": 5000,
+    "source": "lighter.rest"
+  },
+  "book": {
+    "instrument_id": "lighter:perp:BTC",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000020,
+    "received_at_ms": 1700000000020,
+    "bids": [
+      [
+        "45989.5",
+        "1.5"
+      ]
+    ],
+    "asks": [
+      [
+        "45990",
+        "0.75"
+      ],
+      [
+        "45991.5",
+        "0.2"
+      ]
+    ],
+    "depth": 2,
+    "stale": false,
+    "source": "lighter.rest",
+    "checksum_verified": null
+  }
+}

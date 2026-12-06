@@ -143,6 +143,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_REPLAY_DIR`† | unset | JSONL candles for the replay adapter |
 | `JOSEPH_HTTP_TIMEOUT_S`†, `JOSEPH_POLL_INTERVAL_S`† | `10`, `5` (≥1) | Venue HTTP timeout; REST polling |
 | `JOSEPH_SNAPSHOT_STALE_AFTER_MS`†, `JOSEPH_STREAM_RETENTION`† | `30000`, `2000` | Stale age; envelopes kept per stream for resume |
+| `JOSEPH_ORDERBOOK_IDLE_S`† | `60` (≥0) | Seconds a crypto venue's live order book, opened by `/v1/market/orderbook`, stays open after the last request; `0` serves every request from a paced REST snapshot ([order books](migration/RUST_WORKSPACE.md#order-books)) |
 | `JOSEPH_MAX_ANCHORED_BARS`† | `50000` (≥2000) | Deep history kept and refreshed per candle series |
 | `JOSEPH_SCRIPT_PLUGIN_PACKAGES` | `*` | [Plugin](#script-plugins) entry points (`joseph.scripts`) to load: `*` (all), `none`, or comma-separated entry-point names; built-ins always load |
 | `JOSEPH_SCRIPT_PLUGINS_DISABLED` | empty | Comma-separated catalog ids (e.g. `builtin:rsi`, `plugin:<entry>:<id>`), listed but not runnable |

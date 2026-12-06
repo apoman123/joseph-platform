@@ -74,7 +74,7 @@ struct Rest {
 
 /// Returns the product ID of `instrument` after checking that it is a
 /// Coinbase spot `BASE-QUOTE` ID. Others return InvalidRequest.
-fn product(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn product(instrument: &Instrument) -> Result<&str, MarketError> {
     let id = instrument.venue_market_id();
     let valid = instrument.venue() == Venue::Coinbase
         && instrument.market_type() == MarketType::Spot

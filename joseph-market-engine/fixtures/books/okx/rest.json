@@ -1,0 +1,56 @@
+{
+  "description": "GET /api/v5/market/books replies: a book, an unknown instrument (51001) and a WebSocket error event.",
+  "instrument_id": "okx:spot:ETH-USDT",
+  "messages": [
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000050,
+      "status": 200,
+      "text": "{\"code\":\"0\",\"msg\":\"\",\"data\":[{\"asks\":[[\"2001.5\",\"0.30\",\"0\",\"2\"],[\"2002\",\"1\",\"0\",\"1\"]],\"bids\":[[\"2001.4\",\"5\",\"0\",\"4\"],[\"2000.0\",\"0.001\",\"0\",\"1\"]],\"ts\":\"1700000000000\"}]}"
+    },
+    {
+      "transport": "rest",
+      "received_at_ms": 1700000000060,
+      "status": 200,
+      "text": "{\"code\":\"51001\",\"msg\":\"Instrument ID does not exist\",\"data\":[]}"
+    },
+    {
+      "transport": "ws",
+      "received_at_ms": 1700000000070,
+      "text": "{\"event\":\"error\",\"code\":\"60018\",\"msg\":\"Wrong URL or channel:books,instId:ETH-USDT doesn't exist\",\"connId\":\"a2\"}"
+    }
+  ],
+  "outcomes": [
+    "changed",
+    "error",
+    "error"
+  ],
+  "view": {
+    "now_ms": 1700000000100,
+    "depth": 1,
+    "stale_after_ms": 5000,
+    "source": "okx.rest"
+  },
+  "book": {
+    "instrument_id": "okx:spot:ETH-USDT",
+    "venue_sequence": null,
+    "snapshot_ts_ms": 1700000000000,
+    "received_at_ms": 1700000000050,
+    "bids": [
+      [
+        "2001.4",
+        "5"
+      ]
+    ],
+    "asks": [
+      [
+        "2001.5",
+        "0.3"
+      ]
+    ],
+    "depth": 1,
+    "stale": false,
+    "source": "okx.rest",
+    "checksum_verified": null
+  }
+}

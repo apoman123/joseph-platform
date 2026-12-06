@@ -87,7 +87,7 @@ pub struct Kraken {
 /// Returns the REST alternate name of `instrument` after checking that it is
 /// a Kraken spot ID of 1–32 uppercase letters, digits or dots. Others return
 /// InvalidRequest.
-fn pair(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn pair(instrument: &Instrument) -> Result<&str, MarketError> {
     let id = instrument.venue_market_id();
     if instrument.venue() == Venue::Kraken
         && instrument.market_type() == MarketType::Spot
@@ -125,7 +125,7 @@ fn series_minutes(series: &Series) -> Result<u64, MarketError> {
 
 /// Maps Kraken's `errors` list to a market error. Throttles return
 /// RateLimited, an unknown pair InvalidRequest, others Unavailable.
-fn error(errors: &[String]) -> MarketError {
+pub(crate) fn error(errors: &[String]) -> MarketError {
     if errors.iter().any(|error| {
         error.starts_with("EAPI:Rate limit")
             || error.starts_with("EGeneral:Too many requests")

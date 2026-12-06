@@ -540,6 +540,33 @@ Large gaps, reported rather than fixed:
    refused with `liquidity.slippage` ("Order book is missing or stale"),
    and Bybit order book requests answered `UNSUPPORTED`. The venues that
    have books are the ones whose snapshots are expensive (finding 9).
+   **Fixed** (2026-12-07). Both Market services now serve
+   `/v1/market/orderbook` from a live L2 book for Binance, Bybit, OKX,
+   Coinbase, Kraken, Hyperliquid, Bitget, MEXC and Lighter (spot and
+   perpetual markets as each venue lists them), with each venue's sequence
+   rule and Kraken's checksum, resyncing on a gap. A request opens the
+   instrument's book on demand, one upstream subscription shared by every
+   caller, closed 60 s after the last request; REST is only the fallback,
+   at most once per instrument a second (see
+   [order books](RUST_WORKSPACE.md#order-books)). Both services replay the
+   same synthetic fixtures (`joseph-market-engine/fixtures/books/`) to the
+   same contract JSON. Deriv publishes no order book and stays unsupported,
+   so PAPER market orders on Deriv are still refused with
+   `liquidity.slippage`. A paced live smoke (one book and one PAPER market
+   buy of about 120 USD per instrument, 3 s apart) filled every order:
+
+   | Market / Execution | Binance perp | Bybit spot, perp | OKX spot | Coinbase | Kraken | Hyperliquid | Bitget perp | MEXC | Lighter | Deriv |
+   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+   | Python / Python | filled | filled, filled | filled | filled | filled | filled | filled | filled | filled | refused (no book) |
+   | Python / Rust (`JOSEPH_MARKET_GATEWAY=http`) | filled | filled, filled | filled | filled | filled | filled | filled | filled | filled | refused (no book) |
+
+   Every book came from the venue WebSocket (`*.ws`, not stale, 0.2–3.4 s
+   for the first request, Coinbase slowest for its ~4 MB snapshot; Kraken
+   `checksum_verified: true`), from both Market services, including the
+   Rust-only Binance spot, OKX swap and Bitget spot books. Against the Rust
+   Market service the same orders are refused by `liquidity.spread`
+   ("Spread unknown"): its live `/v1/market/snapshot` carries no best bid
+   and ask, a snapshot gap outside the order book.
 6. **Fixed: no Compose service or image for the Rust Execution service.**
    `crates/execution-engine/Dockerfile` (Rust 1.94, with the Shioaji sidecar
    on a Python runtime; SinoPac's SDK installed at build time on request,
