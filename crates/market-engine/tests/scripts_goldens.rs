@@ -32,7 +32,12 @@ use joseph_market_store::SqlStore;
 use reqwest::{Client, Method};
 use serde_json::{Map, Value};
 use sqlx::{AssertSqlSafe, Connection, Executor};
-use std::{path::PathBuf, process::Command, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    process::Command,
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 use support::{TestClock, serve};
 
 /// The recorded goldens.
@@ -126,8 +131,12 @@ fn difference(path: &str, left: &Value, right: &Value) -> Option<String> {
 }
 
 /// Serves the DEMO venue with the scripts API on `store` at the recorded
-/// clock; returns the base URL.
-async fn start(command: Vec<String>, store: Arc<SqlStore>, goldens: &Value) -> String {
+/// clock; returns the base URL and the clock.
+async fn start(
+    command: Vec<String>,
+    store: Arc<SqlStore>,
+    goldens: &Value,
+) -> (String, Arc<TestClock>) {
     let now_ms = goldens["now_ms"].as_u64().unwrap();
     let clock = TestClock::at(now_ms);
     let venue = Arc::new(DemoVenue::new(clock.clone(), demo::STREAM_INTERVAL));
@@ -152,9 +161,65 @@ async fn start(command: Vec<String>, store: Arc<SqlStore>, goldens: &Value) -> S
     };
     let market =
         Market::new(venue.clone(), clock.clone()).with_books(venue, BookSettings::default());
-    let (app, _) = app_with(market, clock, PathBuf::new(), true, options);
+    let (app, _) = app_with(market, clock.clone(), PathBuf::new(), true, options);
     let (addr, _) = serve(app).await;
-    format!("http://{addr}")
+    (format!("http://{addr}"), clock)
+}
+
+/// Replays the batch patch steps: advances `clock`, fills each
+/// `base_etag` placeholder with the etag this service sent at that step and
+/// study, and compares statuses and bodies (or stream frames) without
+/// etags.
+async fn replay_patches(base: &str, clock: &TestClock, goldens: &Value) {
+    let http = Client::new();
+    let mut etags: Vec<Vec<Value>> = Vec::new();
+    for (index, step) in goldens["patches"].as_array().unwrap().iter().enumerate() {
+        clock
+            .0
+            .fetch_add(step["advance_ms"].as_u64().unwrap(), Ordering::SeqCst);
+        let path = step["path"].as_str().unwrap();
+        let mut request = step["request"].clone();
+        for run in request["runs"].as_array_mut().unwrap() {
+            if let Some(held) = run.get("base_etag").filter(|held| held.is_object()) {
+                let step = held["step"].as_u64().unwrap() as usize;
+                let study = held["index"].as_u64().unwrap() as usize;
+                run["base_etag"] = etags[step][study].clone();
+            }
+        }
+        let response = http
+            .post(format!("{base}{path}"))
+            .bearer_auth(step["token"].as_str().unwrap())
+            .json(&request)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap();
+        let label = format!("patch step {index}: {path}");
+        assert_eq!(
+            Some(u64::from(status)),
+            step["status"].as_u64(),
+            "{label}: {text}"
+        );
+        let (mut found, expected, entries) = if path.ends_with("/stream") {
+            let mut frames: Vec<Value> = text
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            frames.sort_by_key(|frame| frame["index"].as_u64());
+            let entries = frames.iter().map(|frame| frame["entry"].clone()).collect();
+            (Value::Array(frames), &step["frames"], entries)
+        } else {
+            let body: Value = serde_json::from_str(&text).unwrap();
+            let entries = body["results"].as_array().cloned().unwrap_or_default();
+            (body, &step["body"], entries)
+        };
+        etags.push(entries.iter().map(|entry| entry["etag"].clone()).collect());
+        strip(&mut found);
+        if let Some(difference) = difference("body", &found, expected) {
+            panic!("{label}: {difference}");
+        }
+    }
 }
 
 /// Replays every case, the catalog and the stream against `base`.
@@ -233,8 +298,9 @@ async fn scripts_api_matches_python_goldens_on_sqlite() {
     let goldens: Value = serde_json::from_str(GOLDENS).unwrap();
     let store = Arc::new(SqlStore::connect("sqlite://").await.unwrap());
     store.migrate().await.unwrap();
-    let base = start(command, store, &goldens).await;
+    let (base, clock) = start(command, store, &goldens).await;
     replay(&base, &goldens).await;
+    replay_patches(&base, &clock, &goldens).await;
 }
 
 /// Replays the goldens on PostgreSQL in a temporary schema when
@@ -258,8 +324,9 @@ async fn scripts_api_matches_python_goldens_on_postgres() {
     let outcome = tokio::spawn(async move {
         let store = Arc::new(SqlStore::connect(&scoped).await.unwrap());
         store.migrate().await.unwrap();
-        let base = start(command, store, &goldens).await;
+        let (base, clock) = start(command, store, &goldens).await;
         replay(&base, &goldens).await;
+        replay_patches(&base, &clock, &goldens).await;
     })
     .await;
     admin

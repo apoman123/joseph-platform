@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A v1 REST failure rendered as the contract `ErrorResponse`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct V1Error {
     /// HTTP status of the response.
     status: StatusCode,

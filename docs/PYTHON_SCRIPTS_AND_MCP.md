@@ -123,9 +123,12 @@ holds a study's result sends it as `base_etag` on that study's run. The
 entry then may carry a `patch` against that result instead of `result`:
 `{}` for unchanged, otherwise nodes `{"$v": value}` (replace),
 `{"$o": {key: node}, "$d": [key]}` (object) or
-`{"$l": length, "$p": {"index": node}}` (list). The engine remembers the
-last results it sent per tenant (128 MB) and sends the whole result when
-the base is unknown or a patch would be at least half its size.
+`{"$l": length, "$p": {"index": node}}` (list). Values compare as JSON:
+`true` differs from `1` and `1` from `1.0` (floats compare by value), so a
+patch never leaves an old type behind, and `$d` lists keys in sorted order.
+The engine remembers the last results it sent per tenant (128 MB, 2,048
+results) and sends the whole result when the base is unknown or a patch
+would be at least half its size.
 `PythonClient.runBatch` sends etags and applies patches itself, so callers
 always receive whole results; a live refresh then transfers kilobytes
 instead of megabytes.

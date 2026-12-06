@@ -21,7 +21,12 @@ for two tenants and without the Docker runtime: tenant script versions,
 validation, library pins, imports, archiving and the refusals of tenant
 source, the catalog, a run, a batch and the NDJSON batch stream (its frames
 sorted by index). ``created_at_ms`` (wall time) and ``etag`` (a hash of each
-service's own encoding) are left out.
+service's own encoding) are left out. Its ``patches`` then record live batch
+refreshes that patch results the client holds (``base_etag``) while the
+service clock advances: an unchanged result, a moved provisional bar, a new
+bar, another tenant's etag, an unknown or malformed etag and the NDJSON
+stream. Their ``base_etag`` placeholders name an earlier step and study;
+each service fills in the etag it sent.
 
 It records the static capabilities of the keyless crypto venues as well
 (``venue-capabilities.json``), which the Rust ``/v1/venues`` lists.
@@ -618,6 +623,129 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
 """Script API requests in order: method, path, token and JSON body."""
 
 
+def _held(step: int, index: int) -> dict[str, int]:
+    """Names the etag a patch step holds.
+
+    Args:
+        step: Earlier patch step whose response sent the result.
+        index: Study index in that response.
+
+    Returns:
+        A placeholder each service replaces with its own etag.
+    """
+    return {"step": step, "index": index}
+
+
+def _live(*runs: dict[str, Any]) -> dict[str, Any]:
+    """Builds a live one-minute batch of the DEMO perpetual.
+
+    Args:
+        *runs: Study entries.
+
+    Returns:
+        The batch body.
+    """
+    return {
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "limit": 60,
+        "include_open": True,
+        "runs": list(runs),
+    }
+
+
+PATCH_STEPS: list[tuple[int, str, str, Any]] = [
+    (
+        0,
+        _OWNER,
+        "/v1/scripts/run-batch",
+        _live(
+            {"script_id": "builtin:ema"},
+            {"script_id": "builtin:bollinger_bands"},
+            {"script_id": "builtin:nothing"},
+        ),
+    ),
+    (
+        0,
+        _OWNER,
+        "/v1/scripts/run-batch",
+        _live(
+            {"script_id": "builtin:ema", "base_etag": _held(0, 0)},
+            {"script_id": "builtin:bollinger_bands", "base_etag": _held(0, 1)},
+            {"script_id": "builtin:nothing", "base_etag": "0" * 32},
+        ),
+    ),
+    (
+        20_000,
+        _OWNER,
+        "/v1/scripts/run-batch",
+        _live(
+            {"script_id": "builtin:ema", "base_etag": _held(1, 0)},
+            {"script_id": "builtin:bollinger_bands", "base_etag": _held(1, 1)},
+        ),
+    ),
+    (
+        60_000,
+        _OWNER,
+        "/v1/scripts/run-batch",
+        _live(
+            {"script_id": "builtin:ema", "base_etag": _held(2, 0)},
+            {"script_id": "builtin:bollinger_bands", "base_etag": _held(2, 1)},
+        ),
+    ),
+    (
+        0,
+        _OTHER,
+        "/v1/scripts/run-batch",
+        _live(
+            {"script_id": "builtin:ema", "base_etag": _held(2, 0)},
+            {"script_id": "builtin:bollinger_bands", "base_etag": "0" * 32},
+        ),
+    ),
+    (
+        30_000,
+        _OWNER,
+        "/v1/scripts/run-batch/stream",
+        _live(
+            {"script_id": "builtin:ema", "base_etag": _held(3, 0)},
+            {"script_id": "builtin:bollinger_bands", "base_etag": _held(3, 1)},
+            {"script_id": "builtin:ema", "inputs": {"length": 5}},
+        ),
+    ),
+    (
+        0,
+        _OWNER,
+        "/v1/scripts/run-batch",
+        _live({"script_id": "builtin:ema", "base_etag": "0" * 31}),
+    ),
+]
+"""Batch patch steps in order after the cases: clock advance in ms, token,
+path and body. ``base_etag`` placeholders name the step and study index of
+the result the client holds; each service substitutes the etag it sent.
+"""
+
+
+def _substitute(body: Any, etags: list[list[str | None]]) -> Any:
+    """Replaces held-etag placeholders with the etags a service sent.
+
+    Args:
+        body: Batch body with placeholders.
+        etags: Etags of each earlier step by study index.
+
+    Returns:
+        The body to send.
+    """
+    runs = []
+    for run in body["runs"]:
+        held = run.get("base_etag")
+        runs.append(
+            {**run, "base_etag": etags[held["step"]][held["index"]]}
+            if isinstance(held, dict)
+            else run
+        )
+    return {**body, "runs": runs}
+
+
 def _strip(value: Any) -> Any:
     """Drops ``created_at_ms`` and ``etag`` from a recorded body.
 
@@ -658,9 +786,8 @@ def build_scripts() -> dict[str, object]:
         }
     )
     now_ms = DEMO_CLOCKS["in_session"]
-    container = bootstrap.build_container(
-        settings, clock=clock.ManualClock(now_ms)
-    )
+    manual = clock.ManualClock(now_ms)
+    container = bootstrap.build_container(settings, clock=manual)
     app = bootstrap.create_application(container)
     cases = []
     with testclient.TestClient(app) as client:
@@ -691,6 +818,7 @@ def build_scripts() -> dict[str, object]:
         )
         stream.raise_for_status()
         frames = [json.loads(line) for line in stream.text.splitlines()]
+        patches = _record_patches(client, manual)
     frames.sort(key=lambda frame: frame["index"])
     return {
         "now_ms": now_ms,
@@ -702,7 +830,52 @@ def build_scripts() -> dict[str, object]:
             "content_type": stream.headers["content-type"],
             "frames": _strip(frames),
         },
+        "patches": patches,
     }
+
+
+def _record_patches(
+    client: testclient.TestClient, manual: clock.ManualClock
+) -> list[dict[str, object]]:
+    """Records the batch patch steps, advancing the service clock.
+
+    Args:
+        client: Client of the running application.
+        manual: Its clock.
+
+    Returns:
+        Each step with its status and, without etags, its body (batches)
+        or its frames sorted by index (streams).
+    """
+    etags: list[list[str | None]] = []
+    steps: list[dict[str, object]] = []
+    for advance_ms, token, path, body in PATCH_STEPS:
+        manual.advance(advance_ms)
+        response = client.post(
+            path,
+            headers={"Authorization": f"Bearer {token}"},
+            json=_substitute(body, etags),
+        )
+        step: dict[str, object] = {
+            "advance_ms": advance_ms,
+            "token": token,
+            "path": path,
+            "request": body,
+            "status": response.status_code,
+        }
+        if path.endswith("/stream"):
+            frames = sorted(
+                (json.loads(line) for line in response.text.splitlines()),
+                key=lambda frame: frame["index"],
+            )
+            entries = [frame["entry"] for frame in frames]
+            step["frames"] = _strip(frames)
+        else:
+            entries = response.json().get("results", [])
+            step["body"] = _strip(response.json())
+        etags.append([entry.get("etag") for entry in entries])
+        steps.append(step)
+    return steps
 
 
 def build() -> dict[str, object]:

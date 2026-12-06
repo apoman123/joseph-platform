@@ -21,7 +21,11 @@ each request line with one reply line carrying the request ``id``:
   ``periods`` and ``language``.
 * ``{"id", "op": "run", "script_id", "bundle", "timeout_s"}`` returns the
   worker result of ``run_class``, failing with ``Expired`` past
-  ``timeout_s`` seconds.
+  ``timeout_s`` seconds. With ``_checkpoint_enabled`` "raw" (the host's
+  result cache), the snapshot of an INCREMENTAL indicator travels as
+  base64 of its raw pickle in ``_checkpoint``, both ways: the Python
+  service keeps the same raw bytes in its own memory. The host only stores
+  and returns it; a snapshot that does not decode is ignored.
 * ``{"id", "op": "ping"}`` returns ``{}``.
 * ``{"id", "op": "check_script", "script"}`` validates a ``ScriptInput``
   body: ``{"errors": [{"loc", "msg"}]}`` for request validation errors,
@@ -48,6 +52,9 @@ error instead, so they cannot corrupt it.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import contextlib
 import json
 import os
 import signal
@@ -138,6 +145,29 @@ class Expired(BaseException):
     A ``BaseException``, so the per-symbol ``except Exception`` of filter
     scans in ``run_class`` cannot swallow it and keep running.
     """
+
+
+def _run(worker: Any, cls: type, bundle: dict[str, Any]) -> dict[str, Any]:
+    """Runs a catalog class, carrying raw snapshots as base64 text.
+
+    Args:
+        worker: The ``joseph.scripts.worker`` module.
+        cls: Catalog class.
+        bundle: Host-built bundle, with an optional base64 ``_checkpoint``
+            when ``_checkpoint_enabled`` is "raw".
+
+    Returns:
+        The worker result; a raw ``_checkpoint`` as base64 text.
+    """
+    raw = bundle.get("_checkpoint_enabled") == "raw"
+    token = bundle.pop("_checkpoint", None)
+    if raw and isinstance(token, str):
+        with contextlib.suppress(binascii.Error, ValueError):
+            bundle["_checkpoint"] = base64.b64decode(token, validate=True)
+    result = worker.run_class(cls, bundle)
+    if raw and isinstance(result.get("_checkpoint"), bytes):
+        result["_checkpoint"] = base64.b64encode(result["_checkpoint"]).decode()
+    return result
 
 
 def _expired(signum: int, frame: Any) -> None:
@@ -408,7 +438,7 @@ def main() -> int:
                     signal.signal(signal.SIGALRM, _expired)
                     signal.setitimer(signal.ITIMER_REAL, limit)
                 try:
-                    result = worker.run_class(entry.cls, request["bundle"])
+                    result = _run(worker, entry.cls, request["bundle"])
                 finally:
                     signal.setitimer(signal.ITIMER_REAL, 0)
             else:

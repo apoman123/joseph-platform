@@ -527,3 +527,128 @@ async fn plugin_hash_follows_its_source() {
     assert_eq!(first, same);
     assert_ne!(first, changed);
 }
+
+/// Returns `count` synthetic one-minute bar records.
+fn synthetic_bars(count: i64) -> Vec<Value> {
+    (0..count)
+        .map(|index| {
+            let close = 100.0 + (index as f64 * 0.37).sin() * 5.0 + index as f64 * 0.01;
+            json!({
+                "time_ms": index * 60_000, "end_ms": (index + 1) * 60_000, "is_final": true,
+                "open": close - 0.5, "high": close + 1.0, "low": close - 1.0, "close": close,
+                "volume": 10.0 + index as f64, "quote_turnover": null, "trade_count": null,
+                "taker_buy_volume": null, "taker_buy_method": null,
+            })
+        })
+        .collect()
+}
+
+/// A run bundle of the built-in EMA over `bars`.
+fn ema_bundle(bars: &[Value], defaults: &serde_json::Map<String, Value>) -> Value {
+    let mut inputs = defaults.clone();
+    inputs.insert("length".into(), json!(20));
+    json!({
+        "kind": "indicator", "instrument": {"instrument_id": BTC, "as_of_ms": 1},
+        "bars": bars, "instrument_id": BTC, "timeframe": "1m", "extra_series": {},
+        "inputs": inputs, "initial_equity": 10_000.0, "commission_bps": 0.0,
+        "slippage_bps": 0.0, "overlay": true,
+    })
+}
+
+/// INCREMENTAL catalog indicators resume from the worker's snapshot (sent
+/// to the host and back as base64 of its raw pickle) and match a complete
+/// run; exact repeats are cache hits, and a revised closed bar runs from
+/// the first bar.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn incremental_catalog_runs_resume_exactly() {
+    let Some(command) = python() else { return };
+    let served = start(command).await;
+    let host = served.v1.scripts.clone().unwrap();
+    let entry = host.resolve("t1", "builtin:ema", None).await.unwrap();
+    let bars = synthetic_bars(400);
+    let run = |bars: &[Value], cache: bool| {
+        let (host, entry, bundle) = (&host, &entry, ema_bundle(bars, &entry.defaults));
+        async move { host.execute("t1", entry, bundle, cache).await.unwrap() }
+    };
+    let evaluated = || host.catalog_cache.stats().evaluated_bars;
+    let first = run(&bars[..300], true).await;
+    assert!(first.get("_checkpoint").is_none());
+    assert!(first.get("_evaluated_bars").is_none());
+    assert_eq!(evaluated(), 300);
+    assert_eq!(run(&bars[..300], true).await, first);
+    assert_eq!(host.catalog_cache.stats().hits, 1);
+    // Two appended bars replay the last old bar and the two new ones.
+    let resumed = run(&bars[..302], true).await;
+    assert_eq!(evaluated(), 303);
+    assert_eq!(resumed, run(&bars[..302], false).await);
+    // A changed provisional bar replays one bar.
+    let mut revised = bars.clone();
+    revised[301]["close"] = json!(150.0);
+    let provisional = run(&revised[..302], true).await;
+    assert_eq!(evaluated(), 304);
+    assert_eq!(provisional, run(&revised[..302], false).await);
+    // A revised closed bar runs every bar again.
+    revised[10]["close"] = json!(1.0);
+    let full = run(&revised[..303], true).await;
+    assert_eq!(evaluated(), 304 + 303);
+    assert_eq!(full, run(&revised[..303], false).await);
+}
+
+/// A batch study naming the etag its client holds gets a patch that
+/// rebuilds the new result, or `{}` when unchanged; another tenant's etag,
+/// or an unknown one, gets the whole result (Python `_delivery`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn batch_studies_patch_the_result_the_client_holds() {
+    use joseph_market_engine::scripts::{
+        delta,
+        models::{ScriptBatchItem, ScriptResult},
+    };
+    let Some(command) = python() else { return };
+    let served = start(command).await;
+    let host = served.v1.scripts.clone().unwrap();
+    let (status, batch) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/run-batch",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 200, "include_open": true,
+                "runs": [{"script_id": "builtin:ema"}],
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{batch}");
+    let held = batch["results"][0]["result"].clone();
+    let tag = batch["results"][0]["etag"].as_str().unwrap().to_owned();
+    let item = |base: &str| ScriptBatchItem {
+        script_id: "builtin:ema".into(),
+        version: None,
+        inputs: serde_json::Map::new(),
+        base_etag: Some(base.to_owned()),
+    };
+    let same: ScriptResult = serde_json::from_value(held.clone()).unwrap();
+    let unchanged = host.delivery("t1", &item(&tag), same.clone());
+    assert_eq!(unchanged.patch, Some(serde_json::Map::new()));
+    assert!(unchanged.result.is_none());
+    assert_eq!(unchanged.etag.as_deref(), Some(tag.as_str()));
+    // The provisional bar moves: a small patch rebuilds the result.
+    let mut moved = held.clone();
+    let points = moved["plots"][0]["points"].as_array_mut().unwrap();
+    let last = points.len() - 1;
+    points[last]["value"] = json!(12_345.5);
+    let moved: ScriptResult = serde_json::from_value(moved).unwrap();
+    let patched = host.delivery("t1", &item(&tag), moved.clone());
+    let patch = patched.patch.expect("a patch");
+    assert!(patched.result.is_none());
+    let rebuilt = delta::apply(&held, &patch).unwrap();
+    assert!(delta::same(
+        &rebuilt,
+        &serde_json::to_value(&moved).unwrap()
+    ));
+    assert_ne!(patched.etag.as_deref(), Some(tag.as_str()));
+    // Another tenant's etag and an unknown one get the whole result.
+    let foreign = host.delivery("t2", &item(&tag), moved);
+    assert!(foreign.patch.is_none() && foreign.result.is_some());
+    let unknown = host.delivery("t1", &item(&"0".repeat(32)), same);
+    assert!(unknown.patch.is_none() && unknown.result.is_some());
+}

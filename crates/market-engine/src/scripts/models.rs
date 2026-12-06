@@ -294,13 +294,16 @@ impl ScriptBatchRun {
         if !(1..=16).contains(&self.runs.len()) {
             return invalid("body.runs", "List should have 1 to 16 items");
         }
-        for item in &self.runs {
+        for (index, item) in self.runs.iter().enumerate() {
             if !valid_script_ref(&item.script_id) {
-                return invalid("body.runs.script_id", "String should match pattern");
+                return invalid(
+                    &format!("body.runs.{index}.script_id"),
+                    "String should match pattern",
+                );
             }
             if item.version == Some(0) {
                 return invalid(
-                    "body.runs.version",
+                    &format!("body.runs.{index}.version"),
                     "Input should be greater than or equal to 1",
                 );
             }
@@ -310,7 +313,10 @@ impl ScriptBatchRun {
                         .bytes()
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             }) {
-                return invalid("body.runs.base_etag", "String should match pattern");
+                return invalid(
+                    &format!("body.runs.{index}.base_etag"),
+                    "String should match pattern '^[0-9a-f]{32}$'",
+                );
             }
             check_inputs_size(&item.inputs)?;
         }

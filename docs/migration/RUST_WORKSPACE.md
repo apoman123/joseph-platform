@@ -419,9 +419,38 @@ the DEMO venue (`fixtures/v1/scripts-cases.json`), and
 API; `tests/scripts_docker.rs` runs tenant scripts in the runner image
 with `JOSEPH_SCRIPT_TESTS=1`.
 
-Not ported yet: batch patches against an earlier result, the incremental
-result cache, and loading a derivative's open interest or funding for a
-scan when its snapshot lacks them.
+Batch patches and the result cache are the Python service's
+(`scripts/delta.rs` and `scripts/cache.rs`):
+
+- A batch study that names the etag of the result its client holds
+  (`base_etag`) gets `patch` instead of `result`: `{}` when unchanged,
+  else the same structural patch Python sends, when it is under half the
+  result's size as Python measures both. The results sent are remembered
+  per tenant and etag (128 MB, 2,048 results); another tenant's or an
+  unknown etag gets the whole result.
+- Runs go through the same in-process cache: exact results keyed by owner
+  (the tenant, or `catalog:<id>:<source_hash>`), every bundle field except
+  market data and the instrument's `as_of_ms`, and a fingerprint of the
+  bars, auxiliary series and periods (512 results; 64 MB for tenant source,
+  128 MB for catalog scripts). Identical runs in flight share one run.
+  INCREMENTAL indicators keep a snapshot taken before the last bar (32
+  snapshots in 32 MB for tenant source, 256 in 192 MB for catalog scripts,
+  4 MB each) and resume only while the bars it evaluated, the auxiliary
+  bars closed by then and their period bounds are unchanged; a revised
+  closed bar, a revised auxiliary bar or a moved window runs every bar
+  again. Python catalog classes pass their raw pickle snapshot to the host
+  and back as base64 (the worker never takes a tenant's snapshot); tenant
+  source keeps the runner's own text snapshot; Wasm modules take none.
+  Scans bypass the cache, as in Python. When the request running a shared
+  run goes away, a remaining waiter runs it again; Python lets the first
+  run finish in the background.
+
+The cache stays in process memory, as Python's does: one Rust process
+serves a deployment, and keys include market data that changes every few
+seconds, so Redis would add a round trip without sharing anything useful.
+
+Not ported yet: loading a derivative's open interest or funding for a scan
+when its snapshot lacks them.
 
 ## Alerts and notifications
 
