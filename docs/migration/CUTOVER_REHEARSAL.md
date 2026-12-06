@@ -486,12 +486,15 @@ Large gaps, reported rather than fixed:
    s of Rust trading on the seed tenants' positions, the rollback and both
    crash drills; the readbacks now also compare `settled_cash` and
    `unsettled_cash` and are identical in both directions; every check
-   passes (`runs/20261206T171036Z-execution-postgres`). Two earlier reruns
+   passes (`runs/20261206T183323Z-execution-postgres`, the final code;
+   also `runs/20261206T171036Z-execution-postgres`). Earlier reruns
    found the remaining issues fixed above: one transient mismatch and 10
    refusals before the confirmation read, and a 28th-digit difference in one
    account's settled cash before the fixed-scale ledger; the system test
    then caught a mismatch flagged during a burst, which the exact simulator
-   comparison closed. The system test
+   comparison closed, and a Python double fill (see the bugs table); a
+   later rerun found a Rust margin rounding bug (also in the table). The
+   system test
    `crash_recovery_system` kills Market and Execution with SIGKILL in the
    middle of a burst and restarts them Python -> Python -> Rust -> Rust ->
    Python; the unit and engine tests cover a crash with an open position, a
