@@ -68,9 +68,8 @@ permissions:
   contents: read
 
 jobs:
-  # schema-migrations, market-store and execution-engine storage suites on a
-  # real PostgreSQL
-  # (the other jobs cover SQLite).
+  # schema-migrations, market-store and execution-engine storage suites on
+  # a real PostgreSQL (the other jobs cover SQLite).
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 25
