@@ -260,6 +260,7 @@ mod adapter {
         }
     }
 
+    /// Tests the session calendar.
     #[cfg(test)]
     mod tests {
         use super::*;

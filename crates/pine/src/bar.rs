@@ -138,6 +138,7 @@ impl Timeframe {
     }
 }
 
+/// Tests bars and timeframes.
 #[cfg(test)]
 mod tests {
     use super::*;

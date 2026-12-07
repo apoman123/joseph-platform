@@ -14,17 +14,25 @@
 
 use std::sync::Arc;
 
+/// A runtime Pine value.
 #[derive(Clone, Debug, Default)]
 pub enum V {
+    /// The `na` value.
     #[default]
     Na,
+    /// A `bool`.
     Bool(bool),
+    /// An `int`.
     Int(i64),
+    /// A `float` (`NaN` also reads as `na`).
     Float(f64),
     /// 0xRRGGBBAA.
     Color(u32),
+    /// A `plot.display` value.
     Display(crate::study::Display),
+    /// A `string`.
     Str(Arc<str>),
+    /// A tuple of values, as a function returns several.
     Tuple(Arc<[V]>),
     /// A heap object (array, map, matrix, user type, drawing).
     Ref(u32),
@@ -33,10 +41,12 @@ pub enum V {
 }
 
 impl V {
+    /// Returns a string value holding `s`.
     pub fn str(s: impl Into<Arc<str>>) -> V {
         V::Str(s.into())
     }
 
+    /// Returns whether the value is `na`: `V::Na` or a NaN float.
     pub fn is_na(&self) -> bool {
         match self {
             V::Na => true,
@@ -45,6 +55,7 @@ impl V {
         }
     }
 
+    /// Returns whether the value is an int or a float.
     pub fn is_number(&self) -> bool {
         matches!(self, V::Int(_) | V::Float(_))
     }
@@ -80,6 +91,7 @@ impl V {
         self.i().unwrap_or(d)
     }
 
+    /// Returns the value as a float, or `d` when it has no numeric value (`na`).
     pub fn f_or(&self, d: f64) -> f64 {
         let f = self.f();
         if f.is_nan() { d } else { f }
@@ -96,6 +108,7 @@ impl V {
         }
     }
 
+    /// Returns the string the value holds, or `None` when it is not a string.
     pub fn as_str(&self) -> Option<&str> {
         match self {
             V::Str(s) => Some(s),
@@ -103,6 +116,7 @@ impl V {
         }
     }
 
+    /// Returns the color the value holds, or `None` when it is not a color.
     pub fn color(&self) -> Option<u32> {
         match self {
             V::Color(c) => Some(*c),
@@ -110,6 +124,7 @@ impl V {
         }
     }
 
+    /// Returns the Pine type name of the value (`"na"`, `"int"`, `"object"` …).
     pub fn type_name(&self) -> &'static str {
         match self {
             V::Na => "na",
@@ -190,6 +205,7 @@ pub const COLORS: [(&str, u32); 17] = [
     ("yellow", 0xFFEB3B),
 ];
 
+/// Returns the 0xRRGGBBAA color of 0xRRGGBB color `rgb` with full opacity.
 pub fn opaque(rgb: u32) -> u32 {
     (rgb << 8) | 0xFF
 }
@@ -200,12 +216,14 @@ pub fn alpha_of(transp: f64) -> u32 {
     ((100.0 - t) * 255.0 / 100.0).round() as u32
 }
 
+/// Returns the transparency (0 … 100, rounded) of 0xRRGGBBAA color `c`.
 pub fn transp_of(c: u32) -> f64 {
     let a = (c & 0xFF) as f64;
     // Pine reports whole-number transparencies.
     (100.0 - a * 100.0 / 255.0).round()
 }
 
+/// Returns 0xRRGGBBAA color `c` with its alpha set from transparency `transp`.
 pub fn with_transp(c: u32, transp: f64) -> u32 {
     (c & 0xFFFF_FF00) | alpha_of(transp)
 }
@@ -313,10 +331,12 @@ pub fn fmt_pattern(f: f64, pat: &str) -> String {
     format!("{prefix}{}{num}{suffix}", if neg { "-" } else { "" })
 }
 
+/// Tests value formatting, colours and `na` rules.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks `fmt_num` and `fmt_pattern` on whole numbers, decimals, patterns and volume.
     #[test]
     fn number_formats() {
         assert_eq!(fmt_num(14.0), "14");
@@ -330,6 +350,7 @@ mod tests {
         assert_eq!(fmt_pattern(2500.0, "format.volume"), "2.5K");
     }
 
+    /// Checks the conversions between transparency and alpha.
     #[test]
     fn transparency() {
         assert_eq!(alpha_of(0.0), 255);
@@ -337,6 +358,7 @@ mod tests {
         assert_eq!(transp_of(with_transp(opaque(0x123456), 70.0)), 70.0);
     }
 
+    /// Checks that `na` is never `==` but is `same`, ints equal floats, and NaN is falsy.
     #[test]
     fn na_rules() {
         assert!(!V::Na.equals(&V::Na));

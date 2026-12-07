@@ -1213,15 +1213,18 @@ fn describe(t: &Tok) -> String {
     }
 }
 
+/// Tests the parser.
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::lexer::lines;
 
+    /// Returns the statements of source `s`, panicking on a lex or parse error.
     fn parse(s: &str) -> Block {
         Parser::new(lines(s).unwrap()).program().unwrap()
     }
 
+    /// Checks declarations, functions, if, for, switch and calls with named arguments.
     #[test]
     fn statements() {
         let b = parse(
@@ -1260,6 +1263,7 @@ mod tests {
         assert!(matches!(args[1].value.kind, ExprKind::Ternary(..)));
     }
 
+    /// Checks user types, methods, generic collections, for-in loops and exports.
     #[test]
     fn types_methods_and_collections() {
         let b = parse(
@@ -1298,6 +1302,7 @@ mod tests {
         );
     }
 
+    /// Checks that very deep nesting is a compile error rather than a stack overflow.
     #[test]
     fn deep_nesting_is_an_error_not_a_crash() {
         // Run on a thread with a small stack, as the app's workers have.
@@ -1344,6 +1349,7 @@ mod tests {
             .unwrap();
     }
 
+    /// Checks that long operator chains compile and run on a small stack.
     #[test]
     fn long_chains_dont_overflow_the_stack() {
         // 500 links: just under MAX_DEPTH, and it must still compile and run
@@ -1386,6 +1392,7 @@ mod tests {
         }
     }
 
+    /// Checks that a parse error reports the line it is on.
     #[test]
     fn errors_have_lines() {
         let e = Parser::new(lines("x = 1\nx = (2\n").unwrap())
@@ -1445,6 +1452,7 @@ mod tests {
         );
     }
 
+    /// Checks that `<` after a name is read as a comparison, not a generic.
     #[test]
     fn comparisons_are_not_generics() {
         let b = parse("x = close < open\ny = a.new < b");

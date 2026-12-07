@@ -13,6 +13,7 @@
 use crate::ast::*;
 use std::collections::{HashMap, HashSet};
 
+/// A set of variable or function names.
 type Names = HashSet<String>;
 
 /// Methods and functions that change the object they're given. Reading one
@@ -42,9 +43,12 @@ const CHANGES: [&str; 21] = [
     "reshape",
 ];
 
+/// Records the names a statement or function body reads, writes and calls.
 #[derive(Clone, Default, Debug)]
 struct Use {
+    /// Holds the script-level names read.
     reads: Names,
+    /// Holds the script-level names written (locals excluded).
     writes: Names,
     /// Like `writes`, but a function's parameters count too (they're locals
     /// inside it, but writing one is what makes it change its argument).
@@ -53,8 +57,10 @@ struct Use {
     calls: Names,
 }
 
+/// Records what a user function or method does to its arguments and globals.
 #[derive(Clone, Default, Debug)]
 struct FnUse {
+    /// Holds what the function's body reads, writes and calls.
     u: Use,
     /// It changes an object passed to it.
     changes_args: bool,
@@ -62,28 +68,36 @@ struct FnUse {
 
 /// What each top-level statement reads and changes.
 pub(crate) struct Program {
+    /// Holds what each top-level statement uses, in source order (functions count as empty).
     stmts: Vec<Use>,
+    /// Maps each user function or method name to what it uses.
     fns: HashMap<String, FnUse>,
 }
 
+/// Returns the variable part of `name`: the text before its first `.`.
 fn root(name: &str) -> &str {
     name.split('.').next().unwrap_or(name)
 }
 
+/// Walks statements and expressions, collecting what they use into a [`Use`].
 struct Walk<'a> {
+    /// Holds what each user function is known to use so far.
     fns: &'a HashMap<String, FnUse>,
+    /// Holds what has been collected for the current statement.
     u: Use,
     /// Names declared in the blocks being walked: not the script's own.
     locals: Vec<Names>,
 }
 
 impl Walk<'_> {
+    /// Walks block `b` in a new local scope.
     fn block(&mut self, b: &Block) {
         self.locals.push(Names::new());
         b.iter().for_each(|s| self.stmt(s));
         self.locals.pop();
     }
 
+    /// Records a read of the variable that `n` starts from unless it is local.
     fn read(&mut self, n: &str) {
         let n = root(n);
         if !self.locals.iter().any(|l| l.contains(n)) {
@@ -91,6 +105,7 @@ impl Walk<'_> {
         }
     }
 
+    /// Records a write to the variable that `n` starts from (a script-level one unless local).
     fn write(&mut self, n: &str) {
         let n = root(n);
         self.u.writes_all.insert(n.to_string());
@@ -99,6 +114,7 @@ impl Walk<'_> {
         }
     }
 
+    /// Records what statement `s` reads, writes and calls.
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
             StmtKind::Decl { names, value, .. } => {
@@ -171,6 +187,8 @@ impl Walk<'_> {
         }
     }
 
+    /// Records a call to `name` with receiver `recv` and `args`, marking them
+    /// changed when the function changes its arguments.
     fn call(&mut self, name: &str, recv: Option<&Expr>, args: &[Arg]) {
         self.u.calls.insert(name.to_string());
         if self.fns.get(name).is_some_and(|f| f.changes_args) {
@@ -180,6 +198,7 @@ impl Walk<'_> {
         }
     }
 
+    /// Records what expression `e` reads, writes and calls.
     fn expr(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Name(n) => self.read(n),
@@ -246,6 +265,7 @@ impl Walk<'_> {
 }
 
 impl Program {
+    /// Returns the use of every top-level statement and user function of block `b`.
     pub fn new(b: &Block) -> Program {
         let mut fns: HashMap<String, FnUse> = HashMap::new();
         // Functions that call functions that change what they're given…

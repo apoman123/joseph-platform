@@ -25,6 +25,7 @@ pub const fn transp(color: u32, transp: u32) -> u32 {
 /// The default plot colour of TradingView's palette.
 pub const DEFAULT_BLUE: u32 = hex(0x2962FF);
 
+/// Tests colour conversions.
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -674,6 +674,7 @@ impl Cross {
     }
 }
 
+/// Tests the technical analysis primitives.
 #[cfg(test)]
 mod tests {
     use super::*;

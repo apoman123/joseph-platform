@@ -43,16 +43,20 @@ pub(crate) fn bind<'n, T>(
     Ok(out)
 }
 
+/// Tests argument binding.
 #[cfg(test)]
 mod tests {
     use super::bind;
 
+    /// The parameter names the tests bind against.
     const P: &[&str] = &["a", "b", "c"];
 
+    /// Returns the binding of `args` to the parameters `P` of a function `f`.
     fn run(args: &[(Option<&'static str>, i32)]) -> Result<Vec<Option<i32>>, String> {
         bind("f", P, args.iter().copied())
     }
 
+    /// Checks that positional and named arguments fill their parameters and ignored ones drop.
     #[test]
     fn positional_then_named() {
         assert_eq!(
@@ -70,6 +74,7 @@ mod tests {
         );
     }
 
+    /// Checks that a repeated, unknown or extra argument is an error with its message.
     #[test]
     fn mistakes_are_errors() {
         let e = |a: &[(Option<&'static str>, i32)]| run(a).unwrap_err();

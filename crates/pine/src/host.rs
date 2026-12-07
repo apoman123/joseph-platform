@@ -387,6 +387,7 @@ impl Env {
     }
 }
 
+/// Tests the host interface types.
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -13,14 +13,20 @@
 use crate::Error;
 use crate::ast::Span;
 
+/// A token of Pine source.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
+    /// A name or keyword.
     Ident(String),
+    /// An integer literal.
     Int(i64),
+    /// A float literal.
     Float(f64),
+    /// A string literal, with its escapes resolved.
     Str(String),
     /// 0xRRGGBBAA
     Color(u32),
+    /// An operator or punctuation mark, longest match first.
     Op(&'static str),
 }
 
@@ -37,6 +43,7 @@ pub struct Line {
     pub line: usize,
 }
 
+/// Holds the operators and punctuation marks, longer ones before their prefixes.
 const OPS: [&str; 30] = [
     ":=", "+=", "-=", "*=", "/=", "%=", "==", "!=", "<=", ">=", "=>", "=", "<", ">", "+", "-", "*",
     "/", "%", "?", ":", ",", "(", ")", "[", "]", ".", "!", "{", "}",
@@ -166,6 +173,8 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<(Tok, Span)>, Error> {
     Ok(out)
 }
 
+/// Returns whether `toks` ends with an operator, comma, open bracket or
+/// `and`/`or`/`not`, so the statement continues on the next line.
 fn ends_open(toks: &[Tok]) -> bool {
     match toks.last() {
         Some(Tok::Op(op)) => matches!(
@@ -193,6 +202,7 @@ fn ends_open(toks: &[Tok]) -> bool {
     }
 }
 
+/// Returns the bracket depth `toks` leaves open: `(` and `[` count up, `)` and `]` count down.
 fn depth(toks: &[Tok]) -> i32 {
     toks.iter()
         .map(|t| match t {
@@ -267,10 +277,12 @@ pub fn lines(src: &str) -> Result<Vec<Line>, Error> {
     Ok(out)
 }
 
+/// Tests the lexer.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks tokens, colour literals, indentation, wrapped lines and unterminated strings.
     #[test]
     fn tokens_and_wrapping() {
         let src = "//@version=6\nindicator(\"X\", overlay=true)\nma = ta.sma(close,\n     20) // c\nc = #FF000080\nif ma > 1\n    plot(ma)\nx = 1 +\n  2";
