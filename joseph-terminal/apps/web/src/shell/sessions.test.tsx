@@ -148,7 +148,10 @@ describe('market groups and search', () => {
     ).toBe('bonds');
     // NSE listings (XNSE) are India stocks, never crypto.
     expect(
-      marketGroupOf({instrument_id: 'nse:stock:RELIANCE', asset_class: 'EQUITY'})
+      marketGroupOf({
+        instrument_id: 'nse:stock:RELIANCE',
+        asset_class: 'EQUITY',
+      })
     ).toBe('in');
     expect(
       marketGroupOf({

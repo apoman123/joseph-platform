@@ -89,7 +89,9 @@ describe('shared drawing stores', () => {
     expect(left.store).toBe(right.store);
     expect(other.store).not.toBe(left.store);
     const seen: string[][] = [];
-    right.store.subscribe(s => void seen.push(s.drawings.map(d => d.drawing_id)));
+    right.store.subscribe(
+      s => void seen.push(s.drawings.map(d => d.drawing_id))
+    );
     left.store.execute(createCommand(doc('a')));
     expect(seen).toEqual([['a']]);
   });
@@ -129,10 +131,12 @@ describe('shared drawing stores', () => {
     expect(here.load(BTC).drawings.find(d => d.drawing_id === 'a')).toEqual(
       moved
     );
-    expect(lease.store.get().drawings.map(d => d.drawing_id).sort()).toEqual([
-      'a',
-      'c',
-    ]);
+    expect(
+      lease.store
+        .get()
+        .drawings.map(d => d.drawing_id)
+        .sort()
+    ).toEqual(['a', 'c']);
     lease.release();
   });
 
@@ -145,10 +149,12 @@ describe('shared drawing stores', () => {
     lease.store.execute(createCommand(doc('mine')));
     there.save(BTC, {drawings: [doc('theirs')], opaque: []});
     stores.sync(here.key(BTC));
-    expect(lease.store.get().drawings.map(d => d.drawing_id).sort()).toEqual([
-      'mine',
-      'theirs',
-    ]);
+    expect(
+      lease.store
+        .get()
+        .drawings.map(d => d.drawing_id)
+        .sort()
+    ).toEqual(['mine', 'theirs']);
     // Undo still applies to this window's own drawing.
     expect(lease.store.undo()).toBe(true);
     expect(lease.store.get().drawings.map(d => d.drawing_id)).toEqual([

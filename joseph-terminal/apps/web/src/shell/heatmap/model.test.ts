@@ -236,6 +236,7 @@ describe('group changes', () => {
    * @param weight Size weight (today's cap when cap-sized).
    * @param color Change in percent.
    * @return Tile.
+   * @throws Error when the DEMO data set has no tile.
    */
   function member(
     group: string,

@@ -434,7 +434,8 @@ def test_seasonality_table_keeps_every_month_and_the_year() -> None:
     cls = next(
         cls
         for cls in rust_indicators.classes()
-        if cls.SPEC_ID == "seasonality"
+        if issubclass(cls, rust_indicators.RustIndicator)
+        and cls.SPEC_ID == "seasonality"
     )
     day = 86_400_000
     start = 1_704_067_200_000  # 2024-01-01T00:00Z.
@@ -454,7 +455,12 @@ def test_seasonality_table_keeps_every_month_and_the_year() -> None:
     inputs = catalog.make_entry(cls, origin="builtin").defaults
     result = worker.run_class(
         cls,
-        {"kind": "indicator", "bars": bars, "inputs": inputs, "timeframe": "1d"},
+        {
+            "kind": "indicator",
+            "bars": bars,
+            "inputs": inputs,
+            "timeframe": "1d",
+        },
     )
     tables = [row for row in result["visuals"] if row["kind"] == "table"]
     assert len(tables) == 1

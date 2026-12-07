@@ -90,7 +90,10 @@ describe('order ticket', () => {
       screen.getByRole('textbox', {name: 'Quantity (BTC)'}),
       '0.01'
     );
-    await user.type(screen.getByRole('textbox', {name: 'Limit price'}), '95300');
+    await user.type(
+      screen.getByRole('textbox', {name: 'Limit price'}),
+      '95300'
+    );
     await user.type(
       screen.getByRole('textbox', {name: 'Trigger price'}),
       '95200'
