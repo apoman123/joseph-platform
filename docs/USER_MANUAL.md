@@ -204,7 +204,7 @@ The *Accounts* tab shows each account's connection, modes, equity and settled/un
 ### Order ticket
 
 1. Choose the account and mode: **Paper**, **Shadow** (records only) or **Live**.
-2. Set side, type (*Market*, *Limit*, *Stop*), quantity (or *Size from risk*), leverage, reduce-only, SL and TP.
+2. Set side, type (*Market*, *Limit*, *Stop*, or *Stop limit*, whose trigger price arms a limit order; the ticket lists only the types the account accepts), quantity (or *Size from risk*), leverage, reduce-only, SL and TP.
 3. **Preview** shows rounded values, notional, fee, margin or cash, slippage, whether the stop is venue-native or software-managed, and every risk check.
 4. Confirm with the button naming the exact action. Any edit invalidates the preview; a double-click sends once.
 

@@ -106,11 +106,12 @@ export interface OrderTicketProps {
   runtime: TradingRuntime;
 }
 
-/** Order type buttons; securities show only the types their account offers. */
+/** Order type buttons; the ticket shows the types the account offers. */
 const TYPE_OPTIONS: ReadonlyArray<{type: OrderType; label: string}> = [
   {type: 'market', label: 'Market'},
   {type: 'limit', label: 'Limit'},
   {type: 'stop_market', label: 'Stop'},
+  {type: 'stop_limit', label: 'Stop limit'},
 ];
 
 /**
@@ -225,13 +226,13 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
   );
   const rth = outsideRthSupport(account);
   const orderTypes = useMemo(() => {
-    if (!equity || !account) return TYPE_OPTIONS;
+    if (!account) return TYPE_OPTIONS;
     const offered = accountOrderTypes(
       account,
       TYPE_OPTIONS.map(o => o.type)
     );
     return TYPE_OPTIONS.filter(o => offered.includes(o.type));
-  }, [equity, account]);
+  }, [account]);
   // Securities start on DAY (when offered) each time one is selected.
   const tifDefaulted = useRef<string | null>(null);
   useEffect(() => {
