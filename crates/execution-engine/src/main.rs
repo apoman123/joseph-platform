@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! joseph-execution-engine [serve]        # HTTP/WS API and background loops
-//! joseph-execution-engine migrate        # create missing tables, then exit
+//! joseph-execution-engine migrate        # apply pending schema migrations, then exit
 //! joseph-execution-engine handover-report  # print the cutover report (JSON)
 //! ```
 //!

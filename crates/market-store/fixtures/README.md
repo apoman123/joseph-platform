@@ -8,9 +8,11 @@ from the contract fixture
 selected by index.
 
 `python-market.sql` is the SQLite dump of a database that the Python adapters
-created and filled with that dataset. The Rust test
-`tests/python_compat.rs` loads it, migrates it and reads every row through the
-Rust ports. Regenerate it from the repository root after changing the dataset
+created and filled with that dataset, before versioned migrations (it has no
+`joseph_schema_migrations` ledger). The Rust test `tests/python_compat.rs`
+loads it, migrates it and reads every row through the Rust ports, and
+`tests/schema_migrations.rs` checks that both runtimes adopt it alike (a
+regenerated dump carries a ledger, which that test drops first). Regenerate it from the repository root after changing the dataset
 or the Python tables:
 
 ```sh
@@ -24,3 +26,8 @@ also writes a fresh Python database and asks the Python adapters
 wrote. Without either it skips those checks; set
 `JOSEPH_REQUIRE_PYTHON_COMPAT=1` to fail instead. Set
 `JOSEPH_TEST_POSTGRES_URL` to repeat the checks on PostgreSQL.
+
+`tests/schema_migrations.rs` also drives the Python migrator
+(`tools/market_store_compat.py migrate URL`) through the shared versioned
+migrations on SQLite and, with `JOSEPH_TEST_POSTGRES_URL`, PostgreSQL; see
+[adding a database migration](../../../docs/DATABASE_MIGRATIONS.md).

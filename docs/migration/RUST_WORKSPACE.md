@@ -504,8 +504,10 @@ the service at startup, as in Python.
 
 Set `JOSEPH_RUST_DATABASE_URL` to cache candle history; in Compose it is
 the Market service's PostgreSQL database, the default of the deployment.
-The service creates
-missing tables at startup and keeps existing tables. It accepts SQLx URLs such
+The service applies the
+Market database's versioned migrations at startup, the same files as the
+Python Market service ([database migrations](../OPERATIONS.md#database-migrations)),
+and refuses a database a newer release migrated. It accepts SQLx URLs such
 as `sqlite://var/rust-market.db` and `postgres://user@host/db`. It also
 accepts the Market service's SQLAlchemy forms, such as
 `sqlite:///./var/market.db` and `postgresql+psycopg://user@host/db`. SQLite
