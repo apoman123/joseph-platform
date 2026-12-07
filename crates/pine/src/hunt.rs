@@ -1671,13 +1671,16 @@ fn extreme_values_are_errors_not_crashes() {
         "s = \"ab\"\nfor i = 0 to 60\n    s := s + s\nplot(str.length(s))",
         "s = \"a\"\nfor i = 0 to 60\n    s := str.replace_all(s, \"a\", \"aaaa\")\nplot(str.length(s))",
         "a = array.from(1, 2)\nfor i = 0 to 60\n    a := array.concat(a, a)\nplot(a.size())",
+        // Joseph: history past the buffer is TradingView's runtime error,
+        // where OpenTern returned na.
+        "big = 9223372036854775807\nplot(close[big])",
     ] {
         let mut st = load(6, body, Env::default()).study(&Inputs::default());
         st.run(&hours(2), H1);
         assert!(st.error().is_some(), "{body}");
     }
     let p = run(
-        "big = 9223372036854775807\nplot(timestamp(99999, 1, 1))\nplot(timestamp(2024, big, 1))\nplot(timestamp(2024, 1, 1, big, 0))\nplot((-big - 1) % (bar_index - 1))\nplot(math.abs(-big - 1))\nplot(year(big))\nplot(ta.change(bar_index % 2 == 0 ? big : -big))\nplot(close[big])\nplot(big + bar_index)",
+        "big = 9223372036854775807\nplot(timestamp(99999, 1, 1))\nplot(timestamp(2024, big, 1))\nplot(timestamp(2024, 1, 1, big, 0))\nplot((-big - 1) % (bar_index - 1))\nplot(math.abs(-big - 1))\nplot(year(big))\nplot(ta.change(bar_index % 2 == 0 ? big : -big))\nplot(big + bar_index)",
         4,
     );
     assert!(p[0][0].is_nan() && p[1][0].is_nan());
