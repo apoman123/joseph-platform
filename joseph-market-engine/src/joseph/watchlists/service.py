@@ -182,7 +182,9 @@ class WatchlistService:
         """
         name = models.normalize_name(request.name)
         sections = models.normalize_sections(
-            request.sections or [models.WatchlistSectionInput()]
+            [models.WatchlistSectionInput()]
+            if request.sections is None
+            else request.sections
         )
         now = self._now_ms()
         watchlist = models.Watchlist(

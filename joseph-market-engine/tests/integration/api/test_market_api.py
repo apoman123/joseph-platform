@@ -150,6 +150,18 @@ def test_demo_endpoints_are_contract_valid(
             "market.schema.json",
             "OrderBook",
         ),
+        (
+            "/v1/market/snapshots",
+            {"instrument_ids": f"{btc},mock:perp:NOPE,binance:perp:BTCUSDT"},
+            "market.schema.json",
+            "MarketSnapshotList",
+        ),
+        (
+            "/v1/instruments",
+            {"q": "mock:", "prefer": "mock:perp:ETHUSD"},
+            "market.schema.json",
+            "InstrumentList",
+        ),
     ]
     for path, params, schema, definition in checks:
         response = demo_client.get(path, params=params)
