@@ -179,7 +179,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let store = match env::var("JOSEPH_RUST_DATABASE_URL") {
         Ok(url) if !url.is_empty() => {
             let store = SqlStore::connect(&url).await?;
-            store.migrate().await?;
+            // A newer or edited schema stops the start with a plain message.
+            let outcome = store.migrate().await.map_err(|err| err.to_string())?;
+            if outcome.from != outcome.to {
+                eprintln!(
+                    "market database migrated from schema version {} to {}{}",
+                    outcome.from,
+                    outcome.to,
+                    if outcome.stamped {
+                        " (existing tables adopted as the baseline)"
+                    } else {
+                        ""
+                    }
+                );
+            }
             Some(Arc::new(store))
         }
         _ => None,

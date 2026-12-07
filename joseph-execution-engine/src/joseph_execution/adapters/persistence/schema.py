@@ -4,7 +4,11 @@
 """SQLAlchemy Core schema (portable SQLite / PostgreSQL).
 
 Uniqueness that protects against duplicate orders is enforced by the
-database, not only by application code.
+database, not only by application code. These tables describe the columns
+the repositories read and write; the database itself is created and changed
+only by the versioned migrations in ``migrations/`` (``sql.migrate``),
+shared with the Rust service, which also install the triggers that keep
+``audit_events`` append-only. A test checks that both agree.
 """
 
 from __future__ import annotations
@@ -282,27 +286,4 @@ simulator_settlements = sa.Table(
     sa.Column("mode", sa.String(16), nullable=False),
     sa.Column("amount", _TEXT, nullable=False),
     sa.Column("settles_at_ms", _MS, nullable=False),
-)
-
-# SQLite triggers that make the audit chain append-only: any UPDATE or
-# DELETE of an audit row aborts.
-SQLITE_AUDIT_TRIGGERS = (
-    """CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON
-    audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END""",
-    """CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON
-    audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END""",
-)
-
-# The same rule on PostgreSQL (also refusing TRUNCATE), in the schema the
-# connection's search_path selects. Shared with the Rust service.
-POSTGRES_AUDIT_TRIGGERS = (
-    """CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger
-    LANGUAGE plpgsql AS $$ BEGIN
-    RAISE EXCEPTION 'audit log is append-only'; END $$""",
-    """CREATE OR REPLACE TRIGGER audit_no_update BEFORE UPDATE ON
-    audit_events FOR EACH ROW EXECUTE FUNCTION audit_append_only()""",
-    """CREATE OR REPLACE TRIGGER audit_no_delete BEFORE DELETE ON
-    audit_events FOR EACH ROW EXECUTE FUNCTION audit_append_only()""",
-    """CREATE OR REPLACE TRIGGER audit_no_truncate BEFORE TRUNCATE ON
-    audit_events FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()""",
 )

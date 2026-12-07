@@ -57,7 +57,7 @@ The compose files in `deploy/` ([overview](../deploy/README.md)) combine as over
 
 ### Database
 
-The `postgres` service runs PostgreSQL 17 (`POSTGRES_IMAGE`, default `postgres:17-alpine`) on the `postgres-data` volume, with a `pg_isready` healthcheck that both engines wait for. Its first start runs [`deploy/postgres/initdb`](../deploy/postgres/initdb/10-joseph-databases.sh): the roles `joseph_market` and `joseph_execution`, each owning its own database of the same name, and neither able to connect to the other's (the Execution database holds the vault envelopes and audit chains). Each engine creates its tables there at startup, and the Execution engine its append-only audit triggers.
+The `postgres` service runs PostgreSQL 17 (`POSTGRES_IMAGE`, default `postgres:17-alpine`) on the `postgres-data` volume, with a `pg_isready` healthcheck that both engines wait for. Its first start runs [`deploy/postgres/initdb`](../deploy/postgres/initdb/10-joseph-databases.sh): the roles `joseph_market` and `joseph_execution`, each owning its own database of the same name, and neither able to connect to the other's (the Execution database holds the vault envelopes and audit chains). Each engine brings its database to the release's schema version at startup with the [versioned migrations](#database-migrations), which also install the Execution engine's append-only audit triggers.
 
 - **Passwords:** `POSTGRES_PASSWORD` (superuser, unused by the engines), `JOSEPH_MARKET_DB_PASSWORD` and `JOSEPH_EXECUTION_DB_PASSWORD` in `deploy/.env`; empty values stop the first start. Use only letters and numbers: the engine passwords are part of the database URLs. They are read only when the volume is initialized; to change one later run `docker compose exec postgres psql -U postgres -c "ALTER ROLE joseph_market PASSWORD '…'"`, update `deploy/.env` and recreate the engine.
 - **No published port:** use `docker compose exec postgres psql -U postgres -d joseph_execution`.
@@ -66,7 +66,7 @@ The `postgres` service runs PostgreSQL 17 (`POSTGRES_IMAGE`, default `postgres:1
 
 #### Move from SQLite to PostgreSQL
 
-[`tools/sqlite_to_postgres.py`](../tools/sqlite_to_postgres.py) copies a Market or Execution SQLite database into an empty PostgreSQL database in one transaction and commits only after its checks pass: the schema exactly as this release creates it (source columns it cannot hold are refused, so nothing is dropped), every row, row counts and per-table content hashes on both sides, and for Execution every tenant's audit chain, the append-only triggers and byte-identical vault envelopes (opened with the master key named by `--vault-key-env`). It refuses while an Execution engine holds the source's or the target's writer lock, while other sessions use the target, when the source changes during the copy, and when the target already holds rows (`--replace` drops the service's tables there and copies again); `--verify-only` compares an existing copy. A refused or failed run changes nothing, so it can simply be run again. It prints a JSON report and exits 0 only when every check passed.
+[`tools/sqlite_to_postgres.py`](../tools/sqlite_to_postgres.py) copies a Market or Execution SQLite database into an empty PostgreSQL database in one transaction and commits only after its checks pass: the schema exactly as this release's migrations build it, with the schema version ledger (the source must be at this release's schema version, so start this release on the SQLite database once first; source columns it cannot hold are refused, so nothing is dropped), every row, row counts and per-table content hashes on both sides, and for Execution every tenant's audit chain, the append-only triggers and byte-identical vault envelopes (opened with the master key named by `--vault-key-env`). It refuses while an Execution engine holds the source's or the target's writer lock, while other sessions use the target, when the source changes during the copy, and when the target already holds rows (`--replace` drops the service's tables there and copies again); `--verify-only` compares an existing copy. A refused or failed run changes nothing, so it can simply be run again. It prints a JSON report and exits 0 only when every check passed.
 
 For a Compose installation whose databases are still on the `market-data` and `execution-data` volumes, from the repository root (on a server, copy `tools/sqlite_to_postgres.py` next to the compose file and mount that directory instead):
 
@@ -89,6 +89,26 @@ For a Compose installation whose databases are still on the `market-data` and `e
 6. The SQLite files stay on the volumes: to go back, stop the stack and start it with `docker-compose.sqlite.yml` (writes made on PostgreSQL in between stay there). Delete them once you no longer need that way back.
 
 From a checkout, the same runs with `uv run --project joseph-execution-engine python tools/sqlite_to_postgres.py execution --source … --target postgresql+psycopg://…` (and `joseph-market-engine` for `market`). A Market database the Rust Market service used carries its candle cache and catalog along. The tool was tried on the [cutover rehearsal](migration/CUTOVER_REHEARSAL.md#sqlite-to-postgresql-and-compose) datasets.
+
+### Database migrations
+
+Each database (Market, Execution) has a numbered list of migrations, the same SQL for the Python and the Rust service, and a ledger table, `joseph_schema_migrations`, with one row per applied version: its number, name, SHA-256 checksum, whether it was `applied` or `stamped`, when and by which runtime (`python joseph-market-engine 0.5.0`, `rust joseph-execution-engine 0.1.0`, ...). At startup every engine, Python or Rust, compares the ledger with the migrations it ships:
+
+- **Pending migrations** are applied in order, each in its own transaction (SQLite and PostgreSQL both roll back DDL), under a migration lock: `BEGIN IMMEDIATE` on SQLite and a transaction-scoped advisory lock of the schema on PostgreSQL. Two engines starting together on one database, a Python and a Rust one included, apply each migration once; the second waits for the first. A failing migration is rolled back and the engine does not start (`market migration 2 (name) failed and was rolled back: …`).
+- **A database from before versioning** (no ledger) is adopted when every table it has carries the baseline's columns: missing tables are created, nothing is dropped or recreated, and version 1 is recorded as `stamped`. A table with other columns stops the start (`… does not match the baseline`).
+- **A newer database** stops the start: `the execution database is at schema version 3, newer than version 2, the newest this release knows; …`. It was migrated by a newer release; see the rollback below.
+- **An edited migration** stops the start: `… was applied with checksum …, but this release's file has checksum …`. Applied migrations never change; a build with a changed file is broken, so deploy the official release.
+- **Another service's database** stops the start: `this database holds the market schema, not the execution schema; check the database URL`.
+
+The current version: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres psql -U postgres -d joseph_execution -c "SELECT version, name, kind, applied_by FROM joseph_schema_migrations ORDER BY version"` (and `joseph_market`); SQLite: `sqlite3 var/execution.db "SELECT …"`. The Rust Execution image also runs pending migrations without serving: `docker compose … run --rm --no-deps execution migrate`.
+
+**Before an upgrade** whose release notes list new migrations, take a [backup](#routine-tasks) of both databases with the engines stopped. Migrations only move forward; there are no down migrations.
+
+**Rollback.**
+
+- *Python ↔ Rust on the same release:* both runtimes ship the same migrations, so switching languages ([Rust services](#rust-services)) needs nothing more; the engine that starts finds the database current.
+- *To an older release, no migration in between* (the ledger's newest version is one the older release knows): redeploy it ([CI/CD](CI_CD.md#release-and-rollback)).
+- *To an older release after a migration:* the older engines refuse the newer database by design, since they would misread its tables. Either fix forward (deploy a corrected newer release), or stop the engines, restore the backup taken before the upgrade (`pg_restore` into an emptied database, or the copied SQLite files) and start the older release. Writes made since the upgrade are lost with that restore: export what you need first, and for Execution pause and drain trading as in [the handover](migration/RUST_EXECUTION.md#cutover-and-rollback) before stopping. Never delete ledger rows or edit their checksums to force a start.
 
 ### Rust services
 
@@ -206,7 +226,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 - **Probe venues:** `cd joseph-market-engine && uv run python scripts/probe_venues.py`. **API docs:** `make openapi`.
 - **Chart load benchmark:** `cd joseph-market-engine && uv run python scripts/bench_chart_history.py [--latency-ms 150] [--skip-twse]` times cold, warm, concurrent, study-loaded and adjustment-epoch chart batches over simulated slow venues with production rate limits (no network). The terminal's DEMO timing is `E2E_PORT=3301 pnpm --filter @joseph/web exec playwright test e2e/chart-load-perf.spec.ts`.
 - **Backup:** PostgreSQL: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T postgres pg_dump -U postgres -Fc joseph_execution > execution.dump` (and `joseph_market`); restore into an empty database with `pg_restore`. SQLite: stop and copy `var/*.db`. After a restore, `GET /v1/audit/events` must show `chain_valid: true`.
-- **Upgrade:** `make ci` on the new version; saved documents migrate on read. A plugin package declares the engine versions it supports: bump its pinned requirement with the engine, and the discovery check fails the build if it no longer loads. **Rollback:** redeploy the previous build ([CI/CD](CI_CD.md#release-and-rollback)).
+- **Upgrade:** `make ci` on the new version; the engines apply new [database migrations](#database-migrations) at startup (back up first) and saved documents migrate on read. A plugin package declares the engine versions it supports: bump its pinned requirement with the engine, and the discovery check fails the build if it no longer loads. **Rollback:** redeploy the previous build ([CI/CD](CI_CD.md#release-and-rollback)); after a database migration, see [rollback](#database-migrations).
 
 ## Maintenance
 
@@ -230,6 +250,8 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | Runaway strategy or unexpected exposure | Kill switch (*Risk controls* or `POST /v1/risk/kill-switch`, GLOBAL) blocks new opening orders; tick *Cancel open orders* / *Close positions* only if intended. Then disable the deployment and pause the strategy activation |
 | Audit `chain_valid: false` | Treat as tampering: freeze writes, restore from backup, compare chains |
 | Execution engine exits with `another Execution engine is the writer of this database` | Another engine (the named pid, or PostgreSQL backend) still runs on the same database or schema; stop it first. Never delete the `.writer-lock` file to force a start |
+| Engine exits with `… is at schema version N, newer than version M …` | A newer release migrated the database. Start that release, or follow the [rollback](#database-migrations) |
+| Engine exits with `… applied with checksum …` or `… does not match the baseline …` | The build's migration files or the database were changed by hand. Deploy an official release; restore the database from a backup if its tables were edited |
 | Alerts not arriving | Dead letters and pending rows in `alert_outbox` (pending on a channel no running market engine is configured for), channel credentials, quiet hours |
 
 ## Live enablement

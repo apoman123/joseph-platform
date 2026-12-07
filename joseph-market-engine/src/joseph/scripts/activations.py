@@ -57,6 +57,7 @@ from joseph.domain import errors
 from joseph.domain import identity
 from joseph.domain import instruments
 from joseph.domain import timeframes
+from joseph.platform import db
 from joseph.scripts import models
 from joseph.scripts import service as script_service
 from joseph.signals.app import service as signal_service
@@ -416,7 +417,7 @@ class StrategyActivations:
         self.interval_s = interval_s
         self._task: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
-        METADATA.create_all(engine)
+        db.migrate(engine)
 
     def _now(self) -> int:
         """Reads the market clock.

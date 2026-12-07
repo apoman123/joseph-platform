@@ -4,6 +4,8 @@ RUN rustup target add wasm32-unknown-unknown \
     && cargo install wasm-bindgen-cli --version 0.2.108 --locked
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
+# The versioned migrations, shared with the Python service, are embedded.
+COPY joseph-market-engine/src/joseph/platform/migrations/ joseph-market-engine/src/joseph/platform/migrations/
 RUN cargo build --locked --release -p joseph-market-engine \
     && cargo build --locked --release -p joseph-terminal-web --target wasm32-unknown-unknown \
     && wasm-bindgen --target web --out-dir /terminal-web --out-name terminal_web \

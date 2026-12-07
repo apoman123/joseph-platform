@@ -12,6 +12,7 @@ import time
 import sqlalchemy as sa
 
 from joseph.domain import errors
+from joseph.platform import db
 from joseph.scripts import models
 
 METADATA = sa.MetaData()
@@ -67,7 +68,7 @@ class ScriptRepository:
             engine: SQLAlchemy engine owned by the market application.
         """
         self.engine = engine
-        METADATA.create_all(engine)
+        db.migrate(engine)
 
     def get(
         self, tenant_id: str, script_id: str, version: int | None = None

@@ -11,7 +11,10 @@ service. This script drives the Python side of the compatibility tests:
 * ``verify PATH`` reads a database (written by Rust) with the Python
   adapters and exits nonzero unless it holds exactly the shared dataset;
 * ``dump PATH`` writes the dataset with Python into a temporary database and
-  saves its SQL dump at ``PATH``.
+  saves its SQL dump at ``PATH``;
+* ``migrate URL`` migrates the SQLite or PostgreSQL database at ``URL`` with
+  the Python service's versioned migrations and prints the outcome as JSON;
+  a refused database exits nonzero with the service's message.
 
 Run it from the repository root, for example::
 
@@ -47,6 +50,7 @@ from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.adapters import bar_archive_sql
 from joseph.platform import db
+from joseph.platform import schema_migrations
 from joseph.scripts import models as script_models
 from joseph.scripts import repository as script_repository
 from joseph.signals.adapters import sql as signal_sql
@@ -386,6 +390,29 @@ def dump(path: pathlib.Path) -> None:
     path.write_text(text)
 
 
+def migrate(url: str) -> None:
+    """Migrates a database with the Python migrator and prints the outcome.
+
+    Args:
+        url: SQLite or PostgreSQL URL (``postgres://`` is accepted).
+
+    Raises:
+        SystemExit: With the service's message when it refuses the
+            database.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg://" + url.removeprefix(prefix)
+    engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
+    try:
+        outcome = db.migrate(engine)
+    except schema_migrations.SchemaMigrationError as err:
+        sys.exit(str(err))
+    finally:
+        engine.dispose()
+    sys.stdout.write(json.dumps(dataclasses.asdict(outcome)) + "\n")
+
+
 def main(argv: list[str]) -> None:
     """Runs one command.
 
@@ -396,8 +423,14 @@ def main(argv: list[str]) -> None:
         SystemExit: On bad usage or a failed check.
     """
     commands = {"write": write, "verify": verify, "dump": dump}
+    if len(argv) == 2 and argv[0] == "migrate":
+        migrate(argv[1])
+        return
     if len(argv) != 2 or argv[0] not in commands:
-        sys.exit("usage: market_store_compat.py {write|verify|dump} PATH")
+        sys.exit(
+            "usage: market_store_compat.py {write|verify|dump} PATH | "
+            "migrate URL"
+        )
     commands[argv[0]](pathlib.Path(argv[1]))
 
 

@@ -1,0 +1,19 @@
+[package]
+name = "joseph-schema-migrations"
+version = "0.1.0"
+description = "Versioned schema migrations of the Market and Execution databases, shared with the Python services."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# Cross-runtime test helpers for the services' dev-dependencies.
+testing = []
+
+[dependencies]
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

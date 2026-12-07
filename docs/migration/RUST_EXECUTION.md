@@ -46,7 +46,7 @@ every LIVE order (`data.quote_fresh`: DEMO is not live data).
 ```sh
 export JOSEPH_DATABASE_URL=sqlite:///./var/execution.db   # same file as Python
 export JOSEPH_VAULT_MASTER_KEY=...                         # same key as Python
-cargo run --locked -p joseph-execution-engine -- migrate          # create missing tables
+cargo run --locked -p joseph-execution-engine -- migrate          # apply pending migrations
 cargo run --locked -p joseph-execution-engine                     # serve (default command)
 cargo run --locked -p joseph-execution-engine -- handover-report  # JSON report, read-only
 ```
@@ -180,7 +180,7 @@ handover through Compose, both ways on PostgreSQL, is recorded in
 
 | Area | Status |
 | --- | --- |
-| Schema | Identical DDL for all 15 tables, indexes and the append-only audit triggers (SQLite, and on PostgreSQL a trigger function refusing UPDATE, DELETE and TRUNCATE); migration of a Python database is a no-op (tested on SQLite; PostgreSQL DDL differs only in `SERIAL`). |
+| Schema | The same versioned migrations as Python ([database migrations](../OPERATIONS.md#database-migrations)): one SQL file per dialect and version, embedded from the Python package, creating all 15 tables, indexes and the append-only audit triggers (SQLite, and on PostgreSQL a trigger function refusing UPDATE, DELETE and TRUNCATE). A Python database from before versioning is adopted unchanged; databases migrated by either runtime have the same schema dump and ledger (`tests/schema_migrations.rs`, SQLite and PostgreSQL). |
 | Storage semantics | One process-wide lock per unit of work, transaction per unit, `orders.version` compare-and-set in SQL, unique constraints from the database (savepoints keep PostgreSQL transactions usable after a violation). JSON columns are written in `json.dumps` format. |
 | Python DB -> Rust | Every row of a database written by the Python service reads back identically (snapshot test); the Rust OMS resumes its pending SUBMIT and reconciles its unknown ACK, keeps its idempotency keys and extends its audit chains. |
 | Rust DB -> Python | The Python repositories read a Rust-written database to the same snapshot; chains verify and envelopes open. |
@@ -224,7 +224,8 @@ Known differences (all covered or documented by the tests):
 | Test | Covers |
 | --- | --- |
 | `tests/storage.rs` | unique constraints, CAS, rollback, row round trips, append-only audit, concurrent units of work |
-| `tests/python_compat.rs` | DDL equality and no-op migration; committed Python database read + resumed by Rust; fresh Python database (with Python); Python reads a Rust database (with Python); PostgreSQL vs SQLite (`JOSEPH_TEST_POSTGRES_URL`); the PAPER simulator handover Python -> Rust -> Python -> Rust -> Python on SQLite and PostgreSQL (`tools/execution_simulator_handover.py`): after every crash the next engine reports the previous one's positions, settled and unsettled cash, simulated positions and open orders byte for byte, with no reconciliation mismatch |
+| `tests/schema_migrations.rs` | with the Python migrator (`tools/execution_store_compat.py migrate`): the ladder from every version, Python- and Rust-migrated databases equal (schema dump, ledger, SQLite DDL), each runtime opening the other's, adoption of an unversioned database, both refusing a newer schema and an edited migration; audit rows stay append-only after either runtime's migration; a Market database is refused |
+| `tests/python_compat.rs` | adoption of the committed pre-versioning Python database without a DDL change; committed Python database read + resumed by Rust; fresh Python database (with Python); Python reads a Rust database (with Python); PostgreSQL vs SQLite (`JOSEPH_TEST_POSTGRES_URL`); the PAPER simulator handover Python -> Rust -> Python -> Rust -> Python on SQLite and PostgreSQL (`tools/execution_simulator_handover.py`): after every crash the next engine reports the previous one's positions, settled and unsettled cash, simulated positions and open orders byte for byte, with no reconciliation mismatch |
 | `tests/vault_vectors.rs` | Python envelopes open, byte-identical sealing, opaque failures, Python opens Rust envelopes (with Python) |
 | `tests/api_goldens.rs` | the HTTP scenario against the Python goldens and the contract schemas |
 | `tests/openapi_contract.rs` | every OpenAPI operation is routed and authenticated; every request model has the Python fields, required set, defaults and constraints |
@@ -333,7 +334,9 @@ format, decimals in contract form, the same audit chain), Python reads every
 row Rust wrote (`python_reads_a_rust_database`). If a newer Rust release
 ever adds an irreversible schema change, freeze writes first and replay the
 confirmed events since the checkpoint before switching back, as the
-proposal requires; this release adds none.
+proposal requires; this release adds none. Both runtimes ship the same
+versioned migrations, and either refuses a database migrated past the
+versions it knows ([database migrations](../OPERATIONS.md#database-migrations)).
 
 Both services refuse to run as a second writer of one database: see
 [single-writer lock](#single-writer-lock).

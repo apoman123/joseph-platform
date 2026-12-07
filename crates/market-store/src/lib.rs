@@ -9,13 +9,17 @@
 //! constraints that SQLAlchemy creates, so either service can read a database
 //! the other wrote. The candle cache and the instrument catalog are new
 //! tables owned by the Rust service.
+//!
+//! Both services create and change the schema through the same versioned
+//! migrations ([`MIGRATIONS`], files shared with the Python package), so a
+//! database migrated by either runtime is the same.
 
 mod bodies;
 mod candles;
 mod catalog;
+mod migrations;
 mod outbox;
 pub mod pyjson;
-mod schema;
 mod scripts;
 mod signals;
 mod spans;
@@ -27,6 +31,8 @@ mod url;
 pub use bodies::{BodyRow, BodyStore, BodyTable, RowAfter, SignalCommit};
 pub use catalog::CatalogEntry;
 pub use joseph_contracts::{Candle, Instrument, MarketType, PriceAdjustment, Timeframe, Venue};
+pub use joseph_schema_migrations::{MigrationError, Outcome as MigrationOutcome};
+pub use migrations::CATALOG as MIGRATIONS;
 pub use outbox::{DeliveryRecord, DeliveryStatus};
 pub use scripts::{ScriptSave, ScriptStore};
 pub use signals::{SignalFilter, SignalRow};
@@ -48,6 +54,10 @@ pub enum StoreError {
     /// message names the failure class only, never the URL or credentials.
     #[error("market store database error: {0}")]
     Database(String),
+    /// The database cannot be brought to this release's schema: it is
+    /// newer, an applied migration changed, or it is another database.
+    #[error(transparent)]
+    Schema(#[from] MigrationError),
     /// The database URL uses an unsupported scheme or form.
     #[error("unsupported market store URL; use sqlite or postgresql")]
     UnsupportedUrl,

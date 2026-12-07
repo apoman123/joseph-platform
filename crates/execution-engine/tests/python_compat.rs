@@ -44,6 +44,8 @@ use support::{
     engine_with_ids, python, run_python, serve, snapshot, sqlite_url, test_vault,
 };
 
+/// Ledger table of the versioned migrations.
+const LEDGER: &str = "joseph_schema_migrations";
 /// SQL dump of a database the Python service wrote.
 const PYTHON_DUMP: &str = include_str!("fixtures/python-execution.sql");
 /// Snapshot of that database read through the Python repositories.
@@ -116,25 +118,38 @@ fn last_ts(snap: &Value) -> i64 {
         .unwrap_or(START_MS)
 }
 
-/// Checks that Rust migration of a Python database changes no table,
-/// index or trigger, and that a Rust-created database has the same schema.
+/// Checks that Rust adopts a Python database from before versioning:
+/// no table, index or trigger changes, the baseline is recorded as
+/// stamped, and a Rust-created database has the same schema.
 #[tokio::test(flavor = "multi_thread")]
-async fn migration_matches_the_python_schema() {
+async fn migration_adopts_the_python_schema() {
     let dir = TempDir::new("schema");
     let python_db = dir.file("python.db");
     load_dump(&python_db, PYTHON_DUMP).await;
+    // The committed dump predates versioning; a regenerated one carries a
+    // ledger, which is dropped to keep this an adoption test.
+    load_dump(&python_db, "DROP TABLE IF EXISTS joseph_schema_migrations;").await;
     let before = schema_of(&python_db).await;
+    assert!(!before.iter().any(|(name, _)| name == LEDGER));
     let url = sqlite_url(&python_db);
-    tokio::task::spawn_blocking(move || {
+    let outcomes = tokio::task::spawn_blocking(move || {
         let clock = Arc::new(joseph_execution_core::memory::ManualClock::new(START_MS));
         let store = SqlStore::connect(&url, clock).unwrap();
-        store.migrate().unwrap();
-        store.migrate().unwrap();
+        (store.migrate().unwrap(), store.migrate().unwrap())
     })
     .await
     .unwrap();
+    assert!(outcomes.0.stamped);
+    assert_eq!((outcomes.0.from, outcomes.0.to), (0, 1));
+    assert_eq!((outcomes.1.from, outcomes.1.to), (1, 1));
+    let without_ledger = |schema: Vec<(String, String)>| -> Vec<(String, String)> {
+        schema
+            .into_iter()
+            .filter(|(name, _)| !name.contains(LEDGER))
+            .collect()
+    };
     assert_eq!(
-        schema_of(&python_db).await,
+        without_ledger(schema_of(&python_db).await),
         before,
         "migration changed the Python schema"
     );
@@ -147,9 +162,9 @@ async fn migration_matches_the_python_schema() {
     .await
     .unwrap();
     assert_eq!(
-        schema_of(&rust_db).await,
+        without_ledger(schema_of(&rust_db).await),
         before,
-        "Rust DDL differs from SQLAlchemy's"
+        "the baseline migration differs from SQLAlchemy's DDL"
     );
 }
 

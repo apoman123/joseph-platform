@@ -3,3 +3,5 @@
 !Cargo.lock
 !crates/
 !crates/**
+!joseph-market-engine/src/joseph/platform/migrations/
+!joseph-market-engine/src/joseph/platform/migrations/**

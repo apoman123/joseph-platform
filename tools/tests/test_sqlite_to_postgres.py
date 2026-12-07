@@ -43,10 +43,12 @@ EXECUTION_SQL = (
     REPO / "crates/execution-engine/tests/fixtures/python-execution.sql"
 )
 MARKET_SQL = REPO / "crates/market-store/fixtures/python-market.sql"
+LEDGER = "joseph_schema_migrations"
+"""Ledger table of the versioned migrations."""
 VAULT_KEY = b"k" * 32
 """Vault master key of the Python test harness that sealed the fixture."""
-# The Rust Market service's own DDL (crates/market-store/src/schema.rs),
-# which its SQLite and PostgreSQL databases share.
+# A table of the Rust Market service as releases before versioned
+# migrations created it in a SQLite database the Python service had made.
 RUST_CANDLE_CACHE = """CREATE TABLE IF NOT EXISTS candle_cache_coverage (
 \tinstrument_id VARCHAR(96) NOT NULL,
 \tprovider VARCHAR(32) NOT NULL,
@@ -58,6 +60,8 @@ RUST_CANDLE_CACHE = """CREATE TABLE IF NOT EXISTS candle_cache_coverage (
 \tPRIMARY KEY (instrument_id, provider, timeframe, price_adjustment,
 \t\tbasis_epoch_ms, from_ms)
 )"""
+# A table no migration creates.
+UNKNOWN_TABLE = "CREATE TABLE operator_notes (note TEXT NOT NULL)"
 
 pytestmark = pytest.mark.skipif(
     not SERVER, reason="JOSEPH_TEST_POSTGRES_URL is unset"
@@ -239,6 +243,12 @@ def test_execution_copy_keeps_chains_envelopes_and_schema(
         "failed_to_open": [],
     }
     assert report["schema"]["sqlite_user_version"] == 0
+    assert report["schema"]["version"] == 1
+    assert report["checks"]["schema_version"] == {
+        "source": 1,
+        "target": 1,
+        "passed": True,
+    }
 
     # The service creates exactly this schema on an empty database, and
     # starting it on the copy changes nothing.
@@ -379,7 +389,7 @@ def test_execution_tool_refuses_a_market_database(
 def test_market_copy_includes_rust_tables(
     tmp_path: pathlib.Path, target: str
 ) -> None:
-    """Python tables use the service's schema, Rust tables their own DDL."""
+    """Both runtimes' tables come from the migrations, others from DDL."""
     source = _sqlite(tmp_path / "market.db", MARKET_SQL)
     conn = sqlite3.connect(source)
     conn.execute(RUST_CANDLE_CACHE)
@@ -387,19 +397,63 @@ def test_market_copy_includes_rust_tables(
         "INSERT INTO candle_cache_coverage VALUES "
         "('binance:perp:BTCUSDT', 'binance', '1m', 'NONE', 0, 1, 2)"
     )
+    conn.execute(UNKNOWN_TABLE)
+    conn.execute("INSERT INTO operator_notes VALUES ('kept')")
     conn.commit()
     conn.close()
 
     report = tool.migrate(_options("market", source, target))
 
     assert report["passed"] and report["committed"]
-    assert report["schema"]["from_source_ddl"] == ["candle_cache_coverage"]
+    assert report["schema"]["from_source_ddl"] == ["operator_notes"]
     assert report["tables"]["sparse_bars"]["target_rows"] == 2
     assert report["tables"]["candle_cache_coverage"]["target_rows"] == 1
+    assert report["tables"]["operator_notes"]["target_rows"] == 1
     assert all(t["equal"] for t in report["tables"].values())
     assert "outbox" in report["schema"]["service_tables"]
-    # The Market service's other tables exist too, empty.
+    assert "candle_cache_coverage" in report["schema"]["service_tables"]
+    # The Market service's other tables exist too, empty, and the ledger
+    # carries the PostgreSQL checksums, so the service starts on the copy.
     assert _count(target, "strategy_activations") == 0
+    assert _count(target, "instrument_catalog") == 0
+    db = pytest.importorskip("joseph.platform.db")
+    engine = sa.create_engine(target, poolclass=sa_pool.NullPool)
+    assert db.migrate(engine).from_version == 1
+    engine.dispose()
+
+
+@needs_market
+def test_versioned_sources_must_be_at_this_release(
+    tmp_path: pathlib.Path, target: str
+) -> None:
+    """A migrated source copies; a newer or edited one is refused."""
+    db = pytest.importorskip("joseph.platform.db")
+    source = _sqlite(tmp_path / "market.db", MARKET_SQL)
+    engine = sa.create_engine(f"sqlite:///{source}")
+    assert db.migrate(engine).stamped
+    engine.dispose()
+
+    report = tool.migrate(_options("market", source, target))
+    assert report["passed"] and report["committed"]
+    assert LEDGER not in report["tables"]
+    assert report["checks"]["schema_version"]["target"] == 1
+    assert _count(target, LEDGER) == 1
+
+    conn = sqlite3.connect(source)
+    conn.execute("UPDATE joseph_schema_migrations SET checksum = 'edited'")
+    conn.commit()
+    with pytest.raises(tool.MigrationError, match="must never change"):
+        tool.migrate(_options("market", source, target, replace=True))
+    conn.execute("DELETE FROM joseph_schema_migrations")
+    conn.execute(
+        "INSERT INTO joseph_schema_migrations VALUES "
+        "('market', 1, 'baseline', 'x', 'applied', 1, 't'), "
+        "('market', 2, 'future', 'x', 'applied', 1, 't')"
+    )
+    conn.commit()
+    conn.close()
+    with pytest.raises(tool.MigrationError, match="newer than version 1"):
+        tool.migrate(_options("market", source, target, replace=True))
 
 
 def test_main_reports_a_refusal(

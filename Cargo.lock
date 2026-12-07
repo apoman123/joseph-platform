@@ -3341,6 +3341,7 @@ dependencies = [
  "joseph-execution-brokers",
  "joseph-execution-core",
  "joseph-execution-venues",
+ "joseph-schema-migrations",
  "jsonschema",
  "reqwest 0.12.28",
  "ring",
@@ -3486,9 +3487,20 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "joseph-contracts",
+ "joseph-schema-migrations",
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "joseph-schema-migrations"
+version = "0.1.0"
+dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "thiserror 2.0.21",

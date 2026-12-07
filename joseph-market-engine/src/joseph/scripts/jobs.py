@@ -29,6 +29,7 @@ from joseph.domain import instruments
 from joseph.domain import market
 from joseph.market_data.adapters import http as venue_http
 from joseph.market_data.app import universe
+from joseph.platform import db
 from joseph.scripts import catalog
 from joseph.scripts import models
 from joseph.scripts import service
@@ -99,7 +100,7 @@ class ScriptJobs:
         self._fetches = asyncio.Semaphore(8)
         self._loop_task: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
-        METADATA.create_all(engine)
+        db.migrate(engine)
         with engine.begin() as connection:
             for row in connection.execute(
                 sa.select(JOBS).where(JOBS.c.kind == "scan")

@@ -25,16 +25,20 @@ verification passed:
   (the ``flock`` on ``<database>.writer-lock``) or the target's (the
   PostgreSQL advisory lock of the schema), holds both for the whole run,
   and refuses while other sessions are connected to the target database.
-* Schema: creates the tables exactly as this release of the service does
-  (its SQLAlchemy metadata for PostgreSQL, and on Execution the
-  append-only ``audit_events`` triggers). Tables the service's metadata
-  does not define (the Rust Market service's candle cache and catalog) are
-  created from their own SQLite DDL, which the Rust service shares across
-  both databases. Every source column must exist in the target schema and
-  every other target column must be nullable or have a default, so the
-  schema version of the source is kept and no column is dropped; a source
+* Schema: the source must be at this release's schema version (its
+  ``joseph_schema_migrations`` ledger, checked as the services check it;
+  a source from before versioning counts as version 1); otherwise start
+  this release on the SQLite database once to migrate it first. The
+  target schema is built exactly as this release of the service builds
+  it: every PostgreSQL migration of the service (the tables of both
+  runtimes and, on Execution, the append-only ``audit_events`` triggers)
+  and a ledger with the PostgreSQL files' checksums. Source tables no
+  migration creates are created from their own SQLite DDL. Every source
+  column must exist in the target schema and every other target column
+  must be nullable or have a default, so no column is dropped; a source
   with a SQLite ``user_version`` is refused.
-* Copy: every row of every table with ``COPY``, values unchanged (SQLite
+* Copy: every row of every table but the ledger with ``COPY``, values
+  unchanged (SQLite
   booleans become PostgreSQL booleans), in a consistent snapshot of the
   source; serial sequences continue after the copied keys.
 * Verify: row counts, and a content hash per table (SHA-256 of each row's
@@ -72,7 +76,6 @@ import pathlib
 import sqlite3
 import sys
 import time
-from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
@@ -120,32 +123,19 @@ class Service:
         name: ``market`` or ``execution``.
         project: The service's project directory, for messages.
         package: Distribution name of the service.
-        schema_modules: Modules whose ``METADATA`` define the tables.
+        catalog_module: Module whose ``migrations()`` returns the catalog.
+        runner_module: The service's copy of ``schema_migrations``.
         marker_tables: Tables only this service's databases contain.
         target_lock: SQL taking the target's advisory lock.
-        postgres_ddl: Extra statements after ``create_all``.
     """
 
     name: str
     project: str
     package: str
-    schema_modules: tuple[str, ...]
+    catalog_module: str
+    runner_module: str
     marker_tables: frozenset[str]
     target_lock: str
-    postgres_ddl: Callable[[], Sequence[str]]
-
-
-def _execution_ddl() -> Sequence[str]:
-    """Returns the Execution service's PostgreSQL audit triggers."""
-    schema = importlib.import_module(
-        "joseph_execution.adapters.persistence.schema"
-    )
-    return tuple(schema.POSTGRES_AUDIT_TRIGGERS)
-
-
-def _no_ddl() -> Sequence[str]:
-    """Returns no extra statements (the Market service has none)."""
-    return ()
 
 
 SERVICES = {
@@ -153,32 +143,42 @@ SERVICES = {
         name="execution",
         project="joseph-execution-engine",
         package="joseph-execution-engine",
-        schema_modules=("joseph_execution.adapters.persistence.schema",),
+        catalog_module="joseph_execution.adapters.persistence.sql",
+        runner_module=(
+            "joseph_execution.adapters.persistence.schema_migrations"
+        ),
         marker_tables=frozenset({"audit_events", "order_intents"}),
         target_lock=_EXECUTION_TARGET_LOCK,
-        postgres_ddl=_execution_ddl,
     ),
     "market": Service(
         name="market",
         project="joseph-market-engine",
         package="joseph-market-engine",
-        schema_modules=(
-            "joseph.platform.db",
-            "joseph.scripts.repository",
-            "joseph.scripts.jobs",
-            "joseph.scripts.activations",
-            "joseph.mcp.auth",
-            "joseph.market_data.adapters.trade_archive_sql",
-            "joseph.market_data.adapters.bar_archive_sql",
-            "joseph.signals.adapters.sql",
-            "joseph.alerts.adapters.sql",
-        ),
+        catalog_module="joseph.platform.db",
+        runner_module="joseph.platform.schema_migrations",
         marker_tables=frozenset({"alert_outbox", "python_script_jobs"}),
         target_lock=_MARKET_TARGET_LOCK,
-        postgres_ddl=_no_ddl,
     ),
 }
 """The two services, by command-line name."""
+
+LEDGER_TABLE = "joseph_schema_migrations"
+"""Ledger of the versioned migrations; rebuilt in the target, not copied."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Schema:
+    """The service's versioned migrations, loaded from its package.
+
+    Attributes:
+        runner: The service's ``schema_migrations`` module.
+        catalog: Its migration catalog.
+        tables: Every table the migrations create.
+    """
+
+    runner: Any
+    catalog: Any
+    tables: frozenset[str]
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -229,26 +229,68 @@ def postgres_url(url: str) -> str:
     raise MigrationError("--target must be a postgresql:// URL")
 
 
-def load_metadata(service: Service) -> list[sa.MetaData]:
-    """Imports the service's schema modules.
+def load_schema(service: Service) -> Schema:
+    """Imports the service's migrations.
 
     Args:
         service: The service.
 
     Returns:
-        Their ``METADATA`` objects.
+        Its runner, catalog and tables.
 
     Raises:
         MigrationError: When the service's package is not importable.
     """
     try:
-        modules = [importlib.import_module(m) for m in service.schema_modules]
+        runner = importlib.import_module(service.runner_module)
+        catalog = importlib.import_module(service.catalog_module).migrations()
     except ImportError as err:
         raise MigrationError(
             f"cannot import the {service.name} schema ({err}); run with "
             f"uv run --project {service.project} or the service's image"
         ) from err
-    return [module.METADATA for module in modules]
+    tables = {
+        name
+        for migration in catalog.migrations
+        for name, _ in runner.baseline_tables(migration.sql["postgresql"])
+    }
+    return Schema(runner, catalog, frozenset(tables))
+
+
+def source_version(conn: sqlite3.Connection, schema: Schema) -> int:
+    """Reads and checks the source's schema version.
+
+    Args:
+        conn: Source connection.
+        schema: The service's migrations.
+
+    Returns:
+        The version; 1 for a database from before versioning.
+
+    Raises:
+        MigrationError: When the ledger belongs to another service, is
+            edited or incomplete, or is not at this release's version.
+    """
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (LEDGER_TABLE,),
+    ).fetchone()
+    version = 1
+    if exists is not None:
+        rows = conn.execute(schema.runner.LEDGER_SQL).fetchall()
+        try:
+            version = int(
+                schema.runner.check_ledger(rows, "sqlite", schema.catalog)
+            )
+        except schema.runner.SchemaMigrationError as err:
+            raise MigrationError(f"source: {err}") from err
+    if version != schema.catalog.latest:
+        raise MigrationError(
+            f"the source is at schema version {version} and this release at "
+            f"{schema.catalog.latest}; start this release on the SQLite "
+            "database once to migrate it, or use the release that wrote it"
+        )
+    return version
 
 
 def service_version(service: Service) -> str:
@@ -872,27 +914,22 @@ def _refuse_other_sessions(conn: sa.Connection) -> None:
 
 
 def _plan_schema(
-    tables: Mapping[str, SourceTable],
-    metadata: Sequence[sa.MetaData],
-    service: Service,
-) -> tuple[dict[str, sa.Table], list[str]]:
+    tables: Mapping[str, SourceTable], schema: Schema, service: Service
+) -> tuple[set[str], list[str]]:
     """Splits the source tables into service-defined and extra ones.
 
     Args:
-        tables: Source tables.
-        metadata: The service's metadata.
+        tables: Source tables (without the ledger).
+        schema: The service's migrations.
         service: The service.
 
     Returns:
-        The service's tables by name, and the source tables it does not
-        define.
+        The source tables the migrations create, and the source tables
+        they do not create.
 
     Raises:
         MigrationError: When the source is not a database of the service.
     """
-    known: dict[str, sa.Table] = {}
-    for meta in metadata:
-        known.update(meta.tables)
     if not service.marker_tables & set(tables):
         other = next(s for s in SERVICES.values() if s is not service)
         hint = (
@@ -904,8 +941,8 @@ def _plan_schema(
             f"the source has none of the {service.name} tables "
             f"{sorted(service.marker_tables)}{hint}"
         )
-    extra = sorted(set(tables) - set(known))
-    return known, extra
+    extra = sorted(set(tables) - schema.tables)
+    return set(tables) & schema.tables, extra
 
 
 def _check_columns(
@@ -955,7 +992,7 @@ def _create_schema(
     conn: sa.Connection,
     options: Options,
     tables: Mapping[str, SourceTable],
-    metadata: Sequence[sa.MetaData],
+    schema: Schema,
     extra: Sequence[str],
 ) -> dict[str, Any]:
     """Creates the target schema, refusing or replacing existing rows.
@@ -964,8 +1001,8 @@ def _create_schema(
         conn: Target connection, inside the migration transaction.
         options: Options.
         tables: Source tables.
-        metadata: The service's metadata.
-        extra: Source tables the metadata does not define.
+        schema: The service's migrations.
+        extra: Source tables the migrations do not create.
 
     Returns:
         What was created or dropped.
@@ -974,7 +1011,7 @@ def _create_schema(
         MigrationError: When the target holds rows and ``replace`` is off.
     """
     present = existing_tables(conn)
-    managed = set(tables) | {t for m in metadata for t in m.tables}
+    managed = set(tables) | schema.tables
     filled = sorted(t for t in present & managed if has_rows(conn, t))
     dropped: list[str] = []
     if filled and not options.replace:
@@ -982,14 +1019,18 @@ def _create_schema(
             f"the target already holds rows in {filled}; pass --replace to "
             "drop the service's tables there and copy again"
         )
-    if options.replace:
-        for table in sorted(present & managed):
-            conn.execute(sa.text(f"DROP TABLE {quote(table)} CASCADE"))
+    # Empty tables a service already created there are rebuilt too, so the
+    # target is exactly the migrations' schema with a fresh ledger.
+    for table in sorted(present & (managed | {LEDGER_TABLE})):
+        conn.execute(sa.text(f"DROP TABLE {quote(table)} CASCADE"))
+        if table in filled:
             dropped.append(table)
-    for meta in metadata:
-        meta.create_all(conn)
-    for statement in options.service.postgres_ddl():
-        conn.exec_driver_sql(statement)
+    schema.runner.apply_all(
+        conn,
+        schema.catalog,
+        f"sqlite_to_postgres {options.service.package} "
+        f"{service_version(options.service)}",
+    )
     for name in extra:
         conn.exec_driver_sql(if_not_exists(tables[name].sql))
         for index in tables[name].indexes:
@@ -1020,10 +1061,10 @@ def migrate(options: Options) -> dict[str, Any]:
         else contextlib.nullcontext()
     )
     try:
-        metadata = load_metadata(service)
+        schema = load_schema(service)
         with lock, engine.connect() as conn:
             _take_target(conn, options)
-            report = _run(conn, source, options, metadata)
+            report = _run(conn, source, options, schema)
     finally:
         with contextlib.suppress(sqlite3.Error):
             source.close()
@@ -1061,7 +1102,7 @@ def _run(
     conn: sa.Connection,
     source: sqlite3.Connection,
     options: Options,
-    metadata: Sequence[sa.MetaData],
+    schema: Schema,
 ) -> dict[str, Any]:
     """Copies and verifies inside one target transaction.
 
@@ -1069,7 +1110,7 @@ def _run(
         conn: Target connection, holding the advisory lock.
         source: Source connection.
         options: Options.
-        metadata: The service's metadata.
+        schema: The service's migrations.
 
     Returns:
         The report.
@@ -1087,13 +1128,22 @@ def _run(
     version_before = source.execute("PRAGMA data_version").fetchone()[0]
     source.execute("BEGIN")
     tables = source_tables(source)
-    known, extra = _plan_schema(tables, metadata, service)
+    tables.pop(LEDGER_TABLE, None)
+    known, extra = _plan_schema(tables, schema, service)
+    version = source_version(source, schema)
     with conn.begin() as transaction:
-        schema: dict[str, Any] = {"dropped": [], "from_source_ddl": []}
+        created: dict[str, Any] = {"dropped": [], "from_source_ddl": []}
         if not options.verify_only:
-            schema = _create_schema(conn, options, tables, metadata, extra)
+            created = _create_schema(conn, options, tables, schema, extra)
         types = _check_columns(conn, tables)
         report = _copy_and_verify(conn, source, options, tables, types)
+        target_version = _target_version(conn, schema)
+        report["checks"]["schema_version"] = {
+            "source": version,
+            "target": target_version,
+            "passed": target_version == version,
+        }
+        report["passed"] = bool(report["passed"] and target_version == version)
         source.execute("COMMIT")
         if source.execute("PRAGMA data_version").fetchone()[0] != (
             version_before
@@ -1111,14 +1161,36 @@ def _run(
             "committed": bool(report["passed"] and not options.verify_only),
             "source": str(options.source),
             "schema": {
-                **schema,
+                **created,
                 "sqlite_user_version": user_version,
+                "version": version,
                 "created_by": f"{service.package} {service_version(service)}",
-                "service_tables": sorted(set(known) & set(tables)),
+                "service_tables": sorted(known),
             },
         }
     )
     return report
+
+
+def _target_version(conn: sa.Connection, schema: Schema) -> int | None:
+    """Reads and checks the target's schema version.
+
+    Args:
+        conn: Target connection, inside the migration transaction.
+        schema: The service's migrations.
+
+    Returns:
+        The version, or ``None`` when the target has no valid ledger.
+    """
+    if LEDGER_TABLE not in existing_tables(conn):
+        return None
+    rows = [tuple(r) for r in conn.execute(sa.text(schema.runner.LEDGER_SQL))]
+    try:
+        return int(
+            schema.runner.check_ledger(rows, "postgresql", schema.catalog)
+        )
+    except schema.runner.SchemaMigrationError:
+        return None
 
 
 def _copy_and_verify(

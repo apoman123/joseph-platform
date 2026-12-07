@@ -22,6 +22,13 @@ on:
       - 'joseph-terminal/packages/contracts/schemas/**'
       - 'joseph-market-engine/fixtures/venues/binance/**'
       - 'joseph-market-engine/src/joseph/market_data/**'
+      # Versioned migrations shared with the Python services (embedded by
+      # joseph-market-store and joseph-execution-engine) and the Python
+      # twins of the runner, which the Rust tests compare.
+      - 'joseph-market-engine/src/joseph/platform/migrations/**'
+      - 'joseph-market-engine/src/joseph/platform/schema_migrations.py'
+      - 'joseph-execution-engine/src/joseph_execution/adapters/persistence/migrations/**'
+      - 'joseph-execution-engine/src/joseph_execution/adapters/persistence/schema_migrations.py'
       - 'deploy/docker-compose.rust-market.yml'
       - '.github/workflows/rust-migration.yml'
   push:
@@ -46,6 +53,13 @@ on:
       - 'joseph-terminal/packages/contracts/schemas/**'
       - 'joseph-market-engine/fixtures/venues/binance/**'
       - 'joseph-market-engine/src/joseph/market_data/**'
+      # Versioned migrations shared with the Python services (embedded by
+      # joseph-market-store and joseph-execution-engine) and the Python
+      # twins of the runner, which the Rust tests compare.
+      - 'joseph-market-engine/src/joseph/platform/migrations/**'
+      - 'joseph-market-engine/src/joseph/platform/schema_migrations.py'
+      - 'joseph-execution-engine/src/joseph_execution/adapters/persistence/migrations/**'
+      - 'joseph-execution-engine/src/joseph_execution/adapters/persistence/schema_migrations.py'
       - 'deploy/docker-compose.rust-market.yml'
       - '.github/workflows/rust-migration.yml'
   workflow_dispatch:
@@ -54,8 +68,8 @@ permissions:
   contents: read
 
 jobs:
-  # market-store and execution-engine storage suites on a real PostgreSQL
-  # (the other jobs cover SQLite).
+  # schema-migrations, market-store and execution-engine storage suites on
+  # a real PostgreSQL (the other jobs cover SQLite).
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -76,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.94.1 --profile minimal
-      - run: cargo +1.94.1 test --locked -p joseph-market-store -p joseph-execution-engine
+      - run: cargo +1.94.1 test --locked -p joseph-schema-migrations -p joseph-market-store -p joseph-execution-engine
 
   slice:
     runs-on: ubuntu-latest
