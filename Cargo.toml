@@ -16,6 +16,7 @@ members = [
     "crates/market-mcp",
     "crates/market-store",
     "crates/script-runner",
+    "crates/schema-migrations",
     "crates/script-sdk",
     "crates/system-tests",
     "crates/terminal-app",
