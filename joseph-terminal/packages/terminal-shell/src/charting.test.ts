@@ -37,6 +37,7 @@ import {
   isChartTemplate,
   presentationOf,
 } from './templates';
+import {defaultStudyStyle} from './study-style';
 import {parseTimeframeInput} from './timeframes';
 import {
   migrateWorkspaceV1,
@@ -98,6 +99,7 @@ const RSI: StudyState = {
   visible: true,
   inputs: {},
   colors: {},
+  style: defaultStudyStyle(),
 };
 
 describe('studies', () => {
@@ -254,6 +256,7 @@ describe('schema v1 migration', () => {
         visible: false,
         inputs: {fast: 5},
         colors: {Fast: '#abcdef'},
+        style: defaultStudyStyle(),
       },
     ]);
   });

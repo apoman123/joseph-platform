@@ -211,9 +211,10 @@ See [Alerts](ALERTS.md) for how conditions become notifications.
 The 102 Rust built-in indicators (`crates/indicators`) are callable by
 registry ID from any Indicator, Alert, Strategy or Filter through
 `joseph_script.ta`. They need the `joseph_indicators` extension, which the
-market engine installs with its `rust` extra (`uv sync --extra rust`; uv
-builds it from `crates/indicators-py` with maturin and a Rust toolchain).
-Without it, calls raise `ta.RustUnavailableError`. The isolated runner for
+market engine installs with its `rust` extra (`uv sync --extra rust`, or
+`make setup`; uv builds it from `crates/indicators-py` with maturin and a
+Rust toolchain). The Market images ship it. Without it, calls raise
+`ta.RustUnavailableError`. The isolated runner for
 saved user scripts does not ship the extension yet, so today only built-in
 and plugin scripts can use it.
 
@@ -241,15 +242,37 @@ class RsiCross(joseph_script.Alert):
   from `joseph_indicators` that name the problem.
 
 Missing values are None, and the inputs and plot IDs are the Rust spec's
-(EMA's plot is `ma`, for example). Conventions can differ from the Python
-built-ins. The Rust EMA, for example, seeds with the simple average of the
-first `length` values and stays empty until then, while `builtin:ema` seeds
-with the first close.
+(EMA's plot is `ma`, for example). The Rust EMA seeds with the simple
+average of the first `length` values and stays empty until then, as
+TradingView's does.
 
-Operators can also list the Rust built-ins in the indicator picker as
-`builtin:rust-<id>` (for example `builtin:rust-supertrend`) by setting
-`JOSEPH_SCRIPT_RUST_BUILTINS=true` ([settings](../OPERATIONS.md#market-engine)).
-The existing `builtin:<id>` ids are unchanged.
+### The built-in catalogue
+
+With the extension installed (the default image), the catalogue lists the
+102 Rust built-ins as `builtin:<id>` with OpenTern's registry IDs, names,
+categories (Moving averages, Bands and channels, Trend, Oscillators,
+Volatility, Volume) and default inputs, plots, levels and fills, for
+example `builtin:supertrend` or `builtin:ichimoku`. The Correlation
+Coefficient needs a second symbol and is callable only through
+`joseph_script.ta`. `JOSEPH_SCRIPT_RUST_BUILTINS=false`
+([settings](../OPERATIONS.md#market-engine)) turns the Rust catalogue off.
+
+The Rust built-ins replace the Python built-ins they overlap. Retired ids
+keep working as aliases, which `GET /v1/scripts/catalog` lists under
+`aliases` and which runs, alerts and the Terminal's saved studies follow:
+
+| Retired id | Runs | Inputs |
+|---|---|---|
+| `builtin:rust-<id>` (the earlier opt-in catalogue) | `builtin:<id>` | unchanged |
+| `builtin:sma`, `builtin:ema` | the Rust `sma`, `ema` | `color` becomes the `MA` plot color |
+| `builtin:rsi` | the Rust `rsi` | `color` becomes the `RSI` plot color; `upper`, `middle`, `lower` the band levels |
+| `builtin:atr` | the Rust `atr` | `color` becomes the `ATR` plot color |
+| `builtin:bollinger_bands` | `builtin:bb` | `*_color` become plot colors |
+| `builtin:pivot_points` | `builtin:pivots_std` | `period` becomes `tf`, `pivots_back` `back`, `show_labels` `labels` |
+
+The engine drops the retired style inputs; the Terminal moves them into the
+study's style. Without the extension (or with the setting off) the Python
+built-ins serve their ids, and DEMO mode always uses them.
 
 ## Using it on a chart
 
@@ -269,11 +292,14 @@ source with `{}`, paste it into a new indicator in the editor, and change it
 from there. Operator-installed packages appear under **Plugins** (see [Plugin
 packages](PLUGIN_PACKAGES.md)).
 
-Built-in indicators: `builtin:sma`, `builtin:ema`, `builtin:bollinger_bands`,
-`builtin:rsi`, `builtin:atr`, `builtin:volume_delta`, `builtin:pivot_points`,
-`builtin:anchored_vwap`, `builtin:regression_channel`. New charts start with
-EMA, Volume Delta and Pivot Points. The anchored VWAP and regression channel
-drawing tools run their built-ins with the anchor as an input.
+Built-in indicators: the [Rust catalogue](#the-built-in-catalogue), plus the
+Python `builtin:anchored_vwap` (Anchored VWAP), `builtin:regression_channel`
+(Anchored Regression Channel) and `builtin:volume_delta`. The Python
+`builtin:sma`, `builtin:ema`, `builtin:bollinger_bands`, `builtin:rsi`,
+`builtin:atr` and `builtin:pivot_points` serve DEMO mode and engines without
+the extension. New charts start with EMA, Volume Delta and Pivot Points. The
+anchored VWAP and regression channel drawing tools run their built-ins with
+the anchor as an input.
 
 ## Checklist
 

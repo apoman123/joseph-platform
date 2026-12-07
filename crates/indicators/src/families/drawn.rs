@@ -1393,7 +1393,8 @@ fn drawing_spec(
         id,
         name,
         short_name,
-        category: Category::Drawing,
+        // OpenTern lists its drawn studies under Trend.
+        category: Category::Trend,
         placement: Placement::Overlay,
         format: Format::Price,
         inputs,
@@ -1610,7 +1611,8 @@ mod tests {
             .collect()
     }
 
-    /// Checks that exactly this family's IDs are registered, as drawing overlays.
+    /// Checks that exactly this family's IDs are registered, as drawing
+    /// overlays listed under Trend like OpenTern's.
     #[test]
     fn registers_exactly_the_drawn_ids() {
         let mut ids: Vec<&str> = builtins().iter().map(|builtin| builtin.spec.id).collect();
@@ -1627,7 +1629,7 @@ mod tests {
         );
         for id in ids {
             let builtin = crate::by_id(id).expect("registered built-in");
-            assert_eq!(builtin.spec.category, Category::Drawing);
+            assert_eq!(builtin.spec.category, Category::Trend);
             assert_eq!(builtin.spec.placement, Placement::Overlay);
             assert!(builtin.spec.plots.is_empty());
             assert!(run(id, &[], &path_bars(&three_swings())).plots.is_empty());

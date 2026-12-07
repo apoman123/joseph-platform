@@ -22,10 +22,14 @@ runner.
 Each entry point is an isolation point: a failure to import it, call its
 factory or validate one of its classes is logged, recorded in the
 ``LoadReport`` and skipped. ``CatalogConfig`` selects the entry points,
-disables ids and names ids that must load. With ``rust_builtins`` on, the
-Rust built-in indicators join the built-ins as ``builtin:rust-<id>``
-(``joseph.scripts.builtin.rust_indicators``); a missing ``rust`` extra is
-recorded as a failure of the "rust" entry. Check an installation with::
+disables ids and names ids that must load. With ``rust_builtins`` on (the
+default), the Rust built-in indicators join the built-ins under their
+OpenTern registry ids, ``builtin:<id>``
+(``joseph.scripts.builtin.rust_indicators``): they take the place of the
+Python built-ins of the same id, and the retired ids (``builtin:rust-<id>``
+and the superseded Python built-ins) stay resolvable as ``Alias`` entries. A
+missing ``rust`` extension is recorded as a failure of the "rust" entry and
+leaves the Python built-ins in place. Check an installation with::
 
     python -m joseph.scripts.catalog --check
 """
@@ -127,13 +131,13 @@ class CatalogConfig:
         required: Catalog ids that must end up enabled, else ``build``
             raises ``errors.ValidationFailedError``.
         rust_builtins: Whether the Rust built-in indicators load as
-            ``builtin:rust-<id>``; off by default.
+            ``builtin:<id>``; on by default.
     """
 
     packages: str = ALL_PACKAGES
     disabled: tuple[str, ...] = ()
     required: tuple[str, ...] = ()
-    rust_builtins: bool = False
+    rust_builtins: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> CatalogConfig:
@@ -150,7 +154,9 @@ class CatalogConfig:
             packages=(source.get(PACKAGES_ENV) or "").strip() or ALL_PACKAGES,
             disabled=split_list(source.get(DISABLED_ENV)),
             required=split_list(source.get(REQUIRED_ENV)),
-            rust_builtins=(source.get(RUST_BUILTINS_ENV) or "").strip().lower()
+            rust_builtins=(source.get(RUST_BUILTINS_ENV) or "true")
+            .strip()
+            .lower()
             in {"1", "true", "yes", "on"},
         )
 
@@ -265,6 +271,87 @@ class LoadReport:
 
     loaded: tuple[str, ...]
     failures: tuple[LoadFailure, ...]
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Alias:
+    """A retired catalog id, or retired inputs of an id, that still resolve.
+
+    Saved studies, alerts and API callers keep using retired ids and input
+    names; ``ScriptCatalog.canonical`` runs them as the target with
+    translated inputs. Keys the target declares pass through unchanged, so
+    an alias of an id to itself only removes or renames retired inputs.
+
+    Attributes:
+        script_id: Catalog id the alias runs.
+        inputs: Retired input name to the target's input name.
+        values: Retired input name to a map from retired text values to the
+            target's values, applied before the rename.
+        colors: Retired color input to the target plot it colors; the
+            terminal moves the color to that plot's style, the engine drops
+            the input.
+        levels: Retired level input to the target level whose value it sets;
+            handled like ``colors``.
+        plots: Retired plot name to the target's plot name, for saved
+            per-plot styles.
+        dropped: Retired inputs the target has no use for.
+    """
+
+    script_id: str
+    inputs: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    values: Mapping[str, Mapping[str, Any]] = dataclasses.field(
+        default_factory=dict
+    )
+    colors: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    levels: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    plots: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    dropped: tuple[str, ...] = ()
+
+    def translate(
+        self, declared: Mapping[str, Any], inputs: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Translates retired input overrides to the target's inputs.
+
+        Args:
+            declared: The target's declared inputs.
+            inputs: Overrides given for the retired id.
+
+        Returns:
+            The overrides for the target: declared names unchanged, retired
+            names renamed with their values mapped, style and dropped inputs
+            removed, and unknown names kept so validation reports them.
+        """
+        removed = {*self.colors, *self.levels, *self.dropped}
+        translated: dict[str, Any] = {}
+        for name, value in inputs.items():
+            if name in declared and name not in self.inputs:
+                translated[name] = value
+                continue
+            if name in removed:
+                continue
+            mapped = self.values.get(name, {})
+            translated[self.inputs.get(name, name)] = (
+                mapped[value]
+                if isinstance(value, str) and value in mapped
+                else value
+            )
+        return translated
+
+    def describe(self) -> dict[str, Any]:
+        """Public JSON description (contract ``CatalogAlias``).
+
+        Returns:
+            The alias's fields as JSON values.
+        """
+        return {
+            "script_id": self.script_id,
+            "inputs": dict(self.inputs),
+            "values": {name: dict(map_) for name, map_ in self.values.items()},
+            "colors": dict(self.colors),
+            "levels": dict(self.levels),
+            "plots": dict(self.plots),
+            "dropped": list(self.dropped),
+        }
 
 
 def _module_source(cls: type) -> str:
@@ -592,16 +679,22 @@ class ScriptCatalog:
 
     Attributes:
         report: What loaded and what was skipped.
+        aliases: Retired catalog id to the alias that resolves it.
     """
 
     def __init__(
-        self, entries: Sequence[CatalogEntry], report: LoadReport
+        self,
+        entries: Sequence[CatalogEntry],
+        report: LoadReport,
+        aliases: Mapping[str, Alias] | None = None,
     ) -> None:
         """Indexes validated entries.
 
         Args:
             entries: Entries in catalog order; ids must be unique.
             report: Load outcome.
+            aliases: Retired ids; those whose target is not installed are
+                left out.
 
         Raises:
             errors.ValidationFailedError: If two entries share an id.
@@ -614,6 +707,46 @@ class ScriptCatalog:
                 )
             self._entries[entry.script_id] = entry
         self.report = report
+        self.aliases = {
+            script_id: alias
+            for script_id, alias in (aliases or {}).items()
+            if alias.script_id in self._entries
+        }
+
+    def canonical(
+        self, script_id: str, inputs: Mapping[str, Any]
+    ) -> tuple[str, dict[str, Any]]:
+        """Resolves a retired id and its retired inputs.
+
+        Args:
+            script_id: Requested catalog id or tenant slug.
+            inputs: Requested input overrides.
+
+        Returns:
+            The id to run and the overrides for it; unchanged when the id
+            is not an alias.
+        """
+        alias = self.aliases.get(script_id)
+        if alias is None:
+            return script_id, dict(inputs)
+        target = self._entries[alias.script_id]
+        return alias.script_id, alias.translate(target.inputs, inputs)
+
+    def aliases_of(self, kind: str | None = None) -> dict[str, Alias]:
+        """Lists the aliases whose target has a role.
+
+        Args:
+            kind: Optional role filter.
+
+        Returns:
+            Retired id to alias, sorted by retired id.
+        """
+        return {
+            script_id: self.aliases[script_id]
+            for script_id in sorted(self.aliases)
+            if kind is None
+            or self._entries[self.aliases[script_id].script_id].kind == kind
+        }
 
     def entries(self, kind: str | None = None) -> list[CatalogEntry]:
         """Lists entries in catalog order.
@@ -664,14 +797,17 @@ class ScriptCatalog:
         return script_id in self._entries
 
 
-def _rust_entries(failures: list[LoadFailure]) -> list[CatalogEntry]:
+def _rust_entries(
+    failures: list[LoadFailure],
+) -> tuple[list[CatalogEntry], dict[str, Alias]]:
     """Generates the entries of the Rust built-in indicators.
 
     Args:
         failures: Receives a "rust" failure when the extension is missing.
 
     Returns:
-        One ``builtin:rust-<id>`` entry per Rust built-in, or none.
+        One ``builtin:<id>`` entry per Rust built-in, and the aliases of the
+        ids they retire; both empty without the extension.
     """
     from joseph.scripts.builtin import rust_indicators  # noqa: PLC0415 - Defer the extension import until the setting asks for it.
 
@@ -681,8 +817,23 @@ def _rust_entries(failures: list[LoadFailure]) -> list[CatalogEntry]:
         reason = f"{type(exc).__name__}: {str(exc)[:300]}"
         _LOG.warning("Rust built-in indicators skipped: %s", reason)
         failures.append(LoadFailure(RUST_ENTRY, "joseph-indicators", reason))
-        return []
-    return [make_entry(cls, origin="builtin") for cls in classes]
+        return [], {}
+    entries = [make_entry(cls, origin="builtin") for cls in classes]
+    aliases = {
+        f"builtin:{retired}": Alias(
+            script_id=f"builtin:{alias['script_id']}",
+            inputs=alias.get("inputs", {}),
+            values=alias.get("values", {}),
+            colors=alias.get("colors", {}),
+            levels=alias.get("levels", {}),
+            plots=alias.get("plots", {}),
+            dropped=tuple(alias.get("dropped", ())),
+        )
+        for retired, alias in rust_indicators.aliases(
+            [entry.script_id.removeprefix("builtin:") for entry in entries]
+        ).items()
+    }
+    return entries, aliases
 
 
 def build(
@@ -714,8 +865,15 @@ def build(
         make_entry(cls, origin="builtin") for cls in builtins
     ]
     failures: list[LoadFailure] = []
+    aliases: dict[str, Alias] = {}
     if settings.rust_builtins:
-        entries.extend(_rust_entries(failures))
+        rust, aliases = _rust_entries(failures)
+        # The Rust built-ins replace the Python built-ins they alias or
+        # whose id they take, and list first.
+        replaced = {entry.script_id for entry in rust} | set(aliases)
+        entries = rust + [
+            entry for entry in entries if entry.script_id not in replaced
+        ]
     taken = {entry.script_id for entry in entries}
     for point in entry_points(settings.packages) if points is None else points:
         distribution = point.dist.name if point.dist is not None else None
@@ -760,7 +918,7 @@ def build(
     report = LoadReport(
         tuple(entry.script_id for entry in entries), tuple(failures)
     )
-    return ScriptCatalog(entries, report)
+    return ScriptCatalog(entries, report, aliases)
 
 
 def format_report(catalog: ScriptCatalog) -> str:

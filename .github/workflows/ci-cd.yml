@@ -123,7 +123,9 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: ${{ matrix.project }}/uv.lock
-      - run: uv sync --frozen
+      # The market engine's `rust` extra builds the Rust built-in
+      # indicators (crates/indicators-py) with the runner's Rust toolchain.
+      - run: uv sync --frozen ${{ matrix.project == 'joseph-market-engine' && '--extra rust' || '' }}
       # Rules and their checks: docs/standards/CODING_STANDARDS.md.
       - name: Google Python style (ruff format, ruff, pydoclint, GPY checks)
         run: |
@@ -194,7 +196,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: ${{ matrix.project }}/uv.lock
-      - run: uv sync --frozen
+      - run: uv sync --frozen ${{ matrix.project == 'joseph-market-engine' && '--extra rust' || '' }}
       - name: Test suite on PostgreSQL
         run: uv run pytest -p no:cacheprovider
       # tools/sqlite_to_postgres.py moves a SQLite deployment to PostgreSQL
@@ -219,7 +221,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: '**/uv.lock'
       - run: |
-          (cd joseph-market-engine && uv sync --frozen)
+          (cd joseph-market-engine && uv sync --frozen --extra rust)
           (cd joseph-execution-engine && uv sync --frozen)
           (cd system-tests && uv sync --frozen)
       - name: Google Python style (ruff format, ruff, pydoclint, GPY checks)
@@ -256,7 +258,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: joseph-terminal/pnpm-lock.yaml
       - run: |
-          (cd joseph-market-engine && uv sync --frozen)
+          (cd joseph-market-engine && uv sync --frozen --extra rust)
           (cd joseph-execution-engine && uv sync --frozen)
           (cd joseph-terminal && pnpm install --frozen-lockfile)
       - name: Build isolated Python runner for browser integration
@@ -313,8 +315,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Built from the repository root: the image compiles the Rust
+          # built-in indicators from crates/.
           - image: joseph-market-engine
-            context: joseph-market-engine
+            context: .
+            file: joseph-market-engine/Dockerfile
             plugins: true
           - image: joseph-execution-engine
             context: joseph-execution-engine

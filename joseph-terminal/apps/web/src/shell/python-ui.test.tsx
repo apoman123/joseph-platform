@@ -11,7 +11,7 @@ import {
   type CoordinateTransform,
 } from '@joseph/chart-core';
 import type {ScriptResult} from '@joseph/contracts';
-import {activeChart} from '@joseph/terminal-shell';
+import {activeChart, defaultStudyStyle} from '@joseph/terminal-shell';
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import {beforeEach, describe, expect, it} from 'vitest';
 import {createRuntime} from '../composition/runtime';
@@ -102,6 +102,7 @@ describe('study legend semantics', () => {
           visible: true,
           inputs: {fast: 5, color: '#ffffff', anchor_ms: 0, on: true},
           colors: {},
+          style: defaultStudyStyle(),
         },
         undefined
       )

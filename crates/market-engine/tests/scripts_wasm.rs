@@ -66,6 +66,8 @@ fn python() -> Option<Vec<String>> {
     let mut command = vec![
         "env".to_owned(),
         "JOSEPH_SCRIPT_PLUGIN_PACKAGES=none".to_owned(),
+        // The Wasm tests list the Python built-ins only.
+        "JOSEPH_SCRIPT_RUST_BUILTINS=false".to_owned(),
         format!("PYTHONPATH={}", project.join("src").display()),
     ];
     if venv.is_file() {

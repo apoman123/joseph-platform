@@ -69,6 +69,11 @@ _MINUTE_MS = 60_000
 _DAY_MS = 86_400_000
 _SCRIPTS = _DIR.parent / "schemas" / "python-scripts.schema.json"
 _SCRIPT_CATALOG = _DIR / "builtin-script-catalog.json"
+_PYTHON_BUILTINS = catalog.CatalogConfig(
+    packages=catalog.NO_PACKAGES, rust_builtins=False
+)
+"""The Python built-ins only: DEMO mode mirrors them without the Rust
+extension, so the exports do not depend on whether it is installed."""
 
 
 def _script_contracts() -> str:
@@ -153,7 +158,7 @@ def _builtins() -> str:
         The ``CatalogList`` of the built-ins as indented JSON text, in
         catalog order.
     """
-    built = catalog.build(catalog.CatalogConfig(packages=catalog.NO_PACKAGES))
+    built = catalog.build(_PYTHON_BUILTINS)
     listing = script_routes.CatalogList(
         scripts=[
             script_routes.CatalogScript.model_validate(entry.describe())
@@ -351,7 +356,7 @@ def _script_catalog() -> str:
         ``{"scripts": [...]}`` as the catalog route describes the built-in
         filters and alerts, as indented JSON text in catalog order.
     """
-    built = catalog.build(catalog.CatalogConfig(packages=catalog.NO_PACKAGES))
+    built = catalog.build(_PYTHON_BUILTINS)
     listing = [
         entry.describe()
         for entry in built.entries()

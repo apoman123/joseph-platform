@@ -90,6 +90,21 @@
   opacity: 0.55;
 }
 
+.legendValue {
+  align-items: center;
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+  gap: 3px;
+  margin-left: var(--space-1);
+}
+
+.legendSwatch {
+  border-radius: 2px;
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+}
+
 .editor {
   display: grid;
   gap: var(--space-2);

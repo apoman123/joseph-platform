@@ -195,11 +195,12 @@ def _catalog_data(
     return data
 
 
+# The Python built-ins checkpoint; the Rust wrappers recompute every run.
+_PYTHON_CATALOG = catalog.build(
+    catalog.CatalogConfig(packages=catalog.NO_PACKAGES, rust_builtins=False)
+)
 _BUILTIN_INDICATORS = [
-    entry.script_id
-    for entry in catalog.build(
-        catalog.CatalogConfig(packages=catalog.NO_PACKAGES)
-    ).entries("indicator")
+    entry.script_id for entry in _PYTHON_CATALOG.entries("indicator")
 ]
 
 
@@ -210,7 +211,10 @@ async def test_builtin_indicators_resume_exactly_in_process(
 ) -> None:
     """Every built-in indicator resumes to the same output as a full run."""
     scripts = service.ScriptService(
-        cast("Any", None), cast("Any", None), cast("Any", None)
+        cast("Any", None),
+        cast("Any", None),
+        cast("Any", None),
+        catalog=_PYTHON_CATALOG,
     )
     script = scripts.resolve("tenant", script_id)
     assert script.entry is not None

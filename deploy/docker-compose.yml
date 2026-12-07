@@ -61,7 +61,10 @@ services:
   market:
     image: ${IMAGE_REGISTRY:-ghcr.io/joseph}/joseph-market-engine:${IMAGE_TAG:-latest}
     build:
-      context: ../joseph-market-engine
+      # The repository root: the image compiles the Rust built-in indicators
+      # from crates/ (joseph-market-engine/Dockerfile.dockerignore).
+      context: ..
+      dockerfile: joseph-market-engine/Dockerfile
       # Optional token for plugin requirements on a private git host.
       secrets: [plugin_git_token]
       args:

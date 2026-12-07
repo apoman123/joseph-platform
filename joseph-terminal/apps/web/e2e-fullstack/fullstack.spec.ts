@@ -135,8 +135,11 @@ test('engine studies and pivot levels reach the chart', async ({page}) => {
   expect(
     delta?.plots.find(p => p.name === 'Delta %')?.points.length
   ).toBeGreaterThan(0);
-  // The pivot points built-in draws the floor levels as labelled lines.
-  const pivots = byId.get('builtin:pivot_points');
+  // The pivot points built-in draws the floor levels as labelled lines. The
+  // default chart's builtin:pivot_points study moves to the OpenTern
+  // built-in that replaced it once the catalogue (with its aliases) loads.
+  const pivots =
+    byId.get('builtin:pivots_std') ?? byId.get('builtin:pivot_points');
   expect(pivots?.visuals?.some(v => v.kind === 'line')).toBe(true);
   // The data window shows the engine's Delta % under the crosshair.
   await page.getByTestId('indicators-menu').click();

@@ -37,32 +37,33 @@ const TOKEN: &str = "token-1";
 /// The DEMO perpetual.
 const BTC: &str = "mock:perp:BTCUSD";
 
-/// Returns the command that starts the Market service's Python, or None
-/// (failing under `JOSEPH_REQUIRE_PYTHON_COMPAT=1`) without one.
+/// Returns the command that starts the Market service's Python with the
+/// Python built-ins only (these tests exercise the scripts API on them;
+/// `scripts_goldens` covers the Rust built-ins), or None (failing under
+/// `JOSEPH_REQUIRE_PYTHON_COMPAT=1`) without one.
 fn python() -> Option<Vec<String>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let project = root.join("joseph-market-engine");
     let venv = project.join(".venv/bin/python");
+    let mut command = vec![
+        "env".to_owned(),
+        // `probe_hash` replaces this PYTHONPATH, so it stays second.
+        format!("PYTHONPATH={}", project.join("src").display()),
+        "JOSEPH_SCRIPT_RUST_BUILTINS=false".to_owned(),
+    ];
     if venv.is_file() {
-        return Some(vec![
-            "env".into(),
-            format!("PYTHONPATH={}", project.join("src").display()),
-            venv.display().to_string(),
-        ]);
+        command.push(venv.display().to_string());
+        return Some(command);
     }
     if Command::new("uv")
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success())
     {
-        return Some(vec![
-            "uv".into(),
-            "run".into(),
-            "--frozen".into(),
-            "--project".into(),
-            project.display().to_string(),
-            "python".into(),
-        ]);
+        let project = project.display().to_string();
+        command
+            .extend(["uv", "run", "--frozen", "--project", &project, "python"].map(str::to_owned));
+        return Some(command);
     }
     assert!(
         std::env::var("JOSEPH_REQUIRE_PYTHON_COMPAT").as_deref() != Ok("1"),

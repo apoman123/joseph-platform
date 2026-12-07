@@ -7,7 +7,7 @@
       "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -35,7 +35,17 @@
                 "name": "ema",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               },
               {
                 "study_id": "builtin:pivot_points",
@@ -45,7 +55,17 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -143,7 +163,7 @@
       "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -171,7 +191,17 @@
                 "name": "ema",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               },
               {
                 "study_id": "builtin:pivot_points",
@@ -181,7 +211,17 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -200,15 +240,13 @@
         "updated_at_ms": 1795252800000
       },
       "drawings": []
-    }
-  ],
-  "invalid": [
+    },
     {
       "format": "joseph.workspace-export",
-      "schema_version": 1,
+      "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -236,7 +274,69 @@
                 "name": "ema",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {
+                    "MA": {
+                      "visible": false,
+                      "width": 2,
+                      "plot_type": "step",
+                      "line_style": "dashed"
+                    }
+                  },
+                  "levels": {
+                    "Upper Band": {
+                      "visible": true,
+                      "value": 80,
+                      "color": "#787b86",
+                      "line_style": "dotted",
+                      "width": 1
+                    }
+                  },
+                  "fills": {
+                    "fill:a:b": {
+                      "visible": false,
+                      "color": "#2196f3",
+                      "opacity": 0.2
+                    }
+                  },
+                  "precision": 4,
+                  "scale_labels": false,
+                  "status_values": false,
+                  "status_inputs": true,
+                  "intervals": {
+                    "seconds": {
+                      "enabled": false,
+                      "from": 1,
+                      "to": 59
+                    },
+                    "minutes": {
+                      "enabled": true,
+                      "from": 1,
+                      "to": 59
+                    },
+                    "hours": {
+                      "enabled": true,
+                      "from": 1,
+                      "to": 24
+                    },
+                    "days": {
+                      "enabled": true,
+                      "from": 1,
+                      "to": 366
+                    },
+                    "weeks": {
+                      "enabled": true,
+                      "from": 1,
+                      "to": 52
+                    },
+                    "months": {
+                      "enabled": true,
+                      "from": 1,
+                      "to": 12
+                    }
+                  }
+                }
               },
               {
                 "study_id": "builtin:pivot_points",
@@ -246,7 +346,175 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              }
+            ],
+            "link_group": null,
+            "feed_mode": "AUTO",
+            "visible_range": null
+          }
+        ],
+        "favorites": {
+          "timeframes": [
+            "5m",
+            "1h"
+          ],
+          "instruments": []
+        },
+        "panels": {},
+        "updated_at_ms": 1795252800000
+      },
+      "drawings": [
+        {
+          "instrument_id": "mock:perp:BTCUSD",
+          "drawings": [
+            {
+              "schema_version": 1,
+              "drawing_id": "d-1",
+              "tool_id": "trendline",
+              "tool_version": 1,
+              "instrument_id": "mock:perp:BTCUSD",
+              "timeframe": null,
+              "anchors": [
+                {
+                  "time_ms": 1795252800000,
+                  "price": "94000"
+                },
+                {
+                  "time_ms": 1795260000000,
+                  "price": "95500"
+                }
+              ],
+              "style": {
+                "color": "#E66FD2",
+                "line_width": 1,
+                "line_style": "solid"
+              },
+              "text": null,
+              "props": {},
+              "locked": false,
+              "visible": true,
+              "z_index": 0,
+              "created_at_ms": 1795252800000,
+              "updated_at_ms": 1795252800000
+            },
+            {
+              "schema_version": 1,
+              "drawing_id": "d-2",
+              "tool_id": "removed-tool",
+              "tool_version": 1,
+              "instrument_id": "mock:perp:BTCUSD",
+              "timeframe": null,
+              "anchors": [
+                {
+                  "time_ms": 1795252800000,
+                  "price": "94000"
+                },
+                {
+                  "time_ms": 1795260000000,
+                  "price": "95500"
+                }
+              ],
+              "style": {
+                "color": "#E66FD2",
+                "line_width": 1,
+                "line_style": "solid"
+              },
+              "text": null,
+              "props": {},
+              "locked": false,
+              "visible": true,
+              "z_index": 0,
+              "created_at_ms": 1795252800000,
+              "updated_at_ms": 1795252800000
+            }
+          ],
+          "opaque": [
+            {
+              "schema_version": 3,
+              "drawing_id": "future",
+              "shape": "from a newer build"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "format": "joseph.workspace-export",
+      "schema_version": 1,
+      "exported_at_ms": 1795260000000,
+      "workspace": {
+        "schema_version": 3,
+        "workspace_id": "default",
+        "name": "My workspace",
+        "layout": "1",
+        "sync": {
+          "crosshair": true,
+          "instrument": false,
+          "timeframe": false,
+          "viewport": false
+        },
+        "active_chart_id": "chart-1",
+        "charts": [
+          {
+            "chart_id": "chart-1",
+            "instrument_id": "mock:perp:BTCUSD",
+            "timeframe": "5m",
+            "chart_type": "candles",
+            "price_scale": "linear",
+            "show_volume": true,
+            "studies": [
+              {
+                "study_id": "builtin:ema",
+                "script_id": "builtin:ema",
+                "version": 0,
+                "kind": "indicator",
+                "name": "ema",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              },
+              {
+                "study_id": "builtin:pivot_points",
+                "script_id": "builtin:pivot_points",
+                "version": 0,
+                "kind": "indicator",
+                "name": "pivot_points",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -271,7 +539,7 @@
       "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -299,7 +567,17 @@
                 "name": "ema",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               },
               {
                 "study_id": "builtin:pivot_points",
@@ -309,7 +587,17 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -340,7 +628,7 @@
       "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -368,7 +656,17 @@
                 "name": "ema",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               },
               {
                 "study_id": "builtin:pivot_points",
@@ -378,7 +676,17 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -439,7 +747,7 @@
       "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -467,7 +775,17 @@
                 "name": "ema",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               },
               {
                 "study_id": "builtin:pivot_points",
@@ -477,7 +795,17 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -513,7 +841,337 @@
       "schema_version": 2,
       "exported_at_ms": 1795260000000,
       "workspace": {
-        "schema_version": 2,
+        "schema_version": 3,
+        "workspace_id": "default",
+        "name": "My workspace",
+        "layout": "1",
+        "sync": {
+          "crosshair": true,
+          "instrument": false,
+          "timeframe": false,
+          "viewport": false
+        },
+        "active_chart_id": "chart-1",
+        "charts": [
+          {
+            "chart_id": "chart-1",
+            "instrument_id": "mock:perp:BTCUSD",
+            "timeframe": "5m",
+            "chart_type": "candles",
+            "price_scale": "linear",
+            "show_volume": true,
+            "studies": [
+              {
+                "study_id": "builtin:ema",
+                "script_id": "builtin:ema",
+                "version": 0,
+                "kind": "indicator",
+                "name": "ema",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              },
+              {
+                "study_id": "builtin:pivot_points",
+                "script_id": "builtin:pivot_points",
+                "version": 0,
+                "kind": "indicator",
+                "name": "pivot_points",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              }
+            ],
+            "link_group": null,
+            "feed_mode": "AUTO",
+            "visible_range": null
+          }
+        ],
+        "favorites": {
+          "timeframes": [
+            "5m",
+            "1h"
+          ],
+          "instruments": []
+        },
+        "panels": {},
+        "updated_at_ms": 1795252800000
+      },
+      "drawings": [
+        {
+          "instrument_id": "mock:perp:BTCUSD",
+          "drawings": [],
+          "opaque": [
+            "not an object"
+          ]
+        }
+      ]
+    },
+    {
+      "format": "joseph.workspace-export",
+      "schema_version": 2,
+      "exported_at_ms": 1795260000000,
+      "workspace": {
+        "schema_version": 3,
+        "workspace_id": "default",
+        "name": "My workspace",
+        "layout": "1",
+        "sync": {
+          "crosshair": true,
+          "instrument": false,
+          "timeframe": false,
+          "viewport": false
+        },
+        "active_chart_id": "chart-1",
+        "charts": [
+          {
+            "chart_id": "chart-1",
+            "instrument_id": "mock:perp:BTCUSD",
+            "timeframe": "5m",
+            "chart_type": "candles",
+            "price_scale": "linear",
+            "show_volume": true,
+            "studies": [
+              {
+                "study_id": "builtin:ema",
+                "script_id": "Not a script id!",
+                "version": 0,
+                "kind": "indicator",
+                "name": "ema",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              },
+              {
+                "study_id": "builtin:pivot_points",
+                "script_id": "builtin:pivot_points",
+                "version": 0,
+                "kind": "indicator",
+                "name": "pivot_points",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              }
+            ],
+            "link_group": null,
+            "feed_mode": "AUTO",
+            "visible_range": null
+          }
+        ],
+        "favorites": {
+          "timeframes": [
+            "5m",
+            "1h"
+          ],
+          "instruments": []
+        },
+        "panels": {},
+        "updated_at_ms": 1795252800000
+      },
+      "drawings": []
+    },
+    {
+      "format": "joseph.workspace-export",
+      "schema_version": 2,
+      "exported_at_ms": 1795260000000,
+      "workspace": {
+        "schema_version": 3,
+        "workspace_id": "default",
+        "name": "My workspace",
+        "layout": "1",
+        "sync": {
+          "crosshair": true,
+          "instrument": false,
+          "timeframe": false,
+          "viewport": false
+        },
+        "active_chart_id": "chart-1",
+        "charts": [
+          {
+            "chart_id": "chart-1",
+            "instrument_id": "mock:perp:BTCUSD",
+            "timeframe": "5m",
+            "chart_type": "candles",
+            "price_scale": "linear",
+            "show_volume": true,
+            "studies": [
+              {
+                "study_id": "builtin:ema",
+                "script_id": "builtin:ema",
+                "version": 0,
+                "kind": "indicator",
+                "name": "ema",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": 9,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              },
+              {
+                "study_id": "builtin:pivot_points",
+                "script_id": "builtin:pivot_points",
+                "version": 0,
+                "kind": "indicator",
+                "name": "pivot_points",
+                "visible": true,
+                "inputs": {},
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
+              }
+            ],
+            "link_group": null,
+            "feed_mode": "AUTO",
+            "visible_range": null
+          }
+        ],
+        "favorites": {
+          "timeframes": [
+            "5m",
+            "1h"
+          ],
+          "instruments": []
+        },
+        "panels": {},
+        "updated_at_ms": 1795252800000
+      },
+      "drawings": [
+        {
+          "instrument_id": "mock:perp:BTCUSD",
+          "drawings": [
+            {
+              "schema_version": 1,
+              "drawing_id": "d-1",
+              "tool_id": "trendline",
+              "tool_version": 1,
+              "instrument_id": "mock:perp:BTCUSD",
+              "timeframe": null,
+              "anchors": [
+                {
+                  "time_ms": 1795252800000,
+                  "price": "94000"
+                },
+                {
+                  "time_ms": 1795260000000,
+                  "price": "95500"
+                }
+              ],
+              "style": {
+                "color": "#E66FD2",
+                "line_width": 1,
+                "line_style": "solid"
+              },
+              "text": null,
+              "props": {},
+              "locked": false,
+              "visible": true,
+              "z_index": 0,
+              "created_at_ms": 1795252800000,
+              "updated_at_ms": 1795252800000
+            },
+            {
+              "schema_version": 1,
+              "drawing_id": "d-2",
+              "tool_id": "removed-tool",
+              "tool_version": 1,
+              "instrument_id": "mock:perp:BTCUSD",
+              "timeframe": null,
+              "anchors": [
+                {
+                  "time_ms": 1795252800000,
+                  "price": "94000"
+                },
+                {
+                  "time_ms": 1795260000000,
+                  "price": "95500"
+                }
+              ],
+              "style": {
+                "color": "#E66FD2",
+                "line_width": 1,
+                "line_style": "solid"
+              },
+              "text": null,
+              "props": {},
+              "locked": false,
+              "visible": true,
+              "z_index": 0,
+              "created_at_ms": 1795252800000,
+              "updated_at_ms": 1795252800000
+            }
+          ],
+          "opaque": [
+            {
+              "schema_version": 3,
+              "drawing_id": "future",
+              "shape": "from a newer build"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "format": "joseph.workspace-export",
+      "schema_version": 2,
+      "exported_at_ms": 1795260000000,
+      "workspace": {
+        "schema_version": 3,
         "workspace_id": "default",
         "name": "My workspace",
         "layout": "1",
@@ -551,7 +1209,17 @@
                 "name": "pivot_points",
                 "visible": true,
                 "inputs": {},
-                "colors": {}
+                "colors": {},
+                "style": {
+                  "plots": {},
+                  "levels": {},
+                  "fills": {},
+                  "precision": null,
+                  "scale_labels": true,
+                  "status_values": true,
+                  "status_inputs": true,
+                  "intervals": null
+                }
               }
             ],
             "link_group": null,
@@ -572,75 +1240,77 @@
       "drawings": [
         {
           "instrument_id": "mock:perp:BTCUSD",
-          "drawings": [],
+          "drawings": [
+            {
+              "schema_version": 1,
+              "drawing_id": "d-1",
+              "tool_id": "trendline",
+              "tool_version": 1,
+              "instrument_id": "mock:perp:BTCUSD",
+              "timeframe": null,
+              "anchors": [
+                {
+                  "time_ms": 1795252800000,
+                  "price": "94000"
+                },
+                {
+                  "time_ms": 1795260000000,
+                  "price": "95500"
+                }
+              ],
+              "style": {
+                "color": "#E66FD2",
+                "line_width": 1,
+                "line_style": "solid"
+              },
+              "text": null,
+              "props": {},
+              "locked": false,
+              "visible": true,
+              "z_index": 0,
+              "created_at_ms": 1795252800000,
+              "updated_at_ms": 1795252800000
+            },
+            {
+              "schema_version": 1,
+              "drawing_id": "d-2",
+              "tool_id": "removed-tool",
+              "tool_version": 1,
+              "instrument_id": "mock:perp:BTCUSD",
+              "timeframe": null,
+              "anchors": [
+                {
+                  "time_ms": 1795252800000,
+                  "price": "94000"
+                },
+                {
+                  "time_ms": 1795260000000,
+                  "price": "95500"
+                }
+              ],
+              "style": {
+                "color": "#E66FD2",
+                "line_width": 1,
+                "line_style": "solid"
+              },
+              "text": null,
+              "props": {},
+              "locked": false,
+              "visible": true,
+              "z_index": 0,
+              "created_at_ms": 1795252800000,
+              "updated_at_ms": 1795252800000
+            }
+          ],
           "opaque": [
-            "not an object"
+            {
+              "schema_version": 3,
+              "drawing_id": "future",
+              "shape": "from a newer build"
+            }
           ]
         }
       ]
-    },
-    {
-      "format": "joseph.workspace-export",
-      "schema_version": 2,
-      "exported_at_ms": 1795260000000,
-      "workspace": {
-        "schema_version": 2,
-        "workspace_id": "default",
-        "name": "My workspace",
-        "layout": "1",
-        "sync": {
-          "crosshair": true,
-          "instrument": false,
-          "timeframe": false,
-          "viewport": false
-        },
-        "active_chart_id": "chart-1",
-        "charts": [
-          {
-            "chart_id": "chart-1",
-            "instrument_id": "mock:perp:BTCUSD",
-            "timeframe": "5m",
-            "chart_type": "candles",
-            "price_scale": "linear",
-            "show_volume": true,
-            "studies": [
-              {
-                "study_id": "builtin:ema",
-                "script_id": "Not a script id!",
-                "version": 0,
-                "kind": "indicator",
-                "name": "ema",
-                "visible": true,
-                "inputs": {},
-                "colors": {}
-              },
-              {
-                "study_id": "builtin:pivot_points",
-                "script_id": "builtin:pivot_points",
-                "version": 0,
-                "kind": "indicator",
-                "name": "pivot_points",
-                "visible": true,
-                "inputs": {},
-                "colors": {}
-              }
-            ],
-            "link_group": null,
-            "feed_mode": "AUTO",
-            "visible_range": null
-          }
-        ],
-        "favorites": {
-          "timeframes": [
-            "5m",
-            "1h"
-          ],
-          "instruments": []
-        },
-        "panels": {},
-        "updated_at_ms": 1795252800000
-      },
-      "drawings": []
     }
   ]
 }

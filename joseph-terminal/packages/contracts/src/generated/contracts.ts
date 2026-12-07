@@ -401,6 +401,8 @@ export type ScriptId1 = string;
  */
 export type SubscriptionIds1 = string[];
 export type Version1 = number;
+export type Dropped = string[];
+export type ScriptId2 = string;
 export type Group = string;
 export type Maximum = number | null;
 export type Minimum = number | null;
@@ -420,7 +422,7 @@ export type Origin = 'builtin' | 'plugin';
 export type Overlay = boolean;
 export type Package = string | null;
 export type PackageVersion = string | null;
-export type ScriptId2 = string;
+export type ScriptId3 = string;
 export type ShortTitle = string;
 export type Source = string | null;
 export type SourceAvailable = boolean;
@@ -488,7 +490,7 @@ export type Kind1 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Modules = number;
 export type Name1 = string;
 export type Path1 = string;
-export type ScriptId3 = string | null;
+export type ScriptId4 = string | null;
 export type Status = 'created' | 'updated' | 'unchanged' | 'failed';
 export type Version2 = number | null;
 export type Group2 = string;
@@ -498,7 +500,7 @@ export type Options1 = JsonValue[] | null;
 export type Step1 = number | null;
 export type Title3 = string;
 export type Tooltip1 = string;
-export type ScriptId4 = string;
+export type ScriptId5 = string;
 export type Version3 = number;
 export type Color = string | null;
 export type TimeMs = number;
@@ -508,9 +510,9 @@ export type Name2 = string;
  * @maxItems 5000
  */
 export type Points = PlotPoint[];
-export type ScriptId5 = string;
-export type Version4 = number | null;
 export type ScriptId6 = string;
+export type Version4 = number | null;
+export type ScriptId7 = string;
 export type SourceHash2 = string;
 export type Title4 = string;
 export type Version5 = number;
@@ -605,7 +607,7 @@ export type Matches = {
   [k: string]: JsonValue | undefined;
 }[];
 export type Scanned = number;
-export type ScriptId7 = string;
+export type ScriptId8 = string;
 export type SourceHash3 = string;
 export type Status1 =
   'pending' | 'running' | 'complete' | 'failed' | 'cancelled';
@@ -924,9 +926,9 @@ export type Overlay1 = boolean;
 /**
  * @maxItems 64
  */
-export type Plots = PlotSeries[];
+export type Plots1 = PlotSeries[];
 export type PositionSize = number;
-export type ScriptId8 = string;
+export type ScriptId9 = string;
 export type SourceHash4 = string;
 export type Tf = string;
 export type Direction1 = 'LONG' | 'SHORT';
@@ -947,10 +949,10 @@ export type Version8 = number;
  * @maxItems 500
  */
 export type Visuals = ScriptVisual[];
-export type ScriptId9 = string;
+export type ScriptId10 = string;
 export type Index = number;
 export type BaseEtag = string | null;
-export type ScriptId10 = string;
+export type ScriptId11 = string;
 export type Version9 = number | null;
 export type Results = ScriptBatchEntry[];
 export type CommissionBps = number;
@@ -1170,7 +1172,7 @@ export type Tf1 = Timeframe | 'auto';
 export type TfInput = string;
 export type Unless = '' | 'quote_turnover' | 'trade_count' | 'taker_buy_volume';
 export type UnlessInput = string;
-export type ScriptId11 = string;
+export type ScriptId12 = string;
 export type ShortTitle1 = string;
 export type Source3 = string;
 export type CommissionBps1 = number;
@@ -1215,7 +1217,7 @@ export type Periods1 =
   | ['1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
-export type ScriptId12 = string;
+export type ScriptId13 = string;
 export type ShortTitle2 = string;
 export type Source4 = string;
 export type SourceHash5 = string;
@@ -1442,7 +1444,7 @@ export type LastCheckedMs1 = number | null;
 export type LastError2 = string | null;
 export type Mode = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
 export type Name6 = string;
-export type ScriptId13 = string;
+export type ScriptId14 = string;
 export type SourceHash6 = string;
 export type State = 'ACTIVE' | 'PAUSED';
 export type StrategyVersionId = string;
@@ -1664,7 +1666,7 @@ export type InstrumentIds1 =
       string,
     ];
 export type Mode1 = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
-export type ScriptId14 = string;
+export type ScriptId15 = string;
 export type Version14 = number | null;
 export type Activations = StrategyActivation[];
 export type ForwardingEnabled = boolean;
@@ -3017,6 +3019,54 @@ export interface Inputs1 {
   [k: string]: JsonValue | undefined;
 }
 /**
+ * A retired catalog id, or retired inputs of an id, that still resolve.
+ *
+ * The engine runs the retired id as ``script_id`` with translated inputs;
+ * the terminal rewrites saved studies the same way and moves retired
+ * style inputs into the study's plot colors and level values.
+ *
+ * Attributes:
+ *     script_id: Catalog id the alias runs.
+ *     inputs: Retired input name to the target's input name.
+ *     values: Retired input name to a map from retired text values to the
+ *         target's values, applied before the rename.
+ *     colors: Retired color input to the target plot it colors.
+ *     levels: Retired level input to the target level whose value it sets.
+ *     plots: Retired plot name to the target's plot name.
+ *     dropped: Retired inputs the target has no use for.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "CatalogAlias".
+ */
+export interface CatalogAlias {
+  colors: Colors;
+  dropped: Dropped;
+  inputs: Inputs2;
+  levels: Levels;
+  plots: Plots;
+  script_id: ScriptId2;
+  values: Values;
+}
+export interface Colors {
+  [k: string]: string | undefined;
+}
+export interface Inputs2 {
+  [k: string]: string | undefined;
+}
+export interface Levels {
+  [k: string]: string | undefined;
+}
+export interface Plots {
+  [k: string]: string | undefined;
+}
+export interface Values {
+  [k: string]:
+    | {
+        [k: string]: JsonValue | undefined;
+      }
+    | undefined;
+}
+/**
  * A declared input of a built-in or plugin script.
  *
  * Attributes:
@@ -3049,13 +3099,18 @@ export interface CatalogInput {
  * Attributes:
  *     scripts: Scripts in catalog order.
  *     failures: Plugin entry points that failed to load, with reasons.
+ *     aliases: Retired catalog ids that still resolve, by retired id.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "CatalogList".
  */
 export interface CatalogList {
+  aliases?: Aliases;
   failures: Failures;
   scripts: Scripts;
+}
+export interface Aliases {
+  [k: string]: CatalogAlias | undefined;
 }
 /**
  * A built-in or installed plugin script that the engine runs in process.
@@ -3086,7 +3141,7 @@ export interface CatalogScript {
   category: Category;
   description: Description;
   enabled: Enabled2;
-  inputs: Inputs2;
+  inputs: Inputs3;
   kind: Kind;
   metrics?: Metrics;
   origin: Origin;
@@ -3094,14 +3149,14 @@ export interface CatalogScript {
   package: Package;
   package_version: PackageVersion;
   requests: Requests;
-  script_id: ScriptId2;
+  script_id: ScriptId3;
   short_title: ShortTitle;
   source?: Source;
   source_available: SourceAvailable;
   source_hash: SourceHash1;
   title: Title2;
 }
-export interface Inputs2 {
+export interface Inputs3 {
   [k: string]: CatalogInput | undefined;
 }
 export interface Requests {
@@ -3353,7 +3408,7 @@ export interface ImportedScript {
   modules?: Modules;
   name: Name1;
   path: Path1;
-  script_id?: ScriptId3;
+  script_id?: ScriptId4;
   status: Status;
   version?: Version2;
 }
@@ -3394,7 +3449,7 @@ export interface InputSpec {
  * via the `definition` "LibraryRef".
  */
 export interface LibraryRef {
-  script_id: ScriptId4;
+  script_id: ScriptId5;
   version: Version3;
 }
 /**
@@ -3440,11 +3495,11 @@ export interface PlotSeries {
  * via the `definition` "ScanCondition".
  */
 export interface ScanCondition {
-  inputs?: Inputs3;
-  script_id: ScriptId5;
+  inputs?: Inputs4;
+  script_id: ScriptId6;
   version?: Version4;
 }
-export interface Inputs3 {
+export interface Inputs4 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -3461,13 +3516,13 @@ export interface Inputs3 {
  * via the `definition` "ScanConditionPin".
  */
 export interface ScanConditionPin {
-  inputs?: Inputs4;
-  script_id: ScriptId6;
+  inputs?: Inputs5;
+  script_id: ScriptId7;
   source_hash: SourceHash2;
   title: Title4;
   version: Version5;
 }
-export interface Inputs4 {
+export interface Inputs5 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -3496,7 +3551,7 @@ export interface Inputs4 {
 export interface ScanInput {
   conditions?: Conditions;
   history_bars?: HistoryBars2;
-  inputs?: Inputs5;
+  inputs?: Inputs6;
   market_type?: MarketType | null;
   max_symbols?: MaxSymbols;
   metrics?: Metrics2;
@@ -3506,7 +3561,7 @@ export interface ScanInput {
   venue?: Venue | null;
   version?: Version6;
 }
-export interface Inputs5 {
+export interface Inputs6 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -3542,7 +3597,7 @@ export interface ScanJob {
   job_id: JobId1;
   matches?: Matches;
   scanned?: Scanned;
-  script_id: ScriptId7;
+  script_id: ScriptId8;
   source_hash: SourceHash3;
   status: Status1;
   total?: Total;
@@ -3595,7 +3650,7 @@ export interface ScriptBatchEntry {
   etag?: Etag;
   patch?: Patch;
   result?: ScriptResult | null;
-  script_id: ScriptId9;
+  script_id: ScriptId10;
 }
 /**
  * Reproducible plots and optional simulated strategy performance.
@@ -3655,9 +3710,9 @@ export interface ScriptResult {
   orders?: Orders;
   overlay: Overlay1;
   plot_styles?: PlotStyles;
-  plots: Plots;
+  plots: Plots1;
   position_size?: PositionSize;
-  script_id: ScriptId8;
+  script_id: ScriptId9;
   source_hash: SourceHash4;
   tf: Tf;
   trades?: Trades;
@@ -3808,11 +3863,11 @@ export interface ScriptBatchFrame {
  */
 export interface ScriptBatchItem {
   base_etag?: BaseEtag;
-  inputs?: Inputs6;
-  script_id: ScriptId10;
+  inputs?: Inputs7;
+  script_id: ScriptId11;
   version?: Version9;
 }
-export interface Inputs6 {
+export interface Inputs7 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -3844,7 +3899,7 @@ export interface ScriptBatchRun {
   from_ms?: FromMs;
   include_open?: IncludeOpen;
   initial_equity?: InitialEquity;
-  inputs?: Inputs7;
+  inputs?: Inputs8;
   instrument_id: InstrumentId5;
   limit?: Limit1;
   runs: Runs;
@@ -3854,7 +3909,7 @@ export interface ScriptBatchRun {
   version?: Version10;
   window_from_ms?: WindowFromMs;
 }
-export interface Inputs7 {
+export interface Inputs8 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -3923,7 +3978,7 @@ export interface ScriptInput {
   defaults?: Defaults1;
   description?: Description1;
   expected_version?: ExpectedVersion;
-  inputs?: Inputs8;
+  inputs?: Inputs9;
   kind: Kind4;
   libraries?: Libraries;
   metrics?: Metrics4;
@@ -3933,14 +3988,14 @@ export interface ScriptInput {
   overlay?: Overlay2;
   periods?: Periods;
   requests?: Requests1;
-  script_id: ScriptId11;
+  script_id: ScriptId12;
   short_title?: ShortTitle1;
   source: Source3;
 }
 export interface Defaults1 {
   [k: string]: JsonValue | undefined;
 }
-export interface Inputs8 {
+export interface Inputs9 {
   [k: string]: InputSpec | undefined;
 }
 export interface Libraries {
@@ -4010,7 +4065,7 @@ export interface ScriptRun {
   from_ms?: FromMs1;
   include_open?: IncludeOpen1;
   initial_equity?: InitialEquity1;
-  inputs?: Inputs9;
+  inputs?: Inputs10;
   instrument_id: InstrumentId7;
   limit?: Limit3;
   slippage_bps?: SlippageBps1;
@@ -4019,7 +4074,7 @@ export interface ScriptRun {
   version?: Version11;
   window_from_ms?: WindowFromMs1;
 }
-export interface Inputs9 {
+export interface Inputs10 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -4040,7 +4095,7 @@ export interface ScriptVersion {
   defaults?: Defaults2;
   description?: Description2;
   expected_version?: ExpectedVersion1;
-  inputs?: Inputs10;
+  inputs?: Inputs11;
   kind: Kind5;
   libraries?: Libraries1;
   metrics?: Metrics5;
@@ -4050,7 +4105,7 @@ export interface ScriptVersion {
   overlay?: Overlay3;
   periods?: Periods1;
   requests?: Requests2;
-  script_id: ScriptId12;
+  script_id: ScriptId13;
   short_title?: ShortTitle2;
   source: Source4;
   source_hash: SourceHash5;
@@ -4059,7 +4114,7 @@ export interface ScriptVersion {
 export interface Defaults2 {
   [k: string]: JsonValue | undefined;
 }
-export interface Inputs10 {
+export interface Inputs11 {
   [k: string]: InputSpec | undefined;
 }
 export interface Libraries1 {
@@ -4104,14 +4159,14 @@ export interface StrategyActivation {
   created_at_ms: CreatedAtMs3;
   emitted?: Emitted1;
   history_bars?: HistoryBars3;
-  inputs?: Inputs11;
+  inputs?: Inputs12;
   instrument_ids: InstrumentIds;
   instruments?: Instruments;
   last_checked_ms?: LastCheckedMs1;
   last_error?: LastError2;
   mode?: Mode;
   name: Name6;
-  script_id: ScriptId13;
+  script_id: ScriptId14;
   source_hash: SourceHash6;
   state: State;
   strategy_version_id: StrategyVersionId;
@@ -4119,7 +4174,7 @@ export interface StrategyActivation {
   updated_at_ms: UpdatedAtMs;
   version?: Version13;
 }
-export interface Inputs11 {
+export interface Inputs12 {
   [k: string]: JsonValue | undefined;
 }
 export interface Instruments {
@@ -4147,14 +4202,14 @@ export interface Instruments {
 export interface StrategyActivationInput {
   channels?: Channels1;
   history_bars?: HistoryBars4;
-  inputs?: Inputs12;
+  inputs?: Inputs13;
   instrument_ids: InstrumentIds1;
   mode?: Mode1;
-  script_id: ScriptId14;
+  script_id: ScriptId15;
   tf: Timeframe;
   version?: Version14;
 }
-export interface Inputs12 {
+export interface Inputs13 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -4482,6 +4537,126 @@ export interface DrawingCollection {
   drawings: DrawingDocument[];
 }
 /**
+ * User overrides of one plot of a study, by plot name; omitted fields keep the script's style. The plot color is in StudyState.colors.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyPlotStyle".
+ */
+export interface StudyPlotStyle {
+  /**
+   * Whether the plot is painted.
+   */
+  visible?: boolean;
+  /**
+   * Line width in pixels.
+   */
+  width?: number;
+  /**
+   * How the values are drawn.
+   */
+  plot_type?:
+    'line' | 'step' | 'area' | 'histogram' | 'columns' | 'circles' | 'crosses';
+  line_style?: 'solid' | 'dashed' | 'dotted';
+}
+/**
+ * User overrides of one horizontal level (hline) of a study, by level name; omitted fields keep the script's level.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyLevelStyle".
+ */
+export interface StudyLevelStyle {
+  visible?: boolean;
+  /**
+   * Level value on the study's scale.
+   */
+  value?: number;
+  color?: string;
+  line_style?: 'solid' | 'dashed' | 'dotted';
+  width?: number;
+}
+/**
+ * User overrides of one fill of a study, by fill id; omitted fields keep the script's fill.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyFillStyle".
+ */
+export interface StudyFillStyle {
+  visible?: boolean;
+  color?: string;
+  opacity?: number;
+}
+/**
+ * Whether a study shows on the intervals of one unit, and from which to which count (both inclusive).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyIntervalRange".
+ */
+export interface StudyIntervalRange {
+  enabled: boolean;
+  from: number;
+  to: number;
+}
+/**
+ * Chart intervals a study shows on, per unit (1s..30s are seconds, 1m..45m minutes, 1h..12h hours, 1d days, 1w weeks, 1M months).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyIntervals".
+ */
+export interface StudyIntervals {
+  seconds: StudyIntervalRange;
+  minutes: StudyIntervalRange;
+  hours: StudyIntervalRange;
+  days: StudyIntervalRange;
+  weeks: StudyIntervalRange;
+  months: StudyIntervalRange;
+}
+/**
+ * Presentation of a study beyond its inputs: plot, level and fill overrides by name, value precision, price-scale labels, status-line contents and the intervals it shows on.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyStyle".
+ */
+export interface StudyStyle {
+  /**
+   * Overrides by plot name.
+   */
+  plots: {
+    [k: string]: StudyPlotStyle | undefined;
+  };
+  /**
+   * Overrides by level name.
+   */
+  levels: {
+    [k: string]: StudyLevelStyle | undefined;
+  };
+  /**
+   * Overrides by fill id.
+   */
+  fills: {
+    [k: string]: StudyFillStyle | undefined;
+  };
+  /**
+   * Decimals of the study's values; null keeps the default.
+   */
+  precision: number | null;
+  /**
+   * Label each plot's last value on the price scale.
+   */
+  scale_labels: boolean;
+  /**
+   * Show plot values in the legend (status line).
+   */
+  status_values: boolean;
+  /**
+   * Show input values in the legend (status line).
+   */
+  status_inputs: boolean;
+  /**
+   * Intervals the study shows on; null shows it on every interval.
+   */
+  intervals: StudyIntervals | null;
+}
+/**
  * One study on a chart: a built-in, plugin or owned script instance with its inputs. Built-in and plugin scripts use version 0; owned scripts pin an immutable version.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -4513,6 +4688,7 @@ export interface StudyState {
   colors: {
     [k: string]: string | undefined;
   };
+  style: StudyStyle;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -4571,7 +4747,7 @@ export interface SyncOptions {
  * via the `definition` "WorkspaceDocument".
  */
 export interface WorkspaceDocument {
-  schema_version: 2;
+  schema_version: 3;
   workspace_id: string;
   name: string;
   layout: LayoutId;
@@ -4613,7 +4789,7 @@ export interface WorkspaceExportDrawings {
   opaque?: {}[];
 }
 /**
- * Workspace export file, format version 2: the workspace document plus the drawings of its instruments. Import also accepts a plain WorkspaceDocument (export format 1, no drawings) and the V4 starter shape (format 0), migrated step by step; schema v1 documents are migrated to v2 (indicator layers and attached scripts become studies); drawings of unknown tools are kept.
+ * Workspace export file, format version 2: the workspace document plus the drawings of its instruments. Import also accepts a plain WorkspaceDocument (export format 1, no drawings) and the V4 starter shape (format 0), migrated step by step; schema v1 documents are migrated to v2 (indicator layers and attached scripts become studies) and v2 documents to v3 (studies gain their style); drawings of unknown tools are kept.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "WorkspaceExport".

@@ -4,18 +4,26 @@
 """Catalog wrappers of the Rust built-in indicators.
 
 ``classes`` generates one ``joseph_script.Indicator`` subclass per Rust
-built-in, with ``ID = "rust-<id>"`` (catalog id ``builtin:rust-<id>``), so
-the 102 Rust built-ins sit beside the existing Python built-ins without
-taking their ids. Each wrapper declares the Rust spec's inputs, feeds bars
+built-in, with the OpenTern registry ID as its ``ID`` (catalog id
+``builtin:<id>``), OpenTern's name, category and default inputs, plots,
+levels and fills. Each wrapper declares the Rust spec's inputs, feeds bars
 to a ``joseph_script.ta.Stream`` and publishes its plots, levels, fills and
-drawings through the script context. The catalog loads them only when
-``JOSEPH_SCRIPT_RUST_BUILTINS`` is on and the ``rust`` extra is installed.
+drawings through the script context. The catalog loads them unless
+``JOSEPH_SCRIPT_RUST_BUILTINS`` is off, when the ``rust`` extension is
+installed (the default image ships it).
+
+Four Python built-ins share an OpenTern ID (``sma``, ``ema``, ``rsi``,
+``atr``) and two are superseded under another ID (``bollinger_bands`` by
+``bb``, ``pivot_points`` by ``pivots_std``); ``aliases`` maps their ids and
+inputs, and the ``builtin:rust-<id>`` ids of the earlier opt-in catalog,
+onto the wrappers, so saved studies keep running.
 """
 
 from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from typing import Any
@@ -27,20 +35,69 @@ from joseph_script import ta
 if TYPE_CHECKING:
     from joseph.scripts import worker
 
-ID_PREFIX = "rust-"
-"""Prefix of the wrappers' ``ID`` before the Rust registry ID."""
+RETIRED_PREFIX = "rust-"
+"""Prefix of the retired opt-in ids, ``builtin:rust-<id>``."""
 
 CATEGORIES = {
     "moving_average": "Moving averages",
-    "bands": "Bands",
+    "bands": "Bands and channels",
     "trend": "Trend",
     "oscillator": "Oscillators",
     "volatility": "Volatility",
     "volume": "Volume",
-    "drawing": "Drawings",
-    "chart": "Charts",
 }
-"""Catalog section of each Rust category."""
+"""Catalog section of each Rust category, as OpenTern's dialog names it."""
+
+LEGACY: dict[str, dict[str, Any]] = {
+    "sma": {
+        "script_id": "sma",
+        "colors": {"color": "MA"},
+        "plots": {"SMA": "MA"},
+    },
+    "ema": {
+        "script_id": "ema",
+        "colors": {"color": "MA"},
+        "plots": {"EMA": "MA"},
+    },
+    "rsi": {
+        "script_id": "rsi",
+        "colors": {"color": "RSI"},
+        "levels": {
+            "upper": "Upper Band",
+            "middle": "Middle Band",
+            "lower": "Lower Band",
+        },
+    },
+    "atr": {"script_id": "atr", "colors": {"color": "ATR"}},
+    "bollinger_bands": {
+        "script_id": "bb",
+        "colors": {
+            "basis_color": "Basis",
+            "upper_color": "Upper",
+            "lower_color": "Lower",
+        },
+        "dropped": ["fill_color"],
+    },
+    "pivot_points": {
+        "script_id": "pivots_std",
+        "inputs": {
+            "period": "tf",
+            "pivots_back": "back",
+            "show_labels": "labels",
+        },
+        "values": {
+            "period": {
+                "auto": "Auto",
+                "1d": "Daily",
+                "1w": "Weekly",
+                "1M": "Monthly",
+            }
+        },
+        "dropped": ["pivot_color", "resistance_color", "support_color"],
+    },
+}
+"""Superseded Python built-ins by ID: the Rust ID they run and how their
+inputs, style inputs and plot names map (``catalog.Alias`` fields)."""
 
 PLOT_STYLES = {
     "line": "line",
@@ -442,7 +499,7 @@ def wrapper(spec: Mapping[str, Any], identity: str) -> type[RustIndicator]:
         "__module__": __name__,
         "__qualname__": name,
         "__doc__": f"Runs the Rust built-in ``{indicator_id}``.",
-        "ID": f"{ID_PREFIX}{indicator_id}",
+        "ID": indicator_id,
         "TITLE": str(spec["name"]),
         "SHORT_TITLE": str(spec["short_name"]),
         "DESCRIPTION": (
@@ -478,3 +535,26 @@ def classes() -> list[type]:
         for spec in ta.specs()
         if not needs_second_symbol(spec)
     ]
+
+
+def aliases(ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """Lists the retired IDs that resolve to the generated wrappers.
+
+    Args:
+        ids: IDs of the wrappers that loaded.
+
+    Returns:
+        Retired ID to its ``catalog.Alias`` fields: ``rust-<id>`` for every
+        wrapper, and each superseded Python built-in whose target loaded.
+    """
+    loaded = set(ids)
+    retired: dict[str, dict[str, Any]] = {
+        f"{RETIRED_PREFIX}{indicator_id}": {"script_id": indicator_id}
+        for indicator_id in sorted(loaded)
+    }
+    retired.update(
+        (legacy_id, alias)
+        for legacy_id, alias in LEGACY.items()
+        if alias["script_id"] in loaded
+    )
+    return retired

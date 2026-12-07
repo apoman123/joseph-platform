@@ -120,7 +120,10 @@ def _bars(closes: list[float]) -> list[dict[str, Any]]:
 
 def test_builtins_are_valid_tenant_source() -> None:
     """Every built-in is one role subclass whose public source validates."""
-    built = catalog.build(catalog.CatalogConfig(packages="none"))
+    # The Rust wrappers share one generated module; tenants cannot run it.
+    built = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False)
+    )
     assert built.entries(), "the platform ships built-in scripts"
     for entry in built.entries():
         assert entry.origin == "builtin"

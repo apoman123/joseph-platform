@@ -69,15 +69,17 @@ pub fn category_title(category: Category) -> &'static str {
         Category::Oscillator => "Oscillators",
         Category::Volatility => "Volatility",
         Category::Volume => "Volume",
-        Category::Drawing => "Drawn studies",
-        Category::Chart => "Charts",
     }
 }
 
+/// IDs of the studies rendered as their own chart (seasonality tables),
+/// which this shell does not draw.
+const OWN_CHART: [&str; 1] = ["seasonality"];
+
 /// Returns whether `builtin` can be drawn on a chart: studies rendered as
-/// their own chart (seasonality tables) are left out.
+/// their own chart are left out.
 fn chartable(builtin: &Builtin) -> bool {
-    builtin.spec.category != Category::Chart
+    !OWN_CHART.contains(&builtin.spec.id)
 }
 
 /// Returns the chartable built-ins matching `query`: every whitespace
@@ -200,7 +202,7 @@ mod tests {
     fn searches_the_registry() {
         let all = search("");
         assert!(all.len() >= 100, "{}", all.len());
-        assert!(all.iter().all(|b| b.spec.category != Category::Chart));
+        assert!(all.iter().all(|b| b.spec.id != "seasonality"));
         let ema = search("exponential");
         assert!(ema.iter().any(|b| b.spec.id == "ema"));
         assert!(search("RSI").iter().any(|b| b.spec.id == "rsi"));

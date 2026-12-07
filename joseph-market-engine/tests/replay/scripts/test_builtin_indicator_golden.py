@@ -518,7 +518,9 @@ def test_every_builtin_indicator_has_scenarios() -> None:
     for path in SCENARIOS:
         plugin_id = json.loads(path.read_text(encoding="utf-8"))["plugin_id"]
         counts[plugin_id] = counts.get(plugin_id, 0) + 1
-    built = catalog.build(catalog.CatalogConfig(packages="none"))
+    built = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False)
+    )
     ids = {
         entry.script_id.removeprefix("builtin:")
         for entry in built.entries("indicator")

@@ -4,11 +4,22 @@
  * SPDX-License-Identifier: MIT
  */
 
-/** @fileoverview Resolving migrated plugin layers through the catalog. */
+/**
+ * @fileoverview Resolving migrated plugin layers and retired catalog ids
+ * through the catalog, and the indicator dialog's sections and search.
+ */
 
 import type {CatalogScript} from '@joseph/contracts';
+import {createChartState} from '@joseph/terminal-shell';
 import {describe, expect, it} from 'vitest';
-import {isLegacyPlaceholder, legacyPluginEntry} from './study-catalog';
+import {
+  aliasedStudy,
+  catalogStudy,
+  groupByCategory,
+  isLegacyPlaceholder,
+  legacyPluginEntry,
+  matchesStudySearch,
+} from './study-catalog';
 
 /**
  * Builds a minimal catalog entry.
@@ -69,5 +80,82 @@ describe('legacy plugin layers', () => {
     expect(legacyPluginEntry(catalog, {script_id: 'builtin:zones'})).toBe(
       undefined
     );
+  });
+});
+
+describe('catalog aliases and sections', () => {
+  it('rewrites a study of a retired id and names it after its target', () => {
+    const bb = {
+      ...entry('builtin:bb', 'builtin'),
+      short_title: 'BB',
+      inputs: {
+        length: {
+          default: 20,
+          title: 'Length',
+          minimum: 1,
+          maximum: 5000,
+          options: null,
+          step: 1,
+          group: '',
+          tooltip: '',
+        },
+      },
+    };
+    const study = {
+      ...catalogStudy(createChartState('c', 'mock:perp:BTCUSD', '5m'), bb),
+      study_id: 'builtin:bollinger_bands',
+      script_id: 'builtin:bollinger_bands',
+      inputs: {length: 30, basis_color: '#ff6d00', fill_color: '#2196f3'},
+    };
+    const aliases = {
+      'builtin:bollinger_bands': {
+        script_id: 'builtin:bb',
+        inputs: {},
+        values: {},
+        colors: {basis_color: 'Basis'},
+        levels: {},
+        plots: {},
+        dropped: ['fill_color'],
+      },
+    };
+    const rewritten = aliasedStudy([bb], aliases, study);
+    expect(rewritten).toMatchObject({
+      study_id: 'builtin:bollinger_bands',
+      script_id: 'builtin:bb',
+      name: 'BB',
+      inputs: {length: 30},
+      colors: {Basis: '#ff6d00'},
+    });
+    // Without the target or the catalog nothing changes.
+    expect(aliasedStudy([], aliases, study)).toBeNull();
+    expect(aliasedStudy(null, aliases, study)).toBeNull();
+    if (rewritten) expect(aliasedStudy([bb], aliases, rewritten)).toBeNull();
+  });
+
+  it('orders sections like the indicator dialog and searches every word', () => {
+    const scripts = [
+      {...entry('builtin:vwap_x', 'builtin'), category: 'Volume'},
+      {...entry('builtin:zz', 'builtin'), category: 'Trend'},
+      {...entry('builtin:mine', 'builtin'), category: 'Custom'},
+      {...entry('builtin:ema', 'builtin'), category: 'Moving averages'},
+      {...entry('builtin:nothing', 'builtin'), category: ''},
+    ];
+    expect(groupByCategory(scripts).map(([name]) => name)).toEqual([
+      'Moving averages',
+      'Trend',
+      'Volume',
+      'Custom',
+      'Other',
+    ]);
+    const supertrend = {
+      ...entry('builtin:supertrend', 'builtin'),
+      title: 'Supertrend',
+      short_title: 'ST',
+      category: 'Trend',
+    };
+    expect(matchesStudySearch(supertrend, 'super')).toBe(true);
+    expect(matchesStudySearch(supertrend, 'trend ST')).toBe(true);
+    expect(matchesStudySearch(supertrend, 'super oscillator')).toBe(false);
+    expect(matchesStudySearch(supertrend, '')).toBe(true);
   });
 });

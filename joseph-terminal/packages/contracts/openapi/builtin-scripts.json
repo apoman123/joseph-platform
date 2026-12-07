@@ -142,7 +142,7 @@
       "origin": "builtin",
       "package": null,
       "package_version": null,
-      "title": "Volume Weighted Average Price",
+      "title": "Anchored VWAP",
       "short_title": "VWAP",
       "description": "Volume-weighted average price from a session, week, month or a chosen bar, with up to three standard-deviation bands.",
       "category": "Volume",
@@ -241,7 +241,7 @@
       },
       "requests": {},
       "source_available": true,
-      "source_hash": "d5a65868cb0fa00acac9213c50c9603bf6fc29b70c61466061218443bfa86c35",
+      "source_hash": "15fa1f7af58ca11d1d58e05dbddeec54eeb793c7eea3fe91cf7ddbbb170a3f47",
       "enabled": true,
       "source": null,
       "metrics": []
@@ -252,7 +252,7 @@
       "origin": "builtin",
       "package": null,
       "package_version": null,
-      "title": "Linear Regression Channel",
+      "title": "Anchored Regression Channel",
       "short_title": "LinReg",
       "description": "Least-squares trend line with standard-deviation bands and Pearson's R, over the last bars or from an anchor bar.",
       "category": "Trend",
@@ -346,7 +346,7 @@
       },
       "requests": {},
       "source_available": true,
-      "source_hash": "0d0184e2dfe47defc5f8542212933c14f386f7092d3876d2eff2a47c4c771865",
+      "source_hash": "48719e11808e9b929ca127be7cb1eb83872c167610fa7b8f43d74fec071048ff",
       "enabled": true,
       "source": null,
       "metrics": []
@@ -2178,5 +2178,6 @@
       "metrics": []
     }
   ],
-  "failures": []
+  "failures": [],
+  "aliases": {}
 }

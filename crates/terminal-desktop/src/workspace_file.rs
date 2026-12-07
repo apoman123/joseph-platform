@@ -87,7 +87,7 @@ pub enum WorkspaceFileError {
 pub enum WorkspaceFormat {
     /// Format 0: the V4 starter's single chart.
     Starter,
-    /// Format 1: a plain document at schema version 1 or 2.
+    /// Format 1: a plain document at schema version 1, 2 or 3.
     Document {
         /// Holds the document's `schema_version`.
         schema_version: u64,
@@ -128,7 +128,7 @@ pub fn classify(text: &str) -> Result<WorkspaceFile, WorkspaceFileError> {
         None => match object.get("schema_version") {
             None => WorkspaceFormat::Starter,
             Some(version) => match version.as_u64() {
-                Some(v @ (1 | 2)) => WorkspaceFormat::Document { schema_version: v },
+                Some(v @ (1..=3)) => WorkspaceFormat::Document { schema_version: v },
                 _ => return Err(WorkspaceFileError::Unsupported),
             },
         },
@@ -274,6 +274,15 @@ mod tests {
         assert_eq!(
             classify(V2).expect("ok").format,
             WorkspaceFormat::Document { schema_version: 2 }
+        );
+        let v3 = V2.replacen(r#""schema_version":2"#, r#""schema_version":3"#, 1);
+        assert_eq!(
+            classify(&v3).expect("ok").format,
+            WorkspaceFormat::Document { schema_version: 3 }
+        );
+        assert_eq!(
+            classify(r#"{"schema_version":4}"#),
+            Err(WorkspaceFileError::Unsupported)
         );
         let export = format!(
             r#"{{"format":"joseph.workspace-export","schema_version":2,"exported_at_ms":1,"workspace":{V2},"drawings":[{{}},{{}}]}}"#

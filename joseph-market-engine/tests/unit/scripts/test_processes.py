@@ -11,6 +11,7 @@ from typing import cast
 
 import pytest
 
+from joseph.scripts import catalog
 from joseph.scripts import processes
 from joseph.scripts import service
 from joseph.scripts import worker
@@ -98,8 +99,15 @@ async def test_processes_match_threads_and_fall_back() -> None:
 @pytest.mark.asyncio
 async def test_service_runs_complete_catalog_runs_in_processes() -> None:
     """Complete runs use processes and resumed runs give identical output."""
+    python_builtins = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False)
+    )
     scripts = service.ScriptService(
-        cast("Any", None), cast("Any", None), cast("Any", None), processes=2
+        cast("Any", None),
+        cast("Any", None),
+        cast("Any", None),
+        catalog=python_builtins,
+        processes=2,
     )
     try:
         script = scripts.resolve("tenant", "builtin:ema")

@@ -113,7 +113,7 @@ class RegressionChannel(joseph_script.Indicator):
     """
 
     ID = "regression_channel"
-    TITLE = "Linear Regression Channel"
+    TITLE = "Anchored Regression Channel"
     SHORT_TITLE = "LinReg"
     DESCRIPTION = (
         "Least-squares trend line with standard-deviation bands and "

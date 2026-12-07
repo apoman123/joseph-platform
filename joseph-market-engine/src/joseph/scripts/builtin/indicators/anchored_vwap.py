@@ -75,7 +75,7 @@ class AnchoredVwap(joseph_script.Indicator):
     """
 
     ID = "anchored_vwap"
-    TITLE = "Volume Weighted Average Price"
+    TITLE = "Anchored VWAP"
     SHORT_TITLE = "VWAP"
     DESCRIPTION = (
         "Volume-weighted average price from a session, week, month or a "

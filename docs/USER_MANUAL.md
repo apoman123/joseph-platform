@@ -61,8 +61,12 @@ Click **Indicators** to open the searchable picker:
 - **My collection** lists indicators saved with the star button. The collection
   is saved with the workspace and shared by its chart tabs.
 
-Search matches names, categories and descriptions; with several categories a
-*Category* list narrows Built-ins or Plugins. **Add** puts a study on the
+Built-ins and Plugins are listed by section: *Moving averages*, *Bands and
+channels*, *Trend*, *Oscillators*, *Volatility* and *Volume*, then any other
+section. Search matches every word you type against names, short names, ids,
+categories and descriptions (for example *super* finds *Supertrend*); the
+*Category* list narrows the list to one section. Long names are cut with
+"…" and shown whole on hover. **Add** puts a study on the
 current chart (add one more than once to compare settings). Escape or the
 close button dismisses the picker and returns focus to the toolbar. Chart
 options list the chart's studies with show/hide and settings, plus Volume,
@@ -138,7 +142,13 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 
 Indicators are Python scripts run by the market engine, never by the browser: the built-ins, plugin indicators the operator installed and your own scripts all work the same way. A new chart starts with **EMA**, **Volume Delta** and **Pivot points**.
 
-| Built-in | Draws |
+With a market engine the built-ins are TradingView's standard indicators as OpenTern lists them, about a hundred: moving averages (SMA, EMA, WMA, HMA, ALMA, KAMA, ribbons and crosses…), bands and channels (Bollinger Bands, Keltner, Donchian, Envelope…), trend (ADX, Ichimoku, Parabolic SAR, Supertrend, VWAP, Zig Zag, pivot points, auto Fibonacci…), oscillators (RSI, MACD, Stochastic, CCI, Williams %R…), volatility (ATR, historical volatility, standard deviation…) and volume (OBV, MFI, CMF, volume profiles…), each with TradingView's default inputs, colours, levels and fills. The engine computes them in Rust. Besides them the engine keeps *Anchored VWAP*, *Anchored Regression Channel* and *Volume Delta*.
+
+Charts saved before this catalogue keep working: a study of a retired id (such as *Bollinger Bands* saved as `builtin:bollinger_bands`, or *Pivot points* as `builtin:pivot_points`) moves to the built-in that replaced it when the catalogue loads, with its inputs, plot colours and level values carried over, and *SMA* and *EMA* studies saved without a length keep their old length 20 (the built-ins default to 9).
+
+DEMO mode, which has no engine, offers the nine indicators below.
+
+| DEMO built-in | Draws |
 |---|---|
 | EMA, SMA | Moving average line (default length 20) |
 | VWAP | VWAP restarting each session, week or month (or from a time) with optional ±σ bands; also the *Anchored VWAP* drawing tool |
@@ -148,9 +158,12 @@ Indicators are Python scripts run by the market engine, never by the browser: th
 | Volume Delta | The [*Delta %* pane](#delta) |
 | Pivot points | Floor pivots P, R1–R3 and S1–S3 of the previous day, week or month (*auto* picks the next period above the chart), drawn as labelled dashed lines for each period; the first touch of a level raises an alert on that bar |
 
-The **legend** at the chart's top left lists each study with its inputs (e.g. *EMA 20 close 0*):
+The **legend** at the chart's top left lists each study with its inputs and its plot values (the status line, e.g. *EMA 20 close 0 101,234.50*): the values of the bar under the crosshair, else of the latest bar, in each plot's colour.
 
-- ⚙ opens its settings, generated from the inputs the script declares: inputs by group, then *Style* (colours and each plot's colour). *Reset to defaults* restores them. Settings apply to this chart only.
+- ⚙ opens its settings in three tabs. Every change shows on the chart at once; **Save** keeps it, **Cancel** (or Escape, ✕ or a click outside) puts back the settings the dialog opened with, and *Reset to defaults* restores the script's defaults. Settings apply to this chart only.
+  - *Inputs*: the inputs the script declares, by group.
+  - *Style*: the script's style inputs; each plot (show or hide, colour, width, plot type — line, step line, area, histogram, columns, circles or cross — and line style); each level (show or hide, value, colour, line style); each fill (show or hide, colour, opacity); and the outputs: *Precision* (default or 0–8 decimals of the legend, data window and scale values), *Labels on price scale* (each plot's last value at the right edge), *Values in status line* and *Inputs in status line*.
+  - *Visibility*: the chart intervals the study shows on — seconds, minutes, hours, days, weeks and months, each on or off with a from–to range. On an interval it is hidden on, the study is neither run nor drawn and its legend row is dimmed.
 - `{}` shows the public Python source of a built-in (plugin source stays protected) or opens your own script in the editor.
 - 👁 hides the study and keeps its settings; ✕ removes it.
 - An error (for example missing candles) is shown under the study's row.

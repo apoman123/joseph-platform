@@ -168,7 +168,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_SCRIPT_PLUGIN_PACKAGES` | `*` | [Plugin](#script-plugins) entry points (`joseph.scripts`) to load: `*` (all), `none`, or comma-separated entry-point names; built-ins always load |
 | `JOSEPH_SCRIPT_PLUGINS_DISABLED` | empty | Comma-separated catalog ids (e.g. `builtin:rsi`, `plugin:<entry>:<id>`), listed but not runnable |
 | `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | empty | Comma-separated catalog ids that must load enabled, else startup fails |
-| `JOSEPH_SCRIPT_RUST_BUILTINS` | `false` | Add the 102 Rust built-in indicators as `builtin:rust-<id>`; needs the engine's `rust` extra, which the default image does not include ([Rust built-ins](scripting/INDICATORS.md#rust-built-ins-from-python)) |
+| `JOSEPH_SCRIPT_RUST_BUILTINS` | `true` | List the 102 Rust built-in indicators as `builtin:<id>` with OpenTern's ids, in place of the Python built-ins they alias; needs the engine's `rust` extra, which the images ship. `false` keeps the nine Python built-ins ([built-in catalogue](scripting/INDICATORS.md#the-built-in-catalogue)) |
 | `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED`, `JOSEPH_STRATEGY_INTERVAL_S` | `true`, `10` (≥1) | Strategy activation loop (closed bars → signals) |
 | `JOSEPH_FORWARD_SIGNALS`, `JOSEPH_ALERT_INTERVAL_S` | `true`, `2` (≥0.5) | Forward PAPER/SHADOW/AUTO_LIVE entries; alert outbox pass |
 | `JOSEPH_TELEGRAM_BOT_TOKEN`, `JOSEPH_LINE_CHANNEL_TOKEN`, `JOSEPH_WEBHOOK_SECRET`, `JOSEPH_SMTP_HOST`, `_PORT` (`587`), `_FROM`, `_USERNAME`, `_PASSWORD` | unset | Notification channels, read alike by the Rust Market service; secrets also as `[_FILE]`, compose: under `/run/joseph-secrets` |

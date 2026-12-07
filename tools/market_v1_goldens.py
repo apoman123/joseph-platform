@@ -20,7 +20,9 @@ so the Rust DEMO venue must reproduce it value for value.
 for two tenants and without the Docker runtime: tenant script versions,
 validation, library pins, imports, archiving and the refusals of tenant
 source, the catalog, a run, a batch and the NDJSON batch stream (its frames
-sorted by index). ``created_at_ms`` (wall time) and ``etag`` (a hash of each
+sorted by index), and runs of a sample of the Rust built-ins, under their
+ids and under retired aliases (it needs the market engine's ``rust``
+extra). ``created_at_ms`` (wall time) and ``etag`` (a hash of each
 service's own encoding) are left out. Its ``patches`` then record live batch
 refreshes that patch results the client holds (``base_etag``) while the
 service clock advances: an unchanged result, a moved provisional bar, a new
@@ -213,7 +215,8 @@ def _cases(
         One ``{"query", "status", "body"}`` record per case.
     """
     return [
-        {"query": query, **_record(client.get(path, params=query))} for query in cases
+        {"query": query, **_record(client.get(path, params=query))}
+        for query in cases
     ]
 
 
@@ -376,7 +379,9 @@ def build_venue_capabilities() -> list[object]:
     )
     with respx.mock(assert_all_called=False) as routes:
         routes.route().mock(return_value=httpx.Response(503))
-        container = bootstrap.build_container(settings, clock=clock.ManualClock(NOW_MS))
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(NOW_MS)
+        )
         app = bootstrap.create_application(container)
         with testclient.TestClient(app) as client:
             response = client.get("/v1/venues")
@@ -401,7 +406,9 @@ def build_demo() -> dict[str, object]:
     )
     documents: dict[str, object] = {}
     for name, now_ms in DEMO_CLOCKS.items():
-        container = bootstrap.build_container(settings, clock=clock.ManualClock(now_ms))
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(now_ms)
+        )
         app = bootstrap.create_application(container)
         with testclient.TestClient(app) as client:
             cases = [
@@ -490,6 +497,24 @@ _BATCH = {
     ],
 }
 """A batch mixing an indicator, a strategy, a missing and a tenant study."""
+
+_RUST_BATCH = {
+    **_RUN,
+    "include_open": True,
+    "runs": [
+        {"script_id": "builtin:ichimoku"},
+        {"script_id": "builtin:vwap"},
+        {"script_id": "builtin:rsi", "inputs": {"upper": 80, "length": 9}},
+        {"script_id": "builtin:pivot_points", "inputs": {"pivots_back": 3}},
+        {"script_id": "builtin:zigzag"},
+        {"script_id": "builtin:macd"},
+        {"script_id": "builtin:vpsv"},
+        {"script_id": "builtin:kc"},
+    ],
+}
+"""A sample of the Rust built-ins (overlays, panes, levels, fills and
+drawings), some under retired ids and inputs, which both services must
+compute identically."""
 
 SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
     ("POST", "/v1/scripts", _OWNER, _script("my-ema", "indicator", _INDICATOR)),
@@ -640,6 +665,21 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
     ("GET", "/v1/strategy-activations", _OWNER, None),
     ("POST", "/v1/scripts/builtin:ema/run", _OWNER, _RUN),
     ("POST", "/v1/scripts/run-batch", _OWNER, _BATCH),
+    ("POST", "/v1/scripts/builtin:supertrend/run", _OWNER, _RUN),
+    (
+        "POST",
+        "/v1/scripts/builtin:rust-macd/run",
+        _OWNER,
+        {**_RUN, "inputs": {"fast": 8}},
+    ),
+    (
+        "POST",
+        "/v1/scripts/builtin:bollinger_bands/run",
+        _OWNER,
+        {**_RUN, "inputs": {"length": 10, "basis_color": "#ffffff"}},
+    ),
+    ("POST", "/v1/scripts/run-batch", _OWNER, _RUST_BATCH),
+    ("GET", "/v1/scripts/catalog?kind=indicator", _OWNER, None),
     ("DELETE", "/v1/scripts/my-ema", _OWNER, None),
     ("GET", "/v1/scripts/my-ema", _OWNER, None),
     ("DELETE", "/v1/scripts/my-ema", _OWNER, None),
@@ -839,7 +879,15 @@ def build_scripts() -> dict[str, object]:
         owner = {"Authorization": f"Bearer {_OWNER}"}
         catalog = client.get("/v1/scripts/catalog", headers=owner)
         catalog.raise_for_status()
-        stream = client.post("/v1/scripts/run-batch/stream", headers=owner, json=_BATCH)
+        listed = {script["script_id"] for script in catalog.json()["scripts"]}
+        if "builtin:supertrend" not in listed:
+            raise SystemExit(
+                "the Rust built-ins did not load: record with the market "
+                "engine's rust extra (uv sync --extra rust)"
+            )
+        stream = client.post(
+            "/v1/scripts/run-batch/stream", headers=owner, json=_BATCH
+        )
         stream.raise_for_status()
         frames = [json.loads(line) for line in stream.text.splitlines()]
         patches = _record_patches(client, manual)
@@ -1025,7 +1073,8 @@ _RAW_REPLIES: list[tuple[str, str, int]] = [
     ("empty", "", 0),
     (
         "success",
-        '{"ok": true, "result": {"console": {"lines": [], "truncated": false}}}',
+        '{"ok": true, "result": '
+        '{"console": {"lines": [], "truncated": false}}}',
         0,
     ),
 ]
@@ -1121,7 +1170,9 @@ def build() -> dict[str, object]:
     with respx.mock(assert_all_called=False) as routes:
         routes.route(host="fapi.binance.com").mock(side_effect=_binance)
         routes.route().mock(return_value=httpx.Response(503))
-        container = bootstrap.build_container(settings, clock=clock.ManualClock(NOW_MS))
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(NOW_MS)
+        )
         app = bootstrap.create_application(container)
         with testclient.TestClient(app) as client:
             catalog = client.get("/v1/instruments", params={"limit": "5000"})
@@ -1134,7 +1185,9 @@ def build() -> dict[str, object]:
                 "snapshot-cases.json": _cases(
                     client, "/v1/market/snapshot", SNAPSHOT_CASES
                 ),
-                "candles-error-cases.json": _cases(client, "/v1/candles", CANDLE_CASES),
+                "candles-error-cases.json": _cases(
+                    client, "/v1/candles", CANDLE_CASES
+                ),
                 "candles-aggregated-cases.json": _cases(
                     client, "/v1/candles", AGGREGATED_CASES
                 ),

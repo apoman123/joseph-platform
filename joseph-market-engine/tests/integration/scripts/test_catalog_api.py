@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi import testclient
@@ -14,6 +15,7 @@ from fastapi import testclient
 from joseph import bootstrap
 from joseph.domain import clock
 from joseph.platform import config
+from joseph_script import ta
 
 HEADERS = {"Authorization": "Bearer catalog-a"}
 """Ordinary authenticated user."""
@@ -28,6 +30,7 @@ def client() -> Iterator[testclient.TestClient]:
     """
     settings = dataclasses.replace(
         config.Settings(),
+        script_rust_builtins=False,
         demo_only=True,
         database_url="sqlite://",
         strategy_activations_enabled=False,
@@ -102,3 +105,105 @@ def test_builtin_runs_in_process_without_docker(
         },
     )
     assert again.json()["plots"] == body["plots"]
+
+
+@pytest.fixture
+def rust_client() -> Iterator[testclient.TestClient]:
+    """Serves a DEMO engine with the default catalogue: the Rust built-ins.
+
+    Yields:
+        Started application client.
+    """
+    if not ta.available():
+        pytest.skip("needs the rust extra (uv sync --extra rust)")
+    settings = dataclasses.replace(
+        config.Settings(),
+        demo_only=True,
+        database_url="sqlite://",
+        strategy_activations_enabled=False,
+        script_runtime="disabled",
+        dev_tokens=config.parse_dev_tokens("catalog-a:tenant-a:user-a"),
+    )
+    container = bootstrap.build_container(
+        settings, clock=clock.ManualClock(1_795_277_530_000)
+    )
+    with testclient.TestClient(
+        bootstrap.create_application(container)
+    ) as connection:
+        yield connection
+
+
+def _run(
+    client: testclient.TestClient, script_id: str, inputs: dict[str, object]
+) -> dict[str, Any]:
+    """Runs a catalog indicator on the DEMO perpetual.
+
+    Args:
+        client: Application client.
+        script_id: Catalog id, retired or not.
+        inputs: Input overrides.
+
+    Returns:
+        The run result.
+    """
+    response = client.post(
+        f"/v1/scripts/{script_id}/run",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "5m",
+            "limit": 120,
+            "inputs": inputs,
+        },
+    )
+    assert response.status_code == 200, response.text
+    result: dict[str, Any] = response.json()
+    return result
+
+
+def test_catalog_lists_the_rust_builtins_and_their_aliases(
+    rust_client: testclient.TestClient,
+) -> None:
+    """The listing has OpenTern ids, categories and the retired ids."""
+    listing = rust_client.get(
+        "/v1/scripts/catalog", params={"kind": "indicator"}, headers=HEADERS
+    ).json()
+    scripts = {row["script_id"]: row for row in listing["scripts"]}
+    assert len(scripts) == 105
+    assert scripts["builtin:supertrend"]["category"] == "Trend"
+    assert scripts["builtin:ema"]["inputs"]["length"]["default"] == 9
+    assert "builtin:bollinger_bands" not in scripts
+    alias = listing["aliases"]["builtin:bollinger_bands"]
+    assert alias["script_id"] == "builtin:bb"
+    assert alias["colors"]["basis_color"] == "Basis"
+    assert listing["aliases"]["builtin:rust-ema"]["script_id"] == "builtin:ema"
+    filters = rust_client.get(
+        "/v1/scripts/catalog", params={"kind": "filter"}, headers=HEADERS
+    ).json()
+    assert filters["aliases"] == {}
+
+
+def test_retired_ids_run_as_their_target(
+    rust_client: testclient.TestClient,
+) -> None:
+    """Retired ids and inputs give the target's result."""
+    retired = _run(
+        rust_client,
+        "builtin:bollinger_bands",
+        {"length": 10, "basis_color": "#ffffff"},
+    )
+    target = _run(rust_client, "builtin:bb", {"length": 10})
+    assert retired["script_id"] == "builtin:bb"
+    assert retired["plots"] == target["plots"]
+    opt_in = _run(rust_client, "builtin:rust-macd", {"fast": 8})
+    macd = _run(rust_client, "builtin:macd", {"fast": 8})
+    assert opt_in["plots"] == macd["plots"]
+    pivots = _run(
+        rust_client,
+        "builtin:pivot_points",
+        {"period": "1d", "pivots_back": 2, "pivot_color": "#ffffff"},
+    )
+    standard = _run(
+        rust_client, "builtin:pivots_std", {"tf": "Daily", "back": 2}
+    )
+    assert pivots["visuals"] == standard["visuals"]

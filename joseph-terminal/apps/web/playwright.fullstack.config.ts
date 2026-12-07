@@ -7,7 +7,9 @@
 /**
  * @fileoverview Full-stack browser system tests: the production web build
  * talks to the real market and execution engines (DEMO venue only, LIVE
- * trading off). Run with `pnpm test:e2e:fullstack`.
+ * trading off). Run with `pnpm test:e2e:fullstack`. Sync the market
+ * engine with its Rust built-ins first (`uv sync --frozen --extra rust`);
+ * `uv run` keeps the extension because its sync is inexact.
  */
 
 import {defineConfig, devices} from '@playwright/test';

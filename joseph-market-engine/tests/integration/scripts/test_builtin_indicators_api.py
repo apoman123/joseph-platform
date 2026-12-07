@@ -1,7 +1,11 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Built-in indicator scripts served through the script run routes."""
+"""Built-in indicator scripts served through the script run routes.
+
+These tests cover the Python built-ins (DEMO mode mirrors them), so they run
+with the Rust catalogue off.
+"""
 
 from __future__ import annotations
 
@@ -38,6 +42,7 @@ def client() -> Iterator[testclient.TestClient]:
     """
     settings = dataclasses.replace(
         config.Settings(),
+        script_rust_builtins=False,
         demo_only=True,
         database_url="sqlite://",
         strategy_activations_enabled=False,
@@ -202,6 +207,7 @@ def test_live_refreshes_keep_their_window_and_send_patches() -> None:
     manual = clock.ManualClock(1_795_277_530_000)
     settings = dataclasses.replace(
         config.Settings(),
+        script_rust_builtins=False,
         demo_only=True,
         database_url="sqlite://",
         strategy_activations_enabled=False,
@@ -307,6 +313,7 @@ def test_runs_read_the_run_limit_not_the_history_budget() -> None:
     """
     settings = dataclasses.replace(
         config.Settings(),
+        script_rust_builtins=False,
         demo_only=True,
         database_url="sqlite://",
         strategy_activations_enabled=False,
