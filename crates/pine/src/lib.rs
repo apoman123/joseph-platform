@@ -17,14 +17,16 @@
 //! other series for `request.*`, and limits through [`Env`] and [`Host`];
 //! see [`host`]. Outputs are Joseph-owned, serde-serializable types: the
 //! declaration [`Meta`], per-bar [`Output`] columns, [`Drawings`], alerts
-//! and logs.
+//! and logs, and for strategies the Strategy Report
+//! ([`strategy::StrategyReport`]) of `joseph-backtest`'s broker, which the
+//! `strategy.*` built-ins drive.
 //!
 //! Ported from OpenTern `crates/pine/src/lib.rs` at commit
 //! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: the host interface
 //! replaces OpenTern's app coupling; [`Meta`] is owned and shared (no leak per
 //! compile); diagnostics carry a column; libraries resolve by
-//! `publisher/name/version`; `strategy.*` is left as a seam for
-//! `joseph-backtest`. See `crates/pine/README.md` for the full list.
+//! `publisher/name/version`; `strategy.*` runs on `joseph-backtest`'s
+//! broker. See `crates/pine/README.md` for the full list.
 //!
 //! Pine Script® and TradingView® are trademarks of TradingView, Inc. This is
 //! an independent implementation written from the public reference manual.
@@ -48,6 +50,7 @@ mod natives;
 pub mod parser;
 mod run;
 mod slice;
+pub mod strategy;
 pub mod study;
 pub mod ta;
 mod value;
@@ -67,7 +70,8 @@ pub use compile::Kind;
 pub use drawings::{Drawings, Label, Line, Linefill, PineBox, Polyline, Table, TableCell, XLoc};
 pub use host::{Env, Host, LibraryPath, Limits, MemoryHost, NoHost, SymbolInfo};
 pub use instance::Instance;
-pub use run::{Alert, INVISIBLE, LogEntry, LogLevel, PineStudy};
+pub use joseph_backtest as backtest;
+pub use run::{Alert, AlertKind, INVISIBLE, LogEntry, LogLevel, PineStudy};
 pub use study::{Inputs, Meta, Output, Value};
 
 /// A completion the editor offers as you type Pine.
@@ -402,6 +406,27 @@ impl Script {
     pub fn requests(&self) -> Vec<Request> {
         self.prog.prefetch.clone()
     }
+
+    /// Returns the lower-timeframe series of the chart symbol that a
+    /// strategy with `use_bar_magnifier` reads on a `chart` timeframe, for
+    /// the host to prefetch; `None` when the magnifier is off.
+    pub fn magnifier_request(&self, chart: Timeframe) -> Option<Request> {
+        let on = self
+            .strategy_props()
+            .and_then(|p| p.get("use_bar_magnifier"))
+            .and_then(serde_json::Value::as_bool)
+            == Some(true);
+        Some(Request {
+            symbol: self.prog.env.tickerid.clone(),
+            timeframe: natives::magnifier(chart).filter(|_| on)?,
+        })
+    }
+
+    /// Returns a strategy's `//@strategy_alert_message` annotation, the
+    /// template of its order-fill alerts.
+    pub fn strategy_alert_message(&self) -> Option<&str> {
+        self.prog.strategy_alert_message.as_deref()
+    }
 }
 
 /// Compiles Pine source; `file` names the study (`pine:<file>`).
@@ -431,7 +456,7 @@ fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
     let report = check::check(&ast, version);
     compile::desugar(&mut ast);
     let compiled = compile::compile(&ast, version, env, file);
-    let prog = match (report.errors.first(), compiled) {
+    let mut prog = match (report.errors.first(), compiled) {
         (None, compiled) => compiled?,
         (Some(c), Ok(_)) => return Err(Error::at_span(c.span, c.message.clone())),
         // Both found something: the compiler's name and shape errors win
@@ -444,6 +469,9 @@ fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
             });
         }
     };
+    if prog.kind == Kind::Strategy {
+        prog.strategy_alert_message = strategy_alert_message(src);
+    }
     let meta = Arc::new(compile::meta(&prog, file));
     Ok(Script {
         prog: Arc::new(prog),
@@ -548,6 +576,15 @@ pub fn library_title(src: &str) -> Option<String> {
             _ => None,
         },
         _ => None,
+    })
+}
+
+/// Returns the text of the first `//@strategy_alert_message` annotation.
+fn strategy_alert_message(src: &str) -> Option<String> {
+    src.lines().find_map(|l| {
+        let text = l.trim().strip_prefix("//@strategy_alert_message")?;
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_string())
     })
 }
 

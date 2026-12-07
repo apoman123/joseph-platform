@@ -18,6 +18,8 @@ market-core = ["dep:joseph-market-core"]
 # Named exchange time zones (syminfo.timezone, timestamp("America/New_York", …))
 # need the tz database; bundling it keeps the engine free of file I/O.
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+# The broker emulator and Strategy Report behind `strategy.*`.
+joseph-backtest = { path = "../backtest" }
 joseph-indicators = { path = "../indicators" }
 joseph-market-core = { path = "../market-core", optional = true }
 regex = "1.13"

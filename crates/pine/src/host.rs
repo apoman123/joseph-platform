@@ -99,6 +99,18 @@ pub trait Host: Send + Sync + Debug + std::panic::RefUnwindSafe {
         let _ = symbol;
         None
     }
+
+    /// Returns how many units of currency `to` one unit of currency `from`
+    /// buys for the bar that opens at `time` (UTC epoch milliseconds), or
+    /// `None` when the host has no rate. Codes are ISO 4217 ("USD", "EUR").
+    /// TradingView takes the previous daily close of the currency pair;
+    /// a host should do the same. Strategies whose `currency` differs from
+    /// the symbol's convert profits through it
+    /// (`strategy.convert_to_account`), and `request.currency_rate` reads it.
+    fn currency_rate(&self, from: &str, to: &str, time: i64) -> Option<f64> {
+        let _ = (from, to, time);
+        None
+    }
 }
 
 /// A host that serves nothing: no libraries and no other series.
@@ -106,6 +118,10 @@ pub trait Host: Send + Sync + Debug + std::panic::RefUnwindSafe {
 pub struct NoHost;
 
 impl Host for NoHost {}
+
+/// Currency rates by (from, to): (time each takes effect, rate), oldest
+/// first.
+type RateMap = HashMap<(String, String), Vec<(i64, f64)>>;
 
 /// Bars by symbol and interval.
 type FeedMap = HashMap<(String, Timeframe), Arc<Vec<Bar>>>;
@@ -121,6 +137,9 @@ pub struct MemoryHost {
     feeds: RwLock<FeedMap>,
     /// Other symbols' details.
     symbols: RwLock<HashMap<String, SymbolInfo>>,
+    /// Currency rates by (from, to): (time each takes effect, rate), oldest
+    /// first.
+    rates: RwLock<RateMap>,
 }
 
 impl MemoryHost {
@@ -149,6 +168,21 @@ impl MemoryHost {
             m.insert(symbol.into(), info);
         }
     }
+
+    /// Sets the rates from currency `from` to `to`: `(time, rate)` pairs,
+    /// each in effect from its time (UTC epoch milliseconds) until the next.
+    /// The inverse direction is derived when it has no rates of its own.
+    pub fn set_currency_rates(
+        &self,
+        from: impl Into<String>,
+        to: impl Into<String>,
+        mut rates: Vec<(i64, f64)>,
+    ) {
+        rates.sort_by_key(|r| r.0);
+        if let Ok(mut m) = self.rates.write() {
+            m.insert((from.into(), to.into()), rates);
+        }
+    }
 }
 
 impl Host for MemoryHost {
@@ -166,6 +200,22 @@ impl Host for MemoryHost {
 
     fn symbol(&self, symbol: &str) -> Option<SymbolInfo> {
         self.symbols.read().ok()?.get(symbol).cloned()
+    }
+
+    fn currency_rate(&self, from: &str, to: &str, time: i64) -> Option<f64> {
+        if from == to {
+            return Some(1.0);
+        }
+        let rates = self.rates.read().ok()?;
+        let at = |list: &Vec<(i64, f64)>| {
+            let k = list.partition_point(|r| r.0 <= time);
+            k.checked_sub(1).map(|k| list[k].1)
+        };
+        if let Some(list) = rates.get(&(from.to_string(), to.to_string())) {
+            return at(list);
+        }
+        let inverse = rates.get(&(to.to_string(), from.to_string()))?;
+        at(inverse).filter(|r| *r != 0.0).map(|r| 1.0 / r)
     }
 }
 

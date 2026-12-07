@@ -11,14 +11,11 @@
 //! [`Meta`](crate::Meta) strings); `request.*` feeds and user libraries come
 //! from a [`MemoryHost`], libraries by their full path; US and NSE symbols
 //! carry the exchange calendar of record (`joseph-market-core`'s XNYS and
-//! XNSE) instead of OpenTern's built-in market table. Dropped: the broker
-//! tests (`a_quantity_of_zero_places_nothing`, `risk_rules_are_kept`,
-//! `drawdown_percent`, `entries_close_oldest_first_unless_any`,
-//! `limit_orders_have_no_slippage`, `a_stop_limit_waits_for_its_limit`,
-//! `limits_can_need_to_be_exceeded`, `a_stop_limit_placed_again_stays_armed`),
-//! since `strategy.*` is a seam until the broker is wired in, and the folder
-//! runners `a_folder_of_scripts` and `survey`, which read script files that
-//! carry no licence.
+//! XNSE) instead of OpenTern's built-in market table; the strategy tests
+//! read `joseph-backtest`'s broker; `what_is_not_simulated_is_said` became
+//! `the_magnifier_asks_for_its_bars`, since the bar magnifier is simulated.
+//! Dropped: the folder runners `a_folder_of_scripts` and `survey`, which
+//! read script files that carry no licence.
 
 use crate::{Bar, Env, Inputs, LibraryPath, MemoryHost, Script, Timeframe, Unit, Value, compile};
 use std::sync::Arc;
@@ -34,6 +31,56 @@ const D1: Timeframe = Timeframe::new(1, Unit::Day);
 fn ms(s: &str) -> i64 {
     s.parse::<jiff::Timestamp>().unwrap().as_millisecond()
 }
+
+/// Returns the trades and open entries of a strategy (fixed size 3) that
+/// runs `body` on `n` hourly bars, as (entry bar, signed size).
+fn trades(body: &str, n: usize) -> Vec<(i64, f64)> {
+    let src = format!(
+        "//@version=6\nstrategy(\"T\", default_qty_type = strategy.fixed, default_qty_value = 3)\n{body}"
+    );
+    let mut st = compile(&src, "t", Env::default())
+        .unwrap_or_else(|e| panic!("{e}\n{src}"))
+        .study(&Inputs::default());
+    st.run(&hours(n), H1);
+    if let Some(e) = st.error() {
+        panic!("{e}");
+    }
+    let b = st.broker().unwrap();
+    b.trades
+        .iter()
+        .map(|t| (t.entry_bar as i64, t.size()))
+        .chain(b.lots.iter().map(|l| (l.bar as i64, l.size())))
+        .collect()
+}
+
+/// Returns the broker of a strategy declared with `head` that runs `body`
+/// on hourly bars of the given (open, high, low, close).
+fn fills(head: &str, body: &str, b: &[(f64, f64, f64, f64)]) -> joseph_backtest::Broker {
+    let bars: Vec<Bar> = b
+        .iter()
+        .enumerate()
+        .map(|(i, x)| Bar {
+            time: ms("2024-01-01T00:00:00Z") + i as i64 * 3_600_000,
+            open: x.0,
+            high: x.1,
+            low: x.2,
+            close: x.3,
+            volume: 1.0,
+        })
+        .collect();
+    let src = format!(
+        "//@version=6\nstrategy(\"T\", initial_capital = 100000, default_qty_value = 1{head})\n{body}"
+    );
+    let mut st = compile(&src, "t", Env::default())
+        .unwrap_or_else(|e| panic!("{e}\n{src}"))
+        .study(&Inputs::default());
+    st.run(&bars, H1);
+    assert!(st.error().is_none(), "{:?}", st.error());
+    st.broker().unwrap().clone()
+}
+
+/// A flat hourly bar around 100.
+const FLAT: (f64, f64, f64, f64) = (100.0, 101.0, 99.0, 100.0);
 
 /// Returns a bar at `time` that opens and closes at `x`, one either side.
 fn bar(time: i64, x: f64) -> Bar {
@@ -2178,15 +2225,24 @@ fn background_offsets_to_the_left() {
     assert!(same(&live[0], &out.plots[0]) && same(&live[1], &out.plots[1]));
 }
 
-/// Checks that a strategy property the engine doesn't simulate is noted in
-/// the log.
+/// Checks that the bar magnifier asks the host for the lower-timeframe
+/// bars it lacks, instead of saying it isn't simulated.
 #[test]
-fn what_is_not_simulated_is_said() {
+fn the_magnifier_asks_for_its_bars() {
     let src = "//@version=6\nstrategy(\"T\", use_bar_magnifier = true)\nplot(close)";
-    let st = compile(src, "t", Env::default())
-        .unwrap()
-        .study(&Inputs::default());
-    assert!(st.logs()[0].message.contains("use_bar_magnifier"));
+    let script = compile(src, "t", Env::default()).unwrap();
+    let mut st = script.study(&Inputs::default());
+    st.run(&hours(3), H1);
+    assert!(st.logs().is_empty());
+    let lower = Timeframe::new(10, Unit::Minute);
+    assert_eq!(
+        st.wanted(),
+        [crate::Request {
+            symbol: "DEMO:DEMO".into(),
+            timeframe: lower
+        }]
+    );
+    assert_eq!(script.magnifier_request(H1).unwrap().timeframe, lower);
 }
 
 /// Checks constructs seen in public scripts: `var` constants as arguments,
@@ -2448,4 +2504,191 @@ fn isnew_and_varip_follow_ticks() {
     assert_eq!(out.plots[2][1], 4.0, "varip array kept across ticks");
     inst.update(&bars[..3], H1, true);
     assert_eq!(isnew(&inst), 1.0, "a new bar's first tick");
+}
+
+// ------------------------------------------------------------ strategies
+
+/// Checks that a quantity of 0 orders nothing and `na` takes the default.
+#[test]
+fn a_quantity_of_zero_places_nothing() {
+    assert_eq!(
+        trades(
+            "if bar_index == 2\n    strategy.entry(\"L\", strategy.long, qty = 0)",
+            8
+        ),
+        []
+    );
+    assert_eq!(
+        trades(
+            "if bar_index == 2\n    strategy.entry(\"L\", strategy.long, qty = na)",
+            8
+        ),
+        [(3, 3.0)]
+    );
+    assert_eq!(
+        trades(
+            "if bar_index == 2\n    strategy.entry(\"L\", strategy.long)\nif bar_index == 5\n    strategy.close(\"L\", qty = 0)",
+            9
+        ),
+        [(3, 3.0)]
+    );
+}
+
+/// Checks that the position-size and drawdown rules hold.
+#[test]
+fn risk_rules_are_kept() {
+    assert_eq!(
+        trades(
+            "strategy.risk.max_position_size(2)\nif bar_index == 2\n    strategy.entry(\"L\", strategy.long, qty = 5)",
+            8
+        ),
+        [(3, 2.0)]
+    );
+    // A drawdown rule stops trading for good.
+    let t = trades(
+        "strategy.risk.max_drawdown(0.0000001, strategy.percent_of_equity)\nif bar_index % 4 == 1\n    strategy.entry(\"L\", strategy.long)\nif bar_index % 4 == 3\n    strategy.close(\"L\")",
+        40,
+    );
+    assert_eq!(t.len(), 1, "{t:?}");
+}
+
+/// Checks `strategy.max_drawdown_percent` against the money figure.
+#[test]
+fn drawdown_percent() {
+    let src = "//@version=6\nstrategy(\"T\", initial_capital = 1000, default_qty_value = 1)\nif bar_index % 7 == 1\n    strategy.entry(\"L\", strategy.long)\nif bar_index % 7 == 5\n    strategy.close(\"L\")\nplot(strategy.max_drawdown_percent)\nplot(strategy.max_drawdown)";
+    let mut st = compile(src, "t", Env::default())
+        .unwrap()
+        .study(&Inputs::default());
+    let o = st.run(&hours(60), H1);
+    let (pct, money) = (o.plots[0][59], o.plots[1][59]);
+    assert!(
+        pct > 0.0 && money > 0.0 && (pct - money / 10.0).abs() < 0.05,
+        "{pct} {money}"
+    );
+}
+
+/// Checks that closes take the oldest entry first unless the rule is ANY.
+#[test]
+fn entries_close_oldest_first_unless_any() {
+    let body = "if bar_index == 0\n    strategy.entry(\"A\", strategy.long)\nif bar_index == 1\n    strategy.entry(\"B\", strategy.long)\nif bar_index == 3\n    strategy.close(\"B\")";
+    let b = fills(", pyramiding = 2", body, &[FLAT; 6]);
+    assert_eq!(
+        (
+            b.trades.len(),
+            b.trades[0].entry_id.as_str(),
+            b.lots[0].id.as_str()
+        ),
+        (1, "A", "B")
+    );
+    let b = fills(
+        ", pyramiding = 2, close_entries_rule = \"ANY\"",
+        body,
+        &[FLAT; 6],
+    );
+    assert_eq!(
+        (b.trades[0].entry_id.as_str(), b.lots[0].id.as_str()),
+        ("B", "A")
+    );
+}
+
+/// Checks that limits fill at their price and market orders slip.
+#[test]
+fn limit_orders_have_no_slippage() {
+    let b = fills(
+        ", slippage = 10",
+        "if bar_index == 0\n    strategy.entry(\"L\", strategy.long, limit = 99.5)\nif bar_index == 2\n    strategy.entry(\"S\", strategy.short)",
+        &[FLAT; 5],
+    );
+    assert_eq!(b.trades[0].entry_price, 99.5);
+    assert!(
+        eq(b.trades[0].exit_price, 99.9),
+        "a market order has it: {}",
+        b.trades[0].exit_price
+    );
+}
+
+/// Checks that a stop-limit fills only at its limit after its stop trades.
+#[test]
+fn a_stop_limit_waits_for_its_limit() {
+    let body =
+        "if bar_index == 0\n    strategy.entry(\"L\", strategy.long, limit = 99, stop = 102)";
+    // 102 trades, then the price stays above 99: nothing.
+    let b = fills(
+        "",
+        body,
+        &[
+            FLAT,
+            (100.0, 103.0, 100.0, 103.0),
+            (103.0, 104.0, 101.0, 103.0),
+        ],
+    );
+    assert!(b.lots.is_empty(), "{:?}", b.lots);
+    // It comes back to 99 later.
+    let b = fills(
+        "",
+        body,
+        &[
+            FLAT,
+            (100.0, 103.0, 100.0, 103.0),
+            (103.0, 104.0, 98.0, 100.0),
+        ],
+    );
+    assert_eq!(b.lots[0].price, 99.0);
+    // Below 99 before 102 is ever reached: the stop hasn't armed it.
+    let b = fills(
+        "",
+        body,
+        &[FLAT, (100.0, 101.0, 95.0, 96.0), (96.0, 97.0, 95.0, 96.0)],
+    );
+    assert!(b.lots.is_empty());
+    // A limit above the stop fills at the stop.
+    let b = fills(
+        "",
+        "if bar_index == 0\n    strategy.entry(\"L\", strategy.long, limit = 105, stop = 102)",
+        &[FLAT, (100.0, 103.0, 100.0, 103.0)],
+    );
+    assert_eq!(b.lots[0].price, 102.0);
+}
+
+/// Checks `backtest_fill_limits_assumption` on entries and exits.
+#[test]
+fn limits_can_need_to_be_exceeded() {
+    let body = "if bar_index == 0\n    strategy.entry(\"L\", strategy.long, limit = 99)";
+    assert_eq!(fills("", body, &[FLAT; 4]).lots.len(), 1);
+    assert_eq!(
+        fills(", backtest_fill_limits_assumption = 5", body, &[FLAT; 4])
+            .lots
+            .len(),
+        0
+    );
+    let deeper = [FLAT, (100.0, 101.0, 98.9, 100.0)];
+    assert_eq!(
+        fills(", backtest_fill_limits_assumption = 5", body, &deeper).lots[0].price,
+        99.0
+    );
+    // Exits too.
+    let exit = "if bar_index == 0\n    strategy.entry(\"L\", strategy.long)\nif bar_index == 1\n    strategy.exit(\"X\", \"L\", limit = 101)";
+    assert_eq!(fills("", exit, &[FLAT; 5]).trades.len(), 1);
+    assert_eq!(
+        fills(", backtest_fill_limits_assumption = 5", exit, &[FLAT; 5])
+            .trades
+            .len(),
+        0
+    );
+}
+
+/// Checks that a stop-limit placed again on later bars keeps its armed stop.
+#[test]
+fn a_stop_limit_placed_again_stays_armed() {
+    let b = fills(
+        "",
+        "if strategy.position_size == 0\n    strategy.entry(\"L\", strategy.long, limit = 99, stop = 102)",
+        &[
+            FLAT,
+            (100.0, 103.0, 100.0, 103.0),
+            (103.0, 104.0, 100.5, 101.0),
+            (101.0, 101.5, 98.0, 99.0),
+        ],
+    );
+    assert_eq!(b.lots.first().map(|l| (l.bar, l.price)), Some((3, 99.0)));
 }

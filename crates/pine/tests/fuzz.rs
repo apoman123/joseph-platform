@@ -439,7 +439,8 @@ fn mutants_never_panic() {
 #[test]
 fn huge_lengths_are_errors_not_allocations() {
     let bars = walk(10, 9, common::HOUR);
-    for len in ["2e18", "4294967296", "999999", "len * 100000"] {
+    // A float length is a type error, so 2e18 goes through int().
+    for len in ["int(2e18)", "4294967296", "999999", "len * 100000"] {
         let src = format!(
             "//@version=6\nindicator(\"huge\")\nlen = input.int(50)\nplot(ta.sma(close, {len}))\nplot(ta.highest(close, {len}))\nplot(ta.wma(close, {len}))"
         );

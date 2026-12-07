@@ -7,8 +7,9 @@
 //! stateful built-in (`ta.*`, `math.sum`, …), as Pine does.
 //!
 //! Ported from OpenTern `crates/pine/src/natives/mod.rs` at commit
-//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: `strategy.*` is a
-//! seam (`natives/strategy.rs`); calendars come from the host;
+//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: `strategy.*` drives
+//! `joseph-backtest`'s broker (`natives/strategy.rs`); calendars and
+//! currency rates come from the host;
 //! `barstate.isnew` is false after a bar's first tick; logs are structured.
 
 mod collections;
@@ -19,6 +20,7 @@ mod strategy;
 mod ta;
 
 pub(crate) use security::{Contexts, approx_ms, security};
+pub(crate) use strategy::{Strategy, bt, fill_alerts, intrabars, magnifier, set_rate};
 pub(crate) use ta::{Ta, replay};
 
 use crate::bar::{Timeframe, Unit};
@@ -414,6 +416,7 @@ fn core_defs() -> Vec<NatDef> {
                 title: String::new(),
                 freq,
                 forming,
+                kind: crate::run::AlertKind::Alert,
             });
             Ok(V::Na)
         }),
@@ -855,7 +858,9 @@ fn core_defs() -> Vec<NatDef> {
         .var(),
         d("barstate.isnew", &[], |g, _, _| Ok(V::Bool(g.first_tick))).var(),
         d("barstate.isconfirmed", &[], |g, _, _| {
-            Ok(V::Bool(!g.forming))
+            // A historical bar run tick by tick is confirmed at its close.
+            let tick = g.strategy.as_deref().is_some_and(|s| s.history_tick);
+            Ok(V::Bool(!g.forming && !tick))
         })
         .var(),
         d("barstate.islastconfirmedhistory", &[], |g, _, _| {
@@ -1016,15 +1021,20 @@ fn core_defs() -> Vec<NatDef> {
         d(
             "request.currency_rate",
             &["from", "to", "ignore_invalid_currency"],
-            |_, a, _| {
+            |g, a, _| {
                 let code = |k: usize| str_or(a, k, "").trim_start_matches("currency.").to_string();
-                if code(0) == code(1) {
+                let (from, to) = (code(0), code(1));
+                if from == to {
                     return Ok(V::Float(1.0));
                 }
-                Err(
-                    "request.currency_rate() between different currencies isn't supported yet."
-                        .into(),
-                )
+                let time = g.bar().time;
+                match g.env.host.currency_rate(&from, &to, time) {
+                    Some(rate) if rate.is_finite() => Ok(V::Float(rate)),
+                    _ if bool_or(a, 2, false) => Ok(V::Na),
+                    _ => Err(format!(
+                        "The host has no {from} to {to} rate for request.currency_rate()."
+                    )),
+                }
             },
         ),
         d("ticker.heikinashi", &["symbol"], |g, a, _| {

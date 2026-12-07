@@ -139,7 +139,11 @@ the path only covers what is new: a new high, a new low, the new close.
   variants, `max_contracts_held_*` and `position_entry_name`.
 - **Ledger:** `lots` (open trades), `trades` (closed trades), `fills` (chart
   marks; a reversal's opening fill links to its closing one through
-  `reversal_close`) and `pending`.
+  `reversal_close`; each fill names the `kind` of order that made it,
+  `None` for a margin call or a risk rule's close, and an exit's `leg`:
+  target, stop or trailing stop) and `pending`.
+- **Risk:** `risk.halts` lists the rule behind each halt ([`RiskHalt`]),
+  so a host can raise that rule's `alert_message`.
 - **Per bar:** `equity`, `equity_hi`, `equity_lo` and `position`.
 - **Running extremes:** `max_drawdown`, `max_runup`, their percentages, and
   `margin_calls`.
@@ -358,8 +362,8 @@ unchecked against a TradingView export:
 | File | What it holds |
 | --- | --- |
 | `tests/opentern_engine.rs` | OpenTern's 14 broker tests with their expected values, including the Pine manual's TSLA margin-call example and the BTCUSDT-derived percent-of-equity sizing. The props and report tests are ported beside the code. |
-| `tests/order_fills.rs` | OpenTern's 20 broker-level `calc_on_order_fills` tests (from `crates/pine/tests/order_fills.rs`). Each Pine script is a Rust closure, and the expected fills and execution counts are unchanged. Two tests there exercise Pine state rollback and are left to the Pine engine. |
-| `tests/oracles.rs`, `tests/oracles/order_fills/` | The TradingView order-fill oracles (closing tick, shared tick, path): the Pine scripts as data with their provenance and hashes, and the results TradingView showed. |
+| `tests/order_fills.rs` | OpenTern's 20 broker-level `calc_on_order_fills` tests (from `crates/pine/tests/order_fills.rs`). Each Pine script is a Rust closure, and the expected fills and execution counts are unchanged. The Pine engine runs all of them as Pine, with the two rollback tests, in `crates/pine/tests/order_fills.rs`. |
+| `tests/oracles.rs`, `tests/oracles/order_fills/` | The TradingView order-fill oracles (closing tick, shared tick, path, conditional state): the Pine scripts as data with their provenance and hashes, and the results TradingView showed. The broker ones are Rust closures here; `crates/pine/tests/oracles.rs` runs every script as Pine. |
 | `tests/live_bars.rs` | Live-bar order carry-over, including OpenTern's TradingView Replay snapshots (BYBIT:SOLUSDT 4h). |
 | `tests/emulator.rs` | Joseph's tests: each order type, gaps, the fill-limits assumption, slippage, close fills, OCA, pyramiding, netting, partial closes, sizing, commission, a margin call, every risk rule, currency, the bar magnifier and trailing activation. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
@@ -371,21 +375,16 @@ so there is no fixture to port.
 
 ## Wiring the consumers
 
-This crate is not wired into any service yet. The next wave needs the
-following:
+The Pine engine is wired; no service is yet. The remaining consumers need
+the following:
 
-1. **Pine engine (`crates/pine`).**
-   - Depend on `joseph-backtest`.
-   - Build `Props::from_json(strategy args, syminfo.mintick, syminfo.mincontract)`.
-   - Map `strategy.*` calls to `Broker::apply(&Command::…)`, and the
-     `strategy.*` variables to the readers above.
-   - Run the low-level loop in `PineStudy::bar` and `fill_bar`, including
-     `resume_fill_bar` for live bars.
-   - Pass `use_bar_magnifier` intrabars from the `request.*` lower-timeframe
-     feed.
-   - Pass `fx_rate` from `request.currency_rate`.
-   - The oracle scripts in `tests/oracles/order_fills/` should run there as
-     Pine.
+1. **Pine engine (`crates/pine`), done in wave 2.** `strategy.*` maps onto
+   `Broker::apply` and the readers, `PineStudy::bar` runs the low-level
+   loop with state rollback and `resume_fill_bar`, the bar magnifier reads
+   the host's lower-timeframe feed, the rate comes from
+   `Host::currency_rate`, fills raise order-fill alerts, and a run returns
+   the `Report`. The oracle scripts in `tests/oracles/order_fills/` run
+   there as Pine. See `crates/pine/README.md`, "Strategies".
 2. **Rust script SDK (`crates/script-sdk`).**
    - Replace `account.rs`'s single target position with a `Broker`, and
      expose `entry`/`order`/`exit`/`close`/`close_all`/`cancel`/`risk` on
@@ -429,6 +428,7 @@ following:
 [`Ctx::stage`]: src/run.rs
 [`Ctx::send`]: src/run.rs
 [`RiskRule`]: src/risk.rs
+[`RiskHalt`]: src/risk.rs
 [`EntryArgs`]: src/strategy.rs
 [`ExitArgs`]: src/strategy.rs
 [`CloseArgs`]: src/strategy.rs

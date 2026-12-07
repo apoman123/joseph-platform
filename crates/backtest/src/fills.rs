@@ -540,6 +540,7 @@ impl Broker {
                 &order.id,
                 &order.comment,
             );
+            self.tag_fills(close_index, order.kind, None);
             if closed > 0.0 {
                 if order.kind == OrderKind::Entry {
                     if self
