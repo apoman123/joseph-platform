@@ -1,0 +1,14 @@
+[package]
+name = "joseph-backtest"
+version = "0.1.0"
+description = "Joseph's strategy backtester: a TradingView-style broker emulator and the Strategy Report metrics."
+edition.workspace = true
+# Script guests build with the script runner's pinned Rust 1.88.0, and the
+# Rust script SDK will depend on this crate.
+rust-version = "1.88"
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

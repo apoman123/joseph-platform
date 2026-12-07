@@ -103,7 +103,7 @@ jobs:
           import json
           import sys
 
-          pure = {"joseph-chart-core", "joseph-drawing-core", "joseph-execution-core", "joseph-indicators", "joseph-market-core", "joseph-script-sdk", "joseph-terminal-app", "joseph-terminal-keymap", "joseph-terminal-web"}
+          pure = {"joseph-backtest", "joseph-chart-core", "joseph-drawing-core", "joseph-execution-core", "joseph-indicators", "joseph-market-core", "joseph-script-sdk", "joseph-terminal-app", "joseph-terminal-keymap", "joseph-terminal-web"}
           forbidden = {"axum", "reqwest", "tokio-tungstenite", "joseph-market-feeds", "joseph-market-engine"}
           for package in json.load(sys.stdin)["packages"]:
               name = package["name"]

@@ -1,0 +1,440 @@
+# joseph-backtest
+
+Joseph's strategy backtester: a broker emulator that fills orders by
+TradingView's strategy rules, and the Strategy Report computed from its
+trades. It is a pure library. It does no I/O, reads no clock and starts no
+threads. It builds on the workspace toolchain, on Rust 1.88 and for
+`wasm32-unknown-unknown`, so Wasm script guests can link it.
+
+It is ported from OpenTern's `crates/engine` (`broker.rs`, `report.rs`) and
+`docs/metrics.md` at commit `3b1e4d7c026f587837fbf769f6d52d188d778bd6` (MIT,
+Copyright (c) 2026 Ahaan Shah). Each file's header and module doc name the
+OpenTern source and what changed; [`NOTICE`](../../NOTICE) carries the
+attribution. "TradingView" and "Pine Script" are trademarks of TradingView,
+Inc.; this crate is not affiliated with it.
+
+- [Consumers](#consumers)
+- [API](#api)
+- [Fill rules](#fill-rules)
+- [Assumptions](#assumptions)
+- [Strategy Report](#strategy-report)
+- [Changes from OpenTern](#changes-from-opentern)
+- [Tests and provenance](#tests-and-provenance)
+- [Wiring the consumers](#wiring-the-consumers)
+
+## Consumers
+
+Three hosts share one emulator, so a strategy fills the same way wherever it
+runs:
+
+| Host | How it calls the crate |
+| --- | --- |
+| Pine engine (`crates/pine`), `strategy.*` built-ins | Drives the low-level loop itself, because it owns the script's state rollback: `open_bar`/`close_bar`, or the fill-group loop with `calc_on_order_fills` and on live bars. `strategy.entry` and the other calls map one to one onto [`Command`]; the `strategy.*` variables read [`Broker`] fields and readers. |
+| Rust script SDK (`crates/script-sdk`) and Rust Market service (`crates/market-engine`) | The guest records its calls as a [`Tape`]. The host replays the tape over its own bars with [`replay`] and keeps that result, so it never trusts a guest's balances. |
+| Python Market service (`joseph-market-engine`) | The same as the Rust host, through a PyO3 binding: Python scripts send `Command` values as JSON (or their Python mirror), and the binding runs `run`/`replay` and returns the `Broker` and `Report` as JSON. |
+
+## API
+
+Everything is `f64` analysis arithmetic, because it reproduces TradingView's
+floating-point fills. Nothing here is on an order path; live orders stay
+`Decimal` in Execution. Every public type is `serde`-serializable. Times are
+UTC epoch milliseconds in `*_time_ms` fields.
+
+### Properties
+
+[`Props`] holds the `strategy(...)` arguments, with TradingView's defaults:
+1,000,000 of capital, 1 contract, margin 100% (v6), FIFO and no costs.
+
+- `Props::from_json(args, mintick, min_qty)` reads Pine-style arguments
+  (`default_qty_type`, `commission_type`, `backtest_fill_limits_assumption`,
+  `pine_version` and the rest). `pine_version` 5 selects margin 0 and
+  absolute exit levels.
+- `to_json` is its inverse, `diff_json` gives a Properties dialog's
+  overrides, and `merge_json` applies them.
+- `validate` rejects values the emulator cannot run with.
+- `min_qty_for(kind)` gives `syminfo.mincontract`: 1 for stocks, futures and
+  indices, fractional for crypto and forex. Pass the venue's real lot step
+  when you know it.
+
+### A whole run
+
+```rust
+use joseph_backtest::{run, BarInput, Command, Direction, EntryArgs, ExitArgs, Props, Report};
+
+let bars: Vec<BarInput> = candles.iter().copied().map(Into::into).collect();
+let ran = run(Props::default(), &bars, |ctx| {
+    if ctx.index() == 10 {
+        ctx.send(Command::Entry(EntryArgs::new("Long", Direction::Long)));
+        ctx.send(Command::Exit(ExitArgs::new("Bracket", "Long").profit(500.0).loss(250.0)));
+    }
+});
+let report = Report::new(&ran.broker, &candles);
+```
+
+- [`BarInput`] carries the bar and what the host knows about it: lower
+  timeframe bars for the bar magnifier (`intrabar`), whether a session
+  starts (`new_session`), and the currency rate (`fx_rate`).
+- The script runs on each bar's close. With `calc_on_order_fills` it also
+  runs after each group of fills; [`Ctx::stage`] says which.
+- [`Ctx::send`] applies a [`Command`] and records it on the run's [`Tape`].
+  `replay(props, bars, &tape)` reproduces the run exactly.
+
+### Script calls
+
+[`Command`] has one variant for each `strategy.*` call: `Entry`, `Order`,
+`Exit`, `Close`, `CloseAll`, `Cancel`, `CancelAll`, and `Risk` (with a
+[`RiskRule`]). The argument structs ([`EntryArgs`], [`ExitArgs`],
+[`CloseArgs`], [`CloseAllArgs`]) have builder methods. `Broker::apply` runs
+one command. The same rules hold for every host:
+
+- A given quantity that is not above zero, or NaN, orders nothing.
+- An empty comment becomes the id.
+- `close` is ignored when no entry of that id is open, and `close_all` when
+  the strategy is flat.
+- An exit with no target, stop or trailing stop is ignored.
+- An exit placed again keeps its trailing stop's progress.
+- Everything is ignored while a risk rule halts trading.
+
+On the wire the enums are externally tagged, for example
+`{"entry": {"id": "L", "direction": "long"}}`, `"cancel_all"` and
+`{"risk": {"max_drawdown": {"limit": {"value": 5, "percent": true}}}}`.
+Joseph's `serde_json` enables `arbitrary_precision`, and internally tagged
+enums can't read numbers back under it.
+
+### The low-level loop
+
+For hosts that run the script themselves, as the Pine engine does:
+
+```text
+for each bar i:
+    broker.set_fx_rate(rate)              // optional; 1 by default
+    if a session starts: broker.new_day()
+    if calc_on_order_fills:
+        broker.begin_fill_bar(i, &bar)    // or begin_fill_bar_magnified
+        while broker.next_bar_fill_group() { run the script }
+        run the script (closing calculation)
+        broker.begin_close_fills()
+        while broker.next_bar_fill_group() {}
+        broker.finish_fill_bar(&bar)
+    else:
+        broker.open_bar(i, &bar)          // or open_bar_magnified
+        run the script
+        broker.close_bar(&bar)
+```
+
+On a live bar the host keeps the broker of the last confirmed bar. Each
+update starts from a clone of it. With `calc_on_every_tick` or
+`calc_on_order_fills`, the update calls
+`resume_fill_bar(&previous_update, &previous_snapshot, &snapshot)` first, so
+the path only covers what is new: a new high, a new low, the new close.
+`tests/live_bars.rs` shows the whole host side.
+
+### Reading the broker
+
+- **Position and money:** `position_size`, `position_avg_price`,
+  `open_profit`, `equity_at`, `net_profit`, `commission_paid`,
+  `liquidation_price`, `capital_held` and `default_qty`.
+- **Currency:** `convert_to_account` and `convert_to_symbol`.
+- **Trade statistics:** `gross_profit`, `gross_loss`, `avg_trade` and its
+  variants, `max_contracts_held_*` and `position_entry_name`.
+- **Ledger:** `lots` (open trades), `trades` (closed trades), `fills` (chart
+  marks; a reversal's opening fill links to its closing one through
+  `reversal_close`) and `pending`.
+- **Per bar:** `equity`, `equity_hi`, `equity_lo` and `position`.
+- **Running extremes:** `max_drawdown`, `max_runup`, their percentages, and
+  `margin_calls`.
+- **Per open trade:** [`Lot`] gives `profit`, `profit_percent` and its
+  run-up and drawdown.
+- **Per closed trade:** [`Trade`] gives `profit_pct`, `runup_pct`,
+  `drawdown_pct` and `bars`.
+
+## Fill rules
+
+These are TradingView's broker-emulator rules
+([Pine strategies docs](https://www.tradingview.com/pine-script-docs/concepts/strategies/)).
+The tests named after each rule hold them.
+
+- **When orders fill.** An order placed on a bar's close fills on the next
+  bar. Market orders fill at its open.
+- **Fill on bar close.** With `process_orders_on_close`, market orders fill
+  at the same close. `strategy.close(immediately = true)` does that for one
+  close.
+- **The intrabar path.** Stops, limits and exits fill along the path open →
+  the nearer of high and low → the other → close. On a tie the high comes
+  first.
+  - A level the open has already passed fills at the open (a gap): better
+    for a limit, worse for a stop.
+  - When several orders trigger in one segment, the one nearest the
+    segment's start fills first.
+- **Order types.** Market, limit, stop and stop-limit. A stop-limit becomes
+  a limit once its stop trades, and it stays armed when placed again
+  unchanged.
+- **Slippage.** `slippage` ticks × `mintick` against market and stop fills,
+  exit stops and trailing stops included. Limits and targets fill at their
+  price or better.
+- **Fill-limits assumption.** With `backtest_fill_limits_assumption`, price
+  must trade that many ticks past a limit before it fills, at the limit
+  price.
+- **Entries.**
+  - `strategy.entry` against the position reverses it: it closes everything
+    and opens the new side in one fill group.
+  - `strategy.order` nets against the position and opens the rest.
+  - `pyramiding` is the most same-direction entries; 0 and 1 both mean one.
+    `strategy.order` ignores it.
+  - An entry that triggers but is turned away (by pyramiding or margin) is
+    used up.
+- **Exits.**
+  - `strategy.exit` is a bracket: `limit` or `profit` (ticks), `stop` or
+    `loss` (ticks), and a trailing stop.
+  - Given both an absolute and a relative level, Pine v6 uses the one price
+    reaches first, and v5 the absolute one.
+  - `qty_percent` is of the size entered, so two 50% exits close it all. An
+    explicit `qty` wins.
+  - Exits close FIFO under `close_entries_rule = "FIFO"`, whichever entry
+    they name. Under `"ANY"` they close the entry named in `from_entry`.
+- **Trailing stops.** A trailing stop activates when price reaches
+  `trail_price`, or `trail_points` ticks into profit; given both, the nearer
+  level wins. It then follows the best price by `trail_offset` ticks.
+- **OCA groups.** When an order in the group fills, `cancel` cancels the
+  others and `reduce` lowers their quantity by the filled amount. `none`
+  leaves them alone.
+- **Sizing.**
+  - Fixed, cash, or percent of equity.
+  - An order without a quantity is sized when placed, at that bar's close
+    (during fill callbacks, at the path price).
+  - Cash and equity sizes round down to `min_qty`.
+  - Percent of equity leaves room for the entry commission, per commission
+    type.
+- **Commission.** Charged on every fill: a percent of value, cash per
+  contract, or cash per order.
+- **Margin.**
+  - An entry whose margin (quantity × price × margin%) is more than the
+    available funds is not opened.
+  - Margin calls are checked at each point of the path, after the orders
+    price passed on the way. When the available funds go negative,
+    `trunc(funds / margin% / price)` × 4 is liquidated at that price
+    ("Margin call").
+  - Margin 0 (Pine v5's default) never checks.
+- **Risk rules.** They are checked at the open, at each path point and at
+  the close. After a fill group they are checked again, and between a
+  reversal's two legs.
+  - `max_drawdown` (from peak equity) and `max_cons_loss_days` cancel the
+    pending orders, close the position ("Risk management") and stop trading
+    for good.
+  - `max_intraday_loss` (from the session's peak equity) and
+    `max_intraday_filled_orders` do the same until the next session.
+  - `max_position_size` trims entries.
+  - `allow_entry_in` turns an entry the other way into a close.
+- **Fills on the same tick.** With `calc_on_order_fills`, orders at one
+  tick fill as one group before the script runs again. Orders the script
+  sends from a fill can't fill at that same tick, with two exceptions.
+  Orders carried into a bar fill before its open tick, so orders sent from
+  those fills get the open tick. `immediately` closes fill on their own
+  tick. Fills made at the close don't run the script again; it sees them on
+  the next bar.
+
+## Assumptions
+
+Each assumption is a choice the emulator makes where TradingView's data or
+documentation leaves a gap:
+
+- **No ticks inside the path.** Only the four OHLC points are traded, as on
+  TradingView with the bar magnifier off.
+- **Bar magnifier.** With `use_bar_magnifier`, the host supplies the lower
+  timeframe bars in `BarInput::intrabar` (TradingView uses, for example,
+  60 minutes for 1D and 30 minutes for 4h).
+  - Each lower bar follows the four-point rule, and the jump from one lower
+    bar's close to the next one's open is a gap: price is not assumed to
+    trade in between.
+  - Market orders still fill at the chart bar's open, and run-up and
+    drawdown use the chart bar's high and low.
+- **Sessions.** `new_session` (or `new_day`) is the host's call. On
+  timeframes above one day, TradingView treats every bar as a session.
+- **Currency.**
+  - The account currency is `Props::currency`; `None` means the symbol's
+    own. The host passes the rate as `BarInput::fx_rate`: account currency
+    per unit of the symbol's, from the previous daily close of the pair, as
+    TradingView takes it. The same currency means 1.
+  - Profit, open profit, percent commission, margin, cash sizing and equity
+    convert at the rate in effect at each fill or mark.
+  - Commission given as cash is already in the account currency.
+- **Equity.** Equity is initial capital, plus net profit, plus open profit,
+  marked at the close. Open profit excludes the entry commission until the
+  trade closes. The headline drawdown counts the entry commission.
+- **Strategy.close under FIFO.** `strategy.close(id)` closes as many
+  contracts as the entry has open, oldest entries first, unless the rule is
+  `"ANY"`. This is OpenTern's reading and is unverified against
+  TradingView.
+- **Exit legs.** When several legs of one exit trigger in one segment, the
+  one nearest the segment's start wins.
+
+## Strategy Report
+
+[`Report::new(&broker, &bars)`] computes every tab, or
+[`Report::with_context`] with the symbol, timeframe and inputs for the
+Properties tab. A metric with nothing to divide by is `None`.
+
+| Tab | Fields |
+| --- | --- |
+| Overview | `all.net_profit(_pct)`, `max_drawdown_intrabar(_pct)`, `all.total_trades`, `all.percent_profitable`, `all.profit_factor`, and the `equity` series (equity with its intrabar low and high, drawdown in money and percent, buy-and-hold equity, position) |
+| Performance (`all`, `long`, `short`) | net, gross profit and gross loss (money and % of capital), commission, `max_contracts`, `open_pnl`, `open_trades`; plus `buy_hold_pnl(_pct)`, `outperformance`, `max_runup(_intrabar)`, `max_drawdown(_intrabar)` |
+| Trades analysis (`all`, `long`, `short`) | `total_trades`, `winners`, `losers`, `even`, `percent_profitable`, `avg_trade(_pct)`, `avg_win(_pct)`, `avg_loss(_pct)`, `win_loss_ratio`, `largest_win(_pct, _pct_of_gross)`, `largest_loss(_pct, _pct_of_gross)`, `avg_bars`, `avg_bars_win`, `avg_bars_loss` |
+| Risk/performance ratios | `sharpe`, `sortino`, `profit_factor`, `cagr`, return on initial capital (`all.net_profit_pct`), `account_size_required`, `return_on_account_size`, `net_profit_pct_of_largest_loss`, `avg_margin_used`, `max_margin_used`, `margin_efficiency`, `margin_calls`, `liquidated_volume`, `largest_liquidated_volume`, `avg_drawdown(_bars)`, `avg_runup(_bars)`, `return_of_max_drawdown` |
+| List of trades | `trades`: closed trades, then open ones marked at the last close. Each row has its number, side, quantity, entry and exit (id, signal, bar, time, price), profit and profit %, cumulative profit and its %, and run-up and drawdown with their %. [`trades_csv`] writes TradingView's columns, two rows per trade, and neutralizes cells that look like spreadsheet formulas. |
+| Properties | `properties`: the symbol, timeframe, bar range, trading range, inputs and `Props` |
+
+### Formulas
+
+These come from OpenTern's `docs/metrics.md`. Money is in the account
+currency.
+
+- **Profit and loss.**
+  - Net profit is the sum of closed trades' profit after commission.
+  - Gross profit and gross loss are the sums of winning and losing trades.
+  - Profit factor is gross profit / gross loss.
+  - Trade profit % is net profit / entry value (quantity × entry price).
+- **Sharpe** is (mean monthly return − rf/12) / the population σ of monthly
+  returns. **Sortino** divides by the downside deviation below rf/12
+  instead. rf is `risk_free_rate` (2% by default), and months are UTC
+  calendar months of the close equity.
+- **CAGR** is (final equity / capital)^(365 / days) − 1.
+- **Buy and hold** is capital × (last close / first bar's open − 1).
+- **Max equity drawdown (intrabar).** This is the headline figure. It runs
+  from the peak of closed-trade equity to a trade's worst point while open,
+  entry commission counted, as a % of that peak. OpenTern matched it to a
+  TradingView report to the cent (BINANCE:BTCUSDT 1D, 2017 to 2026, 40
+  trades). The intrabar run-up is its mirror image.
+- **Close-to-close drawdown and run-up.** These run on the close equity
+  curve. A drawdown lasts from a peak until equity regains it. The
+  percentages are of the peak or trough each starts from.
+- **Margin.**
+  - Margin used is |position| × close × margin%, on bars in the market.
+  - Account size required is the max intrabar drawdown plus the max margin
+    used (capped at capital).
+  - Margin efficiency is net profit / max margin used.
+
+**Unverified.** OpenTern marked these "verify", and they are still
+unchecked against a TradingView export:
+
+- Sharpe and Sortino.
+- The buy-and-hold basis.
+- Account size required and margin efficiency.
+- The intrabar run-up.
+- Cash sizing and the per-contract and per-order commission forms of
+  percent-of-equity sizing.
+- The trailing-stop activation details.
+
+## Changes from OpenTern
+
+- **Bugs fixed:**
+  - Sharpe and Sortino ignored `risk_free_rate` (fixed 2%).
+  - A trailing stop given both `trail_price` and `trail_points` used
+    `trail_price`; TradingView uses the nearer.
+  - Trade "profit %" had two definitions: the report used the price change
+    without commission, and Pine used net profit over the entry value. Now
+    the entry value is the one definition.
+  - `strategy.convert_to_account`/`convert_to_symbol` were identity
+    functions; they now convert.
+  - Undefined ratios were NaN, which does not survive JSON.
+  - Calling the fill-group API out of order panicked; it now returns.
+- **Added:**
+  - Currency conversion.
+  - The bar magnifier (OpenTern logged it and ignored it).
+  - `Props::validate`.
+  - Typed `Command`s with Pine's order rules, which OpenTern kept in its
+    Pine natives.
+  - The replayable `Tape`.
+  - Per-side percentages and open P&L, largest trade percentages, the
+    equity, drawdown and buy-and-hold series, the List of trades with open
+    trades, and the Properties tab.
+- **Moved:** `allow_entry_in` moved from `Props` to the risk rules, where
+  `strategy.risk.allow_entry_in` sets it.
+- **Not ported:** OpenTern's `quant/` (Strategy Lab), `paper.rs` and
+  `alerts.rs`. Joseph has its own paper trading and alerts, and the Lab is a
+  later wave.
+
+## Tests and provenance
+
+| File | What it holds |
+| --- | --- |
+| `tests/opentern_engine.rs` | OpenTern's 14 broker tests with their expected values, including the Pine manual's TSLA margin-call example and the BTCUSDT-derived percent-of-equity sizing. The props and report tests are ported beside the code. |
+| `tests/order_fills.rs` | OpenTern's 20 broker-level `calc_on_order_fills` tests (from `crates/pine/tests/order_fills.rs`). Each Pine script is a Rust closure, and the expected fills and execution counts are unchanged. Two tests there exercise Pine state rollback and are left to the Pine engine. |
+| `tests/oracles.rs`, `tests/oracles/order_fills/` | The TradingView order-fill oracles (closing tick, shared tick, path): the Pine scripts as data with their provenance and hashes, and the results TradingView showed. |
+| `tests/live_bars.rs` | Live-bar order carry-over, including OpenTern's TradingView Replay snapshots (BYBIT:SOLUSDT 4h). |
+| `tests/emulator.rs` | Joseph's tests: each order type, gaps, the fill-limits assumption, slippage, close fills, OCA, pyramiding, netting, partial closes, sizing, commission, a margin call, every risk rule, currency, the bar magnifier and trailing activation. |
+| `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
+
+OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
+trades. That report and its bars are not in OpenTern's repository, only the
+sizing rule derived from it (`percent_of_equity_leaves_room_for_the_commission`),
+so there is no fixture to port.
+
+## Wiring the consumers
+
+This crate is not wired into any service yet. The next wave needs the
+following:
+
+1. **Pine engine (`crates/pine`).**
+   - Depend on `joseph-backtest`.
+   - Build `Props::from_json(strategy args, syminfo.mintick, syminfo.mincontract)`.
+   - Map `strategy.*` calls to `Broker::apply(&Command::…)`, and the
+     `strategy.*` variables to the readers above.
+   - Run the low-level loop in `PineStudy::bar` and `fill_bar`, including
+     `resume_fill_bar` for live bars.
+   - Pass `use_bar_magnifier` intrabars from the `request.*` lower-timeframe
+     feed.
+   - Pass `fx_rate` from `request.currency_rate`.
+   - The oracle scripts in `tests/oracles/order_fills/` should run there as
+     Pine.
+2. **Rust script SDK (`crates/script-sdk`).**
+   - Replace `account.rs`'s single target position with a `Broker`, and
+     expose `entry`/`order`/`exit`/`close`/`close_all`/`cancel`/`risk` on
+     the strategy context.
+   - Record the calls as a `Tape` in the wire result (`wire.rs`).
+   - The guest workspace (`crates/script-sdk/guests`) must still build on
+     1.88 for Wasm; this crate does.
+   - Fix the `cancel()` status that the host rejects (study 04 §4.1) while
+     there.
+3. **Rust Market service (`crates/market-engine/src/scripts`).**
+   - Give `models.rs` `ScriptRun` the `Props` fields (or a `props` object),
+     and give `ScriptResult` the tape and the report.
+   - Give `accounting.rs` a `reconcile` that replays the guest's tape over
+     the authoritative bars with `replay` and returns that broker's fills,
+     equity and `Report`, instead of re-deriving next-open fills. Keep the
+     legacy reconcile for old `Simulation` (bps) results until the Python
+     side matches.
+   - Add the report, trades CSV and properties to `/v1/scripts/{id}/run`.
+4. **Python Market service.**
+   - Add a PyO3 binding crate (as `crates/indicators-py` does) exposing
+     `run_tape(props_json, bars, tape_json) -> (broker_json, report_json)`.
+   - Use it from `joseph/scripts/accounting.py`'s `reconcile`, and have
+     `worker.py`'s `ctx.entry`/`ctx.close` emit `Command` JSON.
+   - Python and Rust must return identical results (the maintainer rule);
+     share golden runs between the two test suites.
+5. **Contracts and Terminal.** Add the `Report` and `TradeRow` shapes to
+   `joseph-terminal/packages/contracts/schemas` (C-WP18 UI, C-WP20
+   Properties).
+6. **Legacy settings.** Joseph's current `Simulation` has `commission_bps`
+   and `slippage_bps`. They map to `CommissionType::Percent` with
+   `commission_value = bps / 100`. Slippage in bps has no TradingView
+   equivalent (TradingView uses ticks), so either keep the legacy path or
+   convert per symbol.
+
+[`Broker`]: src/broker.rs
+[`Command`]: src/strategy.rs
+[`Tape`]: src/run.rs
+[`replay`]: src/run.rs
+[`Props`]: src/props.rs
+[`BarInput`]: src/bar.rs
+[`Ctx::stage`]: src/run.rs
+[`Ctx::send`]: src/run.rs
+[`RiskRule`]: src/risk.rs
+[`EntryArgs`]: src/strategy.rs
+[`ExitArgs`]: src/strategy.rs
+[`CloseArgs`]: src/strategy.rs
+[`CloseAllArgs`]: src/strategy.rs
+[`Lot`]: src/ledger.rs
+[`Trade`]: src/ledger.rs
+[`Report::new(&broker, &bars)`]: src/report.rs
+[`Report::with_context`]: src/report.rs
+[`trades_csv`]: src/csv.rs

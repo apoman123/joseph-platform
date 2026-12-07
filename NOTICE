@@ -21,21 +21,37 @@ identical to lighter-go's). The files were translated from Go to Rust by
 the Joseph Platform contributors in 2026; the changes are listed in each
 file's module documentation. No upstream NOTICE file exists.
 
-Pine Script engine port (crates/pine, MIT): Rust code ported from OpenTern
+OpenTern port (MIT): parts of Joseph are ported from OpenTern
 (github.com/ahaan-shah/opentern) at commit
-3b1e4d7c026f587837fbf769f6d52d188d778bd6, namely crates/pine and the parts
-of crates/series and crates/core the engine needs. Copyright (c) 2026 Ahaan
-Shah, licensed under the MIT License; the license text is in
-licenses/MIT-opentern.txt (copied unmodified from OpenTern's LICENSE). The
-files were ported by the Joseph Platform contributors in 2026; each ported
-file names its OpenTern path, the commit and what changed in its module
-documentation.
+3b1e4d7c026f587837fbf769f6d52d188d778bd6, Copyright (c) 2026 Ahaan Shah,
+licensed under the MIT License; the license text is in
+licenses/MIT-opentern.txt (copied unmodified from OpenTern's LICENSE,
+SHA-256 75aea40246d19a30833fd595983d0b735911fcf3bcbdbd731cbeceee3bc5de27).
+Each ported file starts with OpenTern's copyright line and Joseph's port
+line, and its module documentation names the OpenTern file and what
+changed. Ported so far:
+  - crates/backtest (joseph-backtest): the broker emulator and Strategy
+    Report from crates/engine/src/{broker,report}.rs, docs/metrics.md and
+    parts of crates/pine/src/natives/strategy.rs and
+    crates/app/src/strategy.rs; its tests from OpenTern's engine and Pine
+    tests, and the TradingView order-fill oracle scripts in
+    crates/backtest/tests/oracles/order_fills/ (data, unchanged).
+  - crates/pine (joseph-pine): the Pine Script engine from crates/pine
+    (lexer, parser, compiler, interpreter, heap, slicer, non-strategy
+    built-ins, and the unit and regression tests in src/tests.rs and
+    src/hunt.rs) and the parts of crates/series (study model, ta
+    primitives, drawings, colours) and crates/core (bars, timeframes,
+    bar times) it needs.
+"TradingView" and "Pine Script" are trademarks of TradingView, Inc.; Joseph
+is not affiliated with TradingView.
 
 TradingView Pine libraries ta/9 and RelativeValue/3
 (crates/pine/libs/TradingView/ta-9.pine and RelativeValue-3.pine, Mozilla
 Public License 2.0), (c) TradingView: bundled unmodified as source with
 their MPL-2.0 headers, together with crates/pine/src/libs.rs, which embeds
-them and is MPL-2.0 too. The license text is at https://mozilla.org/MPL/2.0/.
+them and is MPL-2.0 too. The license text is in
+licenses/MPL-2.0-tradingview-pine.txt (the standard MPL-2.0 text, SHA-256
+fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85) and at
+https://mozilla.org/MPL/2.0/.
 Sources: https://www.tradingview.com/script/BICzyhq0-ta/ and
 https://www.tradingview.com/script/cZnSLls2-RelativeValue/.
-Pine Script and TradingView are trademarks of TradingView, Inc.
