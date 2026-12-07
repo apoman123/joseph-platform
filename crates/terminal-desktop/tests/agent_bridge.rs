@@ -163,8 +163,16 @@ fn codex_runs_from_an_explicit_path() {
     assert!(output.stdout.contains("args:exec -"));
     assert!(output.stdout.contains("prompt:hi"));
     assert!(output.stdout.contains("env:OPENAI_API_KEY=openai-sign-in"));
-    assert!(output.stdout.contains("env:CODEX_HOME=/home/trader/.codex-work"));
-    assert!(output.stdout.contains("env:HTTPS_PROXY=http://proxy.internal:3128"));
+    assert!(
+        output
+            .stdout
+            .contains("env:CODEX_HOME=/home/trader/.codex-work")
+    );
+    assert!(
+        output
+            .stdout
+            .contains("env:HTTPS_PROXY=http://proxy.internal:3128")
+    );
     for secret in ["secret", "JOSEPH_", "anthropic-sign-in", "bedrock-sign-in"] {
         assert!(
             !output.stdout.contains(secret),

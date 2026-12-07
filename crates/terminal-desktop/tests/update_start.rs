@@ -66,20 +66,26 @@ async fn start_check_runs_only_when_turned_on() {
         let client = client.clone();
         let keys = vec![key.verifying_key()];
         let current = current.clone();
-        async move {
-            update::check_at_start(&client, &settings, trial, "", keys, current).await
-        }
+        async move { update::check_at_start(&client, &settings, trial, "", keys, current).await }
     };
 
     assert!(check(off.clone(), false).await.is_none());
-    assert_eq!(hits.load(Ordering::SeqCst), 0, "off: the feed is not contacted");
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        0,
+        "off: the feed is not contacted"
+    );
 
     let on = UpdateSettings {
         check_automatically: true,
         ..off
     };
     assert!(check(on.clone(), true).await.is_none());
-    assert_eq!(hits.load(Ordering::SeqCst), 0, "a trial start does not check");
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        0,
+        "a trial start does not check"
+    );
 
     let found = check(on.clone(), false)
         .await
