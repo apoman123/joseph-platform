@@ -384,6 +384,18 @@ evidence for a decision, not legal advice.
 | `crates/market-feeds/data/yahoo/nifty500.csv` | NSE Indices' published NIFTY 500 constituent CSV, unchanged. | Shipped as a fallback, as OpenTern ships it. NSE Indices' terms for redistributing the file were not confirmed in this review; the maintainer should confirm or replace it with a run-time fetch only. The board stays behind the tenant entitlement. NIFTY 500 is a trademark of NSE Indices. |
 | `crates/market-core/calendar_data/xnse.json` | Dates of observed NSE sessions, derived by `tools/generate_xnse_calendar.py` from daily bars of five liquid listings; no prices are stored. | Facts (trading dates); generated under the personal-use terms above. |
 
+## OpenTern backtest port
+
+Added 2026-12-07 with the Pine Script and OpenTern parity decision. This is evidence for a
+decision, not legal advice.
+
+| Path | Origin | Rights note |
+| --- | --- | --- |
+| `crates/backtest/src/` | Ported from OpenTern `3b1e4d7c026f587837fbf769f6d52d188d778bd6` (MIT, Copyright (c) 2026 Ahaan Shah): `crates/engine/src/{broker,report}.rs`, `docs/metrics.md`, parts of `crates/pine/src/natives/strategy.rs`, `crates/pine/src/run.rs` (the fill loop), `crates/app/src/strategy.rs` (`trades_csv`) and `crates/engine/src/quant/export.rs` (`cell`). `bar.rs`, `run.rs` and `time.rs` are new Joseph source. | MIT. Ported files carry OpenTern's copyright line, Joseph's port line and `SPDX-License-Identifier: MIT`, and their module docs list the changes. `NOTICE` and `licenses/MIT-opentern.txt` carry the attribution. |
+| `crates/backtest/tests/{opentern_engine,order_fills,oracles,live_bars}.rs` | OpenTern's engine tests, `crates/pine/tests/{order_fills,oracles,pending_across_updates}.rs`, with each Pine script re-expressed as a Rust closure and the expected values unchanged. | MIT, as above. The Replay snapshot prices are TradingView observations of BYBIT:SOLUSDT, used as facts. |
+| `crates/backtest/tests/oracles/order_fills/*.pine` | OpenTern's TradingView oracle scripts, unchanged, with SHA-256 hashes in the folder's README. | MIT (OpenTern's repository licence; the scripts have no header of their own). Order mechanics only, no trading strategy. |
+| `crates/backtest/tests/{emulator,report}.rs` | New Joseph tests. | MIT. |
+
 ## MIT release checklist
 
 "Current state" is the state this review examined. Each "change on approval" item is the exact

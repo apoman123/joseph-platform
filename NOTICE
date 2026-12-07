@@ -20,3 +20,21 @@ repository, SHA-256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d
 identical to lighter-go's). The files were translated from Go to Rust by
 the Joseph Platform contributors in 2026; the changes are listed in each
 file's module documentation. No upstream NOTICE file exists.
+
+OpenTern port (MIT): parts of Joseph are ported from OpenTern
+(github.com/ahaan-shah/opentern) at commit
+3b1e4d7c026f587837fbf769f6d52d188d778bd6, Copyright (c) 2026 Ahaan Shah,
+licensed under the MIT License; the license text is in
+licenses/MIT-opentern.txt (copied unmodified from OpenTern's LICENSE,
+SHA-256 75aea40246d19a30833fd595983d0b735911fcf3bcbdbd731cbeceee3bc5de27).
+Each ported file starts with OpenTern's copyright line and Joseph's port
+line, and its module documentation names the OpenTern file and what
+changed. Ported so far:
+  - crates/backtest (joseph-backtest): the broker emulator and Strategy
+    Report from crates/engine/src/{broker,report}.rs, docs/metrics.md and
+    parts of crates/pine/src/natives/strategy.rs and
+    crates/app/src/strategy.rs; its tests from OpenTern's engine and Pine
+    tests, and the TradingView order-fill oracle scripts in
+    crates/backtest/tests/oracles/order_fills/ (data, unchanged).
+"TradingView" and "Pine Script" are trademarks of TradingView, Inc.; Joseph
+is not affiliated with TradingView.
