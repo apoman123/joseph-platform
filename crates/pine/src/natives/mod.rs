@@ -31,12 +31,18 @@ use std::sync::OnceLock;
 /// Marks a symbol whose Heikin Ashi bars a request wants.
 pub(crate) const HEIKIN_ASHI: &str = "=HA:";
 
+/// A built-in's implementation: takes the run state, the arguments in parameter order and the call
+/// site's state slot.
 pub(crate) type NatFn = fn(&mut G, &[V], &mut Option<Ta>) -> Result<V, String>;
 
+/// A built-in function or variable: its name, parameters, implementation and how the compiler may
+/// treat its calls.
 pub(crate) struct NatDef {
+    /// The Pine name (`ta.sma`).
     pub name: &'static str,
     /// Parameter names in order; `["*"]` takes any number of arguments.
     pub params: &'static [&'static str],
+    /// The implementation.
     pub f: NatFn,
     /// Needs a state slot per call site.
     pub state: bool,
@@ -58,6 +64,8 @@ impl std::fmt::Debug for NatDef {
     }
 }
 
+/// Returns a plain definition of the built-in `name` with `params` and implementation `f`, marking
+/// effects and array resizers by `name`.
 pub(crate) fn d(name: &'static str, params: &'static [&'static str], f: NatFn) -> NatDef {
     NatDef {
         name,
@@ -161,21 +169,25 @@ pub(crate) fn missing(d: &NatDef, given: &[bool]) -> Option<usize> {
 }
 
 impl NatDef {
+    /// Returns this definition marked pure, so calls with constant arguments are folded.
     pub fn pure(mut self) -> NatDef {
         self.pure = true;
         self
     }
 
+    /// Returns this definition with a state slot per call site.
     pub fn state(mut self) -> NatDef {
         self.state = true;
         self
     }
 
+    /// Returns this definition marked as also usable without brackets.
     pub fn var(mut self) -> NatDef {
         self.var = true;
         self
     }
 
+    /// Returns this definition marked as a window over its source, with a state slot per call site.
     pub fn window(mut self) -> NatDef {
         self.state = true;
         self.window = true;
@@ -183,7 +195,9 @@ impl NatDef {
     }
 }
 
+/// Returns the built-in called `name`, building the table of every built-in on first use.
 pub(crate) fn lookup(name: &str) -> Option<&'static NatDef> {
+    /// Holds every built-in by name, built on the first lookup.
     static TABLE: OnceLock<HashMap<&'static str, NatDef>> = OnceLock::new();
     TABLE
         .get_or_init(|| {
@@ -206,12 +220,17 @@ pub(crate) fn lookup(name: &str) -> Option<&'static NatDef> {
 /// which family is used, after user-method overload resolution.
 #[derive(Clone, Debug)]
 pub(crate) struct NativeMethods {
+    /// Each family that has the method, with its definition.
     defs: Box<[(&'static str, &'static NatDef)]>,
+    /// Whether a drawing family has the method, so an `na` receiver is allowed.
     pub accepts_na: bool,
 }
 
 impl NativeMethods {
+    /// Returns the built-in candidates for the method `name` in the collection, string, colour,
+    /// math and drawing families.
     pub fn new(name: &str) -> Self {
+        /// The drawing namespaces whose functions can be called as methods.
         const DRAWINGS: [&str; 6] = ["label", "line", "box", "table", "linefill", "polyline"];
         let mut defs = Vec::new();
         for family in ["array", "map", "matrix", "str", "color", "math"]
@@ -234,6 +253,7 @@ impl NativeMethods {
         self.defs.is_empty()
     }
 
+    /// Returns the candidate of `family` (`array`, `label`, …), if it has one.
     pub fn for_family(&self, family: &str) -> Option<&'static NatDef> {
         self.defs
             .iter()
@@ -259,24 +279,30 @@ pub fn signatures() -> Vec<(&'static str, &'static [&'static str], bool)> {
     v
 }
 
+/// The result of a built-in: its value, or a runtime error message.
 type R = Result<V, String>;
 
+/// Returns argument `k` of `a`, `na` when it is missing.
 pub(crate) fn arg(a: &[V], k: usize) -> &V {
     a.get(k).unwrap_or(&V::Na)
 }
 
+/// Returns argument `k` of `a` as a float (NaN for `na`).
 pub(crate) fn num(a: &[V], k: usize) -> f64 {
     arg(a, k).f()
 }
 
+/// Returns argument `k` of `a` as an int, or `d` when it isn't one.
 pub(crate) fn int_or(a: &[V], k: usize, d: i64) -> i64 {
     arg(a, k).i_or(d)
 }
 
+/// Returns argument `k` of `a` as a string, or `d` when it isn't one.
 pub(crate) fn str_or<'a>(a: &'a [V], k: usize, d: &'a str) -> &'a str {
     arg(a, k).as_str().unwrap_or(d)
 }
 
+/// Returns argument `k` of `a` as a bool, or `d` when it is `na`.
 pub(crate) fn bool_or(a: &[V], k: usize, d: bool) -> bool {
     match arg(a, k) {
         V::Na => d,
@@ -293,11 +319,14 @@ pub(crate) fn len_arg(a: &[V], k: usize, what: &str) -> Result<usize, String> {
     }
 }
 
+/// Returns `f` of the first argument in `a` as a float; `na` stays `na`.
 fn f1(a: &[V], f: impl Fn(f64) -> f64) -> V {
     let x = num(a, 0);
     if x.is_nan() { V::Na } else { V::Float(f(x)) }
 }
 
+/// Returns the definitions of the built-ins this module defines itself (`na`, `math.*`, `str.*`,
+/// `color.*`, time and session functions, `log.*`, …).
 fn core_defs() -> Vec<NatDef> {
     vec![
         d("na", &["x"], |_, a, _| Ok(V::Bool(arg(a, 0).is_na()))).pure(),
@@ -1152,6 +1181,7 @@ fn extended(g: &G) -> Option<crate::calendar::ExtendedPhase> {
     g.cal()?.extended_phase(g.bar().time)
 }
 
+/// Compiles the regular expression `s` with a size limit, or returns an error that names it.
 fn regex_of(s: &str) -> Result<regex::Regex, String> {
     regex::RegexBuilder::new(s)
         .size_limit(1 << 20)
@@ -1185,6 +1215,7 @@ pub(crate) fn text_of(g: &G, v: &V, fmt: Option<&str>) -> String {
     }
 }
 
+/// Converts the finite float `v` to an int, and anything else to `na`.
 fn to_int(v: V) -> V {
     match v {
         V::Float(f) if f.is_finite() => V::Int(f as i64),
@@ -1197,6 +1228,8 @@ pub(crate) fn round_half_up(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
+/// Reduces the arguments `a` with `pick` (`math.max`, `math.min`): an int when all are ints, `na`
+/// when any is `na`.
 fn fold(a: &[V], pick: impl Fn(f64, f64) -> f64) -> V {
     if a.is_empty() || a.iter().any(|v| v.is_na()) {
         return V::Na;
@@ -1206,6 +1239,8 @@ fn fold(a: &[V], pick: impl Fn(f64, f64) -> f64) -> V {
     if ints { V::Int(r as i64) } else { V::Float(r) }
 }
 
+/// Returns the 8-bit channel at bit `shift` of the colour argument in `a` (`color.r`, `color.g`,
+/// `color.b`).
 fn chan(a: &[V], shift: u32) -> V {
     arg(a, 0)
         .color()
@@ -1243,6 +1278,7 @@ pub(crate) fn tostring(v: &V, fmt: Option<&str>, mintick: f64) -> String {
     }
 }
 
+/// Returns how many decimal places the tick size `tick` has, at most 12.
 pub(crate) fn decimals_of(tick: f64) -> usize {
     let mut d = 0;
     let mut t = tick;
@@ -1288,6 +1324,8 @@ pub(crate) fn format_msg(g: &G, fmt: &str, args: &[V]) -> String {
     out
 }
 
+/// Formats the `str.format` placeholder `inner` (`0`, `0,number,#.##`, `0,date`, …) with `args` and
+/// `g`, or returns `None` when its index isn't a number.
 fn placeholder(g: &G, inner: &str, args: &[V]) -> Option<String> {
     let mut parts = inner.splitn(3, ',');
     let i = parts.next()?.trim().parse::<usize>().ok()?;
@@ -1362,6 +1400,8 @@ pub(crate) fn alert_placeholders(g: &G, msg: &str, plots: &[crate::compile::Plot
     msg
 }
 
+/// Returns the time zone that `v` names, or the script's (`g.tz`) when `v` is empty, `na` or
+/// unknown.
 pub(crate) fn tz_arg(g: &G, v: &V) -> jiff::tz::TimeZone {
     match v.as_str() {
         Some(s) if !s.is_empty() => parse_tz(s).unwrap_or_else(|| g.tz.clone()),
@@ -1382,6 +1422,8 @@ pub(crate) fn parse_tz(s: &str) -> Option<jiff::tz::TimeZone> {
     fixed_tz(rest)
 }
 
+/// Returns `f` of the time `a[0]` (the bar's open time when `na`) in the time zone `a[1]`, for
+/// `year`, `month` and the like.
 fn time_part(g: &G, a: &[V], f: impl Fn(&jiff::Zoned) -> i64) -> V {
     let t = match arg(a, 0) {
         V::Na => g.now(),
@@ -1502,6 +1544,8 @@ pub(crate) fn parse_tf(s: &str) -> Option<Timeframe> {
     })
 }
 
+/// Returns `tf` as Pine's `timeframe.period` text for script `version` (`D` before v6, `1D` from
+/// v6).
 pub(crate) fn tf_string(tf: Timeframe, version: u8) -> String {
     let n = tf.count;
     let one = |u: &str| {
@@ -1521,6 +1565,7 @@ pub(crate) fn tf_string(tf: Timeframe, version: u8) -> String {
     }
 }
 
+/// Returns the length of `tf` in seconds, counting a month as 2,628,003 seconds.
 pub(crate) fn tf_seconds(tf: Timeframe) -> f64 {
     match tf.millis() {
         Some(ms) => ms as f64 / 1000.0,
@@ -1570,6 +1615,8 @@ fn timestamp(g: &mut G, a: &[V], _: &mut Option<Ta>) -> R {
         .unwrap_or(V::Na))
 }
 
+/// Parses the date text `s` (ISO, `2020-02-20 15:30`, `20 Feb 2020 15:30 +0300`, …) into Unix
+/// milliseconds, in `tz` unless the text names its own zone.
 pub(crate) fn parse_date(s: &str, tz: &jiff::tz::TimeZone) -> Option<i64> {
     let s = s.trim();
     if let Ok(ts) = s.parse::<Timestamp>() {
@@ -1605,6 +1652,7 @@ pub(crate) fn parse_date(s: &str, tz: &jiff::tz::TimeZone) -> Option<i64> {
             .ok()
             .map(|z| z.timestamp().as_millisecond())
     };
+    /// The date layouts tried, each followed by the time layouts, when parsing text.
     const DATES: [&str; 6] = [
         "%Y-%m-%d",
         "%d %b %Y",
@@ -1642,6 +1690,7 @@ pub(crate) fn input_date(env: &crate::Env, t: i64) -> String {
     }
 }
 
+/// Parses the `input.time` text `s` into Unix milliseconds in the exchange time zone of `env`.
 pub(crate) fn date_of_input(env: &crate::Env, s: &str) -> Option<i64> {
     let tz = jiff::tz::TimeZone::get(&env.timezone).unwrap_or(jiff::tz::TimeZone::UTC);
     crate::parse_input_time(s, &tz)
@@ -1723,10 +1772,13 @@ pub(crate) fn format_time(t: i64, pat: &str, tz: &jiff::tz::TimeZone) -> String 
     out
 }
 
+/// Tests the built-in helpers.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks `str.format` placeholders, `str.tostring` with `format.mintick` and Java-style time
+    /// patterns.
     #[test]
     fn formats() {
         let g = G::scratch(Default::default(), 6);
@@ -1753,6 +1805,7 @@ mod tests {
         );
     }
 
+    /// Checks timeframe parsing and the `timeframe.period` text in v5 and v6.
     #[test]
     fn timeframes() {
         assert_eq!(parse_tf("60"), Some(Timeframe::new(1, Unit::Hour)));
@@ -1763,6 +1816,7 @@ mod tests {
         assert_eq!(tf_string(Timeframe::new(1, Unit::Day), 6), "1D");
     }
 
+    /// Checks that a bar time falls into the day, 4-hour, week and month periods that hold it.
     #[test]
     fn buckets() {
         let mut g = G::scratch(Default::default(), 6);
@@ -1786,6 +1840,7 @@ mod tests {
         );
     }
 
+    /// Checks session matching in a named time zone and parsing a `GMT+5:30` zone.
     #[test]
     fn sessions() {
         let ny = parse_tz("America/New_York").unwrap();
@@ -1797,6 +1852,7 @@ mod tests {
         assert!(parse_tz("GMT+5:30").is_some());
     }
 
+    /// Checks that halves round toward +∞.
     #[test]
     fn rounding() {
         assert_eq!(round_half_up(2.5), 3.0);

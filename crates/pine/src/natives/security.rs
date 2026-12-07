@@ -39,7 +39,9 @@ const MAX_NEST: usize = 16;
 /// One symbol and timeframe of a call site.
 #[derive(Clone, Debug)]
 pub(crate) struct SecState {
+    /// The request's variables and their history in this context.
     frame: Frame,
+    /// The recent bars, as the expression sees them (Heikin Ashi when asked for).
     bars: Ring<Bar>,
     /// Its finished bars, for requests inside this one.
     all: Arc<Vec<Bar>>,
@@ -51,10 +53,13 @@ pub(crate) struct SecState {
     open: Option<(i64, i64)>,
     /// The last period that's over.
     done: i64,
+    /// How many bars this context has had.
     count: usize,
+    /// How many of its bars have been run for good.
     bar_no: u32,
     /// The last finished bar's value.
     last: V,
+    /// The timeframe of its bars.
     tf: Timeframe,
     /// How many source bars have been run.
     k: usize,
@@ -62,15 +67,18 @@ pub(crate) struct SecState {
     out: Option<(usize, V)>,
     /// The last bar's day, and the day's first bar.
     day: (i64, i64),
+    /// Whether the newest bar starts a new session (always on daily and longer timeframes).
     new_session: bool,
     /// Another symbol's surroundings.
     env: Option<Arc<Env>>,
+    /// The time zone its days are counted in.
     tz: jiff::tz::TimeZone,
     /// Another symbol's calendar.
     cal: Option<Arc<dyn SessionCalendar>>,
 }
 
 impl SecState {
+    /// Appends to `out` the heap handles that its frame and last value hold.
     pub fn refs(&self, out: &mut Vec<u32>) {
         self.frame.refs(out);
         match &self.last {
@@ -124,15 +132,21 @@ impl SecState {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Contexts(Vec<Context>);
 
+/// One symbol and timeframe that a call site asked for, with its state.
 #[derive(Clone, Debug)]
 struct Context {
+    /// The other symbol, or `None` for the chart's own.
     symbol: Option<Arc<str>>,
+    /// Whether Heikin Ashi bars were asked for.
     ha: bool,
+    /// The timeframe asked for.
     tf: Timeframe,
+    /// Its state, built on first use.
     state: Option<Box<SecState>>,
 }
 
 impl Contexts {
+    /// Appends to `out` the heap handles that every context's state holds.
     pub fn refs(&self, out: &mut Vec<u32>) {
         self.0
             .iter()
@@ -149,10 +163,15 @@ pub(crate) fn approx_ms(tf: Timeframe) -> i64 {
     })
 }
 
+/// Returns whether the `gaps` or `lookahead` argument `v` is on (`true` or a `barmerge.*_on`
+/// value).
 fn truthy(v: &V) -> bool {
     matches!(v, V::Bool(true)) || v.as_str().is_some_and(|s| s.ends_with("_on"))
 }
 
+/// Implements `request.security` and `request.security_lower_tf` for `sec`: evaluates its symbol
+/// and timeframe in frame `f` (with `root`), then runs its expression in the matching context of
+/// `x`.
 pub(crate) fn security(
     x: &mut X,
     sec: &Sec,
@@ -246,6 +265,8 @@ pub(crate) fn security(
     r
 }
 
+/// Returns a fresh context for the request body `sec` on `symbol` (the chart's when `None`) at
+/// timeframe `tf`, with Heikin Ashi bars when `ha`.
 fn new_state(x: &X, sec: &SecBody, symbol: Option<&str>, tf: Timeframe, ha: bool) -> SecState {
     let g = &*x.g;
     let (env, tz, cal) = match symbol {
@@ -293,6 +314,8 @@ fn new_state(x: &X, sec: &SecBody, symbol: Option<&str>, tf: Timeframe, ha: bool
 
 /// Evaluates the request with the context's bars standing in for the chart's.
 fn run_on(x: &mut X, sec: &SecBody, st: &mut SecState, fr: &mut Frame) -> Result<V, Stop> {
+    /// Swaps the chart's bars, session, timeframe, timezone, calendar and environment in `g`
+    /// with the request state `st`'s, and the series too when `nested`.
     fn swap(g: &mut G, st: &mut SecState, nested: bool) {
         std::mem::swap(&mut g.bars, &mut st.bars);
         std::mem::swap(&mut g.day, &mut st.day);

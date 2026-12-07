@@ -21,8 +21,11 @@ use std::sync::Arc;
 /// A call site's state.
 #[derive(Clone, Debug)]
 pub(crate) enum Ta {
+    /// The last value kept (`fixnan`).
     Last(V),
+    /// The random generator's state (`math.random`).
     Rng(u64),
+    /// The last bar's period start (`timeframe.change`).
     Int(i64),
     /// A primitive with the arguments it was built for.
     K(u64, Box<Prim>),
@@ -34,7 +37,9 @@ pub(crate) enum Ta {
 /// One bar's inputs to a window.
 #[derive(Clone, Debug)]
 pub(crate) struct Rec {
+    /// The source arguments (up to three), as floats.
     x: [f64; 3],
+    /// The bar they came with.
     bar: crate::bar::Bar,
 }
 
@@ -106,6 +111,7 @@ pub(crate) fn replay(def: &NatDef, g: &mut G, a: &[V], st: &mut Option<Ta>) -> R
 }
 
 impl Ta {
+    /// Appends to `out` the heap handles that this state holds.
     pub fn refs(&self, out: &mut Vec<u32>) {
         match self {
             Ta::Last(V::Ref(r)) => out.push(*r),
@@ -124,52 +130,85 @@ impl Ta {
     }
 }
 
+/// A `ta.*` primitive's state, one variant per kind of calculation.
 #[derive(Clone, Debug)]
 pub(crate) enum Prim {
+    /// A simple moving average (`ta.sma`).
     Sma(t::Sma),
+    /// An exponential or Wilder's moving average (`ta.ema`, `ta.rma`).
     Smooth(t::Smooth),
+    /// A weighted moving average (`ta.wma`).
     Wma(t::Wma),
+    /// A volume-weighted moving average (`ta.vwma`).
     Vwma(t::Vwma),
+    /// A Hull moving average (`ta.hma`).
     Hma(t::Hma),
+    /// An Arnaud Legoux moving average (`ta.alma`).
     Alma(t::Alma),
+    /// A linear regression (`ta.linreg`).
     Linreg(t::Linreg),
+    /// A standard deviation or variance (`ta.stdev`, `ta.variance`).
     Stdev(t::Stdev),
+    /// A mean absolute deviation (`ta.dev`).
     Dev(t::Dev),
+    /// A highest or lowest value and its offset (`ta.highest`, `ta.lowestbars`, …).
     Ext(t::Extreme),
+    /// A relative strength index (`ta.rsi`).
     Rsi(t::Rsi),
+    /// A true range (`ta.tr`).
     Tr(t::Tr),
+    /// An average true range (`ta.atr`).
     Atr(t::Atr),
+    /// A stochastic (`ta.stoch`).
     Stoch(t::Stoch),
+    /// A commodity channel index (`ta.cci`).
     Cci(t::Cci),
+    /// A money flow index (`ta.mfi`).
     Mfi(t::Mfi),
+    /// A directional movement index (`ta.dmi`).
     Dmi(t::Dmi),
+    /// A parabolic SAR (`ta.sar`).
     Sar(t::Sar),
+    /// A Supertrend (`ta.supertrend`).
     St(t::Supertrend),
+    /// An anchored VWAP with its standard deviation (`ta.vwap`).
     Vwap(t::Vwap),
+    /// A crossing test (`ta.cross`, `ta.crossover`, `ta.crossunder`).
     Cross(t::Cross),
+    /// A moving sum (`math.sum`).
     Sum(t::Sum),
     /// The last n+1 values of a series (newest at the back).
     Ring(VecDeque<V>),
     /// A window of floats.
     Win(Hist),
+    /// Two float windows (`ta.wpr`'s highs and lows, `ta.correlation`'s sources).
     Win2(Hist, Hist),
+    /// `ta.macd`: the fast, slow and signal averages.
     Macd(t::Smooth, t::Smooth, t::Smooth),
+    /// `ta.bb`: the basis average and the standard deviation.
     Bb(t::Sma, t::Stdev),
+    /// `ta.kc`: the basis and range averages and the true range.
     Kc(t::Smooth, t::Smooth, t::Tr),
+    /// `ta.tsi`: the previous source, then the double-smoothed change and absolute change.
     Tsi(t::Prev, t::Smooth, t::Smooth, t::Smooth, t::Smooth),
+    /// `ta.cmo`: the previous source and the sums of up and down moves.
     Cmo(t::Prev, t::Sum, t::Sum),
     /// Running values (cum, obv, …): accumulator, previous close/volume.
     Acc(f64, f64, f64),
     /// `ta.valuewhen`: values when the condition held, newest at the back.
     Values(VecDeque<V>, usize),
+    /// `ta.barssince`: bars since the condition last held, -1 before it ever has.
     Count(i64),
     /// `ta.pivot_point_levels`: the last whole period's and this one's
     /// open, high, low and close.
     Pivots(Option<[f64; 4]>, [f64; 4]),
 }
 
+/// The result of a built-in: its value, or a runtime error message.
 type R = Result<V, String>;
 
+/// Returns an FNV-1a hash of the arguments `xs`, which ties a call site's primitive to the
+/// arguments it was built for.
 fn key(xs: &[f64]) -> u64 {
     xs.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| {
         (h ^ x.to_bits()).wrapping_mul(0x0100_0000_01b3)
@@ -187,6 +226,8 @@ fn prim(st: &mut Option<Ta>, k: u64, make: impl FnOnce() -> Prim) -> &mut Prim {
     }
 }
 
+/// Returns the `$variant` primitive of the call site `$st`, built by `$make` when the key `$k`
+/// differs.
 macro_rules! with {
     ($st:expr, $k:expr, $variant:ident, $make:expr) => {{
         let Prim::$variant(s) = prim($st, $k, || Prim::$variant($make)) else {
@@ -196,18 +237,23 @@ macro_rules! with {
     }};
 }
 
+/// Returns `x` as a float value.
 fn fv(x: f64) -> V {
     V::Float(x)
 }
 
+/// Returns the floats `xs` as a tuple value.
 fn tuple(xs: &[f64]) -> V {
     V::Tuple(xs.iter().map(|x| V::Float(*x)).collect::<Vec<_>>().into())
 }
 
+/// Returns argument `k` of `a` as a positive window length, or an error.
 fn len(a: &[V], k: usize) -> Result<usize, String> {
     len_arg(a, k, "The length")
 }
 
+/// Implements `math.sum`: returns the sum of the last `a[1]` values of `a[0]`, keeping its window
+/// in `st`.
 pub(crate) fn sum(a: &[V], st: &mut Option<Ta>) -> R {
     let n = len(a, 1)?;
     Ok(fv(
@@ -222,11 +268,13 @@ fn window(st: &mut Option<Ta>, n: usize, x: f64) -> &Hist {
     w
 }
 
+/// Returns the last `n` values of `h`, newest first, once it holds that many.
 fn full(h: &Hist, n: usize) -> Option<Vec<f64>> {
     let w: Vec<f64> = h.window(n)?.collect();
     Some(w)
 }
 
+/// Returns the definitions of the `ta.*` built-ins.
 pub(crate) fn defs() -> Vec<NatDef> {
     vec![
         d("ta.sma", &["source", "length"], |_, a, st| {
@@ -956,6 +1004,8 @@ pub(crate) fn defs() -> Vec<NatDef> {
     ]
 }
 
+/// Updates the Bollinger Bands state `st` (length `n`, multiplier `m`) with `x` and returns the
+/// basis, upper and lower bands.
 fn bb(st: &mut Option<Ta>, n: usize, m: f64, x: f64) -> (f64, f64, f64) {
     let Prim::Bb(s, d) = prim(st, n as u64, || Prim::Bb(t::Sma::new(n), t::Stdev::new(n))) else {
         unreachable!()
@@ -965,6 +1015,8 @@ fn bb(st: &mut Option<Ta>, n: usize, m: f64, x: f64) -> (f64, f64, f64) {
     (b, b + dev, b - dev)
 }
 
+/// Updates the Keltner Channels state `st` with the arguments `a` and the bar of `g`, and returns
+/// the basis, upper and lower bands.
 fn kc(g: &mut G, a: &[V], st: &mut Option<Ta>) -> Result<(f64, f64, f64), String> {
     let n = len(a, 1)?;
     let m = num(a, 2);
@@ -1026,6 +1078,8 @@ fn vi(g: &mut G, st: &mut Option<Ta>, negative: bool) -> f64 {
     v
 }
 
+/// Implements `ta.pivothigh` (when `high`) and `ta.pivotlow`: the source `a[0]` from `a[2]` bars
+/// back when it is a pivot with `a[1]` bars on its left and `a[2]` on its right, else `na`.
 fn pivot(a: &[V], st: &mut Option<Ta>, high: bool) -> Result<V, String> {
     let l = int_or(a, 1, 0).max(0) as usize;
     let r = int_or(a, 2, 0).max(0) as usize;
@@ -1179,6 +1233,7 @@ fn rci(x: &[f64]) -> f64 {
     (1.0 - 6.0 * sum / (n * (n * n - 1.0))) * 100.0
 }
 
+/// Returns the median of the non-NaN values in `x`, NaN when there are none.
 pub(crate) fn median(x: &mut [f64]) -> f64 {
     let mut v: Vec<f64> = x.iter().cloned().filter(|v| !v.is_nan()).collect();
     if v.is_empty() {
@@ -1193,6 +1248,7 @@ pub(crate) fn median(x: &mut [f64]) -> f64 {
     }
 }
 
+/// Returns the most frequent non-NaN value in `x` (the smallest on a tie), NaN when there are none.
 pub(crate) fn mode(x: &[f64]) -> f64 {
     let mut v: Vec<f64> = x.iter().cloned().filter(|v| !v.is_nan()).collect();
     if v.is_empty() {
@@ -1215,6 +1271,7 @@ pub(crate) fn mode(x: &[f64]) -> f64 {
     best
 }
 
+/// Returns the `p`th percentile of the non-NaN values in `x`, interpolating linearly between ranks.
 pub(crate) fn percentile_linear(x: &[f64], p: f64) -> f64 {
     let mut v: Vec<f64> = x.iter().cloned().filter(|v| !v.is_nan()).collect();
     if v.is_empty() || p.is_nan() {
@@ -1227,6 +1284,7 @@ pub(crate) fn percentile_linear(x: &[f64], p: f64) -> f64 {
     v[lo] + (v[hi] - v[lo]) * (rank - lo as f64)
 }
 
+/// Returns the `p`th percentile of the non-NaN values in `x` by the nearest-rank method.
 pub(crate) fn percentile_nearest(x: &[f64], p: f64) -> f64 {
     let mut v: Vec<f64> = x.iter().cloned().filter(|v| !v.is_nan()).collect();
     if v.is_empty() || p.is_nan() {
@@ -1237,10 +1295,12 @@ pub(crate) fn percentile_nearest(x: &[f64], p: f64) -> f64 {
     v[rank.saturating_sub(1).min(v.len() - 1)]
 }
 
+/// Tests the `ta.*` helpers.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks the median, mode and percentile helpers.
     #[test]
     fn stats_helpers() {
         assert_eq!(median(&mut [3.0, 1.0, 2.0]), 2.0);

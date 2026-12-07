@@ -21,9 +21,12 @@ use crate::run::{CHART_POINT, G};
 use crate::value::{self, V};
 use std::sync::Arc;
 
+/// The result of a built-in: its value, or a runtime error message.
 type R = Result<V, String>;
 
+/// Pine's `color.blue`, the default colour of labels, lines and boxes.
 const BLUE: u32 = 0x2196_F3FF;
+/// Pine's `color.black`, the default colour of box and table text (and of label text before v6).
 const BLACK: u32 = 0x363A_45FF;
 
 /// Drawing constructors that get a mask of the arguments left out after
@@ -71,6 +74,7 @@ fn name(v: &V, prefix: &str, d: &str) -> Arc<str> {
     }
 }
 
+/// Returns `v` as drawing text: a string as it is, `na` as empty, and anything else formatted.
 fn text(v: &V) -> Arc<str> {
     match v {
         V::Str(s) => s.clone(),
@@ -79,6 +83,7 @@ fn text(v: &V) -> Arc<str> {
     }
 }
 
+/// Returns the x location that `v` names: bar time for `xloc.bar_time`, bar index otherwise.
 fn xloc(v: &V) -> XLoc {
     match v.as_str() {
         Some("xloc.bar_time") => XLoc::BarTime,
@@ -91,6 +96,7 @@ fn int_x(v: &V) -> i64 {
     v.i().unwrap_or(NO_X)
 }
 
+/// Returns the x coordinate `x` as a value, `na` for one that leaves the drawing off the chart.
 fn x_of(x: i64) -> V {
     if x == NO_X { V::Na } else { V::Int(x) }
 }
@@ -108,6 +114,7 @@ fn point(g: &G, v: &V) -> Option<(i64, i64, f64)> {
     }
 }
 
+/// Returns whether `v` is a `chart.point` in `g`'s heap.
 fn is_point(g: &G, v: &V) -> bool {
     point(g, v).is_some()
 }
@@ -120,6 +127,7 @@ fn point_x(p: (i64, i64, f64), loc: XLoc) -> i64 {
     }
 }
 
+/// Allocates a `chart.point` of `index`, `time` and `price` in `g`'s heap and returns its handle.
 fn make_point(g: &mut G, index: V, time: V, price: V) -> V {
     V::Ref(g.heap.alloc(Obj::Udt {
         ty: CHART_POINT,
@@ -127,6 +135,8 @@ fn make_point(g: &mut G, index: V, time: V, price: V) -> V {
     }))
 }
 
+/// Returns the object that `v` refers to in `g`'s heap when `f` picks it out, `None` for `na`, and
+/// an error when `v` isn't a handle.
 fn get<'a, T>(
     g: &'a G,
     v: &V,
@@ -139,6 +149,7 @@ fn get<'a, T>(
     }
 }
 
+/// Returns the label that `$v` refers to in `$g`'s heap, for changing, or `None`.
 macro_rules! label_mut {
     ($g:expr, $v:expr) => {
         match $v {
@@ -150,6 +161,7 @@ macro_rules! label_mut {
         }
     };
 }
+/// Returns the line that `$v` refers to in `$g`'s heap, for changing, or `None`.
 macro_rules! line_mut {
     ($g:expr, $v:expr) => {
         match $v {
@@ -161,6 +173,7 @@ macro_rules! line_mut {
         }
     };
 }
+/// Returns the box that `$v` refers to in `$g`'s heap, for changing, or `None`.
 macro_rules! box_mut {
     ($g:expr, $v:expr) => {
         match $v {
@@ -172,6 +185,7 @@ macro_rules! box_mut {
         }
     };
 }
+/// Returns the table that `$v` refers to in `$g`'s heap, for changing, or `None`.
 macro_rules! table_mut {
     ($g:expr, $v:expr) => {
         match $v {
@@ -196,6 +210,7 @@ macro_rules! setter {
     };
 }
 
+/// Returns a new array in `g` of every live drawing of `kind` (`label.all`, `line.all`, …).
 fn all(g: &mut G, kind: DrawKind) -> R {
     let ids: Vec<V> = g.heap.drawn[kind_index(kind)]
         .iter()
@@ -204,6 +219,7 @@ fn all(g: &mut G, kind: DrawKind) -> R {
     Ok(V::Ref(g.heap.alloc(Obj::Array(ids))))
 }
 
+/// Deletes from `g` the drawing of `kind` that `v` refers to; `na` does nothing.
 fn delete(g: &mut G, v: &V, kind: DrawKind) -> R {
     if let V::Ref(r) = v {
         g.heap.delete_drawing(kind, *r);
@@ -211,6 +227,8 @@ fn delete(g: &mut G, v: &V, kind: DrawKind) -> R {
     Ok(V::Na)
 }
 
+/// Copies the drawing that `v` refers to into a new drawing of `kind` in `g` and returns it (`na`
+/// when there is none).
 fn copy(g: &mut G, v: &V, kind: DrawKind) -> R {
     let V::Ref(r) = v else { return Ok(V::Na) };
     let Some(o) = g.heap.get(*r).cloned() else {
@@ -219,6 +237,7 @@ fn copy(g: &mut G, v: &V, kind: DrawKind) -> R {
     Ok(V::Ref(g.heap.draw(kind, o)))
 }
 
+/// The parameters of `label.new`, in order.
 const LABEL: &[&str] = &[
     "x",
     "y",
@@ -236,6 +255,7 @@ const LABEL: &[&str] = &[
     "text_formatting",
 ];
 
+/// The parameters of `line.new`, in order.
 const LINE: &[&str] = &[
     "x1",
     "y1",
@@ -249,6 +269,7 @@ const LINE: &[&str] = &[
     "force_overlay",
 ];
 
+/// The parameters of `box.new`, in order.
 const BOX: &[&str] = &[
     "left",
     "top",
@@ -360,6 +381,8 @@ fn with_points(
     Ok((out, mask & !((1i64 << filled) - 1)))
 }
 
+/// Returns the definitions of the drawing built-ins: `chart.point.*`, `label.*`, `line.*`, `box.*`,
+/// `table.*`, `linefill.*` and `polyline.*`.
 pub(crate) fn defs() -> Vec<NatDef> {
     vec![
         // ------------------------------------------------------------ chart.point
@@ -1178,6 +1201,7 @@ pub(crate) fn defs() -> Vec<NatDef> {
     ]
 }
 
+/// Returns `f` of the line that `a[0]` refers to in `g`, or `na` when there is none.
 fn line_get(g: &G, a: &[V], f: impl Fn(&Line) -> V) -> R {
     Ok(get(g, arg(a, 0), |o| {
         if let Obj::Line(l) = o { Some(l) } else { None }
@@ -1186,6 +1210,7 @@ fn line_get(g: &G, a: &[V], f: impl Fn(&Line) -> V) -> R {
     .unwrap_or(V::Na))
 }
 
+/// Returns `f` of the box that `a[0]` refers to in `g`, or `na` when there is none.
 fn box_get(g: &G, a: &[V], f: impl Fn(&PineBox) -> V) -> R {
     Ok(get(g, arg(a, 0), |o| {
         if let Obj::Box(b) = o { Some(b) } else { None }
@@ -1194,6 +1219,8 @@ fn box_get(g: &G, a: &[V], f: impl Fn(&PineBox) -> V) -> R {
     .unwrap_or(V::Na))
 }
 
+/// Returns the index in `t`'s cells of column `a[1]` and row `a[2]`, or an error when the cell is
+/// outside the table.
 fn cell_index(t: &Table, a: &[V]) -> Result<usize, String> {
     let (c, r) = (arg(a, 1).i().unwrap_or(-1), arg(a, 2).i().unwrap_or(-1));
     if c < 0 || r < 0 || c as usize >= t.columns || r as usize >= t.rows {
@@ -1205,6 +1232,8 @@ fn cell_index(t: &Table, a: &[V]) -> Result<usize, String> {
     Ok(r as usize * t.columns + c as usize)
 }
 
+/// Implements a `table.cell_set_*` setter: applies `f` with the value `a[3]` to the cell at column
+/// `a[1]`, row `a[2]` of the table `a[0]` in `g` (an `na` table does nothing).
 fn set_cell(g: &mut G, a: &[V], f: impl Fn(&mut TableCell, &V)) -> R {
     let Some(t) = table_mut!(g, arg(a, 0)) else {
         return Ok(V::Na);

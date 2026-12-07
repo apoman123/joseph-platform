@@ -16,8 +16,11 @@ use crate::heap::{Obj, PineMap};
 use crate::run::G;
 use crate::value::V;
 
+/// The result of a built-in: its value, or a runtime error message.
 type R = Result<V, String>;
 
+/// Returns the items of the array or slice that `v` refers to in `g`'s heap, or an error when `v`
+/// is `na` or not an array.
 fn arr<'a>(g: &'a G, v: &V) -> Result<&'a [V], String> {
     match v {
         V::Ref(r) => g
@@ -56,8 +59,10 @@ fn items_mut<'a>(g: &'a mut G, v: &V) -> Result<&'a mut [V], String> {
     }
 }
 
+/// The most items an array or matrix may hold.
 const MAX_ITEMS: usize = 100_000;
 
+/// Returns an error when `n` items would be more than [`MAX_ITEMS`].
 fn room(n: usize) -> Result<(), String> {
     if n > MAX_ITEMS {
         return Err("An array or matrix can't have more than 100,000 items.".into());
@@ -65,6 +70,7 @@ fn room(n: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// Allocates an array of `items` in `g`'s heap and returns its handle.
 fn new_array(g: &mut G, items: Vec<V>) -> V {
     V::Ref(g.heap.alloc(Obj::Array(items)))
 }
@@ -81,6 +87,8 @@ fn index(i: &V, len: usize) -> Result<usize, String> {
     Ok(at as usize)
 }
 
+/// Returns the array size that `v` asks for (`na` is 0), or an error when it is outside 0 to
+/// 100,000.
 fn size_arg(v: &V) -> Result<usize, String> {
     match v {
         V::Na => Ok(0),
@@ -96,10 +104,13 @@ fn size_arg(v: &V) -> Result<usize, String> {
     }
 }
 
+/// Returns the numbers in `a` as floats, leaving out `na` values.
 fn nums(a: &[V]) -> Vec<f64> {
     a.iter().map(|v| v.f()).filter(|f| !f.is_nan()).collect()
 }
 
+/// Returns `f` as an int when `all_int` is set and `f` is whole, as a float otherwise, and `na`
+/// when `f` is NaN.
 fn int_or_float(all_int: bool, f: f64) -> V {
     if f.is_nan() {
         V::Na
@@ -110,10 +121,13 @@ fn int_or_float(all_int: bool, f: f64) -> V {
     }
 }
 
+/// Returns whether every value in `a` is an int or `na`.
 fn all_ints(a: &[V]) -> bool {
     a.iter().all(|v| matches!(v, V::Int(_) | V::Na))
 }
 
+/// Compares `a` and `b` for sorting: strings by their text, anything else as numbers with `na`
+/// last.
 fn cmp(a: &V, b: &V) -> std::cmp::Ordering {
     match (a, b) {
         (V::Str(x), V::Str(y)) => x.cmp(y),
@@ -130,10 +144,12 @@ fn cmp(a: &V, b: &V) -> std::cmp::Ordering {
     }
 }
 
+/// Returns whether the sort `order` is ascending (anything but `order.descending`).
 fn ascending(order: &V) -> bool {
     !matches!(order, V::Int(-1))
 }
 
+/// Returns the rows, columns and row-major items of the matrix that `v` refers to in `g`'s heap.
 fn mat<'a>(g: &'a G, v: &V) -> Result<(usize, usize, &'a Vec<V>), String> {
     match v {
         V::Ref(r) => match g.heap.get(*r) {
@@ -144,10 +160,12 @@ fn mat<'a>(g: &'a G, v: &V) -> Result<(usize, usize, &'a Vec<V>), String> {
     }
 }
 
+/// Allocates a `rows` × `cols` matrix of the row-major `data` in `g`'s heap and returns its handle.
 fn new_matrix(g: &mut G, rows: usize, cols: usize, data: Vec<V>) -> V {
     V::Ref(g.heap.alloc(Obj::Matrix { rows, cols, data }))
 }
 
+/// Returns the map that `v` refers to in `g`'s heap, or an error when `v` is `na` or not a map.
 fn the_map<'a>(g: &'a G, v: &V) -> Result<&'a PineMap, String> {
     match v {
         V::Ref(r) => match g.heap.get(*r) {
@@ -158,6 +176,8 @@ fn the_map<'a>(g: &'a G, v: &V) -> Result<&'a PineMap, String> {
     }
 }
 
+/// Returns the map that `v` refers to in `g`'s heap for changing, or an error when `v` is `na` or
+/// not a map.
 fn the_map_mut<'a>(g: &'a mut G, v: &V) -> Result<&'a mut PineMap, String> {
     match v {
         V::Ref(r) => match g.heap.get_mut(*r) {
@@ -168,6 +188,8 @@ fn the_map_mut<'a>(g: &'a mut G, v: &V) -> Result<&'a mut PineMap, String> {
     }
 }
 
+/// Returns the variance of `x`, divided by the count when `biased` and by the count less one
+/// otherwise (NaN when there are too few values).
 fn stats_var(x: &[f64], biased: bool) -> f64 {
     let n = x.len() as f64;
     if x.is_empty() || (!biased && x.len() < 2) {
@@ -177,11 +199,13 @@ fn stats_var(x: &[f64], biased: bool) -> f64 {
     x.iter().map(|v| (v - m).powi(2)).sum::<f64>() / if biased { n } else { n - 1.0 }
 }
 
+/// Implements `array.new*`: allocates in `g` an array of `a[0]` copies of `a[1]`.
 fn new_with(g: &mut G, a: &[V], _: &mut Option<super::Ta>) -> R {
     let n = size_arg(arg(a, 0))?;
     Ok(new_array(g, vec![arg(a, 1).clone(); n]))
 }
 
+/// Returns the definitions of the `array.*`, `map.*` and `matrix.*` built-ins.
 pub(crate) fn defs() -> Vec<NatDef> {
     let mut v = vec![
         d("array.new", &["size", "initial_value"], new_with),
@@ -1020,6 +1044,7 @@ fn floats(g: &G, v: &V) -> Result<(usize, usize, Vec<f64>), String> {
     Ok((r, c, d.iter().map(|x| x.f()).collect()))
 }
 
+/// Returns the size and numbers of the matrix `v` in `g`, or an error when it isn't square.
 fn square(g: &G, v: &V) -> Result<(usize, Vec<f64>), String> {
     let (r, c, d) = floats(g, v)?;
     if r != c {
@@ -1028,6 +1053,7 @@ fn square(g: &G, v: &V) -> Result<(usize, Vec<f64>), String> {
     Ok((r, d))
 }
 
+/// Allocates in `g` an `r` × `c` matrix of the row-major floats `d` and returns its handle.
 fn from_floats(g: &mut G, r: usize, c: usize, d: Vec<f64>) -> V {
     new_matrix(g, r, c, d.into_iter().map(V::Float).collect())
 }
@@ -1040,11 +1066,13 @@ fn each(g: &G, v: &V, f: impl Fn(usize, usize, f64) -> bool) -> R {
     ))
 }
 
+/// Returns whether the matrix `v` in `g` has as many rows as columns.
 fn is_square(g: &G, v: &V) -> Result<bool, String> {
     let (r, c, _) = mat(g, v)?;
     Ok(r == c)
 }
 
+/// Returns the product of the row-major `n` × `m` matrix `a` and the `m` × `k` matrix `b`.
 fn mul(a: &[f64], b: &[f64], n: usize, m: usize, k: usize) -> Vec<f64> {
     let mut out = vec![0.0; n * k];
     for i in 0..n {
@@ -1055,6 +1083,7 @@ fn mul(a: &[f64], b: &[f64], n: usize, m: usize, k: usize) -> Vec<f64> {
     out
 }
 
+/// Returns the transpose of the row-major `r` × `c` matrix `a`.
 fn transposed(a: &[f64], r: usize, c: usize) -> Vec<f64> {
     (0..c)
         .flat_map(|j| (0..r).map(move |i| a[i * c + j]))
@@ -1114,6 +1143,7 @@ fn jacobi(m: &[f64], n: usize) -> (Vec<f64>, Vec<f64>) {
     (vals, vecs)
 }
 
+/// Returns whether the row-major `n` × `n` matrix `m` is symmetric, within a relative tolerance.
 fn symmetric(m: &[f64], n: usize) -> bool {
     (0..n).all(|i| {
         (0..i).all(|j| (m[i * n + j] - m[j * n + i]).abs() <= 1e-12 * (1.0 + m[i * n + j].abs()))
@@ -1175,6 +1205,8 @@ fn eigenvectors(m: &[f64], n: usize) -> Result<Vec<f64>, String> {
     Ok(out)
 }
 
+/// Returns the rank of the row-major `r` × `c` matrix `m`, by Gaussian elimination with partial
+/// pivoting.
 fn rank_of(m: &[f64], r: usize, c: usize) -> usize {
     let mut a = m.to_vec();
     let mut rank = 0;
@@ -1364,6 +1396,8 @@ fn matrix_more() -> Vec<NatDef> {
     ]
 }
 
+/// Applies `f` element by element to the matrix `a[0]` and the same-sized matrix or the scalar
+/// `a[1]`, and returns the result as a new matrix in `g`.
 fn matrix_elementwise(g: &mut G, a: &[V], f: impl Fn(f64, f64) -> f64) -> R {
     let (r, c, d1) = mat(g, arg(a, 0))?;
     let d1 = d1.clone();
@@ -1388,6 +1422,8 @@ fn matrix_elementwise(g: &mut G, a: &[V], f: impl Fn(f64, f64) -> f64) -> R {
     Ok(new_matrix(g, r, c, out))
 }
 
+/// Returns the determinant of the row-major `n` × `n` matrix `m`, by Gaussian elimination that
+/// overwrites `m`.
 fn determinant(m: &mut [f64], n: usize) -> f64 {
     let mut det = 1.0;
     for col in 0..n {
@@ -1413,6 +1449,8 @@ fn determinant(m: &mut [f64], n: usize) -> f64 {
     det
 }
 
+/// Returns the inverse of the row-major `n` × `n` matrix `m` by Gauss–Jordan elimination, or `None`
+/// when it is singular.
 fn invert(m: &[f64], n: usize) -> Option<Vec<f64>> {
     let mut a = m.to_vec();
     let mut inv = vec![0.0; n * n];
