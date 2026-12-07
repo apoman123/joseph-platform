@@ -640,8 +640,9 @@ def _open(engine: sa.Engine) -> Iterator[_Session]:
         lite = raw.driver_connection
         if not isinstance(lite, sqlite3.Connection):
             raise InvalidMigrationError("the SQLite driver is not sqlite3")
-        if lite.in_transaction:
-            lite.commit()
+        # A transaction still open here belongs to another user of a shared
+        # in-memory connection; it is never committed on its behalf (BEGIN
+        # IMMEDIATE then fails instead).
         previous = lite.isolation_level
         lite.isolation_level = None
         session = _SqliteSession(lite)
