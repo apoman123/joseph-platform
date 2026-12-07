@@ -73,10 +73,11 @@ _LOCK_SQL = (
     "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(1246712653, "
     "hashtext(coalesce(current_schema(), '')))) AS taken"
 )
-_LEDGER_SQL = (
+LEDGER_SQL = (
     "SELECT component, CAST(version AS BIGINT), name, checksum "
     "FROM joseph_schema_migrations ORDER BY component, version"
 )
+"""Reads ``(component, version, name, checksum)`` in version order."""
 _INSERT_SQL = (
     "INSERT INTO joseph_schema_migrations "
     "(component, version, name, checksum, kind, applied_at_ms, applied_by) "
@@ -683,6 +684,47 @@ def migrate(
         return _migrate(session, catalog, applied_by, applied_at_ms)
 
 
+def apply_all(
+    conn: sa.Connection,
+    catalog: Catalog,
+    applied_by: str,
+    now_ms: int | None = None,
+) -> None:
+    """Builds the newest schema on an empty PostgreSQL or SQLite schema.
+
+    Unlike ``migrate`` it runs inside the caller's open transaction and
+    takes no lock: it is for tools that build and fill a database in one
+    transaction (the SQLite to PostgreSQL copy) while holding their own
+    lock.
+
+    Args:
+        conn: Connection inside the caller's transaction.
+        catalog: The database's migrations.
+        applied_by: Runtime recorded in the ledger.
+        now_ms: Time recorded in the ledger (now when omitted).
+    """
+    catalog.validate()
+    dialect = conn.dialect.name
+    applied_at_ms = int(time.time() * 1000) if now_ms is None else now_ms
+    conn.exec_driver_sql(LEDGER_DDL)
+    for migration in catalog.migrations:
+        sql = migration.sql[dialect]
+        for statement in split_statements(sql):
+            conn.exec_driver_sql(statement)
+        conn.execute(
+            sa.text(_INSERT_SQL),
+            {
+                "component": catalog.component,
+                "version": migration.version,
+                "name": migration.name,
+                "checksum": checksum(sql),
+                "kind": "applied",
+                "applied_at_ms": applied_at_ms,
+                "applied_by": applied_by,
+            },
+        )
+
+
 def _migrate(
     session: _Session, catalog: Catalog, applied_by: str, applied_at_ms: int
 ) -> Outcome:
@@ -702,7 +744,7 @@ def _migrate(
     """
     dialect = session.dialect
     if LEDGER_TABLE in _table_names(session):
-        current = _check(session.rows(_LEDGER_SQL), dialect, catalog)
+        current = check_ledger(session.rows(LEDGER_SQL), dialect, catalog)
         if current == catalog.latest:
             return Outcome(current, current, stamped=False)
     start: int | None = None
@@ -710,7 +752,7 @@ def _migrate(
     while True:
         session.begin_locked()
         session.run(LEDGER_DDL)
-        current = _check(session.rows(_LEDGER_SQL), dialect, catalog)
+        current = check_ledger(session.rows(LEDGER_SQL), dialect, catalog)
         start = current if start is None else start
         upcoming = catalog.get(current + 1)
         if upcoming is None:
@@ -745,10 +787,13 @@ def _migrate(
         session.commit()
 
 
-def _check(
+def check_ledger(
     rows: Sequence[tuple[Any, ...]], dialect: str, catalog: Catalog
 ) -> int:
-    """Checks the ledger rows against the catalog.
+    """Checks ledger rows against the catalog, as ``migrate`` does.
+
+    Tools that read a database without migrating it (the SQLite to
+    PostgreSQL copy) use it with the rows of ``LEDGER_SQL``.
 
     Args:
         rows: ``(component, version, name, checksum)`` in version order.
