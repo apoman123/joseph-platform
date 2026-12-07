@@ -1021,7 +1021,7 @@ pub(crate) async fn report(
 /// one included, with `candle` spliced in so the run sees the latest
 /// update (Python `live_run`). Alert and indicator scripts see the forming
 /// bar and may raise alerts on it; strategies see closed bars only.
-pub(crate) async fn live_run(
+pub async fn live_run(
     v1: &V1,
     host: &ScriptsHost,
     tenant_id: &str,

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import os
+import time
 from collections.abc import AsyncIterator
 from collections.abc import Callable
 from collections.abc import Iterator
@@ -555,3 +557,81 @@ def test_old_clients_get_bar_close_script_alerts(app: App) -> None:
     assert job["price"] is None and job["expires_ms"] is None
     assert job["message"] == "" and job["last_fired_ms"] is None
     models.AlertJob.model_validate(job)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    not os.environ.get("JOSEPH_MEASURE_LIVE_ALERTS"),
+    reason="cost measurement; set JOSEPH_MEASURE_LIVE_ALERTS=1",
+)
+def test_live_alert_costs(app: App, capsys: pytest.CaptureFixture[str]) -> None:
+    """Measures price checks per update and script runs of a hot series.
+
+    The numbers are recorded in docs/scripting/ALERTS.md.
+    """
+    client, _, now = app
+    for index in range(1_000):
+        operator = ("greater_than", "less_than", "crossing")[index % 3]
+        _save(
+            client,
+            **_price(
+                operator,
+                "1000000000" if operator == "greater_than" else "-1",
+                frequency=("every_time", "once_per_bar")[index % 2],
+            ),
+        )
+    feed = _Feed()
+    service = _live(client, feed)
+    engine = _engine(service)
+    assert client.portal is not None
+    client.portal.call(engine.refresh)
+    updates = 200
+    started = time.perf_counter()
+    for index in range(updates):
+        client.portal.call(feed.push, _candle(f"{100 + index % 7}"))
+    price_s = time.perf_counter() - started
+    client.portal.call(service.stop)
+    scripted = {}
+    for _ in range(20):
+        scripted = _save(
+            client,
+            script_id="builtin:channel",
+            version=0,
+            history_bars=300,
+            inputs={"lower": 0, "upper": 1e12, "condition": "inside"},
+            frequency="every_time",
+        )
+    hot_feed = _Feed()
+    hot = _live(client, hot_feed)
+    started = time.perf_counter()
+    for _ in range(5):
+        client.portal.call(
+            hot.live_run,
+            PRINCIPAL.tenant_id,
+            models.AlertJob.model_validate(scripted),
+            _candle("100"),
+        )
+    run_ms = (time.perf_counter() - started) / 5 * 1000
+    hot_engine = _engine(hot)
+    hot_engine.script_interval_s = 1.0
+    client.portal.call(hot_engine.refresh)
+    assert hot_engine.series() == [(INSTRUMENT, "1m")]
+    started = time.perf_counter()
+    for index in range(100):
+        now.advance(20)
+        client.portal.call(hot_feed.push, _candle(f"{100 + index}"))
+        client.portal.call(asyncio.sleep, 0.02)
+    client.portal.call(asyncio.sleep, 1.5)
+    script_s = time.perf_counter() - started
+    stats = hot_engine.stats
+    checks = engine.stats["price_checks"]
+    with capsys.disabled():
+        print(  # noqa: T201 - The measurement is the test's output.
+            f"\nprice: {updates} updates x {checks // updates} jobs in "
+            f"{price_s:.2f} s = {price_s / checks * 1e6:.1f} us per check"
+            f"\nscript run (300 bars, forming bar): {run_ms:.1f} ms"
+            f"\nscripts: 100 updates x 20 jobs in {script_s:.2f} s: "
+            f"{stats['script_rounds']} rounds, {stats['script_runs']} runs, "
+            f"{stats['script_checks']} checks (2000 without batching)"
+        )
+    client.portal.call(hot.stop)

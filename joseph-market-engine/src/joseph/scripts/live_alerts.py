@@ -15,7 +15,8 @@ last job of the series goes away.
 Cost control:
 
 * Price alerts compare decimals on every update of their series: a few
-  microseconds per job and update (docs/ALERTS.md, "Live evaluation").
+  microseconds per job and update (docs/scripting/ALERTS.md, "Live
+  evaluation and its cost").
 * Script alerts never run per update. Updates only mark their series
   dirty; a series runs its scripts at most once per ``script_interval_s``
   on the newest candle (updates in between coalesce), jobs that pin the

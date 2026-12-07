@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Alert jobs gain a condition type (script or price), a price condition, a
 -- frequency, an expiry, a message, a state and their firing state
--- (docs/ALERTS.md). Jobs are stored as pydantic JSON whose exact text the
+-- (docs/scripting/ALERTS.md). Jobs are stored as pydantic JSON whose exact text the
 -- services compare when they update a job, so every stored alert job gets
 -- the new fields with their defaults appended in the model's order: a
 -- script alert that fires once per bar close, never expires and is active.

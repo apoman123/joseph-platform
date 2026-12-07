@@ -36,7 +36,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use support::TestClock;
 use tokio::sync::mpsc;
@@ -535,4 +535,100 @@ async fn script_rounds_coalesce_updates_and_share_runs() {
     assert_eq!(Stats::get(&engine.stats.script_runs), rounds);
     assert_eq!(Stats::get(&engine.stats.script_checks), 3 * rounds);
     assert_eq!(harness.signals().await.len(), 3);
+}
+
+/// Measures price checks per update and the script runs of a hot series,
+/// as recorded in docs/scripting/ALERTS.md (run with `--ignored
+/// --nocapture`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "cost measurement"]
+async fn live_alert_costs() {
+    let Some(harness) = Harness::start().await else {
+        return;
+    };
+    for index in 0..1_000 {
+        let operator = ["greater_than", "less_than", "crossing"][index % 3];
+        let value = if operator == "greater_than" {
+            "1000000000"
+        } else {
+            "-1"
+        };
+        harness
+            .save(json!({
+                "condition": "price",
+                "price": {"operator": operator, "value": value},
+                "frequency": ["every_time", "once_per_bar"][index % 2],
+            }))
+            .await;
+    }
+    let sender = harness.feed.stream();
+    let engine = harness.engine();
+    engine.refresh().await;
+    let updates = 200;
+    let started = Instant::now();
+    for index in 0..updates {
+        sender
+            .send(Ok(candle(&format!("{}", 100 + index % 7), START_MS)))
+            .await
+            .unwrap();
+    }
+    while Stats::get(&engine.stats.price_checks) < 1_000 * updates {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let price = started.elapsed();
+    engine.stop();
+    let mut scripted = None;
+    for _ in 0..20 {
+        scripted = Some(
+            harness
+                .save(json!({
+                    "script_id": "builtin:channel",
+                    "version": 0,
+                    "history_bars": 300,
+                    "inputs": {"lower": 0, "upper": 1e12, "condition": "inside"},
+                    "frequency": "every_time",
+                }))
+                .await,
+        );
+    }
+    let host = harness.v1.scripts.as_ref().unwrap();
+    let scripted = scripted.unwrap();
+    let started = Instant::now();
+    for _ in 0..5 {
+        jobs::live_run(&harness.v1, host, TENANT, &scripted, &candle("100", START_MS))
+            .await
+            .unwrap();
+    }
+    let run = started.elapsed() / 5;
+    let sender = harness.feed.stream();
+    let hot = LiveAlerts::new(
+        harness.v1.clone(),
+        Duration::from_secs(1),
+        2,
+        Duration::from_secs(30),
+    );
+    hot.refresh().await;
+    let started = Instant::now();
+    for index in 0..100 {
+        harness.advance(20);
+        sender
+            .send(Ok(candle(&format!("{}", 100 + index), START_MS)))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let script = started.elapsed();
+    println!(
+        "price: {updates} updates x 1000 jobs in {:.2} s = {:.2} us per check\nscript run (300 \
+         bars, forming bar): {:.1} ms\nscripts: 100 updates x 20 jobs in {:.2} s: {} rounds, {} \
+         runs, {} checks (2000 without batching)",
+        price.as_secs_f64(),
+        price.as_secs_f64() * 1e6 / (1_000 * updates) as f64,
+        run.as_secs_f64() * 1e3,
+        script.as_secs_f64(),
+        Stats::get(&hot.stats.script_rounds),
+        Stats::get(&hot.stats.script_runs),
+        Stats::get(&hot.stats.script_checks),
+    );
 }
