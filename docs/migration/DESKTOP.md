@@ -273,9 +273,19 @@ Off by default. When the user turns it on in the panel (and confirms the
 native dialog), `agent_run` starts the locally installed `claude -p
 --output-format text` or `codex exec -` (on `PATH` or an absolute path),
 directly and never through a shell, with the prompt on standard input, in an
-empty folder under the app data directory, with a cleared environment that
-keeps only paths, locale, home and temp variables: no Joseph session token, no
-provider API key. The CLI uses its own sign-in from the user's home folder.
+empty folder under the app data directory, with a cleared environment. Only
+an explicit allowlist (`agent::AgentKind::passes_env`) passes through:
+
+| Variables | Passed to | Why |
+| --- | --- | --- |
+| `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TMPDIR`, `XDG_*`, `SystemRoot`, `USERPROFILE`, `APPDATA` and the other `agent::PASSED_ENV` names | both CLIs | paths, locale, home and temp folders |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` (both cases), `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE` | both CLIs | reaching the provider through a proxy |
+| `CLAUDE_CONFIG_DIR`; `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`; Bedrock (`CLAUDE_CODE_USE_BEDROCK`, `AWS_*` credentials, profile and region, `AWS_BEARER_TOKEN_BEDROCK`); Vertex (`CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS`); Foundry (`CLAUDE_CODE_USE_FOUNDRY`, `ANTHROPIC_FOUNDRY_*`) | Claude Code only | its account folder and env-var sign-ins |
+| `CODEX_HOME`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` | Codex only | its account folder and API sign-in |
+
+Nothing named `JOSEPH_*` ever passes, so no Joseph session token or Joseph
+credential reaches a CLI, and neither CLI gets the other's sign-in. Without
+those variables the CLI uses its own sign-in from the user's home folder.
 Runs stop after 5 minutes and keep at most 1 MiB of output per stream. Only
 the panel can call it.
 
