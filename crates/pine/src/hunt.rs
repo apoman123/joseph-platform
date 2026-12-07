@@ -2304,3 +2304,92 @@ fn sec_sees_a_field_changed_through_a_method_get() {
         assert_eq!(p[0][39], 39.0, "{change}");
     }
 }
+
+/// Checks v6's rule that a bool is never `na`: missing history, an `if`
+/// or `switch` with no branch taken, new bool arrays and bool fields are
+/// `false`; v5 keeps `na`.
+#[test]
+fn v6_bools_are_never_na() {
+    let body = "b = close > open\nplot(b[1] == false ? 1 : 0)\nx = if bar_index > 100\n    true\nplot(x == false ? 1 : 0)\ny = switch\n    bar_index > 100 => true\nplot(y == false ? 1 : 0)\na = array.new<bool>(2)\nplot(a.get(0) == false ? 1 : 0)\ntype T\n    bool on\nt = T.new()\nplot(t.on == false ? 1 : 0)";
+    let p = on(6, body, &hours(2), H1, Env::default());
+    for (k, plot) in p.iter().enumerate() {
+        assert_eq!(plot[0], 1.0, "plot {k}");
+    }
+    let p = on(
+        5,
+        "b = close > open\nplot(b[1] == false ? 1 : 0)",
+        &hours(2),
+        H1,
+        Env::default(),
+    );
+    assert_eq!(p[0][0], 0.0, "v5 history before the first bar is na");
+}
+
+/// Checks that history past the buffer is TradingView's runtime error, and
+/// that `max_bars_back` in the declaration or as a call raises the limit.
+#[test]
+fn history_past_the_buffer_is_an_error() {
+    let b = hours(30);
+    let run_v = |src: &str, limits: crate::Limits| {
+        let s = compile(src, "t.pine", Env::default().with_limits(limits)).expect("compiles");
+        let mut st = s.study(&Inputs::default());
+        let out = st.run(&b, H1);
+        (st.error().cloned(), out.plots)
+    };
+    let small = crate::Limits {
+        max_bars_back: 10,
+        ..crate::Limits::default()
+    };
+    let body = "//@version=6\nindicator(\"T\")\nn = bar_index\nplot(close[n])";
+    let (e, _) = run_v(body, small);
+    let e = e.expect("buffer limit");
+    assert!(e.message.contains("historical buffer's limit (10)"), "{e}");
+    assert_eq!((e.line, e.column), (4, 1));
+    let raised = body.replace("indicator(\"T\")", "indicator(\"T\", max_bars_back = 50)");
+    let (e, p) = run_v(&raised, small);
+    assert!(e.is_none(), "{e:?}");
+    assert_eq!(p[0][29], b[0].close);
+    let call = "//@version=6\nindicator(\"T\")\nv = close * 2\nmax_bars_back(v, 40)\nn = bar_index\nplot(v[n])";
+    let (e, p) = run_v(call, small);
+    assert!(e.is_none(), "{e:?}");
+    assert_eq!(p[0][29], b[0].close * 2.0);
+    // A constant offset keeps exactly what it reads.
+    let (e, _) = run_v("//@version=6\nindicator(\"T\")\nplot(close[3])", small);
+    assert!(e.is_none());
+}
+
+/// Checks the per-bar time budget stops an endless loop, and the iteration
+/// cap does too.
+#[test]
+fn loops_are_bounded_by_time_and_count() {
+    let body = "//@version=6\nindicator(\"T\")\nx = 0\nwhile true\n    x += 1\nplot(x)";
+    let timed = crate::Limits {
+        max_loop_iterations: u64::MAX,
+        bar_time_budget: Some(std::time::Duration::from_millis(20)),
+        ..crate::Limits::default()
+    };
+    let s = compile(body, "t.pine", Env::default().with_limits(timed)).unwrap();
+    let mut st = s.study(&Inputs::default());
+    st.run(&hours(1), H1);
+    let e = st.error().expect("time budget");
+    assert!(e.message.contains("20 ms"), "{e}");
+    let counted = crate::Limits {
+        max_loop_iterations: 1000,
+        bar_time_budget: None,
+        ..crate::Limits::default()
+    };
+    let s = compile(body, "t.pine", Env::default().with_limits(counted)).unwrap();
+    let mut st = s.study(&Inputs::default());
+    st.run(&hours(1), H1);
+    assert!(st.error().expect("count").message.contains("1000 times"));
+}
+
+/// Checks that a compiled script's declaration is freed with the script
+/// (OpenTern leaked it on every compile).
+#[test]
+fn compiling_does_not_leak_the_declaration() {
+    let s = load(6, "plot(close)", Env::default());
+    let meta = Arc::downgrade(s.meta());
+    drop(s);
+    assert!(meta.upgrade().is_none());
+}

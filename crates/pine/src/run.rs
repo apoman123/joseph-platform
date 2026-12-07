@@ -824,14 +824,18 @@ impl X<'_> {
                 let Some(k) = index_of(&self.eval(i, f, root)?)? else {
                     return Ok(V::Na);
                 };
-                f.hist(*s, k)?
+                let h = f.hist(*s, k)?;
+                self.never_na_bool(&f.v[*s as usize], h)
             }
             E::GH(s, i) => {
                 let Some(k) = index_of(&self.eval(i, f, root)?)? else {
                     return Ok(V::Na);
                 };
                 match root {
-                    Some(r) => r.hist(*s, k)?,
+                    Some(r) => {
+                        let h = r.hist(*s, k)?;
+                        self.never_na_bool(&r.v[*s as usize], h)
+                    }
                     None => V::Na,
                 }
             }
@@ -891,7 +895,8 @@ impl X<'_> {
                 let Some(k) = index_of(&self.eval(idx, f, root)?)? else {
                     return Ok(V::Na);
                 };
-                f.hist(*slot, k)?
+                let h = f.hist(*slot, k)?;
+                self.never_na_bool(&f.v[s], h)
             }
             E::Get(obj, name) => {
                 let o = self.eval(obj, f, root)?;
@@ -899,8 +904,21 @@ impl X<'_> {
             }
             E::New(ty, vals) => {
                 let mut fields = Vec::with_capacity(vals.len());
-                for a in vals {
-                    fields.push(self.eval(a, f, root)?);
+                let ftypes = self
+                    .p
+                    .types
+                    .get(*ty as usize)
+                    .map(|t| &t.ftypes[..])
+                    .unwrap_or(&[]);
+                for (k, a) in vals.iter().enumerate() {
+                    let v = self.eval(a, f, root)?;
+                    // v6: a bool field is never na; it starts false.
+                    let bool_field = ftypes.get(k).and_then(|t| t.as_deref()) == Some("bool");
+                    fields.push(if bool_field && v.is_na() && self.g.version >= 6 {
+                        V::Bool(false)
+                    } else {
+                        v
+                    });
                 }
                 V::Ref(self.g.heap.alloc(Obj::Udt { ty: *ty, fields }))
             }
@@ -1035,6 +1053,15 @@ impl X<'_> {
 
     /// Returns bar field `fld` `k` bars ago, `na` before the series has
     /// that many bars, or an error beyond the bar history kept.
+    /// Returns history value `h` of a series whose value now is `now`; in
+    /// v6 a bool series is never `na`, so missing history is `false`.
+    fn never_na_bool(&self, now: &V, h: V) -> V {
+        match (now, &h) {
+            (V::Bool(_), V::Na) if self.g.version >= 6 => V::Bool(false),
+            _ => h,
+        }
+    }
+
     fn bar_back(&self, fld: Field, k: usize) -> R<V> {
         if k >= self.g.bars.cap {
             return Err(beyond_buffer(k, self.g.bars.cap.saturating_sub(1)));

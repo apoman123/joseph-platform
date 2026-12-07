@@ -1014,12 +1014,16 @@ fn libraries() {
     // either, and library methods aren't plain functions of the script.
     for (from, to) in [("t.avg2(2, 4)", "t.half(2)"), ("t.add(a, 0)", "add(a, 0)")] {
         let e = compile(&src.replace(from, to), "t.pine", env.clone()).expect_err("hidden");
-        assert!(e.message.contains("half") || e.message.contains("add"), "{e}");
+        assert!(
+            e.message.contains("half") || e.message.contains("add"),
+            "{e}"
+        );
     }
     let private_enum = lib.replace("export enum Mode", "enum Mode");
     let host = MemoryHost::new();
     host.add_library(LibraryPath::parse("someone/Tools/1").unwrap(), private_enum);
-    let e = compile(src, "t.pine", Env::default().with_host(Arc::new(host))).expect_err("hidden enum");
+    let e =
+        compile(src, "t.pine", Env::default().with_host(Arc::new(host))).expect_err("hidden enum");
     assert!(e.message.contains("exported"), "{e}");
     let e = compile(
         "//@version=6\nindicator(\"T\")\nimport a/Nope/1\nplot(1)",

@@ -907,6 +907,11 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
     })
 }
 
+/// Returns a block whose value is `false`.
+fn false_block() -> Block {
+    vec![(ast::Span::default(), S::Expr(E::K(V::Bool(false))))]
+}
+
 /// Returns `s` as an owned string (OpenTern leaked these; Joseph owns them).
 fn owned(s: impl Into<String>) -> String {
     s.into()
@@ -1954,7 +1959,8 @@ impl Cx {
     /// Returns whether `full` (`alias.name`) is a library's non-exported
     /// name used from outside that library.
     fn hidden(&self, full: &str) -> bool {
-        self.private.contains(full) && self.lib_prefix.as_deref() != full.rsplit_once('.').map(|(a, _)| a)
+        self.private.contains(full)
+            && self.lib_prefix.as_deref() != full.rsplit_once('.').map(|(a, _)| a)
     }
 
     /// Returns whether method `id` may be called here: methods of the script
@@ -2192,6 +2198,16 @@ impl Cx {
     }
 
     /// The type of an expression, when it's plain from the source.
+    /// Returns whether, in v6, a branch of `blocks` gives a bool, so the
+    /// value when none runs is `false` rather than `na`.
+    fn bool_valued<'b>(&self, mut blocks: impl Iterator<Item = &'b ast::Block>) -> bool {
+        self.version >= 6
+            && blocks.any(|b| match b.last().map(|s| &s.kind) {
+                Some(StmtKind::Expr(e, _)) => self.infer(e).as_deref() == Some("bool"),
+                _ => false,
+            })
+    }
+
     fn infer(&self, e: &Expr) -> Option<String> {
         let t = match &e.kind {
             ExprKind::Int(_) => "int",
@@ -2802,10 +2818,14 @@ impl Cx {
                     let c = self.expr(c)?;
                     bs.push((c, self.local_block(b)?));
                 }
-                let o = otherwise
-                    .as_ref()
-                    .map(|b| self.local_block(b))
-                    .transpose()?;
+                let o = match otherwise {
+                    Some(b) => Some(self.local_block(b)?),
+                    // v6: an `if` that gives a bool gives false, never na,
+                    // when no branch runs.
+                    None => self
+                        .bool_valued(branches.iter().map(|(_, b)| b))
+                        .then(false_block),
+                };
                 E::If(bs, o)
             }
             ExprKind::Switch(subject, cases) => {
@@ -2818,6 +2838,12 @@ impl Cx {
                 for (c, b) in cases {
                     let c = c.as_ref().map(|c| self.expr(c)).transpose()?;
                     cs.push((c, self.local_block(b)?));
+                }
+                // v6: a bool `switch` without a default gives false.
+                if cases.iter().all(|(c, _)| c.is_some())
+                    && self.bool_valued(cases.iter().map(|(_, b)| b))
+                {
+                    cs.push((None, false_block()));
                 }
                 E::Switch(subj, cs)
             }
@@ -3160,6 +3186,12 @@ impl Cx {
     fn call(&mut self, callee: &str, args: &[Arg]) -> R<E> {
         // Generic arguments only matter to the type checker.
         let plain;
+        // v6 bool arrays default to false, as array.new_bool does.
+        let callee = if callee.replace(' ', "") == "array.new<bool>" {
+            "array.new_bool"
+        } else {
+            callee
+        };
         let callee = match callee.find('<') {
             Some(k) => {
                 plain = callee[..k].to_string();
@@ -3268,7 +3300,8 @@ impl Cx {
             && let Some(first) = args.first().filter(|a| a.name.is_none())
             && self.methods.get(m).is_some_and(|ids| {
                 ids.iter().any(|id| {
-                    self.fn_info[*id as usize].lib.as_deref() == Some(alias) && self.method_visible(*id)
+                    self.fn_info[*id as usize].lib.as_deref() == Some(alias)
+                        && self.method_visible(*id)
                 })
             })
         {

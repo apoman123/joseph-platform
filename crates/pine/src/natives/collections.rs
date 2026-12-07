@@ -187,7 +187,15 @@ pub(crate) fn defs() -> Vec<NatDef> {
         d("array.new", &["size", "initial_value"], new_with),
         d("array.new_float", &["size", "initial_value"], new_with),
         d("array.new_int", &["size", "initial_value"], new_with),
-        d("array.new_bool", &["size", "initial_value"], new_with),
+        d("array.new_bool", &["size", "initial_value"], |g, a, _| {
+            // v6: bools are never na, so the default is false.
+            let n = size_arg(arg(a, 0))?;
+            let init = match arg(a, 1) {
+                V::Na if g.version >= 6 => V::Bool(false),
+                v => v.clone(),
+            };
+            Ok(new_array(g, vec![init; n]))
+        }),
         d("array.new_string", &["size", "initial_value"], new_with),
         d("array.new_color", &["size", "initial_value"], new_with),
         d("array.new_line", &["size", "initial_value"], new_with),
