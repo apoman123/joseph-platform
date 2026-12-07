@@ -113,6 +113,16 @@ describe('identity helpers', () => {
     expect(VENUE_NAMES.cboe).toBe('Cboe BZX');
   });
 
+  it('knows NSE listings, as the contract does', () => {
+    expect(parseInstrumentId('nse:stock:M_M')).toEqual({
+      venue: 'nse',
+      marketType: 'stock',
+      venueMarketId: 'M_M',
+    });
+    expect(isInstrumentId('nse:etf:NIFTYBEES')).toBe(true);
+    expect(VENUES).toContain('nse');
+  });
+
   it('aligns weekly bars to Monday UTC', () => {
     const monday = Date.UTC(2026, 10, 16);
     expect(floorToTimeframe('1w', monday + 3 * 86_400_000)).toBe(monday);

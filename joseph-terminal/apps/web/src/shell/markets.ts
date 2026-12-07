@@ -11,8 +11,8 @@
  * Groups follow what an instrument is, not where it is listed: Treasury
  * yields and bond ETFs (asset class `BOND`) are "Bonds & rates" even when
  * an ETF trades on Nasdaq; other securities go by their session calendar
- * (XTAI → Taiwan stocks: TWSE and TPEx; XNYS → US stocks); everything else
- * is crypto. RWA sources have their own asset tab.
+ * (XTAI → Taiwan stocks: TWSE and TPEx; XNYS → US stocks; XNSE → India
+ * stocks: NSE); everything else is crypto. RWA sources have their own asset tab.
  */
 
 import {
@@ -25,7 +25,7 @@ import {
 } from '@joseph/contracts';
 
 /** Asset-class group of the picker. */
-export type MarketGroup = 'crypto' | 'rwa' | 'tw' | 'us' | 'bonds';
+export type MarketGroup = 'crypto' | 'rwa' | 'tw' | 'us' | 'in' | 'bonds';
 
 /** Picker tabs in display order (`all` first). */
 export const MARKET_GROUPS: ReadonlyArray<{
@@ -37,6 +37,7 @@ export const MARKET_GROUPS: ReadonlyArray<{
   {id: 'rwa', label: 'FX, commodities & RWA'},
   {id: 'tw', label: 'Taiwan stocks'},
   {id: 'us', label: 'US stocks'},
+  {id: 'in', label: 'India stocks'},
   {id: 'bonds', label: 'Bonds & rates'},
 ];
 
@@ -46,6 +47,7 @@ export const MARKET_GROUP_LABELS: Readonly<Record<MarketGroup, string>> = {
   rwa: 'FX, commodities & RWA',
   tw: 'Taiwan stocks',
   us: 'US stocks',
+  in: 'India stocks',
   bonds: 'Bonds & rates',
 };
 
@@ -76,6 +78,7 @@ export const GROUP_VENUES: Readonly<Record<MarketGroup, readonly string[]>> = {
   ],
   tw: ['twse', 'tpex'],
   us: ['nasdaq', 'nyse', 'cboe'],
+  in: ['nse'],
   bonds: ['treasury', 'nasdaq', 'nyse', 'cboe', 'twse', 'tpex'],
 };
 
@@ -92,6 +95,7 @@ export function marketGroupOf(
   const calendar = instrumentCalendarId(instrument.instrument_id, instrument);
   if (calendar === 'XTAI') return 'tw';
   if (calendar === 'XNYS') return 'us';
+  if (calendar === 'XNSE') return 'in';
   if (calendar === 'USBOND') return 'bonds';
   return 'crypto';
 }
