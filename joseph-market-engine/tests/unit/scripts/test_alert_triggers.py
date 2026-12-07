@@ -219,6 +219,8 @@ def test_placeholders_follow_tradingview() -> None:
     assert alert_triggers.render_message("{{close}} {{ticker}}", no_bar) == (
         "{{close}} BTCUSD"
     )
+    assert alert_triggers.render_message("{{ticker", no_bar) == "{{ticker"
+    assert alert_triggers.render_message("{{{ticker}}}", no_bar) == "{BTCUSD}"
     assert set(values) == set(alert_triggers.PLACEHOLDERS)
 
 

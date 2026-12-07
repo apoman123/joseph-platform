@@ -323,6 +323,28 @@ def test_only_once_price_alert_fires_once_then_releases_its_feed(
     client.portal.call(service.stop)
 
 
+def test_replayed_history_only_tells_the_side(app: App) -> None:
+    """A bar that closed before the save never fires but sets the side."""
+    client, _, _ = app
+    _save(client, **_price("crossing_up", "100", frequency="every_time"))
+    feed = _Feed()
+    service = _live(client, feed)
+    assert client.portal is not None
+    client.portal.call(_engine(service).refresh)
+    earlier = START_MS - 60_000
+    _push(
+        client,
+        feed,
+        _candle("99", earlier - 60_000, is_final=True),
+        _candle("101", earlier, is_final=True),
+        _candle("99", earlier, is_final=True),
+    )
+    assert _signals(client) == []
+    _push(client, feed, _candle("100.5"))
+    assert len(_signals(client)) == 1
+    client.portal.call(service.stop)
+
+
 def test_once_per_bar_fires_once_per_bar_across_a_restart(app: App) -> None:
     """The bar of the last fire is stored, so a restart does not refire."""
     client, _, now = app

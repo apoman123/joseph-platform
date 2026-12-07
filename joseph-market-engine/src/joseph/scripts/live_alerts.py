@@ -539,7 +539,10 @@ class LiveAlerts:
             return None
         total, divisor = alert_triggers.source_value(price.source, bar)
         level = decimal.Decimal(price.value) * divisor
-        if not job.watch.observe(price.operator, total, level):
+        hit = job.watch.observe(price.operator, total, level)
+        # A bar that closed before the job was saved (a stream replaying
+        # history on connect) only tells the side the price is on.
+        if not hit or bar.end_ms <= stored.last_processed_ms:
             return None
         if not alert_triggers.should_fire(
             stored.frequency,

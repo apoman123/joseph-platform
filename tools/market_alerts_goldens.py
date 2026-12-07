@@ -68,6 +68,15 @@ _ALERT = {
     "inputs": {"lower": 0, "upper": 1e12, "condition": "inside"},
 }
 """A valid alert job body (disabled, so no pass evaluates it)."""
+_PRICE = {
+    "condition": "price",
+    "price": {"operator": "crossing_up", "value": "100.50"},
+    "frequency": "only_once",
+    "instrument_id": "mock:perp:BTCUSD",
+    "tf": "5m",
+    "message": "{{ticker}} crossed {{close}}",
+}
+"""A valid quick price alert body (disabled)."""
 _ENDPOINT = "https://fcm.googleapis.com/fcm/send/goldens"
 _DEVICE = "device-" + "0" * 32
 _QUIET = {"start": "22:00", "end": "07:30", "tz": "Asia/Taipei"}
@@ -259,6 +268,65 @@ CASES: list[tuple[str, str, str | None, Any]] = [
     ("DELETE", "/v1/script-alerts/{job:1}", "t2", None),
     ("DELETE", "/v1/script-alerts/{job:1}", "t1", None),
     ("DELETE", "/v1/script-alerts/{job:1}", "t1", None),
+    ("GET", "/v1/script-alerts", "t1", None),
+    ("POST", "/v1/script-alerts", "t1", _PRICE),
+    ("POST", "/v1/script-alerts", "t1", {**_PRICE, "price": None}),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "script_id": "builtin:channel"},
+    ),
+    ("POST", "/v1/script-alerts", "t1", {**_PRICE, "inputs": {"a": 1}}),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "price": _PRICE["price"]},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "enabled": True, "expires_ms": NOW_MS},
+    ),
+    ("POST", "/v1/script-alerts", "t1", {**_PRICE, "frequency": "hourly"}),
+    ("POST", "/v1/script-alerts", "t1", {**_PRICE, "condition": "line"}),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "price": {"operator": "crossing", "value": "1e3"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "price": {"operator": "above", "value": "1"}},
+    ),
+    ("POST", "/v1/script-alerts", "t1", {**_PRICE, "message": "x" * 1001}),
+    ("POST", "/v1/script-alerts", "t1", {**_PRICE, "expires_ms": -1}),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_ALERT,
+            "frequency": "once_per_bar",
+            "expires_ms": NOW_MS + 86_400_000,
+            "message": "{{ticker}} inside on {{interval}}",
+        },
+    ),
+    (
+        "PUT",
+        "/v1/script-alerts/{job:3}",
+        "t1",
+        {
+            **_PRICE,
+            "price": {"operator": "less_than", "value": "7", "source": "hl2"},
+            "frequency": "every_time",
+        },
+    ),
     ("GET", "/v1/script-alerts", "t1", None),
 ]
 """Requests in order: method, path (with placeholders), tenant, body."""
