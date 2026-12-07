@@ -285,19 +285,12 @@
       "title": "TextSpan",
       "description": "Half-open `[start, end)` span of a text in Unicode code points.",
       "type": "array",
-      "prefixItems": [
-        {
-          "type": "integer",
-          "minimum": 0
-        },
-        {
-          "type": "integer",
-          "minimum": 1
-        }
-      ],
       "minItems": 2,
       "maxItems": 2,
-      "items": false
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
     },
     "InstrumentHighlight": {
       "title": "InstrumentHighlight",

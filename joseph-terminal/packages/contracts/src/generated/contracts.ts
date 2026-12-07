@@ -349,6 +349,16 @@ export type AssetClass = 'CRYPTO' | 'RWA' | 'EQUITY' | 'BOND' | 'UNKNOWN';
  */
 export type BuyVolumeMethod = 'taker' | 'classified';
 /**
+ * Half-open `[start, end)` span of a text in Unicode code points.
+ *
+ * @minItems 2
+ * @maxItems 2
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "TextSpan".
+ */
+export type TextSpan = [number, number];
+/**
  * [price, base_quantity] pair.
  *
  * @minItems 2
@@ -1716,6 +1726,20 @@ export type ChannelName =
   | 'account'
   | 'risk';
 /**
+ * Server-assigned watchlist id: `wl_` and 16 lowercase hexadecimal digits.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistId".
+ */
+export type WatchlistId = string;
+/**
+ * Section id, unique within its list. The service assigns `s1`, `s2`, ... (the smallest unused number) to a section saved without one.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistSectionId".
+ */
+export type WatchlistSectionId = string;
+/**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ChartType".
  */
@@ -2675,12 +2699,28 @@ export interface SessionList {
   to_ms: TimestampMs;
 }
 /**
+ * Spans of an instrument's display symbol, name and local name that matched the search text, in order and without overlaps. A field without a match is left out.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "InstrumentHighlight".
+ */
+export interface InstrumentHighlight {
+  display_symbol?: TextSpan[];
+  name?: TextSpan[];
+  local_name?: TextSpan[];
+}
+/**
+ * Instrument search results, best match first. `highlights` is present when the search had text: for each listed instrument whose display symbol, name or local name matched, the matched spans.
+ *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "InstrumentList".
  */
 export interface InstrumentList {
   instruments: Instrument[];
   as_of_ms: TimestampMs;
+  highlights?: {
+    [k: string]: InstrumentHighlight | undefined;
+  };
 }
 /**
  * OHLCV bar over the half-open interval [start_ms, end_ms). Only is_final bars may confirm signals. Corrections increment revision.
@@ -2832,6 +2872,29 @@ export interface MarketSnapshot {
   as_of_ms: TimestampMs;
   data_age_ms: number;
   stale: boolean;
+}
+/**
+ * Why one instrument of a batch has no snapshot: the error `GET /v1/market/snapshot` answers for it.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "SnapshotFailure".
+ */
+export interface SnapshotFailure {
+  instrument_id: string;
+  status: number;
+  code: ErrorCode;
+  message: string;
+}
+/**
+ * Snapshots of up to 50 instruments in one request (`GET /v1/market/snapshots`), in request order; an instrument without one is listed under `failures` instead.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MarketSnapshotList".
+ */
+export interface MarketSnapshotList {
+  snapshots: MarketSnapshot[];
+  failures: SnapshotFailure[];
+  as_of_ms: TimestampMs;
 }
 /**
  * Observable health of one venue feed. Fallbacks are always visible here.
@@ -4466,6 +4529,92 @@ export interface SnapshotRequiredPayload {
    */
   reason: string;
   channels: string[];
+}
+/**
+ * An ordered run of instruments under a title. Only the first section may be untitled (`title` empty); it holds the rows above the first heading.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistSection".
+ */
+export interface WatchlistSection {
+  section_id: WatchlistSectionId;
+  title: string;
+  /**
+   * Whether the Terminal shows the section folded.
+   */
+  collapsed: boolean;
+  /**
+   * @maxItems 1000
+   */
+  instrument_ids: InstrumentId[];
+}
+/**
+ * A named list of exact-venue instruments in sections. `revision` starts at 1 and grows by one on every change.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "Watchlist".
+ */
+export interface Watchlist {
+  watchlist_id: WatchlistId;
+  name: string;
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  sections: [WatchlistSection, ...WatchlistSection[]];
+  revision: number;
+  created_at_ms: TimestampMs;
+  updated_at_ms: TimestampMs;
+}
+/**
+ * The caller's watchlists, oldest first.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistList".
+ */
+export interface WatchlistList {
+  watchlists: Watchlist[];
+  as_of_ms: TimestampMs;
+}
+/**
+ * A section to save; omitted fields take their defaults.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistSectionInput".
+ */
+export interface WatchlistSectionInput {
+  section_id?: WatchlistSectionId;
+  title?: string;
+  collapsed?: boolean;
+  /**
+   * @maxItems 1000
+   */
+  instrument_ids?: InstrumentId[];
+}
+/**
+ * Body of `POST /v1/watchlists` and `PUT /v1/watchlists/{watchlist_id}`. Without `sections` a new list gets one empty untitled section and a replaced list keeps its sections. A `revision` on `PUT` must equal the stored one (else 409 `CONFLICT`).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistInput".
+ */
+export interface WatchlistInput {
+  name: string;
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  sections?: [WatchlistSectionInput, ...WatchlistSectionInput[]];
+  revision?: number;
+}
+/**
+ * Body of `POST /v1/watchlists/{watchlist_id}/items`: appends an instrument to a section (default the last one). Adding an instrument the list already holds changes nothing.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WatchlistItemInput".
+ */
+export interface WatchlistItemInput {
+  instrument_id: InstrumentId;
+  section_id?: WatchlistSectionId;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
