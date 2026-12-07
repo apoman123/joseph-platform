@@ -227,6 +227,10 @@ fn is_literal(e: &Expr) -> bool {
     )
 }
 
+/// An argument that fits no overload: its index, the parameter and what
+/// that parameter expects.
+type Mismatch = (usize, String, String);
+
 /// Why arguments don't fit an overload's parameters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Miss {
@@ -843,7 +847,7 @@ impl<'a> Cx<'a> {
         if let Some((obj, field)) = name.rsplit_once('.')
             && self.lookup(obj.split('.').next().unwrap_or(obj)).is_some()
         {
-            let ot = self.name_type(obj, span);
+            let ot = self.name_type(obj);
             let ft = self.field(&ot, field);
             self.store(value, &v, &ft, op, field);
             return ft;
@@ -960,7 +964,7 @@ impl<'a> Cx<'a> {
             ExprKind::Bool(_) => Ty::konst(T::Bool),
             ExprKind::Color(_) => Ty::konst(T::Color),
             ExprKind::Na => Ty::konst(T::Na),
-            ExprKind::Name(n) => self.name_type(n, e.span),
+            ExprKind::Name(n) => self.name_type(n),
             ExprKind::Call { callee, args } => self.call(e, callee, args),
             ExprKind::Index(target, offset) => self.index(target, offset),
             ExprKind::Dot(obj, field) => {
@@ -1301,7 +1305,7 @@ impl<'a> Cx<'a> {
             }
             ExprKind::Name(n) => match n.rsplit_once('.') {
                 Some((obj, _)) if self.lookup(obj.split('.').next().unwrap_or(obj)).is_some() => {
-                    matches!(self.name_type(obj, e.span).t, T::Udt(_))
+                    matches!(self.name_type(obj).t, T::Udt(_))
                 }
                 _ => false,
             },
@@ -1312,7 +1316,7 @@ impl<'a> Cx<'a> {
     /// The type of `e` without recording uses (for [`Cx::is_field`]).
     fn expr_quiet(&mut self, e: &Expr) -> Ty {
         match &e.kind {
-            ExprKind::Name(n) => self.name_type(n, e.span),
+            ExprKind::Name(n) => self.name_type(n),
             _ => Ty::any(),
         }
     }
@@ -1339,7 +1343,7 @@ impl<'a> Cx<'a> {
     }
 
     /// Returns the type of the (possibly dotted) name `n`.
-    fn name_type(&mut self, n: &str, span: Span) -> Ty {
+    fn name_type(&mut self, n: &str) -> Ty {
         if let Some(v) = self.lookup(n) {
             return v.ty.clone();
         }
@@ -1347,7 +1351,7 @@ impl<'a> Cx<'a> {
             && self.lookup(head).is_some()
         {
             let (obj, field) = n.rsplit_once('.').unwrap_or((n, ""));
-            let ot = self.name_type(obj, span);
+            let ot = self.name_type(obj);
             return self.field(&ot, field);
         }
         if let Some(t) = self.sigs.vars.get(n) {
@@ -1381,7 +1385,7 @@ impl<'a> Cx<'a> {
                 .lookup(recv.split('.').next().unwrap_or(recv))
                 .is_some()
         {
-            let rt = self.name_type(recv, e.span);
+            let rt = self.name_type(recv);
             let recv_expr = Expr::new(ExprKind::Name(recv.to_string()), e.span);
             return self.method_on(e, &recv_expr, &rt, m, args);
         }
@@ -1546,7 +1550,7 @@ impl<'a> Cx<'a> {
                 T::Array(e) | T::Matrix(e) => (**e).clone(),
                 _ => T::Any,
             };
-            if let Some((k, (a, at))) = args.iter().zip(tys).enumerate().last()
+            if let Some((k, (a, at))) = args.iter().zip(tys).enumerate().next_back()
                 && kind != "map"
                 && (a.name.as_deref() == Some("initial_value")
                     || (a.name.is_none() && k == if kind == "array" { 1 } else { 2 }))
@@ -1607,7 +1611,7 @@ impl<'a> Cx<'a> {
         // An argument given twice, or named for another overload, is the
         // compiler's error to report.
         let mut twice = false;
-        let mut nearest: Option<(usize, usize, Vec<(usize, String, String)>)> = None;
+        let mut nearest: Option<(usize, usize, Vec<Mismatch>)> = None;
         for (k, o) in overloads.iter().enumerate() {
             let bound = match Self::bind(o, args, tys) {
                 Ok(b) => b,

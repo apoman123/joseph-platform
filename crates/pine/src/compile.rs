@@ -1620,7 +1620,7 @@ fn has_input_call(e: &Expr) -> bool {
             branches
                 .iter()
                 .any(|(c, b)| has_input_call(c) || block_has_input_call(b))
-                || other.as_ref().is_some_and(|b| block_has_input_call(b))
+                || other.as_ref().is_some_and(block_has_input_call)
         }
         ExprKind::Switch(subject, cases) => {
             subject.as_deref().is_some_and(has_input_call)
