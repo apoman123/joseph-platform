@@ -129,6 +129,19 @@ impl Instance {
         self.latest().alerts()
     }
 
+    /// Returns a strategy's broker after the latest run, the forming bar
+    /// included; `None` for an indicator.
+    pub fn broker(&self) -> Option<&joseph_backtest::Broker> {
+        self.latest().broker()
+    }
+
+    /// Returns a strategy's Strategy Report after the latest run on `bars`
+    /// (the series last passed to [`Instance::update`]) at interval `tf`;
+    /// `None` for an indicator.
+    pub fn report(&self, bars: &[Bar], tf: Timeframe) -> Option<crate::strategy::StrategyReport> {
+        self.latest().report(bars, tf)
+    }
+
     /// Returns the series `request.*` asked for that the host had not
     /// loaded; load them and recompute.
     pub fn wanted(&self) -> Vec<Request> {

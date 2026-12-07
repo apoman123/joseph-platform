@@ -99,6 +99,29 @@ pub enum RiskRule {
     },
 }
 
+/// The rule that stopped trading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskHalt {
+    /// `strategy.risk.max_drawdown`: stopped for good.
+    MaxDrawdown,
+    /// `strategy.risk.max_cons_loss_days`: stopped for good.
+    MaxConsLossDays,
+    /// `strategy.risk.max_intraday_loss`: stopped until the next session.
+    MaxIntradayLoss,
+    /// `strategy.risk.max_intraday_filled_orders`: stopped until the next
+    /// session.
+    MaxIntradayFilledOrders,
+}
+
+impl RiskHalt {
+    /// Returns whether the rule stops trading for good rather than for the
+    /// rest of the session.
+    pub const fn is_for_good(self) -> bool {
+        matches!(self, Self::MaxDrawdown | Self::MaxConsLossDays)
+    }
+}
+
 /// The rules and what they have led to.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -117,6 +140,9 @@ pub struct Risk {
     pub(crate) peak_today: f64,
     /// Losing sessions in a row.
     pub(crate) loss_days: u32,
+    /// Each time a rule stopped trading, the rule, oldest first (what a
+    /// host raises the rule's `alert_message` for).
+    pub halts: Vec<RiskHalt>,
 }
 
 impl Risk {

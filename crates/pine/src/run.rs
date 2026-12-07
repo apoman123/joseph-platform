@@ -9,8 +9,10 @@
 //! computed and rolled back.
 //!
 //! Ported from OpenTern `crates/pine/src/run.rs` at commit
-//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: The broker and its
-//! fill path are left out (the strategy seam is in `PineStudy::bar`);
+//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: strategies drive
+//! `joseph-backtest`'s broker (`PineStudy::strategy_bar`, `fill_bar`), with
+//! currency rates and bar-magnifier bars from the host and
+//! `calc_on_every_history_tick`;
 //! OpenTern's market tables are replaced by the host's `SessionCalendar`;
 //! logs are structured; the loop limit adds a per-bar time budget;
 //! `barstate.isnew` follows the first tick; `varip` objects survive ticks.
@@ -32,6 +34,9 @@ use crate::{Env, Error};
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
+
+/// The most times one bar may run for order fills before the script stops.
+const MAX_FILL_EXECUTIONS: usize = 10_000;
 
 /// Returns the runtime error for reading `k` bars back from a series that
 /// keeps `cap` bars of history.
@@ -201,10 +206,6 @@ impl Frame {
 
     /// A copy without the histories, which change only when a bar is
     /// committed, so a recalculation can take them back from the frame.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     fn snapshot(&self) -> Frame {
         Frame {
             v: self.v.clone(),
@@ -223,10 +224,6 @@ impl Frame {
 
     /// Moves the histories of `from`, the same frame later in the bar, into
     /// a [`Frame::snapshot`].
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     fn take_hist(&mut self, from: &mut Frame, l: &Layout, funcs: &[Func]) {
         self.hist = std::mem::take(&mut from.hist);
         for (site, c) in self.calls.iter_mut().enumerate() {
@@ -244,10 +241,6 @@ impl Frame {
 
     /// Takes back the `varip` slots of `previous`, the last execution of this bar, for layout `l`
     /// (recursively through `funcs`), and pushes the handles they hold onto `roots`.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     fn retain_varip(&mut self, previous: &Frame, l: &Layout, funcs: &[Func], roots: &mut Vec<u32>) {
         for &slot in &l.varips {
             let i = slot as usize;
@@ -349,6 +342,22 @@ pub struct Alert {
     pub freq: String,
     /// Raised on a forming bar (a realtime tick) rather than a closed one.
     pub forming: bool,
+    /// What raised it.
+    #[serde(default)]
+    pub kind: AlertKind,
+}
+
+/// What raised an [`Alert`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertKind {
+    /// An `alert()` call.
+    #[default]
+    Alert,
+    /// A triggered `alertcondition`.
+    Condition,
+    /// A strategy order fill (`alert_message`, `//@strategy_alert_message`).
+    OrderFill,
 }
 
 /// The level of a `log.*` entry.
@@ -460,6 +469,8 @@ pub(crate) struct G {
     pub started: Option<std::time::Instant>,
     /// The chart's whole series, kept only when a request may look ahead.
     pub series: Arc<[Bar]>,
+    /// A strategy's broker and alert bookkeeping; `None` for indicators.
+    pub strategy: Option<Box<natives::Strategy>>,
 }
 
 impl G {
@@ -504,6 +515,7 @@ impl G {
             first_tick: true,
             started: None,
             series: Arc::from(Vec::new()),
+            strategy: None,
         }
     }
 
@@ -1776,6 +1788,7 @@ impl X<'_> {
                         title: d.title.clone(),
                         freq: "once_per_bar".into(),
                         forming: self.g.forming,
+                        kind: AlertKind::Condition,
                     };
                     self.g.pending_alerts.push((*i as usize, alert));
                 }
@@ -1797,6 +1810,37 @@ impl X<'_> {
             None => self.g.out.raw[i] = INVISIBLE,
         }
     }
+}
+
+/// Returns the ticks of closed bar `b` before its close, as the broker's
+/// path visits them: the open, then the nearer extreme (the high on a
+/// tie), then the other one, each as the bar would stand at that tick.
+fn path_ticks(b: &Bar) -> [Bar; 3] {
+    let high_first = b.high - b.open <= b.open - b.low;
+    let open = Bar {
+        high: b.open,
+        low: b.open,
+        close: b.open,
+        ..*b
+    };
+    let nearer = if high_first {
+        Bar {
+            low: b.open,
+            close: b.high,
+            ..*b
+        }
+    } else {
+        Bar {
+            high: b.open,
+            close: b.low,
+            ..*b
+        }
+    };
+    let other = Bar {
+        close: if high_first { b.low } else { b.high },
+        ..*b
+    };
+    [open, nearer, other]
 }
 
 /// A Pine script running on a series.
@@ -1869,17 +1913,12 @@ impl PineStudy {
         g.ntypes = prog.types.len();
         g.keep_all = prog.requests;
         g.heap.limits = prog.limits;
-        if prog
-            .props
-            .get("use_bar_magnifier")
-            .and_then(|v| v.as_bool())
-            == Some(true)
-        {
-            g.log(
-                LogLevel::Note,
-                "This strategy uses use_bar_magnifier, which the engine doesn't simulate yet."
-                    .into(),
-            );
+        if prog.kind == crate::Kind::Strategy {
+            g.strategy = Some(Box::new(natives::Strategy::new(
+                &prog.props,
+                &prog.env,
+                prog.strategy_alert_message.as_deref(),
+            )));
         }
         g.out = OutBuf {
             vals: vec![f64::NAN; prog.plots.len()],
@@ -1980,9 +2019,39 @@ impl PineStudy {
         &self.g.logs
     }
 
-    /// Returns the `alert()` and `alertcondition` events, oldest first.
+    /// Returns the `alert()`, `alertcondition` and order-fill events,
+    /// oldest first.
     pub fn alerts(&self) -> &[Alert] {
         &self.g.alerts
+    }
+
+    /// Returns a strategy's broker: its orders, position, trades, fills
+    /// and equity so far; `None` for an indicator.
+    pub fn broker(&self) -> Option<&joseph_backtest::Broker> {
+        self.g.strategy.as_deref().map(|s| &s.broker)
+    }
+
+    /// Returns a strategy's Strategy Report after running on `bars` (the
+    /// series it ran on, oldest first) at interval `tf`, with its fills and
+    /// waiting orders; `None` for an indicator.
+    pub fn report(&self, bars: &[Bar], tf: Timeframe) -> Option<crate::strategy::StrategyReport> {
+        let broker = self.broker()?;
+        let inputs = self
+            .prog
+            .inputs
+            .iter()
+            .zip(self.inputs.iter())
+            .map(|(d, v)| joseph_backtest::InputValue {
+                name: d.spec.title.clone(),
+                value: natives::text_of(&self.g, v, None),
+            })
+            .collect();
+        let context = joseph_backtest::ReportContext {
+            symbol: Some(self.prog.env.tickerid.clone()),
+            timeframe: Some(natives::tf_string(tf, self.prog.version)),
+            inputs,
+        };
+        Some(crate::strategy::StrategyReport::new(broker, bars, &context))
     }
 
     /// Runs on a whole series `bars` at interval `tf` at once, every bar
@@ -2123,22 +2192,8 @@ impl PineStudy {
         if day != g.day.0 {
             g.day = (day, b.time);
         }
-        // Strategy seam: the broker emulator (`joseph-backtest`) opens the
-        // bar here, walks its intrabar fill path for `calc_on_order_fills`
-        // and closes the bar after the script ran. Until it is wired in, a
-        // strategy that only calculates on the close skips forming bars, as
-        // TradingView's does.
-        let close_only = self.prog.kind == crate::Kind::Strategy
-            && g.forming
-            && self
-                .prog
-                .props
-                .get("calc_on_every_tick")
-                .and_then(|v| v.as_bool())
-                != Some(true);
-        let result = if close_only {
-            g.out.reset();
-            Ok(())
+        let result = if g.strategy.is_some() {
+            self.strategy_bar(b, index, new_session)
         } else {
             self.execute()
         };
@@ -2159,6 +2214,150 @@ impl PineStudy {
             self.collect();
         }
         Ok(())
+    }
+
+    /// Runs a strategy on bar `b` at index `index` with the broker: the
+    /// broker fills at the open and along the path, the script runs on the
+    /// close, and the broker closes the bar; or, with `calc_on_order_fills`
+    /// and on a forming bar that resumes, in fill groups ([`Self::fill_bar`]).
+    /// A strategy that only calculates on the close doesn't run on a
+    /// forming bar's ticks, as on TradingView, though its orders fill.
+    fn strategy_bar(&mut self, b: Bar, index: usize, new_session: bool) -> R<()> {
+        natives::set_rate(&mut self.g, &b)?;
+        let intrabar = natives::intrabars(&mut self.g, &b);
+        let (forming, first_tick) = (self.g.forming, self.g.first_tick);
+        let Some(s) = self.g.strategy.as_deref_mut() else {
+            return self.execute();
+        };
+        if first_tick {
+            s.forming_alerted.clear();
+        }
+        let started = s.broker.fill_bar_started();
+        if new_session && !started {
+            s.broker.new_day();
+        }
+        let every = s.every_tick();
+        if forming && !every && !started {
+            self.g.out.reset();
+        }
+        if s.broker.props.calc_on_order_fills || started {
+            return self.fill_bar(index, &b, &intrabar);
+        }
+        let bar = natives::bt(&b);
+        s.broker.open_bar_magnified(index, &bar, &intrabar);
+        natives::fill_alerts(&mut self.g, &self.prog.plots);
+        if !forming || every {
+            self.execute()?;
+        }
+        if let Some(s) = self.g.strategy.as_deref_mut() {
+            s.broker.close_bar(&bar);
+        }
+        natives::fill_alerts(&mut self.g, &self.prog.plots);
+        Ok(())
+    }
+
+    /// Walks bar `b` in fill groups: after each group of fills the script
+    /// runs again (`calc_on_order_fills`) from the state the bar began with,
+    /// keeping the broker, logs, alerts and `varip` values; then the
+    /// closing calculation and the fills at the close. `intrabar` holds the
+    /// bar magnifier's lower-timeframe bars.
+    fn fill_bar(&mut self, index: usize, b: &Bar, intrabar: &[joseph_backtest::Bar]) -> R<()> {
+        let bar = natives::bt(b);
+        let forming = self.g.forming;
+        let Some(s) = self.g.strategy.as_deref_mut() else {
+            return Ok(());
+        };
+        if !s.broker.fill_bar_started() {
+            s.broker.begin_fill_bar_magnified(index, &bar, intrabar);
+        }
+        let recalc = s.broker.props.calc_on_order_fills;
+        let ordinary = !forming || s.every_tick();
+        self.g.heap.begin_recalculations();
+        // The state the bar began with, saved only on a bar the script can
+        // run on more than once: copying it is most of the cost.
+        let mut committed: Option<(Frame, Heap)> = None;
+        let mut executions = 0;
+        let result = self.fill_groups(recalc, ordinary, &bar, &mut committed, &mut executions);
+        self.g.heap.end_recalculations();
+        result
+    }
+
+    /// The loop of [`Self::fill_bar`].
+    fn fill_groups(
+        &mut self,
+        recalc: bool,
+        ordinary: bool,
+        bar: &joseph_backtest::Bar,
+        committed: &mut Option<(Frame, Heap)>,
+        executions: &mut usize,
+    ) -> R<()> {
+        while self
+            .g
+            .strategy
+            .as_deref_mut()
+            .is_some_and(|s| s.broker.next_bar_fill_group())
+        {
+            natives::fill_alerts(&mut self.g, &self.prog.plots);
+            if recalc {
+                self.recalculate(committed, executions, true)?;
+            }
+        }
+        // The ordinary closing calculation follows the path's last
+        // callback. Orders it fills at the close don't run the script
+        // again: TradingView shows the position from the next bar
+        // (closing_tick oracle with process_orders_on_close).
+        if ordinary {
+            self.recalculate(committed, executions, false)?;
+            if let Some(s) = self.g.strategy.as_deref_mut() {
+                s.broker.begin_close_fills();
+                while s.broker.next_bar_fill_group() {}
+            }
+            natives::fill_alerts(&mut self.g, &self.prog.plots);
+        }
+        if let Some(s) = self.g.strategy.as_deref_mut() {
+            s.broker.finish_fill_bar(bar);
+        }
+        Ok(())
+    }
+
+    /// Runs the script once more on this bar. A run after the first starts
+    /// again from the state the bar began with (`committed`, saved by the
+    /// first run when `again` says another may follow), keeping histories,
+    /// `varip` slots and fields, and what they reach.
+    fn recalculate(
+        &mut self,
+        committed: &mut Option<(Frame, Heap)>,
+        executions: &mut usize,
+        again: bool,
+    ) -> R<()> {
+        if *executions == MAX_FILL_EXECUTIONS {
+            return Err(Stop::Err(
+                "Too many order fill recalculations on one bar.".into(),
+            ));
+        }
+        match committed {
+            Some((frame, heap)) if *executions != 0 => {
+                let (layout, funcs) = (&self.prog.layout, &self.prog.funcs);
+                let mut root = frame.clone();
+                root.take_hist(&mut self.root, layout, funcs);
+                let mut refs = Vec::new();
+                root.retain_varip(&self.root, layout, funcs, &mut refs);
+                self.root = root;
+                self.g.heap =
+                    heap.rollback(std::mem::take(&mut self.g.heap), &self.prog.types, refs);
+            }
+            None if *executions != 0 => {
+                // Only a run that can be followed saves the state; never
+                // carry on from one that should have been undone.
+                return Err(Stop::Err(
+                    "The engine couldn't recalculate this bar after an order fill.".into(),
+                ));
+            }
+            None if again => *committed = Some((self.root.snapshot(), self.g.heap.clone())),
+            _ => {}
+        }
+        *executions += 1;
+        self.execute()
     }
 
     /// Runs the root block once and writes the `alertcondition` messages.
@@ -2185,9 +2384,33 @@ impl PineStudy {
     /// Takes over what survives from `last`, the run of the same forming
     /// bar before this tick: `varip` variables, including the arrays, maps
     /// and objects they hold, and `varip` fields of objects.
-    pub(crate) fn carry_bar(&mut self, last: &PineStudy, _bar: &Bar) {
+    /// A strategy that calculates on every tick or on order fills resumes
+    /// the broker's walk of the bar where `last` left it, so its orders
+    /// fill once and only on what is new (`bar`, this tick's snapshot).
+    pub(crate) fn carry_bar(&mut self, last: &PineStudy, bar: &Bar) {
         if !Arc::ptr_eq(&last.prog, &self.prog) {
             return;
+        }
+        if let (Some(s), Some(l)) = (
+            self.g.strategy.as_deref_mut(),
+            last.g.strategy.as_deref(),
+        ) {
+            let previous = last.g.bars.get(0).copied();
+            let resumed = last.error.is_none() && l.resumes();
+            let resumed = match previous.filter(|p| resumed && p.time == bar.time) {
+                Some(previous) => {
+                    s.broker
+                        .resume_fill_bar(&l.broker, &natives::bt(&previous), &natives::bt(bar));
+                    if l.broker.props.calc_on_order_fills && !l.every_tick() {
+                        // A tick with no new fill still shows the last
+                        // callback's output.
+                        self.g.out.clone_from(&last.g.out);
+                    }
+                    true
+                }
+                None => false,
+            };
+            s.carry(l, resumed);
         }
         let mut copied = std::collections::HashMap::new();
         self.root.carry(
@@ -2213,6 +2436,66 @@ impl PineStudy {
     /// Steps the bar of `c` and returns this bar's outputs, or `None` once a
     /// runtime error has stopped the script.
     pub(crate) fn step(&mut self, c: &Ctx) -> Option<Cow<'_, OutBuf>> {
+        if self.error.is_some() {
+            return None;
+        }
+        if !c.forming
+            && c.first_tick
+            && self.higher.is_none()
+            && self.g.strategy.as_deref().is_some_and(|s| s.history_ticks)
+        {
+            self.history_ticks(c);
+            if self.error.is_some() {
+                return None;
+            }
+            return self.step_once(&Ctx {
+                first_tick: false,
+                ..*c
+            });
+        }
+        self.step_once(c)
+    }
+
+    /// `calc_on_every_history_tick`: runs the closed bar of `c` on each
+    /// tick of its path first (open, the nearer extreme, the other one),
+    /// each on a copy thrown away as a forming bar's is, then carries what
+    /// survives into this state for the closing run. The broker resumes from
+    /// tick to tick, and the logs and alerts of the ticks are kept.
+    fn history_ticks(&mut self, c: &Ctx) {
+        let mut last: Option<PineStudy> = None;
+        for (k, tick) in path_ticks(c.bar).iter().enumerate() {
+            let mut run = self.clone();
+            run.set_history_tick(true);
+            if let Some(l) = &last {
+                run.carry_bar(l, tick);
+            }
+            run.step_once(&Ctx {
+                bar: tick,
+                first_tick: k == 0,
+                ..*c
+            });
+            if run.error.is_some() {
+                self.error = run.error;
+                return;
+            }
+            last = Some(run);
+        }
+        if let Some(last) = last {
+            self.carry_bar(&last, c.bar);
+            self.g.logs.clone_from(&last.g.logs);
+            self.g.alerts.clone_from(&last.g.alerts);
+        }
+    }
+
+    /// Marks the state as running a historical bar tick by tick.
+    fn set_history_tick(&mut self, on: bool) {
+        if let Some(s) = self.g.strategy.as_deref_mut() {
+            s.history_tick = on;
+        }
+    }
+
+    /// Steps the bar of `c` once (see [`Self::step`]).
+    fn step_once(&mut self, c: &Ctx) -> Option<Cow<'_, OutBuf>> {
         if self.error.is_some() {
             return None;
         }

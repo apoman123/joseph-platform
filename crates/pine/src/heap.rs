@@ -401,10 +401,6 @@ impl Heap {
     }
 
     /// Clears the record of places changed on this bar.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     fn clear_changed(&mut self) {
         for id in self.changed.drain(..) {
             self.changed_mark[id as usize] = false;
@@ -412,10 +408,6 @@ impl Heap {
     }
 
     /// Starts tracking changes so the bar can be recalculated and rolled back.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     pub fn begin_recalculations(&mut self) {
         self.recalculating = true;
         self.free_low = self.free.len();
@@ -423,10 +415,6 @@ impl Heap {
     }
 
     /// Stops tracking changes and forgets this bar's new objects.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     pub fn end_recalculations(&mut self) {
         self.recalculating = false;
         self.born.clear();
@@ -439,10 +427,6 @@ impl Heap {
     /// `self` is the heap as the bar began; `previous` is the heap the last
     /// execution left, whose table is reused: only the places it changed
     /// are put back.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     pub fn rollback(
         &self,
         mut previous: Heap,
@@ -624,10 +608,6 @@ impl Heap {
 
     /// Copies the `varip` fields of user-type object `id` from `previous`, its state in the last
     /// execution, using `types` to find them, and pushes any handles they hold onto `roots`.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
     fn retain_udt_fields(
         &mut self,
         previous: Option<&Obj>,
@@ -835,10 +815,7 @@ impl Heap {
     }
 
     /// Returns the number of objects in the table.
-    #[allow(
-        dead_code,
-        reason = "used by the strategy seam (calc_on_order_fills recalculations)"
-    )]
+    #[cfg(test)]
     pub fn live(&self) -> usize {
         self.objs.iter().filter(|o| o.is_some()).count()
     }
@@ -960,6 +937,7 @@ mod tests {
         assert_eq!(ints(old), Some(vec![Some(1)]));
         assert!(h.get(lost).is_none());
         assert_eq!(ints(kept), Some(vec![Some(3)]));
+        assert_eq!(h.live(), 2);
     }
 
     /// Checks that collection keeps reachable objects and drawings and frees the rest.

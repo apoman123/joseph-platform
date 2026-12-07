@@ -656,6 +656,9 @@ pub(crate) struct Program {
     /// The script's top-level variables (name, line, root slot), in the
     /// order they're written: what the debugger shows.
     pub vars: Vec<(String, usize, u16)>,
+    /// A strategy's `//@strategy_alert_message` annotation: the message
+    /// template of its order-fill alerts.
+    pub strategy_alert_message: Option<String>,
 }
 
 /// What a name is bound to in a scope.
@@ -1178,6 +1181,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         lookahead: cx.lookahead,
         late,
         vars,
+        strategy_alert_message: None,
     })
 }
 
@@ -4845,6 +4849,7 @@ impl Cx {
                 "max_polylines_count",
                 "dynamic_requests",
                 "behind_chart",
+                "calc_on_every_history_tick",
             ],
             "library" => &["title", "overlay", "dynamic_requests"],
             _ => &[

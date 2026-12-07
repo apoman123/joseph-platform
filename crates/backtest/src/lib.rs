@@ -37,7 +37,7 @@ pub mod strategy;
 pub mod time;
 
 pub use bar::{Bar, BarInput};
-pub use broker::{Broker, MARGIN_CALL, RISK_MANAGEMENT};
+pub use broker::{Broker, ExitLeg, MARGIN_CALL, RISK_MANAGEMENT};
 pub use csv::trades_csv;
 pub use ledger::{Fill, Lot, Trade};
 pub use order::{Direction, OcaType, Order, OrderKind};
@@ -45,6 +45,6 @@ pub use props::{
     CloseEntriesRule, CommissionType, Props, PropsError, QtyType, merge_json, min_qty_for,
 };
 pub use report::{EquityPoint, InputValue, Properties, Report, ReportContext, SideStats, TradeRow};
-pub use risk::{LossLimit, Risk, RiskRule, RiskRules};
+pub use risk::{LossLimit, Risk, RiskHalt, RiskRule, RiskRules};
 pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
 pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};

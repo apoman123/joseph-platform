@@ -15,6 +15,8 @@
 //!   entry value; [`Trade::profit_pct`] is that one definition everywhere.
 //! - Money converts to the account currency through the broker's rate.
 
+use crate::broker::ExitLeg;
+use crate::order::OrderKind;
 use serde::{Deserialize, Serialize};
 
 /// Returns 1 for a long and -1 for a short.
@@ -201,6 +203,13 @@ pub struct Fill {
     /// For a reversal's opening leg, the index of its closing fill.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reversal_close: Option<usize>,
+    /// The kind of order that filled; `None` for a margin call or a close
+    /// forced by a risk rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<OrderKind>,
+    /// For an exit, the leg of the bracket that filled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg: Option<ExitLeg>,
 }
 
 #[cfg(test)]

@@ -35,7 +35,7 @@ use crate::ledger::{Fill, Lot, Trade, sign};
 use crate::order::{OcaType, Order, OrderKind};
 use crate::path::{self, Path, PriceHit};
 use crate::props::{CloseEntriesRule, CommissionType, Props, QtyType};
-use crate::risk::Risk;
+use crate::risk::{Risk, RiskHalt};
 use serde::{Deserialize, Serialize};
 
 /// Quantities this close to zero are zero.
@@ -48,8 +48,9 @@ pub const MARGIN_CALL: &str = "Margin call";
 pub const RISK_MANAGEMENT: &str = "Risk management";
 
 /// Which part of a `strategy.exit` bracket filled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExitLeg {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExitLeg {
     /// The profit target (`limit` / `profit`).
     Target,
     /// The stop loss (`stop` / `loss`).
@@ -269,20 +270,43 @@ impl Broker {
         let peak = self.peak.unwrap_or(capital).max(capital);
         self.risk.peak_today = self.risk.peak_today.max(equity);
         let rules = &self.risk.rules;
-        let stop = rules
-            .max_drawdown
-            .is_some_and(|limit| limit.reached(peak, equity))
-            || rules
-                .max_cons_loss_days
-                .is_some_and(|n| n > 0 && self.risk.loss_days >= n);
-        let today = rules
-            .max_intraday_loss
-            .is_some_and(|limit| limit.reached(self.risk.peak_today, equity))
-            || rules.max_intraday_filled_orders.is_some_and(|n| {
-                self.fills.len().saturating_sub(self.risk.fills_at_open) >= n as usize
-            });
+        let broken = [
+            (
+                RiskHalt::MaxDrawdown,
+                rules
+                    .max_drawdown
+                    .is_some_and(|limit| limit.reached(peak, equity)),
+            ),
+            (
+                RiskHalt::MaxConsLossDays,
+                rules
+                    .max_cons_loss_days
+                    .is_some_and(|n| n > 0 && self.risk.loss_days >= n),
+            ),
+            (
+                RiskHalt::MaxIntradayLoss,
+                rules
+                    .max_intraday_loss
+                    .is_some_and(|limit| limit.reached(self.risk.peak_today, equity)),
+            ),
+            (
+                RiskHalt::MaxIntradayFilledOrders,
+                rules.max_intraday_filled_orders.is_some_and(|n| {
+                    self.fills.len().saturating_sub(self.risk.fills_at_open) >= n as usize
+                }),
+            ),
+        ];
+        let stop = broken[0].1 || broken[1].1;
+        let today = broken[2].1 || broken[3].1;
         if !(stop || today && !self.risk.stopped_today) {
             return;
+        }
+        let tripped = broken
+            .iter()
+            .find(|(halt, hit)| *hit && (stop || !halt.is_for_good()))
+            .map(|(halt, _)| *halt);
+        if let Some(halt) = tripped {
+            self.risk.halts.push(halt);
         }
         self.risk.stopped |= stop;
         self.risk.stopped_today = true;
@@ -575,6 +599,8 @@ impl Broker {
             comment: order.comment.clone(),
             exit: false,
             reversal_close,
+            kind: Some(order.kind),
+            leg: None,
         });
         qty
     }
@@ -657,6 +683,8 @@ impl Broker {
                 comment: comment.to_owned(),
                 exit: true,
                 reversal_close: None,
+                kind: None,
+                leg: None,
             });
         }
         sold
@@ -685,6 +713,23 @@ impl Broker {
         price: f64,
         reversal_close: Option<usize>,
     ) -> f64 {
+        let first = self.fills.len();
+        let filled = self.execute_kind(order, price, reversal_close);
+        self.tag_fills(first, order.kind, None);
+        filled
+    }
+
+    /// Marks the fills from index `first` on as made by an order of `kind`
+    /// (and exit `leg`), for the hosts' order-fill alerts.
+    pub(crate) fn tag_fills(&mut self, first: usize, kind: OrderKind, leg: Option<ExitLeg>) {
+        for fill in self.fills.iter_mut().skip(first) {
+            fill.kind = Some(kind);
+            fill.leg = leg;
+        }
+    }
+
+    /// Executes `order` at `price` by its kind; returns the quantity filled.
+    fn execute_kind(&mut self, order: &Order, price: f64, reversal_close: Option<usize>) -> f64 {
         match order.kind {
             OrderKind::Close => {
                 let open = self.open_qty(&order.id);
@@ -859,7 +904,10 @@ impl Broker {
             _ => &order.comment,
         };
         let comment = comment.clone();
-        self.close_lots(&order.from_entry, qty, price, &order.id, &comment)
+        let first = self.fills.len();
+        let sold = self.close_lots(&order.from_entry, qty, price, &order.id, &comment);
+        self.tag_fills(first, OrderKind::Exit, Some(leg));
+        sold
     }
 
     /// Moves the trailing stop of `order` (tick size `tick`) over the path
