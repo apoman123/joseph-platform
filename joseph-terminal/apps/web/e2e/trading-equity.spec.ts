@@ -68,6 +68,7 @@ test('validates TWSE lots, ladder, limits and closed-market orders', async ({
   );
   // SinoPac lists no stop orders and DAY/IOC/FOK only.
   await expect(t.getByRole('button', {name: 'Stop'})).toHaveCount(0);
+  await expect(t.getByRole('button', {name: 'Stop limit'})).toHaveCount(0);
   await expect(
     t.getByRole('combobox', {name: 'Time in force'}).locator('option')
   ).toHaveText([
@@ -164,7 +165,7 @@ test('routes US shares to the paper or IBKR account with DAY and outside RTH', a
   await expect(t.getByTestId('order-type-error')).toHaveCount(0);
   await t
     .getByRole('group', {name: 'Order type'})
-    .getByRole('button', {name: 'Limit'})
+    .getByRole('button', {name: 'Limit', exact: true})
     .click();
   const rth = t.getByTestId('outside-rth');
   await expect(rth).toBeEnabled();

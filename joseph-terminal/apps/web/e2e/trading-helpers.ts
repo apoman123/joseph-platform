@@ -87,7 +87,7 @@ export async function previewOrder(
   await t.getByRole('button', {name: options.side, exact: true}).click();
   await t
     .getByRole('group', {name: 'Order type'})
-    .getByRole('button', {name: options.type})
+    .getByRole('button', {name: options.type, exact: true})
     .click();
   await t.getByRole('textbox', {name: /Quantity/}).fill(options.quantity);
   if (options.limitPrice) {
