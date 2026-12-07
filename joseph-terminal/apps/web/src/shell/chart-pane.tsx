@@ -54,8 +54,6 @@ import {
   DrawingController,
   DrawingRepository,
   DrawingSeriesSync,
-  DrawingStore,
-  bindAutosave,
   seriesAsOf,
 } from '@joseph/drawing-core';
 import {ids} from './ids';
@@ -707,7 +705,9 @@ export function ChartPane({
       workspace.workspace_id,
       runtime.tools
     );
-    const store = new DrawingStore(repository.load(instrumentId));
+    // Every chart of this instrument edits one live store.
+    const lease = runtime.drawing.shared.acquire(repository, instrumentId);
+    const store = lease.store;
     const palette = () => {
       const t = themeFromCss(cssVar);
       return {
@@ -756,7 +756,6 @@ export function ChartPane({
         }
       },
     });
-    const offAutosave = bindAutosave(store, repository, instrumentId);
     const offStore = store.subscribe(
       () => void runtime.drawing.revision.update(n => n + 1)
     );
@@ -770,7 +769,6 @@ export function ChartPane({
     runtime.drawing.revision.update(n => n + 1);
     return () => {
       offStore();
-      offAutosave();
       if (runtime.drawing.selection.get()?.chartId === chartId) {
         runtime.drawing.selection.set(null);
       }
@@ -785,6 +783,7 @@ export function ChartPane({
       if (runtime.drawing.stores.get(chartId) === store) {
         runtime.drawing.stores.delete(chartId);
       }
+      lease.release();
     };
   }, [port, instrumentId, timeframe, workspace.workspace_id, chartId, runtime]);
 

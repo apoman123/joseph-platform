@@ -22,6 +22,7 @@ import {
 import type {ChartFeedState} from '../shell/feed-status';
 import type {ChartPort} from '@joseph/chart-core';
 import {
+  SharedDrawingStores,
   ToolRegistry,
   type DrawingController,
   type DrawingSeriesSync,
@@ -144,8 +145,10 @@ export function createBroadcast<T>(): Broadcast<T> {
 export interface DrawingSession {
   /** Controllers per chart id. */
   controllers: Map<string, DrawingController>;
-  /** Stores per chart id. */
+  /** Stores per chart id; charts of one instrument share one store. */
   stores: Map<string, DrawingStore>;
+  /** One live store per instrument, leased by the charts that show it. */
+  shared: SharedDrawingStores;
   /** Engine series of engine-backed drawings, per chart id. */
   series: Map<string, DrawingSeriesSync>;
   /** Armed tool id (null = pointer). */
@@ -527,6 +530,7 @@ export function createRuntime(
     drawing: {
       controllers: new Map(),
       stores: new Map(),
+      shared: new SharedDrawingStores(),
       series: new Map(),
       activeTool: createStore<string | null>(null),
       magnet: createStore(storage.getItem('joseph.magnet') === 'on'),
@@ -589,5 +593,14 @@ export function createRuntime(
     {contractVersion: CONTRACT_VERSION}
   );
   runtime.registry.registerAll(features(runtime));
+  if (typeof window !== 'undefined') {
+    // Another window of this browser (a pop-out or a second tab) saved
+    // drawings: merge them into the charts showing that instrument.
+    window.addEventListener('storage', event => {
+      if (event.storageArea === window.localStorage) {
+        runtime.drawing.shared.sync(event.key);
+      }
+    });
+  }
   return runtime;
 }

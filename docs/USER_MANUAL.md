@@ -129,7 +129,7 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 
 - Click each point in order (drag for the brush); a polyline ends with a double-click or Esc. The **Objects** tab lists drawings and pattern ratios.
 - The **style bar** sets colour, width, line style, fill, extend, text, inputs, z-order, lock, hide and delete. *Magnet* snaps to OHLC (hold Ctrl to invert).
-- Drawings are saved per instrument by time and price; drawings of a removed tool are kept as unsupported.
+- Drawings are saved per instrument by time and price, in this browser and per workspace; drawings of a removed tool are kept as unsupported. Every chart of an instrument shows the same drawings live, also in pop-out windows and other tabs, and an edit made on one chart never overwrites another's.
 - **Engine studies** are computed by the engine, never the browser. *Anchored VWAP*: click one bar; *Band 1–3* add 0.5σ–3σ bands. *Regression channel*: click the first and last bar; *Deviations* 1σ–3σ, *Pearson's R*. They run the built-in *VWAP* and *Linear Regression Channel* scripts from the anchor bar, update on anchor moves and bar closes, follow replay and accept anchors up to 5,000 bars back; a farther anchor shows a notice instead of values drawn from the wrong bar.
 
 ## Indicators
