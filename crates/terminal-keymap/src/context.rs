@@ -73,6 +73,28 @@ impl FocusContext {
         FocusContext::Recording,
     ];
 
+    /// Returns the stable string ID of `self` in the keymap contract, such
+    /// as `editorText`.
+    pub const fn id(self) -> &'static str {
+        use FocusContext::*;
+        match self {
+            Workspace => "workspace",
+            Chart => "chart",
+            MarkerPlacement => "markerPlacement",
+            AgentConfirmation => "agentConfirmation",
+            Overview => "overview",
+            Editor => "editor",
+            EditorText => "editorText",
+            EditorTree => "editorTree",
+            TextInput => "textInput",
+            ImeComposition => "imeComposition",
+            AgentInput => "agentInput",
+            Dialog => "dialog",
+            SymbolSearch => "symbolSearch",
+            Recording => "recording",
+        }
+    }
+
     /// Returns the context whose contextual keys `self` also uses after its
     /// own, if any.
     pub const fn parent(self) -> Option<FocusContext> {

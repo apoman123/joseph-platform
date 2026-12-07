@@ -9,6 +9,7 @@
 
 use crate::action::{ActionId, Category};
 use crate::chord::{Chord, Modifiers};
+use crate::context::{ContextBinding, FocusContext, KeyPattern, Precedence, Target};
 use crate::key::Key;
 use std::fmt::Write as _;
 
@@ -140,6 +141,58 @@ fn action_object(action: ActionId) -> Json {
     ])
 }
 
+/// Returns the contract entry of one fixed key of a focus context.
+///
+/// `pattern` is `exact` (with the chord and combo), `anyDigit` or
+/// `anyLetter` (chord and combo `null`); exactly one of `command` (a
+/// [`ContextCommand`](crate::ContextCommand) ID) and `action` (an
+/// [`ActionId`] ID) is set.
+fn binding_object(binding: &ContextBinding) -> Json {
+    let (pattern, chord) = match binding.pattern {
+        KeyPattern::Exact(chord) => ("exact", Some(chord)),
+        KeyPattern::AnyDigit => ("anyDigit", None),
+        KeyPattern::AnyLetter => ("anyLetter", None),
+    };
+    let (command, action) = match binding.target {
+        Target::Command(command) => (Some(command.id()), None),
+        Target::Action(action) => (None, Some(action.id())),
+    };
+    Json::Object(vec![
+        ("pattern", Json::str(pattern)),
+        ("chord", Json::optional(chord.map(|c| c.to_string()))),
+        ("combo", Json::optional(chord.map(Chord::to_combo))),
+        ("command", Json::optional(command.map(str::to_owned))),
+        ("action", Json::optional(action.map(str::to_owned))),
+        (
+            "precedence",
+            Json::str(match binding.precedence {
+                Precedence::Override => "override",
+                Precedence::Fallback => "fallback",
+            }),
+        ),
+    ])
+}
+
+/// Returns the contract entry of `context`: its ID, parent ID, whether
+/// global bindings may fire in it and its own fixed keys.
+fn context_object(context: FocusContext) -> Json {
+    Json::Object(vec![
+        ("id", Json::str(context.id())),
+        (
+            "parent",
+            Json::optional(context.parent().map(|p| p.id().to_owned())),
+        ),
+        (
+            "allowsGlobalBindings",
+            Json::Bool(context.allows_global_bindings()),
+        ),
+        (
+            "bindings",
+            Json::Array(context.bindings().iter().map(binding_object).collect()),
+        ),
+    ])
+}
+
 /// Lists every modifier set a chord can hold.
 const MODIFIER_SETS: [Modifiers; 8] = {
     let mut sets = [Modifiers::NONE; 8];
@@ -182,7 +235,9 @@ fn key_combos(keep: impl Fn(Key) -> bool) -> Vec<Json> {
 /// be assigned, the keys assignable without a modifier, the combos browsers
 /// keep, and the 73 actions in [`ActionId::ALL`] order, each with its ID,
 /// title, category, default chord and combo (`null` when unbound), whether
-/// browsers keep that default and the Web alternative chord.
+/// browsers keep that default and the Web alternative chord, then the 14
+/// focus contexts in [`FocusContext::ALL`] order with their parent, whether
+/// global bindings may fire and their fixed, non-configurable keys.
 pub fn default_keymap_json() -> String {
     let categories = Category::ALL
         .into_iter()
@@ -228,6 +283,10 @@ pub fn default_keymap_json() -> String {
             "actions",
             Json::Array(ActionId::ALL.into_iter().map(action_object).collect()),
         ),
+        (
+            "contexts",
+            Json::Array(FocusContext::ALL.into_iter().map(context_object).collect()),
+        ),
     ]);
     let mut out = String::new();
     contract.write(&mut out, 0);
@@ -268,7 +327,8 @@ mod tests {
         assert_eq!(reserved.len(), 12);
         assert!(json.contains("\"mod+t\""));
         assert!(json.contains("\"shift+mod+tab\""));
-        assert_eq!(json.matches("\"id\": ").count(), 73 + 5);
+        assert_eq!(json.matches("\"id\": ").count(), 73 + 5 + 14);
+        assert!(json.contains("\"command\": \"editor.comment.toggle\""));
         assert!(json.ends_with("}\n"));
     }
 }

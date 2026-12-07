@@ -1106,5 +1106,511 @@
       "browserReserved": false,
       "webAlternative": null
     }
+  ],
+  "contexts": [
+    {
+      "id": "workspace",
+      "parent": null,
+      "allowsGlobalBindings": true,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Ctrl Shift Z",
+          "combo": "shift+mod+z",
+          "command": null,
+          "action": "drawing.redo",
+          "precedence": "fallback"
+        }
+      ]
+    },
+    {
+      "id": "chart",
+      "parent": "workspace",
+      "allowsGlobalBindings": true,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Escape",
+          "combo": "escape",
+          "command": "drawing.cancel",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Delete",
+          "combo": "delete",
+          "command": "drawing.delete",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Backspace",
+          "combo": "backspace",
+          "command": "drawing.delete",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowLeft",
+          "combo": "arrowleft",
+          "command": "chart.pan.backward",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowRight",
+          "combo": "arrowright",
+          "command": "chart.pan.forward",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Slash",
+          "combo": "/",
+          "command": "indicators.open",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "anyDigit",
+          "chord": null,
+          "combo": null,
+          "command": "chart.interval.prompt",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "anyLetter",
+          "chord": null,
+          "combo": null,
+          "command": "symbol.search.open",
+          "action": null,
+          "precedence": "fallback"
+        }
+      ]
+    },
+    {
+      "id": "markerPlacement",
+      "parent": "chart",
+      "allowsGlobalBindings": true,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Escape",
+          "combo": "escape",
+          "command": "indicators.placement.cancel",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "agentConfirmation",
+      "parent": "chart",
+      "allowsGlobalBindings": true,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "1",
+          "combo": "1",
+          "command": "agent.confirm.1",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "2",
+          "combo": "2",
+          "command": "agent.confirm.2",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "3",
+          "combo": "3",
+          "command": "agent.confirm.3",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "overview",
+      "parent": "workspace",
+      "allowsGlobalBindings": true,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Escape",
+          "combo": "escape",
+          "command": "market.overview.back",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "editor",
+      "parent": "workspace",
+      "allowsGlobalBindings": true,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Ctrl Enter",
+          "combo": "mod+enter",
+          "command": "editor.run",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl S",
+          "combo": "mod+s",
+          "command": "editor.save",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl W",
+          "combo": "mod+w",
+          "command": "editor.tab.close",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl B",
+          "combo": "mod+b",
+          "command": "editor.sidebar.toggle",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "editorText",
+      "parent": "editor",
+      "allowsGlobalBindings": false,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Tab",
+          "combo": "tab",
+          "command": "editor.indent",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Shift Tab",
+          "combo": "shift+tab",
+          "command": "editor.outdent",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Enter",
+          "combo": "enter",
+          "command": "editor.newline",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl Slash",
+          "combo": "mod+/",
+          "command": "editor.comment.toggle",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "editorTree",
+      "parent": "editor",
+      "allowsGlobalBindings": false,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "ArrowUp",
+          "combo": "arrowup",
+          "command": "editor.tree.up",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowDown",
+          "combo": "arrowdown",
+          "command": "editor.tree.down",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowLeft",
+          "combo": "arrowleft",
+          "command": "editor.tree.collapse",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowRight",
+          "combo": "arrowright",
+          "command": "editor.tree.expand",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Home",
+          "combo": "home",
+          "command": "editor.tree.first",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "End",
+          "combo": "end",
+          "command": "editor.tree.last",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Enter",
+          "combo": "enter",
+          "command": "editor.tree.open",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "F2",
+          "combo": "f2",
+          "command": "editor.tree.rename",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Delete",
+          "combo": "delete",
+          "command": "editor.tree.delete",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Escape",
+          "combo": "escape",
+          "command": "editor.tree.leave",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl C",
+          "combo": "mod+c",
+          "command": "editor.tree.copy",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl X",
+          "combo": "mod+x",
+          "command": "editor.tree.cut",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl V",
+          "combo": "mod+v",
+          "command": "editor.tree.paste",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "textInput",
+      "parent": null,
+      "allowsGlobalBindings": false,
+      "bindings": []
+    },
+    {
+      "id": "imeComposition",
+      "parent": null,
+      "allowsGlobalBindings": false,
+      "bindings": []
+    },
+    {
+      "id": "agentInput",
+      "parent": null,
+      "allowsGlobalBindings": false,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Enter",
+          "combo": "enter",
+          "command": "agent.prompt.send",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Shift Enter",
+          "combo": "shift+enter",
+          "command": "agent.prompt.newline",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Ctrl V",
+          "combo": "mod+v",
+          "command": "agent.prompt.paste-image",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "dialog",
+      "parent": null,
+      "allowsGlobalBindings": false,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Escape",
+          "combo": "escape",
+          "command": "dialog.close",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowUp",
+          "combo": "arrowup",
+          "command": "list.select.previous",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowDown",
+          "combo": "arrowdown",
+          "command": "list.select.next",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Enter",
+          "combo": "enter",
+          "command": "dialog.submit",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "symbolSearch",
+      "parent": "dialog",
+      "allowsGlobalBindings": false,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Tab",
+          "combo": "tab",
+          "command": "symbol.search.category.next",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Shift Tab",
+          "combo": "shift+tab",
+          "command": "symbol.search.category.previous",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowUp",
+          "combo": "arrowup",
+          "command": "list.select.previous",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "ArrowDown",
+          "combo": "arrowdown",
+          "command": "list.select.next",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Enter",
+          "combo": "enter",
+          "command": "symbol.search.open-symbol",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Shift Enter",
+          "combo": "shift+enter",
+          "command": "symbol.search.watch",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    },
+    {
+      "id": "recording",
+      "parent": null,
+      "allowsGlobalBindings": false,
+      "bindings": [
+        {
+          "pattern": "exact",
+          "chord": "Escape",
+          "combo": "escape",
+          "command": "shortcuts.recording.cancel",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Delete",
+          "combo": "delete",
+          "command": "shortcuts.recording.clear",
+          "action": null,
+          "precedence": "override"
+        },
+        {
+          "pattern": "exact",
+          "chord": "Backspace",
+          "combo": "backspace",
+          "command": "shortcuts.recording.clear",
+          "action": null,
+          "precedence": "override"
+        }
+      ]
+    }
   ]
 }

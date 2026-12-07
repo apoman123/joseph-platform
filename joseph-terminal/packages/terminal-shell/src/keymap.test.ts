@@ -21,6 +21,7 @@ import {
   comboForCommand,
   comboLabel,
   comboToChord,
+  contextBindings,
   isAssignableCombo,
   isBrowserReservedCombo,
   keymapCommandBindings,
@@ -117,6 +118,68 @@ describe('keymap contract', () => {
     expect(() => parseKeymapContract(mismatch)).toThrow(/default chord/);
     expect(() => parseKeymapContract({...contractCopy(), keys: 1})).toThrow(
       /"keys"/
+    );
+  });
+
+  it('loads the focus contexts and the script editor keys', () => {
+    expect(DEFAULT_KEYMAP.contexts).toHaveLength(14);
+    const text = contextBindings(DEFAULT_KEYMAP, 'editorText');
+    const commands = text.map(binding => [binding.combo, binding.command]);
+    // The text area's own keys first, then the editor tab's, then the
+    // workspace's redo fallback (an action, so it has no command).
+    expect(commands).toEqual([
+      ['tab', 'editor.indent'],
+      ['shift+tab', 'editor.outdent'],
+      ['enter', 'editor.newline'],
+      ['mod+/', 'editor.comment.toggle'],
+      ['mod+enter', 'editor.run'],
+      ['mod+s', 'editor.save'],
+      ['mod+w', 'editor.tab.close'],
+      ['mod+b', 'editor.sidebar.toggle'],
+      ['shift+mod+z', null],
+    ]);
+    const editorText = DEFAULT_KEYMAP.contexts.find(c => c.id === 'editorText');
+    expect(editorText?.allowsGlobalBindings).toBe(false);
+    expect(editorText?.parent).toBe('editor');
+    const chart = contextBindings(DEFAULT_KEYMAP, 'chart');
+    expect(chart.some(binding => binding.pattern === 'anyDigit')).toBe(true);
+    expect(contextBindings(DEFAULT_KEYMAP, 'nope')).toEqual([]);
+  });
+
+  it('reads contracts without contexts and rejects malformed ones', () => {
+    const old = contractCopy();
+    delete old['contexts'];
+    expect(parseKeymapContract(old).contexts).toEqual([]);
+    const contexts = () =>
+      contractCopy()['contexts'] as Array<Record<string, unknown>>;
+    const withContexts = (list: unknown) => ({
+      ...contractCopy(),
+      contexts: list,
+    });
+    const twice = contexts();
+    twice.push({...twice[0]});
+    expect(() => parseKeymapContract(withContexts(twice))).toThrow(/twice/);
+    const orphan = contexts();
+    if (orphan[1]) orphan[1]['parent'] = 'nowhere';
+    expect(() => parseKeymapContract(withContexts(orphan))).toThrow(
+      /unknown parent/
+    );
+    const bad = contexts();
+    const editor = bad.find(context => context['id'] === 'editor');
+    if (editor) {
+      editor['bindings'] = [
+        {
+          pattern: 'exact',
+          chord: 'Ctrl S',
+          combo: 'mod+s',
+          command: 'editor.save',
+          action: 'workspace.new',
+          precedence: 'override',
+        },
+      ];
+    }
+    expect(() => parseKeymapContract(withContexts(bad))).toThrow(
+      /one command or action/
     );
   });
 
