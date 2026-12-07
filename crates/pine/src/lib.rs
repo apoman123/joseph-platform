@@ -537,22 +537,28 @@ pub struct Diagnostics {
 /// [`compile()`], which stops at the first error, it lists all the type
 /// checker's findings.
 pub fn diagnose(src: &str, env: Env) -> Diagnostics {
-    let src = src.trim_start_matches('\u{feff}');
-    let parsed = lexer::lines(src).and_then(|l| parser::Parser::new(l).program());
-    let ast = match parsed {
-        Ok(ast) => ast,
-        Err(e) => {
-            return Diagnostics {
-                errors: vec![Diagnostic::from(&e)],
-                warnings: Vec::new(),
-            };
+    // The checker recurses as deep as the script nests: give it the
+    // compiler's stack.
+    let checked = std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .name("pine-diagnose".into())
+            .stack_size(32 << 20)
+            .spawn_scoped(s, || diagnose_here(src))
+            .ok()?
+            .join()
+            .ok()
+    });
+    let mut out = checked.unwrap_or_default();
+    if out
+        .errors
+        .iter()
+        .any(|e| e.code.as_deref() == Some("syntax"))
+    {
+        for e in &mut out.errors {
+            e.code = None;
         }
-    };
-    let report = check::check(&ast, version_of(src));
-    let mut out = Diagnostics {
-        errors: report.errors.into_iter().map(Diagnostic::from).collect(),
-        warnings: report.warnings.into_iter().map(Diagnostic::from).collect(),
-    };
+        return out;
+    }
     if let Err(e) = compile(src, "diagnose", env)
         && !out
             .errors
@@ -563,6 +569,29 @@ pub fn diagnose(src: &str, env: Env) -> Diagnostics {
         out.errors.sort_by_key(|d| (d.line, d.column));
     }
     out
+}
+
+/// Parses and checks `src` on the current thread (see [`diagnose()`]); a
+/// syntax error is marked with the code `syntax`.
+fn diagnose_here(src: &str) -> Diagnostics {
+    let src = src.trim_start_matches('\u{feff}');
+    let parsed = lexer::lines(src).and_then(|l| parser::Parser::new(l).program());
+    let ast = match parsed {
+        Ok(ast) => ast,
+        Err(e) => {
+            let mut d = Diagnostic::from(&e);
+            d.code = Some("syntax".into());
+            return Diagnostics {
+                errors: vec![d],
+                warnings: Vec::new(),
+            };
+        }
+    };
+    let report = check::check(&ast, version_of(src));
+    Diagnostics {
+        errors: report.errors.into_iter().map(Diagnostic::from).collect(),
+        warnings: report.warnings.into_iter().map(Diagnostic::from).collect(),
+    }
 }
 
 /// Returns the title of a library script (`library("Title")`), if it is one.

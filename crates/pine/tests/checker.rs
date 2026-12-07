@@ -741,6 +741,17 @@ fn diagnose_lists_every_error() {
     assert_eq!(d.errors[1].code.as_deref(), Some("CE10101"));
 }
 
+/// `diagnose` survives deep nesting and reports a syntax error alone.
+#[test]
+fn diagnose_survives_deep_nesting_and_syntax_errors() {
+    let deep = format!("x = {}1{}\nplot(x)", "-(".repeat(400), ")".repeat(400));
+    let d = diagnose(&v6(&deep), Env::default());
+    assert!(d.errors.is_empty(), "{:#?}", d.errors);
+    let d = diagnose(&v6("plot(close"), Env::default());
+    assert_eq!(d.errors.len(), 1, "{:#?}", d.errors);
+    assert_eq!(d.errors[0].code, None);
+}
+
 // ---------------------------------------------------------------- warnings
 
 /// History-dependent calls in local scopes warn (CW10003), for built-ins
