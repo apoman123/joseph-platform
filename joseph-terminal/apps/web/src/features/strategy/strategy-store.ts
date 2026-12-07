@@ -28,6 +28,47 @@ export type StrategyBusy =
 /** Modes an activation can request (AUTO_LIVE is refused by the engine). */
 export type ActivationMode = NonNullable<StrategyActivationInput['mode']>;
 
+/** Backtest properties (contract `ScriptRun`), shown in the Backtest tab. */
+export interface StrategyProperties {
+  /** Initial simulated cash in quote units; positive. */
+  initialEquity: number;
+  /** Commission in basis points per fill, 0 to 1000. */
+  commissionBps: number;
+  /** Adverse slippage in basis points per fill, 0 to 1000. */
+  slippageBps: number;
+}
+
+/** The engine's defaults: 10,000 quote units, no commission, no slippage. */
+export const DEFAULT_PROPERTIES: StrategyProperties = {
+  initialEquity: 10_000,
+  commissionBps: 0,
+  slippageBps: 0,
+};
+
+/**
+ * Bounds edited properties to the contract's ranges.
+ * @param properties Edited values.
+ * @return Values the engine accepts; a non-number keeps the default.
+ */
+export function boundProperties(
+  properties: StrategyProperties
+): StrategyProperties {
+  const bps = (value: number, fallback: number) =>
+    Number.isFinite(value) ? Math.min(1000, Math.max(0, value)) : fallback;
+  const equity = properties.initialEquity;
+  return {
+    initialEquity:
+      Number.isFinite(equity) && equity > 0
+        ? Math.min(1e12, equity)
+        : DEFAULT_PROPERTIES.initialEquity,
+    commissionBps: bps(
+      properties.commissionBps,
+      DEFAULT_PROPERTIES.commissionBps
+    ),
+    slippageBps: bps(properties.slippageBps, DEFAULT_PROPERTIES.slippageBps),
+  };
+}
+
 /** Panel state. */
 export interface StrategyState {
   /** Built-in, plugin and owned strategies. */
@@ -40,6 +81,8 @@ export interface StrategyState {
   inputs: Record<string, unknown>;
   /** Closed bars per backtest run and activation pass. */
   bars: number;
+  /** Initial capital, commission and slippage of backtests. */
+  properties: StrategyProperties;
   /** Last backtest of the selected strategy, or null. */
   backtest: ScriptResult | null;
   /** The tenant's activations, newest first. */
@@ -83,6 +126,11 @@ export interface StrategyController {
    * @param bars Closed bars, 50 to 2000.
    */
   setBars(bars: number): void;
+  /**
+   * Changes backtest properties.
+   * @param patch Changed values; out-of-range values are bounded on run.
+   */
+  setProperties(patch: Partial<StrategyProperties>): void;
   /**
    * Backtests the selected strategy on closed bars.
    * @param instrumentId Instrument.
@@ -154,6 +202,7 @@ export function createStrategyController(
     selectedId: null,
     inputs: {},
     bars: 500,
+    properties: DEFAULT_PROPERTIES,
     backtest: null,
     activations: [],
     forwardingEnabled: false,
@@ -233,10 +282,14 @@ export function createStrategyController(
     setBars(bars) {
       patch({bars: Math.min(2000, Math.max(50, Math.round(bars) || 500))});
     },
+    setProperties(next) {
+      patch({properties: {...state.get().properties, ...next}});
+    },
     async runBacktest(instrumentId, tf) {
       const script = selected();
       if (!script) return;
       patch({busy: 'backtest', message: null});
+      const properties = boundProperties(state.get().properties);
       try {
         const result = await client.backtestStrategy(script.script_id, {
           version: script.version || undefined,
@@ -244,6 +297,9 @@ export function createStrategyController(
           tf,
           limit: state.get().bars,
           inputs: state.get().inputs,
+          initial_equity: properties.initialEquity,
+          commission_bps: properties.commissionBps,
+          slippage_bps: properties.slippageBps,
         });
         patch({backtest: result, busy: null});
       } catch (err) {

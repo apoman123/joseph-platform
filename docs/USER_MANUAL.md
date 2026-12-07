@@ -193,7 +193,7 @@ An activation evaluates bars that close after it was created or resumed, never h
 
 ## Backtests
 
-*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars, with initial equity, commission and slippage. Orders fill at the next bar's open with adverse slippage and per-fill fees; the built-ins exit at the next open after a bar trades through their stop or target. It reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade, and marks entries and exits on the chart. Live activations use the same simulator. DEMO results are labelled sample data.
+*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars, with the tab's *Properties*: initial capital, commission and slippage in basis points per fill (10,000, 0 and 0 unless you change them). Orders fill at the next bar's open with adverse slippage and per-fill fees; the built-ins exit at the next open after a bar trades through their stop or target. It reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade, and marks entries and exits on the chart. Live activations use the same simulator. DEMO results are labelled sample data.
 
 ## Trading
 
