@@ -96,7 +96,9 @@ test('engine diagnostics mark the line; save and run keys reach the engine', asy
   await page.goto('/');
   await page.getByRole('tab', {name: 'Python editor', exact: true}).click();
   const editor = page.getByRole('region', {name: 'Python scripts'});
-  await editor.getByRole('button', {name: 'New indicator', exact: true}).click();
+  await editor
+    .getByRole('button', {name: 'New indicator', exact: true})
+    .click();
   const id = `editor-keys-${Date.now()}`;
   await editor.getByLabel('Script ID', {exact: true}).fill(id);
   const code = editor.getByRole('textbox', {name: 'Python source'});

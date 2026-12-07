@@ -64,9 +64,9 @@ test('typing highlights Python and auto-indents', async ({page}) => {
   await replaceText(page, code, 'def f(x):\nreturn x');
   // Enter after the colon indented the next line by four spaces.
   await expect(code.locator('.cm-line').nth(1)).toHaveText('    return x');
-  await expect(editor.getByRole('status', {name: 'Editor status'})).toContainText(
-    'Ln 2, Col 13'
-  );
+  await expect(
+    editor.getByRole('status', {name: 'Editor status'})
+  ).toContainText('Ln 2, Col 13');
   await expect(
     editor.getByRole('navigation', {name: 'Outline'}).getByRole('button', {
       name: /f$/,
@@ -109,9 +109,9 @@ test('keys stay in the editor: save asks for the engine, letters type', async ({
   );
   // A letter on the chart opens symbol search; in the editor it types.
   await page.keyboard.type('q');
-  await expect(page.getByRole('textbox', {name: 'Search instruments'})).toHaveCount(
-    0
-  );
+  await expect(
+    page.getByRole('textbox', {name: 'Search instruments'})
+  ).toHaveCount(0);
   await expect(code).toContainText('q');
 });
 
@@ -128,7 +128,9 @@ test('Pine tabs highlight, indent and complete the built-ins', async ({
   const code = editor.getByRole('textbox', {name: 'Pine source'});
   await expect(code).toContainText('indicator("My Pine indicator"');
   await expect(editor.getByTestId('pine-note')).toBeVisible();
-  await expect(editor.getByRole('button', {name: 'Save version'})).toBeDisabled();
+  await expect(
+    editor.getByRole('button', {name: 'Save version'})
+  ).toBeDisabled();
   const builtin = code.locator('span', {hasText: /^ta\.sma$/}).first();
   await expect(builtin).toBeVisible();
   await replaceText(page, code, 'double(x) =>\nx * 2');
@@ -140,9 +142,9 @@ test('Pine tabs highlight, indent and complete the built-ins', async ({
   await expect(page.locator('.cm-tooltip-autocomplete')).toContainText(
     'ta.crossover'
   );
-  await expect(editor.getByRole('status', {name: 'Editor status'})).toContainText(
-    'Pine Script v6'
-  );
+  await expect(
+    editor.getByRole('status', {name: 'Editor status'})
+  ).toContainText('Pine Script v6');
   // The Python tab kept its own text.
   await tabs.getByRole('tab', {name: /My indicator/}).click();
   await expect(
