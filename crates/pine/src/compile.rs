@@ -27,8 +27,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// History kept for a series indexed with a non-constant offset.
-pub(crate) const DYN_HIST: usize = 5000;
+/// The most history `max_bars_back` may ask for, as on TradingView.
+const MAX_BARS_BACK: usize = 5000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -383,7 +383,7 @@ impl InputDef {
     fn infer_title(&mut self, name: &str) {
         if self.untitled && name != "_" {
             // The id still comes from the previous fallback, for saved values and links.
-            self.spec.title = leak(name.to_owned());
+            self.spec.title = owned(name.to_owned());
             self.untitled = false;
         }
     }
@@ -716,6 +716,9 @@ struct Cx {
     line: usize,
     /// Where the statement or expression being compiled starts, for errors.
     pos: ast::Span,
+    /// History kept for a series read with a non-constant offset: the
+    /// declaration's `max_bars_back`, or the host's default.
+    dyn_hist: usize,
     // declarations
     kind: Option<Kind>,
     title: String,
@@ -762,6 +765,7 @@ struct Cx {
 type R<T> = Result<T, Error>;
 
 pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> R<Program> {
+    let dyn_hist = env.limits.max_bars_back.max(1);
     let mut cx = Cx {
         version,
         env: Arc::new(env),
@@ -798,6 +802,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         palettes: HashMap::new(),
         line: 0,
         pos: ast::Span::default(),
+        dyn_hist,
         kind: None,
         title: String::new(),
         short: String::new(),
@@ -891,7 +896,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
 }
 
 /// Returns `s` as an owned string (OpenTern leaked these; Joseph owns them).
-fn leak(s: impl Into<String>) -> String {
+fn owned(s: impl Into<String>) -> String {
     s.into()
 }
 
@@ -899,7 +904,7 @@ fn leak(s: impl Into<String>) -> String {
 pub(crate) fn meta(p: &Program, file: &str) -> Meta {
     let pal = |palette: &[u32], what: &str| -> Vec<(String, u32)> {
         if palette.is_empty() {
-            return vec![(leak(what), 0)];
+            return vec![(owned(what), 0)];
         }
         palette
             .iter()
@@ -910,7 +915,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
                 } else {
                     format!("{what} {k}")
                 };
-                (leak(name), *c)
+                (owned(name), *c)
             })
             .collect()
     };
@@ -918,7 +923,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
         .plots
         .iter()
         .map(|d| PlotSpec {
-            title: leak(d.title.clone()),
+            title: owned(d.title.clone()),
             style: d.style,
             colors: pal(&d.palette, "Color"),
             width: d.width,
@@ -932,7 +937,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
                 .map(|(kind, location, text, size)| ShapeSpec {
                     kind: *kind,
                     location: *location,
-                    text: leak(text.clone()),
+                    text: owned(text.clone()),
                     size: *size,
                 }),
         })
@@ -941,7 +946,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
         .fills
         .iter()
         .map(|f| FillSpec {
-            title: leak(f.title.clone()),
+            title: owned(f.title.clone()),
             between: f.between,
             colors: pal(&f.palette, "Color"),
             visible: f.visible,
@@ -953,9 +958,9 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
         })
         .collect();
     Meta {
-        id: leak(format!("pine:{file}")),
-        name: leak(p.title.clone()),
-        short: leak(if p.short.is_empty() {
+        id: owned(format!("pine:{file}")),
+        name: owned(p.title.clone()),
+        short: owned(if p.short.is_empty() {
             p.title.clone()
         } else {
             p.short.clone()
@@ -3038,7 +3043,7 @@ impl Cx {
                 Some(_) => return Err(self.err("History offsets can't be negative.")),
                 None => 0,
             },
-            _ => DYN_HIST,
+            _ => self.dyn_hist,
         };
         if let ExprKind::Name(name) = &target.kind {
             match self.lookup_at(name) {
@@ -3111,6 +3116,9 @@ impl Cx {
             }
             None => callee,
         };
+        if callee == "max_bars_back" {
+            return self.max_bars_back(args);
+        }
         // User functions shadow built-ins.
         let user = self.in_lib(callee, |cx, n| cx.fnames.contains_key(n));
         if self.fnames.contains_key(&user) {
@@ -4156,14 +4164,14 @@ impl Cx {
         self.input_ids.insert(id.clone(), self.inputs.len());
         self.inputs.push(InputDef {
             spec: InputSpec {
-                id: leak(id),
-                title: leak(title),
+                id: owned(id),
+                title: owned(title),
                 kind,
                 default,
-                group: group.map(leak),
+                group: group.map(owned),
                 presentation: InputPresentation {
-                    tooltip: tooltip.map(leak),
-                    inline: inline.map(leak),
+                    tooltip: tooltip.map(owned),
+                    inline: inline.map(owned),
                     display: InputDisplay::Mask(display),
                     has_active_rule: active.is_some(),
                     active,
@@ -4437,6 +4445,9 @@ impl Cx {
                 }
                 "precision" => precision = Some(self.node(ExprKind::Int(v.i().unwrap_or(2)))),
                 "max_lines_count" => self.limits[1] = v.i_or(50).clamp(1, 500) as usize,
+                "max_bars_back" => {
+                    self.dyn_hist = v.i_or(1).clamp(1, MAX_BARS_BACK as i64) as usize
+                }
                 "max_labels_count" => self.limits[0] = v.i_or(50).clamp(1, 500) as usize,
                 "max_boxes_count" => self.limits[2] = v.i_or(50).clamp(1, 500) as usize,
                 "max_polylines_count" => self.limits[5] = v.i_or(50).clamp(1, 100) as usize,
@@ -4573,6 +4584,33 @@ impl Cx {
                     .and_then(|v| v.as_str().map(|s| s.to_string())))
             }
         }
+    }
+
+    /// `max_bars_back(var, num)`: reserves `num` bars of history for the
+    /// variable or bar field `var`. Does nothing at run time.
+    fn max_bars_back(&mut self, args: &[Arg]) -> R<E> {
+        let b = bind("max_bars_back", &["var", "num"], args, self.line)?;
+        let (Some(var), Some(num)) = (b[0], b[1]) else {
+            return Err(self.err("max_bars_back() needs a variable and a number of bars."));
+        };
+        let Some(n) = self.const_num(Some(num))? else {
+            return Err(self.err("max_bars_back()'s \"num\" must be a constant."));
+        };
+        if !(0.0..=MAX_BARS_BACK as f64).contains(&n) {
+            return Err(self.err(format!(
+                "max_bars_back() can reserve 0 to {MAX_BARS_BACK} bars."
+            )));
+        }
+        let n = n as usize;
+        let ExprKind::Name(name) = &var.kind else {
+            return Err(self.err("max_bars_back()'s first argument must be a variable."));
+        };
+        match self.lookup_at(name.as_str()) {
+            Some((Bind::Slot { depth, slot }, _)) => self.need_hist(depth, slot, n),
+            _ if Field::by_name(name.as_str()).is_some() => self.need_bar_hist(n),
+            _ => return Err(self.err(format!("Unknown variable \"{name}\" in max_bars_back()."))),
+        }
+        Ok(E::K(V::Na))
     }
 
     fn const_num(&mut self, e: Option<&Expr>) -> R<Option<f64>> {
@@ -5291,7 +5329,7 @@ impl Cx {
         let visible = !self.display_none(args)?;
         let editable = self.const_num(b[5])?.is_none_or(|v| v != 0.0);
         self.hlines.push(HLineSpec {
-            title: leak(title),
+            title: owned(title),
             value: price,
             color,
             style,

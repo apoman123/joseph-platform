@@ -32,6 +32,15 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+/// Returns the runtime error for reading `k` bars back from a series that
+/// keeps `cap` bars of history.
+fn beyond_buffer(k: usize, cap: usize) -> Stop {
+    Stop::Err(format!(
+        "The requested historical offset ({k}) is beyond the historical buffer's limit ({cap}). \
+         Raise it with max_bars_back = N in the declaration, or max_bars_back(variable, N)."
+    ))
+}
+
 /// A colour that draws nothing (alpha 0; never 0, which means "palette").
 pub const INVISIBLE: u32 = 0xFFFF_FF00;
 
@@ -110,13 +119,17 @@ impl Frame {
         }
     }
 
-    fn hist(&self, slot: u16, k: usize) -> V {
+    /// Returns slot `slot`'s value `k` bars ago: `na` before the series has
+    /// that many bars, and a runtime error when `k` is beyond the history
+    /// kept for it (TradingView's "historical buffer's limit").
+    fn hist(&self, slot: u16, k: usize) -> R<V> {
         if k == 0 {
-            return self.v[slot as usize].clone();
+            return Ok(self.v[slot as usize].clone());
         }
         match &self.hist[slot as usize] {
-            Some(r) => r.get(k - 1).cloned().unwrap_or(V::Na),
-            None => V::Na,
+            Some(r) if k <= r.cap => Ok(r.get(k - 1).cloned().unwrap_or(V::Na)),
+            Some(r) => Err(beyond_buffer(k, r.cap)),
+            None => Err(beyond_buffer(k, 0)),
         }
     }
 
@@ -811,19 +824,22 @@ impl X<'_> {
                 let Some(k) = index_of(&self.eval(i, f, root)?)? else {
                     return Ok(V::Na);
                 };
-                f.hist(*s, k)
+                f.hist(*s, k)?
             }
             E::GH(s, i) => {
                 let Some(k) = index_of(&self.eval(i, f, root)?)? else {
                     return Ok(V::Na);
                 };
-                root.map(|r| r.hist(*s, k)).unwrap_or_default()
+                match root {
+                    Some(r) => r.hist(*s, k)?,
+                    None => V::Na,
+                }
             }
             E::BarH(fld, i) => {
                 let Some(k) = index_of(&self.eval(i, f, root)?)? else {
                     return Ok(V::Na);
                 };
-                self.bar_back(*fld, k)
+                self.bar_back(*fld, k)?
             }
             E::InSrcH(i, k) => {
                 let Some(k) = index_of(&self.eval(k, f, root)?)? else {
@@ -875,7 +891,7 @@ impl X<'_> {
                 let Some(k) = index_of(&self.eval(idx, f, root)?)? else {
                     return Ok(V::Na);
                 };
-                f.hist(*slot, k)
+                f.hist(*slot, k)?
             }
             E::Get(obj, name) => {
                 let o = self.eval(obj, f, root)?;
@@ -997,7 +1013,7 @@ impl X<'_> {
                 let b = self.g.bar();
                 Ok(field(&b, fld, self.g.index as i64, self.g))
             }
-            Src::Field(fld) => Ok(self.bar_back(fld, k)),
+            Src::Field(fld) => self.bar_back(fld, k),
             Src::Link(id) => {
                 // The plot has this chart's bars; a request runs on others.
                 if self.g.quiet {
@@ -1017,11 +1033,16 @@ impl X<'_> {
         }
     }
 
-    fn bar_back(&self, fld: Field, k: usize) -> V {
-        match self.g.bars.get(k) {
+    /// Returns bar field `fld` `k` bars ago, `na` before the series has
+    /// that many bars, or an error beyond the bar history kept.
+    fn bar_back(&self, fld: Field, k: usize) -> R<V> {
+        if k >= self.g.bars.cap {
+            return Err(beyond_buffer(k, self.g.bars.cap.saturating_sub(1)));
+        }
+        Ok(match self.g.bars.get(k) {
             Some(b) => field(b, fld, self.g.index as i64 - k as i64, self.g),
             None => V::Na,
-        }
+        })
     }
 
     /// The position of field `name` in an object of user type `ty`.
