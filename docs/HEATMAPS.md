@@ -59,6 +59,11 @@ and states why. Nothing is estimated to fill the gap.
 - **Hover card.** Symbol, name, price, the exact size and colour values, the
   group header (sector › industry) and the other symbols of the same
   industry or group with their colour values.
+- **Group change.** On the market overview a group header shows the group's
+  change. Sized by market cap, it is how much the members' total cap moved:
+  each member counts with its cap at the start of the period (today's cap ÷
+  (1 + its change)), so winners over a month or a year do not count for more
+  than they were worth then. Other sizes average by tile weight.
 - **Zoom.** Click a group header to show only that group, with the same size
   and colour options; the breadcrumb goes back to the whole market.
 - **Open a chart.** Click a tile (or focus it and press Enter) to open a

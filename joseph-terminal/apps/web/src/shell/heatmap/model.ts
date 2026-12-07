@@ -282,6 +282,40 @@ export interface PreparedView {
   withoutSize: number;
 }
 
+/**
+ * Returns each group's percent change. Sized by market cap it is how much
+ * the members' total cap moved: each member weighs its cap at the start of
+ * the period (today's cap ÷ (1 + its change)), not today's, which would
+ * count the winners for more than they were worth then and overstate a
+ * group over a month or a year. Other sizes average by their weight.
+ * Members without a change, or down 100% or more, are left out.
+ * @param tiles Tiles of the view; `color` is the change in percent.
+ * @param capSized Whether `weight` is today's market cap.
+ * @return Change in percent per group name.
+ */
+export function groupChanges(
+  tiles: readonly PreparedTile[],
+  capSized: boolean
+): Map<string, number> {
+  const sums = new Map<string, {sum: number; weight: number}>();
+  for (const row of tiles) {
+    const change = row.color;
+    if (row.group === null || change === null) continue;
+    if (!Number.isFinite(change) || change <= -100) continue;
+    const weight = capSized ? row.weight / (1 + change / 100) : row.weight;
+    if (!Number.isFinite(weight) || weight <= 0) continue;
+    const group = sums.get(row.group) ?? {sum: 0, weight: 0};
+    group.sum += change * weight;
+    group.weight += weight;
+    sums.set(row.group, group);
+  }
+  const changes = new Map<string, number>();
+  for (const [name, {sum, weight}] of sums) {
+    if (weight > 0) changes.set(name, sum / weight);
+  }
+  return changes;
+}
+
 /** Inputs of `prepareView`. */
 export interface ViewOptions {
   /** Size metric id. */

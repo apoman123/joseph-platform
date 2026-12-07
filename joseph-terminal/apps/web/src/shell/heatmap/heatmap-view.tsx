@@ -41,6 +41,7 @@ import {
   chooseGrouping,
   chooseMetric,
   formatMetric,
+  groupChanges,
   metricValue,
   peersOf,
   prepareView,
@@ -240,18 +241,13 @@ export function Heatmap({
     (height, group) => Math.max(height, group.box.y + group.box.h),
     size.h
   );
-  const groupReturns = useMemo(() => {
-    const results = new Map<string, {sum: number; weight: number}>();
-    if (!overview || colorMetric?.format !== 'percent') return results;
-    for (const row of view?.tiles ?? []) {
-      if (row.group === null || row.color === null) continue;
-      const group = results.get(row.group) ?? {sum: 0, weight: 0};
-      group.sum += row.color * row.weight;
-      group.weight += row.weight;
-      results.set(row.group, group);
-    }
-    return results;
-  }, [colorMetric, overview, view]);
+  const groupReturns = useMemo(
+    () =>
+      overview && colorMetric?.format === 'percent'
+        ? groupChanges(view?.tiles ?? [], sizeMetric?.id === 'market_cap')
+        : new Map<string, number>(),
+    [colorMetric, overview, view, sizeMetric]
+  );
   const currency = snapshot?.currency ?? '';
   const fillOf = useCallback(
     (row: PreparedTile) => {
@@ -737,13 +733,10 @@ export function Heatmap({
           {layout.groups.map(group => {
             if (!group.header || group.name === null) return null;
             const aggregate = groupReturns.get(group.name);
-            const change = aggregate?.weight
-              ? formatMetric(
-                  colorMetric,
-                  aggregate.sum / aggregate.weight,
-                  currency
-                )
-              : null;
+            const change =
+              aggregate === undefined
+                ? null
+                : formatMetric(colorMetric, aggregate, currency);
             return (
               <button
                 key={`h-${group.name}`}
