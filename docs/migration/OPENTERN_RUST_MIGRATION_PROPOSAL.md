@@ -20,11 +20,11 @@
 
 ## 實作進度
 
-截至 2026-12-06，階段 0 到 4 的工程大致完成；階段 5 已有 Rust 服務、
-venue 與券商 adapter，並完成第一次切換演練；階段 6 已在 Linux、macOS 與
+截至 2026-12-07，階段 0 到 4 的工程大致完成；階段 5 已有 Rust 服務、
+venue 與券商 adapter，完成切換演練，並解決演練找到的切換阻礙；階段 6 已在 Linux、macOS 與
 Windows 建置、執行與更新。各階段的發布驗收都還沒完成：需要維護者決定、
-憑證與同資料的視覺對照，也需要解決
-[切換演練](CUTOVER_REHEARSAL.md#gaps)找到的阻礙項目。
+憑證與同資料的視覺對照；[切換演練](CUTOVER_REHEARSAL.md#gaps)仍列出的
+缺口見下文。
 
 - 階段 0：逐檔權利審查完成，維護者已於 2026-12-05 核准 MIT 權利鏈；TradeX
   快照、署名與 notices 已移除，兩個有歸屬的 adapter 已 clean-room 重寫；123
@@ -38,7 +38,15 @@ Windows 建置、執行與更新。各階段的發布驗收都還沒完成：需
 - 階段 3：Terminal 使用 Rust keymap（73 個 action）；`market-store` 與 Rust
   `/v1` API、多頻道串流已對齊 Python goldens；第一個 Leptos／Wasm Terminal
   殼層已能顯示圖表、指標、繪圖與市場總覽。Rust Market 另有 DEMO venue、
-  `/v1/venues`、`/metrics` 與腳本 API（catalog、執行、策略啟用、訊號、掃描）。
+  `/v1/venues`、`/metrics` 與腳本 API（catalog、執行、策略啟用、訊號、掃描），
+  並已移植警示工作、訂閱與全部通知管道（webhook、Telegram、LINE、e-mail、
+  WhatsApp、Web Push，可與 Python 互相接手待送通知）、租戶腳本與 Docker
+  runner、Wasm catalog 腳本、NDJSON 批次串流、批次 patch 與結果快取、由短週期
+  合成的時間框、秒級 K 線、近期視窗記憶體快取、catalog 更新，以及兩個 Market
+  服務的九個 venue order book 與含買賣價的快照。Rust Market 在 PostgreSQL 上
+  達到所有效能容忍值。Alpaca 與 Fugle 的實際憑證測試中，Python 與 Rust 回傳的
+  69,007 根 K 線完全相同。尚缺 Bitget、MEXC、Lighter 的秒級 K 線，Bitget、
+  Deriv、MEXC、Lighter 的 Rust catalog，以及 Deriv 的 order book。
 - 階段 4：`joseph-indicators` 實作 102 個基準指標加 `correlation`；Python 透過
   `joseph_indicators` 呼叫同一份實作；Rust 腳本在 Wasmtime 沙箱執行四種角色；
   `market-mcp` 以相同 schema 提供 71 個 MCP 工具。
@@ -46,10 +54,13 @@ Windows 建置、執行與更新。各階段的發布驗收都還沒完成：需
   與 Python 互讀資料庫與 vault。Binance、Bitget、MEXC、Hyperliquid、Lighter
   與 IBKR、永豐（SinoPac）、國泰（Cathay）的 adapter 已移植，LIVE 沿用
   Python 的同一組閘門。HTTP 行情 gateway、跨程序單一寫入鎖與 PostgreSQL
-  測試已完成；68 個跨服務案例在 Python／Rust Market 與 Execution 的所有組合、
-  SQLite 與 PostgreSQL 上全數通過。切換演練在兩種資料庫上把資料
-  Python → Rust → Python 往返且無差異；仍待解決的阻礙是 PAPER 狀態只在
-  記憶體、Rust Market 的通知管道，以及 Rust Execution 的 Compose 服務。
+  測試已完成；69 個跨服務案例（含同時 SIGKILL 兩個服務的當機復原案例）在
+  Python／Rust Market 與 Execution 的所有組合上全數通過。切換演練在兩種資料庫上
+  把資料 Python → Rust → Python 往返且無差異。PAPER 與 SHADOW 狀態已寫入資料庫，
+  兩個服務重啟後都能還原部位、掛單與現金；演練重跑時部位不符與拒單皆為 0。
+  PostgreSQL 是所有 Compose 堆疊的預設資料庫（SQLite 僅供開發），
+  `make compose-up-rust` 啟動完整的 Rust 堆疊，`tools/sqlite_to_postgres.py`
+  可搬移既有資料。尚待券商模擬帳戶實測（需要券商憑證）。
 - 階段 6：`terminal-desktop`（Tauri）提供系統匣、單一實例、`joseph://` 連結、
   OS keychain、簽章更新與回滾、LAN 交接和預設關閉的 agent bridge；Linux 的
   `.deb` 與 AppImage、macOS 的 `.dmg`／`.app`（ad hoc 簽章）與 Windows 的
