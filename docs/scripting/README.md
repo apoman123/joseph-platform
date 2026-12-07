@@ -336,6 +336,7 @@ ordinary Python modules and packages instead, bundled with each script. Built-in
 | Alert events per run | 2,000 newest (older events are dropped) |
 | Requests | 4 aliases, 500 bars each (5,000 intrabars) |
 | Your scripts in the runner | 10 s wall clock (operator setting, at most 30 s), 256 MiB, 1 CPU, no network |
+| Console per run | 200 lines, 16 KiB, 2,000 characters a line; output after the first limit is dropped |
 
 ## Rules every script follows
 
@@ -405,9 +406,36 @@ POST /v1/scripts/{script_id}/run
 
 The response contains `plots`, `visuals`, `alerts`, `fills`, `orders`,
 `trades`, `equity_curve`, `metrics` and `matched` (filters), plus provenance
-(`data_source`, `feed_state`, `complete`). `POST /v1/scripts/run-batch` runs up
-to 16 studies on one candle fetch, which is how the terminal draws a chart's
+(`data_source`, `feed_state`, `complete`), and for your own scripts
+`console`: `{"lines": [...], "truncated": false}`, what the run printed
+(catalog scripts give `null`). `POST /v1/scripts/run-batch` runs up to 16
+studies on one candle fetch, which is how the terminal draws a chart's
 studies.
+
+When validation, saving or a run of your script fails, the `422` error body
+(`ErrorResponse`) carries `diagnostics` next to `message`, and `message`
+repeats the first diagnostic's message, so older clients keep working:
+
+```json
+{"code": "VALIDATION_FAILED", "message": "ValueError: third bar",
+ "diagnostics": [{"severity": "error", "message": "ValueError: third bar",
+   "line": 8, "column": 13, "end_line": 8, "end_column": 42,
+   "code": "ValueError"}],
+ "console": {"lines": ["bar 0", "bar 1", "bar 2"], "truncated": false},
+ "trace_id": "...", "retryable": false, "field_errors": [],
+ "source_status": null}
+```
+
+Lines and columns are 1-based (columns count characters). A syntax error
+points at the parser's position; a missing class, base or entry point at
+its statement; a run error at the innermost line of your script on the
+traceback, so a failure inside a library or `ctx` method marks the line
+that called it, and a failure with no such line marks your entry method.
+`console` is what the run printed before it failed (`null` for validation
+errors). A failed study of a batch carries the same `diagnostics` next to
+its `error`. Errors of aliases and helper modules carry no diagnostics.
+Both Market services answer alike; the Rust service also locates a panic of
+a Rust (Wasm) catalog script at its `src/...` line.
 
 Built-in and plugin classes can also be unit-tested directly with
 `joseph.scripts.worker.run_class(cls, bundle)`; see
