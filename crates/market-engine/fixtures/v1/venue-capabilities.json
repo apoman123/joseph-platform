@@ -3,7 +3,8 @@
     "venue": "binance",
     "display_name": "Binance USDⓈ-M",
     "market_types": [
-      "perp"
+      "perp",
+      "spot"
     ],
     "market_data": {
       "rest_history": true,
@@ -60,6 +61,7 @@
       "Seconds bars are built from aggTrades; the REST history reaches back 48 hours and trade_count is null (fills are aggregated).",
       "Depth streams are not wired yet.",
       "Open interest is per symbol (no bulk endpoint).",
+      "Spot pairs come from data-api.binance.vision: minute and longer bars, tickers and depth; no seconds bars, trades, funding or open interest.",
       "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 8h from 4h. A period missing a child bar is reported as a gap."
     ],
     "docs_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/",
@@ -127,7 +129,8 @@
     "venue": "okx",
     "display_name": "OKX",
     "market_types": [
-      "spot"
+      "spot",
+      "perp"
     ],
     "market_data": {
       "rest_history": true,
@@ -171,7 +174,8 @@
     "requires_credentials": false,
     "credentials_configured": true,
     "notes": [
-      "Public v5 spot data; no API key.",
+      "Public v5 spot and USDT perpetual swap data; no API key.",
+      "Swap sizes are in the base currency (contracts times ctVal).",
       "Live prices are REST polling (labelled POLL); no exchange WebSocket is opened.",
       "Aggregated by the engine, equal to native bars: 10m from 5m, 45m from 15m, 8h from 4h. A period missing a child bar is reported as a gap."
     ],
