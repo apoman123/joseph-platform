@@ -267,8 +267,9 @@ impl CatalogRefresher {
 }
 
 /// Returns the listing sources of the enabled `venues` that have one
-/// (Binance USDⓈ-M, Bybit, OKX, Coinbase, Kraken and Hyperliquid), on the
-/// venues' public origins, stamping fetch times with `clock`.
+/// (Binance USDⓈ-M and spot, Bybit, OKX spot and USDT swaps, Coinbase,
+/// Kraken and Hyperliquid), on the venues' public origins, stamping fetch
+/// times with `clock`.
 pub fn live_sources(
     venues: &[Venue],
     clock: &Arc<dyn Clock>,
@@ -277,10 +278,10 @@ pub fn live_sources(
     for venue in venues {
         let clock = clock.clone();
         let source: Arc<dyn VenueListing> = match venue {
-            Venue::Binance => Arc::new(BinanceListing::new(
-                listings::binance::DEFAULT_ORIGIN,
-                clock,
-            )?),
+            Venue::Binance => Arc::new(
+                BinanceListing::new(listings::binance::DEFAULT_ORIGIN, clock)?
+                    .with_spot_origin(listings::binance::SPOT_ORIGIN),
+            ),
             Venue::Bybit => Arc::new(BybitListing::new(listings::bybit::DEFAULT_ORIGIN, clock)?),
             Venue::Okx => Arc::new(OkxListing::new(listings::okx::DEFAULT_ORIGIN, clock)?),
             Venue::Coinbase => Arc::new(CoinbaseListing::new(

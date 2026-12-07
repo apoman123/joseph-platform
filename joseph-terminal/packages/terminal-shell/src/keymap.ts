@@ -483,7 +483,11 @@ export const ACTION_COMMANDS: Readonly<Record<string, string>> = {
 /**
  * Fixed Terminal keys outside the configurable keymap: normalized combo to
  * command id. The keymap takes precedence when a user gives one of these
- * combos to an action.
+ * combos to an action. None of them is a default chord of the contract:
+ * Alt 1 to 9 belong to the workspace actions (as in OpenTern and
+ * TradingView), so the grid layouts take Alt Shift 1, 2, 4 and 8, beside
+ * the configurable next and previous layout keys (Alt PageDown, Alt
+ * PageUp).
  */
 export const TERMINAL_HOTKEYS: Readonly<Record<string, string>> = {
   'mod+k': 'palette.open',
@@ -491,10 +495,10 @@ export const TERMINAL_HOTKEYS: Readonly<Record<string, string>> = {
   'escape': 'drawing.cancel',
   'delete': 'drawing.delete',
   'backspace': 'drawing.delete',
-  'alt+1': 'layout.1',
-  'alt+2': 'layout.2h',
-  'alt+4': 'layout.4',
-  'alt+8': 'layout.8',
+  'shift+alt+1': 'layout.1',
+  'shift+alt+2': 'layout.2h',
+  'shift+alt+4': 'layout.4',
+  'shift+alt+8': 'layout.8',
   'alt+0': 'chart.fit',
   'alt+k': 'chart.replay.toggle',
   'alt+b': 'trading.buy',

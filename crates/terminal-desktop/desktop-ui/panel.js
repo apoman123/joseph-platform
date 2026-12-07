@@ -112,6 +112,18 @@ $('import-file').addEventListener('click', async () => {
 /** Holds the version currently offered, if any. */
 let offeredVersion = null;
 
+/**
+ * Shows the verified update `offer`.
+ * @param {!Object} offer Update offer from the shell.
+ */
+function showOffer(offer) {
+  offeredVersion = offer.version;
+  $('update-text').textContent =
+    `Version ${offer.version} is available. ${offer.notes}`;
+  $('update-offer').hidden = false;
+  status('update-status', 'The update is signed and verified.');
+}
+
 $('update-check').addEventListener('click', async () => {
   status('update-status', 'Checking…');
   $('update-offer').hidden = true;
@@ -128,11 +140,7 @@ $('update-check').addEventListener('click', async () => {
         status('update-status', `Version ${result.version} was skipped.`);
         break;
       case 'available':
-        offeredVersion = result.offer.version;
-        $('update-text').textContent =
-          `Version ${result.offer.version} is available. ${result.offer.notes}`;
-        $('update-offer').hidden = false;
-        status('update-status', 'The update is signed and verified.');
+        showOffer(result.offer);
         break;
     }
   } catch (error) {
@@ -197,4 +205,10 @@ $('agent-form').addEventListener('submit', async event => {
   }
 });
 
+// The start-up check (automatic checks on) opens this panel with its offer.
+listen('joseph-desktop://update-available', event => showOffer(event.payload));
+
 invoke('settings_get').then(showSettings);
+invoke('update_offered').then(offer => {
+  if (offer) showOffer(offer);
+});

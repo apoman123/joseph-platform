@@ -9,10 +9,15 @@
 //! - it runs nothing while [`AgentSettings::enabled`] is false;
 //! - it starts the binary directly, never through a shell, and passes the
 //!   prompt on standard input, not on the command line;
-//! - the child gets a cleared environment with only the variables in
-//!   [`PASSED_ENV`] (paths, locale, home and temp folders): no Joseph
-//!   session token, no provider API key and nothing else the shell holds.
-//!   The CLI uses its own sign-in stored under the user's home folder;
+//! - the child gets a cleared environment with only an explicit allowlist
+//!   ([`AgentKind::passes_env`]): the platform's paths, locale, home and
+//!   temp folders ([`PASSED_ENV`]), the network settings a CLI needs behind
+//!   a proxy ([`NETWORK_ENV`]), and the selected CLI's own account folder
+//!   and sign-in variables ([`CLAUDE_CODE_ENV`] or [`CODEX_ENV`]), so an
+//!   env-var sign-in (a long-lived token, Bedrock, Vertex, Foundry or an API
+//!   key) keeps working. Nothing named `JOSEPH_*` ever passes: no Joseph
+//!   session token or credential reaches the CLI, and neither CLI gets the
+//!   other's sign-in;
 //! - it runs in a working folder the caller chooses (the shell uses an
 //!   empty folder under its data directory), with a deadline and capped
 //!   output.
@@ -26,8 +31,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// The environment variables passed to the agent; everything else is
-/// cleared.
+/// The platform variables passed to either agent: paths, locale, home and
+/// temp folders.
 pub const PASSED_ENV: &[&str] = &[
     "PATH",
     "HOME",
@@ -56,6 +61,70 @@ pub const PASSED_ENV: &[&str] = &[
     "HOMEPATH",
 ];
 
+/// The network variables passed to either agent: proxies and the CA
+/// bundles a TLS-intercepting proxy needs. Both spellings are listed
+/// because tools differ in which they read.
+pub const NETWORK_ENV: &[&str] = &[
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+    "REQUESTS_CA_BUNDLE",
+];
+
+/// The variables passed to Claude Code only: its account folder
+/// (`CLAUDE_CONFIG_DIR`) and the variables of its env-var sign-ins (API key
+/// or token, a long-lived OAuth token, Amazon Bedrock, Google Vertex AI and
+/// Microsoft Foundry).
+pub const CLAUDE_CODE_ENV: &[&str] = &[
+    "CLAUDE_CONFIG_DIR",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "AWS_PROFILE",
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "AWS_CONFIG_FILE",
+    "AWS_SHARED_CREDENTIALS_FILE",
+    "CLAUDE_CODE_USE_VERTEX",
+    "ANTHROPIC_VERTEX_PROJECT_ID",
+    "ANTHROPIC_VERTEX_BASE_URL",
+    "CLOUD_ML_REGION",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GOOGLE_CLOUD_PROJECT",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "ANTHROPIC_FOUNDRY_API_KEY",
+    "ANTHROPIC_FOUNDRY_RESOURCE",
+    "ANTHROPIC_FOUNDRY_BASE_URL",
+];
+
+/// The variables passed to Codex only: its account folder (`CODEX_HOME`)
+/// and the OpenAI API sign-in.
+pub const CODEX_ENV: &[&str] = &[
+    "CODEX_HOME",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENAI_ORG_ID",
+    "OPENAI_PROJECT_ID",
+];
+
+/// The prefix of Joseph's own variables, which never reach an agent.
+pub const JOSEPH_ENV_PREFIX: &str = "JOSEPH_";
+
 /// The largest prompt accepted, in bytes.
 pub const MAX_PROMPT_BYTES: usize = 256 * 1024;
 
@@ -80,6 +149,30 @@ impl AgentKind {
             AgentKind::ClaudeCode => "claude",
             AgentKind::Codex => "codex",
         }
+    }
+
+    /// Returns the variables of `self`'s own account folder and sign-in.
+    pub const fn sign_in_env(self) -> &'static [&'static str] {
+        match self {
+            AgentKind::ClaudeCode => CLAUDE_CODE_ENV,
+            AgentKind::Codex => CODEX_ENV,
+        }
+    }
+
+    /// Returns whether the variable named `key` reaches `self`: one of
+    /// [`PASSED_ENV`], [`NETWORK_ENV`] or `self`'s [`AgentKind::sign_in_env`],
+    /// and never a `JOSEPH_*` variable.
+    pub fn passes_env(self, key: &OsStr) -> bool {
+        // A name that is not UTF-8 matches nothing on the list anyway.
+        let joseph = key
+            .to_str()
+            .is_none_or(|name| name.to_ascii_uppercase().starts_with(JOSEPH_ENV_PREFIX));
+        !joseph
+            && PASSED_ENV
+                .iter()
+                .chain(NETWORK_ENV)
+                .chain(self.sign_in_env())
+                .any(|allowed| env_name_is(key, allowed))
     }
 
     /// Returns the arguments that make `self` answer one prompt read from
@@ -221,8 +314,9 @@ impl AgentBridge {
     }
 
     /// Runs the CLI once with `prompt` in the folder `workdir`, giving it
-    /// only the [`PASSED_ENV`] variables of `parent_env` (the shell passes
-    /// its own environment, tests pass a fixed one).
+    /// only the variables of `parent_env` that [`AgentKind::passes_env`]
+    /// allows (the shell passes its own environment, tests pass a fixed
+    /// one).
     ///
     /// # Errors
     ///
@@ -246,7 +340,7 @@ impl AgentBridge {
             .envs(
                 parent_env
                     .iter()
-                    .filter(|(key, _)| PASSED_ENV.iter().any(|allowed| env_name_is(key, allowed)))
+                    .filter(|(key, _)| self.settings.kind.passes_env(key))
                     .map(|(k, v)| (k.as_os_str(), v.as_os_str())),
             )
             .stdin(Stdio::piped())
@@ -372,8 +466,49 @@ mod tests {
         assert!(
             !PASSED_ENV
                 .iter()
+                .chain(NETWORK_ENV)
                 .any(|v| v.contains("TOKEN") || v.contains("KEY"))
         );
+    }
+
+    /// Checks the allowlist: proxies and account folders pass, each CLI
+    /// gets only its own sign-in, and Joseph's variables never pass.
+    #[test]
+    fn only_allowed_variables_reach_each_cli() {
+        let claude = AgentKind::ClaudeCode;
+        let codex = AgentKind::Codex;
+        for name in ["HTTPS_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS", "HOME"] {
+            assert!(claude.passes_env(OsStr::new(name)), "{name}");
+            assert!(codex.passes_env(OsStr::new(name)), "{name}");
+        }
+        for name in [
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "ANTHROPIC_VERTEX_PROJECT_ID",
+            "ANTHROPIC_FOUNDRY_API_KEY",
+        ] {
+            assert!(claude.passes_env(OsStr::new(name)), "{name}");
+            assert!(!codex.passes_env(OsStr::new(name)), "{name}");
+        }
+        for name in ["CODEX_HOME", "OPENAI_API_KEY"] {
+            assert!(codex.passes_env(OsStr::new(name)), "{name}");
+            assert!(!claude.passes_env(OsStr::new(name)), "{name}");
+        }
+        for name in [
+            "JOSEPH_MARKET_TOKEN",
+            "JOSEPH_EXECUTION_TOKEN",
+            "joseph_vault_key",
+            "GITHUB_TOKEN",
+            "SSH_AUTH_SOCK",
+        ] {
+            assert!(!claude.passes_env(OsStr::new(name)), "{name}");
+            assert!(!codex.passes_env(OsStr::new(name)), "{name}");
+        }
+        for list in [PASSED_ENV, NETWORK_ENV, CLAUDE_CODE_ENV, CODEX_ENV] {
+            assert!(list.iter().all(|name| !name.starts_with(JOSEPH_ENV_PREFIX)));
+        }
     }
 
     /// Checks that environment names match exactly on Unix and without

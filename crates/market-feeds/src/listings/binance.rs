@@ -1,18 +1,30 @@
 // SPDX-License-Identifier: MIT
 //! Binance USDⓈ-M perpetuals from `GET /fapi/v1/exchangeInfo` with funding
-//! intervals from `GET /fapi/v1/fundingInfo`, as the Python adapter's
-//! `parse_instrument` lists them.
+//! intervals from `GET /fapi/v1/fundingInfo`, and spot pairs from the spot
+//! `GET /api/v3/exchangeInfo`, as the Python adapter's `parse_instrument`
+//! and `parse_spot_instrument` list them: the perpetuals first, then the
+//! spot pairs. Both share native symbols (`BTCUSDT`), so each list keeps
+//! its own rows. A failed spot listing keeps the previous spot pairs and
+//! never fails the perpetuals, as in Python.
 
-use super::{Body, VenueListing, decimal, get, get_json, optional_decimal, required, text};
+use super::{
+    Body, VenueListing, canonical_coin, coin_class, decimal, get, get_json, optional_decimal,
+    required, text,
+};
 use crate::http;
 use futures_util::future::BoxFuture;
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{Clock, MarketError};
 use serde_json::Value;
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 /// Public USDⓈ-M REST origin.
 pub const DEFAULT_ORIGIN: &str = "https://fapi.binance.com";
+/// Public spot market-data origin serving `/api/v3/exchangeInfo`.
+pub const SPOT_ORIGIN: &str = "https://data-api.binance.vision";
 /// Funding interval of symbols `fundingInfo` does not list.
 const DEFAULT_FUNDING_HOURS: f64 = 8.0;
 
@@ -118,6 +130,78 @@ fn parse_symbol(
     ))
 }
 
+/// Returns the contract status of a Binance spot symbol `status`; delisted
+/// pairs show `BREAK`.
+fn spot_status(status: &str) -> &'static str {
+    match status {
+        "TRADING" => "TRADING",
+        "HALT" => "HALTED",
+        "BREAK" => "DELISTED",
+        "PRE_TRADING" => "PRE_LAUNCH",
+        _ => "UNKNOWN",
+    }
+}
+
+/// Converts one spot `exchangeInfo` `symbol` fetched at `now_ms`.
+fn parse_spot_symbol(symbol: &Value, now_ms: u64) -> Result<Value, MarketError> {
+    let filters: HashMap<String, &Value> = symbol
+        .get("filters")
+        .and_then(Value::as_array)
+        .map(|filters| {
+            filters
+                .iter()
+                .map(|filter| (text(filter.get("filterType")), filter))
+                .collect()
+        })
+        .unwrap_or_default();
+    let field = |filter: &str, name: &str| filters.get(filter).and_then(|f| f.get(name));
+    // Python's `filters.get("NOTIONAL") or filters.get("MIN_NOTIONAL")`.
+    let notional = filters
+        .get("NOTIONAL")
+        .or_else(|| filters.get("MIN_NOTIONAL"))
+        .and_then(|f| f.get("minNotional"));
+    let zero = Value::String("0".into());
+    let native = required(symbol, "symbol")?;
+    let base = canonical_coin(&required(symbol, "baseAsset")?);
+    let quote = required(symbol, "quoteAsset")?.to_uppercase();
+    Ok(Body {
+        venue: Venue::Binance,
+        market_type: MarketType::Spot,
+        venue_market_id: native.clone(),
+        canonical_base: base.clone(),
+        settlement: quote.clone(),
+        quote,
+        display_symbol: native,
+        tick_size: decimal(field("PRICE_FILTER", "tickSize").unwrap_or(&zero))?,
+        lot_size: decimal(field("LOT_SIZE", "stepSize").unwrap_or(&zero))?,
+        min_qty: decimal(field("LOT_SIZE", "minQty").unwrap_or(&zero))?,
+        max_qty: optional_decimal(field("LOT_SIZE", "maxQty"))?,
+        min_notional: optional_decimal(notional)?,
+        linear: true,
+        status: spot_status(&text(symbol.get("status"))),
+        funding_interval_hours: None,
+        max_leverage: None,
+        asset_class: coin_class(&base),
+        source: "binance.rest",
+        as_of_ms: now_ms,
+    }
+    .into_value())
+}
+
+/// Converts the spot `exchangeInfo` reply `info` fetched at `now_ms` to
+/// contract bodies.
+pub fn parse_spot(info: &Value, now_ms: u64) -> Result<Vec<Value>, MarketError> {
+    let symbols = info
+        .get("symbols")
+        .and_then(Value::as_array)
+        .ok_or(MarketError::Unavailable)?;
+    let bodies = symbols
+        .iter()
+        .map(|symbol| parse_spot_symbol(symbol, now_ms))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(super::unique(bodies))
+}
+
 /// Converts the `info` (`exchangeInfo`) and `funding` (`fundingInfo`)
 /// replies fetched at `now_ms` to contract bodies, perpetuals only.
 pub fn parse(info: &Value, funding: &Value, now_ms: u64) -> Result<Vec<Value>, MarketError> {
@@ -135,25 +219,38 @@ pub fn parse(info: &Value, funding: &Value, now_ms: u64) -> Result<Vec<Value>, M
     Ok(super::unique(bodies))
 }
 
-/// Lists Binance USDⓈ-M perpetuals.
+/// Lists Binance USDⓈ-M perpetuals and, with a spot origin, spot pairs.
 pub struct BinanceListing {
     /// Bounded HTTP client.
     client: reqwest::Client,
     /// REST origin, such as [`DEFAULT_ORIGIN`].
     origin: String,
+    /// Spot REST origin, such as [`SPOT_ORIGIN`]; `None` lists no spot.
+    spot_origin: Option<String>,
+    /// Spot pairs of the last successful spot listing.
+    spot: Mutex<Vec<Value>>,
     /// Fetch-time clock.
     clock: Arc<dyn Clock>,
 }
 
 impl BinanceListing {
-    /// Lists from `origin`, stamping fetch times with `clock`. Returns
-    /// Unavailable when the HTTP client cannot initialize.
+    /// Lists perpetuals from `origin`, stamping fetch times with `clock`.
+    /// Returns Unavailable when the HTTP client cannot initialize.
     pub fn new(origin: impl Into<String>, clock: Arc<dyn Clock>) -> Result<Self, MarketError> {
         Ok(Self {
             client: http::client()?,
             origin: origin.into(),
+            spot_origin: None,
+            spot: Mutex::default(),
             clock,
         })
+    }
+
+    /// Returns the listing that also lists spot pairs from `spot_origin`.
+    #[must_use]
+    pub fn with_spot_origin(mut self, spot_origin: impl Into<String>) -> Self {
+        self.spot_origin = Some(spot_origin.into());
+        self
     }
 }
 
@@ -163,7 +260,8 @@ impl VenueListing for BinanceListing {
         Venue::Binance
     }
 
-    /// Fetches `exchangeInfo` and `fundingInfo` and parses them.
+    /// Fetches `exchangeInfo` and `fundingInfo`, and the spot
+    /// `exchangeInfo` when a spot origin is set, and parses them.
     fn list(&self) -> BoxFuture<'_, Result<Vec<Value>, MarketError>> {
         Box::pin(async move {
             let info_url = format!("{}/fapi/v1/exchangeInfo", self.origin);
@@ -172,7 +270,21 @@ impl VenueListing for BinanceListing {
                 get_json(&self.client, &info_url, &[]),
                 get_json(&self.client, &funding_url, &[]),
             )?;
-            parse(&info, &funding, self.clock.now_ms())
+            let mut bodies = parse(&info, &funding, self.clock.now_ms())?;
+            if let Some(spot_origin) = &self.spot_origin {
+                let spot_url = format!("{spot_origin}/api/v3/exchangeInfo");
+                let listed = match get_json(&self.client, &spot_url, &[]).await {
+                    Ok(spot) => parse_spot(&spot, self.clock.now_ms()),
+                    Err(err) => Err(err),
+                };
+                let mut kept = self.spot.lock().unwrap_or_else(PoisonError::into_inner);
+                match listed {
+                    Ok(spot) => *kept = spot,
+                    Err(err) => eprintln!("binance spot listing failed: {err}"),
+                }
+                bodies.extend(kept.iter().cloned());
+            }
+            Ok(bodies)
         })
     }
 }
@@ -182,7 +294,8 @@ mod tests {
     use super::*;
     use crate::listings::golden::{NOW_MS, assert_matches};
 
-    /// Lists the recorded perpetuals like the Python adapter.
+    /// Lists the recorded perpetuals and the sample spot pairs like the
+    /// Python adapter.
     #[test]
     fn matches_python_goldens() {
         let info: Value = serde_json::from_str(include_str!(
@@ -193,7 +306,22 @@ mod tests {
             "../../../../joseph-market-engine/fixtures/venues/binance/funding_info.json"
         ))
         .unwrap();
-        let bodies = parse(&info, &funding, NOW_MS).unwrap();
+        let spot: Value = serde_json::from_str(include_str!(
+            "../../fixtures/binance/spot_exchange_info.json"
+        ))
+        .unwrap();
+        let mut bodies = parse(&info, &funding, NOW_MS).unwrap();
+        bodies.extend(parse_spot(&spot, NOW_MS).unwrap());
+        assert!(
+            bodies
+                .iter()
+                .any(|body| body["instrument_id"] == "binance:spot:BTCUSDT")
+        );
+        assert!(
+            bodies
+                .iter()
+                .any(|body| body["instrument_id"] == "binance:perp:BTCUSDT")
+        );
         assert_matches(
             &bodies,
             include_str!("../../fixtures/listings/binance.json"),

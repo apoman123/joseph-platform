@@ -122,6 +122,8 @@ def _okx(request: httpx.Request) -> httpx.Response:
     """
     path = request.url.path
     if path == "/api/v5/public/instruments":
+        if request.url.params["instType"] == "SWAP":
+            return httpx.Response(200, json={"code": "0", "data": []})
         assert request.url.params["instType"] == "SPOT"
         data: list[Any] = [
             {

@@ -160,6 +160,8 @@ export function buildWorkspaceExport(
   runtime: TerminalRuntime
 ): WorkspaceExport {
   const workspace = runtime.workspace.get();
+  // Pending chart edits go into the file too.
+  runtime.drawing.shared.flush();
   const drawings = new DrawingRepository(
     runtime.storage,
     workspace.workspace_id,

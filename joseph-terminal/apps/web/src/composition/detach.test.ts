@@ -264,7 +264,11 @@ describe('detaching a chart pane', () => {
     const seenInMain: unknown[] = [];
     pop.runtime.crosshair.subscribe(p => seenInPopout.push(p));
     main.runtime.crosshair.subscribe(p => seenInMain.push(p));
-    const point = {sourceChartId: 'chart-3', point: {timeMs: 1, price: 2}};
+    const point = {
+      sourceChartId: 'chart-3',
+      instrumentId: 'mock:perp:BTCUSD',
+      point: {timeMs: 1, price: 2},
+    };
     main.runtime.crosshair.emit(point);
     expect(seenInPopout).toEqual([point]);
     expect(seenInMain).toEqual([point]);

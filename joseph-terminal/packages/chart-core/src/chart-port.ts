@@ -383,9 +383,10 @@ export interface ChartPort {
   /**
    * Shows a synchronized crosshair from another chart. It is not emitted as
    * `crosshairMove`, so synchronized charts do not echo each other.
-   * @param point Time (UTC ms) and display price, or null to hide.
+   * @param point Time (UTC ms) and display price, or null to hide. A null
+   *     price shows the time line only (a chart of another symbol).
    */
-  setCrosshair(point: {timeMs: number; price: number} | null): void;
+  setCrosshair(point: {timeMs: number; price: number | null} | null): void;
   /**
    * Sets the visible range.
    * @param range Time range (the LWC adapter ignores it while it has no bars).

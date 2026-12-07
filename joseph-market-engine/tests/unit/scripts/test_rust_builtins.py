@@ -427,3 +427,43 @@ def test_python_builtins_agree_with_rust(parity: dict[str, Any]) -> None:
     assert ema[0] == bars[0]["close"]
     assert rust_ema[:9] == [None] * 9
     assert ema[200:] == pytest.approx(rust_ema[200:], rel=1e-9)
+
+
+def test_seasonality_table_keeps_every_month_and_the_year() -> None:
+    """The wrapper publishes the 14-column table: date, 12 months, year."""
+    cls = next(
+        cls
+        for cls in rust_indicators.classes()
+        if issubclass(cls, rust_indicators.RustIndicator)
+        and cls.SPEC_ID == "seasonality"
+    )
+    day = 86_400_000
+    start = 1_704_067_200_000  # 2024-01-01T00:00Z.
+    bars = [
+        {
+            "time_ms": start + index * day,
+            "end_ms": start + (index + 1) * day,
+            "is_final": True,
+            "open": 100.0 + index,
+            "high": 101.0 + index,
+            "low": 99.0 + index,
+            "close": 100.5 + index,
+            "volume": 10.0,
+        }
+        for index in range(800)
+    ]
+    inputs = catalog.make_entry(cls, origin="builtin").defaults
+    result = worker.run_class(
+        cls,
+        {
+            "kind": "indicator",
+            "bars": bars,
+            "inputs": inputs,
+            "timeframe": "1d",
+        },
+    )
+    tables = [row for row in result["visuals"] if row["kind"] == "table"]
+    assert len(tables) == 1
+    rows = tables[0]["data"]["rows"]
+    assert rows[0][-5:] == ["Sep", "Oct", "Nov", "Dec", "Year"]
+    assert all(len(row) == 14 for row in rows)

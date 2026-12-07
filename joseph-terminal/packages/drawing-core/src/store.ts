@@ -183,6 +183,16 @@ export class DrawingStore {
   }
 
   /**
+   * Replaces all contents and keeps the history (a merge of edits made
+   * elsewhere). Commands find drawings by id, so undo and redo still apply
+   * to the drawings they changed.
+   * @param state New state.
+   */
+  replace(state: DrawingState): void {
+    this.setState({drawings: ordered(state.drawings), opaque: state.opaque});
+  }
+
+  /**
    * Executes a command and records it, merging it into the previous entry
    * when both share a non-null merge key. Clears the redo stack.
    * @param command Command to apply.

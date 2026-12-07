@@ -17,9 +17,11 @@ import {
   chooseGrouping,
   chooseMetric,
   formatMetric,
+  groupChanges,
   peersOf,
   prepareView,
   readSettings,
+  type PreparedTile,
 } from './model';
 
 const NOW = Date.UTC(2026, 10, 27, 15);
@@ -224,6 +226,47 @@ describe('supplied layout weights', () => {
       }
     );
     expect(weightOf(view)).toBe(Number(first.metrics?.market_cap));
+  });
+});
+
+describe('group changes', () => {
+  /**
+   * Builds a prepared tile of a group.
+   * @param group Group name.
+   * @param weight Size weight (today's cap when cap-sized).
+   * @param color Change in percent.
+   * @return Tile.
+   * @throws Error when the DEMO data set has no tile.
+   */
+  function member(
+    group: string,
+    weight: number,
+    color: number | null
+  ): PreparedTile {
+    const tile = demoHeatmapSnapshot({type: 'stocks'}, NOW).tiles[0];
+    if (!tile) throw new Error('no demo tile');
+    return {tile, index: 0, weight, rank: weight, color, group, industry: null};
+  }
+
+  it('is the move of the total cap when sized by market cap', () => {
+    // A doubled from 50 to 100; B halved from 100 to 50. Total cap went
+    // from 150 to 150, so the sector is flat, though today's caps would
+    // average +100% x 100 and -50% x 50 to +50%.
+    const tiles = [member('Tech', 100, 100), member('Tech', 50, -50)];
+    expect(groupChanges(tiles, true).get('Tech')).toBeCloseTo(0, 9);
+    expect(groupChanges(tiles, false).get('Tech')).toBeCloseTo(50, 9);
+  });
+
+  it('skips members without a change or wiped out', () => {
+    const tiles = [
+      member('Energy', 10, 5),
+      member('Energy', 10, null),
+      member('Energy', 10, -100),
+    ];
+    expect(groupChanges(tiles, true).get('Energy')).toBeCloseTo(5, 9);
+    expect(groupChanges([member('Empty', 10, null)], true).has('Empty')).toBe(
+      false
+    );
   });
 });
 

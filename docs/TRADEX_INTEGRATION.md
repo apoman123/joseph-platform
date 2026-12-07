@@ -76,9 +76,9 @@ the snapshot's paths stay because the full-history secret scan still reads them.
 
 | Provider | Markets | Current prices | History | Credentials |
 | --- | --- | --- | --- | --- |
-| Binance | USDⓈ-M perpetuals and listed RWA contracts | Native WebSocket | Native REST, paged history and optional archive | None for public data |
+| Binance | USDⓈ-M perpetuals and listed RWA contracts; spot pairs (minute and longer bars from `data-api.binance.vision`) | Native WebSocket | Native REST, paged history and optional archive | None for public data |
 | Bybit | Spot, linear/inverse perpetuals and dated futures | Native candle WebSocket | Native REST, backward pagination | None for public data |
-| OKX | Listed spot markets, including available tokenized gold | Explicit REST polling | Native REST pages | None |
+| OKX | Listed spot markets, including available tokenized gold, and USDT-margined perpetual swaps (sizes in the base currency) | Explicit REST polling | Native REST pages | None |
 | Coinbase Exchange | Listed spot markets | Explicit REST polling | Native REST pages; sparse trading intervals may have no candle | None |
 | Kraken | Listed spot markets | Explicit REST polling | Newest 720 native candles per timeframe; older history is unavailable | None |
 | Deriv | FX, commodities, indices and crypto reference quotes | Native OHLC WebSocket | Bounded reusable WebSocket request pool | None |

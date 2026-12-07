@@ -19,9 +19,15 @@ import {
   type ChartPort,
   type CompareSeriesSpec,
 } from '@joseph/chart-core';
-import type {ChartState, InstrumentId} from '@joseph/contracts';
+import {
+  EXCHANGE_HOURS,
+  isExchangeCalendar,
+  type CalendarId,
+  type ChartState,
+  type InstrumentId,
+} from '@joseph/contracts';
 import {useEffect, useState, type MutableRefObject} from 'react';
-import type {TerminalRuntime} from '../composition/runtime';
+import type {SyncedPoint, TerminalRuntime} from '../composition/runtime';
 import {toChartBar} from './chart-bars';
 
 /** Refresh interval of live comparison data (30 s). */
@@ -145,6 +151,50 @@ export function useCompare(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `labels` is read once per load; a new labels function must not restart the polling
   }, [port, key, timeframe, runtime]);
   return entries;
+}
+
+/**
+ * Returns the crosshair a chart shows for another chart's pointer: the same
+ * time and, for a chart of the same instrument, the same price; other
+ * instruments get the time line only.
+ * @param source Broadcast point.
+ * @param instrumentId Instrument of the receiving chart.
+ * @return Crosshair to show, or null to hide it.
+ */
+export function syncedCrosshair(
+  source: SyncedPoint,
+  instrumentId: InstrumentId
+): {timeMs: number; price: number | null} | null {
+  if (!source.point) return null;
+  return {
+    timeMs: source.point.timeMs,
+    price: source.instrumentId === instrumentId ? source.point.price : null,
+  };
+}
+
+/**
+ * Returns the time zone session breaks are drawn in: UTC for 24x7 markets,
+ * the exchange's zone for exchange calendars.
+ * @param calendarId Calendar of the chart's instrument.
+ * @return IANA time zone.
+ */
+export function sessionBreakTimeZone(calendarId: CalendarId): string {
+  return isExchangeCalendar(calendarId)
+    ? EXCHANGE_HOURS[calendarId].timeZone
+    : 'UTC';
+}
+
+/**
+ * Returns the label of the session break toggle, naming the zone the breaks
+ * are drawn in.
+ * @param calendarId Calendar of the chart's instrument.
+ * @return Label such as `Session breaks (UTC)` or `Session breaks
+ *     (exchange time, Asia/Taipei)`.
+ */
+export function sessionBreakLabel(calendarId: CalendarId): string {
+  return isExchangeCalendar(calendarId)
+    ? `Session breaks (exchange time, ${sessionBreakTimeZone(calendarId)})`
+    : 'Session breaks (UTC)';
 }
 
 /**

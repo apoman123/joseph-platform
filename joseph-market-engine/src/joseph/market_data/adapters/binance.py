@@ -1,7 +1,14 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Binance USDⓈ-M futures market-data adapter.
+"""Binance USDⓈ-M futures and spot market-data adapter.
+
+Spot pairs (``binance:spot:BTCUSDT``) come from the public market-data host
+``https://data-api.binance.vision`` (``/api/v3`` exchangeInfo, klines,
+ticker/24hr, ticker/bookTicker, depth) with kline streams on
+``wss://data-stream.binance.vision/ws``. Spot has no seconds bars, trades,
+funding or open interest here. Spot and perpetual listings share native
+symbols (``BTCUSDT``), so spot pairs are kept apart from the perpetuals.
 
 REST: ``https://fapi.binance.com/fapi/v1`` (exchangeInfo, fundingInfo,
 klines, aggTrades, premiumIndex, ticker/24hr, ticker/bookTicker,
@@ -29,6 +36,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import logging
 from collections.abc import AsyncIterator
 from collections.abc import Mapping
 from typing import Any
@@ -42,6 +50,7 @@ from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.adapters import base
 from joseph.market_data.adapters import http
+from joseph.market_data.adapters import public_venue
 from joseph.market_data.adapters import rust_binance
 from joseph.market_data.adapters import ws
 from joseph.market_data.domain import books
@@ -51,6 +60,10 @@ from joseph.market_data.domain import trades as trades_lib
 
 REST_URL = "https://fapi.binance.com"
 WS_URL = "wss://fstream.binance.com/market/ws"
+SPOT_REST_URL = "https://data-api.binance.vision"
+"""Public spot market-data origin (no key; ``/api/v3``)."""
+SPOT_WS_URL = "wss://data-stream.binance.vision/ws"
+"""Public spot market-data stream base."""
 _TF = (
     *timeframes.SECONDS,
     *(
@@ -68,6 +81,17 @@ _DEPTH_LIMITS = (5, 10, 20, 50, 100, 500, 1000)
 """Depth sizes ``/fapi/v1/depth`` accepts."""
 _MAX_KLINES = 1500
 """Klines per request (the endpoint's maximum ``limit``)."""
+_MAX_SPOT_KLINES = 1000
+"""Spot klines per request (``/api/v3/klines`` maximum ``limit``)."""
+_SPOT_DEPTH_LIMITS = (5, 10, 20, 50, 100, 500, 1000, 5000)
+"""Depth sizes ``/api/v3/depth`` accepts."""
+_SPOT_STATUS = {
+    "TRADING": instruments.InstrumentStatus.TRADING,
+    "HALT": instruments.InstrumentStatus.HALTED,
+    "BREAK": instruments.InstrumentStatus.DELISTED,
+    "PRE_TRADING": instruments.InstrumentStatus.PRE_LAUNCH,
+}
+"""Spot symbol states; Binance shows delisted pairs as ``BREAK``."""
 _MAX_AGG_TRADES = 1000
 """aggTrades per request (the endpoint's maximum ``limit``)."""
 _AGG_WINDOW_MS = 3_600_000 - 1
@@ -82,6 +106,7 @@ _STATUS = {
     "CLOSE": instruments.InstrumentStatus.DELISTED,
     "DELIVERING": instruments.InstrumentStatus.HALTED,
 }
+_LOG = logging.getLogger(__name__)
 _EQUITY = frozenset({"EQUITY", "HK_EQUITY", "KR_EQUITY", "CN_EQUITY"})
 _RWA = frozenset({"COMMODITY", "FX", "INDEX"})
 
@@ -151,6 +176,63 @@ def parse_instrument(
         as_of_ms=now_ms,
         funding_interval_hours=funding_hours.get(native, 8.0),
     )
+
+
+def parse_spot_instrument(
+    symbol: Mapping[str, Any], now_ms: int
+) -> instruments.Instrument:
+    """Converts a spot exchangeInfo symbol to an instrument.
+
+    Args:
+        symbol: ``/api/v3/exchangeInfo`` symbol entry.
+        now_ms: Fetch time, epoch milliseconds.
+
+    Returns:
+        Spot instrument.
+    """
+    filters = {f["filterType"]: f for f in symbol.get("filters", [])}
+    price = filters.get("PRICE_FILTER", {})
+    lot = filters.get("LOT_SIZE", {})
+    notional = filters.get("NOTIONAL") or filters.get("MIN_NOTIONAL") or {}
+    native = str(symbol["symbol"])
+    base_coin = public_venue.canonical_coin(str(symbol["baseAsset"]))
+    quote = str(symbol["quoteAsset"]).upper()
+    return instruments.Instrument(
+        key=instruments.InstrumentKey(
+            instrument_id=instruments.InstrumentId(
+                instruments.Venue.BINANCE, instruments.MarketType.SPOT, native
+            ),
+            canonical_base=base_coin,
+            quote=quote,
+            settlement=quote,
+        ),
+        display_symbol=native,
+        tick_size=base.dec(price.get("tickSize", "0")),
+        lot_size=base.dec(lot.get("stepSize", "0")),
+        min_qty=base.dec(lot.get("minQty", "0")),
+        max_qty=base.opt_dec(lot.get("maxQty")),
+        min_notional=base.opt_dec(notional.get("minNotional")),
+        contract_multiplier=decimals.ONE,
+        linear=True,
+        status=_SPOT_STATUS.get(
+            str(symbol.get("status")), instruments.InstrumentStatus.UNKNOWN
+        ),
+        asset_class=public_venue.asset_class(base_coin),
+        source="binance.rest",
+        as_of_ms=now_ms,
+    )
+
+
+def is_spot(instrument: instruments.InstrumentId) -> bool:
+    """Checks whether an instrument is a Binance spot pair.
+
+    Args:
+        instrument: Canonical id.
+
+    Returns:
+        True for ``binance:spot:…``.
+    """
+    return instrument.market_type is instruments.MarketType.SPOT
 
 
 def parse_kline_row(
@@ -298,7 +380,7 @@ def parse_ws_agg_trade(
 
 
 class BinanceAdapter(base.BaseVenueAdapter):
-    """``MarketDataPort`` for Binance USDⓈ-M perpetuals.
+    """``MarketDataPort`` for Binance USDⓈ-M perpetuals and spot pairs.
 
     Attributes:
         VENUE: ``binance``.
@@ -314,6 +396,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
         verified_at_ms: int | None = None,
         *,
         rust_candles: rust_binance.RustBinanceCandles | None = None,
+        spot_http: http.VenueHttp | None = None,
     ) -> None:
         """Initializes the adapter.
 
@@ -323,11 +406,15 @@ class BinanceAdapter(base.BaseVenueAdapter):
             connect: WebSocket connector.
             verified_at_ms: When capabilities were last verified live.
             rust_candles: Optional v1 transport for the supported Rust series.
+            spot_http: HTTP client for ``SPOT_REST_URL``; without it only
+                perpetuals are listed.
         """
         super().__init__(http_client, clock)
         self._connect = connect
         self._verified_at_ms = verified_at_ms
         self._rust_candles = rust_candles
+        self._spot_http = spot_http
+        self._spot: dict[str, instruments.Instrument] = {}
 
     def capabilities(self) -> capabilities.VenueCapabilities:
         """Returns verified capabilities.
@@ -335,10 +422,15 @@ class BinanceAdapter(base.BaseVenueAdapter):
         Returns:
             Capabilities.
         """
+        market_types: tuple[instruments.MarketType, ...] = (
+            instruments.MarketType.PERP,
+        )
+        if self._spot_http is not None:
+            market_types = (*market_types, instruments.MarketType.SPOT)
         return capabilities.VenueCapabilities(
             venue=self.VENUE,
             display_name="Binance USDⓈ-M",
-            market_types=(instruments.MarketType.PERP,),
+            market_types=market_types,
             market_data=capabilities.MarketDataCapabilities(
                 rest_history=True,
                 native_ws_candles=True,
@@ -358,6 +450,9 @@ class BinanceAdapter(base.BaseVenueAdapter):
                 "aggregated).",
                 "Depth streams are not wired yet.",
                 "Open interest is per symbol (no bulk endpoint).",
+                "Spot pairs come from data-api.binance.vision: minute and "
+                "longer bars, tickers and depth; no seconds bars, trades, "
+                "funding or open interest.",
             ),
             docs_url=(
                 "https://developers.binance.com/docs/derivatives/"
@@ -369,15 +464,31 @@ class BinanceAdapter(base.BaseVenueAdapter):
     async def _load_instruments(
         self,
     ) -> tuple[list[instruments.Instrument], dict[str, Mapping[str, Any]]]:
-        """Fetches exchangeInfo and fundingInfo.
+        """Fetches exchangeInfo and fundingInfo, and the spot exchangeInfo.
+
+        Spot pairs are kept in ``_spot``: they share native symbols with the
+        perpetuals, which the base class keys by native symbol. A failed spot
+        listing keeps the previous spot pairs and never fails the
+        perpetuals.
 
         Returns:
-            Instruments and empty native metadata.
+            Perpetuals and empty native metadata.
         """
         info, funding = await asyncio.gather(
             self._http.get("/fapi/v1/exchangeInfo"),
             self._http.get("/fapi/v1/fundingInfo"),
         )
+        if self._spot_http is not None:
+            try:
+                spot_info = await self._spot_http.get("/api/v3/exchangeInfo")
+            except errors.JosephError as err:
+                _LOG.warning("binance spot listing failed: %s", err)
+            else:
+                stamp = self._clock.now_ms()
+                self._spot = {
+                    str(row["symbol"]): parse_spot_instrument(row, stamp)
+                    for row in spot_info["symbols"]
+                }
         hours = {
             str(row["symbol"]): float(row["fundingIntervalHours"])
             for row in funding
@@ -392,6 +503,68 @@ class BinanceAdapter(base.BaseVenueAdapter):
             if parsed is not None
         ]
         return rows, {}
+
+    async def list_instruments(self) -> list[instruments.Instrument]:
+        """Lists the perpetuals, then the spot pairs.
+
+        Returns:
+            Instruments.
+        """
+        perpetuals = await super().list_instruments()
+        return [*perpetuals, *self._spot.values()]
+
+    async def _require(
+        self, instrument: instruments.InstrumentId
+    ) -> instruments.Instrument:
+        """Resolves a perpetual or a spot pair.
+
+        Args:
+            instrument: Canonical id.
+
+        Returns:
+            The instrument.
+
+        Raises:
+            errors.NotFoundError: If Binance does not list it.
+        """
+        if instrument.venue is not self.VENUE or not is_spot(instrument):
+            return await super()._require(instrument)
+        if not self._spot:
+            await self.list_instruments()
+        found = self._spot.get(instrument.venue_market_id)
+        if found is None or found.instrument_id != instrument:
+            raise errors.NotFoundError(f"unknown instrument {instrument}")
+        return found
+
+    def _spot_client(self) -> http.VenueHttp:
+        """Returns the spot HTTP client.
+
+        Returns:
+            Client for ``SPOT_REST_URL``.
+
+        Raises:
+            errors.UnsupportedError: Without a spot client.
+        """
+        if self._spot_http is None:
+            raise errors.UnsupportedError("Binance spot is not configured")
+        return self._spot_http
+
+    def _perpetual_only(
+        self, instrument: instruments.InstrumentId, what: str
+    ) -> None:
+        """Rejects perpetual-only data for a spot pair.
+
+        Args:
+            instrument: Canonical id.
+            what: Data asked for, for the message.
+
+        Raises:
+            errors.UnsupportedError: For a spot pair.
+        """
+        if is_spot(instrument):
+            raise errors.UnsupportedError(
+                f"Binance spot serves no {what} in Joseph"
+            )
 
     async def fetch_candles(
         self,
@@ -423,6 +596,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
         """
         self._require_timeframe(timeframe)
         if timeframe.is_seconds:
+            self._perpetual_only(instrument, "seconds bars")
             return await self._fetch_trade_candles(
                 instrument, timeframe, start_ms, end_ms, limit
             )
@@ -431,6 +605,10 @@ class BinanceAdapter(base.BaseVenueAdapter):
             return await self._rust_candles.fetch_candles(
                 instrument, timeframe, start_ms, end_ms, limit
             )
+        spot = is_spot(instrument)
+        client = self._spot_client() if spot else self._http
+        path = "/api/v3/klines" if spot else "/fapi/v1/klines"
+        page = _MAX_SPOT_KLINES if spot else _MAX_KLINES
         rows: list[market.Candle] = []
         cursor = timeframe.floor(start_ms)
         wanted = limit or 10_000
@@ -440,14 +618,14 @@ class BinanceAdapter(base.BaseVenueAdapter):
             )
         while cursor < end_ms and len(rows) < wanted:
             # ``endTime`` is inclusive.
-            batch = await self._http.get(
-                "/fapi/v1/klines",
+            batch = await client.get(
+                path,
                 params={
                     "symbol": instrument.venue_market_id,
                     "interval": timeframe.value,
                     "startTime": cursor,
                     "endTime": end_ms - 1,
-                    "limit": _MAX_KLINES,
+                    "limit": page,
                 },
             )
             now = self._clock.now_ms()
@@ -455,7 +633,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
                 parse_kline_row(r, instrument, timeframe, now) for r in batch
             ]
             rows.extend(parsed)
-            if len(batch) < _MAX_KLINES:
+            if len(batch) < page:
                 break
             cursor = parsed[-1].end_ms
         return base.clip_range(rows, start_ms, end_ms, limit)
@@ -473,6 +651,8 @@ class BinanceAdapter(base.BaseVenueAdapter):
         """
         listed = await self._require(instrument)
         params = {"symbol": instrument.venue_market_id}
+        if is_spot(instrument):
+            return await self._spot_snapshot(instrument, params)
         premium, ticker, book, oi = await asyncio.gather(
             self._http.get("/fapi/v1/premiumIndex", params=params),
             self._http.get("/fapi/v1/ticker/24hr", params=params),
@@ -500,6 +680,36 @@ class BinanceAdapter(base.BaseVenueAdapter):
                 source="binance.rest",
                 as_of_ms=int(oi.get("time", now)),
             ),
+        )
+
+    async def _spot_snapshot(
+        self, instrument: instruments.InstrumentId, params: dict[str, str]
+    ) -> market.MarketSnapshot:
+        """Fetches a spot pair's 24h ticker and best bid and ask.
+
+        Args:
+            instrument: Spot pair.
+            params: ``{"symbol": …}`` query.
+
+        Returns:
+            Snapshot without mark, funding or open interest.
+        """
+        client = self._spot_client()
+        ticker, book = await asyncio.gather(
+            client.get("/api/v3/ticker/24hr", params=params),
+            client.get("/api/v3/ticker/bookTicker", params=params),
+        )
+        return market.MarketSnapshot(
+            instrument_id=instrument,
+            feed_state=quality.FeedState.LIVE,
+            source="binance.rest",
+            as_of_ms=self._clock.now_ms(),
+            last=base.opt_dec(ticker.get("lastPrice")),
+            best_bid=base.opt_dec(book.get("bidPrice")),
+            best_ask=base.opt_dec(book.get("askPrice")),
+            turnover_24h_quote=base.opt_dec(ticker.get("quoteVolume")),
+            volume_24h_base=base.opt_dec(ticker.get("volume")),
+            change_24h_pct=base.opt_dec(ticker.get("priceChangePercent")),
         )
 
     def _snapshot(
@@ -608,14 +818,21 @@ class BinanceAdapter(base.BaseVenueAdapter):
             Order book.
         """
         await self._require(instrument)
-        limit = next((d for d in _DEPTH_LIMITS if d >= depth), 1000)
-        payload = await self._http.get(
-            "/fapi/v1/depth",
-            params={
-                "symbol": instrument.venue_market_id,
-                "limit": limit,
-            },
-        )
+        if is_spot(instrument):
+            limit = next((d for d in _SPOT_DEPTH_LIMITS if d >= depth), 5000)
+            payload = await self._spot_client().get(
+                "/api/v3/depth",
+                params={"symbol": instrument.venue_market_id, "limit": limit},
+            )
+        else:
+            limit = next((d for d in _DEPTH_LIMITS if d >= depth), 1000)
+            payload = await self._http.get(
+                "/fapi/v1/depth",
+                params={
+                    "symbol": instrument.venue_market_id,
+                    "limit": limit,
+                },
+            )
         now = self._clock.now_ms()
         return books.snapshot_book(
             instrument,
@@ -638,6 +855,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
         Returns:
             Open interest.
         """
+        self._perpetual_only(instrument, "open interest")
         await self._require(instrument)
         params = {"symbol": instrument.venue_market_id}
         oi, premium = await asyncio.gather(
@@ -670,6 +888,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
             errors.MissingDataError: If the snapshot carries no funding
                 (a guard: ``_snapshot`` always sets it).
         """
+        self._perpetual_only(instrument, "funding")
         listed = await self._require(instrument)
         premium = await self._http.get(
             "/fapi/v1/premiumIndex",
@@ -698,6 +917,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
         Returns:
             Trade stream spec (``LIST_SUBSCRIPTIONS`` as heartbeat).
         """
+        self._perpetual_only(instrument, "trades")
 
         def parse(raw: str | bytes, now_ms: int) -> list[market.Trade]:
             """Parses one frame.
@@ -744,6 +964,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
             Complete suffix of the range, never older than the 48 h the
             endpoint serves (empty when the range ends before that).
         """
+        self._perpetual_only(instrument, "trades")
         oldest = self._clock.now_ms() - _AGG_HISTORY_MS
         if end_ms <= oldest:
             return trades_lib.TradeCoverage((), end_ms, end_ms)
@@ -806,6 +1027,7 @@ class BinanceAdapter(base.BaseVenueAdapter):
         """
         self._require_timeframe(timeframe)
         if timeframe.is_seconds:
+            self._perpetual_only(instrument, "seconds bars")
             bars = self._stream_trade_candles(instrument, timeframe, tracker)
             async with contextlib.aclosing(bars):
                 async for bar in bars:
@@ -849,8 +1071,9 @@ class BinanceAdapter(base.BaseVenueAdapter):
         # The stream is named in the URL path, so nothing is subscribed, and
         # Binance sends protocol pings (answered by ``websockets``) instead
         # of expecting application pings.
+        stream_base = SPOT_WS_URL if is_spot(instrument) else WS_URL
         spec = ws.WsCandleSpec(
-            url=f"{WS_URL}/{symbol}@kline_{timeframe.value}",
+            url=f"{stream_base}/{symbol}@kline_{timeframe.value}",
             subscribe=(),
             parse=parse,
             timeframe=timeframe,

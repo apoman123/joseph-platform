@@ -20,6 +20,7 @@
     "error": "NOT_FOUND"
   },
   "python_requests": [
+    "GET data-api.binance.vision/api/v3/exchangeInfo?",
     "GET fapi.binance.com/fapi/v1/exchangeInfo?",
     "GET fapi.binance.com/fapi/v1/fundingInfo?"
   ]

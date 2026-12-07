@@ -82,6 +82,34 @@ describe('order ticket', () => {
     expect((await ctx.broker.listOrders()).orders).toHaveLength(1);
   });
 
+  it('places a stop-limit order with a trigger and a limit price', async () => {
+    const {ctx} = await renderTicket();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', {name: 'Stop limit'}));
+    await user.type(
+      screen.getByRole('textbox', {name: 'Quantity (BTC)'}),
+      '0.01'
+    );
+    await user.type(
+      screen.getByRole('textbox', {name: 'Limit price'}),
+      '95300'
+    );
+    await user.type(
+      screen.getByRole('textbox', {name: 'Trigger price'}),
+      '95200'
+    );
+    await user.click(screen.getByRole('button', {name: 'Preview order'}));
+    await screen.findByTestId('ticket-preview');
+    const confirm = screen.getByTestId('confirm-order');
+    expect(confirm).toHaveTextContent(/stop-limit buy/i);
+    await user.click(confirm);
+    await screen.findByTestId('ticket-result');
+    const [order] = (await ctx.broker.listOrders()).orders;
+    expect(order?.order_type).toBe('stop_limit');
+    expect(order?.limit_price).toBe('95300');
+    expect(order?.trigger_price).toBe('95200');
+  });
+
   it('cannot submit twice on a double click', async () => {
     const {ctx} = await renderTicket();
     const user = userEvent.setup();

@@ -146,6 +146,21 @@ describe('market groups and search', () => {
     expect(
       marketGroupOf({instrument_id: 'cboe:etf:GOVT', asset_class: 'BOND'})
     ).toBe('bonds');
+    // NSE listings (XNSE) are India stocks, never crypto.
+    expect(
+      marketGroupOf({
+        instrument_id: 'nse:stock:RELIANCE',
+        asset_class: 'EQUITY',
+      })
+    ).toBe('in');
+    expect(
+      marketGroupOf({
+        instrument_id: 'nse:etf:NIFTYBEES',
+        asset_class: 'EQUITY',
+        calendar: 'XNSE',
+      })
+    ).toBe('in');
+    expect(GROUP_VENUES.in).toEqual(['nse']);
     expect(GROUP_VENUES.tw).toEqual(['twse', 'tpex']);
     expect(GROUP_VENUES.us).toEqual(['nasdaq', 'nyse', 'cboe']);
     expect(GROUP_VENUES.bonds).toContain('tpex');

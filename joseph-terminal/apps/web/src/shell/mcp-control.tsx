@@ -290,10 +290,7 @@ export async function applyTerminalAction(
       workspace.workspace_id,
       runtime.tools
     );
-    for (const row of workspace.charts) {
-      const store = runtime.drawing.stores.get(row.chart_id);
-      if (store) repository.save(row.instrument_id, store.get());
-    }
+    runtime.drawing.shared.flush();
     const saved = repository.exportAll();
     return {
       mime_type: 'application/json',

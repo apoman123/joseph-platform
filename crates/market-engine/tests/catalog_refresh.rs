@@ -2,8 +2,9 @@
 //! The instrument catalog refreshes from the venues: a local Hyperliquid
 //! whose `xyz/NBIS` tick follows its mark price from 0.001 to 0.01 between
 //! two listings, as in the cutover rehearsal, and a local Binance listing a
-//! perpetual named in Chinese characters, which the catalog skips. The
-//! served `/v1/instruments` reads the market store the refresh writes.
+//! perpetual named in Chinese characters, which the catalog skips, and a
+//! spot pair, which search finds beside the perpetual of the same symbol.
+//! The served `/v1/instruments` reads the market store the refresh writes.
 
 mod support;
 
@@ -64,6 +65,17 @@ async fn exchange_info() -> Json<Value> {
     Json(json!({"symbols": [symbol("BTCUSDT", "BTC"), symbol("龙虾USDT", "龙虾")]}))
 }
 
+/// Answers the Binance spot `exchangeInfo` with one pair.
+async fn spot_exchange_info() -> Json<Value> {
+    Json(json!({"symbols": [{
+        "symbol": "BTCUSDT", "status": "TRADING", "baseAsset": "BTC", "quoteAsset": "USDT",
+        "filters": [
+            {"filterType": "PRICE_FILTER", "tickSize": "0.01000000"},
+            {"filterType": "LOT_SIZE", "stepSize": "0.00001000", "minQty": "0.00001000",
+             "maxQty": "9000.00000000"},
+            {"filterType": "NOTIONAL", "minNotional": "5.00000000"}]}]}))
+}
+
 /// Answers Binance `fundingInfo` with no adjusted symbol.
 async fn funding_info() -> Json<Value> {
     Json(json!([]))
@@ -90,6 +102,7 @@ async fn refreshes_the_served_catalog_from_the_venues() {
             .route("/info", post(info))
             .route("/fapi/v1/exchangeInfo", get(exchange_info))
             .route("/fapi/v1/fundingInfo", get(funding_info))
+            .route("/api/v3/exchangeInfo", get(spot_exchange_info))
             .with_state(mark.clone()),
     )
     .await;
@@ -100,7 +113,11 @@ async fn refreshes_the_served_catalog_from_the_venues() {
     let catalog: Arc<dyn InstrumentCatalog> = store.clone();
     let origin = format!("http://{venue}");
     let sources: Vec<Arc<dyn VenueListing>> = vec![
-        Arc::new(BinanceListing::new(origin.clone(), clock_port.clone()).unwrap()),
+        Arc::new(
+            BinanceListing::new(origin.clone(), clock_port.clone())
+                .unwrap()
+                .with_spot_origin(origin.clone()),
+        ),
         Arc::new(HyperliquidListing::new(origin, clock_port.clone()).unwrap()),
     ];
     let refresher = CatalogRefresher::new(
@@ -128,14 +145,30 @@ async fn refreshes_the_served_catalog_from_the_venues() {
     assert!(outcome.contains(&(
         Venue::Binance,
         Refreshed::Listed {
-            rows: 1,
+            rows: 2,
             skipped: vec!["binance:perp:龙虾USDT".into()]
         }
     )));
     let binance = listed(&base, "binance").await;
-    assert_eq!(binance.len(), 1);
-    assert_eq!(binance[0]["instrument_id"], "binance:perp:BTCUSDT");
-    assert_eq!(binance[0]["tick_size"], "0.1");
+    assert_eq!(binance.len(), 2);
+    let perp = binance
+        .iter()
+        .find(|row| row["instrument_id"] == "binance:perp:BTCUSDT")
+        .unwrap();
+    assert_eq!(perp["tick_size"], "0.1");
+    // Search finds the spot pair, which streams but had no listing.
+    let found: Value = reqwest::get(format!(
+        "{base}/v1/instruments?venue=binance&market_type=spot&q=btc"
+    ))
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+    let spot = &found["instruments"][0];
+    assert_eq!(spot["instrument_id"], "binance:spot:BTCUSDT");
+    assert_eq!(spot["min_notional"], "5");
+    assert_eq!(found["instruments"].as_array().unwrap().len(), 1);
     let nbis = |rows: Vec<Value>| {
         rows.into_iter()
             .find(|row| row["instrument_id"] == "hyperliquid:perp:xyz/NBIS")

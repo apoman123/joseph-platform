@@ -27,7 +27,11 @@ import {pythonState} from '../../shell/python-state';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {useOptionalRuntime} from '../../shell/runtime-context';
 import {EmptyState, Notice} from '../trading/ui/primitives';
-import type {ActivationMode, StrategyController} from './strategy-store';
+import type {
+  ActivationMode,
+  StrategyController,
+  StrategyProperties,
+} from './strategy-store';
 import styles from './strategy.module.css';
 
 /** Props of the strategy panel. */
@@ -183,6 +187,7 @@ export function StrategyPanel({
         {script && tab === 'backtest' && (
           <BacktestTab
             controller={controller}
+            properties={state.properties}
             result={state.backtest}
             busy={state.busy === 'backtest'}
             instrumentId={selection.instrumentId}
@@ -397,12 +402,14 @@ function EquityCurve({result}: {result: ScriptResult}): ReactNode {
  */
 function BacktestTab({
   controller,
+  properties,
   result,
   busy,
   instrumentId,
   tf,
 }: {
   controller: StrategyController;
+  properties: StrategyProperties;
   result: ScriptResult | null;
   busy: boolean;
   instrumentId: string;
@@ -426,6 +433,56 @@ function BacktestTab({
         bar&apos;s open; stops and targets close at the next open after a bar
         trades through them.
       </p>
+      <fieldset className={styles.properties}>
+        <legend className="j-label">Properties</legend>
+        <label className="j-field">
+          <span className="j-label">Initial capital</span>
+          <input
+            className="j-input j-tabular"
+            type="number"
+            min={1}
+            step="any"
+            value={properties.initialEquity}
+            onChange={e =>
+              void controller.setProperties({
+                initialEquity: e.target.valueAsNumber,
+              })
+            }
+          />
+        </label>
+        <label className="j-field">
+          <span className="j-label">Commission (bps per fill)</span>
+          <input
+            className="j-input j-tabular"
+            type="number"
+            min={0}
+            max={1000}
+            step="any"
+            value={properties.commissionBps}
+            onChange={e =>
+              void controller.setProperties({
+                commissionBps: e.target.valueAsNumber,
+              })
+            }
+          />
+        </label>
+        <label className="j-field">
+          <span className="j-label">Slippage (bps per fill)</span>
+          <input
+            className="j-input j-tabular"
+            type="number"
+            min={0}
+            max={1000}
+            step="any"
+            value={properties.slippageBps}
+            onChange={e =>
+              void controller.setProperties({
+                slippageBps: e.target.valueAsNumber,
+              })
+            }
+          />
+        </label>
+      </fieldset>
       <div className={styles.actions}>
         <button
           type="button"

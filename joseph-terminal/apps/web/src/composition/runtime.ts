@@ -15,6 +15,7 @@
 import {
   SessionCalendarCache,
   type BackendClients,
+  type CalendarId,
   type InstrumentId,
   type OrderMode,
   type WorkspaceDocument,
@@ -22,6 +23,7 @@ import {
 import type {ChartFeedState} from '../shell/feed-status';
 import type {ChartPort} from '@joseph/chart-core';
 import {
+  SharedDrawingStores,
   ToolRegistry,
   type DrawingController,
   type DrawingSeriesSync,
@@ -98,6 +100,8 @@ export interface Toast {
 export interface SyncedPoint {
   /** Chart the pointer is over; it ignores its own broadcast. */
   sourceChartId: string;
+  /** Instrument of that chart; only charts of it show the price line. */
+  instrumentId: string;
   /** Time (UTC ms) and price, or null when the pointer left the chart. */
   point: {timeMs: number; price: number} | null;
 }
@@ -144,8 +148,10 @@ export function createBroadcast<T>(): Broadcast<T> {
 export interface DrawingSession {
   /** Controllers per chart id. */
   controllers: Map<string, DrawingController>;
-  /** Stores per chart id. */
+  /** Stores per chart id; charts of one instrument share one store. */
   stores: Map<string, DrawingStore>;
+  /** One live store per instrument, leased by the charts that show it. */
+  shared: SharedDrawingStores;
   /** Engine series of engine-backed drawings, per chart id. */
   series: Map<string, DrawingSeriesSync>;
   /** Armed tool id (null = pointer). */
@@ -297,6 +303,8 @@ export interface TerminalRuntime {
   crosshair: Broadcast<SyncedPoint>;
   /** Provenance reported by each chart pane. */
   feedStates: WritableStore<Readonly<Record<string, ChartFeedState>>>;
+  /** Session calendar each chart pane resolved for its instrument. */
+  chartCalendars: WritableStore<Readonly<Record<string, CalendarId>>>;
   /**
    * Latest request to reveal a panel tab (`shell.showPanel`); slot hosts
    * select and expand the tab when its slot matches.
@@ -527,6 +535,7 @@ export function createRuntime(
     drawing: {
       controllers: new Map(),
       stores: new Map(),
+      shared: new SharedDrawingStores(),
       series: new Map(),
       activeTool: createStore<string | null>(null),
       magnet: createStore(storage.getItem('joseph.magnet') === 'on'),
@@ -538,6 +547,7 @@ export function createRuntime(
     palette: createStore<PaletteState>({open: false, query: '', index: 0}),
     crosshair: createBroadcast<SyncedPoint>(),
     feedStates: createStore<Readonly<Record<string, ChartFeedState>>>({}),
+    chartCalendars: createStore<Readonly<Record<string, CalendarId>>>({}),
     replay,
     charts: new Map(),
     dataWindow: createStore(storage.getItem('joseph.dataWindow') === 'on'),
@@ -589,5 +599,14 @@ export function createRuntime(
     {contractVersion: CONTRACT_VERSION}
   );
   runtime.registry.registerAll(features(runtime));
+  if (typeof window !== 'undefined') {
+    // Another window of this browser (a pop-out or a second tab) saved
+    // drawings: merge them into the charts showing that instrument.
+    window.addEventListener('storage', event => {
+      if (event.storageArea === window.localStorage) {
+        runtime.drawing.shared.sync(event.key);
+      }
+    });
+  }
   return runtime;
 }

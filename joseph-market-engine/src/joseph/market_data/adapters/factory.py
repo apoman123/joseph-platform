@@ -277,6 +277,9 @@ def build_adapters(  # noqa: PLR0912 - explicit venue dispatch remains legible
                 connect,
                 VERIFIED_AT_MS,
                 rust_candles=rust_candles,
+                spot_http=venue_http(
+                    venue, binance.SPOT_REST_URL, name="Binance spot"
+                ),
             )
         elif venue is instruments.Venue.HYPERLIQUID:
             adapters[venue] = hyperliquid.HyperliquidAdapter(

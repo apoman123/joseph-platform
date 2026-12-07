@@ -58,6 +58,20 @@
   min-width: 0;
 }
 
+.properties {
+  border: 0;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+}
+
+.properties > legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
 .checks {
   border: 0;
   display: flex;

@@ -20,6 +20,7 @@ export * from './patterns';
 export * from './persistence';
 export * from './series';
 export * from './series-sync';
+export * from './shared-stores';
 export * from './snapping';
 export * from './store';
 export type * from './surface';

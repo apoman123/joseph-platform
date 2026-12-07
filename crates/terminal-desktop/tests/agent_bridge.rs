@@ -55,8 +55,9 @@ fn install(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
     path
 }
 
-/// Returns a parent environment holding `bin` on `PATH` and secrets that
-/// must not reach the agent.
+/// Returns a parent environment holding `bin` on `PATH`, Joseph's own
+/// secrets (which must never reach an agent), each CLI's sign-in and
+/// account folder, and proxy settings.
 fn parent_env(bin: &Path) -> Vec<(OsString, OsString)> {
     let mut dirs = vec![bin.to_path_buf()];
     let mut platform = Vec::new();
@@ -76,9 +77,14 @@ fn parent_env(bin: &Path) -> Vec<(OsString, OsString)> {
         ("LANG", "en_US.UTF-8"),
         ("JOSEPH_MARKET_TOKEN", "market-secret"),
         ("JOSEPH_EXECUTION_TOKEN", "execution-secret"),
-        ("ANTHROPIC_API_KEY", "provider-secret"),
-        ("OPENAI_API_KEY", "provider-secret-2"),
-        ("AWS_SECRET_ACCESS_KEY", "cloud-secret"),
+        ("GITHUB_TOKEN", "unrelated-secret"),
+        ("ANTHROPIC_API_KEY", "anthropic-sign-in"),
+        ("CLAUDE_CODE_USE_BEDROCK", "1"),
+        ("AWS_SECRET_ACCESS_KEY", "bedrock-sign-in"),
+        ("CLAUDE_CONFIG_DIR", "/home/trader/.claude-work"),
+        ("OPENAI_API_KEY", "openai-sign-in"),
+        ("CODEX_HOME", "/home/trader/.codex-work"),
+        ("HTTPS_PROXY", "http://proxy.internal:3128"),
     ]
     .into_iter()
     .map(|(k, v)| (OsString::from(k), OsString::from(v)))
@@ -87,7 +93,8 @@ fn parent_env(bin: &Path) -> Vec<(OsString, OsString)> {
 }
 
 /// Checks that Claude Code gets `-p`, the prompt on stdin, the chosen
-/// folder and no credentials.
+/// folder, its own sign-in, account folder and proxy, and no Joseph or
+/// Codex credentials.
 #[test]
 fn claude_code_runs_with_a_clean_environment() {
     let _serial = serial();
@@ -115,7 +122,16 @@ fn claude_code_runs_with_a_clean_environment() {
         .expect("cwd line");
     assert!(cwd_line.trim_end().ends_with(&*folder), "{cwd_line}");
     assert!(output.stdout.contains("env:HOME=/home/trader"));
-    for secret in ["secret", "TOKEN", "API_KEY", "AWS_"] {
+    for passed in [
+        "env:ANTHROPIC_API_KEY=anthropic-sign-in",
+        "env:CLAUDE_CODE_USE_BEDROCK=1",
+        "env:AWS_SECRET_ACCESS_KEY=bedrock-sign-in",
+        "env:CLAUDE_CONFIG_DIR=/home/trader/.claude-work",
+        "env:HTTPS_PROXY=http://proxy.internal:3128",
+    ] {
+        assert!(output.stdout.contains(passed), "missing {passed}");
+    }
+    for secret in ["secret", "JOSEPH_", "openai-sign-in", "CODEX_HOME"] {
         assert!(
             !output.stdout.contains(secret),
             "leaked {secret}: {}",
@@ -146,6 +162,24 @@ fn codex_runs_from_an_explicit_path() {
         .expect("runs");
     assert!(output.stdout.contains("args:exec -"));
     assert!(output.stdout.contains("prompt:hi"));
+    assert!(output.stdout.contains("env:OPENAI_API_KEY=openai-sign-in"));
+    assert!(
+        output
+            .stdout
+            .contains("env:CODEX_HOME=/home/trader/.codex-work")
+    );
+    assert!(
+        output
+            .stdout
+            .contains("env:HTTPS_PROXY=http://proxy.internal:3128")
+    );
+    for secret in ["secret", "JOSEPH_", "anthropic-sign-in", "bedrock-sign-in"] {
+        assert!(
+            !output.stdout.contains(secret),
+            "leaked {secret}: {}",
+            output.stdout
+        );
+    }
 }
 
 /// Checks that the bridge stays off until enabled, even with the CLI

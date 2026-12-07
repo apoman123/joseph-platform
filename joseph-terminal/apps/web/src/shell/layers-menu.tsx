@@ -11,10 +11,11 @@
  */
 
 'use client';
-import type {ChartState} from '@joseph/contracts';
+import {instrumentCalendarId, type ChartState} from '@joseph/contracts';
 import type {StudyState} from '@joseph/terminal-shell';
 import {Settings2} from 'lucide-react';
 import type {ReactElement} from 'react';
+import {sessionBreakLabel} from './chart-pane-hooks';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {studyName, useStudyCatalog} from './study-catalog';
@@ -86,6 +87,9 @@ export function LayersMenu({
   const runtime = useRuntime();
   const dataWindow = useStore(runtime.dataWindow);
   const chartId = chart.chart_id;
+  const calendarId =
+    useStore(runtime.chartCalendars)[chartId] ??
+    instrumentCalendarId(chart.instrument_id);
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
   return (
@@ -117,7 +121,7 @@ export function LayersMenu({
           data-testid="session-separators-toggle"
           onChange={() => void run('chart.sessionSeparators')}
         />
-        Session breaks (UTC)
+        {sessionBreakLabel(calendarId)}
       </label>
       <label className="j-check layers-menu__item">
         <input

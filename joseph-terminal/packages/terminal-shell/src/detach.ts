@@ -525,6 +525,8 @@ export function parsePopoutQuery(search: string): PopoutTarget | null {
 export interface SharedCrosshair {
   /** Chart the pointer is over. */
   sourceChartId: string;
+  /** Instrument of that chart. */
+  instrumentId: string;
   /** Time (epoch ms) and price under the pointer, or null when it left. */
   point: {timeMs: number; price: number} | null;
 }
@@ -641,7 +643,11 @@ export function parseEnvelope(value: unknown): PopoutEnvelope | null {
       break;
     case 'crosshair': {
       const crosshair = msg.crosshair as Partial<SharedCrosshair> | undefined;
-      if (!crosshair || typeof crosshair.sourceChartId !== 'string') {
+      if (
+        !crosshair ||
+        typeof crosshair.sourceChartId !== 'string' ||
+        typeof crosshair.instrumentId !== 'string'
+      ) {
         return null;
       }
       break;

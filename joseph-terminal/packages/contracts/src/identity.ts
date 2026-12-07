@@ -21,7 +21,7 @@ import type {
  * the venue and market type lists are the contract enums.
  */
 const INSTRUMENT_ID_PATTERN =
-  /^(bybit|okx|coinbase|kraken|deriv|binance|hyperliquid|lighter|bitget|mexc|twse|tpex|nasdaq|nyse|cboe|treasury|mock):(perp|spot|future|stock|etf|rate):([A-Za-z0-9._/-]{1,64})$/;
+  /^(bybit|okx|coinbase|kraken|deriv|binance|hyperliquid|lighter|bitget|mexc|twse|tpex|nasdaq|nyse|cboe|nse|treasury|mock):(perp|spot|future|stock|etf|rate):([A-Za-z0-9._/-]{1,64})$/;
 
 /** Parsed parts of a canonical instrument id. */
 export interface InstrumentIdParts {

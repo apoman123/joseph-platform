@@ -11,14 +11,14 @@
 
 import {screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   renderFeature,
   type RenderedFeature,
 } from '../trading/testing/fake-context';
 import {STRATEGY_FEATURE} from './index';
 import {AUTO_LIVE_LOCK_REASON} from './strategy-panel';
-import {defaultInputs} from './strategy-store';
+import {boundProperties, defaultInputs} from './strategy-store';
 
 let rendered: RenderedFeature | null = null;
 
@@ -67,6 +67,47 @@ describe('strategy panel', () => {
     expect(within(report).getByText('Win rate')).toBeInTheDocument();
     const trades = within(report).getByRole('table', {name: 'Backtest trades'});
     expect(within(trades).getAllByRole('row').length).toBeGreaterThan(1);
+  });
+
+  it('backtests with the edited capital, commission and slippage', async () => {
+    const {ctx} = await renderPanel();
+    const run = vi.spyOn(ctx.clients.strategy, 'backtestStrategy');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', {name: 'Backtest'}));
+    const capital = screen.getByRole('spinbutton', {name: 'Initial capital'});
+    expect(capital).toHaveValue(10_000);
+    await user.clear(capital);
+    await user.type(capital, '25000');
+    const commission = screen.getByRole('spinbutton', {
+      name: 'Commission (bps per fill)',
+    });
+    await user.clear(commission);
+    await user.type(commission, '4.5');
+    const slippage = screen.getByRole('spinbutton', {
+      name: 'Slippage (bps per fill)',
+    });
+    await user.clear(slippage);
+    await user.type(slippage, '2');
+    await user.click(screen.getByRole('button', {name: 'Run backtest'}));
+    await screen.findByTestId('backtest-report');
+    expect(run).toHaveBeenCalledWith(
+      'builtin:ema-trend-long',
+      expect.objectContaining({
+        initial_equity: 25_000,
+        commission_bps: 4.5,
+        slippage_bps: 2,
+      })
+    );
+  });
+
+  it('bounds backtest properties to the engine ranges', () => {
+    expect(
+      boundProperties({
+        initialEquity: -5,
+        commissionBps: 5000,
+        slippageBps: Number.NaN,
+      })
+    ).toEqual({initialEquity: 10_000, commissionBps: 1000, slippageBps: 0});
   });
 
   it('activates, pauses and deletes with AUTO_LIVE locked', async () => {

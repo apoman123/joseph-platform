@@ -520,6 +520,55 @@ def _binance(
     return httpx.Response(404)
 
 
+_BINANCE_SPOT_INFO = {
+    "symbols": [
+        {
+            "symbol": "BTCUSDT",
+            "status": "TRADING",
+            "baseAsset": "BTC",
+            "quoteAsset": "USDT",
+            "filters": [
+                {"filterType": "PRICE_FILTER", "tickSize": "0.01000000"},
+                {
+                    "filterType": "LOT_SIZE",
+                    "minQty": "0.00001000",
+                    "maxQty": "9000.00000000",
+                    "stepSize": "0.00001000",
+                },
+                {"filterType": "NOTIONAL", "minNotional": "5.00000000"},
+            ],
+        }
+    ]
+}
+"""Synthetic spot ``exchangeInfo`` with one pair, in Binance's format."""
+
+
+def _binance_spot(request: httpx.Request) -> httpx.Response:
+    """Serves the Binance spot market-data host.
+
+    Spot klines, tickers and depth share the futures payload formats, so
+    the futures captures stand in for them.
+
+    Args:
+        request: Request to ``data-api.binance.vision``.
+
+    Returns:
+        The matching fixture, or 404 for an unknown path.
+    """
+    path = request.url.path
+    if path == "/api/v3/exchangeInfo":
+        return _ok(_BINANCE_SPOT_INFO)
+    if path == "/api/v3/klines":
+        return _ok(_fixture("binance", "klines_5m"))
+    if path == "/api/v3/ticker/24hr":
+        return _ok(_fixture("binance", "ticker_24hr"))
+    if path == "/api/v3/ticker/bookTicker":
+        return _ok(_fixture("binance", "book_ticker"))
+    if path == "/api/v3/depth":
+        return _ok(_fixture("binance", "depth"))
+    return httpx.Response(404)
+
+
 def _hyperliquid(request: httpx.Request) -> httpx.Response:
     """Serves Hyperliquid fixtures by the ``type`` of the posted body.
 
@@ -663,6 +712,7 @@ def _install_crypto_routes(
     router.route(host="fapi.binance.com").mock(
         side_effect=functools.partial(_binance, history=history)
     )
+    router.route(host="data-api.binance.vision").mock(side_effect=_binance_spot)
     router.route(host="api.hyperliquid.xyz").mock(side_effect=_hyperliquid)
     router.route(host="mainnet.zklighter.elliot.ai").mock(
         side_effect=functools.partial(_lighter, history=history)

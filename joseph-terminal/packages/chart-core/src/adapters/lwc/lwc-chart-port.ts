@@ -348,6 +348,12 @@ export class LwcChartPort implements ChartPort {
   private suppressCrosshair = false;
   /** Whether the last crosshair event was null, so a leave is emitted once. */
   private lastCrosshairNull = true;
+  /**
+   * The horizontal crosshair line's own visibility while a time-only synced
+   * crosshair hides it, or null when it is shown as configured.
+   */
+  private hiddenHorzLine: {visible: boolean; labelVisible: boolean} | null =
+    null;
 
   /**
    * Mounts the chart; a second call while mounted does nothing.
@@ -1338,6 +1344,8 @@ export class LwcChartPort implements ChartPort {
     }
     // Only moves caused by the user's pointer carry a DOM source event.
     if (param.sourceEvent === undefined) return;
+    // The user's own crosshair shows its price line again.
+    this.showHorzLine();
     this.lastCrosshairNull = false;
     const inPricePane = param.paneIndex === undefined || param.paneIndex === 0;
     const price = inPricePane
@@ -1501,25 +1509,48 @@ export class LwcChartPort implements ChartPort {
    * @param point Time (UTC ms, snapped to its bar) and display price, or
    *     null to hide.
    */
-  setCrosshair(point: {timeMs: number; price: number} | null): void {
+  setCrosshair(point: {timeMs: number; price: number | null} | null): void {
     if (!this.chart || !this.series) return;
     this.suppressCrosshair = true;
     try {
       if (point === null) {
+        this.showHorzLine();
         this.chart.clearCrosshairPosition();
       } else {
         const snapped = this.index.snap(point.timeMs);
         if (snapped !== null) {
-          this.chart.setCrosshairPosition(
-            point.price,
-            toTime(snapped),
-            this.series
-          );
+          // Another symbol's price means nothing here: show the time only.
+          if (point.price === null) this.hideHorzLine();
+          else this.showHorzLine();
+          const price =
+            point.price ??
+            this.bars.find(bar => bar.timeMs === snapped)?.close ??
+            this.bars.at(-1)?.close ??
+            0;
+          this.chart.setCrosshairPosition(price, toTime(snapped), this.series);
         }
       }
     } finally {
       this.suppressCrosshair = false;
     }
+  }
+
+  /** Hides the crosshair's price line and label, remembering their state. */
+  private hideHorzLine(): void {
+    if (!this.chart || this.hiddenHorzLine) return;
+    const {visible, labelVisible} = this.chart.options().crosshair.horzLine;
+    this.hiddenHorzLine = {visible, labelVisible};
+    this.chart.applyOptions({
+      crosshair: {horzLine: {visible: false, labelVisible: false}},
+    });
+  }
+
+  /** Restores the crosshair's price line hidden by `hideHorzLine`. */
+  private showHorzLine(): void {
+    if (!this.chart || !this.hiddenHorzLine) return;
+    const shown = this.hiddenHorzLine;
+    this.hiddenHorzLine = null;
+    this.chart.applyOptions({crosshair: {horzLine: shown}});
   }
 
   /**

@@ -54,8 +54,6 @@ import {
   DrawingController,
   DrawingRepository,
   DrawingSeriesSync,
-  DrawingStore,
-  bindAutosave,
   seriesAsOf,
 } from '@joseph/drawing-core';
 import {ids} from './ids';
@@ -71,7 +69,12 @@ import {
 } from 'react';
 import type {TerminalRuntime} from '../composition/runtime';
 import {toChartBar as candleToBar} from './chart-bars';
-import {useCompare, useSessionSeparators} from './chart-pane-hooks';
+import {
+  sessionBreakTimeZone,
+  syncedCrosshair,
+  useCompare,
+  useSessionSeparators,
+} from './chart-pane-hooks';
 import {ChartDataWindow, studyDataRows} from './data-window';
 import {runDrawingScript} from './drawing-scripts';
 import {pythonState} from './python-state';
@@ -698,6 +701,22 @@ export function ChartPane({
       }),
     [runtime, chartId]
   );
+  // The Layers menu names the zone session breaks are drawn in.
+  useEffect(() => {
+    runtime.chartCalendars.update(calendars =>
+      calendars[chartId] === calendarId
+        ? calendars
+        : {...calendars, [chartId]: calendarId}
+    );
+  }, [runtime, chartId, calendarId]);
+  useEffect(
+    () => () =>
+      void runtime.chartCalendars.update(calendars => {
+        const {[chartId]: _removed, ...rest} = calendars;
+        return rest;
+      }),
+    [runtime, chartId]
+  );
 
   // Drawings for this exact instrument.
   useEffect(() => {
@@ -707,7 +726,9 @@ export function ChartPane({
       workspace.workspace_id,
       runtime.tools
     );
-    const store = new DrawingStore(repository.load(instrumentId));
+    // Every chart of this instrument edits one live store.
+    const lease = runtime.drawing.shared.acquire(repository, instrumentId);
+    const store = lease.store;
     const palette = () => {
       const t = themeFromCss(cssVar);
       return {
@@ -756,7 +777,6 @@ export function ChartPane({
         }
       },
     });
-    const offAutosave = bindAutosave(store, repository, instrumentId);
     const offStore = store.subscribe(
       () => void runtime.drawing.revision.update(n => n + 1)
     );
@@ -770,7 +790,6 @@ export function ChartPane({
     runtime.drawing.revision.update(n => n + 1);
     return () => {
       offStore();
-      offAutosave();
       if (runtime.drawing.selection.get()?.chartId === chartId) {
         runtime.drawing.selection.set(null);
       }
@@ -785,6 +804,7 @@ export function ChartPane({
       if (runtime.drawing.stores.get(chartId) === store) {
         runtime.drawing.stores.delete(chartId);
       }
+      lease.release();
     };
   }, [port, instrumentId, timeframe, workspace.workspace_id, chartId, runtime]);
 
@@ -861,20 +881,21 @@ export function ChartPane({
       }
       runtime.crosshair.emit({
         sourceChartId: chartId,
+        instrumentId,
         point:
           point && point.timeMs != null && point.price != null
             ? {timeMs: point.timeMs, price: point.price}
             : null,
       });
     });
-    const offSync = runtime.crosshair.subscribe(({sourceChartId, point}) => {
+    const offSync = runtime.crosshair.subscribe(source => {
       if (
-        sourceChartId === chartId ||
+        source.sourceChartId === chartId ||
         !runtime.workspace.get().sync.crosshair
       ) {
         return;
       }
-      port.setCrosshair(point);
+      port.setCrosshair(syncedCrosshair(source, instrumentId));
     });
     const offMenu = port.on('contextMenu', event => {
       if (replayRef.current) return;
@@ -1025,7 +1046,7 @@ export function ChartPane({
     chart.session_separators === true,
     shownRef,
     timeframe,
-    calendar.continuous ? 'UTC' : calendar.timeZone
+    sessionBreakTimeZone(calendarId)
   );
   // Between sessions the status badge shows the next open instead.
   const countdown = barCountdown(timeframe, now, calendar);

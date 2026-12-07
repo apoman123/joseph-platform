@@ -66,7 +66,9 @@ Search matches names, categories and descriptions; with several categories a
 current chart (add one more than once to compare settings). Escape or the
 close button dismisses the picker and returns focus to the toolbar. Chart
 options list the chart's studies with show/hide and settings, plus Volume,
-Session breaks and Data window.
+Session breaks and Data window. Session breaks mark UTC days on 24x7 markets
+and each trading session in exchange time on stock exchanges; the toggle
+names the zone.
 
 ### Data badges
 
@@ -83,7 +85,7 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 
 ## Charts
 
-- **Instrument:** click the symbol. Tabs: *All*, *Crypto*, *Taiwan stocks*, *US stocks*, *Bonds & rates*. Search by symbol (`BTC`, `2330`) or name (`台積電`). Each result is one venue's contract: `binance:perp:BTCUSDT` and `hyperliquid:perp:BTC` differ. *Delayed 15 min*: the deployment gets delayed data. *No API key*: the data source (Alpaca for US stocks) is not configured, so charts stay empty.
+- **Instrument:** click the symbol. Tabs: *All*, *Crypto*, *FX, commodities & RWA*, *Taiwan stocks*, *US stocks*, *India stocks* (NSE, served by the Rust Market with Yahoo's delayed data), *Bonds & rates*. Search by symbol (`BTC`, `2330`) or name (`台積電`). Each result is one venue's contract: `binance:perp:BTCUSDT` and `hyperliquid:perp:BTC` differ. *Delayed 15 min*: the deployment gets delayed data. *No API key*: the data source (Alpaca for US stocks) is not configured, so charts stay empty.
 - **Style and scale:** candles, bars, line, area, Heikin Ashi (display only, never used for signals); linear, logarithmic, percent. Hover over the right price scale and scroll to zoom prices vertically.
 - **Compare** up to 3 instruments on a left percentage axis.
 - **Bar replay:** click *Bar replay*, then a bar (or *Start 100 bars back*); step or play at 1–10 bars/s. Later bars are hidden, studies show values up to the cursor bar and trading from that chart is off. *Back to live* ends it.
@@ -129,7 +131,7 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 
 - Click each point in order (drag for the brush); a polyline ends with a double-click or Esc. The **Objects** tab lists drawings and pattern ratios.
 - The **style bar** sets colour, width, line style, fill, extend, text, inputs, z-order, lock, hide and delete. *Magnet* snaps to OHLC (hold Ctrl to invert).
-- Drawings are saved per instrument by time and price; drawings of a removed tool are kept as unsupported.
+- Drawings are saved per instrument by time and price, in this browser and per workspace; drawings of a removed tool are kept as unsupported. Every chart of an instrument shows the same drawings live, also in pop-out windows and other tabs, and an edit made on one chart never overwrites another's.
 - **Engine studies** are computed by the engine, never the browser. *Anchored VWAP*: click one bar; *Band 1–3* add 0.5σ–3σ bands. *Regression channel*: click the first and last bar; *Deviations* 1σ–3σ, *Pearson's R*. They run the built-in *VWAP* and *Linear Regression Channel* scripts from the anchor bar, update on anchor moves and bar closes, follow replay and accept anchors up to 5,000 bars back; a farther anchor shows a notice instead of values drawn from the wrong bar.
 
 ## Indicators
@@ -193,7 +195,7 @@ An activation evaluates bars that close after it was created or resumed, never h
 
 ## Backtests
 
-*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars, with initial equity, commission and slippage. Orders fill at the next bar's open with adverse slippage and per-fill fees; the built-ins exit at the next open after a bar trades through their stop or target. It reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade, and marks entries and exits on the chart. Live activations use the same simulator. DEMO results are labelled sample data.
+*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars, with the tab's *Properties*: initial capital, commission and slippage in basis points per fill (10,000, 0 and 0 unless you change them). Orders fill at the next bar's open with adverse slippage and per-fill fees; the built-ins exit at the next open after a bar trades through their stop or target. It reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade, and marks entries and exits on the chart. Live activations use the same simulator. DEMO results are labelled sample data.
 
 ## Trading
 
@@ -204,7 +206,7 @@ The *Accounts* tab shows each account's connection, modes, equity and settled/un
 ### Order ticket
 
 1. Choose the account and mode: **Paper**, **Shadow** (records only) or **Live**.
-2. Set side, type (*Market*, *Limit*, *Stop*), quantity (or *Size from risk*), leverage, reduce-only, SL and TP.
+2. Set side, type (*Market*, *Limit*, *Stop*, or *Stop limit*, whose trigger price arms a limit order; the ticket lists only the types the account accepts), quantity (or *Size from risk*), leverage, reduce-only, SL and TP.
 3. **Preview** shows rounded values, notional, fee, margin or cash, slippage, whether the stop is venue-native or software-managed, and every risk check.
 4. Confirm with the button naming the exact action. Any edit invalidates the preview; a double-click sends once.
 
@@ -232,7 +234,7 @@ Nothing in the browser enables live trading. The engine checks every order again
 
 ## Workspaces and pop-outs
 
-- **Layout:** one chart, two side by side or stacked, four or eight; *Sync* crosshair, instrument, timeframe and viewport.
+- **Layout:** one chart, two side by side or stacked, four or eight; *Sync* crosshair, instrument, timeframe and viewport. A synced crosshair shows the price line only on charts of the same instrument; other charts show the time.
 - The workspace autosaves in the browser. ⌘K → *Export workspace as JSON* saves layout, chart settings and every instrument's drawings; *Import a workspace from a JSON file* (≤2 MB) replaces the layout and the drawings of instruments in the file. *Copy workspace share link* carries no drawings or account data.
 - **Chart templates** save style, scale, volume, studies and session breaks, never the instrument.
 - **Pop-outs:** the window button opens a chart or the Market, Watchlist, Screener or Alerts panel in another window, which stays in sync with the main one. Closing it or *Bring back* docks it, as does a window that stops responding. Pop-outs survive a reload; after a browser restart, *Restore pop-outs* reopens them (one per click unless pop-ups are allowed) or *Keep here* docks them. Every window keeps the trading guards (Paper by default, no orders from replay).
@@ -260,7 +262,7 @@ Default keys (the settings list all of them):
 | Alt ← → ↑ ↓ | Focus the chart in that direction |
 | ⌘ Alt H | Hide or show all drawings |
 | Alt W | Add the chart's symbol to the watchlist |
-| Alt 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed) |
+| Alt ⇧ 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed; Alt 1–9 are kept for workspaces, as in TradingView) |
 | Alt B / Alt N | Buy / sell ticket (fixed) |
 | Alt 0 / Alt K | Fit all bars / replay (fixed) |
 
