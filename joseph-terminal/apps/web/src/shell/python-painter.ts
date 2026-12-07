@@ -51,6 +51,26 @@ function text(value: unknown): string {
     : '';
 }
 
+/** Most table rows painted (the engine's `joseph_script.TABLE_MAX_ROWS`). */
+export const TABLE_MAX_ROWS = 20;
+
+/** Most cells per table row (`joseph_script.TABLE_MAX_COLUMNS`). */
+export const TABLE_MAX_COLUMNS = 16;
+
+/**
+ * Reads the bounded cells of an untrusted table visual.
+ * @param rows Declared `rows`.
+ * @return At most `TABLE_MAX_ROWS` rows of `TABLE_MAX_COLUMNS` cells, as
+ *     plain text; non-array rows are skipped.
+ */
+export function tableCells(rows: unknown): string[][] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .slice(0, TABLE_MAX_ROWS)
+    .filter((row): row is unknown[] => Array.isArray(row))
+    .map(row => row.slice(0, TABLE_MAX_COLUMNS).map(cell => text(cell)));
+}
+
 /**
  * Paints one declarative drawing using the pane's native coordinate transform.
  * @param ctx Canvas context already clipped to the current pane.
@@ -83,10 +103,8 @@ function paintVisual(
   );
   if (kind === 'table') {
     if (!Array.isArray(d.rows)) return;
-    const rows = d.rows
-      .slice(0, 20)
-      .filter((row): row is unknown[] => Array.isArray(row));
-    const columns = Math.min(10, Math.max(1, ...rows.map(row => row.length)));
+    const rows = tableCells(d.rows);
+    const columns = Math.max(1, ...rows.map(row => row.length));
     const width = Math.min(transform.width, columns * 100);
     const height = rows.length * 21;
     const position = text(d.position);
@@ -106,17 +124,15 @@ function paintVisual(
     ctx.font = '11px monospace';
     rows.forEach(
       (row, r) =>
-        void row
-          .slice(0, 10)
-          .forEach(
-            (cell, c) =>
-              void ctx.fillText(
-                text(cell),
-                left + (c * width) / columns + 4,
-                top + r * 21 + 14,
-                width / columns - 8
-              )
-          )
+        void row.forEach(
+          (cell, c) =>
+            void ctx.fillText(
+              cell,
+              left + (c * width) / columns + 4,
+              top + r * 21 + 14,
+              width / columns - 8
+            )
+        )
     );
     return;
   }

@@ -230,6 +230,14 @@ class Library(Script, abc.ABC):
         ...
 
 
+TABLE_MAX_ROWS = 20
+"""Most rows of a ``ctx.table``, header included."""
+
+TABLE_MAX_COLUMNS = 16
+"""Most cells per ``ctx.table`` row; a year of months plus a label and a
+total fits."""
+
+
 FILTER_METRICS: tuple[str, ...] = ("order_book", "open_interest", "funding")
 """Market data a filter may declare in ``Filter.METRICS``.
 

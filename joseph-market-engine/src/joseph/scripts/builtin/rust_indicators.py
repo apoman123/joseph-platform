@@ -275,7 +275,13 @@ def draw(ctx: worker.Context, key: str, drawing: Mapping[str, Any]) -> None:
         )
     elif kind == "table":
         rows = [list(drawing["header"]), *drawing["rows"]]
-        ctx.table(key, [row[:10] for row in rows[:20]])
+        ctx.table(
+            key,
+            [
+                row[: joseph_script.TABLE_MAX_COLUMNS]
+                for row in rows[: joseph_script.TABLE_MAX_ROWS]
+            ],
+        )
     elif kind == "profile":
         draw_profile(ctx, key, drawing)
 

@@ -747,7 +747,8 @@ class Context:
 
         Args:
             name: Stable table id, reused to update its contents.
-            rows: At most twenty rows of ten plain-text cells each.
+            rows: At most ``joseph_script.TABLE_MAX_ROWS`` rows of
+                ``joseph_script.TABLE_MAX_COLUMNS`` plain-text cells each.
             position: One of nine top/middle/bottom and left/center/right
                 anchors.
             color: Hex text color.
@@ -759,8 +760,13 @@ class Context:
         Raises:
             ValueError: If the table dimensions exceed supported bounds.
         """
-        if len(rows) > 20 or any(len(row) > 10 for row in rows):
-            raise ValueError("tables support twenty rows and ten columns")
+        if len(rows) > joseph_script.TABLE_MAX_ROWS or any(
+            len(row) > joseph_script.TABLE_MAX_COLUMNS for row in rows
+        ):
+            raise ValueError(
+                f"tables support {joseph_script.TABLE_MAX_ROWS} rows and "
+                f"{joseph_script.TABLE_MAX_COLUMNS} columns"
+            )
         cells = [[str(cell)[:120] for cell in row] for row in rows]
         return self.visual(
             "table",
