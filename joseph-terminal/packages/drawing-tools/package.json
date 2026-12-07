@@ -15,6 +15,6 @@
   "dependencies": {
     "@joseph/contracts": "workspace:*",
     "@joseph/drawing-core": "workspace:*",
-    "lightweight-charts-drawing": "0.6.2"
+    "lightweight-charts-drawing": "0.11.2"
   }
 }
