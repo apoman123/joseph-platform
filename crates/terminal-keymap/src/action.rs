@@ -1266,4 +1266,38 @@ mod tests {
         let category_ids: BTreeSet<_> = Category::ALL.iter().map(|c| c.id()).collect();
         assert_eq!(category_ids.len(), Category::ALL.len());
     }
+
+    /// Checks that Alt with a digit switches workspaces, as in OpenTern and
+    /// TradingView, and that no default takes Alt Shift 1, 2, 4 or 8: the
+    /// Web Terminal's fixed grid layout keys (`TERMINAL_HOTKEYS` in
+    /// `joseph-terminal/packages/terminal-shell/src/keymap.ts`).
+    #[test]
+    fn alt_digits_are_workspaces_and_alt_shift_digits_stay_free() {
+        let digits = [
+            Key::Digit1,
+            Key::Digit2,
+            Key::Digit3,
+            Key::Digit4,
+            Key::Digit5,
+            Key::Digit6,
+            Key::Digit7,
+            Key::Digit8,
+            Key::Digit9,
+        ];
+        for (number, key) in (1..=9).zip(digits) {
+            let owner = ActionId::ALL
+                .iter()
+                .find(|action| action.default_chord() == alt(key))
+                .copied();
+            assert_eq!(owner, ActionId::workspace(number), "Alt {number}");
+        }
+        for key in [Key::Digit1, Key::Digit2, Key::Digit4, Key::Digit8] {
+            assert!(
+                ActionId::ALL
+                    .iter()
+                    .all(|action| action.default_chord() != alt_shift(key)),
+                "Alt Shift {key:?}"
+            );
+        }
+    }
 }

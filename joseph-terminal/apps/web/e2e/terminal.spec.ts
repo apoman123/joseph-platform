@@ -170,6 +170,26 @@ test('shows four synced charts and restores the layout after reload', async ({
   await expect(page.locator('[data-testid^="chart-pane-"]')).toHaveCount(4);
 });
 
+test('switches grid layouts with Alt Shift digits, leaving Alt digits to workspaces', async ({
+  page,
+}) => {
+  await openTerminal(page);
+  const panes = page.locator('[data-testid^="chart-pane-"]');
+  await expect(panes).toHaveCount(1);
+  await page.getByTestId('chart-canvas').first().click();
+  await page.keyboard.press('Alt+Shift+4');
+  await expect(panes).toHaveCount(4);
+  // Alt 2 is the second workspace's key, not a layout.
+  await page.keyboard.press('Alt+2');
+  await expect(panes).toHaveCount(4);
+  await page.keyboard.press('Alt+Shift+2');
+  await expect(panes).toHaveCount(2);
+  await page.keyboard.press('Alt+PageDown');
+  await expect(panes).toHaveCount(2);
+  await page.keyboard.press('Alt+Shift+1');
+  await expect(panes).toHaveCount(1);
+});
+
 test('toggles the daylight theme', async ({page}) => {
   await openTerminal(page);
   await page.getByTestId('theme-toggle').click();

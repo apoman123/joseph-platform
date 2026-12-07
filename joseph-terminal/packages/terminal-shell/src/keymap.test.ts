@@ -191,7 +191,11 @@ describe('Terminal bindings', () => {
     expect(DEFAULT_HOTKEYS['mod+y']).toBe('drawing.redo');
     expect(DEFAULT_HOTKEYS['shift+mod+z']).toBe('drawing.redo');
     expect(DEFAULT_HOTKEYS['mod+k']).toBe('palette.open');
-    expect(DEFAULT_HOTKEYS['alt+1']).toBe('layout.1');
+    // Alt 1 to 9 are the workspace keys; the grid layouts use Alt Shift.
+    expect(DEFAULT_HOTKEYS['alt+1']).toBeUndefined();
+    expect(DEFAULT_HOTKEYS['shift+alt+1']).toBe('layout.1');
+    expect(DEFAULT_HOTKEYS['shift+alt+8']).toBe('layout.8');
+    expect(DEFAULT_HOTKEYS['alt+pagedown']).toBe('layout.next');
     // Unavailable actions bind nothing (Alt+Shift+M is the Measure action).
     expect(DEFAULT_HOTKEYS['shift+alt+m']).toBeUndefined();
     expect(DEFAULT_HOTKEYS['mod+t']).toBeUndefined();
@@ -199,8 +203,17 @@ describe('Terminal bindings', () => {
 
   it('keeps the fixed Terminal keys clear of the default shortcuts', () => {
     const bindings = keymapCommandBindings(resolveKeymap({}));
+    // Every action of the contract counts, also those the Terminal cannot
+    // run yet (workspaces): wiring one must not take a fixed key's chord.
+    const defaults = new Set(
+      DEFAULT_KEYMAP.actions.flatMap(action => [
+        action.combo,
+        action.webAlternative?.combo ?? null,
+      ])
+    );
     for (const combo of Object.keys(TERMINAL_HOTKEYS)) {
       expect(bindings.has(combo)).toBe(false);
+      expect(defaults.has(combo), combo).toBe(false);
     }
   });
 

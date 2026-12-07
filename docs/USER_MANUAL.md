@@ -262,7 +262,7 @@ Default keys (the settings list all of them):
 | Alt ← → ↑ ↓ | Focus the chart in that direction |
 | ⌘ Alt H | Hide or show all drawings |
 | Alt W | Add the chart's symbol to the watchlist |
-| Alt 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed) |
+| Alt ⇧ 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed; Alt 1–9 are kept for workspaces, as in TradingView) |
 | Alt B / Alt N | Buy / sell ticket (fixed) |
 | Alt 0 / Alt K | Fit all bars / replay (fixed) |
 
