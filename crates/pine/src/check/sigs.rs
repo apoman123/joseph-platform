@@ -70,7 +70,17 @@ pub(crate) struct Sigs {
 pub(crate) fn sigs() -> &'static Sigs {
     /// The parsed table.
     static SIGS: OnceLock<Sigs> = OnceLock::new();
-    SIGS.get_or_init(|| parse(include_str!("v6.sigs")))
+    SIGS.get_or_init(|| {
+        let mut s = parse(include_str!("v6.sigs"));
+        // The reference data marks `nz()`'s replacement as required, but
+        // `nz(x)` is documented and common.
+        for o in s.funcs.get_mut("nz").into_iter().flatten() {
+            if let Some(p) = o.params.get_mut(1) {
+                p.optional = true;
+            }
+        }
+        s
+    })
 }
 
 /// Parses one accepted type (`int@S`, `array<>@-`, `<elem>@S`).

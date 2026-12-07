@@ -2148,6 +2148,52 @@ fn varip_survives_ticks() {
     assert_eq!(at(&inst, 4), [5.0, 5.0, 5.0]);
 }
 
+/// Checks `once`: its block runs the first time its condition holds, and
+/// never again after that happens on a closed bar.
+#[test]
+fn once_runs_its_block_once() {
+    let v = run(
+        "var int n = 0\nonce close > 0\n    n += 1\nonce bar_index == 2\n    n += 10\nf() =>\n    var int k = 0\n    once\n        k += 1\n    k\nplot(n)\nplot(f())",
+        5,
+    );
+    assert_eq!(v[0], [1.0, 1.0, 11.0, 11.0, 11.0]);
+    assert_eq!(v[1], [1.0; 5]);
+}
+
+/// Checks `once` on the realtime bar: rollback re-arms it on every tick
+/// until the bar closes, as TradingView documents.
+#[test]
+fn once_rearms_until_the_bar_closes() {
+    let s = load(
+        6,
+        "varip int fires = 0\nonce\n    fires += 1\nplot(fires)",
+        Env::default(),
+    );
+    let mut inst = s.instance(&Inputs::default());
+    let b = hours(3);
+    inst.recompute(&b[..1], H1, true);
+    assert_eq!(inst.output().plots[0][0], 1.0);
+    inst.update(&b[..1], H1, true);
+    assert_eq!(inst.output().plots[0][0], 2.0);
+    // Bar 0 closes (one more run that fires and sticks), bar 1 starts.
+    inst.update(&b[..2], H1, true);
+    assert_eq!(inst.output().plots[0][0], 3.0);
+    assert_eq!(inst.output().plots[0][1], 3.0);
+}
+
+/// Checks that an input inside an `if` or `switch` value takes its title
+/// from the variable, as one written directly does.
+#[test]
+fn inputs_inside_conditional_values_get_titles() {
+    let s = load(
+        6,
+        "len = switch\n    close > 0 => input.int(5)\n    => 3\nsrc = if close > 0\n    input.source(close)\nelse\n    open\nplot(len + src)",
+        Env::default(),
+    );
+    let titles: Vec<&str> = s.meta().inputs.iter().map(|i| i.title.as_str()).collect();
+    assert_eq!(titles, ["len", "src"]);
+}
+
 /// Checks that slicing a slice 50,000 times stays correct and cheap.
 #[test]
 fn slices_of_slices() {

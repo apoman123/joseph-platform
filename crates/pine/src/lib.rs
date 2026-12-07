@@ -460,13 +460,19 @@ fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
         (None, compiled) => compiled?,
         (Some(c), Ok(_)) => return Err(Error::at_span(c.span, c.message.clone())),
         // Both found something: the compiler's name and shape errors win
-        // on the same line, otherwise the first in the source.
+        // on the same line, otherwise the first in the source. The
+        // checker words qualifier errors as TradingView does.
         (Some(c), Err(e)) => {
-            return Err(if e.line > 0 && e.line <= c.span.line as usize {
-                e
-            } else {
-                Error::at_span(c.span, c.message.clone())
-            });
+            let qualifier = e.message.contains("must be a constant")
+                || e.message.contains("must be a fixed expression");
+            let line = c.span.line as usize;
+            return Err(
+                if e.line > 0 && (e.line < line || (e.line == line && !qualifier)) {
+                    e
+                } else {
+                    Error::at_span(c.span, c.message.clone())
+                },
+            );
         }
     };
     if prog.kind == Kind::Strategy {
