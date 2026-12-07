@@ -86,29 +86,21 @@ def error_body(
     }
 
 
-async def _domain_handler(
-    request: fastapi.Request, exc: Exception
-) -> responses.JSONResponse:
-    """Renders a ``JosephError`` as its contract ``ErrorResponse``.
+def domain_body(exc: errors.JosephError, trace_id: str) -> dict[str, object]:
+    """Builds the contract ``ErrorResponse`` body of a domain error.
 
-    The status comes from ``STATUS_BY_CODE`` (400 for an unlisted code). An
-    error with an ``issues`` list (``StrategyValidationError``) fills
+    An error with an ``issues`` list (``StrategyValidationError``) fills
     ``field_errors`` from its ``path`` and ``message`` entries. A
     ``ScriptError`` adds its ``diagnostics`` and ``console``.
 
     Args:
-        request: Request that raised the error.
-        exc: The raised error; always a ``JosephError``.
+        exc: The domain error.
+        trace_id: Request trace id.
 
     Returns:
-        JSON error response.
+        JSON-compatible body.
     """
-    if not isinstance(exc, errors.JosephError):
-        raise AssertionError("registered for JosephError only")
-    status = STATUS_BY_CODE.get(exc.code, 400)
-    body = error_body(
-        exc.code, exc.message, trace_id_of(request), retryable=exc.retryable
-    )
+    body = error_body(exc.code, exc.message, trace_id, retryable=exc.retryable)
     issues = getattr(exc, "issues", None)
     if isinstance(issues, list):
         body["field_errors"] = [
@@ -119,7 +111,30 @@ async def _domain_handler(
     if isinstance(exc, errors.ScriptError):
         body["diagnostics"] = exc.diagnostics
         body["console"] = exc.console
-    return responses.JSONResponse(status_code=status, content=body)
+    return body
+
+
+async def _domain_handler(
+    request: fastapi.Request, exc: Exception
+) -> responses.JSONResponse:
+    """Renders a ``JosephError`` as its contract ``ErrorResponse``.
+
+    The status comes from ``STATUS_BY_CODE`` (400 for an unlisted code) and
+    the body from ``domain_body``.
+
+    Args:
+        request: Request that raised the error.
+        exc: The raised error; always a ``JosephError``.
+
+    Returns:
+        JSON error response.
+    """
+    if not isinstance(exc, errors.JosephError):
+        raise AssertionError("registered for JosephError only")
+    return responses.JSONResponse(
+        status_code=STATUS_BY_CODE.get(exc.code, 400),
+        content=domain_body(exc, trace_id_of(request)),
+    )
 
 
 async def _validation_handler(

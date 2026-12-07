@@ -134,6 +134,8 @@ struct Checked {
     script: Value,
     /// `validate_source`'s message, if the source is invalid.
     source_error: Option<String>,
+    /// The error's diagnostics, when it is a script source error.
+    source_diagnostics: Option<Vec<Value>>,
 }
 
 /// Returns the FastAPI request validation error of the worker's `errors`.
@@ -170,6 +172,7 @@ async fn check(host: &ScriptsHost, body: &[u8]) -> Result<Checked, V1Error> {
         script_json,
         script,
         source_error: checked["source_error"].as_str().map(str::to_owned),
+        source_diagnostics: checked["source_diagnostics"].as_array().cloned(),
     })
 }
 
@@ -240,7 +243,10 @@ async fn validate_checked(
     checked: &Checked,
 ) -> Result<(), V1Error> {
     if let Some(message) = &checked.source_error {
-        return Err(V1Error::validation(message.clone()));
+        return Err(match &checked.source_diagnostics {
+            Some(diagnostics) => V1Error::script(message.clone(), diagnostics.clone(), Value::Null),
+            None => V1Error::validation(message.clone()),
+        });
     }
     bundle(
         host,
@@ -352,6 +358,7 @@ fn reparse(reply: Value) -> Result<Checked, V1Error> {
         script_json,
         script,
         source_error: None,
+        source_diagnostics: None,
     })
 }
 
@@ -517,6 +524,7 @@ pub async fn import(
                     script_json: text.to_owned(),
                     script,
                     source_error: None,
+                    source_diagnostics: None,
                 };
                 ready.push((failed, checked));
             }

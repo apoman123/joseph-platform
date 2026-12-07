@@ -1,0 +1,88 @@
+{
+  "schema": "common.schema.json",
+  "definition": "ErrorResponse",
+  "valid": [
+    {
+      "code": "VALIDATION_FAILED",
+      "message": "invalid Python source at line 5: expected ':'",
+      "trace_id": "0193f0a0-0000-7000-8000-000000000001",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "message": "invalid Python source at line 5: expected ':'",
+          "line": 5,
+          "column": 26,
+          "end_line": 5,
+          "end_column": 27,
+          "code": "SyntaxError"
+        }
+      ],
+      "console": null
+    },
+    {
+      "code": "VALIDATION_FAILED",
+      "message": "ValueError: third bar",
+      "trace_id": "0193f0a0-0000-7000-8000-000000000002",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "message": "ValueError: third bar",
+          "line": 8,
+          "column": 13
+        }
+      ],
+      "console": {"lines": ["bar 0", "bar 1", "bar 2"], "truncated": false}
+    },
+    {
+      "code": "NOT_FOUND",
+      "message": "script not found",
+      "trace_id": "0193f0a0-0000-7000-8000-000000000003",
+      "retryable": false,
+      "field_errors": []
+    }
+  ],
+  "invalid": [
+    {
+      "code": "VALIDATION_FAILED",
+      "message": "line zero",
+      "trace_id": "t",
+      "retryable": false,
+      "field_errors": [],
+      "diagnostics": [
+        {"severity": "error", "message": "line zero", "line": 0, "column": 1}
+      ]
+    },
+    {
+      "code": "VALIDATION_FAILED",
+      "message": "unknown severity",
+      "trace_id": "t",
+      "retryable": false,
+      "field_errors": [],
+      "diagnostics": [
+        {"severity": "fatal", "message": "x", "line": 1, "column": 1}
+      ]
+    },
+    {
+      "code": "VALIDATION_FAILED",
+      "message": "missing column",
+      "trace_id": "t",
+      "retryable": false,
+      "field_errors": [],
+      "diagnostics": [{"severity": "error", "message": "x", "line": 1}]
+    },
+    {
+      "code": "VALIDATION_FAILED",
+      "message": "console without truncated",
+      "trace_id": "t",
+      "retryable": false,
+      "field_errors": [],
+      "console": {"lines": ["x"]}
+    }
+  ]
+}

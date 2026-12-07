@@ -1,0 +1,673 @@
+{
+  "cases": [
+    {
+      "name": "runtime-error",
+      "output": "{\"ok\": false, \"error\": \"ValueError: third bar \\u00fc\", \"diagnostics\": [{\"severity\": \"error\", \"message\": \"ValueError: third bar \\u00fc\", \"line\": 8, \"column\": 13, \"end_line\": 8, \"end_column\": 44, \"code\": \"ValueError\"}], \"console\": {\"lines\": [\"bar 0\", \"bar 1\", \"bar 2\"], \"truncated\": false}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "ValueError: third bar ü",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [
+            {
+              "severity": "error",
+              "message": "ValueError: third bar ü",
+              "line": 8,
+              "column": 13,
+              "end_line": 8,
+              "end_column": 44,
+              "code": "ValueError"
+            }
+          ],
+          "console": {
+            "lines": [
+              "bar 0",
+              "bar 1",
+              "bar 2"
+            ],
+            "truncated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "sdk-error",
+      "output": "{\"ok\": false, \"error\": \"ValueError: length must be an integer between 1 and 2000\", \"diagnostics\": [{\"severity\": \"error\", \"message\": \"ValueError: length must be an integer between 1 and 2000\", \"line\": 6, \"column\": 23, \"end_line\": 6, \"end_column\": 41, \"code\": \"ValueError\"}], \"console\": {\"lines\": [], \"truncated\": false}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "ValueError: length must be an integer between 1 and 2000",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [
+            {
+              "severity": "error",
+              "message": "ValueError: length must be an integer between 1 and 2000",
+              "line": 6,
+              "column": 23,
+              "end_line": 6,
+              "end_column": 41,
+              "code": "ValueError"
+            }
+          ],
+          "console": {
+            "lines": [],
+            "truncated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "entry-error",
+      "output": "{\"ok\": false, \"error\": \"ValueError: Filter.matches must return a boolean\", \"diagnostics\": [{\"severity\": \"error\", \"message\": \"ValueError: Filter.matches must return a boolean\", \"line\": 5, \"column\": 1, \"end_line\": null, \"end_column\": null, \"code\": \"ValueError\"}], \"console\": {\"lines\": [], \"truncated\": false}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "ValueError: Filter.matches must return a boolean",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [
+            {
+              "severity": "error",
+              "message": "ValueError: Filter.matches must return a boolean",
+              "line": 5,
+              "column": 1,
+              "end_line": null,
+              "end_column": null,
+              "code": "ValueError"
+            }
+          ],
+          "console": {
+            "lines": [],
+            "truncated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "compile-error",
+      "output": "{\"ok\": false, \"error\": \"SyntaxError: '(' was never closed (probe.py, line 1)\", \"diagnostics\": [{\"severity\": \"error\", \"message\": \"SyntaxError: '(' was never closed (probe.py, line 1)\", \"line\": 1, \"column\": 5, \"end_line\": null, \"end_column\": null, \"code\": \"SyntaxError\"}], \"console\": {\"lines\": [], \"truncated\": false}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "SyntaxError: '(' was never closed (probe.py, line 1)",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [
+            {
+              "severity": "error",
+              "message": "SyntaxError: '(' was never closed (probe.py, line 1)",
+              "line": 1,
+              "column": 5,
+              "end_line": null,
+              "end_column": null,
+              "code": "SyntaxError"
+            }
+          ],
+          "console": {
+            "lines": [],
+            "truncated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "printing",
+      "output": "{\"ok\": true, \"result\": {\"plots\": [{\"name\": \"Close\", \"points\": [{\"time_ms\": 0, \"value\": 1.5, \"color\": \"#5cb8e6\"}, {\"time_ms\": 60000, \"value\": 2.5, \"color\": \"#5cb8e6\"}, {\"time_ms\": 120000, \"value\": 3.5, \"color\": \"#5cb8e6\"}]}], \"fills\": [], \"orders\": [], \"position_size\": 0.0, \"matched\": null, \"alerts\": [], \"visuals\": [], \"bar_visuals\": [], \"plot_styles\": {\"Close\": {\"color\": \"#5cb8e6\", \"style\": \"line\", \"width\": 2, \"offset\": 0}}, \"equity_curve\": [], \"metrics\": {\"initial_equity\": 10000.0, \"final_equity\": 10000.0, \"net_profit\": 0.0, \"return_pct\": 0.0, \"max_drawdown_pct\": 0.0, \"fill_count\": 0, \"fees\": 0, \"unfilled_intents\": 0, \"rejected_orders\": 0}, \"console\": {\"lines\": [\"close 1.5\", \"close 2.5\", \"close 3.5\"], \"truncated\": false}}}",
+      "status": 0,
+      "expected": {
+        "result": {
+          "plots": [
+            {
+              "name": "Close",
+              "points": [
+                {
+                  "time_ms": 0,
+                  "value": 1.5,
+                  "color": "#5cb8e6"
+                },
+                {
+                  "time_ms": 60000,
+                  "value": 2.5,
+                  "color": "#5cb8e6"
+                },
+                {
+                  "time_ms": 120000,
+                  "value": 3.5,
+                  "color": "#5cb8e6"
+                }
+              ]
+            }
+          ],
+          "fills": [],
+          "orders": [],
+          "position_size": 0.0,
+          "matched": null,
+          "alerts": [],
+          "visuals": [],
+          "bar_visuals": [],
+          "plot_styles": {
+            "Close": {
+              "color": "#5cb8e6",
+              "style": "line",
+              "width": 2,
+              "offset": 0
+            }
+          },
+          "equity_curve": [],
+          "metrics": {
+            "initial_equity": 10000.0,
+            "final_equity": 10000.0,
+            "net_profit": 0.0,
+            "return_pct": 0.0,
+            "max_drawdown_pct": 0.0,
+            "fill_count": 0,
+            "fees": 0,
+            "unfilled_intents": 0,
+            "rejected_orders": 0
+          },
+          "console": {
+            "lines": [
+              "close 1.5",
+              "close 2.5",
+              "close 3.5"
+            ],
+            "truncated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "console-limits",
+      "output": "{\"ok\": true, \"result\": {\"plots\": [], \"fills\": [], \"orders\": [], \"position_size\": 0.0, \"matched\": null, \"alerts\": [], \"visuals\": [], \"bar_visuals\": [], \"plot_styles\": {}, \"equity_curve\": [], \"metrics\": {\"initial_equity\": 10000.0, \"final_equity\": 10000.0, \"net_profit\": 0.0, \"return_pct\": 0.0, \"max_drawdown_pct\": 0.0, \"fill_count\": 0, \"fees\": 0, \"unfilled_intents\": 0, \"rejected_orders\": 0}, \"console\": {\"lines\": [\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"], \"truncated\": true}}}",
+      "status": 0,
+      "expected": {
+        "result": {
+          "plots": [],
+          "fills": [],
+          "orders": [],
+          "position_size": 0.0,
+          "matched": null,
+          "alerts": [],
+          "visuals": [],
+          "bar_visuals": [],
+          "plot_styles": {},
+          "equity_curve": [],
+          "metrics": {
+            "initial_equity": 10000.0,
+            "final_equity": 10000.0,
+            "net_profit": 0.0,
+            "return_pct": 0.0,
+            "max_drawdown_pct": 0.0,
+            "fill_count": 0,
+            "fees": 0,
+            "unfilled_intents": 0,
+            "rejected_orders": 0
+          },
+          "console": {
+            "lines": [
+              "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+            ],
+            "truncated": true
+          }
+        }
+      }
+    },
+    {
+      "name": "filtered-diagnostics",
+      "output": "{\"ok\": false, \"error\": \"ValueError: boom\", \"diagnostics\": [{\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 3, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 0, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": true, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 3, \"column\": 1.0}, {\"severity\": \"fatal\", \"message\": \"ValueError: boom\", \"line\": 3, \"column\": 2}, {\"severity\": \"error\", \"message\": \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\", \"line\": 3, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 3, \"column\": 2, \"code\": \"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 3, \"column\": 2, \"end_line\": 0}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 3, \"column\": 2, \"extra\": 1}, {\"message\": \"ValueError: boom\", \"line\": 3}, \"text\", {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 4, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 5, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 6, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 7, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 8, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 9, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 10, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 11, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 12, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 13, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 14, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 15, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 16, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 17, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 18, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 19, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 20, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 21, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 22, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 23, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 24, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 25, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 26, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 27, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 28, \"column\": 2}, {\"severity\": \"error\", \"message\": \"ValueError: boom\", \"line\": 29, \"column\": 2}], \"console\": {\"lines\": [\"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\"], \"truncated\": false}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "ValueError: boom",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 3,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 4,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 5,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 6,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 7,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 8,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 9,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 10,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 11,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 12,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 13,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 14,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 15,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 16,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 17,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 18,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 19,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 20,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 21,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            },
+            {
+              "severity": "error",
+              "message": "ValueError: boom",
+              "line": 22,
+              "column": 2,
+              "end_line": null,
+              "end_column": null,
+              "code": null
+            }
+          ],
+          "console": null
+        }
+      }
+    },
+    {
+      "name": "bad-console-line",
+      "output": "{\"ok\": false, \"error\": \"E\", \"diagnostics\": [], \"console\": {\"lines\": [\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"], \"truncated\": true}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "E",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [],
+          "console": null
+        }
+      }
+    },
+    {
+      "name": "console-extra-field",
+      "output": "{\"ok\": false, \"error\": \"E\", \"diagnostics\": [], \"console\": {\"lines\": [], \"truncated\": false, \"more\": 1}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "E",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [],
+          "console": null
+        }
+      }
+    },
+    {
+      "name": "diagnostics-not-a-list",
+      "output": "{\"ok\": false, \"error\": \"E\", \"diagnostics\": {\"a\": 1}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "E",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "old-worker-error",
+      "output": "{\"ok\": false, \"error\": \"ValueError: boom\"}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "ValueError: boom",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "non-text-error",
+      "output": "{\"ok\": false, \"error\": {\"a\": 1}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script execution failed",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "null-error",
+      "output": "{\"ok\": false, \"error\": null, \"diagnostics\": []}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script execution failed",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null,
+          "diagnostics": [],
+          "console": null
+        }
+      }
+    },
+    {
+      "name": "long-error",
+      "output": "{\"ok\": false, \"error\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "ok-but-failed-status",
+      "output": "{\"ok\": true, \"result\": {}}",
+      "status": 1,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script execution failed",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "ok-not-boolean",
+      "output": "{\"ok\": 1, \"result\": {}}",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script execution failed",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "result-not-object",
+      "output": "{\"ok\": true, \"result\": []}",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script returned an invalid result",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "not-an-object",
+      "output": "[1, 2]",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "invalid script output",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "not-json",
+      "output": "plain text",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script produced malformed output",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "nan-constant",
+      "output": "{\"ok\": true, \"result\": {\"x\": NaN}}",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script produced malformed output",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "lone-surrogate",
+      "output": "{\"ok\": true, \"result\": {\"x\": \"\\ud800\"}}",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script produced malformed output",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "output": "",
+      "status": 0,
+      "expected": {
+        "status": 422,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "script stopped or exceeded its output/memory limit",
+          "retryable": false,
+          "field_errors": [],
+          "source_status": null
+        }
+      }
+    },
+    {
+      "name": "success",
+      "output": "{\"ok\": true, \"result\": {\"console\": {\"lines\": [], \"truncated\": false}}}",
+      "status": 0,
+      "expected": {
+        "result": {
+          "console": {
+            "lines": [],
+            "truncated": false
+          }
+        }
+      }
+    }
+  ]
+}

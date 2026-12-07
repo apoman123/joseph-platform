@@ -263,6 +263,41 @@ fn error_kind(err: &RunError) -> &'static str {
     }
 }
 
+/// Returns the diagnostic of a failure `message` that reports a guest
+/// panic in the script's own sources, such as `... panicked at
+/// src/lib.rs:12:5:` followed by the panic message, or None.
+///
+/// Only a relative `.rs` location counts, which is how rustc names the
+/// script crate's own files (`src/lib.rs`, or `<member>/src/lib.rs` in a
+/// workspace); the standard library and registry dependencies have
+/// absolute paths and no script line. The diagnostic's message is
+/// `message` itself, so the error's single message repeats it.
+pub fn panic_diagnostic(message: &str) -> Option<Value> {
+    let (_, rest) = message.split_once("panicked at ")?;
+    let location = rest.lines().next()?.trim_end_matches(':');
+    let mut parts = location.rsplitn(3, ':');
+    let column: u64 = parts.next()?.parse().ok()?;
+    let line: u64 = parts.next()?.parse().ok()?;
+    let file = parts.next()?;
+    if file.starts_with('/')
+        || file.contains("..")
+        || !file.ends_with(".rs")
+        || line == 0
+        || column == 0
+    {
+        return None;
+    }
+    Some(json!({
+        "severity": "error",
+        "message": message.chars().take(1000).collect::<String>(),
+        "line": line,
+        "column": column,
+        "end_line": null,
+        "end_column": null,
+        "code": "GuestPanic",
+    }))
+}
+
 /// Returns the role of a script `kind`.
 fn role(kind: &str) -> Result<Role, String> {
     Role::ALL
@@ -367,4 +402,36 @@ pub fn run(entry: &Identity, script: &WasmScript, bundle: &Value) -> Result<Valu
         });
     }
     Ok(json!({"results": results}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Locates panics in the script crate's sources and ignores others.
+    #[test]
+    fn locates_panics_in_the_script_sources() {
+        let message = "plugin:wasm:probe failed: GuestPanic: the script panicked: \
+                       panicked at limits-probe/src/lib.rs:55:24:\nprobe panic";
+        assert_eq!(
+            panic_diagnostic(message),
+            Some(json!({
+                "severity": "error", "message": message, "line": 55, "column": 24,
+                "end_line": null, "end_column": null, "code": "GuestPanic",
+            }))
+        );
+        let own = panic_diagnostic("panicked at src/lib.rs:3:9:\nboom").unwrap();
+        assert_eq!((&own["line"], &own["column"]), (&json!(3), &json!(9)));
+        for other in [
+            "panicked at /rustc/abc/library/core/src/option.rs:1:2:\nx",
+            "panicked at /home/user/.cargo/registry/src/x/src/lib.rs:1:2:\nx",
+            "panicked at src/../../outside.rs:1:2:\nx",
+            "panicked at src/lib.rs:0:2:\nx",
+            "panicked at src/lib.rs:x:2:\nx",
+            "panicked at build.txt:1:2:\nx",
+            "ValueError: boom",
+        ] {
+            assert_eq!(panic_diagnostic(other), None, "{other}");
+        }
+    }
 }

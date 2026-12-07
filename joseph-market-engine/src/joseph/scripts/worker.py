@@ -20,6 +20,7 @@ import json
 import math
 import os
 import pickle
+import re
 import signal
 import struct
 import sys
@@ -1892,6 +1893,308 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+CONSOLE_LINES = 200
+"""Most lines a run's console keeps."""
+
+CONSOLE_BYTES = 16_384
+"""Most UTF-8 bytes, line breaks included, a run's console keeps."""
+
+CONSOLE_LINE_CHARS = 2_000
+"""Most characters one console line keeps."""
+
+
+def _clean(text: str) -> str:
+    """Replaces text that is not valid UTF-8, such as lone surrogates.
+
+    Args:
+        text: Any Python string.
+
+    Returns:
+        The string with unencodable characters replaced by ``?``, so every
+        JSON parser accepts it.
+    """
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+class Console(io.TextIOBase):
+    """Bounded capture of what a script prints during one run.
+
+    The first limit reached (two hundred lines, sixteen KiB or two thousand
+    characters in one line) cuts the output there and marks it truncated;
+    everything printed later is dropped.
+
+    Attributes:
+        lines: Complete lines kept so far, without line breaks.
+        truncated: Whether output was dropped at a limit.
+    """
+
+    def __init__(self) -> None:
+        """Starts an empty console."""
+        super().__init__()
+        self.lines: list[str] = []
+        self.truncated = False
+        self._partial = ""
+        self._bytes = 0
+
+    def writable(self) -> bool:
+        """Reports that the console accepts writes.
+
+        Returns:
+            Always True.
+        """
+        return True
+
+    def write(self, text: str) -> int:
+        """Keeps printed text within the limits.
+
+        Args:
+            text: Text the script printed.
+
+        Returns:
+            The length of ``text``: dropped output still counts as written.
+        """
+        if self.truncated:
+            return len(text)
+        *complete, self._partial = (self._partial + text).split("\n")
+        for line in complete:
+            self._keep(line)
+        if len(self._partial) > CONSOLE_LINE_CHARS:
+            self._keep(self._partial)
+            self._partial = ""
+        return len(text)
+
+    def _keep(self, line: str) -> None:
+        """Appends one line, or cuts the output at the first limit it hits.
+
+        Args:
+            line: One printed line without its line break.
+        """
+        if self.truncated:
+            return
+        if len(self.lines) == CONSOLE_LINES:
+            self.truncated = True
+            return
+        line = _clean(line.removesuffix("\r"))
+        if len(line) > CONSOLE_LINE_CHARS:
+            line = line[:CONSOLE_LINE_CHARS]
+            self.truncated = True
+        encoded = line.encode()
+        room = CONSOLE_BYTES - self._bytes - 1
+        if len(encoded) > room:
+            line = encoded[: max(room, 0)].decode(errors="ignore")
+            self.truncated = True
+        if room >= 0:
+            self.lines.append(line)
+            self._bytes += len(line.encode()) + 1
+
+    def snapshot(self) -> dict[str, Any]:
+        """Returns the ``ScriptConsole`` of everything printed so far.
+
+        Returns:
+            ``lines``, including an unfinished last line, and ``truncated``.
+        """
+        if self._partial and not self.truncated:
+            self._keep(self._partial)
+            self._partial = ""
+        return {"lines": list(self.lines), "truncated": self.truncated}
+
+
+def _error_text(exc: BaseException, limit: int = 400) -> str:
+    """Formats an exception the way script errors are reported.
+
+    Args:
+        exc: The exception.
+        limit: Most characters of its message kept.
+
+    Returns:
+        ``Type: message``.
+    """
+    return _clean(f"{type(exc).__name__}: {str(exc)[:limit]}")
+
+
+def _character_column(line: str | None, offset: int | None) -> int:
+    """Converts a 0-based UTF-8 byte offset into a 1-based character column.
+
+    Args:
+        line: Source line, or None when it is unknown.
+        offset: 0-based byte offset on it, or None.
+
+    Returns:
+        The 1-based column; 1 without an offset.
+    """
+    if offset is None or offset < 0:
+        return 1
+    if line is None:
+        return offset + 1
+    return len(line.encode()[:offset].decode(errors="ignore")) + 1
+
+
+def _entry_line(bundle: Mapping[str, Any], filename: str) -> int | None:
+    """Finds the first line of the loaded script's entry method.
+
+    Args:
+        bundle: The run's bundle.
+        filename: File name the script source was compiled with.
+
+    Returns:
+        The line of ``on_bar``, ``matches`` or ``exports``, or None when the
+        script did not load or the method is not in its source.
+    """
+    module = sys.modules.get(f"joseph_user_{bundle.get('source_hash')}")
+    instance = getattr(module, "__script_instance__", None)
+    method = {"library": "exports", "filter": "matches"}.get(
+        str(bundle.get("kind")), "on_bar"
+    )
+    code = getattr(getattr(type(instance), method, None), "__code__", None)
+    if instance is None or code is None or code.co_filename != filename:
+        return None
+    return int(code.co_firstlineno)
+
+
+def _innermost(
+    tb: types.TracebackType | None, filename: str
+) -> tuple[int, int | None, int | None, int | None] | None:
+    """Finds the innermost traceback frame running a given source file.
+
+    Reads positions from the code objects, as ``traceback`` does, without
+    looking up source files on disk.
+
+    Args:
+        tb: The exception's traceback.
+        filename: File name the script source was compiled with.
+
+    Returns:
+        Line, end line, start and end 0-based UTF-8 byte offsets of the
+        instruction that failed (unknown parts None), or None when no frame
+        runs the file.
+    """
+    found = None
+    while tb is not None:
+        code = tb.tb_frame.f_code
+        if code.co_filename == filename:
+            index = tb.tb_lasti // 2
+            positions = list(code.co_positions())
+            _, end, start_offset, end_offset = (
+                positions[index]
+                if 0 <= index < len(positions)
+                else (None, None, None, None)
+            )
+            found = (tb.tb_lineno, end, start_offset, end_offset)
+        tb = tb.tb_next
+    return found
+
+
+def diagnose(exc: BaseException, bundle: Mapping[str, Any]) -> dict[str, Any]:
+    """Locates a failed run's error in the script's own source.
+
+    A syntax error is reported where the parser stopped. Any other error
+    is reported at the innermost traceback frame in the script's source, so
+    a failure inside a library or the SDK points at the script line that
+    called it; without such a frame, at the script's entry method, else at
+    line 1.
+
+    Args:
+        exc: The run's exception.
+        bundle: The run's bundle with ``script_id`` and ``source``.
+
+    Returns:
+        One ``ScriptDiagnostic`` object whose message is the error text.
+    """
+    filename = f"{bundle.get('script_id')}.py"
+    lines = re.split("\r\n|\r|\n", str(bundle.get("source") or ""))
+
+    def text(number: int | None) -> str | None:
+        """Returns source line ``number``, or None outside the source.
+
+        Args:
+            number: 1-based line number.
+
+        Returns:
+            The line without its line break.
+        """
+        if number is None or not 1 <= number <= len(lines):
+            return None
+        return lines[number - 1]
+
+    line: int | None = None
+    column = 1
+    end_line: int | None = None
+    end_column: int | None = None
+    if isinstance(exc, SyntaxError) and exc.filename == filename:
+        line = exc.lineno
+        column = exc.offset if exc.offset and exc.offset > 0 else 1
+        if (exc.end_lineno or 0) >= (line or 1) and (exc.end_offset or 0) > 0:
+            end_line, end_column = exc.end_lineno, exc.end_offset
+    else:
+        position = _innermost(exc.__traceback__, filename)
+        if position is None:
+            line = _entry_line(bundle, filename)
+        else:
+            line, end, start_offset, end_offset = position
+            column = _character_column(text(line), start_offset)
+            if end is not None and end_offset is not None:
+                end_line = end
+                end_column = _character_column(text(end), end_offset)
+    if line is None or line < 1:
+        line, column, end_line, end_column = 1, 1, None, None
+    if end_line is not None and (end_line, end_column or 0) <= (line, column):
+        end_line = end_column = None
+    return {
+        "severity": "error",
+        "message": _error_text(exc)[:1000],
+        "line": line,
+        "column": column,
+        "end_line": end_line,
+        "end_column": end_column,
+        "code": type(exc).__name__[:64],
+    }
+
+
+def respond(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Evaluates one bundle and builds the worker's reply.
+
+    What the script prints goes to a bounded console instead of the
+    protocol. A failed tenant run (a bundle with ``source``, not a
+    description or scan) replies with the console so far and a diagnostic
+    at the failing line of the script, and ``error`` repeats the
+    diagnostic's message. A successful one returns its console with the
+    result only when the host asks with ``_console``, because hosts that
+    predate the console refuse unknown result fields.
+
+    Args:
+        bundle: Decoded run, describe or scan bundle.
+
+    Returns:
+        ``{"ok": True, "result"}`` or ``{"ok": False, "error"}`` with
+        ``diagnostics`` and ``console`` for tenant runs.
+    """
+    console = Console()
+    run = (
+        isinstance(bundle.get("source"), str)
+        and "describe" not in bundle
+        and "symbols" not in bundle
+    )
+    try:
+        with (
+            contextlib.redirect_stdout(console),
+            contextlib.redirect_stderr(console),
+        ):
+            result = evaluate(bundle)
+    except Exception as exc:  # noqa: BLE001 - The container boundary reports user errors as data.
+        if not run:
+            return {"ok": False, "error": _error_text(exc)}
+        diagnostic = diagnose(exc, bundle)
+        return {
+            "ok": False,
+            "error": diagnostic["message"],
+            "diagnostics": [diagnostic],
+            "console": console.snapshot(),
+        }
+    if run and bundle.get("_console") is True:
+        result["console"] = console.snapshot()
+    return {"ok": True, "result": result}
+
+
 def main() -> int:  # noqa: GPY013 - Container validation failures become a bounded JSON error reply.
     """Reads one bounded stdin frame or legacy environment bundle.
 
@@ -1925,15 +2228,14 @@ def main() -> int:  # noqa: GPY013 - Container validation failures become a boun
             data = gzip.decompress(base64.b64decode("".join(pieces)))
             if len(data) > 8_000_000:
                 raise ValueError("script input exceeds eight MB")
-        bundle = json.loads(data)
-        # Keep user stdout out of the JSON protocol and bound host logs.
-        with contextlib.redirect_stdout(io.StringIO()):
-            result = evaluate(bundle)
-        output = json.dumps({"ok": True, "result": result}, allow_nan=False)
+        # The console keeps user output out of the JSON protocol and bounds
+        # host logs.
+        reply = respond(json.loads(data))
+        output = json.dumps(reply, allow_nan=False)
         if len(output.encode()) > 16_000_000:
             raise ValueError("script output exceeds sixteen megabytes")
         sys.stdout.write(output)
-        return 0
+        return 0 if reply["ok"] else 1
     except Exception as exc:  # noqa: BLE001 - Container boundary returns user errors, never a host traceback.
         sys.stdout.write(
             json.dumps(

@@ -25,6 +25,18 @@ pub struct V1Error {
     retryable: bool,
     /// `(field, message)` pairs of invalid request fields.
     field_errors: Vec<(String, String)>,
+    /// Diagnostics and console of a script validation or run error
+    /// (Python `ScriptError`), rendered next to the usual fields.
+    script: Option<Box<ScriptFailure>>,
+}
+
+/// Where a user script failed and what it printed (Python `ScriptError`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptFailure {
+    /// `ScriptDiagnostic` objects, first problem first.
+    pub diagnostics: Vec<Value>,
+    /// The run's `ScriptConsole`, or null.
+    pub console: Value,
 }
 
 impl V1Error {
@@ -42,7 +54,20 @@ impl V1Error {
             message: message.into(),
             retryable,
             field_errors: Vec::new(),
+            script: None,
         }
+    }
+
+    /// Returns a 422 `VALIDATION_FAILED` script error with `message`, the
+    /// script's `diagnostics` and the run's `console` (null when it did not
+    /// run), as the Python service renders its `ScriptError`.
+    pub fn script(message: impl Into<String>, diagnostics: Vec<Value>, console: Value) -> Self {
+        let mut error = Self::validation(message);
+        error.script = Some(Box::new(ScriptFailure {
+            diagnostics,
+            console,
+        }));
+        error
     }
 
     /// Returns a 422 `VALIDATION_FAILED` error with `message`.
@@ -116,6 +141,12 @@ impl V1Error {
     pub fn status(&self) -> StatusCode {
         self.status
     }
+
+    /// Returns the diagnostics and console of a script error, if this is
+    /// one.
+    pub fn script_failure(&self) -> Option<&ScriptFailure> {
+        self.script.as_deref()
+    }
 }
 
 impl From<MarketError> for V1Error {
@@ -150,7 +181,7 @@ impl IntoResponse for V1Error {
             .iter()
             .map(|(field, message)| json!({"field": field, "message": message}))
             .collect();
-        let body = json!({
+        let mut body = json!({
             "code": self.code,
             "message": self.message,
             "trace_id": trace_id,
@@ -158,6 +189,10 @@ impl IntoResponse for V1Error {
             "field_errors": fields,
             "source_status": null,
         });
+        if let Some(script) = self.script {
+            body["diagnostics"] = Value::Array(script.diagnostics);
+            body["console"] = script.console;
+        }
         (self.status, [("x-trace-id", trace_id)], Json(body)).into_response()
     }
 }
