@@ -930,6 +930,9 @@ pub struct Ctx<'a> {
     pub loaded: usize,
     /// Other studies' plots the script's linked inputs read.
     pub links: &'a [(String, Arc<Vec<f64>>)],
+    /// Every bar of the series, this one and later ones included: what a
+    /// request with `barmerge.lookahead_on` sees on historical bars.
+    pub bars: &'a [Bar],
 }
 
 /// A script's results, one entry per bar, column by column.

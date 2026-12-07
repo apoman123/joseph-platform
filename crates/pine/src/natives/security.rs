@@ -405,6 +405,13 @@ fn from_chart(
         st.close();
         fresh = true;
         st.last.clone()
+    } else if lookahead && !x.g.forming && x.g.sec_nest == 0 {
+        // On history, lookahead sees the whole longer bar, later chart bars
+        // included (TradingView's repainting lookahead).
+        let whole = whole_period(x, st);
+        let v = peek(x, sec, &whole)?;
+        fresh = started;
+        v
     } else if lookahead || x.g.forming {
         let v = peek(x, sec, st)?;
         if lookahead {
@@ -417,6 +424,39 @@ fn from_chart(
     // This bar is done; the next call starts after it.
     st.k = all.len() + 1;
     Ok(if gaps && !fresh { V::Na } else { value })
+}
+
+/// Returns a copy of `st` whose open period also holds the chart's later
+/// bars of the same period, for lookahead on historical bars.
+fn whole_period(x: &X, st: &SecState) -> SecState {
+    let mut tmp = st.clone();
+    let Some((key, _)) = tmp.open else { return tmp };
+    let series = x.g.series.clone();
+    for b in series.iter().skip(x.g.index + 1) {
+        let k = if tmp.tf == x.g.tf {
+            b.time
+        } else {
+            x.g.bucket(tmp.tf, b.time)
+        };
+        if k != key {
+            break;
+        }
+        if !tmp.tf.is_intraday() && x.g.tf.is_intraday() && !x.g.in_hours(b.time) {
+            continue;
+        }
+        if let Some(h) = &mut tmp.raw {
+            h.high = h.high.max(b.high);
+            h.low = h.low.min(b.low);
+            h.close = b.close;
+            h.volume += b.volume;
+            let h = *h;
+            let shown = tmp.shown(&h);
+            if let Some(top) = tmp.bars.get_mut(0) {
+                *top = shown;
+            }
+        }
+    }
+    tmp
 }
 
 /// Takes in a bar that's over.

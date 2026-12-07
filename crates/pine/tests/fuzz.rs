@@ -187,27 +187,23 @@ const TOKENS: &[&str] = &[
     "\0",
 ];
 
-/// Numbers the number mutation substitutes for a literal. Large ones are
-/// left out: the engine allocates a `ta.*` window of its length up front,
-/// so a huge length aborts the process (see
-/// [`huge_lengths_are_errors_not_allocations`] and [`too_big_to_run`]).
+/// Numbers the number mutation substitutes for a literal, huge lengths
+/// included (see [`huge_lengths_are_errors_not_allocations`]).
 const EDGE_NUMBERS: &[&str] = &[
-    "0", "1", "-1", "2", "na", "0.0", "-0.5", "1e-308", "4999", "5001", "0.5e1",
+    "0",
+    "1",
+    "-1",
+    "2",
+    "na",
+    "0.0",
+    "-0.5",
+    "1e-308",
+    "4999",
+    "5001",
+    "0.5e1",
+    "4294967296",
+    "2e18",
 ];
-
-/// Returns whether `src` holds a number literal of five digits or more,
-/// which could become a huge `ta.*` length; such mutants are compiled but
-/// not run until the engine bounds its windows.
-fn too_big_to_run(src: &str) -> bool {
-    let mut run = 0;
-    for c in src.chars() {
-        run = if c.is_ascii_digit() { run + 1 } else { 0 };
-        if run >= 5 {
-            return true;
-        }
-    }
-    src.contains("e3") || src.contains("e4") || src.contains("e5")
-}
 
 /// Series names the name mutation substitutes for one another.
 const SERIES: &[&str] = &[
@@ -354,9 +350,6 @@ fn survives(src: &str, bars: &[Bar]) -> Result<bool, String> {
     let Ok(script) = compiled else {
         return Ok(false);
     };
-    if too_big_to_run(src) {
-        return Ok(false);
-    }
     catch_unwind(AssertUnwindSafe(|| {
         let mut study = script.study(&Inputs::default());
         let _ = study.run(bars, h1());
@@ -444,11 +437,14 @@ fn mutants_never_panic() {
 /// overflow, and `ta.sma(close, 4294967296)` asks for 32 GiB and aborts
 /// the whole process, which is why this test uses the catchable form.
 #[test]
-#[ignore = "engine bug: ta.* windows allocate their length up front, unbounded"]
 fn huge_lengths_are_errors_not_allocations() {
-    let src = "//@version=6\nindicator(\"huge\")\nplot(ta.sma(close, 2e18))";
     let bars = walk(10, 9, common::HOUR);
-    assert_eq!(survives(src, &bars), Ok(true));
+    for len in ["2e18", "4294967296", "999999", "len * 100000"] {
+        let src = format!(
+            "//@version=6\nindicator(\"huge\")\nlen = input.int(50)\nplot(ta.sma(close, {len}))\nplot(ta.highest(close, {len}))\nplot(ta.wma(close, {len}))"
+        );
+        assert_eq!(survives(&src, &bars), Ok(true), "{len}");
+    }
 }
 
 /// Checks hand-made pathological inputs: deep nesting, long chains, huge

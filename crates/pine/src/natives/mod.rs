@@ -313,11 +313,16 @@ pub(crate) fn bool_or(a: &[V], k: usize, d: bool) -> bool {
 /// A positive length argument.
 pub(crate) fn len_arg(a: &[V], k: usize, what: &str) -> Result<usize, String> {
     match arg(a, k).i() {
+        Some(n) if n > MAX_LENGTH => Err(format!("{what} can be at most {MAX_LENGTH} (got {n}).")),
         Some(n) if n > 0 => Ok(n as usize),
         Some(n) => Err(format!("{what} must be greater than 0 (got {n}).")),
         None => Err(format!("{what} is na.")),
     }
 }
+
+/// The longest window a built-in may be asked for: far beyond any chart,
+/// and small enough that a hostile length can't exhaust memory.
+const MAX_LENGTH: i64 = 1_000_000;
 
 /// Returns `f` of the first argument in `a` as a float; `na` stays `na`.
 fn f1(a: &[V], f: impl Fn(f64) -> f64) -> V {
@@ -922,6 +927,10 @@ fn core_defs() -> Vec<NatDef> {
         })
         .var(),
         d("syminfo.basecurrency", &[], |g, _, _| {
+            // The host's base currency, else the ticker less its quote currency.
+            if !g.env.basecurrency.is_empty() {
+                return Ok(V::str(g.env.basecurrency.as_str()));
+            }
             let t = g.env.ticker();
             let base = t.strip_suffix(g.env.currency.as_str()).unwrap_or("");
             Ok(V::str(base))
@@ -937,7 +946,10 @@ fn core_defs() -> Vec<NatDef> {
             Ok(V::Float(if m > 0.0 { m } else { 1e-8 }))
         })
         .var(),
-        d("syminfo.pointvalue", &[], |_, _, _| Ok(V::Float(1.0))).var(),
+        d("syminfo.pointvalue", &[], |g, _, _| {
+            Ok(V::Float(g.env.pointvalue))
+        })
+        .var(),
         d("syminfo.timezone", &[], |g, _, _| {
             Ok(V::str(g.env.timezone.as_str()))
         })
@@ -948,9 +960,18 @@ fn core_defs() -> Vec<NatDef> {
         .var(),
         d("syminfo.session", &[], |_, _, _| Ok(V::str("regular"))).var(),
         d("syminfo.volumetype", &[], |_, _, _| Ok(V::str("base"))).var(),
-        d("syminfo.country", &[], |_, _, _| Ok(V::str(""))).var(),
-        d("syminfo.sector", &[], |_, _, _| Ok(V::str(""))).var(),
-        d("syminfo.industry", &[], |_, _, _| Ok(V::str(""))).var(),
+        d("syminfo.country", &[], |g, _, _| {
+            Ok(V::str(g.env.country.as_str()))
+        })
+        .var(),
+        d("syminfo.sector", &[], |g, _, _| {
+            Ok(V::str(g.env.sector.as_str()))
+        })
+        .var(),
+        d("syminfo.industry", &[], |g, _, _| {
+            Ok(V::str(g.env.industry.as_str()))
+        })
+        .var(),
         d("syminfo.minmove", &[], |g, _, _| {
             Ok(V::Int(price_steps(g.env.mintick).0))
         })

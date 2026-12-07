@@ -257,6 +257,7 @@ impl Instance {
                 last_time: bars[n - 1].time,
                 loaded: self.loaded,
                 links: &links,
+                bars,
             };
             if let Some(o) = self.committed.step(&c) {
                 self.out.write(i, &o);
@@ -285,6 +286,7 @@ impl Instance {
             last_time: bars[n - 1].time,
             loaded: self.loaded,
             links: &links,
+            bars,
         };
         if let Some(o) = last.step(&c) {
             self.out.write(n - 1, &o);

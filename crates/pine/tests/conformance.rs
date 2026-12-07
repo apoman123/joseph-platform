@@ -1152,7 +1152,6 @@ fn compile_errors_have_a_place() {
 /// Checks that `syminfo.*` reads every field of the chart symbol's
 /// [`SymbolInfo`], not only the ticker, currency and price step.
 #[test]
-#[ignore = "engine bug: syminfo.pointvalue/basecurrency/country/sector/industry ignore SymbolInfo"]
 fn syminfo_reads_every_symbol_field() {
     let info = SymbolInfo {
         tickerid: "TEST:ABCEUR".into(),
@@ -1181,7 +1180,6 @@ plot(b(syminfo.industry == "Software"))
 
 /// Checks that a compile error for an unknown name points at its column.
 #[test]
-#[ignore = "engine bug: name-resolution errors report column 0"]
 fn unknown_name_errors_have_a_column() {
     let src = "//@version=6\nindicator(\"e\")\ny = nosuchname + 1\nplot(y)";
     let err = joseph_pine::compile(src, "e", Env::default()).expect_err("unknown name");
@@ -1224,7 +1222,6 @@ plot(request.security(syminfo.tickerid, "240", high))
 /// gives each chart bar the whole longer bar's close, as it does for a
 /// series the host supplies (see [`security_other_symbol_from_host`]).
 #[test]
-#[ignore = "engine bug: lookahead_on on the chart symbol returns the partial longer bar"]
 fn security_same_symbol_lookahead_sees_the_whole_bar() {
     let src = r#"//@version=6
 indicator("HTF lookahead")

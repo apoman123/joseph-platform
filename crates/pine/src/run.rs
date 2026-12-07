@@ -458,6 +458,8 @@ pub(crate) struct G {
     pub first_tick: bool,
     /// When this bar started running, for the per-bar time budget.
     pub started: Option<std::time::Instant>,
+    /// The chart's whole series, kept only when a request may look ahead.
+    pub series: Arc<[Bar]>,
 }
 
 impl G {
@@ -501,6 +503,7 @@ impl G {
             cal,
             first_tick: true,
             started: None,
+            series: Arc::from(Vec::new()),
         }
     }
 
@@ -2002,6 +2005,7 @@ impl PineStudy {
                 // Every bar is closed history here.
                 loaded: bars.len() + 1,
                 links: &[],
+                bars,
             };
             if let Some(o) = self.step(&c) {
                 out.write(i, &o);
@@ -2232,6 +2236,11 @@ impl PineStudy {
         g.forming = c.forming;
         g.first_tick = c.first_tick;
         g.tf = c.tf;
+        if self.prog.lookahead
+            && (g.series.len() != c.bars.len() || g.series.last() != c.bars.last())
+        {
+            g.series = Arc::from(c.bars);
+        }
         let wrote = match self.higher_tf(c.tf) {
             None => self.bar(*c.bar, c.index, c.new_session).map(|_| true),
             Some(Ok(tf)) => self.higher_bar(c, tf),

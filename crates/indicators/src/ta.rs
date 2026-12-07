@@ -40,7 +40,9 @@ impl Window {
     pub fn new(capacity: usize) -> Self {
         let capacity = capacity.max(1);
         Self {
-            values: VecDeque::with_capacity(capacity),
+            // Grow with the values rather than reserve a huge window up
+            // front; results are the same.
+            values: VecDeque::with_capacity(capacity.min(4096)),
             capacity,
         }
     }

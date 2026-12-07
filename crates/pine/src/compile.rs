@@ -648,6 +648,9 @@ pub(crate) struct Program {
     pub requests: bool,
     /// The requests with constant symbol and timeframe, for prefetching.
     pub prefetch: Vec<crate::Request>,
+    /// Some request may look ahead, so the runtime keeps the chart's
+    /// later bars for it.
+    pub lookahead: bool,
     /// Request bodies compiled last (see [`Body::Late`]).
     pub late: Vec<SecBody>,
     /// The script's top-level variables (name, line, root slot), in the
@@ -1020,6 +1023,8 @@ struct Cx {
     requests: bool,
     /// Requests with constant symbol and timeframe.
     prefetch: Vec<crate::Request>,
+    /// Some request may look ahead (`barmerge.lookahead_on`).
+    lookahead: bool,
     /// Enums: members and their titles (a member's value is its title).
     enums: HashMap<String, Vec<(String, String)>>,
     /// Each enum's id, which its members' values carry.
@@ -1106,6 +1111,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         timeframe_gaps: true,
         requests: false,
         prefetch: Vec::new(),
+        lookahead: false,
         enums: HashMap::new(),
         enum_ids: HashMap::new(),
         private: HashSet::new(),
@@ -1169,6 +1175,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         timeframe_gaps: cx.timeframe_gaps,
         requests: cx.requests,
         prefetch: cx.prefetch,
+        lookahead: cx.lookahead,
         late,
         vars,
     })
@@ -4036,6 +4043,11 @@ impl Cx {
             Some(g) => self.expr(g)?,
             None => E::K(V::Bool(false)),
         };
+        if !matches!(&lookahead, E::K(V::Bool(false) | V::Na))
+            && !matches!(&lookahead, E::K(V::Str(s)) if s.ends_with("_off"))
+        {
+            self.lookahead = true;
+        }
         self.requests = true;
         if let Some(f) = self.flags.last_mut() {
             f.requests = true;
