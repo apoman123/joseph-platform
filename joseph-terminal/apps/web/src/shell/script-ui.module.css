@@ -114,3 +114,148 @@
   color: var(--haze);
   font-size: var(--text-xs);
 }
+
+.tabs {
+  border-bottom: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.tab {
+  align-items: center;
+  background: var(--hull);
+  border: 1px solid var(--fathom-soft);
+  border-bottom: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  display: flex;
+}
+
+.tab[data-active='true'] {
+  background: var(--abyss);
+  border-color: var(--fathom);
+}
+
+.tabLabel,
+.tabClose {
+  background: none;
+  border: 0;
+  color: var(--haze);
+  cursor: pointer;
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-2);
+}
+
+.tab[data-active='true'] .tabLabel {
+  color: var(--chalk);
+}
+
+.tabClose {
+  padding: var(--space-1);
+}
+
+.dirty {
+  color: var(--sodium);
+}
+
+.workbench {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 260px;
+}
+
+.workbench[data-sidebar='true'] {
+  grid-template-columns: 180px minmax(0, 1fr);
+}
+
+.outline {
+  background: var(--hull);
+  border: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  overflow: auto;
+  padding: var(--space-1);
+}
+
+.outlineItem {
+  background: none;
+  border: 0;
+  color: var(--chalk);
+  cursor: pointer;
+  font-size: var(--text-xs);
+  overflow: hidden;
+  padding: 2px var(--space-1);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outlineItem[data-depth='1'] {
+  padding-left: var(--space-4);
+}
+
+.outlineItem:hover {
+  background: var(--swell);
+}
+
+.outlineKind {
+  color: var(--haze-dim);
+}
+
+.code {
+  border: 1px solid var(--fathom-soft);
+  min-width: 0;
+}
+
+.codeHost {
+  height: 360px;
+}
+
+.statusBar {
+  align-items: center;
+  background: var(--hull);
+  border: 1px solid var(--fathom-soft);
+  color: var(--haze);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+  gap: var(--space-3);
+  padding: 2px var(--space-2);
+}
+
+.problems,
+.console {
+  background: var(--hull);
+  border: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-xs);
+  max-height: 160px;
+  overflow: auto;
+  padding: var(--space-1) var(--space-2);
+}
+
+.problem {
+  background: none;
+  border: 0;
+  color: var(--ask);
+  cursor: pointer;
+  text-align: left;
+}
+
+.problem[data-severity='warning'] {
+  color: var(--sodium);
+}
+
+.problem[data-severity='info'] {
+  color: var(--info);
+}
+
+.console pre {
+  color: var(--chalk);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  margin: 0;
+  white-space: pre-wrap;
+}

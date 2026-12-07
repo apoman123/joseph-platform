@@ -526,6 +526,49 @@ impl Docker {
     }
 }
 
+/// Checks a worker's bounded JSON reply `output` and the container's exit
+/// `status` (Python `runner.read_reply`) and returns the worker's result.
+///
+/// The reply is untrusted. A failed tenant run's reply (one carrying a
+/// `diagnostics` list) becomes a script error with only the valid
+/// diagnostics and a valid console; other failures keep the plain
+/// validation error. A non-text `error` reads as "script execution failed".
+///
+/// # Errors
+///
+/// `VALIDATION_FAILED` for a failed run or an empty, oversized or
+/// malformed reply.
+pub fn read_reply(output: &[u8], status: i64) -> Result<Value, V1Error> {
+    if output.is_empty() || output.len() > MAX_OUTPUT {
+        return Err(V1Error::validation(
+            "script stopped or exceeded its output/memory limit",
+        ));
+    }
+    let reply: Value = serde_json::from_slice(output)
+        .map_err(|_| V1Error::validation("script produced malformed output"))?;
+    if !reply.is_object() {
+        return Err(V1Error::validation("invalid script output"));
+    }
+    if reply["ok"] != true || status != 0 {
+        let message: String = match &reply["error"] {
+            Value::String(text) => text.chars().take(400).collect(),
+            _ => "script execution failed".to_owned(),
+        };
+        if reply["diagnostics"].is_array() {
+            return Err(V1Error::script(
+                message,
+                super::models::diagnostics_of(&reply["diagnostics"]),
+                super::models::console_of(&reply["console"]),
+            ));
+        }
+        return Err(V1Error::validation(message));
+    }
+    match reply.get("result") {
+        Some(result @ Value::Object(_)) => Ok(result.clone()),
+        _ => Err(V1Error::validation("script returned an invalid result")),
+    }
+}
+
 /// A container being created for the next lease.
 type Prewarm = JoinHandle<Result<String, DockerError>>;
 
@@ -681,30 +724,7 @@ impl DockerRunner {
                 other => other.into_v1(),
             })?;
         let output = self.docker.stdout(id).await.map_err(DockerError::into_v1)?;
-        if output.is_empty() || output.len() > MAX_OUTPUT {
-            return Err(V1Error::validation(
-                "script stopped or exceeded its output/memory limit",
-            ));
-        }
-        let reply: Value = serde_json::from_slice(&output)
-            .map_err(|_| V1Error::validation("script produced malformed output"))?;
-        if !reply.is_object() {
-            return Err(V1Error::validation("invalid script output"));
-        }
-        if reply["ok"] != true || status != 0 {
-            let error = match &reply["error"] {
-                Value::String(text) => text.clone(),
-                Value::Null => "script execution failed".to_owned(),
-                other => other.to_string(),
-            };
-            return Err(V1Error::validation(
-                error.chars().take(400).collect::<String>(),
-            ));
-        }
-        match reply.get("result") {
-            Some(result @ Value::Object(_)) => Ok(result.clone()),
-            _ => Err(V1Error::validation("script returned an invalid result")),
-        }
+        read_reply(&output, status)
     }
 
     /// Stops leasing and removes every container created ahead of use.
@@ -975,6 +995,15 @@ mod tests {
                 "source_hash": "sha256:x", "libraries": {}, "bars": [], "inputs": {}}),
             )
             .await;
+        let printing = "import joseph_script\n\n\nclass Printing(joseph_script.Indicator):\n    \
+                        def on_bar(self, ctx):\n        print('close', ctx.bar['close'])\n";
+        let printed = runner
+            .run(
+                &json!({"script_id": "printing", "kind": "indicator", "source": printing,
+                "source_hash": "sha256:printing", "libraries": {}, "bars": bars, "inputs": {},
+                "_console": true}),
+            )
+            .await;
         // Remove the prewarmed containers before any assertion can fail.
         runner.close().await;
         assert_eq!(
@@ -989,6 +1018,20 @@ mod tests {
         );
         let failed = failed.unwrap_err();
         assert!(failed.message().contains("boom"), "{}", failed.message());
+        let script = failed.script_failure().expect("a located script error");
+        assert_eq!(
+            (
+                &script.diagnostics[0]["line"],
+                &script.diagnostics[0]["code"]
+            ),
+            (&json!(1), &json!("ValueError"))
+        );
+        assert_eq!(script.console, json!({"lines": [], "truncated": false}));
+        let printed = printed.unwrap();
+        assert_eq!(
+            printed["console"],
+            json!({"lines": ["close 1.5", "close 1.5", "close 1.5"], "truncated": false})
+        );
     }
 
     /// Reads the Python service's variables.

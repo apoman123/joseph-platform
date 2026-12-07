@@ -380,6 +380,9 @@ impl ScriptsHost {
                         .await?;
                 if let (Some(target), Value::Object(fields)) = (full.as_object_mut(), bundle) {
                     target.extend(fields);
+                    // Asks the worker for the run's console (old workers
+                    // ignore it).
+                    target.insert("_console".into(), json!(true));
                 }
                 if !cache {
                     return self.docker.run(&full).await;
@@ -425,7 +428,15 @@ impl ScriptsHost {
                 .await
                 .map_err(|_| "RuntimeError: the Wasm run stopped".to_owned())
                 .and_then(|outcome| outcome)
-                .map_err(failed);
+                .map_err(|text| {
+                    let error = failed(text);
+                    match wasm::panic_diagnostic(error.message()) {
+                        Some(diagnostic) => {
+                            V1Error::script(error.message(), vec![diagnostic], Value::Null)
+                        }
+                        None => error,
+                    }
+                });
         }
         let timeout_s = self.settings.worker.timeout.as_secs_f64();
         if checkpoints {
@@ -640,6 +651,9 @@ impl ScriptsHost {
                 script_id: item.script_id.clone(),
                 result: None,
                 error: Some(err.message().chars().take(500).collect()),
+                diagnostics: err
+                    .script_failure()
+                    .map(|failure| failure.diagnostics.clone()),
                 etag: None,
                 patch: None,
             },
@@ -670,6 +684,7 @@ impl ScriptsHost {
                 script_id: item.script_id.clone(),
                 result,
                 error: None,
+                diagnostics: None,
                 etag: Some(tag.clone()),
                 patch,
             };

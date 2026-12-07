@@ -4,12 +4,19 @@
  * SPDX-License-Identifier: MIT
  */
 
-/** @fileoverview Five-role Python authoring, simulations, market scans and alerts. */
+/**
+ * @fileoverview Script editor: tabs of Python (and, for editing only, Pine
+ * Script) sources in a lazily loaded code view, with diagnostics, console,
+ * outline and status bar, plus simulations, market scans and alerts.
+ */
 
 'use client';
 import {
+  ApiError,
   type AlertJob,
   type AlertSubscription,
+  type ScriptConsole,
+  type ScriptDiagnostic,
   type ScriptInput,
   type ScriptResult,
   type ScriptVersion,
@@ -17,11 +24,18 @@ import {
   type Venue,
   type MarketType,
 } from '@joseph/contracts';
-import {activeChart} from '@joseph/terminal-shell';
 import {
+  DEFAULT_KEYMAP,
+  activeChart,
+  contextBindings,
+} from '@joseph/terminal-shell';
+import {
+  Suspense,
   createElement,
+  lazy,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ReactElement,
 } from 'react';
@@ -29,7 +43,22 @@ import type {TerminalRuntime} from '../composition/runtime';
 import {useStore, type WebFeature} from './react-bindings';
 import {attachPython, pythonState} from './python-state';
 import {shellManifest} from '../features/shell/manifest';
+import type {JumpRequest, ScriptLanguage} from './editor/code-editor';
+import {
+  editorKeys,
+  pineOutline,
+  pythonOutline,
+  type EditorCommand,
+} from './editor/model';
 import styles from './script-ui.module.css';
+
+/** The code view, loaded on first use so CodeMirror stays out of the first bundle. */
+const CodeEditor = lazy(() =>
+  import('./editor/code-editor').then(module => ({default: module.CodeEditor}))
+);
+
+/** Editor keys from the keymap contract's editor text context. */
+const EDITOR_KEYS = editorKeys(contextBindings(DEFAULT_KEYMAP, 'editorText'));
 
 /** Supported independent source roles in editor order. */
 export const PYTHON_KINDS = [
@@ -118,10 +147,132 @@ export function declaredFields(version: ScriptVersion): Partial<ScriptInput> {
   };
 }
 
+/** A generic Pine Script v6 indicator a new Pine tab starts with. */
+export const PINE_TEMPLATE = `//@version=6
+indicator("My Pine indicator", overlay = true)
+length = input.int(20, "Length", minval = 1)
+average = ta.sma(close, length)
+plot(average, "Average", color = color.blue)
+`;
+
+/** One open document of the editor. */
+export interface ScriptTab {
+  /** Tab identity, stable while the tab is open. */
+  id: string;
+  /** Source language; Pine tabs are for editing only. */
+  language: ScriptLanguage;
+  /** Script role. */
+  kind: Kind;
+  /** Script slug. */
+  slug: string;
+  /** Display name. */
+  name: string;
+  /** Source text. */
+  source: string;
+  /** Default inputs as JSON text. */
+  defaults: string;
+  /** Pinned libraries as JSON text. */
+  libraries: string;
+  /** Other timeframes and symbols as JSON text. */
+  requests: string;
+  /** Whether plots share the price pane. */
+  overlay: boolean;
+  /** Saved version this tab edits, or null for a new script. */
+  saved: ScriptVersion | null;
+  /** Version number in the version picker. */
+  selectedVersion: number;
+  /** Problems the engine reported for this source. */
+  diagnostics: ScriptDiagnostic[];
+  /** Output of the last run, or null. */
+  console: ScriptConsole | null;
+}
+
 /**
- * Renders immutable Python authoring and all five role-specific workflows.
+ * Returns whether a tab differs from its saved version.
+ * @param tab Editor tab.
+ * @return True for new scripts, edited sources or settings, and settings
+ *     that are not valid JSON.
+ */
+export function isDirty(tab: ScriptTab): boolean {
+  const saved = tab.saved;
+  if (!saved) return true;
+  try {
+    return (
+      tab.source !== saved.source ||
+      tab.slug !== saved.script_id ||
+      tab.name !== saved.name ||
+      tab.overlay !== saved.overlay ||
+      JSON.stringify(object(tab.defaults)) !==
+        JSON.stringify(saved.defaults ?? {}) ||
+      JSON.stringify(object(tab.libraries)) !==
+        JSON.stringify(saved.libraries ?? {}) ||
+      JSON.stringify(object(tab.requests)) !==
+        JSON.stringify(saved.requests ?? {})
+    );
+  } catch {
+    // Settings that do not parse cannot match the saved version.
+    return true;
+  }
+}
+
+/**
+ * Creates a tab for a new script of a role.
+ * @param id Tab identity.
+ * @param kind Script role.
+ * @param language Python, or Pine for an editing-only Pine tab.
+ * @return The tab, with the role's template.
+ */
+function newTab(id: string, kind: Kind, language: ScriptLanguage): ScriptTab {
+  const pine = language === 'pine';
+  return {
+    id,
+    language,
+    kind,
+    slug: pine ? 'my-pine-indicator' : `my-${kind}`,
+    name: pine ? 'My Pine indicator' : `My ${kind}`,
+    source: pine ? PINE_TEMPLATE : pythonTemplate(kind),
+    defaults: pine ? '{}' : templateDefaults(kind),
+    libraries: '{}',
+    requests: '{}',
+    overlay: true,
+    saved: null,
+    selectedVersion: 1,
+    diagnostics: [],
+    console: null,
+  };
+}
+
+/**
+ * Creates the tab contents of a saved version.
+ * @param id Tab identity.
+ * @param version Saved immutable version.
+ * @return The tab, clean against that version.
+ */
+function versionTab(id: string, version: ScriptVersion): ScriptTab {
+  return {
+    id,
+    language: 'python',
+    kind: version.kind,
+    slug: version.script_id,
+    name: version.name,
+    source: version.source,
+    defaults: JSON.stringify(version.defaults ?? {}, null, 2),
+    libraries: JSON.stringify(version.libraries ?? {}, null, 2),
+    requests: JSON.stringify(version.requests ?? {}, null, 2),
+    overlay: version.overlay ?? true,
+    saved: version,
+    selectedVersion: version.version,
+    diagnostics: [],
+    console: null,
+  };
+}
+
+/**
+ * Renders the script editor: tabs, code view, outline, problems, console,
+ * status bar and the five role-specific workflows.
  * @param props Authenticated terminal runtime.
  * @return Editor, real execution reports, filter progress and alert controls.
+ * @throws Error Never in practice: the editor always holds a tab.
  */
 export function PythonEditor({
   runtime,
@@ -133,16 +284,20 @@ export function PythonEditor({
   const editing = useStore(state.editing);
   const workspace = useStore(runtime.workspace);
   const chart = activeChart(workspace);
-  const [kind, setKind] = useState<Kind>('indicator');
-  const [slug, setSlug] = useState('my-indicator');
-  const [name, setName] = useState('My indicator');
-  const [source, setSource] = useState(pythonTemplate('indicator'));
-  const [defaults, setDefaults] = useState(templateDefaults('indicator'));
-  const [libraries, setLibraries] = useState('{}');
-  const [requests, setRequests] = useState('{}');
-  const [overlay, setOverlay] = useState(true);
-  const [saved, setSaved] = useState<ScriptVersion | null>(null);
+  const nextTab = useRef(1);
+  const [tabs, setTabs] = useState<ScriptTab[]>(() => [
+    newTab('tab-0', 'indicator', 'python'),
+  ]);
+  const [activeId, setActiveId] = useState('tab-0');
+  const tab = tabs.find(item => item.id === activeId) ?? tabs[0];
+  if (!tab) throw new Error('the editor always has a tab');
+  const {kind, slug, name, source, defaults, libraries, requests, overlay} =
+    tab;
+  const saved = tab.saved;
+  const selectedVersion = tab.selectedVersion;
+  const pine = tab.language === 'pine';
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [result, setResult] = useState<ScriptResult | null>(null);
@@ -154,10 +309,20 @@ export function PythonEditor({
   const [alerts, setAlerts] = useState<AlertJob[]>([]);
   const [subscriptions, setSubscriptions] = useState<AlertSubscription[]>([]);
   const [targets, setTargets] = useState<string[]>([]);
-  const [selectedVersion, setSelectedVersion] = useState(1);
   const [equity, setEquity] = useState(10000);
   const [commission, setCommission] = useState(0);
   const [slippage, setSlippage] = useState(0);
+  const [cursor, setCursor] = useState({line: 1, column: 1});
+  const [jump, setJump] = useState<JumpRequest | null>(null);
+  const [sidebar, setSidebar] = useState(true);
+  // Changes fields of one tab.
+  const updateTab = useCallback((id: string, patch: Partial<ScriptTab>) => {
+    setTabs(current =>
+      current.map(item => (item.id === id ? {...item, ...patch} : item))
+    );
+  }, []);
+  // Changes fields of the active tab.
+  const update = (patch: Partial<ScriptTab>) => void updateTab(tab.id, patch);
   const load = useCallback(async () => {
     if (runtime.config.demo) return;
     state.catalog.set(await state.client.list());
@@ -169,25 +334,38 @@ export function PythonEditor({
   useEffect(() => {
     void load().catch(error => void setFailure(String(error)));
   }, [load]);
-  const adopt = (version: ScriptVersion) => {
-    setSaved(version);
-    setSelectedVersion(version.version);
-    setKind(version.kind);
-    setSlug(version.script_id);
-    setName(version.name);
-    setSource(version.source);
-    setDefaults(JSON.stringify(version.defaults ?? {}, null, 2));
-    setLibraries(JSON.stringify(version.libraries ?? {}, null, 2));
-    setRequests(JSON.stringify(version.requests ?? {}, null, 2));
-    setOverlay(version.overlay ?? true);
+  // Opens a saved version: in its script's tab when one is open,
+  // otherwise in a new tab.
+  const adopt = useCallback((version: ScriptVersion) => {
+    setTabs(current => {
+      const open = current.find(
+        item =>
+          item.saved?.script_id === version.script_id ||
+          (item.saved === null &&
+            item.language === 'python' &&
+            item.slug === version.script_id)
+      );
+      const id = open?.id ?? `script:${version.script_id}`;
+      setActiveId(id);
+      const next = versionTab(id, version);
+      return open
+        ? current.map(item => (item.id === id ? next : item))
+        : [...current, next];
+    });
     setResult(null);
     setMessage(null);
     setFailure(null);
-  };
+  }, []);
   useEffect(() => {
     if (editing) adopt(editing);
-  }, [editing]);
+  }, [editing, adopt]);
+  /**
+   * Runs one editor action, reporting failures. Script errors with
+   * diagnostics mark the tab's source and show what it printed.
+   * @param work Action.
+   */
   const run = async (work: () => Promise<void>) => {
+    const id = tab.id;
     setBusy(true);
     setFailure(null);
     setMessage(null);
@@ -195,6 +373,12 @@ export function PythonEditor({
       await work();
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
+      if (error instanceof ApiError && error.body.diagnostics) {
+        updateTab(id, {
+          diagnostics: error.body.diagnostics,
+          console: error.body.console ?? null,
+        });
+      }
     } finally {
       setBusy(false);
     }
@@ -213,38 +397,66 @@ export function PythonEditor({
     ...(declared ? declaredFields(declared) : {}),
   });
   const ensureSaved = () => {
-    if (
-      !saved ||
-      source !== saved.source ||
-      slug !== saved.script_id ||
-      name !== saved.name ||
-      overlay !== saved.overlay ||
-      JSON.stringify(object(defaults)) !==
-        JSON.stringify(saved.defaults ?? {}) ||
-      JSON.stringify(object(libraries)) !==
-        JSON.stringify(saved.libraries ?? {}) ||
-      JSON.stringify(object(requests)) !== JSON.stringify(saved.requests ?? {})
-    ) {
+    if (!saved || isDirty(tab)) {
       throw new Error(
         'Save this source and its configuration before executing the pinned version.'
       );
     }
     return saved;
   };
-  const fresh = (role: Kind) => {
-    setSaved(null);
-    setKind(role);
-    setSlug(`my-${role}`);
-    setName(`My ${role}`);
-    setSource(pythonTemplate(role));
-    setDefaults(templateDefaults(role));
-    setLibraries('{}');
-    setRequests('{}');
-    setOverlay(true);
+  /**
+   * Saves the active tab as a new immutable version.
+   * @return The saved version.
+   */
+  const saveVersion = async (): Promise<ScriptVersion> => {
+    setSaving(true);
+    try {
+      const version = await state.client.save(draft());
+      updateTab(tab.id, {...versionTab(tab.id, version), console: tab.console});
+      state.catalog.set(await state.client.list());
+      setMessage(`Saved immutable v${version.version}.`);
+      return version;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const fresh = (role: Kind, language: ScriptLanguage = 'python') => {
+    const id = `tab-${nextTab.current++}`;
+    setTabs(current => [...current, newTab(id, role, language)]);
+    setActiveId(id);
     setResult(null);
     setScan(null);
     setMessage(null);
     setFailure(null);
+  };
+  /**
+   * Closes a tab, asking first when it has unsaved changes; the last tab
+   * is replaced by a new indicator.
+   * @param id Tab identity.
+   */
+  const closeTab = (id: string) => {
+    const closing = tabs.find(item => item.id === id);
+    if (!closing) return;
+    if (
+      isDirty(closing) &&
+      closing.source !== newTab(id, closing.kind, closing.language).source &&
+      !window.confirm(`Close ${closing.name} without saving?`)
+    ) {
+      return;
+    }
+    const rest = tabs.filter(item => item.id !== id);
+    if (rest.length === 0) {
+      const replacement = newTab(
+        `tab-${nextTab.current++}`,
+        'indicator',
+        'python'
+      );
+      setTabs([replacement]);
+      setActiveId(replacement.id);
+      return;
+    }
+    setTabs(rest);
+    if (id === activeId) setActiveId(rest[rest.length - 1]?.id ?? '');
   };
   useEffect(() => {
     if (!scan || !['pending', 'running'].includes(scan.status)) return;
@@ -268,6 +480,97 @@ export function PythonEditor({
     };
   }, [state, scan]);
   const runtimeEnabled = catalog?.runtime_enabled === true;
+  const visual = kind !== 'library' && kind !== 'filter';
+  const onChart = chart.studies.find(
+    study => study.study_id === saved?.script_id
+  );
+  const dirty = isDirty(tab);
+  const offline = runtime.config.demo || pine;
+  /**
+   * Saves when needed, then previews the script on the chart's closed bars
+   * and updates its study on the chart (Ctrl/Cmd+Enter).
+   */
+  const saveAndRun = () =>
+    void run(async () => {
+      if (offline) {
+        setMessage(
+          pine
+            ? 'Pine Script runs once the Pine engine ships; this tab can be edited, highlighted and completed.'
+            : 'Connect the market engine to save or execute scripts.'
+        );
+        return;
+      }
+      const version = saved && !dirty ? saved : await saveVersion();
+      if (!visual) {
+        await state.client.validate(draft());
+        setMessage(
+          `Saved v${version.version}; ${kind} scripts run from their own panel.`
+        );
+        return;
+      }
+      if (!runtimeEnabled) {
+        setMessage(
+          `Saved v${version.version}. Running needs JOSEPH_SCRIPT_RUNTIME=docker and the runner image.`
+        );
+        return;
+      }
+      const output = await state.client.run(version.script_id, {
+        version: version.version,
+        instrument_id: chart.instrument_id,
+        tf: chart.timeframe,
+        limit: 2000,
+        initial_equity: equity,
+        commission_bps: commission,
+        slippage_bps: slippage,
+      });
+      setResult(output);
+      updateTab(tab.id, {diagnostics: [], console: output.console ?? null});
+      if (chart.view_type !== 'heatmap') {
+        attachPython(runtime, chart, version);
+        setMessage(`Ran v${version.version} and updated it on the chart.`);
+      } else {
+        setMessage(`Ran v${version.version}.`);
+      }
+    });
+  /** Saves the active tab when it has changes (Ctrl/Cmd+S). */
+  const saveShortcut = () =>
+    void run(async () => {
+      if (offline) {
+        setMessage(
+          pine
+            ? 'Pine scripts cannot be saved yet; the Pine engine is on its way.'
+            : 'Connect the market engine to save scripts.'
+        );
+        return;
+      }
+      if (saved && !dirty) {
+        setMessage(`No changes since v${saved.version}.`);
+        return;
+      }
+      await saveVersion();
+      updateTab(tab.id, {diagnostics: []});
+    });
+  const command = (id: EditorCommand) => {
+    if (id === 'editor.save') saveShortcut();
+    else if (id === 'editor.run') saveAndRun();
+    else if (id === 'editor.tab.close') closeTab(tab.id);
+    else if (id === 'editor.sidebar.toggle') setSidebar(shown => !shown);
+  };
+  const outline = pine ? pineOutline(source) : pythonOutline(source);
+  const saveState = saving
+    ? 'Saving…'
+    : pine
+      ? 'Not saved (Pine)'
+      : dirty
+        ? saved
+          ? 'Unsaved changes'
+          : 'Not saved'
+        : `Saved v${saved?.version ?? 0}`;
+  const chartState = !onChart
+    ? 'Not on chart'
+    : onChart.version === saved?.version
+      ? `On chart v${onChart.version ?? ''}`
+      : `On chart v${onChart.version ?? ''} (older)`;
   return (
     <section className={styles.editor} aria-label="Python scripts">
       <div className={styles.toolbar}>
@@ -282,6 +585,14 @@ export function PythonEditor({
             New {role}
           </button>
         ))}
+        <button
+          type="button"
+          className="j-btn"
+          disabled={busy}
+          onClick={() => void fresh('indicator', 'pine')}
+        >
+          New Pine script
+        </button>
         <label>
           My scripts{' '}
           <select
@@ -329,7 +640,7 @@ export function PythonEditor({
                 min={1}
                 value={selectedVersion}
                 onChange={event =>
-                  void setSelectedVersion(Number(event.target.value))
+                  void update({selectedVersion: Number(event.target.value)})
                 }
               />
             </label>
@@ -358,6 +669,12 @@ export function PythonEditor({
             : 'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'}{' '}
         {chart.instrument_id} · {chart.timeframe}
       </p>
+      {pine && (
+        <p className={styles.notice} data-testid="pine-note">
+          Pine Script v6 tab: highlighting, completion of the built-ins and
+          editing work now. Saving and running Pine arrive with the Pine engine.
+        </p>
+      )}
       {declared && (
         <p className={styles.notice} data-testid="declared-note">
           Imported script: the name, overlay, default inputs and other
@@ -376,7 +693,7 @@ export function PythonEditor({
             className="j-input"
             value={slug}
             disabled={saved !== null}
-            onChange={event => void setSlug(event.target.value)}
+            onChange={event => void update({slug: event.target.value})}
           />
         </label>
         <label className={styles.field}>
@@ -385,34 +702,152 @@ export function PythonEditor({
             className="j-input"
             value={name}
             readOnly={declared !== null}
-            onChange={event => void setName(event.target.value)}
+            onChange={event => void update({name: event.target.value})}
           />
         </label>
         <label className={styles.field}>
           Kind
-          <input className="j-input" readOnly value={kind} />
+          <input className="j-input" readOnly value={pine ? 'pine' : kind} />
         </label>
         <label className="j-check">
           <input
             type="checkbox"
             checked={overlay}
             disabled={declared !== null}
-            onChange={event => void setOverlay(event.target.checked)}
+            onChange={event => void update({overlay: event.target.checked})}
           />
           Overlay price chart
         </label>
       </div>
-      <label className={styles.field}>
-        Python source
-        <textarea
-          className={styles.source}
-          aria-label="Python source"
-          spellCheck={false}
-          value={source}
-          onChange={event => void setSource(event.target.value)}
-          rows={16}
-        />
-      </label>
+      <div className={styles.tabs} role="tablist" aria-label="Open scripts">
+        {tabs.map(item => (
+          <span
+            key={item.id}
+            className={styles.tab}
+            data-active={item.id === tab.id}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={item.id === tab.id}
+              className={styles.tabLabel}
+              onClick={() => void setActiveId(item.id)}
+            >
+              {item.name}
+              {item.language === 'pine' ? ' (Pine)' : ''}
+              {isDirty(item) && (
+                <span className={styles.dirty} aria-label="unsaved">
+                  {' ●'}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className={styles.tabClose}
+              aria-label={`Close ${item.name}`}
+              onClick={() => void closeTab(item.id)}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className={styles.workbench} data-sidebar={sidebar}>
+        {sidebar && (
+          <nav className={styles.outline} aria-label="Outline">
+            {outline.length === 0 && (
+              <p className={styles.notice}>No definitions yet.</p>
+            )}
+            {outline.map(entry => (
+              <button
+                key={`${entry.line}:${entry.name}`}
+                type="button"
+                className={styles.outlineItem}
+                data-depth={entry.depth}
+                onClick={() =>
+                  void setJump({
+                    line: entry.line,
+                    column: 1,
+                    seq: (jump?.seq ?? 0) + 1,
+                  })
+                }
+              >
+                <span className={styles.outlineKind}>{entry.kind}</span>{' '}
+                {entry.name}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className={styles.code}>
+          <Suspense
+            fallback={<p className={styles.notice}>Loading the editor…</p>}
+          >
+            <CodeEditor
+              className={styles.codeHost}
+              docId={tab.id}
+              value={source}
+              language={tab.language}
+              diagnostics={tab.diagnostics}
+              keys={EDITOR_KEYS}
+              label={pine ? 'Pine source' : 'Python source'}
+              jump={jump}
+              onChange={text => void update({source: text})}
+              onCursor={(line, column) => void setCursor({line, column})}
+              onCommand={command}
+            />
+          </Suspense>
+        </div>
+      </div>
+      <div
+        className={styles.statusBar}
+        role="status"
+        aria-label="Editor status"
+      >
+        <span>
+          Ln {cursor.line}, Col {cursor.column}
+        </span>
+        <span>{pine ? 'Pine Script v6' : 'Python'}</span>
+        <span data-testid="save-state">{saveState}</span>
+        <span>{chartState}</span>
+        <span className={styles.notice}>
+          Ctrl/Cmd+S save · Ctrl/Cmd+Enter run and update on chart · Ctrl/Cmd+/
+          comment · Ctrl/Cmd+B outline
+        </span>
+      </div>
+      {tab.diagnostics.length > 0 && (
+        <section className={styles.problems} aria-label="Problems">
+          {tab.diagnostics.map((item, index) => (
+            <button
+              key={index}
+              type="button"
+              className={styles.problem}
+              data-severity={item.severity}
+              onClick={() =>
+                void setJump({
+                  line: item.line,
+                  column: item.column,
+                  seq: (jump?.seq ?? 0) + 1,
+                })
+              }
+            >
+              Line {item.line}, Col {item.column}: {item.message}
+            </button>
+          ))}
+        </section>
+      )}
+      {tab.console && (
+        <section className={styles.console} aria-label="Console">
+          <pre>{tab.console.lines.join('\n')}</pre>
+          {tab.console.lines.length === 0 && (
+            <p className={styles.notice}>The script printed nothing.</p>
+          )}
+          {tab.console.truncated && (
+            <p className={styles.notice}>
+              Output truncated at the runner&apos;s line or byte limit.
+            </p>
+          )}
+        </section>
+      )}
       <div className={styles.fields}>
         <label className={styles.field}>
           Default inputs (JSON)
@@ -420,7 +855,7 @@ export function PythonEditor({
             className="j-input"
             value={defaults}
             readOnly={declared !== null}
-            onChange={event => void setDefaults(event.target.value)}
+            onChange={event => void update({defaults: event.target.value})}
             rows={4}
           />
         </label>
@@ -430,7 +865,7 @@ export function PythonEditor({
             className="j-input"
             placeholder='{"math": {"script_id": "math-tools", "version": 1}}'
             value={libraries}
-            onChange={event => void setLibraries(event.target.value)}
+            onChange={event => void update({libraries: event.target.value})}
             rows={4}
           />
         </label>
@@ -441,7 +876,7 @@ export function PythonEditor({
             placeholder='{"daily": {"tf": "1d", "limit": 500}}'
             value={requests}
             readOnly={declared !== null}
-            onChange={event => void setRequests(event.target.value)}
+            onChange={event => void update({requests: event.target.value})}
             rows={4}
           />
         </label>
@@ -449,10 +884,11 @@ export function PythonEditor({
       <div className={styles.toolbar}>
         <button
           className="j-btn"
-          disabled={busy || runtime.config.demo}
+          disabled={busy || offline}
           onClick={() =>
             void run(async () => {
               await state.client.validate(draft());
+              update({diagnostics: []});
               setMessage(
                 'Source and dependency pins are valid. No code was executed.'
               );
@@ -463,13 +899,11 @@ export function PythonEditor({
         </button>
         <button
           className="j-btn"
-          disabled={busy || runtime.config.demo}
+          disabled={busy || offline}
           onClick={() =>
             void run(async () => {
-              const version = await state.client.save(draft());
-              adopt(version);
-              await load();
-              setMessage(`Saved immutable v${version.version}.`);
+              await saveVersion();
+              update({diagnostics: []});
             })
           }
         >
@@ -482,7 +916,7 @@ export function PythonEditor({
             onClick={() =>
               void run(async () => {
                 await state.client.archive(saved.script_id);
-                fresh(kind);
+                closeTab(tab.id);
                 await load();
               })
             }
@@ -490,11 +924,11 @@ export function PythonEditor({
             Archive source
           </button>
         )}
-        {kind !== 'library' && kind !== 'filter' && (
+        {visual && (
           <>
             <button
               className="j-btn"
-              disabled={busy || !runtimeEnabled}
+              disabled={busy || !runtimeEnabled || pine}
               onClick={() =>
                 void run(async () => {
                   const version = ensureSaved();
@@ -508,6 +942,7 @@ export function PythonEditor({
                     slippage_bps: slippage,
                   });
                   setResult(output);
+                  update({diagnostics: [], console: output.console ?? null});
                 })
               }
             >
@@ -519,6 +954,7 @@ export function PythonEditor({
                 busy ||
                 !saved ||
                 !runtimeEnabled ||
+                pine ||
                 chart.view_type === 'heatmap'
               }
               onClick={() =>
@@ -526,12 +962,14 @@ export function PythonEditor({
                   const version = ensureSaved();
                   attachPython(runtime, chart, version);
                   setMessage(
-                    'Pinned source added to this chart. New closed bars refresh the study.'
+                    onChart
+                      ? `Updated the chart's study to v${version.version}.`
+                      : 'Pinned source added to this chart. New closed bars refresh the study.'
                   );
                 })
               }
             >
-              Add to chart
+              {onChart ? 'Update on chart' : 'Add to chart'}
             </button>
           </>
         )}

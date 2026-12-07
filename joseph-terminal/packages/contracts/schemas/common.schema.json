@@ -289,6 +289,93 @@
         }
       }
     },
+    "ScriptDiagnostic": {
+      "title": "ScriptDiagnostic",
+      "description": "One problem in a user script's source, at a 1-based line and column of the script the editor shows. Validation and run errors of tenant scripts carry a list of them; the first one also fills the single legacy error message.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "severity",
+        "message",
+        "line",
+        "column"
+      ],
+      "properties": {
+        "severity": {
+          "description": "How serious the problem is.",
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
+        "message": {
+          "description": "Plain-language explanation, such as `ValueError: length must be positive`.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "line": {
+          "description": "1-based line of the script source.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "description": "1-based column, in characters, on `line`.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "description": "1-based last line of the marked range, or null for a point.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "end_column": {
+          "description": "1-based column just past the marked range on `end_line`, or null.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "code": {
+          "description": "Short machine-readable kind, such as `SyntaxError`, `ValueError` or `ScriptStructure`, or null.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      }
+    },
+    "ScriptConsole": {
+      "title": "ScriptConsole",
+      "description": "Bounded output a script printed during one run (standard output and standard error, in order). The runner keeps at most 200 lines and 16 KiB; `truncated` says that later output was dropped.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lines",
+        "truncated"
+      ],
+      "properties": {
+        "lines": {
+          "description": "Printed lines without their line breaks, oldest first.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "truncated": {
+          "description": "Whether output beyond the line or byte limit was dropped.",
+          "type": "boolean"
+        }
+      }
+    },
     "ErrorResponse": {
       "title": "ErrorResponse",
       "description": "Uniform error body for every REST endpoint.",
@@ -324,6 +411,25 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "diagnostics": {
+          "description": "Script validation and run errors only: the problems found, each at a line of the script, first one first. `message` repeats the first one's message for older clients.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/ScriptDiagnostic"
+          }
+        },
+        "console": {
+          "description": "Script run errors only: what the script printed before it failed, or null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScriptConsole"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }

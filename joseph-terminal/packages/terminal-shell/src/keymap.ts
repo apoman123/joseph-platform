@@ -63,6 +63,34 @@ export interface KeymapKey {
   label: string;
 }
 
+/** One fixed, non-configurable key of a focus context. */
+export interface KeymapContextBinding {
+  /** `exact` for one chord, `anyDigit` or `anyLetter` for a key class. */
+  pattern: 'exact' | 'anyDigit' | 'anyLetter';
+  /** Stored chord of an exact pattern, otherwise null. */
+  chord: string | null;
+  /** Normalized combo of an exact pattern, otherwise null. */
+  combo: string | null;
+  /** Fixed command id, such as `editor.save`, or null for an action. */
+  command: string | null;
+  /** Configurable action id this key also runs, or null for a command. */
+  action: string | null;
+  /** Whether the key wins over global bindings or only fills in for them. */
+  precedence: 'override' | 'fallback';
+}
+
+/** A focus context of the keymap and its fixed keys. */
+export interface KeymapContext {
+  /** Stable context id, such as `editorText`. */
+  id: string;
+  /** Id of the context whose keys apply after this one's, or null. */
+  parent: string | null;
+  /** Whether configurable global bindings may fire in this context. */
+  allowsGlobalBindings: boolean;
+  /** The context's own fixed keys. */
+  bindings: readonly KeymapContextBinding[];
+}
+
 /** The parsed keymap contract. */
 export interface KeymapContract {
   /** Contract format version. */
@@ -79,6 +107,8 @@ export interface KeymapContract {
   browserReserved: readonly string[];
   /** The configurable actions in list order. */
   actions: readonly KeymapAction[];
+  /** Focus contexts with their fixed keys; empty in older contracts. */
+  contexts: readonly KeymapContext[];
 }
 
 /** Contract format version this Terminal reads. */
@@ -173,6 +203,121 @@ function textList(
 }
 
 /**
+ * Reads one fixed key of a focus context.
+ * @param value Parsed JSON binding.
+ * @param what Where it sits, for the error message.
+ * @return The binding.
+ * @throws `Error` when the pattern, chord, target or precedence is invalid.
+ */
+function contextBindingOf(value: unknown, what: string): KeymapContextBinding {
+  const record = objectOf(value, what);
+  const pattern = record['pattern'];
+  const precedence = record['precedence'];
+  const chord = record['chord'] ?? null;
+  const combo = record['combo'] ?? null;
+  const command = record['command'] ?? null;
+  const action = record['action'] ?? null;
+  if (
+    pattern !== 'exact' &&
+    pattern !== 'anyDigit' &&
+    pattern !== 'anyLetter'
+  ) {
+    throw new Error(`Keymap contract: ${what} has an unknown pattern`);
+  }
+  if (precedence !== 'override' && precedence !== 'fallback') {
+    throw new Error(`Keymap contract: ${what} has an unknown precedence`);
+  }
+  const exact = pattern === 'exact';
+  if (
+    exact ? !isText(chord) || !isText(combo) : chord !== null || combo !== null
+  ) {
+    throw new Error(`Keymap contract: ${what} has a bad chord`);
+  }
+  if (
+    (command === null) === (action === null) ||
+    (command !== null && !isText(command)) ||
+    (action !== null && !isText(action))
+  ) {
+    throw new Error(`Keymap contract: ${what} needs one command or action`);
+  }
+  return {
+    pattern,
+    chord: isText(chord) ? chord : null,
+    combo: isText(combo) ? combo : null,
+    command: isText(command) ? command : null,
+    action: isText(action) ? action : null,
+    precedence,
+  };
+}
+
+/**
+ * Reads the focus contexts of a contract; older contracts have none.
+ * @param root Parsed contract object.
+ * @return The contexts.
+ * @throws `Error` when a context is malformed, repeats or names an unknown
+ *     parent.
+ */
+function contextsOf(root: Record<string, unknown>): KeymapContext[] {
+  if (root['contexts'] === undefined) return [];
+  const contexts = arrayMember(root, 'contexts').map((item, i) => {
+    const record = objectOf(item, `context ${i}`);
+    const {id} = textMembers(record, ['id'], 'a context');
+    const parent = record['parent'] ?? null;
+    if (parent !== null && !isText(parent)) {
+      throw new Error(`Keymap contract: context ${id} has a bad parent`);
+    }
+    if (typeof record['allowsGlobalBindings'] !== 'boolean') {
+      throw new Error(`Keymap contract: ${id} needs allowsGlobalBindings`);
+    }
+    const context: KeymapContext = {
+      id,
+      parent: isText(parent) ? parent : null,
+      allowsGlobalBindings: record['allowsGlobalBindings'],
+      bindings: arrayMember(record, 'bindings').map((binding, j) =>
+        contextBindingOf(binding, `context ${id} binding ${j}`)
+      ),
+    };
+    return context;
+  });
+  const ids = new Set<string>();
+  for (const context of contexts) {
+    if (ids.has(context.id)) {
+      throw new Error(`Keymap contract: context ${context.id} appears twice`);
+    }
+    ids.add(context.id);
+  }
+  for (const context of contexts) {
+    if (context.parent !== null && !ids.has(context.parent)) {
+      throw new Error(`Keymap contract: ${context.id} has an unknown parent`);
+    }
+  }
+  return contexts;
+}
+
+/**
+ * Lists the fixed keys in effect in a focus context: its own, then its
+ * parent's and so on, innermost first, so the first match wins.
+ * @param contract Keymap contract.
+ * @param contextId Context id, such as `editorText`.
+ * @return The bindings; empty for an unknown context.
+ */
+export function contextBindings(
+  contract: KeymapContract,
+  contextId: string
+): KeymapContextBinding[] {
+  const byId = new Map(contract.contexts.map(context => [context.id, context]));
+  const out: KeymapContextBinding[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(contextId);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    out.push(...current.bindings);
+    current = current.parent === null ? undefined : byId.get(current.parent);
+  }
+  return out;
+}
+
+/**
  * Validates and reads the keymap contract.
  * @param value Parsed JSON (normally `default-keymap.json`).
  * @return The contract.
@@ -203,6 +348,7 @@ export function parseKeymapContract(value: unknown): KeymapContract {
     plainAssignableKeys: textList(root, 'plainAssignableKeys'),
     browserReserved: textList(root, 'browserReserved'),
     actions: [],
+    contexts: contextsOf(root),
   };
   const actions = arrayMember(root, 'actions').map((item, i) => {
     const record = objectOf(item, `action ${i}`);

@@ -108,9 +108,9 @@ test('Python editor saves, executes and attaches a real isolated indicator', asy
   await legend
     .getByRole('button', {name: 'Browser Python average source'})
     .click();
-  await expect(editor.getByLabel('Python source')).toHaveValue(
-    /class MyIndicator\(Indicator\)/
-  );
+  await expect(
+    editor.getByRole('textbox', {name: 'Python source'})
+  ).toContainText('class MyIndicator(Indicator)');
   await legend
     .getByRole('button', {name: 'Remove Browser Python average'})
     .click();

@@ -619,6 +619,245 @@ export type Message = string;
 export type Name3 = string;
 export type Severity = 'INFO' | 'WARNING' | 'ENTRY' | 'CRITICAL';
 export type TimeMs1 = number;
+export type Diagnostics =
+  | []
+  | [ScriptDiagnostic]
+  | [ScriptDiagnostic, ScriptDiagnostic]
+  | [ScriptDiagnostic, ScriptDiagnostic, ScriptDiagnostic]
+  | [ScriptDiagnostic, ScriptDiagnostic, ScriptDiagnostic, ScriptDiagnostic]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | [
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+      ScriptDiagnostic,
+    ]
+  | null;
 export type Error3 = string | null;
 export type Etag = string | null;
 export type Patch = {
@@ -1515,6 +1754,60 @@ export interface FieldError {
   message: string;
 }
 /**
+ * One problem in a user script's source, at a 1-based line and column of the script the editor shows. Validation and run errors of tenant scripts carry a list of them; the first one also fills the single legacy error message.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScriptDiagnostic".
+ */
+export interface ScriptDiagnostic {
+  /**
+   * How serious the problem is.
+   */
+  severity: 'error' | 'warning' | 'info';
+  /**
+   * Plain-language explanation, such as `ValueError: length must be positive`.
+   */
+  message: string;
+  /**
+   * 1-based line of the script source.
+   */
+  line: number;
+  /**
+   * 1-based column, in characters, on `line`.
+   */
+  column: number;
+  /**
+   * 1-based last line of the marked range, or null for a point.
+   */
+  end_line?: number | null;
+  /**
+   * 1-based column just past the marked range on `end_line`, or null.
+   */
+  end_column?: number | null;
+  /**
+   * Short machine-readable kind, such as `SyntaxError`, `ValueError` or `ScriptStructure`, or null.
+   */
+  code?: string | null;
+}
+/**
+ * Bounded output a script printed during one run (standard output and standard error, in order). The runner keeps at most 200 lines and 16 KiB; `truncated` says that later output was dropped.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScriptConsole".
+ */
+export interface ScriptConsole {
+  /**
+   * Printed lines without their line breaks, oldest first.
+   *
+   * @maxItems 200
+   */
+  lines: string[];
+  /**
+   * Whether output beyond the line or byte limit was dropped.
+   */
+  truncated: boolean;
+}
+/**
  * Uniform error body for every REST endpoint.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -1527,6 +1820,253 @@ export interface ErrorResponse {
   retryable: boolean;
   field_errors: FieldError[];
   source_status?: string | null;
+  /**
+   * Script validation and run errors only: the problems found, each at a line of the script, first one first. `message` repeats the first one's message for older clients.
+   *
+   * @maxItems 20
+   */
+  diagnostics?:
+    | []
+    | [ScriptDiagnostic]
+    | [ScriptDiagnostic, ScriptDiagnostic]
+    | [ScriptDiagnostic, ScriptDiagnostic, ScriptDiagnostic]
+    | [ScriptDiagnostic, ScriptDiagnostic, ScriptDiagnostic, ScriptDiagnostic]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ]
+    | [
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+        ScriptDiagnostic,
+      ];
+  /**
+   * Script run errors only: what the script printed before it failed, or null.
+   */
+  console?: ScriptConsole | null;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -3037,6 +3577,8 @@ export interface ScriptAlertEvent {
  *     result: Validated result, or None when the study failed or the
  *         entry carries a patch.
  *     error: Why the study failed, otherwise None.
+ *     diagnostics: Where in the script it failed, for a tenant script's
+ *         validation or run error; otherwise None.
  *     etag: Content tag of the study's result; None on failure.
  *     patch: Structural patch turning the result named by the request's
  *         base_etag into this result, sent instead of ``result``; an
@@ -3048,6 +3590,7 @@ export interface ScriptAlertEvent {
  * via the `definition` "ScriptBatchEntry".
  */
 export interface ScriptBatchEntry {
+  diagnostics?: Diagnostics;
   error?: Error3;
   etag?: Etag;
   patch?: Patch;
@@ -3088,6 +3631,8 @@ export interface ScriptBatchEntry {
  *     plot_styles: Per-series input/style settings used by the renderer.
  *     bar_visuals: Per-bar colors, symbols and custom OHLC series, separately
  *         bounded from persistent drawing objects.
+ *     console: What a tenant script printed while this run evaluated its
+ *         bars, bounded by the runner; None for catalog scripts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptResult".
@@ -3098,6 +3643,7 @@ export interface ScriptResult {
   bar_visuals?: BarVisuals;
   bars_count: BarsCount;
   complete: Complete;
+  console?: ScriptConsole | null;
   data_source: DataSource;
   equity_curve: EquityCurve;
   feed_state: FeedState1;

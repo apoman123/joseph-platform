@@ -130,7 +130,19 @@
         "message": "indicator scripts must inherit Indicator exclusively",
         "retryable": false,
         "field_errors": [],
-        "source_status": null
+        "source_status": null,
+        "diagnostics": [
+          {
+            "severity": "error",
+            "message": "indicator scripts must inherit Indicator exclusively",
+            "line": 4,
+            "column": 1,
+            "end_line": 4,
+            "end_column": 22,
+            "code": "ScriptStructure"
+          }
+        ],
+        "console": null
       }
     },
     {
@@ -146,7 +158,106 @@
       "status": 422,
       "body": {
         "code": "VALIDATION_FAILED",
-        "message": "invalid Python source at line 1",
+        "message": "invalid Python source at line 1: invalid syntax",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null,
+        "diagnostics": [
+          {
+            "severity": "error",
+            "message": "invalid Python source at line 1: invalid syntax",
+            "line": 1,
+            "column": 4,
+            "end_line": 1,
+            "end_column": 5,
+            "code": "SyntaxError"
+          }
+        ],
+        "console": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/scripts/validate",
+      "token": "golden-a",
+      "request": {
+        "script_id": "x",
+        "kind": "indicator",
+        "name": "X",
+        "source": "from joseph_script import Indicator\n\n\nclass MyEma(Indicator):\n    def on_bar(self, ctx):\n        ctx.plot('Close', ctx.bar['close'])\n        x = [1,\n"
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "invalid Python source at line 7: '[' was never closed",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null,
+        "diagnostics": [
+          {
+            "severity": "error",
+            "message": "invalid Python source at line 7: '[' was never closed",
+            "line": 7,
+            "column": 13,
+            "end_line": null,
+            "end_column": null,
+            "code": "SyntaxError"
+          }
+        ],
+        "console": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/scripts/validate",
+      "token": "golden-a",
+      "request": {
+        "script_id": "x",
+        "kind": "indicator",
+        "name": "X",
+        "source": "from joseph_script import Indicator\n\n\nclass MyEma(Indicator):\n    def on_bar(self):\n        ctx.plot('Close', ctx.bar['close'])\n"
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "implement on_bar with the required self/context arguments",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null,
+        "diagnostics": [
+          {
+            "severity": "error",
+            "message": "implement on_bar with the required self/context arguments",
+            "line": 5,
+            "column": 5,
+            "end_line": 5,
+            "end_column": 22,
+            "code": "ScriptStructure"
+          }
+        ],
+        "console": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/scripts/validate",
+      "token": "golden-a",
+      "request": {
+        "script_id": "x",
+        "kind": "indicator",
+        "name": "X",
+        "source": "from joseph_script import Indicator\n\n\nclass MyEma(Indicator):\n    def on_bar(self, ctx):\n        ctx.plot('Close', ctx.bar['close'])\n",
+        "libraries": {
+          "_hidden": {
+            "script_id": "my-lib",
+            "version": 1
+          }
+        }
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "source aliases must be public Python identifiers of at most 64 characters",
         "retryable": false,
         "field_errors": [],
         "source_status": null
@@ -1504,7 +1615,8 @@
           "1795538100000": 1795538400000,
           "1795538400000": 1795538700000
         },
-        "bar_visuals": []
+        "bar_visuals": [],
+        "console": null
       }
     },
     {
@@ -2183,27 +2295,32 @@
                 "1795538100000": 1795538400000,
                 "1795538400000": 1795538700000
               },
-              "bar_visuals": []
+              "bar_visuals": [],
+              "console": null
             },
             "error": null,
+            "diagnostics": null,
             "patch": null
           },
           {
             "script_id": "builtin:ema-trend-long",
             "result": null,
             "error": "provisional bars are supported only for indicators",
+            "diagnostics": null,
             "patch": null
           },
           {
             "script_id": "builtin:nothing",
             "result": null,
             "error": "script builtin:nothing is not installed",
+            "diagnostics": null,
             "patch": null
           },
           {
             "script_id": "my-ema",
             "result": null,
             "error": "enable JOSEPH_SCRIPT_RUNTIME=docker and build the runner image; see README",
+            "diagnostics": null,
             "patch": null
           }
         ]
@@ -5164,9 +5281,11 @@
               "1795538100000": 1795538400000,
               "1795538400000": 1795538700000
             },
-            "bar_visuals": []
+            "bar_visuals": [],
+            "console": null
           },
           "error": null,
+          "diagnostics": null,
           "patch": null
         }
       },
@@ -5176,6 +5295,7 @@
           "script_id": "builtin:ema-trend-long",
           "result": null,
           "error": "provisional bars are supported only for indicators",
+          "diagnostics": null,
           "patch": null
         }
       },
@@ -5185,6 +5305,7 @@
           "script_id": "builtin:nothing",
           "result": null,
           "error": "script builtin:nothing is not installed",
+          "diagnostics": null,
           "patch": null
         }
       },
@@ -5194,6 +5315,7 @@
           "script_id": "my-ema",
           "result": null,
           "error": "enable JOSEPH_SCRIPT_RUNTIME=docker and build the runner image; see README",
+          "diagnostics": null,
           "patch": null
         }
       }
@@ -5633,9 +5755,11 @@
                 "1795538700000": 1795538760000,
                 "1795538760000": 1795538820000
               },
-              "bar_visuals": []
+              "bar_visuals": [],
+              "console": null
             },
             "error": null,
+            "diagnostics": null,
             "patch": null
           },
           {
@@ -7304,15 +7428,18 @@
                 "1795538700000": 1795538760000,
                 "1795538760000": 1795538820000
               },
-              "bar_visuals": []
+              "bar_visuals": [],
+              "console": null
             },
             "error": null,
+            "diagnostics": null,
             "patch": null
           },
           {
             "script_id": "builtin:nothing",
             "result": null,
             "error": "script builtin:nothing is not installed",
+            "diagnostics": null,
             "patch": null
           }
         ]
@@ -7355,18 +7482,21 @@
             "script_id": "builtin:ema",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {}
           },
           {
             "script_id": "builtin:bollinger_bands",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {}
           },
           {
             "script_id": "builtin:nothing",
             "result": null,
             "error": "script builtin:nothing is not installed",
+            "diagnostics": null,
             "patch": null
           }
         ]
@@ -7405,6 +7535,7 @@
             "script_id": "builtin:ema",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {
               "$o": {
                 "plots": {
@@ -7435,6 +7566,7 @@
             "script_id": "builtin:bollinger_bands",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {
               "$o": {
                 "plots": {
@@ -7561,6 +7693,7 @@
             "script_id": "builtin:ema",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {
               "$o": {
                 "bars_count": {
@@ -7608,6 +7741,7 @@
             "script_id": "builtin:bollinger_bands",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {
               "$o": {
                 "bars_count": {
@@ -8187,9 +8321,11 @@
                 "1795538760000": 1795538820000,
                 "1795538820000": 1795538880000
               },
-              "bar_visuals": []
+              "bar_visuals": [],
+              "console": null
             },
             "error": null,
+            "diagnostics": null,
             "patch": null
           },
           {
@@ -9884,9 +10020,11 @@
                 "1795538760000": 1795538820000,
                 "1795538820000": 1795538880000
               },
-              "bar_visuals": []
+              "bar_visuals": [],
+              "console": null
             },
             "error": null,
+            "diagnostics": null,
             "patch": null
           }
         ]
@@ -9932,6 +10070,7 @@
             "script_id": "builtin:ema",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {
               "$o": {
                 "bars_count": {
@@ -9982,6 +10121,7 @@
             "script_id": "builtin:bollinger_bands",
             "result": null,
             "error": null,
+            "diagnostics": null,
             "patch": {
               "$o": {
                 "bars_count": {
@@ -10541,9 +10681,11 @@
                 "1795538820000": 1795538880000,
                 "1795538880000": 1795538940000
               },
-              "bar_visuals": []
+              "bar_visuals": [],
+              "console": null
             },
             "error": null,
+            "diagnostics": null,
             "patch": null
           }
         }

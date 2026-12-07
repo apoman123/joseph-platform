@@ -29,8 +29,8 @@ each request line with one reply line carrying the request ``id``:
 * ``{"id", "op": "ping"}`` returns ``{}``.
 * ``{"id", "op": "check_script", "script"}`` validates a ``ScriptInput``
   body: ``{"errors": [{"loc", "msg"}]}`` for request validation errors,
-  else ``{"script_json", "source_error"}`` (``validate_source``'s message
-  or null).
+  else ``{"script_json", "source_error", "source_diagnostics"}``
+  (``validate_source``'s message and its diagnostics, or nulls).
 * ``{"id", "op": "declare", "script_json", "declarations"}`` applies class
   declarations read in the runner (``apply_declarations``);
   ``{"id", "op": "imported", "script_json", "described"}`` also renames the
@@ -208,7 +208,8 @@ def _check_script(data: Any) -> dict[str, Any]:
         data: Decoded request body.
 
     Returns:
-        Field errors, or the script JSON and the source error (or None).
+        Field errors, or the script JSON, the source error and its
+        diagnostics (or Nones).
     """
     import pydantic  # noqa: PLC0415 - Imported after the protocol stream is private.
 
@@ -219,14 +220,19 @@ def _check_script(data: Any) -> dict[str, Any]:
         script = models.ScriptInput.model_validate(data)
     except pydantic.ValidationError as exc:
         return _field_errors(exc)
+    source_error = None
+    source_diagnostics = None
     try:
         models.validate_source(script)
-        source_error = None
+    except errors.ScriptError as exc:
+        source_error = exc.message
+        source_diagnostics = exc.diagnostics
     except errors.ValidationFailedError as exc:
         source_error = exc.message
     return {
         "script_json": script.model_dump_json(),
         "source_error": source_error,
+        "source_diagnostics": source_diagnostics,
     }
 
 

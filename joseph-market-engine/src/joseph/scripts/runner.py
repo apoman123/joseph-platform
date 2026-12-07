@@ -15,11 +15,13 @@ import struct
 import threading
 from collections.abc import Mapping
 from typing import Any
+from typing import NoReturn
 
 import docker
 import requests
 
 from joseph.domain import errors
+from joseph.scripts import models
 
 _DOCKER_CONTROL_TIMEOUT_S = 30.0
 """Deadline for Docker control calls (image lookup, create, start, logs).
@@ -105,17 +107,71 @@ def _exchange(
             "interrupted the wait"
         ) from None
     output = worker.container.logs(stdout=True, stderr=False)
+    return read_reply(output, status.get("StatusCode"))
+
+
+def _reject_constant(name: str) -> NoReturn:
+    """Refuses the non-standard JSON constants ``NaN`` and ``Infinity``.
+
+    Args:
+        name: The constant's text.
+
+    Raises:
+        ValueError: Always.
+    """
+    raise ValueError(f"non-standard JSON constant {name}")
+
+
+def read_reply(output: bytes, status_code: object) -> dict[str, Any]:
+    """Checks a worker's bounded JSON reply and returns its result.
+
+    The reply is untrusted and must be strict JSON. A failed tenant run's
+    reply (one carrying a ``diagnostics`` list) becomes a ``ScriptError``
+    with only its valid diagnostics and a valid console; other failures
+    stay plain validation errors, and a non-text ``error`` reads as "script
+    execution failed". The Rust service's ``docker::read_reply`` follows the
+    same rules (parity goldens).
+
+    Args:
+        output: The worker's standard output.
+        status_code: The container's exit status.
+
+    Returns:
+        The worker's result mapping, including its console and optional
+        opaque checkpoint fields.
+
+    Raises:
+        errors.ScriptError: For a failed tenant run; its message is the
+            reply's error.
+        errors.ValidationFailedError: For other failures and for empty,
+            oversized or malformed output.
+    """
     if not output or len(output) > 16_000_000:
         raise errors.ValidationFailedError(
             "script stopped or exceeded its output/memory limit"
         )
-    reply = json.loads(output)
+    try:
+        reply = json.loads(output, parse_constant=_reject_constant)
+        # Lone surrogates parse here but not in strict JSON parsers.
+        json.dumps(reply, ensure_ascii=False).encode()
+    except (ValueError, RecursionError):
+        raise errors.ValidationFailedError(
+            "script produced malformed output"
+        ) from None
     if not isinstance(reply, dict):
         raise errors.ValidationFailedError("invalid script output")
-    if not reply.get("ok") or status.get("StatusCode") != 0:
-        raise errors.ValidationFailedError(
-            str(reply.get("error", "script execution failed"))[:400]
+    if reply.get("ok") is not True or status_code != 0:
+        error = reply.get("error")
+        message = (
+            error[:400] if isinstance(error, str) else "script execution failed"
         )
+        if isinstance(reply.get("diagnostics"), list):
+            raise errors.ScriptError(
+                message,
+                diagnostics=models.diagnostics_of(reply["diagnostics"]),
+                console=models.console_of(reply.get("console")),
+            )
+        raise errors.ValidationFailedError(message)
     result = reply.get("result")
     if not isinstance(result, dict):
         raise errors.ValidationFailedError("script returned an invalid result")

@@ -53,13 +53,17 @@ import respx
 from fastapi import testclient
 
 from joseph import bootstrap
+from joseph.api import errors as api_errors
 from joseph.domain import clock
+from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.domain import market
 from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.app import service
 from joseph.platform import config
+from joseph.scripts import runner
+from joseph.scripts import worker
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VENUE = ROOT / "joseph-market-engine" / "fixtures" / "venues" / "binance"
@@ -209,8 +213,7 @@ def _cases(
         One ``{"query", "status", "body"}`` record per case.
     """
     return [
-        {"query": query, **_record(client.get(path, params=query))}
-        for query in cases
+        {"query": query, **_record(client.get(path, params=query))} for query in cases
     ]
 
 
@@ -373,9 +376,7 @@ def build_venue_capabilities() -> list[object]:
     )
     with respx.mock(assert_all_called=False) as routes:
         routes.route().mock(return_value=httpx.Response(503))
-        container = bootstrap.build_container(
-            settings, clock=clock.ManualClock(NOW_MS)
-        )
+        container = bootstrap.build_container(settings, clock=clock.ManualClock(NOW_MS))
         app = bootstrap.create_application(container)
         with testclient.TestClient(app) as client:
             response = client.get("/v1/venues")
@@ -400,9 +401,7 @@ def build_demo() -> dict[str, object]:
     )
     documents: dict[str, object] = {}
     for name, now_ms in DEMO_CLOCKS.items():
-        container = bootstrap.build_container(
-            settings, clock=clock.ManualClock(now_ms)
-        )
+        container = bootstrap.build_container(settings, clock=clock.ManualClock(now_ms))
         app = bootstrap.create_application(container)
         with testclient.TestClient(app) as client:
             cases = [
@@ -504,6 +503,33 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
     ),
     ("POST", "/v1/scripts", _OWNER, _script("wrong", "indicator", _STRATEGY)),
     ("POST", "/v1/scripts/validate", _OWNER, _script("x", "indicator", "def")),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script("x", "indicator", _INDICATOR + "        x = [1,\n"),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script(
+            "x",
+            "indicator",
+            _INDICATOR.replace("on_bar(self, ctx)", "on_bar(self)"),
+        ),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _script(
+            "x",
+            "indicator",
+            _INDICATOR,
+            libraries={"_hidden": {"script_id": "my-lib", "version": 1}},
+        ),
+    ),
     (
         "POST",
         "/v1/scripts/validate",
@@ -813,9 +839,7 @@ def build_scripts() -> dict[str, object]:
         owner = {"Authorization": f"Bearer {_OWNER}"}
         catalog = client.get("/v1/scripts/catalog", headers=owner)
         catalog.raise_for_status()
-        stream = client.post(
-            "/v1/scripts/run-batch/stream", headers=owner, json=_BATCH
-        )
+        stream = client.post("/v1/scripts/run-batch/stream", headers=owner, json=_BATCH)
         stream.raise_for_status()
         frames = [json.loads(line) for line in stream.text.splitlines()]
         patches = _record_patches(client, manual)
@@ -878,6 +902,209 @@ def _record_patches(
     return steps
 
 
+_REPLY_HEAD = (
+    "from joseph_script import Indicator\n\n\nclass Probe(Indicator):\n"
+    "    def on_bar(self, ctx):\n"
+)
+"""Source lines 1-5 of the reply scripts; their body starts on line 6."""
+
+_REPLY_SCRIPTS: list[tuple[str, str, str]] = [
+    (
+        "runtime-error",
+        "indicator",
+        _REPLY_HEAD + "        print('bar', ctx.bar_index)\n"
+        "        if ctx.bar_index == 2:\n"
+        "            raise ValueError('third bar ü')\n",
+    ),
+    (
+        "sdk-error",
+        "indicator",
+        _REPLY_HEAD + "        ctx.plot('x', ctx.sma(length=-1))\n",
+    ),
+    (
+        "entry-error",
+        "filter",
+        (
+            "from joseph_script import Filter\n\n\nclass Probe(Filter):\n"
+            "    def matches(self, ctx):\n        return 1\n"
+        ),
+    ),
+    (
+        "compile-error",
+        "indicator",
+        "x = (\n",
+    ),
+    (
+        "printing",
+        "indicator",
+        _REPLY_HEAD + "        print('close', ctx.bar['close'])\n"
+        "        ctx.plot('Close', ctx.bar['close'])\n",
+    ),
+    (
+        "console-limits",
+        "indicator",
+        _REPLY_HEAD + "        print('x' * 150)\n        print('y' * 2500)\n",
+    ),
+]
+"""Tenant scripts whose real worker replies the host must read alike."""
+
+_GOOD_DIAGNOSTIC = {
+    "severity": "error",
+    "message": "ValueError: boom",
+    "line": 3,
+    "column": 2,
+}
+"""A minimal valid diagnostic for the hand-made replies."""
+
+_RAW_REPLIES: list[tuple[str, str, int]] = [
+    (
+        "filtered-diagnostics",
+        json.dumps(
+            {
+                "ok": False,
+                "error": "ValueError: boom",
+                "diagnostics": [
+                    _GOOD_DIAGNOSTIC,
+                    {**_GOOD_DIAGNOSTIC, "line": 0},
+                    {**_GOOD_DIAGNOSTIC, "line": True},
+                    {**_GOOD_DIAGNOSTIC, "column": 1.0},
+                    {**_GOOD_DIAGNOSTIC, "severity": "fatal"},
+                    {**_GOOD_DIAGNOSTIC, "message": "m" * 1001},
+                    {**_GOOD_DIAGNOSTIC, "code": "c" * 65},
+                    {**_GOOD_DIAGNOSTIC, "end_line": 0},
+                    {**_GOOD_DIAGNOSTIC, "extra": 1},
+                    {key: _GOOD_DIAGNOSTIC[key] for key in ("message", "line")},
+                    "text",
+                    *[{**_GOOD_DIAGNOSTIC, "line": n} for n in range(4, 30)],
+                ],
+                "console": {"lines": ["x"] * 201, "truncated": False},
+            }
+        ),
+        1,
+    ),
+    (
+        "bad-console-line",
+        json.dumps(
+            {
+                "ok": False,
+                "error": "E",
+                "diagnostics": [],
+                "console": {"lines": ["z" * 2001], "truncated": True},
+            }
+        ),
+        1,
+    ),
+    (
+        "console-extra-field",
+        json.dumps(
+            {
+                "ok": False,
+                "error": "E",
+                "diagnostics": [],
+                "console": {"lines": [], "truncated": False, "more": 1},
+            }
+        ),
+        1,
+    ),
+    (
+        "diagnostics-not-a-list",
+        json.dumps({"ok": False, "error": "E", "diagnostics": {"a": 1}}),
+        1,
+    ),
+    ("old-worker-error", '{"ok": false, "error": "ValueError: boom"}', 1),
+    ("non-text-error", '{"ok": false, "error": {"a": 1}}', 1),
+    ("null-error", '{"ok": false, "error": null, "diagnostics": []}', 1),
+    ("long-error", json.dumps({"ok": False, "error": "e" * 500}), 1),
+    ("ok-but-failed-status", '{"ok": true, "result": {}}', 1),
+    ("ok-not-boolean", '{"ok": 1, "result": {}}', 0),
+    ("result-not-object", '{"ok": true, "result": []}', 0),
+    ("not-an-object", "[1, 2]", 0),
+    ("not-json", "plain text", 0),
+    ("nan-constant", '{"ok": true, "result": {"x": NaN}}', 0),
+    ("lone-surrogate", '{"ok": true, "result": {"x": "\\ud800"}}', 0),
+    ("empty", "", 0),
+    (
+        "success",
+        '{"ok": true, "result": {"console": {"lines": [], "truncated": false}}}',
+        0,
+    ),
+]
+"""Hand-made worker outputs and exit statuses, malformed ones included."""
+
+
+def _read(output: str, status: int) -> dict[str, object]:
+    """Reads one worker output as the Python host does.
+
+    Args:
+        output: The worker's standard output.
+        status: The container's exit status.
+
+    Returns:
+        ``{"result"}``, or ``{"status", "error"}`` with the error's
+        ``ErrorResponse`` body without its trace id.
+    """
+    try:
+        result = runner.read_reply(output.encode(), status)
+    except errors.JosephError as exc:
+        return {
+            "status": api_errors.STATUS_BY_CODE.get(exc.code, 400),
+            "error": _strip(api_errors.domain_body(exc, "")),
+        }
+    return {"result": result}
+
+
+def build_script_replies() -> dict[str, object]:
+    """Records how the host reads worker replies, for the Rust service.
+
+    The replies of real tenant runs come from the worker itself, run in
+    this process over fixed bars; the others are hand-made, malformed ones
+    included.
+
+    Returns:
+        ``{"cases": [{"name", "output", "status", "expected"}]}``.
+    """
+    bars = [
+        {
+            "time_ms": index * 60_000,
+            "end_ms": (index + 1) * 60_000,
+            "is_final": True,
+            "open": 1.0,
+            "high": 3.0,
+            "low": 0.5,
+            "close": 1.5 + index,
+            "volume": 1.0,
+        }
+        for index in range(3)
+    ]
+    outputs = []
+    for name, kind, source in _REPLY_SCRIPTS:
+        reply = worker.respond(
+            {
+                "script_id": "probe",
+                "kind": kind,
+                "source": source,
+                "source_hash": f"sha256:{name}",
+                "libraries": {},
+                "bars": bars,
+                "inputs": {},
+                "_console": True,
+            }
+        )
+        outputs.append(
+            (name, json.dumps(reply, allow_nan=False), 0 if reply["ok"] else 1)
+        )
+    cases = [
+        {
+            "name": name,
+            "output": output,
+            "status": status,
+            "expected": _read(output, status),
+        }
+        for name, output, status in [*outputs, *_RAW_REPLIES]
+    ]
+    return {"cases": cases}
+
+
 def build() -> dict[str, object]:
     """Runs the Python application over the fixtures and collects goldens.
 
@@ -894,9 +1121,7 @@ def build() -> dict[str, object]:
     with respx.mock(assert_all_called=False) as routes:
         routes.route(host="fapi.binance.com").mock(side_effect=_binance)
         routes.route().mock(return_value=httpx.Response(503))
-        container = bootstrap.build_container(
-            settings, clock=clock.ManualClock(NOW_MS)
-        )
+        container = bootstrap.build_container(settings, clock=clock.ManualClock(NOW_MS))
         app = bootstrap.create_application(container)
         with testclient.TestClient(app) as client:
             catalog = client.get("/v1/instruments", params={"limit": "5000"})
@@ -909,9 +1134,7 @@ def build() -> dict[str, object]:
                 "snapshot-cases.json": _cases(
                     client, "/v1/market/snapshot", SNAPSHOT_CASES
                 ),
-                "candles-error-cases.json": _cases(
-                    client, "/v1/candles", CANDLE_CASES
-                ),
+                "candles-error-cases.json": _cases(client, "/v1/candles", CANDLE_CASES),
                 "candles-aggregated-cases.json": _cases(
                     client, "/v1/candles", AGGREGATED_CASES
                 ),
@@ -919,6 +1142,7 @@ def build() -> dict[str, object]:
     documents["candle-batch-split.json"] = _batch_roundtrip()
     documents["demo-venue.json"] = build_demo()
     documents["scripts-cases.json"] = build_scripts()
+    documents["script-replies.json"] = build_script_replies()
     documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {
         "now_ms": NOW_MS,

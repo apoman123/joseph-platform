@@ -101,6 +101,7 @@ fn module_dir(label: &str) -> PathBuf {
         ("guest_indicator_ema", "ema.wasm"),
         ("guest_filter_trend", "trend.wasm"),
         ("guest_strategy_cross", "cross.wasm"),
+        ("guest_limits_probe", "probe.wasm"),
     ] {
         std::fs::write(dir.join(file), &modules[name]).unwrap();
     }
@@ -252,6 +253,32 @@ async fn wasm_scripts_join_the_catalog_and_run() {
             .starts_with("plugin:wasm:rust_ema failed: "),
         "{failed}"
     );
+
+    let (status, panicked) = post(
+        &base,
+        "/v1/scripts/plugin:wasm:limits_probe/run",
+        &json!({"instrument_id": BTC, "tf": "5m", "limit": 5, "inputs": {"mode": "panic"}}),
+    )
+    .await;
+    assert_eq!(status, 422, "{panicked}");
+    contracts.assert_valid("common", "ErrorResponse", &panicked);
+    let diagnostic = &panicked["diagnostics"][0];
+    let source = include_str!("../../script-sdk/guests/limits-probe/src/lib.rs");
+    let line = source
+        .lines()
+        .position(|text| text.contains("probe panic requested"))
+        .unwrap()
+        + 1;
+    assert_eq!(
+        (
+            &diagnostic["line"],
+            &diagnostic["code"],
+            &panicked["console"]
+        ),
+        (&json!(line), &json!("GuestPanic"), &Value::Null),
+        "{panicked}"
+    );
+    assert_eq!(diagnostic["message"], panicked["message"]);
 
     let (status, job) = post(
         &base,

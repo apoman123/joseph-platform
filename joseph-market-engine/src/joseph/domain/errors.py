@@ -10,6 +10,9 @@ without string matching.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from collections.abc import Sequence
+
 
 class JosephError(Exception):
     """Expected domain error; the base of every Joseph domain error.
@@ -55,6 +58,39 @@ class ValidationFailedError(JosephError):
     """
 
     code = "VALIDATION_FAILED"
+
+
+class ScriptError(ValidationFailedError):
+    """A user script failed validation or its run, at known source lines.
+
+    The API renders ``diagnostics`` and ``console`` next to the usual
+    ``ErrorResponse`` fields; ``message`` repeats the first diagnostic's
+    message for clients that read only the single error text.
+
+    Attributes:
+        code: Default contract error code, ``"VALIDATION_FAILED"``.
+        diagnostics: ``ScriptDiagnostic`` mappings, first problem first.
+        console: ``ScriptConsole`` mapping of the failed run, or None.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        diagnostics: Sequence[Mapping[str, object]] = (),
+        console: Mapping[str, object] | None = None,
+    ) -> None:
+        """Initializes the error.
+
+        Args:
+            message: Human readable explanation, the first diagnostic's
+                message when there is one.
+            diagnostics: Problems at lines of the script, first one first.
+            console: What the script printed before it failed, if it ran.
+        """
+        super().__init__(message)
+        self.diagnostics = [dict(item) for item in diagnostics]
+        self.console = dict(console) if console is not None else None
 
 
 class TradeModeDisabledError(JosephError):

@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import json
 import keyword
+import re
 import sys
 from typing import Annotated
 from typing import Literal
@@ -582,6 +583,90 @@ class ScriptVisual(pydantic.BaseModel):
     data: dict[str, pydantic.JsonValue]
 
 
+MAX_DIAGNOSTICS = 20
+"""Most diagnostics one script error carries."""
+
+
+class ScriptDiagnostic(pydantic.BaseModel):
+    """One problem at a 1-based line and column of a user script.
+
+    Attributes:
+        severity: ``error``, ``warning`` or ``info``.
+        message: Plain-language explanation, at most 1000 characters.
+        line: 1-based line of the script source.
+        column: 1-based column, in characters, on ``line``.
+        end_line: Last line of the marked range, or None for a point.
+        end_column: Column just past the marked range, or None.
+        code: Short kind such as ``SyntaxError`` or ``ValueError``, or None.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    severity: Literal["error", "warning", "info"]
+    message: Annotated[str, pydantic.Field(max_length=1000)]
+    line: Annotated[int, pydantic.Field(ge=1)]
+    column: Annotated[int, pydantic.Field(ge=1)]
+    end_line: Annotated[int, pydantic.Field(ge=1)] | None = None
+    end_column: Annotated[int, pydantic.Field(ge=1)] | None = None
+    code: Annotated[str, pydantic.Field(max_length=64)] | None = None
+
+
+class ScriptConsole(pydantic.BaseModel):
+    """Bounded output a script printed during one run.
+
+    Attributes:
+        lines: Printed lines without line breaks, at most two hundred of at
+            most two thousand characters each.
+        truncated: Whether later output was dropped at a limit.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    lines: Annotated[
+        list[Annotated[str, pydantic.Field(max_length=2000)]],
+        pydantic.Field(max_length=200),
+    ]
+    truncated: bool
+
+
+def diagnostics_of(raw: object) -> list[dict[str, object]]:
+    """Keeps the valid diagnostics of an untrusted runner reply.
+
+    Args:
+        raw: The reply's ``diagnostics`` value.
+
+    Returns:
+        The first twenty entries that are valid ``ScriptDiagnostic``
+        objects, in order, with every field present; an empty list when
+        ``raw`` is not a list.
+    """
+    if not isinstance(raw, list):
+        return []
+    kept: list[dict[str, object]] = []
+    for item in raw:
+        if len(kept) == MAX_DIAGNOSTICS:
+            break
+        try:
+            kept.append(ScriptDiagnostic.model_validate(item).model_dump())
+        except pydantic.ValidationError:
+            continue
+    return kept
+
+
+def console_of(raw: object) -> dict[str, object] | None:
+    """Reads the console of an untrusted runner reply.
+
+    Args:
+        raw: The reply's ``console`` value.
+
+    Returns:
+        The ``ScriptConsole`` object, or None when ``raw`` is not a valid
+        one.
+    """
+    try:
+        return ScriptConsole.model_validate(raw).model_dump()
+    except pydantic.ValidationError:
+        return None
+
+
 class ScriptResult(pydantic.BaseModel):
     """Reproducible plots and optional simulated strategy performance.
 
@@ -616,6 +701,8 @@ class ScriptResult(pydantic.BaseModel):
         plot_styles: Per-series input/style settings used by the renderer.
         bar_visuals: Per-bar colors, symbols and custom OHLC series, separately
             bounded from persistent drawing objects.
+        console: What a tenant script printed while this run evaluated its
+            bars, bounded by the runner; None for catalog scripts.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -655,6 +742,7 @@ class ScriptResult(pydantic.BaseModel):
     bar_visuals: Annotated[
         list[ScriptVisual], pydantic.Field(max_length=16000)
     ] = pydantic.Field(default_factory=list)
+    console: ScriptConsole | None = None
 
 
 FilterMetric: TypeAlias = Literal["order_book", "open_interest", "funding"]
@@ -856,8 +944,128 @@ def _base_name(base: ast.expr) -> str:
     return ""
 
 
+def _source_lines(source: str) -> list[str]:
+    """Splits source into lines the way the Python parser numbers them.
+
+    Args:
+        source: Python source text.
+
+    Returns:
+        Lines without their line breaks; line N is item N - 1.
+    """
+    return re.split("\r\n|\r|\n", source)
+
+
+def _character_column(lines: list[str], line: int, offset: int) -> int:
+    """Converts a 0-based UTF-8 byte offset to a 1-based character column.
+
+    Args:
+        lines: Source lines from ``_source_lines``.
+        line: 1-based line of the offset.
+        offset: 0-based byte offset on that line, as ``ast`` reports it.
+
+    Returns:
+        1-based column in characters; ``offset + 1`` for a line outside the
+        source.
+    """
+    if not 1 <= line <= len(lines):
+        return max(offset, 0) + 1
+    prefix = lines[line - 1].encode()[: max(offset, 0)]
+    return len(prefix.decode(errors="ignore")) + 1
+
+
+def _script_error(
+    message: str,
+    code: str,
+    *,
+    line: int = 1,
+    column: int = 1,
+    end_line: int | None = None,
+    end_column: int | None = None,
+) -> errors.ScriptError:
+    """Builds a source error carrying one error diagnostic.
+
+    Args:
+        message: Message of the error and its diagnostic.
+        code: Diagnostic code, such as ``SyntaxError``.
+        line: 1-based line of the problem.
+        column: 1-based character column on ``line``.
+        end_line: Last line of the marked range, or None for a point.
+        end_column: Column just past the marked range, or None.
+
+    Returns:
+        The error to raise.
+    """
+    diagnostic = ScriptDiagnostic(
+        severity="error",
+        message=message[:1000],
+        line=line,
+        column=column,
+        end_line=end_line,
+        end_column=end_column,
+        code=code[:64],
+    )
+    return errors.ScriptError(
+        diagnostic.message, diagnostics=[diagnostic.model_dump()]
+    )
+
+
+def _statement_error(
+    message: str, node: ast.stmt, lines: list[str]
+) -> errors.ScriptError:
+    """Builds a structure error marking a statement's first line.
+
+    Args:
+        message: Message of the error.
+        node: Class or function statement at fault.
+        lines: Source lines from ``_source_lines``.
+
+    Returns:
+        The error, marking the statement from its start to its line's end.
+    """
+    column = _character_column(lines, node.lineno, node.col_offset)
+    text = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
+    return _script_error(
+        message,
+        "ScriptStructure",
+        line=node.lineno,
+        column=column,
+        end_line=node.lineno,
+        end_column=max(column, len(text.rstrip()) + 1),
+    )
+
+
+def _syntax_error(exc: SyntaxError) -> errors.ScriptError:
+    """Builds the error of source that does not parse.
+
+    Args:
+        exc: The parser's error.
+
+    Returns:
+        An error marking the parser's position; its message names the line
+        and the parser's reason.
+    """
+    line = exc.lineno if exc.lineno and exc.lineno > 0 else 1
+    column = exc.offset if exc.offset and exc.offset > 0 else 1
+    end_line = exc.end_lineno if (exc.end_lineno or 0) >= line else None
+    end_column = exc.end_offset if (exc.end_offset or 0) > 0 else None
+    if end_line is None or end_column is None:
+        end_line = end_column = None
+    return _script_error(
+        f"invalid Python source at line {line}: {exc.msg}",
+        type(exc).__name__,
+        line=line,
+        column=column,
+        end_line=end_line,
+        end_column=end_column,
+    )
+
+
 def validate_source(script: ScriptInput) -> None:
     """Checks script declarations and exports without executing user code.
+
+    Source errors carry a diagnostic at the line of the script they
+    concern; errors of aliases and helper modules carry none.
 
     Args:
         script: Strict script input with Python source and library aliases.
@@ -866,22 +1074,26 @@ def validate_source(script: ScriptInput) -> None:
         None after checking the declaration, entry point and size bounds.
 
     Raises:
-        errors.ValidationFailedError: For malformed Python, an inconsistent
-            kind, missing entry point/exports or invalid dependency aliases.
+        errors.ScriptError: For a source over its size limits, malformed
+            Python, an inconsistent kind or a missing entry point.
+        errors.ValidationFailedError: For invalid dependency aliases or
+            helper modules.
     """
     if len(script.source.encode()) > 65536 or len(script.libraries) > 16:
-        raise errors.ValidationFailedError(
-            "script source or dependency limit exceeded"
+        raise _script_error(
+            "script source or dependency limit exceeded", "ScriptLimit"
         )
     try:
         tree = ast.parse(script.source, filename=f"{script.script_id}.py")
-    except (SyntaxError, ValueError, RecursionError) as exc:
-        line = getattr(exc, "lineno", None)
-        raise errors.ValidationFailedError(
-            f"invalid Python source at line {line or 1}"
+    except SyntaxError as exc:
+        raise _syntax_error(exc) from None
+    except (ValueError, RecursionError) as exc:
+        raise _script_error(
+            "invalid Python source at line 1", type(exc).__name__
         ) from None
     if sum(1 for _ in ast.walk(tree)) > 10000:
-        raise errors.ValidationFailedError("script is too complex")
+        raise _script_error("script is too complex", "ScriptLimit")
+    lines = _source_lines(script.source)
     bases = {"Indicator", "Strategy", "Library", "Filter", "Alert"}
     classes = [
         node
@@ -891,10 +1103,13 @@ def validate_source(script: ScriptInput) -> None:
     ]
     expected = script.kind.title()
     if len(classes) != 1:
-        raise errors.ValidationFailedError(
+        message = (
             "declare exactly one class inheriting the selected "
             "script abstract base"
         )
+        if not classes:
+            raise _script_error(message, "ScriptStructure")
+        raise _statement_error(message, classes[1], lines)
     selected = classes[0]
     names = {
         base.id if isinstance(base, ast.Name) else base.attr
@@ -902,8 +1117,10 @@ def validate_source(script: ScriptInput) -> None:
         if isinstance(base, (ast.Name, ast.Attribute))
     }
     if expected not in names or len(names & bases) != 1:
-        raise errors.ValidationFailedError(
-            f"{script.kind} scripts must inherit {expected} exclusively"
+        raise _statement_error(
+            f"{script.kind} scripts must inherit {expected} exclusively",
+            selected,
+            lines,
         )
     method = {"library": "exports", "filter": "matches"}.get(
         script.kind, "on_bar"
@@ -915,8 +1132,10 @@ def validate_source(script: ScriptInput) -> None:
     ]
     count = 1 if script.kind == "library" else 2
     if len(implementations) != 1 or len(implementations[0].args.args) != count:
-        raise errors.ValidationFailedError(
-            f"implement {method} with the required self/context arguments"
+        raise _statement_error(
+            f"implement {method} with the required self/context arguments",
+            implementations[-1] if implementations else selected,
+            lines,
         )
     for alias in (*script.libraries, *script.requests):
         if (
@@ -977,6 +1196,8 @@ class ScriptBatchEntry(pydantic.BaseModel):
         result: Validated result, or None when the study failed or the
             entry carries a patch.
         error: Why the study failed, otherwise None.
+        diagnostics: Where in the script it failed, for a tenant script's
+            validation or run error; otherwise None.
         etag: Content tag of the study's result; None on failure.
         patch: Structural patch turning the result named by the request's
             base_etag into this result, sent instead of ``result``; an
@@ -989,6 +1210,12 @@ class ScriptBatchEntry(pydantic.BaseModel):
     script_id: str
     result: ScriptResult | None = None
     error: str | None = None
+    diagnostics: (
+        Annotated[
+            list[ScriptDiagnostic], pydantic.Field(max_length=MAX_DIAGNOSTICS)
+        ]
+        | None
+    ) = None
     etag: str | None = None
     patch: dict[str, pydantic.JsonValue] | None = None
 

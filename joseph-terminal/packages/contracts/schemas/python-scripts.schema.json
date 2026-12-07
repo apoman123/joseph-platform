@@ -1600,8 +1600,24 @@
     },
     "ScriptBatchEntry": {
       "additionalProperties": false,
-      "description": "The outcome of one study of a batched run.\n\nAttributes:\n    script_id: Requested script id.\n    result: Validated result, or None when the study failed or the\n        entry carries a patch.\n    error: Why the study failed, otherwise None.\n    etag: Content tag of the study's result; None on failure.\n    patch: Structural patch turning the result named by the request's\n        base_etag into this result, sent instead of ``result``; an\n        empty object means unchanged. Nodes are ``{\"$v\": value}``,\n        ``{\"$o\": {key: node}, \"$d\": [key]}`` or\n        ``{\"$l\": length, \"$p\": {\"index\": node}}``.",
+      "description": "The outcome of one study of a batched run.\n\nAttributes:\n    script_id: Requested script id.\n    result: Validated result, or None when the study failed or the\n        entry carries a patch.\n    error: Why the study failed, otherwise None.\n    diagnostics: Where in the script it failed, for a tenant script's\n        validation or run error; otherwise None.\n    etag: Content tag of the study's result; None on failure.\n    patch: Structural patch turning the result named by the request's\n        base_etag into this result, sent instead of ``result``; an\n        empty object means unchanged. Nodes are ``{\"$v\": value}``,\n        ``{\"$o\": {key: node}, \"$d\": [key]}`` or\n        ``{\"$l\": length, \"$p\": {\"index\": node}}``.",
       "properties": {
+        "diagnostics": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "common.schema.json#/$defs/ScriptDiagnostic"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diagnostics"
+        },
         "error": {
           "anyOf": [
             {
@@ -2091,7 +2107,7 @@
     },
     "ScriptResult": {
       "additionalProperties": false,
-      "description": "Reproducible plots and optional simulated strategy performance.\n\nAttributes:\n    script_id: Tenant-owned script slug.\n    version: Immutable script version evaluated.\n    kind: Indicator, strategy, filter or alert; libraries are import-only.\n    source_hash: Content hash including default inputs and dependency pins.\n    instrument_id: Canonical source instrument identifier.\n    tf: Source bar resolution.\n    bars_count: Number of source bars evaluated, including provisional bars\n        only when explicitly requested for an indicator.\n    feed_state: Source provenance; DEMO data remains explicitly marked.\n    data_source: Upstream provider provenance label.\n    complete: Whether the requested history has no closed-bar gaps.\n    overlay: Whether plots share the main price pane.\n    plots: At most sixty-four scalar output series.\n    fills: Simulated next-bar-open fills; empty for indicators.\n    orders: Queued strategy orders and their simulated outcomes; empty\n        for other roles.\n    trades: Round trips reconstructed by the host from verified fills.\n    position_size: Signed simulated position after the last bar.\n    equity_curve: Marked simulated quote equity; empty for indicators.\n    metrics: Finite numeric simulation statistics, including fees and\n        unfilled final-bar intents; no performance is fabricated.\n    matched: Boolean decision for a filter, otherwise None.\n    alerts: Previewed alert events; delivery requires an enabled alert job.\n    visuals: Bounded declarative drawings, fills, coloring and tables.\n    bar_closes: Confirmed source bar starts mapped to actual evaluated\n        closes;\n        alert checkpoints never consult a later, different market window.\n    plot_styles: Per-series input/style settings used by the renderer.\n    bar_visuals: Per-bar colors, symbols and custom OHLC series, separately\n        bounded from persistent drawing objects.",
+      "description": "Reproducible plots and optional simulated strategy performance.\n\nAttributes:\n    script_id: Tenant-owned script slug.\n    version: Immutable script version evaluated.\n    kind: Indicator, strategy, filter or alert; libraries are import-only.\n    source_hash: Content hash including default inputs and dependency pins.\n    instrument_id: Canonical source instrument identifier.\n    tf: Source bar resolution.\n    bars_count: Number of source bars evaluated, including provisional bars\n        only when explicitly requested for an indicator.\n    feed_state: Source provenance; DEMO data remains explicitly marked.\n    data_source: Upstream provider provenance label.\n    complete: Whether the requested history has no closed-bar gaps.\n    overlay: Whether plots share the main price pane.\n    plots: At most sixty-four scalar output series.\n    fills: Simulated next-bar-open fills; empty for indicators.\n    orders: Queued strategy orders and their simulated outcomes; empty\n        for other roles.\n    trades: Round trips reconstructed by the host from verified fills.\n    position_size: Signed simulated position after the last bar.\n    equity_curve: Marked simulated quote equity; empty for indicators.\n    metrics: Finite numeric simulation statistics, including fees and\n        unfilled final-bar intents; no performance is fabricated.\n    matched: Boolean decision for a filter, otherwise None.\n    alerts: Previewed alert events; delivery requires an enabled alert job.\n    visuals: Bounded declarative drawings, fills, coloring and tables.\n    bar_closes: Confirmed source bar starts mapped to actual evaluated\n        closes;\n        alert checkpoints never consult a later, different market window.\n    plot_styles: Per-series input/style settings used by the renderer.\n    bar_visuals: Per-bar colors, symbols and custom OHLC series, separately\n        bounded from persistent drawing objects.\n    console: What a tenant script printed while this run evaluated its\n        bars, bounded by the runner; None for catalog scripts.",
       "properties": {
         "alerts": {
           "items": {
@@ -2123,6 +2139,17 @@
         "complete": {
           "title": "Complete",
           "type": "boolean"
+        },
+        "console": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ScriptConsole"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "data_source": {
           "title": "Data Source",

@@ -41,6 +41,14 @@ after success, failure, timeout, or cancellation. The image provides Python
 3.12's standard library and `joseph_script`; third-party packages are not
 installed by user source.
 
+What a script prints goes to a bounded console (200 lines, 16 KiB) returned
+with the run, and a failed run reports diagnostics at the line of the script
+that failed (see [the scripting guide](scripting/README.md#testing-a-script)).
+Rebuild the runner (`make script-runner`) after upgrading the market engine
+to get them: an older image still runs scripts, without console or
+located run errors. The engine asks the runner for the console, so an older
+engine keeps working with a newer image.
+
 ## Parallel runs, caching, and incremental indicators
 
 The market engine prestarts `JOSEPH_SCRIPT_WORKERS` idle Docker workers.

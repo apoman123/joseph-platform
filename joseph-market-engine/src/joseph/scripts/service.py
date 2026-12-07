@@ -573,6 +573,8 @@ class ScriptService:
                 )
             bundle = self.bundle(tenant_id, script.tenant)
             bundle.update(data)
+            # Asks the worker for the run's console (old workers ignore it).
+            bundle["_console"] = True
             if cache:
                 return await self.execution_cache.run(
                     tenant_id, bundle, self.runner.run
@@ -1185,8 +1187,14 @@ class ScriptService:
                 principal, item.script_id, single, source=source
             )
         except errors.JosephError as exc:
-            return index, models.ScriptBatchEntry(
-                script_id=item.script_id, error=str(exc)[:500]
+            return index, models.ScriptBatchEntry.model_validate(
+                {
+                    "script_id": item.script_id,
+                    "error": str(exc)[:500],
+                    "diagnostics": exc.diagnostics
+                    if isinstance(exc, errors.ScriptError)
+                    else None,
+                }
             )
         return index, self._delivery(
             principal.tenant_id, item.script_id, item.base_etag, result

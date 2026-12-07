@@ -55,7 +55,9 @@
 //! normalized combos (`shift+alt+mod+key`, see `normalizeCombo` in the
 //! feature registry), the browser-reserved flag and the
 //! [`ActionId::web_alternative`] the Web build binds instead, plus the key
-//! table. A test fails when the checked-in file is stale. The Terminal maps
+//! table and every [`FocusContext`] with its fixed keys (the script editor
+//! builds its own key handling from the `editor` and `editorText`
+//! contexts). A test fails when the checked-in file is stale. The Terminal maps
 //! each action ID to one of its commands (most IDs are its command IDs
 //! already), stores overrides in this crate's format and follows
 //! [`Keymap::resolve`]'s order, with this crate's tests as the

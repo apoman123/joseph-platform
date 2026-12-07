@@ -553,6 +553,9 @@ pub struct ScriptResult {
     /// Per-bar visuals.
     #[serde(default)]
     pub bar_visuals: Vec<ScriptVisual>,
+    /// What a tenant script printed; None for catalog scripts.
+    #[serde(default)]
+    pub console: Option<ScriptConsole>,
 }
 
 /// Visual kinds the Python model accepts.
@@ -630,7 +633,94 @@ impl ScriptResult {
                 (1..=100).contains(&chars(&visual.id))
                     && VISUAL_KINDS.contains(&visual.kind.as_str())
             })
+            && self.console.as_ref().is_none_or(ScriptConsole::check)
     }
+}
+
+/// Most diagnostics one script error carries (Python `MAX_DIAGNOSTICS`).
+pub const MAX_DIAGNOSTICS: usize = 20;
+
+/// One problem at a 1-based line and column of a user script (Python
+/// `ScriptDiagnostic`).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ScriptDiagnostic {
+    /// `error`, `warning` or `info`.
+    pub severity: String,
+    /// Plain-language explanation, at most 1000 characters.
+    pub message: String,
+    /// 1-based line.
+    pub line: u64,
+    /// 1-based column in characters.
+    pub column: u64,
+    /// Last line of the marked range, or None for a point.
+    #[serde(default)]
+    pub end_line: Option<u64>,
+    /// Column just past the marked range, or None.
+    #[serde(default)]
+    pub end_column: Option<u64>,
+    /// Short kind such as `SyntaxError`, or None.
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+impl ScriptDiagnostic {
+    /// Applies the Python model's value constraints that serde does not.
+    pub fn check(&self) -> bool {
+        matches!(self.severity.as_str(), "error" | "warning" | "info")
+            && self.message.chars().count() <= 1000
+            && self.line >= 1
+            && self.column >= 1
+            && self.end_line.is_none_or(|line| line >= 1)
+            && self.end_column.is_none_or(|column| column >= 1)
+            && self
+                .code
+                .as_ref()
+                .is_none_or(|code| code.chars().count() <= 64)
+    }
+}
+
+/// Bounded output a script printed during one run (Python
+/// `ScriptConsole`).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ScriptConsole {
+    /// Printed lines without line breaks.
+    pub lines: Vec<String>,
+    /// Whether later output was dropped at a limit.
+    pub truncated: bool,
+}
+
+impl ScriptConsole {
+    /// Applies the Python model's bounds: at most two hundred lines of at
+    /// most two thousand characters.
+    pub fn check(&self) -> bool {
+        self.lines.len() <= 200 && self.lines.iter().all(|line| line.chars().count() <= 2000)
+    }
+}
+
+/// Keeps the valid diagnostics of an untrusted runner reply (Python
+/// `diagnostics_of`): the first twenty valid `ScriptDiagnostic` objects
+/// with every field present, or none when `raw` is not a list.
+pub fn diagnostics_of(raw: &Value) -> Vec<Value> {
+    raw.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| serde_json::from_value::<ScriptDiagnostic>(item.clone()).ok())
+        .filter(ScriptDiagnostic::check)
+        .take(MAX_DIAGNOSTICS)
+        .filter_map(|diagnostic| serde_json::to_value(diagnostic).ok())
+        .collect()
+}
+
+/// Reads the console of an untrusted runner reply (Python `console_of`):
+/// the `ScriptConsole` object, or null when `raw` is not a valid one.
+pub fn console_of(raw: &Value) -> Value {
+    serde_json::from_value::<ScriptConsole>(raw.clone())
+        .ok()
+        .filter(ScriptConsole::check)
+        .and_then(|console| serde_json::to_value(console).ok())
+        .unwrap_or(Value::Null)
 }
 
 /// Outcome of one study of a batched run (Python `ScriptBatchEntry`).
@@ -642,6 +732,8 @@ pub struct ScriptBatchEntry {
     pub result: Option<ScriptResult>,
     /// Failure text.
     pub error: Option<String>,
+    /// Where a tenant script's validation or run failed; None otherwise.
+    pub diagnostics: Option<Vec<Value>>,
     /// Content tag of the result.
     pub etag: Option<String>,
     /// Patch against the client's copy; `{}` when unchanged.
