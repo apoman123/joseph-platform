@@ -205,6 +205,14 @@ offers both sides; the Terminal UI can call `handoff_offer` and
 `handoff_receive` itself. Discovery is manual (address and code); mDNS is not
 implemented.
 
+Transfers stay on the local network (`handoff::is_lan_address`): the sender
+listens on its LAN interface address only (the source address of the default
+route), never on `0.0.0.0`, and refuses to open an offer when that address is
+not loopback, private (10/8, 172.16/12, 192.168/16) or link-local
+(169.254/16; IPv6 `::1`, `fc00::/7`, `fe80::/10`). Connections from other
+addresses are dropped unanswered, and the receiver refuses an internet
+address before connecting.
+
 ## Updates
 
 Nothing is downloaded or installed without the user:

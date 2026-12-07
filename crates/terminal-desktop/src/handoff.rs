@@ -30,9 +30,14 @@
 //! The protocol runs over any `Read + Write` stream ([`send_on`],
 //! [`receive_on`]); [`HandoffOffer`] and [`receive_from`] wrap it in TCP
 //! with timeouts. It is blocking and meant for a worker thread.
+//!
+//! Transfers stay on the local network ([`is_lan_address`]): the sender
+//! listens only on one loopback, private or link-local interface address,
+//! never on every interface, and drops connections from other addresses;
+//! the receiver refuses to connect to an internet address.
 
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use chacha20poly1305::aead::{Aead as _, KeyInit as _, Payload};
@@ -96,6 +101,41 @@ pub enum HandoffError {
     /// Reports a malformed pairing code.
     #[error("a pairing code has {CODE_DIGITS} digits")]
     BadCode,
+    /// Reports an address outside the local network.
+    #[error(
+        "{0} is not a local network address; handoffs use private, link-local or loopback addresses only"
+    )]
+    NotLocal(IpAddr),
+}
+
+/// Returns whether a handoff may use `ip`: an IPv4 loopback, private
+/// (10/8, 172.16/12, 192.168/16) or link-local (169.254/16) address, or an
+/// IPv6 loopback, unique local (fc00::/7) or link-local (fe80::/10) one.
+/// Internet addresses, unspecified addresses (`0.0.0.0`, `::`) and
+/// broadcast or multicast addresses are refused.
+pub fn is_lan_address(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_lan_address(IpAddr::V4(v4)),
+            None => {
+                v6 == Ipv6Addr::LOCALHOST || v6.is_unique_local() || v6.is_unicast_link_local()
+            }
+        },
+    }
+}
+
+/// Returns `Ok(())` when `ip` is a local network address.
+///
+/// # Errors
+///
+/// Returns [`HandoffError::NotLocal`] for any other address.
+fn require_lan(ip: IpAddr) -> Result<(), HandoffError> {
+    if is_lan_address(ip) {
+        Ok(())
+    } else {
+        Err(HandoffError::NotLocal(ip))
+    }
 }
 
 /// A six-digit code shown by the sender and typed on the receiver.
@@ -384,12 +424,16 @@ pub struct HandoffOffer {
 }
 
 impl HandoffOffer {
-    /// Opens an offer on `bind` (port 0 picks a free port) with a fresh code.
+    /// Opens an offer on the interface address `bind` (port 0 picks a free
+    /// port) with a fresh code.
     ///
     /// # Errors
     ///
-    /// Returns [`HandoffError::Io`] when the port cannot be opened.
+    /// Returns [`HandoffError::NotLocal`] when `bind` is not a local network
+    /// address (`0.0.0.0`, which listens on every interface, included) and
+    /// [`HandoffError::Io`] when the port cannot be opened.
     pub fn open(bind: SocketAddr) -> Result<HandoffOffer, HandoffError> {
+        require_lan(bind.ip())?;
         Ok(HandoffOffer {
             listener: TcpListener::bind(bind)?,
             code: PairingCode::generate(),
@@ -399,6 +443,15 @@ impl HandoffOffer {
     /// Returns the code of `self` to show the user.
     pub fn code(&self) -> &PairingCode {
         &self.code
+    }
+
+    /// Returns the address `self` listens on.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HandoffError::Io`] when the socket has no local address.
+    pub fn local_addr(&self) -> Result<SocketAddr, HandoffError> {
+        Ok(self.listener.local_addr()?)
     }
 
     /// Returns the port `self` listens on.
@@ -439,6 +492,12 @@ impl HandoffOffer {
                 }
                 Err(e) => return Err(e.into()),
             };
+            // A peer outside the local network (through a port forward, say)
+            // is dropped unanswered and costs no attempt.
+            if !is_lan_address(peer.ip()) {
+                drop(stream);
+                continue;
+            }
             stream.set_nonblocking(false)?;
             stream.set_read_timeout(Some(io_timeout))?;
             stream.set_write_timeout(Some(io_timeout))?;
@@ -462,21 +521,25 @@ impl HandoffOffer {
 ///
 /// # Errors
 ///
-/// Returns a [`HandoffError`] for network failures, a wrong code or an
-/// invalid payload.
+/// Returns [`HandoffError::NotLocal`] without connecting when `addr` is not
+/// a local network address, or a [`HandoffError`] for network failures, a
+/// wrong code or an invalid payload.
 pub fn receive_from(
     addr: SocketAddr,
     code: &PairingCode,
     timeout: Duration,
 ) -> Result<Vec<u8>, HandoffError> {
+    require_lan(addr.ip())?;
     let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
     receive_on(&mut stream, code)
 }
 
-/// Returns this machine's primary LAN address (the source address of the
-/// default route), or loopback when there is none. No packet is sent.
+/// Returns this machine's primary address (the source address of the
+/// default route), or loopback when there is none. No packet is sent. On a
+/// computer whose primary address is an internet address,
+/// [`HandoffOffer::open`] refuses it.
 pub fn lan_address() -> IpAddr {
     let probe = || -> io::Result<IpAddr> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
@@ -533,6 +596,41 @@ mod tests {
             derive_keys(&zero, &[0; 16], &[0; 16], &zero, &zero),
             Err(HandoffError::Protocol(_))
         ));
+    }
+
+    /// Checks which addresses count as the local network.
+    #[test]
+    fn only_local_network_addresses_are_allowed() {
+        for local in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.9",
+            "172.31.255.1",
+            "192.168.1.20",
+            "169.254.10.10",
+            "::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "::ffff:192.168.1.20",
+        ] {
+            let ip: IpAddr = local.parse().expect("parses");
+            assert!(is_lan_address(ip), "{local}");
+        }
+        for internet in [
+            "0.0.0.0",
+            "8.8.8.8",
+            "172.32.0.1",
+            "100.64.0.1",
+            "255.255.255.255",
+            "224.0.0.1",
+            "::",
+            "2001:4860:4860::8888",
+            "::ffff:8.8.8.8",
+            "ff02::1",
+        ] {
+            let ip: IpAddr = internet.parse().expect("parses");
+            assert!(!is_lan_address(ip), "{internet}");
+        }
     }
 
     /// Checks frame size limits.

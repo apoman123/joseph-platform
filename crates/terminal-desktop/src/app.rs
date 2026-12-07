@@ -329,15 +329,12 @@ struct HandoffTicket {
 #[tauri::command]
 fn handoff_offer(app: AppHandle, text: String) -> Result<HandoffTicket, String> {
     workspace_file::classify(&text).map_err(|e| e.to_string())?;
-    let offer = HandoffOffer::open((std::net::Ipv4Addr::UNSPECIFIED, 0).into())
-        .map_err(|e| e.to_string())?;
+    // Listen on the LAN interface only, never on every interface.
+    let offer =
+        HandoffOffer::open((handoff::lan_address(), 0).into()).map_err(|e| e.to_string())?;
     let ticket = HandoffTicket {
         code: offer.code().display(),
-        address: format!(
-            "{}:{}",
-            handoff::lan_address(),
-            offer.port().map_err(|e| e.to_string())?
-        ),
+        address: offer.local_addr().map_err(|e| e.to_string())?.to_string(),
     };
     std::thread::spawn(move || {
         let result = offer

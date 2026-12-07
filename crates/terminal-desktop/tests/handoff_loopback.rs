@@ -112,6 +112,29 @@ fn garbage_peer_gets_nothing() {
         .expect("sender succeeds");
 }
 
+/// Checks that an offer never listens on every interface or an internet
+/// address, and that a receiver never connects to an internet address.
+#[test]
+fn handoffs_stay_on_the_local_network() {
+    for bind in ["0.0.0.0:0", "[::]:0", "203.0.113.7:0"] {
+        let bind: SocketAddr = bind.parse().expect("parses");
+        assert!(
+            matches!(HandoffOffer::open(bind), Err(HandoffError::NotLocal(ip)) if ip == bind.ip()),
+            "{bind}"
+        );
+    }
+    let (offer, addr) = offer();
+    assert_eq!(offer.local_addr().expect("bound"), addr);
+    let code = offer.code().clone();
+    // TEST-NET-3 (RFC 5737): refused before any connection is attempted.
+    let internet: SocketAddr = "203.0.113.7:52000".parse().expect("parses");
+    let refused = receive_from(internet, &code, TIMEOUT);
+    assert!(
+        matches!(refused, Err(HandoffError::NotLocal(ip)) if ip == internet.ip()),
+        "{refused:?}"
+    );
+}
+
 /// Checks that an offer nobody answers expires.
 #[test]
 fn unanswered_offer_expires() {
