@@ -1,0 +1,50 @@
+// Copyright (c) 2026 Ahaan Shah (Opentern original)
+// Copyright 2026 apoman123 (port)
+// SPDX-License-Identifier: MIT
+//! Joseph's strategy backtester: a broker emulator that fills orders the way
+//! TradingView's does, and the Strategy Report computed from its trades.
+//!
+//! A pure library: no I/O, no clock, no threads. Three hosts share it:
+//! the Pine engine's `strategy.*` built-ins, the Rust script SDK and the
+//! Rust Market service, and the Python Market service through a PyO3
+//! binding. `README.md` describes the API, the fill rules and each
+//! assumption.
+//!
+//! - [`Broker`]: the emulator, driven bar by bar ([`broker`]) or in fill
+//!   groups for `calc_on_order_fills` and live bars ([`fills`]).
+//! - [`Command`]: the script-level `strategy.*` calls ([`strategy`]).
+//! - [`run()`] and [`replay`]: a whole backtest and its replayable tape.
+//! - [`Report`]: every Strategy Report metric, and [`trades_csv`].
+//!
+//! Ported from OpenTern's `crates/engine` (`lib.rs`, `broker.rs`,
+//! `report.rs`) and `docs/metrics.md` at commit
+//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6` (MIT); each module names what
+//! changed. "TradingView" and "Pine Script" are trademarks of TradingView,
+//! Inc.; this crate is not affiliated with it.
+
+pub mod bar;
+pub mod broker;
+pub mod csv;
+pub mod fills;
+pub mod ledger;
+pub mod order;
+mod path;
+pub mod props;
+pub mod report;
+pub mod risk;
+pub mod run;
+pub mod strategy;
+pub mod time;
+
+pub use bar::{Bar, BarInput};
+pub use broker::{Broker, MARGIN_CALL, RISK_MANAGEMENT};
+pub use csv::trades_csv;
+pub use ledger::{Fill, Lot, Trade};
+pub use order::{Direction, OcaType, Order, OrderKind};
+pub use props::{
+    CloseEntriesRule, CommissionType, Props, PropsError, QtyType, merge_json, min_qty_for,
+};
+pub use report::{EquityPoint, InputValue, Properties, Report, ReportContext, SideStats, TradeRow};
+pub use risk::{LossLimit, Risk, RiskRule, RiskRules};
+pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
+pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};
