@@ -15105,7 +15105,7 @@
               "script_id": "builtin:pivots_std",
               "version": 0,
               "kind": "indicator",
-              "source_hash": "c226b23a5e614ac16aa77ff4d32ad6bc29a9b8581fce3000f909ff5e751f7eec",
+              "source_hash": "df0159e0cb58334d11a9d677a86a716df60a16e6a4a2a0f4048b31b50e9282b0",
               "instrument_id": "mock:perp:BTCUSD",
               "tf": "5m",
               "bars_count": 100,
@@ -15248,7 +15248,7 @@
               "script_id": "builtin:zigzag",
               "version": 0,
               "kind": "indicator",
-              "source_hash": "7ae6303660b6df9d5768270ed0c0fb12d9b4e247b933ea0fe1cb40a8050ebfc3",
+              "source_hash": "436f397ec30347fa2975f51800728affea8fa68745db8e970fd8178615f8b845",
               "instrument_id": "mock:perp:BTCUSD",
               "tf": "5m",
               "bars_count": 100,
@@ -19423,7 +19423,7 @@
             "title": "Auto Fib Extension",
             "short_title": "Auto Fib Ext",
             "description": "Auto Fib Extension, computed by the Rust built-in `auto_fib_ext`.",
-            "category": "",
+            "category": "Trend",
             "overlay": true,
             "inputs": {
               "dev": {
@@ -19645,7 +19645,7 @@
             },
             "requests": {},
             "source_available": true,
-            "source_hash": "7db7615dddeb21f9e81c4c4baf2a388c6748b3ec00698bfdcff0386900362cba",
+            "source_hash": "6854844163ecb3a040234cd81796545f67674e128ad61b21bb3a93d085e70105",
             "enabled": true,
             "source": null,
             "metrics": []
@@ -19659,7 +19659,7 @@
             "title": "Auto Fib Retracement",
             "short_title": "Auto Fib",
             "description": "Auto Fib Retracement, computed by the Rust built-in `auto_fib`.",
-            "category": "",
+            "category": "Trend",
             "overlay": true,
             "inputs": {
               "dev": {
@@ -19881,7 +19881,7 @@
             },
             "requests": {},
             "source_available": true,
-            "source_hash": "bbbd7eec91218aead235b8d153e1ecf2f3bded2f667758703db8c5b6eda41466",
+            "source_hash": "f80f3457c02d873e7a51f4e0a33b122e47b9ee612b30c9839a9e206622d4b9d9",
             "enabled": true,
             "source": null,
             "metrics": []
@@ -21537,7 +21537,7 @@
             "title": "Linear Regression Channel",
             "short_title": "LinReg",
             "description": "Linear Regression Channel, computed by the Rust built-in `linreg_channel`.",
-            "category": "",
+            "category": "Trend",
             "overlay": true,
             "inputs": {
               "length": {
@@ -21663,7 +21663,7 @@
             },
             "requests": {},
             "source_available": true,
-            "source_hash": "80a380f0f11695c93ffda1fc7bc2ed4ecb51136ea8253518d0022e585c2804a6",
+            "source_hash": "be3227928d06d409cfef591d03ee7767a35c961ec48b93206b9ebf74adf97b0f",
             "enabled": true,
             "source": null,
             "metrics": []
@@ -22747,7 +22747,7 @@
             "title": "Pivot Points Standard",
             "short_title": "Pivots",
             "description": "Pivot Points Standard, computed by the Rust built-in `pivots_std`.",
-            "category": "",
+            "category": "Trend",
             "overlay": true,
             "inputs": {
               "type": {
@@ -22850,7 +22850,7 @@
             },
             "requests": {},
             "source_available": true,
-            "source_hash": "c226b23a5e614ac16aa77ff4d32ad6bc29a9b8581fce3000f909ff5e751f7eec",
+            "source_hash": "df0159e0cb58334d11a9d677a86a716df60a16e6a4a2a0f4048b31b50e9282b0",
             "enabled": true,
             "source": null,
             "metrics": []
@@ -23290,7 +23290,7 @@
             "title": "Seasonality",
             "short_title": "Seasonality",
             "description": "Seasonality, computed by the Rust built-in `seasonality`.",
-            "category": "",
+            "category": "Trend",
             "overlay": false,
             "inputs": {
               "years": {
@@ -23306,7 +23306,7 @@
             },
             "requests": {},
             "source_available": true,
-            "source_hash": "7d387190d6849d410cb2defa3efc516d7c6ecba93474811430571cf95c53b107",
+            "source_hash": "6cd9a45dbe0ba8ed0d398906f736311f6455bff549af8b54c89a7d506418d193",
             "enabled": true,
             "source": null,
             "metrics": []
@@ -25047,7 +25047,7 @@
             "title": "Zig Zag",
             "short_title": "ZigZag",
             "description": "Zig Zag, computed by the Rust built-in `zigzag`.",
-            "category": "",
+            "category": "Trend",
             "overlay": true,
             "inputs": {
               "dev": {
@@ -25136,7 +25136,7 @@
             },
             "requests": {},
             "source_available": true,
-            "source_hash": "7ae6303660b6df9d5768270ed0c0fb12d9b4e247b933ea0fe1cb40a8050ebfc3",
+            "source_hash": "436f397ec30347fa2975f51800728affea8fa68745db8e970fd8178615f8b845",
             "enabled": true,
             "source": null,
             "metrics": []
@@ -26738,7 +26738,7 @@
         "title": "Auto Fib Extension",
         "short_title": "Auto Fib Ext",
         "description": "Auto Fib Extension, computed by the Rust built-in `auto_fib_ext`.",
-        "category": "",
+        "category": "Trend",
         "overlay": true,
         "inputs": {
           "dev": {
@@ -26960,7 +26960,7 @@
         },
         "requests": {},
         "source_available": true,
-        "source_hash": "7db7615dddeb21f9e81c4c4baf2a388c6748b3ec00698bfdcff0386900362cba",
+        "source_hash": "6854844163ecb3a040234cd81796545f67674e128ad61b21bb3a93d085e70105",
         "enabled": true,
         "source": null,
         "metrics": []
@@ -26974,7 +26974,7 @@
         "title": "Auto Fib Retracement",
         "short_title": "Auto Fib",
         "description": "Auto Fib Retracement, computed by the Rust built-in `auto_fib`.",
-        "category": "",
+        "category": "Trend",
         "overlay": true,
         "inputs": {
           "dev": {
@@ -27196,7 +27196,7 @@
         },
         "requests": {},
         "source_available": true,
-        "source_hash": "bbbd7eec91218aead235b8d153e1ecf2f3bded2f667758703db8c5b6eda41466",
+        "source_hash": "f80f3457c02d873e7a51f4e0a33b122e47b9ee612b30c9839a9e206622d4b9d9",
         "enabled": true,
         "source": null,
         "metrics": []
@@ -28852,7 +28852,7 @@
         "title": "Linear Regression Channel",
         "short_title": "LinReg",
         "description": "Linear Regression Channel, computed by the Rust built-in `linreg_channel`.",
-        "category": "",
+        "category": "Trend",
         "overlay": true,
         "inputs": {
           "length": {
@@ -28978,7 +28978,7 @@
         },
         "requests": {},
         "source_available": true,
-        "source_hash": "80a380f0f11695c93ffda1fc7bc2ed4ecb51136ea8253518d0022e585c2804a6",
+        "source_hash": "be3227928d06d409cfef591d03ee7767a35c961ec48b93206b9ebf74adf97b0f",
         "enabled": true,
         "source": null,
         "metrics": []
@@ -30062,7 +30062,7 @@
         "title": "Pivot Points Standard",
         "short_title": "Pivots",
         "description": "Pivot Points Standard, computed by the Rust built-in `pivots_std`.",
-        "category": "",
+        "category": "Trend",
         "overlay": true,
         "inputs": {
           "type": {
@@ -30165,7 +30165,7 @@
         },
         "requests": {},
         "source_available": true,
-        "source_hash": "c226b23a5e614ac16aa77ff4d32ad6bc29a9b8581fce3000f909ff5e751f7eec",
+        "source_hash": "df0159e0cb58334d11a9d677a86a716df60a16e6a4a2a0f4048b31b50e9282b0",
         "enabled": true,
         "source": null,
         "metrics": []
@@ -30605,7 +30605,7 @@
         "title": "Seasonality",
         "short_title": "Seasonality",
         "description": "Seasonality, computed by the Rust built-in `seasonality`.",
-        "category": "",
+        "category": "Trend",
         "overlay": false,
         "inputs": {
           "years": {
@@ -30621,7 +30621,7 @@
         },
         "requests": {},
         "source_available": true,
-        "source_hash": "7d387190d6849d410cb2defa3efc516d7c6ecba93474811430571cf95c53b107",
+        "source_hash": "6cd9a45dbe0ba8ed0d398906f736311f6455bff549af8b54c89a7d506418d193",
         "enabled": true,
         "source": null,
         "metrics": []
@@ -32362,7 +32362,7 @@
         "title": "Zig Zag",
         "short_title": "ZigZag",
         "description": "Zig Zag, computed by the Rust built-in `zigzag`.",
-        "category": "",
+        "category": "Trend",
         "overlay": true,
         "inputs": {
           "dev": {
@@ -32451,7 +32451,7 @@
         },
         "requests": {},
         "source_available": true,
-        "source_hash": "7ae6303660b6df9d5768270ed0c0fb12d9b4e247b933ea0fe1cb40a8050ebfc3",
+        "source_hash": "436f397ec30347fa2975f51800728affea8fa68745db8e970fd8178615f8b845",
         "enabled": true,
         "source": null,
         "metrics": []
