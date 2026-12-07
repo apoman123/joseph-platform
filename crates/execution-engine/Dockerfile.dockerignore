@@ -3,6 +3,8 @@
 !Cargo.lock
 !crates/
 !crates/**
+!joseph-execution-engine/src/joseph_execution/adapters/persistence/migrations/
+!joseph-execution-engine/src/joseph_execution/adapters/persistence/migrations/**
 !joseph-execution-engine/pyproject.toml
 !joseph-execution-engine/uv.lock
 !joseph-execution-engine/LICENSE

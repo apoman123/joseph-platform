@@ -13,6 +13,8 @@ ARG CARGO_BUILD_JOBS
 WORKDIR /source
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
+# The versioned migrations, shared with the Python service, are embedded.
+COPY joseph-execution-engine/src/joseph_execution/adapters/persistence/migrations/ joseph-execution-engine/src/joseph_execution/adapters/persistence/migrations/
 RUN cargo build --locked --release -p joseph-execution-engine
 
 # The sidecar imports only the standard library and `shioaji`. SinoPac's
