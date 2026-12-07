@@ -93,7 +93,8 @@ async def _domain_handler(
 
     The status comes from ``STATUS_BY_CODE`` (400 for an unlisted code). An
     error with an ``issues`` list (``StrategyValidationError``) fills
-    ``field_errors`` from its ``path`` and ``message`` entries.
+    ``field_errors`` from its ``path`` and ``message`` entries. A
+    ``ScriptError`` adds its ``diagnostics`` and ``console``.
 
     Args:
         request: Request that raised the error.
@@ -115,6 +116,9 @@ async def _domain_handler(
             for i in issues
             if isinstance(i, dict)
         ]
+    if isinstance(exc, errors.ScriptError):
+        body["diagnostics"] = exc.diagnostics
+        body["console"] = exc.console
     return responses.JSONResponse(status_code=status, content=body)
 
 

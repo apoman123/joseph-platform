@@ -104,7 +104,13 @@ def _script_contracts() -> str:
         schema = model.model_json_schema()
         definitions.update(schema.pop("$defs", {}))
         definitions[model.__name__] = schema
-    common = {"Timeframe", "Venue", "MarketType"}
+    common = {
+        "Timeframe",
+        "Venue",
+        "MarketType",
+        "ScriptDiagnostic",
+        "ScriptConsole",
+    }
     for name in common:
         definitions.pop(name, None)
     text = json.dumps(
