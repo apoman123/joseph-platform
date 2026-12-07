@@ -370,6 +370,8 @@ pub(crate) enum Conv {
     Time,
     IntChoice,
     FloatChoice,
+    /// A member of the enum with this id (`input.enum`), saved as its title.
+    Enum(u16),
 }
 
 #[derive(Clone, Debug)]
@@ -755,6 +757,13 @@ struct Cx {
     prefetch: Vec<crate::Request>,
     /// Enums: members and their titles (a member's value is its title).
     enums: HashMap<String, Vec<(String, String)>>,
+    /// Each enum's id, which its members' values carry.
+    enum_ids: HashMap<String, u16>,
+    /// Library functions, types and enums that aren't exported, as
+    /// `alias.name`: reachable only from inside their library.
+    private: HashSet<String>,
+    /// Library methods that aren't exported, by function id.
+    private_methods: HashSet<u16>,
     /// While compiling an imported library: its alias, so its own names
     /// resolve to `alias.name`.
     lib_prefix: Option<String>,
@@ -831,6 +840,9 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         requests: false,
         prefetch: Vec::new(),
         enums: HashMap::new(),
+        enum_ids: HashMap::new(),
+        private: HashSet::new(),
+        private_methods: HashSet::new(),
         lib_prefix: None,
         importing: Vec::new(),
     };
@@ -1175,7 +1187,7 @@ fn has_input_call(e: &Expr) -> bool {
 /// Keep established option keys where they represent the value exactly.
 fn input_option(v: &V) -> String {
     match v {
-        V::Str(s) => s.to_string(),
+        V::Str(s) | V::Enum(_, s) => s.to_string(),
         V::Int(n) => n.to_string(),
         V::Float(n) => {
             let text = value::fmt_num(*n);
@@ -1800,6 +1812,8 @@ impl Cx {
                     }
                 }
                 self.enums.insert(name.clone(), members.clone());
+                let id = self.enum_ids.len() as u16;
+                self.enum_ids.insert(name.clone(), id);
                 Ok(None)
             }
             StmtKind::Import { path, alias, line } => {
@@ -1863,6 +1877,13 @@ impl Cx {
                             format!("{alias}.{f}")
                         };
                         self.func(&full, params, body, *method)?;
+                        if !s.export {
+                            if *method {
+                                self.private_methods.insert((self.funcs.len() - 1) as u16);
+                            } else {
+                                self.private.insert(full);
+                            }
+                        }
                     }
                     StmtKind::Type { name: t, .. } | StmtKind::Enum { name: t, .. } => {
                         // Registered under the alias.
@@ -1881,6 +1902,9 @@ impl Cx {
                         };
                         let renamed = Stmt { kind, ..s.clone() };
                         self.stmt(&renamed)?;
+                        if !s.export {
+                            self.private.insert(format!("{alias}.{t}"));
+                        }
                     }
                     StmtKind::Import {
                         path,
@@ -1927,6 +1951,26 @@ impl Cx {
         })
     }
 
+    /// Returns whether `full` (`alias.name`) is a library's non-exported
+    /// name used from outside that library.
+    fn hidden(&self, full: &str) -> bool {
+        self.private.contains(full) && self.lib_prefix.as_deref() != full.rsplit_once('.').map(|(a, _)| a)
+    }
+
+    /// Returns whether method `id` may be called here: methods of the script
+    /// itself, exported library methods, and a library's own methods inside
+    /// it.
+    fn method_visible(&self, id: u16) -> bool {
+        !self.private_methods.contains(&id) || self.fn_info[id as usize].lib == self.lib_prefix
+    }
+
+    /// Returns whether method `id` may be called as a plain function here: a
+    /// library's methods are not in the script's namespace.
+    fn method_in_scope(&self, id: u16) -> bool {
+        let lib = &self.fn_info[id as usize].lib;
+        lib.is_none() || *lib == self.lib_prefix
+    }
+
     /// `name` as the library being compiled knows it (`alias.name`), when
     /// `exists` finds that; else `name`.
     fn in_lib(&self, name: &str, exists: impl Fn(&Self, &str) -> bool) -> String {
@@ -1941,6 +1985,9 @@ impl Cx {
 
     fn type_id(&self, t: &str) -> Option<usize> {
         let t = self.in_lib(t, |cx, n| cx.types.iter().any(|x| x.name == n));
+        if self.hidden(&t) {
+            return None;
+        }
         self.types.iter().position(|x| x.name == t)
     }
 
@@ -2948,8 +2995,12 @@ impl Cx {
             && let en = self.in_lib(en, |cx, e| cx.enums.contains_key(e))
             && let Some(members) = self.enums.get(&en)
         {
+            if self.hidden(&en) {
+                return Err(self.err(format!("{en} isn't exported by its library.")));
+            }
+            let id = self.enum_ids.get(&en).copied().unwrap_or(u16::MAX);
             return match members.iter().find(|(name, _)| name == m) {
-                Some((_, t)) => Ok(E::K(V::str(t.clone()))),
+                Some((_, t)) => Ok(E::K(V::Enum(id, t.as_str().into()))),
                 None => Err(self.err(format!("{en} has no member called \"{m}\"."))),
             };
         }
@@ -3121,6 +3172,9 @@ impl Cx {
         }
         // User functions shadow built-ins.
         let user = self.in_lib(callee, |cx, n| cx.fnames.contains_key(n));
+        if self.hidden(&user) {
+            return Err(self.err(format!("{callee} isn't exported by its library.")));
+        }
         if self.fnames.contains_key(&user) {
             let f = self.overload(&user, args)?;
             return self.user_call(f, args);
@@ -3208,13 +3262,27 @@ impl Cx {
             }
             return Ok(self.nat(def, argv));
         }
-        // A method called as a function: `f(x, …)` is `x.f(…)`.
-        if self.methods.contains_key(callee)
+        // A library's method called as a function through its alias:
+        // `lib.f(x, …)` is `x.f(…)`.
+        if let Some((alias, m)) = callee.split_once('.')
             && let Some(first) = args.first().filter(|a| a.name.is_none())
+            && self.methods.get(m).is_some_and(|ids| {
+                ids.iter().any(|id| {
+                    self.fn_info[*id as usize].lib.as_deref() == Some(alias) && self.method_visible(*id)
+                })
+            })
         {
+            return self.method(&first.value, m, &args[1..]);
+        }
+        let in_scope = self
+            .methods
+            .get(callee)
+            .is_some_and(|ids| ids.iter().any(|id| self.method_in_scope(*id)));
+        // A method called as a function: `f(x, …)` is `x.f(…)`.
+        if in_scope && let Some(first) = args.first().filter(|a| a.name.is_none()) {
             return self.method(&first.value, callee, &args[1..]);
         }
-        if self.methods.contains_key(callee) {
+        if in_scope {
             return Err(self.err(format!(
                 "{callee} is a method; call it on a value: x.{callee}(…)."
             )));
@@ -3509,6 +3577,9 @@ impl Cx {
         let mut user = Vec::new();
         let mut mismatch = None;
         for f in self.methods.get(m).cloned().unwrap_or_default() {
+            if !self.method_visible(f) {
+                continue;
+            }
             let info = self.fn_info[f as usize].clone();
             let params: Vec<&str> = info.params.iter().skip(1).map(|p| p.0.as_str()).collect();
             let bound = match bind(m, &params, args, self.line) {
@@ -4006,9 +4077,10 @@ impl Cx {
                 self.err("input.enum() needs an enum member as its default, like Signal.buy.")
             })?;
             if arg("options").is_none() {
+                let id = self.enum_ids.get(&en).copied().unwrap_or(u16::MAX);
                 self.enums[&en]
                     .iter()
-                    .map(|(_, t)| V::str(t.clone()))
+                    .map(|(_, t)| V::Enum(id, t.as_str().into()))
                     .collect()
             } else {
                 options
@@ -4130,6 +4202,13 @@ impl Cx {
                     },
                     Value::Text(defval.as_str().unwrap_or("").into()),
                     Conv::Str,
+                ),
+                ("input.enum", V::Enum(id, title)) => (
+                    InputKind::Choice {
+                        options: opts_text(),
+                    },
+                    Value::Text(title.to_string()),
+                    Conv::Enum(*id),
                 ),
                 (_, _) if !options.is_empty() => (
                     InputKind::Choice {
@@ -5563,6 +5642,7 @@ impl Conv {
                 )
             }
             Conv::FloatChoice => V::Float(text().parse().unwrap_or(0.0)),
+            Conv::Enum(e) => V::Enum(e, text().into()),
         }
     }
 }

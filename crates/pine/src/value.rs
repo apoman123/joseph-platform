@@ -7,8 +7,10 @@
 //! (int arithmetic stays int, `na` propagates, bools are never `na` in v6).
 //!
 //! Ported from OpenTern `crates/pine/src/value.rs` at commit
-//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: Unchanged apart from
-//! documentation.
+//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: enum members are
+//! their own [`V::Enum`] values, equal only to the same member of the same
+//! enum (OpenTern made them their title strings, so `E.a == "A"` held and
+//! two enums with the same titles compared equal).
 
 use std::sync::Arc;
 
@@ -26,6 +28,8 @@ pub enum V {
     Tuple(Arc<[V]>),
     /// A heap object (array, map, matrix, user type, drawing).
     Ref(u32),
+    /// An enum member: the enum's id in the program and the member's title.
+    Enum(u16, Arc<str>),
 }
 
 impl V {
@@ -117,6 +121,7 @@ impl V {
             V::Tuple(_) => "tuple",
             V::Ref(_) => "object",
             V::Display(_) => "plot_display",
+            V::Enum(..) => "enum",
         }
     }
 
@@ -130,6 +135,8 @@ impl V {
             (V::Bool(a), V::Bool(b)) => a == b,
             (V::Int(a), V::Int(b)) => a == b,
             (V::Ref(a), V::Ref(b)) => a == b,
+            (V::Enum(a, x), V::Enum(b, y)) => a == b && x == y,
+            (V::Enum(..), _) | (_, V::Enum(..)) => false,
             (a, b) => a.f() == b.f(),
         }
     }

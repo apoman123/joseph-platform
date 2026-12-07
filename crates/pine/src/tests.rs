@@ -963,7 +963,7 @@ fn a_stocks_day_ends_at_the_close() {
 /// Checks enums, `input.enum` and unknown members.
 #[test]
 fn enums() {
-    let src = "//@version=6\nindicator(\"T\")\nenum Side\n    long = \"Long only\"\n    short\n    both = \"Both\"\nside = input.enum(Side.both, \"Side\")\nplot(side == Side.both ? 1 : side == Side.long ? 2 : 3)\nplot(str.length(str.tostring(Side.long)))";
+    let src = "//@version=6\nindicator(\"T\")\nenum Side\n    long = \"Long only\"\n    short\n    both = \"Both\"\nside = input.enum(Side.both, \"Side\")\nplot(side == Side.both ? 1 : side == Side.long ? 2 : 3)\nplot(str.length(str.tostring(Side.long)))\nenum Other\n    long = \"Long only\"\nplot(Side.long == Other.long ? 1 : 0)\nm = map.new<Side, int>()\nm.put(Side.short, 7)\nplot(m.get(Side.short))";
     let s = compile(src, "t.pine", Env::default()).unwrap();
     let spec = &s.meta().inputs[0];
     assert!(
@@ -972,6 +972,9 @@ fn enums() {
     let mut st = s.study(&Inputs::default());
     let out = st.run(&bars(1), H1);
     assert_eq!((out.plots[0][0], out.plots[1][0]), (1.0, 9.0));
+    // Joseph: members of different enums never compare equal, even with
+    // the same title; enums work as map keys.
+    assert_eq!((out.plots[2][0], out.plots[3][0]), (0.0, 7.0));
     let mut ins = Inputs::default();
     ins.set(&spec.id, Value::Text("Long only".into()));
     let out = s.study(&ins).run(&bars(1), H1);
@@ -992,7 +995,7 @@ fn libraries() {
     let host = MemoryHost::new();
     host.add_library(LibraryPath::parse("someone/Tools/1").unwrap(), lib);
     let env = Env::default().with_host(Arc::new(host));
-    let src = "//@version=6\nindicator(\"T\")\nimport someone/Tools/1 as t\nvar a = t.Acc.new()\nplot(t.avg2(2, 4))\nplot(a.add(1))\nplot(t.Mode.slow == \"Slow\" ? 1 : 0)";
+    let src = "//@version=6\nindicator(\"T\")\nimport someone/Tools/1 as t\nvar a = t.Acc.new()\nplot(t.avg2(2, 4))\nplot(a.add(1))\nplot(str.tostring(t.Mode.slow) == \"Slow\" ? 1 : 0)\nplot(t.add(a, 0))";
     let s = compile(src, "t.pine", env.clone()).unwrap_or_else(|e| panic!("{e}"));
     let out = s.study(&Inputs::default()).run(&bars(3), H1);
     assert_eq!(out.plots[0], vec![3.0; 3]);
@@ -1007,6 +1010,17 @@ fn libraries() {
     .err()
     .unwrap();
     assert!(e.message.contains("half"), "{e}");
+    // Joseph: non-exported functions aren't reachable through the alias
+    // either, and library methods aren't plain functions of the script.
+    for (from, to) in [("t.avg2(2, 4)", "t.half(2)"), ("t.add(a, 0)", "add(a, 0)")] {
+        let e = compile(&src.replace(from, to), "t.pine", env.clone()).expect_err("hidden");
+        assert!(e.message.contains("half") || e.message.contains("add"), "{e}");
+    }
+    let private_enum = lib.replace("export enum Mode", "enum Mode");
+    let host = MemoryHost::new();
+    host.add_library(LibraryPath::parse("someone/Tools/1").unwrap(), private_enum);
+    let e = compile(src, "t.pine", Env::default().with_host(Arc::new(host))).expect_err("hidden enum");
+    assert!(e.message.contains("exported"), "{e}");
     let e = compile(
         "//@version=6\nindicator(\"T\")\nimport a/Nope/1\nplot(1)",
         "t.pine",

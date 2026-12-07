@@ -1218,7 +1218,7 @@ pub(crate) fn tostring(v: &V, fmt: Option<&str>, mintick: f64) -> String {
     match v {
         V::Na => "NaN".into(),
         V::Bool(b) => b.to_string(),
-        V::Str(s) => s.to_string(),
+        V::Str(s) | V::Enum(_, s) => s.to_string(),
         V::Color(c) => format!("#{c:08X}"),
         V::Tuple(t) => format!(
             "[{}]",

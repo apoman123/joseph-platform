@@ -26,6 +26,8 @@ pub(crate) enum Key {
     S(Arc<str>),
     B(bool),
     C(u32),
+    /// An enum member: enum id and title.
+    E(u16, Arc<str>),
 }
 
 impl Key {
@@ -39,6 +41,7 @@ impl Key {
             V::Bool(b) => Key::B(*b),
             V::Color(c) => Key::C(*c),
             V::Ref(r) => Key::I(-(*r as i64) - 1),
+            V::Enum(e, t) => Key::E(*e, t.clone()),
             _ => Key::Na,
         }
     }
