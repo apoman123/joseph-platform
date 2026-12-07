@@ -698,14 +698,30 @@ def test_ws_native_mode_on_rest_only_venue_is_unsupported(
         assert _receive_until(ws, "subscribed")["payload"] == {"channels": []}
 
 
-@pytest.mark.parametrize("tf", ["1s", "5s", "30s", "1M"])
+@pytest.mark.parametrize(
+    ("tf", "limit"), [("1s", 120), ("5s", 24), ("30s", 12), ("1M", 12)]
+)
 def test_seconds_and_monthly_candles_are_served_for_demo(
-    demo_client: testclient.TestClient, contract_validate: Validate, tf: str
+    demo_client: testclient.TestClient,
+    contract_validate: Validate,
+    tf: str,
+    limit: int,
 ) -> None:
-    """DEMO serves seconds (from synthetic trades) and calendar months."""
+    """DEMO serves seconds (from synthetic trades) and calendar months.
+
+    Synthetic trades can be 20 s apart, but every minute opens with one at
+    ``:00.000``; each seconds window spans two minutes so that it always
+    holds a bar, whatever the wall clock.
+
+    Args:
+        demo_client: Client of the DEMO app.
+        contract_validate: Contract schema validator.
+        tf: Timeframe to request.
+        limit: Bars to request.
+    """
     response = demo_client.get(
         "/v1/candles",
-        params={"instrument_id": "mock:perp:BTCUSD", "tf": tf, "limit": 12},
+        params={"instrument_id": "mock:perp:BTCUSD", "tf": tf, "limit": limit},
     )
     assert response.status_code == 200, response.text
     body = response.json()
