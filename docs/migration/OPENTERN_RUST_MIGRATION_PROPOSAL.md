@@ -97,7 +97,7 @@ Rust 或 Python 開發。Rust 核心可以獨立部署，需要執行 Python 腳
 | 終端 | 以 Opentern 的版面、元件、主題及互動做一比一視覺驗收。Joseph 的登入、分享、租戶、交易與 DEMO 沿用同一套介面元件。 |
 | 行情 | 將 Opentern 的 provider、行情總覽與市場能力移植到 Joseph 既有 ports，保留事件時間、修訂、行情來源、權限及 K 線連續性。 |
 | Rust 範圍 | 第一方核心與內建分析功能採 Rust，Python SDK 與隔離 worker 為長期支援的擴充接口。第三方專有 broker gateway 依獨立部署與授權審查處理。 |
-| 腳本 | 移除所有 Pine Script 相關程式、依賴、範例、文件入口與設定。把分析與交易研究能力做成 Rust 共用核心，透過四種腳本角色開放給 Rust 與 Python。 |
+| 腳本 | 維護者於 2026-12-07 改變決定：以原生 Rust 實作 Pine Script v5/v6 引擎，移植 Opentern `crates/pine` 及其所需的 `series`、`engine`、`core` 部分，並補齊 TradingView v6 reference 的全部 built-in 與所有 Pine 使用情境；Rust 與 Python Market 共用同一個 crate（Python 經 PyO3）。原有 Rust/Python 四種腳本角色保留。見 [Pine 引擎與 Opentern 對等](PINE_AND_OPENTERN_PARITY.md)。 |
 | 完整功能基準 | 以固定版 Opentern 的 102 個內建指標和完整快捷鍵表逐項驗收。指標在 Joseph 原生以 Rust 實作，快捷鍵同時覆蓋預設、重新綁定與各面板的按鍵。 |
 | 終端範圍 | 以同一套 Rust/Wasm 終端交付瀏覽器。Linux、macOS、Windows 安裝包與本機接合功能列有獨立交付階段。 |
 
@@ -321,7 +321,7 @@ Joseph 專有登入、分享、租戶、策略部署和交易權限用同套元�
 | 外觀、設定、可攜與更新 | `theme.rs`、`widgets.rs`、`settings.rs`、`i18n.rs`、`onboarding.rs`、`transfer.rs`、`updater.rs`、`core/src/{db,transfer,handoff,update}.rs` | 六對 12 主題、明暗切換、9 字型、原有 10 語系配合 Joseph 語系、主題專屬圖表色。資料來源、時區、數字格式、logo、folders、shortcuts、startup/onboarding、離線 DEMO、What's New。篩選選項的匯入/匯出、JSON templates 及加密 LAN handoff 以同語意實作；桌面交付含 OS keychain、Linux/macOS/Windows 封裝、校驗、經同意更新與 app lifecycle。 |
 
 此表按固定版的畫面、路由、功能 registry 與原始碼建立驗收面。交付逐條
-標記 binding、測試與上線資格。上游的 Pine、Luau、JS/TS 語言執行器以
+標記 binding、測試與上線資格。上游的 Pine 由原生 Rust 引擎交付；Luau、JS/TS 語言執行器以
 本提案的 Rust/Python 四角色交付對應功能。原生功能納入桌面階段，Joseph
 瀏覽器版沿用現有登入、分享和租戶能力。
 [Opentern 功能總覽][ot-readme] · [原始碼 crate 清單][ot-crates] ·
@@ -516,19 +516,15 @@ System tests 驗 102 個均可搜尋、加入圖表、套模板、存還原 work
 
 ### 移除清單與完成定義
 
-- 移除 TradeX 的 PineTS/Vela-pinets，以及 Opentern 移植範圍內的
-  `crates/pine/`、相關 Rust lexer/parser/compiler/VM、`.pine` scripts、
-  embedded bundles、editor modes 及整合依賴。依四角色雙語設計，
-  Luau、JavaScript、TypeScript 的腳本宿主同樣以 Rust/Python 的功能替代。由合法可用的規格、獨立
-  fixtures、Rust 核心與四角色範例接替。
-- 清理現行 repository、contracts、API/MCP、UI、編輯器、範例、
-  importer、功能開關、文件、測試 fixtures、依賴圖及 packaging 中的
-  Pine Script 功能面。新版本只有 Rust/Python authoring、驗證、建置和執行
-  路徑。若遷移碰到舊外部腳本，資料先依操作人員選擇匯出，功能由使用者或
-  專案移植為四種角色之一。已發行的舊版維持各自的發行存檔。
-- CI 從 source、lockfiles、SBOM、容器層與靜態輸出驗證移除結果，
-  並測試腳本 API 及編輯器只接受 Rust/Python。能力表中每個功能項目需有
-  對應驗收結果。提案與歷史紀錄保留此次移除的稽核依據。
+- 移除 TradeX 的 PineTS/Vela-pinets（JavaScript 執行器）。Pine Script
+  改由 Joseph 自己的原生 Rust 引擎提供（2026-12-07 決定），不使用 TradeX
+  或任何 JavaScript Pine 執行器。Luau、JavaScript、TypeScript 的腳本宿主
+  依四角色雙語設計以 Rust/Python 的功能替代。
+- 腳本 API、編輯器與 MCP 接受 Pine、Rust 與 Python。Pine 的範例、
+  fixtures 與文件只放通用、與內建指標同類的內容。
+- CI 從 source、lockfiles、SBOM、容器層與靜態輸出驗證 TradeX 移除結果。
+  能力表中每個功能項目需有對應驗收結果。提案與歷史紀錄保留 2026-12-07
+  決定變更的稽核依據。
 
 ## 實作順序與交付
 
@@ -540,7 +536,7 @@ System tests 驗 102 個均可搜尋、加入圖表、套模板、存還原 work
 | --- | --- | --- |
 | 0. 基準與來源審查 | 固定本提案的三個 commit，核對 `f446765` 前後 source 和 authorship。列舊版端點、商品、資料庫、工作區、繪圖與腳本清單。把 fixture oracle 追溯到 Joseph 可用來源、官方規格或允許的 Opentern 檔案，以功能項目對應 Rust/Python SDK 與測試。 | 合約/行為 baseline、功能清單、測試總表、逐檔權利表和遷移 fixture 齊備。確認必須維持可編輯的繪圖種類、broker 及腳本行為。 |
 | 1. 首個 Rust 垂直切片 | 建 Cargo workspace、contracts、Market ports 與 composition root。實作 Binance spot/perp 歷史及 WS，先以 Opentern fixture 測試市場總覽 UI，串接已授權的三個板。 | 原有 app → port → adapter 邊界與三服務拓樸通過相依檢查。同 fixture 的新舊 API 合約一致。熱力圖畫面、zoom、hover、切盤及開圖有測試。 |
-| 2. 替換 TradeX 與首批行情 | 完成首批 feed matrix、Rust 繪圖和工作區遷移，拆除 TradeX 引用、衍生內容與打包例外。完成 Pine Script 移除清單。既有 Market API 可暫用經審核的 Python 服務轉送 Rust feed 結果。圖表功能可先由 Rust/Wasm 元件嵌入舊 terminal。 | 逐在用功能有新路徑或已批准且可匯出的降級。歷史和訂閱比對通過，舊版 Python 四角色可照原設定運行。完成本文件 MIT 發布條件後才能出新版 MIT。 |
+| 2. 替換 TradeX 與首批行情 | 完成首批 feed matrix、Rust 繪圖和工作區遷移，拆除 TradeX 引用、衍生內容與打包例外。既有 Market API 可暫用經審核的 Python 服務轉送 Rust feed 結果。圖表功能可先由 Rust/Wasm 元件嵌入舊 terminal。 | 逐在用功能有新路徑或已批准且可匯出的降級。歷史和訂閱比對通過，舊版 Python 四角色可照原設定運行。完成本文件 MIT 發布條件後才能出新版 MIT。 |
 | 3. Rust Market 與 Opentern 終端流程 | 切換 REST/WS、DB、熱圖、選股、研究/警報、工作區與完整 Keymap。新增權利已確認的第二批及第三批市場。逐步替換 Next 主路徑。 | 既有 DEMO/production read-only、tenant、workspace、MCP、告警與回放全流程通過。73 個可設定 action 和情境按鍵都有測試，受瀏覽器限制的按鍵有對應替代方式。新市場逐來源驗收。Node build/runtime 從 production 交付移除。 |
 | 4. Rust 腳本核心、雙語 SDK 與 MCP | 交付 Rust 分析、回測、視覺、通知及篩選核心、Rust traits 和 Python ABC 的雙 runtime。在 Rust 交付全數 102 個基準內建指標及另列的 Correlation Coefficient。遷移快取與 activation。發布 candles Rust client / CLI，保留 NumPy 的 Python client。遷移 MCP stdio/Streamable HTTP 及 connection 管理。 | 102 個 ID 逐項有原生 Rust 實作、數值 fixture 及圖表驗收。四種角色 × 兩種語言皆通過腳本全路徑測試。既有 Python 腳本版本和結果保持可追溯。MCP 權限、取消、錯誤、重連及能力協商通過。 |
 | 5. Rust Execution 與全端切換 | 以同 API 接入風控、OMS、vault、broker 和 private feeds。用 shadow read 與 paper 驗證既有執行，逐 account 切主。由 Rust 系統測試 harness 接手 Python `system-tests` 的 production stack 回歸。 | Mock、paper 和核准的 sandbox 通過才逐 venue 開啟。平台核心以 Rust 發行，驗收 Rust worker profile 及啟用隔離 Python worker 的 profile。以發行清單追蹤外部 broker 依賴。 |
@@ -644,7 +640,7 @@ System tests 驗 102 個均可搜尋、加入圖表、套模板、存還原 work
   的像素比較容差。Joseph 專屬流程與 Rust/Python 的內容差異分別有測試。
 - Release evidence 附 source/SBOM、測試、遷移校驗與實際回滾演練結果。
   發布分 cohort，持續查看缺口率、延遲、permission errors、告警/訂單
-  重複、broker reconciliation lag。逐項驗證 TradeX 與 Pine Script 移除、
+  重複、broker reconciliation lag。逐項驗證 TradeX 移除、原生 Rust Pine 引擎、
   Rust 核心交付及雙語 SDK 功能對等。
 
 ## MIT 發布條件
