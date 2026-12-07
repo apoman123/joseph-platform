@@ -96,7 +96,7 @@ newest stable toolchain too, because new Clippy lints fail `-D warnings`.
 | Money, prices and quantities are `rust_decimal::Decimal` and decimal strings on the wire; `f64` only in analysis and display code | contract tests, review |
 | Time is UTC epoch milliseconds in `_ms` integer fields; bars are `[start_ms, end_ms)` | contract tests |
 | Domain crates (`*-core`, `contracts`, `indicators`, `terminal-keymap`) depend on no HTTP, WebSocket, async runtime or adapter crate; adapters are wired in a binary's composition root | dependency check in the Rust CI job |
-| Every crate inherits `edition`, `rust-version` and `license` from the workspace (`joseph-script-sdk` and `joseph-indicators` keep `rust-version = "1.88"`, the script guests' pinned toolchain; `joseph-execution-venues` declares `MIT AND Apache-2.0` for its Apache-2.0 Lighter signer files); shared dependency versions live in `[workspace.dependencies]` | review |
+| Every crate inherits `edition`, `rust-version` and `license` from the workspace (`joseph-script-sdk` and `joseph-indicators` keep `rust-version = "1.88"`, the script guests' pinned toolchain; `joseph-execution-venues` declares `MIT AND Apache-2.0` for its Apache-2.0 Lighter signer files, and `joseph-pine` declares `MIT AND MPL-2.0` for its bundled MPL-2.0 TradingView libraries); shared dependency versions live in `[workspace.dependencies]` | review |
 | Unit tests in a `#[cfg(test)] mod tests` next to the code; cross-crate and network behavior in `tests/` against local mocks, never live venues | review |
 
 ## Contracts
