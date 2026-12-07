@@ -4,10 +4,10 @@
 //! This crate is the single source of truth for the Terminal's keyboard
 //! shortcuts. It is a pure domain crate: no UI, no I/O, no async. It holds:
 //!
-//! - [`ActionId`]: the 73 configurable actions (33 view and workspace
-//!   actions, 40 drawing tools) with stable string IDs, English titles, a
-//!   [`Category`] and the default chords of the pinned OpenTern v0.3.15
-//!   reference (9 tools start unbound).
+//! - [`ActionId`]: the 76 configurable actions (33 view and workspace
+//!   actions, 43 drawing tools) with stable string IDs, English titles, a
+//!   [`Category`] and the default chords of the pinned OpenTern reference
+//!   (12 tools start unbound).
 //! - [`Chord`]: a [`Key`] with [`Modifiers`]. The primary modifier is Ctrl on
 //!   Windows and Linux and Cmd on macOS; [`Chord::label`] shows it per
 //!   [`Platform`]. Chords are stored in the OpenTern syntax (`Ctrl Shift T`)

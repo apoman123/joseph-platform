@@ -157,36 +157,65 @@ fn reference_list_is_current() {
     }
 }
 
-/// The 40 tools are the keymap's 40 drawing tools, in the same order and
-/// with the same action ids.
+/// The 40 tools are keymap drawing tools, in the keymap's order and with
+/// the same action ids. The keymap's other three (XABCD, Elliott correction
+/// and Elliott triangle) have no Rust tool yet: their drawings stay opaque.
 #[test]
 fn tools_match_the_keymap() {
-    assert_eq!(Tool::ALL.len(), DrawingTool::ALL.len());
-    for (tool, keymap) in Tool::ALL.into_iter().zip(DrawingTool::ALL) {
+    let later = [
+        DrawingTool::Xabcd,
+        DrawingTool::ElliottCorrection,
+        DrawingTool::ElliottTriangle,
+    ];
+    let keymap: Vec<DrawingTool> = DrawingTool::ALL
+        .into_iter()
+        .filter(|tool| !later.contains(tool))
+        .collect();
+    assert_eq!(Tool::ALL.len(), keymap.len());
+    for (tool, keymap) in Tool::ALL.into_iter().zip(keymap) {
         let action = ActionId::Tool(keymap);
         assert_eq!(tool.id(), action.id(), "{tool:?}");
         assert_eq!(Tool::from_id(action.id()), Some(tool));
     }
+    for tool in later {
+        assert_eq!(Tool::from_id(ActionId::Tool(tool).id()), None, "{tool:?}");
+    }
 }
 
-/// The stored tool id of each drawing tool is the Terminal command the
-/// keymap runs for it (`ACTION_COMMANDS` in terminal-shell's keymap.ts).
+/// The Terminal command the keymap runs for each drawing tool
+/// (`ACTION_COMMANDS` in terminal-shell's keymap.ts) arms a tool whose
+/// stored id the table knows, and, when that id maps to a Rust tool, it is
+/// the same tool: a drawing made with a shortcut in the Web Terminal reads
+/// back as the tool of that shortcut, or stays opaque, never as another
+/// tool. The stored id this crate writes is in the table too.
 #[test]
-fn stored_ids_match_terminal_commands() {
+fn terminal_commands_read_back_as_their_tool() {
     let text =
         fs::read_to_string(root().join("joseph-terminal/packages/terminal-shell/src/keymap.ts"))
             .unwrap();
+    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     for tool in Tool::ALL {
         let Some(stored) = tool.stored_tool_id() else {
             continue;
         };
-        let command = format!("'drawing.tool.{stored}'");
-        let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let entry = format!("'{}': {command}", tool.id());
         assert!(
-            compact.contains(&entry),
-            "{entry} is not in ACTION_COMMANDS"
+            TABLE.iter().any(|row| row.tool_id == stored),
+            "{stored} is not in the table"
         );
+        let key = format!("'{}': 'drawing.tool.", tool.id());
+        let start = compact
+            .find(&key)
+            .unwrap_or_else(|| panic!("{} is not in ACTION_COMMANDS", tool.id()))
+            + key.len();
+        let command = &compact[start..];
+        let tool_id = &command[..command.find('\'').expect("a closing quote")];
+        let row = TABLE
+            .iter()
+            .find(|row| row.tool_id == tool_id)
+            .unwrap_or_else(|| panic!("{tool:?} arms {tool_id}, which the table lacks"));
+        if let Some(read_as) = row.tool() {
+            assert_eq!(read_as, tool, "{tool_id}");
+        }
     }
 }
 

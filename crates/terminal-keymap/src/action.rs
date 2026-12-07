@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! The registry of configurable actions and their default chords.
 //!
-//! There are 73 actions: 33 view and workspace actions and 40 drawing tools
+//! There are 76 actions: 33 view and workspace actions and 43 drawing tools
 //! (every tool but the cursor, which Esc selects). Each has a stable string
 //! ID used in saved settings and by the Terminal's command registry, an
-//! English display title, a [`Category`] and the default chord of the pinned
-//! OpenTern v0.3.15 reference; 9 of the tools start unbound.
+//! English display title, a [`Category`] and the default chord of the
+//! OpenTern reference (`Action::all()` in `crates/app/src/keys.rs` at commit
+//! 3b1e4d7c, which added the XABCD, Elliott correction and Elliott triangle
+//! tools of v0.3.16 to the 73 actions of v0.3.15); 12 of the tools start
+//! unbound.
 
 use crate::chord::{Chord, Modifiers};
 use crate::key::Key;
@@ -102,10 +105,16 @@ pub enum DrawingTool {
     Triangle,
     /// The ABCD harmonic pattern.
     Abcd,
+    /// The XABCD harmonic pattern.
+    Xabcd,
     /// The head and shoulders pattern with its neckline.
     HeadShoulders,
     /// An Elliott impulse wave labelled 1 to 5.
     ElliottImpulse,
+    /// An Elliott correction wave labelled A to C.
+    ElliottCorrection,
+    /// An Elliott triangle wave labelled A to E.
+    ElliottTriangle,
     /// A long position with target and stop.
     LongPosition,
     /// A short position with target and stop.
@@ -181,7 +190,7 @@ const fn primary_shift(key: Key) -> Option<Chord> {
 
 impl DrawingTool {
     /// Lists every configurable tool in toolbar order.
-    pub const ALL: [DrawingTool; 40] = {
+    pub const ALL: [DrawingTool; 43] = {
         use DrawingTool::*;
         [
             Eraser,
@@ -203,8 +212,11 @@ impl DrawingTool {
             Path,
             Triangle,
             Abcd,
+            Xabcd,
             HeadShoulders,
             ElliottImpulse,
+            ElliottCorrection,
+            ElliottTriangle,
             LongPosition,
             ShortPosition,
             AnchoredVwap,
@@ -344,6 +356,7 @@ impl DrawingTool {
                 alt_shift(Key::I),
             ),
             Abcd => m("drawing.tool.abcd", "tool:Abcd", "ABCD pattern", None),
+            Xabcd => m("drawing.tool.xabcd", "tool:Xabcd", "XABCD pattern", None),
             HeadShoulders => m(
                 "drawing.tool.head-shoulders",
                 "tool:HeadShoulders",
@@ -354,6 +367,18 @@ impl DrawingTool {
                 "drawing.tool.elliott-impulse",
                 "tool:ElliottImpulse",
                 "Elliott impulse wave",
+                None,
+            ),
+            ElliottCorrection => m(
+                "drawing.tool.elliott-correction",
+                "tool:ElliottCorrection",
+                "Elliott correction wave",
+                None,
+            ),
+            ElliottTriangle => m(
+                "drawing.tool.elliott-triangle",
+                "tool:ElliottTriangle",
+                "Elliott triangle wave",
                 None,
             ),
             LongPosition => m(
@@ -561,7 +586,7 @@ impl ActionId {
     /// Lists every configurable action in sheet order: general, price
     /// scale, workspaces, charts, then the tools in toolbar order. When
     /// several default bindings could share a chord, earlier entries win.
-    pub const ALL: [ActionId; 73] = {
+    pub const ALL: [ActionId; 76] = {
         use ActionId::*;
         [
             Alert,
@@ -616,8 +641,11 @@ impl ActionId {
             Tool(DrawingTool::Path),
             Tool(DrawingTool::Triangle),
             Tool(DrawingTool::Abcd),
+            Tool(DrawingTool::Xabcd),
             Tool(DrawingTool::HeadShoulders),
             Tool(DrawingTool::ElliottImpulse),
+            Tool(DrawingTool::ElliottCorrection),
+            Tool(DrawingTool::ElliottTriangle),
             Tool(DrawingTool::LongPosition),
             Tool(DrawingTool::ShortPosition),
             Tool(DrawingTool::AnchoredVwap),
@@ -1017,9 +1045,9 @@ mod tests {
     use super::*;
     use std::collections::{BTreeSet, HashMap};
 
-    /// Pairs every OpenTern v0.3.15 settings key with its default chord
+    /// Pairs every OpenTern settings key (v0.3.16) with its default chord
     /// string (empty for unbound), in the reference's `Action::all()` order.
-    const UPSTREAM: [(&str, &str); 73] = [
+    const UPSTREAM: [(&str, &str); 76] = [
         ("Alert", "Alt A"),
         ("ResetView", "Alt R"),
         ("Snapshot", "Alt S"),
@@ -1072,8 +1100,11 @@ mod tests {
         ("tool:Path", "Alt Shift P"),
         ("tool:Triangle", "Alt Shift I"),
         ("tool:Abcd", ""),
+        ("tool:Xabcd", ""),
         ("tool:HeadShoulders", ""),
         ("tool:ElliottImpulse", ""),
+        ("tool:ElliottCorrection", ""),
+        ("tool:ElliottTriangle", ""),
         ("tool:LongPosition", "Alt Shift L"),
         ("tool:ShortPosition", "Alt Shift S"),
         ("tool:AnchoredVwap", "Alt Shift V"),
@@ -1095,11 +1126,11 @@ mod tests {
         ("tool:Zoom", "Alt Shift Z"),
     ];
 
-    /// Checks the exact 73-action set, its order and every default chord
+    /// Checks the exact 76-action set, its order and every default chord
     /// against the reference table.
     #[test]
     fn registry_matches_upstream() {
-        assert_eq!(ActionId::ALL.len(), 73);
+        assert_eq!(ActionId::ALL.len(), 76);
         for (action, (upstream_id, chord)) in ActionId::ALL.into_iter().zip(UPSTREAM) {
             assert_eq!(action.upstream_id(), upstream_id, "{action:?}");
             assert_eq!(ActionId::from_upstream_id(upstream_id), Some(action));
@@ -1114,19 +1145,19 @@ mod tests {
         }
     }
 
-    /// Checks the split into 33 view and workspace actions and 40 tools, 31
-    /// of them bound by default and 9 unbound.
+    /// Checks the split into 33 view and workspace actions and 43 tools, 31
+    /// of them bound by default and 12 unbound.
     #[test]
     fn counts() {
         let tools: Vec<_> = ActionId::ALL
             .into_iter()
             .filter(|a| matches!(a, ActionId::Tool(_)))
             .collect();
-        assert_eq!(tools.len(), 40);
+        assert_eq!(tools.len(), 43);
         assert_eq!(ActionId::ALL.len() - tools.len(), 33);
         let bound = tools.iter().filter(|a| a.default_chord().is_some()).count();
         assert_eq!(bound, 31);
-        assert_eq!(tools.len() - bound, 9);
+        assert_eq!(tools.len() - bound, 12);
         let all_tools: Vec<_> = DrawingTool::ALL.into_iter().map(ActionId::Tool).collect();
         assert_eq!(tools, all_tools, "tools follow toolbar order");
         assert!(
@@ -1145,9 +1176,9 @@ mod tests {
         let ids: BTreeSet<_> = ActionId::ALL.iter().map(|a| a.id()).collect();
         let upstream: BTreeSet<_> = ActionId::ALL.iter().map(|a| a.upstream_id()).collect();
         let titles: BTreeSet<_> = ActionId::ALL.iter().map(|a| a.title()).collect();
-        assert_eq!(ids.len(), 73);
-        assert_eq!(upstream.len(), 73);
-        assert_eq!(titles.len(), 73);
+        assert_eq!(ids.len(), 76);
+        assert_eq!(upstream.len(), 76);
+        assert_eq!(titles.len(), 76);
         for action in ActionId::ALL {
             assert!(!action.id().is_empty() && !action.title().is_empty());
             assert!(
@@ -1255,7 +1286,7 @@ mod tests {
         assert_eq!(count(Category::PriceScale), 3);
         assert_eq!(count(Category::Workspaces), 16);
         assert_eq!(count(Category::Charts), 5);
-        assert_eq!(count(Category::DrawingTools), 40);
+        assert_eq!(count(Category::DrawingTools), 43);
         for n in 1..=9 {
             let action = ActionId::workspace(n).unwrap_or_else(|| panic!("{n}"));
             assert_eq!(action.workspace_number(), Some(n));
