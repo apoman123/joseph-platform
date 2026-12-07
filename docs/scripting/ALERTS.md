@@ -246,7 +246,8 @@ What it costs, and how it is bounded:
 - **Price alerts** compare decimals on every update of their series. Measured
   on the Python service (DEMO venue, SQLite, one core of a shared machine):
   1,000 price jobs on one symbol over 200 updates took 0.47 s, about 2.3 µs
-  per job and update, including the stream plumbing.
+  per job and update, including the stream plumbing; the Rust service took
+  0.08 s, about 0.4 µs per job and update.
 - **Script alerts** never run per update. An update marks its series dirty;
   the series runs its script jobs at most once per
   `JOSEPH_ALERT_LIVE_INTERVAL_S` (default 1 s) on the newest candle, so the
@@ -256,9 +257,11 @@ What it costs, and how it is bounded:
   execute at once across all series. Each run still goes through the script
   engine's own limits: its worker slots, run time limit, input and output
   bounds, and the result cache. Measured: a live run of `builtin:channel` on
-  300 bars took 9.7 ms; 100 updates to 20 identical every-time jobs on one
-  symbol within 4 seconds cost 4 runs and 80 job checks, where running
-  every job on every update would have cost 2,000 runs.
+  300 bars took 9.7 ms in the Python service (in process) and 27 ms in the
+  Rust service (through its Python worker process); in both, 100 updates to
+  20 identical every-time jobs on one symbol within 4 seconds cost 4 runs
+  and 80 job checks, where running every job on every update would have
+  cost 2,000 runs.
 - Re-run the measurement with
   `JOSEPH_MEASURE_LIVE_ALERTS=1 uv run pytest -p no:cacheprovider tests/integration/scripts/test_live_alerts.py -k costs`
   in `joseph-market-engine`, and

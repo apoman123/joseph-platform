@@ -18,6 +18,7 @@ from collections.abc import AsyncIterator
 from collections.abc import Callable
 from collections.abc import Iterator
 from typing import Any
+from typing import TypeAlias
 
 import fastapi
 import pytest
@@ -44,7 +45,9 @@ INSTRUMENT = "mock:perp:BTCUSD"
 SIGNALS = "/v1/signals?kind=CUSTOM_ALERT"
 """Alert log of the tenant."""
 
-App = tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock]
+App: TypeAlias = tuple[
+    testclient.TestClient, bootstrap.Container, clock.ManualClock
+]
 
 
 class _Feed:

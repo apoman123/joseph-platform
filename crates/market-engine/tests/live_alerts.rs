@@ -557,7 +557,7 @@ async fn live_alert_costs() {
             .save(json!({
                 "condition": "price",
                 "price": {"operator": operator, "value": value},
-                "frequency": ["every_time", "once_per_bar"][index % 2],
+                "frequency": (["every_time", "once_per_bar"][index % 2]),
             }))
             .await;
     }
@@ -595,9 +595,15 @@ async fn live_alert_costs() {
     let scripted = scripted.unwrap();
     let started = Instant::now();
     for _ in 0..5 {
-        jobs::live_run(&harness.v1, host, TENANT, &scripted, &candle("100", START_MS))
-            .await
-            .unwrap();
+        jobs::live_run(
+            &harness.v1,
+            host,
+            TENANT,
+            &scripted,
+            &candle("100", START_MS),
+        )
+        .await
+        .unwrap();
     }
     let run = started.elapsed() / 5;
     let sender = harness.feed.stream();

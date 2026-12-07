@@ -127,16 +127,14 @@ class ScriptJobs:
         self._fetches = asyncio.Semaphore(8)
         self._loop_task: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
-        self.live = (
-            None
-            if feed is None
-            else live_alerts.LiveAlerts(
+        self.live: live_alerts.LiveAlerts | None = None
+        if feed is not None:
+            self.live = live_alerts.LiveAlerts(
                 self,
                 feed,
                 script_interval_s=live_interval_s,
                 concurrency=live_concurrency,
             )
-        )
         db.migrate(engine)
         with engine.begin() as connection:
             for row in connection.execute(

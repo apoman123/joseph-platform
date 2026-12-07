@@ -422,11 +422,10 @@ class LiveAlerts:
 
     async def refresh(self) -> None:
         """Reloads the live jobs and opens or closes series subscriptions."""
-        known = {
-            (job.tenant_id, job.job.job_id): job
-            for series in self._series.values()
-            for job in series.jobs
-        }
+        known: dict[tuple[str, str], _Job] = {}
+        for series in self._series.values():
+            for live in series.jobs:
+                known[live.tenant_id, live.job.job_id] = live
         wanted: dict[tuple[str, str], list[_Job]] = {}
         for tenant_id, job in self.host.live_jobs():
             identity = fingerprint(job)
@@ -485,8 +484,18 @@ class LiveAlerts:
         """
         series.error = error
         for job in list(series.jobs):
-            if job.job.last_error != error:
-                await self.host.report(job.tenant_id, job.job, error)
+            await self._set_error(job, error)
+
+    async def _set_error(self, job: _Job, error: str | None) -> None:
+        """Stores a job's visible error when it changed.
+
+        Args:
+            job: Live job.
+            error: Error text, or None to clear it.
+        """
+        if job.job.last_error != error:
+            await self.host.report(job.tenant_id, job.job, error)
+            job.job = job.job.model_copy(update={"last_error": error})
 
     async def on_candle(self, series: _Series, candle: market.Candle) -> None:
         """Evaluates price jobs on an update and schedules script jobs.
@@ -623,10 +632,7 @@ class LiveAlerts:
                 )
         except errors.JosephError as exc:
             for job in jobs:
-                if job.job.last_error != exc.message[:400]:
-                    await self.host.report(
-                        job.tenant_id, job.job, exc.message[:400]
-                    )
+                await self._set_error(job, exc.message[:400])
             return
         now = self.host.now_ms()
         for job in jobs:
@@ -634,8 +640,8 @@ class LiveAlerts:
             fires = self._script_fires(job, run, now)
             if fires:
                 await self._commit(series, job, fires)
-            elif job.job.last_error is not None:
-                await self.host.report(job.tenant_id, job.job, None)
+            else:
+                await self._set_error(job, None)
 
     def _script_fires(self, job: _Job, run: LiveRun, now: int) -> list[Fire]:
         """Selects the events of a live run that fire for one job.
