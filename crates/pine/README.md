@@ -135,6 +135,9 @@ unchanged.
 | `not` parsed below the comparisons | Unary `not` binds as tightly as unary minus |
 | Drawings dropped `force_overlay`, fonts, bold/italic and wrapping | Kept on every object, and their setters work |
 | Named time zones needed the host's tz database | The tz database is bundled (`jiff` `tzdb-bundle-always`) |
+| `syminfo.pointvalue` fixed at 1; country, sector and industry empty | Read from the host's `SymbolInfo` |
+| `lookahead_on` on the chart's own symbol saw the partial longer bar on history | Sees the whole longer bar, as for a series the host supplies |
+| `ta.*` lengths unbounded and reserved up front (a huge length aborted the process) | Lengths are capped at 1,000,000 bars and windows grow with their values |
 
 ## Coverage against the v6 reference
 
@@ -146,9 +149,11 @@ changes it as follows:
 | | Implemented | Partial | Missing | Total |
 |---|---|---|---|---|
 | OpenTern (study) | 683 | 181 | 37 | 901 |
-| joseph-pine, wave 1 | 629 | 153 | 119 | 901 |
+| joseph-pine, wave 1 | 633 | 149 | 119 | 901 |
 
-- **Now implemented** (27 items that were partial): `barstate.isnew`;
+- **Now implemented** (31 items that were partial): `barstate.isnew`;
+  `syminfo.pointvalue`, `syminfo.country`, `syminfo.sector`,
+  `syminfo.industry` (from the host's `SymbolInfo`);
   `font.family_default`, `font.family_monospace`; `text.format_bold`,
   `text.format_italic`, `text.format_none`, `text.wrap_auto`,
   `text.wrap_none`; `label.new`, `label.set_text_font_family`,
@@ -211,9 +216,14 @@ cargo +1.94.1 test -p joseph-pine
   `src/hunt.rs` (regressions found against the manual), ported from OpenTern
   with the deviations above asserted the Joseph way.
 - `tests/`: Joseph's own conformance fixtures per language feature and
-  namespace, `ta` parity with `joseph-indicators`, realtime and input
-  semantics, a parser fuzz test (`JOSEPH_PINE_FUZZ_ROUNDS` sets the rounds)
-  and a 10,000-bar compile-and-run check.
+  namespace (`conformance.rs`), `ta` parity with `joseph-indicators` bar for
+  bar within 1e-9 (`ta_parity.rs`; `ta.supertrend` gives 0 on the first bar
+  as Pine's reference code does, where the built-in gives `na`), realtime and
+  input semantics (`realtime.rs`), a deterministic mutation fuzzer
+  (`fuzz.rs`; `JOSEPH_PINE_FUZZ_ROUNDS`, `JOSEPH_PINE_FUZZ_SEED` and
+  `JOSEPH_PINE_FUZZ_TRACE` set the rounds, the seed and a file that records
+  each mutant) and a 10,000-bar compile-and-run check (`perf.rs`; about
+  1 ms to compile and 0.3 s to run in release).
 
 ## Licence
 
