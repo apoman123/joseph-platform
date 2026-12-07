@@ -935,7 +935,7 @@ fn output_positions_follow_the_manual() {
     // …, text, textcolor, editable, size
     let s = load(
         6,
-        "plotshape(close > open, \"S\", shape.circle, location.top, color.red, 0, \"x\", color.white, true, size.huge)\nplotchar(true, \"C\", \"x\", location.top, color.red, 0, \"\", color.white, true, size.tiny)\nbgcolor(color.red, 0, true, 10, \"bg\")\nhline(50, \"h\", color.red, hline.style_solid, 2, true)\np = plot(close, \"P\", color.red, 2, plot.style_line, false, 0.0, 0, false, true)\nq = plot(open)\nfill(p, q, color.red, \"f\", true, true)\nplotcandle(open, high, low, close, \"k\", color.red, color.blue, true, 100, color.green)\nplotbar(open, high, low, close, \"b\", color.red, true, 5)",
+        "plotshape(close > open, \"S\", shape.circle, location.top, color.red, 0, \"x\", color.white, true, size.huge)\nplotchar(true, \"C\", \"x\", location.top, color.red, 0, \"\", color.white, true, size.tiny)\nbgcolor(color.red, 0, true, 10, \"bg\")\nhline(50, \"h\", color.red, hline.style_solid, 2, true)\np = plot(close, \"P\", color.red, 2, plot.style_line, false, 0.0, 0, false, true)\nq = plot(open)\nfill(p, q, color.red, \"f\", true, 0, true)\nplotcandle(open, high, low, close, \"k\", color.red, color.blue, true, 100, color.green)\nplotbar(open, high, low, close, \"b\", color.red, true, 5)",
         Env::default(),
     );
     assert_eq!(s.meta().plots[0].shape.as_ref().unwrap().size, 26.0);
@@ -1211,7 +1211,8 @@ fn for_in_follows_the_array() {
 /// Checks that a constant's history is the constant after the first bar.
 #[test]
 fn history_of_a_constant_starts_at_na() {
-    let v = plot("plot(na(5[1]) ? 1 : 0)", 2);
+    // v6 rejects `[]` on a literal: read the history of a constant variable.
+    let v = plot("c = 5\nplot(na(c[1]) ? 1 : 0)", 2);
     assert_eq!(v[1], 0.0);
 }
 

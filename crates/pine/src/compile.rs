@@ -768,8 +768,150 @@ struct Flags {
 /// The most copies of functions made for `request.security`.
 const MAX_INSTANCES: usize = 4000;
 
+/// Rewrites every `once [cond]` block in `b` into Pine it already runs:
+///
+/// ```text
+/// var bool once#L#C = false
+/// if not once#L#C
+///     if cond
+///         once#L#C := true
+///         …the block…
+/// ```
+///
+/// The flag is a `var`, so a block that fires on a forming realtime bar is
+/// rolled back with the bar and may fire again on its next tick, as
+/// TradingView documents; once it fires on a closed bar it never runs again.
+/// The condition is not evaluated after that. `#` keeps the flag's name out
+/// of the script's namespace.
+pub(crate) fn desugar(b: &mut ast::Block) {
+    /// Rewrites the `once` blocks inside expression `e`.
+    fn expr(e: &mut Expr) {
+        match &mut e.kind {
+            ExprKind::Call { args, .. } => args.iter_mut().for_each(|a| expr(&mut a.value)),
+            ExprKind::MethodCall { recv, args, .. } => {
+                expr(recv);
+                args.iter_mut().for_each(|a| expr(&mut a.value));
+            }
+            ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) => {
+                expr(a);
+                expr(b);
+            }
+            ExprKind::Dot(a, _) | ExprKind::Unary(_, a) => expr(a),
+            ExprKind::Ternary(a, b, c) => {
+                expr(a);
+                expr(b);
+                expr(c);
+            }
+            ExprKind::If(branches, other) => {
+                for (c, b) in branches {
+                    expr(c);
+                    desugar(b);
+                }
+                if let Some(b) = other {
+                    desugar(b);
+                }
+            }
+            ExprKind::Switch(subject, cases) => {
+                if let Some(x) = subject {
+                    expr(x);
+                }
+                for (c, b) in cases {
+                    if let Some(c) = c {
+                        expr(c);
+                    }
+                    desugar(b);
+                }
+            }
+            ExprKind::Loop(s) => stmt(s),
+            ExprKind::Tuple(xs) => xs.iter_mut().for_each(expr),
+            _ => {}
+        }
+    }
+    /// Rewrites the `once` blocks inside statement `s`.
+    fn stmt(s: &mut Stmt) {
+        match &mut s.kind {
+            StmtKind::Decl { value, .. }
+            | StmtKind::Assign { value, .. }
+            | StmtKind::Expr(value, _) => expr(value),
+            StmtKind::AssignField { obj, value, .. } => {
+                expr(obj);
+                expr(value);
+            }
+            StmtKind::For {
+                from,
+                to,
+                step,
+                body,
+                ..
+            } => {
+                expr(from);
+                expr(to);
+                if let Some(x) = step {
+                    expr(x);
+                }
+                desugar(body);
+            }
+            StmtKind::ForIn { over, body, .. } => {
+                expr(over);
+                desugar(body);
+            }
+            StmtKind::While { cond, body, .. } => {
+                expr(cond);
+                desugar(body);
+            }
+            StmtKind::Func { body, .. } | StmtKind::Once { body, .. } => desugar(body),
+            _ => {}
+        }
+    }
+    let mut out = Vec::with_capacity(b.len());
+    for mut s in std::mem::take(b) {
+        stmt(&mut s);
+        let at = s.span;
+        let export = s.export;
+        let StmtKind::Once { cond, body, line } = s.kind else {
+            out.push(s);
+            continue;
+        };
+        let flag = format!("once#{}#{}", at.line, at.col);
+        let node = |kind: ExprKind| Expr::new(kind, at);
+        let stmt_at = |kind: StmtKind| Stmt {
+            kind,
+            span: at,
+            export,
+        };
+        out.push(stmt_at(StmtKind::Decl {
+            persist: ast::Persist::Var,
+            names: vec![flag.clone()],
+            ty: Some("bool".into()),
+            qual: None,
+            value: node(ExprKind::Bool(false)),
+            line,
+        }));
+        let mut inner = vec![stmt_at(StmtKind::Assign {
+            name: flag.clone(),
+            op: ":=",
+            value: node(ExprKind::Bool(true)),
+            line,
+        })];
+        inner.extend(body);
+        let fire = match cond {
+            Some(c) => vec![stmt_at(StmtKind::Expr(
+                node(ExprKind::If(vec![(c, inner)], None)),
+                line,
+            ))],
+            None => inner,
+        };
+        let not_fired = node(ExprKind::Unary("not", Box::new(node(ExprKind::Name(flag)))));
+        out.push(stmt_at(StmtKind::Expr(
+            node(ExprKind::If(vec![(not_fired, fire)], None)),
+            line,
+        )));
+    }
+    *b = out;
+}
+
 /// The variables some `:=` changes, by declaration (line, name).
-fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
+pub(crate) fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
     /// The scopes being walked, innermost last, each mapping a name to its declaration line.
     type Names = Vec<HashMap<String, usize>>;
     /// Declares `n`, declared on `line`, in the innermost scope of `s`.
@@ -1470,8 +1612,32 @@ fn has_input_call(e: &Expr) -> bool {
         ExprKind::MethodCall { recv, args, .. } => {
             has_input_call(recv) || args.iter().any(|a| has_input_call(&a.value))
         }
+        ExprKind::If(branches, other) => {
+            branches
+                .iter()
+                .any(|(c, b)| has_input_call(c) || block_has_input_call(b))
+                || other.as_ref().is_some_and(|b| block_has_input_call(b))
+        }
+        ExprKind::Switch(subject, cases) => {
+            subject.as_deref().is_some_and(has_input_call)
+                || cases
+                    .iter()
+                    .any(|(c, b)| c.as_ref().is_some_and(has_input_call) || block_has_input_call(b))
+        }
+        ExprKind::Tuple(items) => items.iter().any(has_input_call),
         _ => false,
     }
+}
+
+/// Returns whether a statement of `b` calls an `input` function.
+fn block_has_input_call(b: &ast::Block) -> bool {
+    b.iter().any(|s| match &s.kind {
+        StmtKind::Decl { value, .. }
+        | StmtKind::Assign { value, .. }
+        | StmtKind::Expr(value, _) => has_input_call(value),
+        StmtKind::AssignField { obj, value, .. } => has_input_call(obj) || has_input_call(value),
+        _ => false,
+    })
 }
 
 /// Keep established option keys where they represent the value exactly.
@@ -1936,17 +2102,26 @@ impl Cx {
     /// Compiles statement `s` (see [`Cx::stmt`]).
     fn stmt_kind(&mut self, s: &Stmt) -> R<Option<S>> {
         match &s.kind {
+            StmtKind::Once { .. } => {
+                Err(self.err("A once block must be rewritten before compiling."))
+            }
             StmtKind::Decl {
                 persist,
                 names,
                 ty,
-                chart_qualified,
+                qual,
                 value,
                 line,
             } => {
                 self.line = *line;
-                self.decl(*persist, names, ty.as_deref(), value, *chart_qualified)
-                    .map(Some)
+                self.decl(
+                    *persist,
+                    names,
+                    ty.as_deref(),
+                    value,
+                    qual.is_some_and(|q| q.chart_qualified()),
+                )
+                .map(Some)
             }
             StmtKind::Assign {
                 name,
@@ -2164,9 +2339,10 @@ impl Cx {
             return Err(self.err(format!("The library {path} imports itself.")));
         }
         let line = self.line;
-        let ast = crate::lexer::lines(&src)
+        let mut ast = crate::lexer::lines(&src)
             .and_then(|l| crate::parser::Parser::new(l).program())
             .map_err(|e| self.err(format!("In the library \"{name}\": {e}")))?;
+        desugar(&mut ast);
         self.importing.push(key.clone());
         let saved = self.lib_prefix.replace(alias.to_string());
         let saved_mutable = std::mem::replace(&mut self.mutable, Rc::new(reassigned(&ast)));
@@ -2870,17 +3046,11 @@ impl Cx {
 
     /// Compiles the function `name` with `params` and `body` (a `method` when set) and
     /// registers it.
-    fn func(
-        &mut self,
-        name: &str,
-        params: &[(String, Option<Expr>, Option<String>)],
-        body: &ast::Block,
-        method: bool,
-    ) -> R<()> {
+    fn func(&mut self, name: &str, params: &[Param], body: &ast::Block, method: bool) -> R<()> {
         if self.depth() != 0 || self.local > 0 {
             return Err(self.err("Functions can only be declared at the top level of the script."));
         }
-        for (_, d, _) in params {
+        for (_, d, _, _) in params {
             if let Some(e) = d {
                 let e = self.expr(e)?;
                 // Pine allows built-in series (`source = close`) too.
@@ -2937,7 +3107,7 @@ impl Cx {
         self.scopes.push((d, HashMap::new()));
         self.flags.push(Flags::default());
         let local = std::mem::take(&mut self.local);
-        for (k, (p, _, ty)) in params.iter().enumerate() {
+        for (k, (p, _, ty, _)) in params.iter().enumerate() {
             let slot = self.new_slot();
             if let Some(t) = ty {
                 self.slot_types.insert((uid, slot), t.clone());
@@ -3370,11 +3540,6 @@ impl Cx {
             }
             return Err(self.err(format!("Unknown name \"{n}\". Did you mean {full}?")));
         }
-        if self.version < 4
-            && let Some(v) = bare_constant(n)
-        {
-            return Ok(E::K(v));
-        }
         if self.version < 5 && n.starts_with("input.") {
             return Ok(E::K(V::str(n)));
         }
@@ -3571,7 +3736,8 @@ impl Cx {
             && natives::lookup(callee).is_none()
         {
             let var = self.lookup(obj.split('.').next().unwrap_or(obj)).is_some();
-            let built_in = self.methods.contains_key(m)
+            let built_in = (self.methods.contains_key(m)
+                || !natives::NativeMethods::new(m).is_empty())
                 && (Field::by_name(obj).is_some()
                     || natives::lookup(obj).is_some_and(|d| d.var)
                     || constant_in(self.version, obj).is_some());
@@ -4887,6 +5053,10 @@ impl Cx {
             }
         }
         let b = bind(callee, params, &named, self.line)?;
+        let has_title = params
+            .iter()
+            .position(|p| *p == "title")
+            .is_some_and(|k| b[k].is_some());
         for (k, p) in params.iter().enumerate() {
             let Some(e) = b[k] else { continue };
             let e = self.expr(e)?;
@@ -4946,7 +5116,8 @@ impl Cx {
                 };
             }
         }
-        if self.title.is_empty() {
+        // `indicator("")` is valid Pine; only a missing title is an error.
+        if self.title.is_empty() && !has_title {
             return Err(self.err(format!(
                 "{callee}() needs a title, e.g. {callee}(\"My script\")."
             )));

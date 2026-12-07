@@ -35,6 +35,7 @@ mod args;
 mod ast;
 pub mod bar;
 pub mod calendar;
+mod check;
 pub mod color;
 mod compile;
 pub mod drawings;
@@ -316,6 +317,8 @@ pub struct Script {
     prog: Arc<compile::Program>,
     /// The declaration.
     meta: Arc<Meta>,
+    /// The checker's warnings.
+    warnings: Arc<[Diagnostic]>,
 }
 
 impl std::fmt::Debug for Script {
@@ -342,6 +345,12 @@ impl Script {
         self.prog.version
     }
 
+    /// Returns the compiler's warnings (history-dependent calls in local
+    /// scopes, shadowed variables, inline input titles), in source order.
+    pub fn warnings(&self) -> &[Diagnostic] {
+        &self.warnings
+    }
+
     /// Returns the `strategy(...)` arguments as JSON, for strategies.
     pub fn strategy_props(&self) -> Option<&serde_json::Value> {
         (self.prog.kind == Kind::Strategy).then_some(&self.prog.props)
@@ -364,6 +373,7 @@ impl Script {
         Script {
             prog: Arc::new(prog),
             meta: self.meta.clone(),
+            warnings: self.warnings.clone(),
         }
     }
 
@@ -416,14 +426,107 @@ pub fn compile(src: &str, file: &str, env: Env) -> Result<Script, Error> {
 fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
     let src = src.trim_start_matches('\u{feff}');
     let lines = lexer::lines(src)?;
-    let ast = parser::Parser::new(lines).program()?;
+    let mut ast = parser::Parser::new(lines).program()?;
     let version = version_of(src);
-    let prog = compile::compile(&ast, version, env, file)?;
+    let report = check::check(&ast, version);
+    compile::desugar(&mut ast);
+    let compiled = compile::compile(&ast, version, env, file);
+    let prog = match (report.errors.first(), compiled) {
+        (None, compiled) => compiled?,
+        (Some(c), Ok(_)) => return Err(Error::at_span(c.span, c.message.clone())),
+        // Both found something: the compiler's name and shape errors win
+        // on the same line, otherwise the first in the source.
+        (Some(c), Err(e)) => {
+            return Err(if e.line > 0 && e.line <= c.span.line as usize {
+                e
+            } else {
+                Error::at_span(c.span, c.message.clone())
+            });
+        }
+    };
     let meta = Arc::new(compile::meta(&prog, file));
     Ok(Script {
         prog: Arc::new(prog),
         meta,
+        warnings: report.warnings.into_iter().map(Diagnostic::from).collect(),
     })
+}
+
+/// A compile error or warning with its place, for editors.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Diagnostic {
+    /// 1-based line; 0 when it has no place in the source.
+    pub line: usize,
+    /// 1-based column in characters; 0 when unknown.
+    pub column: usize,
+    /// TradingView's code for it, when it has one (`CE10101`, `CW10003`).
+    pub code: Option<String>,
+    /// What it says, in plain English.
+    pub message: String,
+}
+
+impl From<check::Diagnostic> for Diagnostic {
+    fn from(d: check::Diagnostic) -> Self {
+        Diagnostic {
+            line: d.span.line as usize,
+            column: d.span.col as usize,
+            code: d.code.map(str::to_string),
+            message: d.message,
+        }
+    }
+}
+
+impl From<&Error> for Diagnostic {
+    fn from(e: &Error) -> Self {
+        Diagnostic {
+            line: e.line,
+            column: e.column,
+            code: None,
+            message: e.message.clone(),
+        }
+    }
+}
+
+/// Every problem the type checker and the compiler find in a script.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Diagnostics {
+    /// Errors, in source order: all the checker's, then the compiler's
+    /// first (the compiler stops at its first error).
+    pub errors: Vec<Diagnostic>,
+    /// Warnings, in source order.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// Returns every error and warning in `src`, for an editor: unlike
+/// [`compile()`], which stops at the first error, it lists all the type
+/// checker's findings.
+pub fn diagnose(src: &str, env: Env) -> Diagnostics {
+    let src = src.trim_start_matches('\u{feff}');
+    let parsed = lexer::lines(src).and_then(|l| parser::Parser::new(l).program());
+    let ast = match parsed {
+        Ok(ast) => ast,
+        Err(e) => {
+            return Diagnostics {
+                errors: vec![Diagnostic::from(&e)],
+                warnings: Vec::new(),
+            };
+        }
+    };
+    let report = check::check(&ast, version_of(src));
+    let mut out = Diagnostics {
+        errors: report.errors.into_iter().map(Diagnostic::from).collect(),
+        warnings: report.warnings.into_iter().map(Diagnostic::from).collect(),
+    };
+    if let Err(e) = compile(src, "diagnose", env)
+        && !out
+            .errors
+            .iter()
+            .any(|d| d.line == e.line && d.column == e.column && d.message == e.message)
+    {
+        out.errors.push(Diagnostic::from(&e));
+        out.errors.sort_by_key(|d| (d.line, d.column));
+    }
+    out
 }
 
 /// Returns the title of a library script (`library("Title")`), if it is one.
