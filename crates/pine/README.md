@@ -176,10 +176,18 @@ changes it as follows:
 
 ## Left for later waves
 
-- **Strategies (wave 2):** wire `joseph-backtest`'s broker emulator into
-  `natives/strategy.rs` and `PineStudy::bar` (bar open, the intrabar fill path
-  for `calc_on_order_fills` with `Frame::snapshot`/`retain_varip` and
-  `Heap::rollback`, bar close), then the Strategy Report.
+- **Strategies (wave 2):** wire `joseph-backtest`'s broker emulator (see its
+  README, "Wiring the consumers"). `Script::strategy_props()` already holds
+  the `strategy(...)` arguments for `Props::from_json(args, mintick,
+  mincontract)` (`Env::mintick`, `Env::mincontract()`), and `with_props`
+  applies a Properties dialog's overrides. `natives/strategy.rs` lists every
+  `strategy.*` signature; each function maps onto one `Command` for
+  `Broker::apply` and each variable onto a `Broker` reader. `PineStudy::bar`
+  marks where `open_bar`/`close_bar`, or the fill-group loop for
+  `calc_on_order_fills` (with the kept `Frame::snapshot`, `take_hist`,
+  `retain_varip` and `Heap::rollback`), and `resume_fill_bar` on live bars
+  belong. The Pine-state oracle tests (`conditional_state.pine` and the two
+  order-fill rollback cases) land with it.
 - **Type and qualifier checker (wave 2):** a pass over the spanned AST for
   Pine's types and the const/input/simple/series lattice, the v6 compile
   errors (implicit int-to-bool, `na()` on bools, `[]` on literals and fields,
