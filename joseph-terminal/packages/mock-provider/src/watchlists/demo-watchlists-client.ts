@@ -179,7 +179,9 @@ export function normalizeWatchlistSections(
   return sections.map(section => {
     let id = section.section_id;
     if (id === undefined) {
-      while (used.has(`s${number}`)) {number += 1;}
+      while (used.has(`s${number}`)) {
+        number += 1;
+      }
       id = `s${number}`;
       used.add(id);
     }

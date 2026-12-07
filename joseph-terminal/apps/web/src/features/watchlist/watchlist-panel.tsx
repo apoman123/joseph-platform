@@ -729,7 +729,9 @@ export function WatchlistPanel({
                 className="j-menu__item"
                 data-testid="watchlist-new"
                 onClick={() =>
-                  void menuAction(() => void setEditing({kind: 'new', initial: ''}))
+                  void menuAction(
+                    () => void setEditing({kind: 'new', initial: ''})
+                  )
                 }
               >
                 New list…
@@ -740,8 +742,12 @@ export function WatchlistPanel({
                 className="j-menu__item"
                 disabled={!active}
                 onClick={() =>
-                  void menuAction(() =>
-                    void setEditing({kind: 'rename', initial: active?.name ?? ''})
+                  void menuAction(
+                    () =>
+                      void setEditing({
+                        kind: 'rename',
+                        initial: active?.name ?? '',
+                      })
                   )
                 }
               >
@@ -754,7 +760,9 @@ export function WatchlistPanel({
                 data-testid="watchlist-add-section"
                 disabled={!active}
                 onClick={() =>
-                  void menuAction(() => void setEditing({kind: 'section', initial: ''}))
+                  void menuAction(
+                    () => void setEditing({kind: 'section', initial: ''})
+                  )
                 }
               >
                 Add section…
@@ -764,7 +772,9 @@ export function WatchlistPanel({
                 role="menuitem"
                 className="j-menu__item"
                 disabled={!active}
-                onClick={() => void menuAction(() => void book.edit(clearSections))}
+                onClick={() =>
+                  void menuAction(() => void book.edit(clearSections))
+                }
               >
                 Clear list
               </button>

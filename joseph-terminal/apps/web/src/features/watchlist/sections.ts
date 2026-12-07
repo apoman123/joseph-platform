@@ -29,7 +29,9 @@ export function instrumentsOf(list: Pick<Watchlist, 'sections'>): string[] {
 export function nextSectionId(sections: readonly WatchlistSection[]): string {
   const used = new Set(sections.map(section => section.section_id));
   let number = 1;
-  while (used.has(`s${number}`)) {number += 1;}
+  while (used.has(`s${number}`)) {
+    number += 1;
+  }
   return `s${number}`;
 }
 
