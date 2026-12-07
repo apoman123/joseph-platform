@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import pathlib
+from collections.abc import Mapping
 from typing import Any
 from typing import ClassVar
 from typing import NoReturn
@@ -311,6 +312,21 @@ def test_catalog_lists_rust_builtins_under_opentern_ids() -> None:
     ).rust_builtins
 
 
+def _spec(built: catalog.ScriptCatalog, script_id: str) -> Mapping[str, Any]:
+    """Reads the Rust spec of a catalog wrapper.
+
+    Args:
+        built: Catalog.
+        script_id: Wrapper's catalog id.
+
+    Returns:
+        The wrapper's spec dict.
+    """
+    cls = built.get(script_id).cls
+    assert issubclass(cls, rust_indicators.RustIndicator)
+    return cls.SPEC
+
+
 def test_retired_ids_resolve_as_aliases() -> None:
     """builtin:rust-<id> and superseded ids run their target's inputs."""
     built = catalog.build(catalog.CatalogConfig(packages="none"))
@@ -352,11 +368,11 @@ def test_retired_ids_resolve_as_aliases() -> None:
         {"anchor": "Week"},
     )
     level = aliases["builtin:rsi"].describe()["levels"]["upper"]
-    spec = built.get("builtin:rsi").cls.SPEC
-    assert level in rust_indicators.level_names(spec)
+    assert level in rust_indicators.level_names(_spec(built, "builtin:rsi"))
     for alias in aliases.values():
         target = built.get(alias.script_id)
-        plots = set(rust_indicators.plot_names(target.cls.SPEC).values())
+        spec = _spec(built, alias.script_id)
+        plots = set(rust_indicators.plot_names(spec).values())
         assert set(alias.colors.values()) <= plots
         assert set(alias.plots.values()) <= plots
         assert set(alias.inputs.values()) <= set(target.inputs)

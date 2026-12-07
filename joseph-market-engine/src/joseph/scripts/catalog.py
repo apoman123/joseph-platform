@@ -330,9 +330,11 @@ class Alias:
             if name in removed:
                 continue
             mapped = self.values.get(name, {})
-            if isinstance(value, str) and value in mapped:
-                value = mapped[value]
-            translated[self.inputs.get(name, name)] = value
+            translated[self.inputs.get(name, name)] = (
+                mapped[value]
+                if isinstance(value, str) and value in mapped
+                else value
+            )
         return translated
 
     def describe(self) -> dict[str, Any]:

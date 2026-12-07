@@ -162,7 +162,10 @@ fn test_builtin_indicator_catalog_and_default_studies() {
     let count = RUST_INDICATORS + PYTHON_INDICATORS.len();
     assert!(ids.len() >= count, "{ids:?}");
     assert_eq!(ids[RUST_INDICATORS..count], PYTHON_INDICATORS);
-    assert!(ids[..RUST_INDICATORS].contains(&"builtin:supertrend"), "{ids:?}");
+    assert!(
+        ids[..RUST_INDICATORS].contains(&"builtin:supertrend"),
+        "{ids:?}"
+    );
     assert_eq!(
         catalog["aliases"]["builtin:pivot_points"]["script_id"],
         "builtin:pivots_std"
