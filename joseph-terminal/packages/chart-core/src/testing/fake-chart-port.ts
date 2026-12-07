@@ -72,6 +72,10 @@ export class FakeChartPort implements ChartPort {
   visibleRange: TimeRange | null = null;
   /** Number of `invalidate` calls. */
   invalidations = 0;
+  /** Sum of the bars passed to `scrollByBars`. */
+  scrolledBars = 0;
+  /** Last value passed to `setAutoScale` (on at first). */
+  autoScaled = true;
   private readonly handlers = new Map<string, Set<(payload: never) => void>>();
 
   /**
@@ -248,6 +252,30 @@ export class FakeChartPort implements ChartPort {
   /** Clears the recorded visible range, as fitting shows every bar. */
   fitContent(): void {
     this.visibleRange = null;
+  }
+
+  /**
+   * Records a scroll.
+   * @param bars Bars moved.
+   */
+  scrollByBars(bars: number): void {
+    this.scrolledBars += bars;
+  }
+
+  /**
+   * Returns the recorded automatic price scaling.
+   * @return Whether it is on.
+   */
+  autoScale(): boolean {
+    return this.autoScaled;
+  }
+
+  /**
+   * Records automatic price scaling.
+   * @param enabled Whether it is on.
+   */
+  setAutoScale(enabled: boolean): void {
+    this.autoScaled = enabled;
   }
 
   /**
