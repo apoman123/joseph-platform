@@ -253,6 +253,18 @@ pub enum MigrationError {
         /// First missing version.
         missing: u32,
     },
+    /// A statement of a migration failed; the migration was rolled back.
+    #[error("{component} migration {version} ({name}) failed and was rolled back: {message}")]
+    Failed {
+        /// Database (`market` or `execution`).
+        component: String,
+        /// Version of the migration.
+        version: u32,
+        /// Name of the migration.
+        name: String,
+        /// The database's message, without connection details.
+        message: String,
+    },
     /// A migration file or catalog breaks the rules.
     #[error("invalid schema migration: {0}")]
     Invalid(String),

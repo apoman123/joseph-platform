@@ -453,7 +453,15 @@ async fn rolls_back_a_failed_migration() {
             migrations: FAILING,
         };
         let err = run(&mut conn, db.dialect, &catalog).await.unwrap_err();
-        assert!(matches!(err, MigrationError::Database(_)), "{err:?}");
+        assert!(
+            matches!(&err, MigrationError::Failed { version: 2, name, .. } if name == "broken"),
+            "{err:?}"
+        );
+        assert!(
+            err.to_string()
+                .starts_with("test migration 2 (broken) failed and was rolled back: "),
+            "{err}"
+        );
         assert_eq!(ledger(&mut conn).await, [(1, "applied".to_owned())]);
         let dump = schema_dump(&mut conn, db.dialect).await.unwrap();
         assert!(!dump.contains("table half"), "{dump}");

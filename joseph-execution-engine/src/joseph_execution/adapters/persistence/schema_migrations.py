@@ -130,6 +130,10 @@ class LedgerGapError(SchemaMigrationError):
     """The ledger skips a version."""
 
 
+class MigrationFailedError(SchemaMigrationError):
+    """A migration statement failed; the migration was rolled back."""
+
+
 class InvalidMigrationError(SchemaMigrationError):
     """A migration file or catalog breaks the rules."""
 
@@ -692,6 +696,9 @@ def _migrate(
 
     Returns:
         What was done.
+
+    Raises:
+        MigrationFailedError: When a statement of a migration fails.
     """
     dialect = session.dialect
     if LEDGER_TABLE in _table_names(session):
@@ -714,8 +721,15 @@ def _migrate(
             stamped = True
             kind = "stamped"
         sql = upcoming.sql[dialect]
-        for statement in split_statements(sql):
-            session.run(statement)
+        try:
+            for statement in split_statements(sql):
+                session.run(statement)
+        except (sqlite3.Error, sa.exc.DBAPIError) as err:
+            cause = err.orig if isinstance(err, sa.exc.DBAPIError) else err
+            raise MigrationFailedError(
+                f"{catalog.component} migration {upcoming.version} "
+                f"({upcoming.name}) failed and was rolled back: {cause}"
+            ) from err
         session.write(
             _INSERT_SQL,
             {

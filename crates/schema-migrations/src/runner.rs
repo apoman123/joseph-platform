@@ -91,8 +91,9 @@ struct LedgerRow {
 /// [`MigrationError::NewerSchema`], [`MigrationError::ChecksumMismatch`],
 /// [`MigrationError::NotBaseline`], [`MigrationError::WrongDatabase`] or
 /// [`MigrationError::Gap`] when the database cannot be migrated safely,
-/// with nothing changed; [`MigrationError::Database`] when a statement
-/// fails, with that migration rolled back.
+/// with nothing changed; [`MigrationError::Failed`] when a statement of a
+/// migration fails, with that migration rolled back;
+/// [`MigrationError::Database`] when the connection or ledger fails.
 pub async fn migrate(
     conn: &mut AnyConnection,
     dialect: Dialect,
@@ -135,7 +136,18 @@ pub async fn migrate(
         };
         let sql = next.sql(dialect);
         for statement in crate::split_statements(sql).map_err(MigrationError::Invalid)? {
-            tx.execute(AssertSqlSafe(statement)).await?;
+            if let Err(err) = tx.execute(AssertSqlSafe(statement)).await {
+                let message = match MigrationError::from(err) {
+                    MigrationError::Database(message) => message,
+                    other => other.to_string(),
+                };
+                return Err(MigrationError::Failed {
+                    component: catalog.component.to_owned(),
+                    version: next.version,
+                    name: next.name.to_owned(),
+                    message,
+                });
+            }
         }
         sqlx::query(INSERT_SQL)
             .bind(catalog.component)
