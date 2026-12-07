@@ -290,18 +290,21 @@ Known differences from TradingView:
   plot form has (the manual's FAQ uses them).
 - `timestamp()` of constants is `const int` (the reference says `simple`),
   as `input.time(timestamp(2024, 1, 2))` needs.
-- The manual's own examples disagree on `na()` of a `bool` in v6 (the
-  Methods page calls it, the migration guide forbids it); the checker
-  follows the migration guide.
+- The manual's own examples disagree with its rules twice: the Methods
+  page calls `na()` on a `bool` (the v6 migration guide forbids it) and a
+  FAQ answer plots a `bool` (the reference's `plot()` takes numbers only).
+  The checker follows the rules.
 - Messages follow TradingView's wording where the manual quotes it; the
   rest are written in the same style and may differ word for word.
 
-The checker was measured on the 881 v6/v5 examples of the User Manual (the
-errors left are the examples the manual marks as failing, the missing
-`request.*` data functions and the `ticker` chart types), the two bundled
-TradingView libraries and OpenTern's 98 corpus, oracle and demo scripts,
-which all pass; `tests/checker.rs` `survey_a_folder` repeats such a survey
-on any folder.
+The checker was measured on the 881 v5 and v6 example scripts of the User
+Manual: 74 fail, and each is an example the manual shows failing on
+purpose, one that imports a library the engine doesn't have, one that uses
+a `request.*` data function or footprint the engine doesn't serve yet, a
+fragment that isn't a whole script, or one of the two disagreements above.
+The two bundled TradingView libraries and OpenTern's 98 corpus, oracle and
+demo scripts all pass. `tests/checker.rs` `survey_a_folder` repeats such a
+survey on any folder.
 
 ## Coverage against the v6 reference
 

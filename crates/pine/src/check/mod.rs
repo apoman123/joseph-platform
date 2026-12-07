@@ -563,9 +563,12 @@ impl<'a> Cx<'a> {
             }
             StmtKind::Expr(e, _) => match &e.kind {
                 ExprKind::If(..) | ExprKind::Switch(..) if !want_value => {
-                    self.conditional(e, false);
+                    self.conditional(e, false, false);
                     Ty::void()
                 }
+                // A block's last structure gives the block's value, which
+                // may go unused: branches that disagree make it unknown.
+                ExprKind::If(..) | ExprKind::Switch(..) => self.conditional(e, true, false),
                 _ => self.expr(e),
             },
             StmtKind::For {
@@ -1026,7 +1029,7 @@ impl<'a> Cx<'a> {
                     }
                 }
             }
-            ExprKind::If(..) | ExprKind::Switch(..) => self.conditional(e, true),
+            ExprKind::If(..) | ExprKind::Switch(..) => self.conditional(e, true, true),
             ExprKind::Loop(s) => self.stmt(s, true).at_least(Qual::Series),
             ExprKind::Tuple(items) => {
                 let items: Vec<Ty> = items.iter().map(|x| self.expr(x)).collect();
@@ -1147,7 +1150,7 @@ impl<'a> Cx<'a> {
 
     /// Checks an `if` or `switch` and returns its value's type when
     /// `want_value` (branches of a statement need not agree).
-    fn conditional(&mut self, e: &'a Expr, want_value: bool) -> Ty {
+    fn conditional(&mut self, e: &'a Expr, want_value: bool, strict: bool) -> Ty {
         let mut q = Qual::Const;
         let mut values: Vec<(Span, Ty)> = Vec::new();
         let mut has_default = false;
@@ -1219,13 +1222,15 @@ impl<'a> Cx<'a> {
                 Some(prev) => match self.unify(&prev, v) {
                     Some(t) => Some(t),
                     None => {
-                        self.error(
-                            *span,
-                            None,
-                            format!(
-                                "All the branches of a conditional structure must return the same type: \"{prev}\" and \"{v}\" don't match."
-                            ),
-                        );
+                        if strict {
+                            self.error(
+                                *span,
+                                None,
+                                format!(
+                                    "All the branches of a conditional structure must return the same type: \"{prev}\" and \"{v}\" don't match."
+                                ),
+                            );
+                        }
                         return Ty::any();
                     }
                 },
