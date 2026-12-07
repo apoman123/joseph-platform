@@ -1,5 +1,6 @@
-# Pine Script v6 built-in signatures: names, parameters and types only,
-# generated from TradingView's reference by tools/pine_reference_signatures.py.
+# Pine Script v6 built-in signatures: names, parameters and types
+# only, generated from TradingView's reference by
+# tools/pine_reference_signatures.py.
 f	indicator	void	title=string@c;shorttitle?=string@c;overlay?=bool@c;format?=string@c;precision?=int@c;scale?=scale_type@c;max_bars_back?=int@c;timeframe?=string@c;timeframe_gaps?=bool@c;explicit_plot_zorder?=bool@c;max_lines_count?=int@c;max_labels_count?=int@c;max_boxes_count?=int@c;calc_bars_count?=int@c;max_polylines_count?=int@c;dynamic_requests?=bool@c;behind_chart?=bool@c
 f	plot	plot	series=int@S,float@S;title?=string@c;color?=color@S;linewidth?=int@i;style?=plot_style@i;trackprice?=bool@i;histbase?=int@i,float@i;offset?=int@s;join?=bool@i;editable?=bool@i;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c;linestyle?=plot_line_style@i
 f	plotshape	void	series=int@S,float@S,bool@S;title?=string@c;style?=string@i;location?=string@i;color?=color@S;offset?=int@s;text?=string@c;textcolor?=color@S;editable?=bool@i;size?=string@c;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c

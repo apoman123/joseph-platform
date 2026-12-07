@@ -39,10 +39,10 @@ import re
 import sys
 from typing import Any
 
-QUALS = ['const', 'input', 'simple', 'series']
-LETTER = {'const': 'c', 'input': 'i', 'simple': 's', 'series': 'S'}
-IDENT = re.compile(r'[A-Za-z_$][\w$.]*')
-NUM = re.compile(r'-?\d+(\.\d+)?')
+QUALS = ["const", "input", "simple", "series"]
+LETTER = {"const": "c", "input": "i", "simple": "s", "series": "S"}
+IDENT = re.compile(r"[A-Za-z_$][\w$.]*")
+NUM = re.compile(r"-?\d+(\.\d+)?")
 
 
 class Reader:
@@ -60,7 +60,7 @@ class Reader:
 
     def ws(self) -> None:
         """Skips white space."""
-        while self.pos < len(self.src) and self.src[self.pos] in ' \n\t\r':
+        while self.pos < len(self.src) and self.src[self.pos] in " \n\t\r":
             self.pos += 1
 
     def string(self) -> str:
@@ -75,23 +75,23 @@ class Reader:
         out = []
         while True:
             c = src[self.pos]
-            if c == '\\':
+            if c == "\\":
                 n = src[self.pos + 1]
-                if n == 'u':
-                    out.append(chr(int(src[self.pos + 2:self.pos + 6], 16)))
+                if n == "u":
+                    out.append(chr(int(src[self.pos + 2 : self.pos + 6], 16)))
                     self.pos += 6
                     continue
-                out.append({'n': '\n', 't': '\t'}.get(n, n))
+                out.append({"n": "\n", "t": "\t"}.get(n, n))
                 self.pos += 2
             elif c == q:
                 self.pos += 1
-                return ''.join(out)
-            elif q == '`' and c == '$' and src[self.pos + 1] == '{':
+                return "".join(out)
+            elif q == "`" and c == "$" and src[self.pos + 1] == "{":
                 depth = 0
                 while True:
-                    if src[self.pos] == '{':
+                    if src[self.pos] == "{":
                         depth += 1
-                    elif src[self.pos] == '}':
+                    elif src[self.pos] == "}":
                         depth -= 1
                         if depth == 0:
                             self.pos += 1
@@ -108,71 +108,92 @@ class Reader:
             The value.
         """
         self.ws()
-        src = self.src
-        c = src[self.pos]
-        if c == '{':
-            self.pos += 1
-            obj = {}
-            while True:
-                self.ws()
-                if src[self.pos] == '}':
-                    self.pos += 1
-                    return obj
-                if src[self.pos] in '"\'':
-                    key = self.string()
-                else:
-                    m = IDENT.match(src, self.pos)
-                    key = m.group(0)
-                    self.pos = m.end()
-                self.ws()
-                self.pos += 1  # ':'
-                obj[key] = self.value()
-                self.ws()
-                if src[self.pos] == ',':
-                    self.pos += 1
-        if c == '[':
-            self.pos += 1
-            arr = []
-            while True:
-                self.ws()
-                if src[self.pos] == ']':
-                    self.pos += 1
-                    return arr
-                arr.append(self.value())
-                self.ws()
-                if src[self.pos] == ',':
-                    self.pos += 1
-        if c in '"\'`':
+        c = self.src[self.pos]
+        if c == "{":
+            return self.obj()
+        if c == "[":
+            return self.arr()
+        if c in "\"'`":
             return self.string()
-        if c == '!':
+        if c == "!":
             self.pos += 2
-            return src[self.pos - 1] == '0'
-        m = NUM.match(src, self.pos)
+            return self.src[self.pos - 1] == "0"
+        m = NUM.match(self.src, self.pos)
         if m:
             self.pos = m.end()
             return float(m.group(0))
-        if src.startswith('void 0', self.pos):
+        if self.src.startswith("void 0", self.pos):
             self.pos += 6
-            return None
+        else:
+            self.skip_name()
+        return None
+
+    def obj(self) -> dict[str, Any]:
+        """Reads an object literal.
+
+        Returns:
+            The object.
+        """
+        self.pos += 1
+        out = {}
+        while True:
+            self.ws()
+            if self.src[self.pos] == "}":
+                self.pos += 1
+                return out
+            if self.src[self.pos] in "\"'":
+                key = self.string()
+            else:
+                m = IDENT.match(self.src, self.pos)
+                key = m.group(0)
+                self.pos = m.end()
+            self.ws()
+            self.pos += 1  # ':'
+            out[key] = self.value()
+            self.ws()
+            if self.src[self.pos] == ",":
+                self.pos += 1
+
+    def arr(self) -> list[Any]:
+        """Reads an array literal.
+
+        Returns:
+            The array.
+        """
+        self.pos += 1
+        out = []
+        while True:
+            self.ws()
+            if self.src[self.pos] == "]":
+                self.pos += 1
+                return out
+            out.append(self.value())
+            self.ws()
+            if self.src[self.pos] == ",":
+                self.pos += 1
+
+    def skip_name(self) -> None:
+        """Skips an identifier and, when it is called, its arguments."""
+        src = self.src
         m = IDENT.match(src, self.pos)
         self.pos = m.end()
         self.ws()
-        if self.pos < len(src) and src[self.pos] == '(':
-            depth = 0
-            while True:
-                ch = src[self.pos]
-                if ch in '"\'`':
-                    self.string()
-                    continue
-                if ch == '(':
-                    depth += 1
-                elif ch == ')':
-                    depth -= 1
-                    if depth == 0:
-                        self.pos += 1
-                        break
-                self.pos += 1
-        return None
+        if self.pos >= len(src) or src[self.pos] != "(":
+            return
+        depth = 0
+        while True:
+            ch = src[self.pos]
+            if ch in "\"'`":
+                self.string()
+                continue
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    self.pos += 1
+                    return
+            self.pos += 1
 
 
 def compact(types: list[str], display: str) -> str:
@@ -187,29 +208,33 @@ def compact(types: list[str], display: str) -> str:
     """
     if not types:
         if "array's elements" in display or "matrix's elements" in display:
-            return '<elem>@S'
+            return "<elem>@S"
         if "map's elements" in display:
-            return '<mapitem>@S'
-        if display in ('<array_type>', '<matrix_type>'):
-            return '<elem>@S'
-        if 'enum' in display:
-            q = display.split()[0]
-            return f'enum@{LETTER.get(q, "S")}'
-        return '<any>@S'
+            return "<mapitem>@S"
+        if display in ("<array_type>", "<matrix_type>"):
+            return "<elem>@S"
+        if "enum" in display:
+            q = display.split(maxsplit=1)[0]
+            return f"enum@{LETTER.get(q, 'S')}"
+        return "<any>@S"
     strongest: dict[str, str] = {}
     order: list[str] = []
     for t in types:
-        parts = t.split(' ', 1)
+        parts = t.split(" ", 1)
         if len(parts) == 2 and parts[0] in QUALS:
             q, base = parts
         else:
-            q, base = '', t
+            q, base = "", t
         if base not in strongest:
             order.append(base)
             strongest[base] = q
-        elif q and (not strongest[base] or QUALS.index(q) > QUALS.index(strongest[base])):
+        elif q and (
+            not strongest[base] or QUALS.index(q) > QUALS.index(strongest[base])
+        ):
             strongest[base] = q
-    return ','.join(f'{b.replace(" ", "")}@{LETTER.get(strongest[b], "-")}' for b in order)
+    return ",".join(
+        f"{b.replace(' ', '')}@{LETTER.get(strongest[b], '-')}" for b in order
+    )
 
 
 def returned(entry: dict[str, Any]) -> str:
@@ -221,14 +246,24 @@ def returned(entry: dict[str, Any]) -> str:
     Returns:
         The type, ``<elem>``-style placeholders for generics.
     """
-    rt = entry.get('returnedTypes') or []
-    text = rt[0] if rt else entry['syntax'][0].split('→')[-1].strip()
-    text = text.replace('<type>', '<elem>').replace('<value_type>', '<value>')
-    text = text.replace('<matrix_type>', '<elem>').replace('<keyType, valueType>', '<key,value>')
-    text = text.replace('array<>', 'array<elem>').replace('matrix<>', 'matrix<elem>')
-    if text.startswith('['):
-        return '[' + ','.join(x.strip().replace(' ', '@') for x in text[1:-1].split(',')) + ']'
-    return text.replace(' ', '@')
+    rt = entry.get("returnedTypes") or []
+    text = rt[0] if rt else entry["syntax"][0].split("→")[-1].strip()
+    text = text.replace("<type>", "<elem>").replace("<value_type>", "<value>")
+    text = text.replace("<matrix_type>", "<elem>").replace(
+        "<keyType, valueType>", "<key,value>"
+    )
+    text = text.replace("array<>", "array<elem>").replace(
+        "matrix<>", "matrix<elem>"
+    )
+    if text.startswith("["):
+        return (
+            "["
+            + ",".join(
+                x.strip().replace(" ", "@") for x in text[1:-1].split(",")
+            )
+            + "]"
+        )
+    return text.replace(" ", "@")
 
 
 def main(src_path: str, out_path: str) -> None:
@@ -238,35 +273,43 @@ def main(src_path: str, out_path: str) -> None:
         src_path: The downloaded reference chunk.
         out_path: The signature table to write.
     """
-    with open(src_path, encoding='utf-8') as f:
+    with open(src_path, encoding="utf-8") as f:
         src = f.read()
-    data = Reader(src, src.find('const s={') + len('const s=')).value()
+    data = Reader(src, src.find("const s={") + len("const s=")).value()
     lines = [
-        '# Pine Script v6 built-in signatures: names, parameters and types only,',
-        "# generated from TradingView's reference by tools/pine_reference_signatures.py.",
+        "# Pine Script v6 built-in signatures: names, parameters and types",
+        "# only, generated from TradingView's reference by",
+        "# tools/pine_reference_signatures.py.",
     ]
-    for f in data['functions']:
+    for f in data["functions"]:
         params = []
-        for a in f.get('args', []):
-            opt = '' if a.get('required') else '?'
-            params.append(f"{a['name'].replace(' ', '')}{opt}={compact(a.get('allowedTypeIDs') or [], a.get('displayType', ''))}")
+        for a in f.get("args", []):
+            opt = "" if a.get("required") else "?"
+            name = a["name"].replace(" ", "")
+            types = compact(
+                a.get("allowedTypeIDs") or [], a.get("displayType", "")
+            )
+            params.append(f"{name}{opt}={types}")
         lines.append(f"f\t{f['name']}\t{returned(f)}\t{';'.join(params)}")
-    for m in data['methods']:
-        this = ','.join(t.replace(' ', '@') for t in (m.get('thisType') or []))
+    for m in data["methods"]:
+        this = ",".join(t.replace(" ", "@") for t in (m.get("thisType") or []))
         lines.append(f"m\t{m['name']}\t{m['originalName']}\t{this}")
-    for v in data['variables']:
-        lines.append(f"v\t{v['name']}\t{(v.get('type') or 'series float').replace(' ', '@')}")
-    for k in data['constants']:
-        lines.append(f"k\t{k['name']}\t{(k.get('type') or 'const string').replace(' ', '@')}")
+    for prefix, section, default in (
+        ("v", "variables", "series float"),
+        ("k", "constants", "const string"),
+    ):
+        for v in data[section]:
+            ty = (v.get("type") or default).replace(" ", "@")
+            lines.append(f"{prefix}\t{v['name']}\t{ty}")
     seen = set()
     unique = []
     for line in lines:
         if line not in seen:
             seen.add(line)
             unique.append(line)
-    with open(out_path, 'w', encoding='utf-8') as f:
-        f.write('\n'.join(unique) + '\n')
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(unique) + "\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
