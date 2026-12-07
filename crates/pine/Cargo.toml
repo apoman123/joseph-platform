@@ -1,0 +1,26 @@
+[package]
+name = "joseph-pine"
+version = "0.1.0"
+description = "Native Pine Script v5/v6 engine: lexer, parser, compiler and bar-by-bar interpreter, with no I/O."
+edition.workspace = true
+rust-version.workspace = true
+# The engine is MIT (ported from OpenTern, see NOTICE). src/libs.rs and the
+# bundled libs/TradingView/*.pine libraries are MPL-2.0, file by file.
+license = "MIT AND MPL-2.0"
+
+[features]
+default = ["market-core"]
+# Adapts joseph-market-core's exchange calendars to the engine's
+# `SessionCalendar` trait.
+market-core = ["dep:joseph-market-core"]
+
+[dependencies]
+# Named exchange time zones (syminfo.timezone, timestamp("America/New_York", …))
+# need the tz database; bundling it keeps the engine free of file I/O.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+joseph-indicators = { path = "../indicators" }
+joseph-market-core = { path = "../market-core", optional = true }
+regex = "1.13"
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+smallvec = "1.16"

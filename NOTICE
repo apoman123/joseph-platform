@@ -36,5 +36,22 @@ changed. Ported so far:
     crates/app/src/strategy.rs; its tests from OpenTern's engine and Pine
     tests, and the TradingView order-fill oracle scripts in
     crates/backtest/tests/oracles/order_fills/ (data, unchanged).
+  - crates/pine (joseph-pine): the Pine Script engine from crates/pine
+    (lexer, parser, compiler, interpreter, heap, slicer, non-strategy
+    built-ins, and the unit and regression tests in src/tests.rs and
+    src/hunt.rs) and the parts of crates/series (study model, ta
+    primitives, drawings, colours) and crates/core (bars, timeframes,
+    bar times) it needs.
 "TradingView" and "Pine Script" are trademarks of TradingView, Inc.; Joseph
 is not affiliated with TradingView.
+
+TradingView Pine libraries ta/9 and RelativeValue/3
+(crates/pine/libs/TradingView/ta-9.pine and RelativeValue-3.pine, Mozilla
+Public License 2.0), (c) TradingView: bundled unmodified as source with
+their MPL-2.0 headers, together with crates/pine/src/libs.rs, which embeds
+them and is MPL-2.0 too. The license text is in
+licenses/MPL-2.0-tradingview-pine.txt (the standard MPL-2.0 text, SHA-256
+fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85) and at
+https://mozilla.org/MPL/2.0/.
+Sources: https://www.tradingview.com/script/BICzyhq0-ta/ and
+https://www.tradingview.com/script/cZnSLls2-RelativeValue/.

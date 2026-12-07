@@ -3498,6 +3498,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-pine"
+version = "0.1.0"
+dependencies = [
+ "jiff 0.2.46",
+ "joseph-indicators",
+ "joseph-market-core",
+ "regex",
+ "serde",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
 name = "joseph-schema-migrations"
 version = "0.1.0"
 dependencies = [
