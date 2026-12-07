@@ -114,16 +114,45 @@ class CatalogScript(pydantic.BaseModel):
     metrics: list[str] = pydantic.Field(default_factory=list)
 
 
+class CatalogAlias(pydantic.BaseModel):
+    """A retired catalog id, or retired inputs of an id, that still resolve.
+
+    The engine runs the retired id as ``script_id`` with translated inputs;
+    the terminal rewrites saved studies the same way and moves retired
+    style inputs into the study's plot colors and level values.
+
+    Attributes:
+        script_id: Catalog id the alias runs.
+        inputs: Retired input name to the target's input name.
+        values: Retired input name to a map from retired text values to the
+            target's values, applied before the rename.
+        colors: Retired color input to the target plot it colors.
+        levels: Retired level input to the target level whose value it sets.
+        plots: Retired plot name to the target's plot name.
+        dropped: Retired inputs the target has no use for.
+    """
+
+    script_id: str
+    inputs: dict[str, str]
+    values: dict[str, dict[str, pydantic.JsonValue]]
+    colors: dict[str, str]
+    levels: dict[str, str]
+    plots: dict[str, str]
+    dropped: list[str]
+
+
 class CatalogList(pydantic.BaseModel):
     """Installed built-in and plugin scripts and skipped plugin packages.
 
     Attributes:
         scripts: Scripts in catalog order.
         failures: Plugin entry points that failed to load, with reasons.
+        aliases: Retired catalog ids that still resolve, by retired id.
     """
 
     scripts: list[CatalogScript]
     failures: list[dict[str, str | None]]
+    aliases: dict[str, CatalogAlias] = pydantic.Field(default_factory=dict)
 
 
 def build_router(
@@ -243,6 +272,12 @@ def build_router(
                 }
                 for failure in service.catalog.report.failures
             ],
+            aliases={
+                script_id: CatalogAlias.model_validate(alias.describe())
+                for script_id, alias in service.catalog.aliases_of(
+                    kind
+                ).items()
+            },
         )
 
     @router.get("/catalog/{script_id}")

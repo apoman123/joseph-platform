@@ -202,6 +202,71 @@
         "title": "AlertJobInput",
         "type": "object"
       },
+      "CatalogAlias": {
+        "description": "A retired catalog id, or retired inputs of an id, that still resolve.\n\nThe engine runs the retired id as ``script_id`` with translated inputs;\nthe terminal rewrites saved studies the same way and moves retired\nstyle inputs into the study's plot colors and level values.\n\nAttributes:\n    script_id: Catalog id the alias runs.\n    inputs: Retired input name to the target's input name.\n    values: Retired input name to a map from retired text values to the\n        target's values, applied before the rename.\n    colors: Retired color input to the target plot it colors.\n    levels: Retired level input to the target level whose value it sets.\n    plots: Retired plot name to the target's plot name.\n    dropped: Retired inputs the target has no use for.",
+        "properties": {
+          "colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "object"
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "levels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Levels",
+            "type": "object"
+          },
+          "plots": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Plots",
+            "type": "object"
+          },
+          "script_id": {
+            "title": "Script Id",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "script_id",
+          "inputs",
+          "values",
+          "colors",
+          "levels",
+          "plots",
+          "dropped"
+        ],
+        "title": "CatalogAlias",
+        "type": "object"
+      },
       "CatalogInput": {
         "description": "A declared input of a built-in or plugin script.\n\nAttributes:\n    default: JSON default value.\n    title: Settings label.\n    minimum: Optional inclusive numeric lower bound; an integer bound\n        stays an integer.\n    maximum: Optional inclusive numeric upper bound.\n    options: Optional accepted values.\n    step: Optional numeric step.\n    group: Optional settings section.\n    tooltip: Optional help text.",
         "properties": {
@@ -291,8 +356,15 @@
         "type": "object"
       },
       "CatalogList": {
-        "description": "Installed built-in and plugin scripts and skipped plugin packages.\n\nAttributes:\n    scripts: Scripts in catalog order.\n    failures: Plugin entry points that failed to load, with reasons.",
+        "description": "Installed built-in and plugin scripts and skipped plugin packages.\n\nAttributes:\n    scripts: Scripts in catalog order.\n    failures: Plugin entry points that failed to load, with reasons.\n    aliases: Retired catalog ids that still resolve, by retired id.",
         "properties": {
+          "aliases": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CatalogAlias"
+            },
+            "title": "Aliases",
+            "type": "object"
+          },
           "failures": {
             "items": {
               "additionalProperties": {

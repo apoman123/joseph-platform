@@ -2178,5 +2178,6 @@
       "metrics": []
     }
   ],
-  "failures": []
+  "failures": [],
+  "aliases": {}
 }
