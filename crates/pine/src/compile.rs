@@ -30,30 +30,48 @@ use std::sync::Arc;
 /// The most history `max_bars_back` may ask for, as on TradingView.
 const MAX_BARS_BACK: usize = 5000;
 
+/// The kind of script a declaration statement makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// An `indicator()`: a study drawn on the chart.
     Indicator,
+    /// A `strategy()`: a study that also places simulated orders.
     Strategy,
+    /// A `library()`: exported functions, types and constants for other scripts.
     Library,
 }
 
+/// A built-in bar variable that reads the bar's data directly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Field {
+    /// `open`: the bar's opening price.
     Open,
+    /// `high`: the bar's highest price.
     High,
+    /// `low`: the bar's lowest price.
     Low,
+    /// `close`: the bar's closing (or latest) price.
     Close,
+    /// `volume`: the bar's traded volume.
     Volume,
+    /// `hl2`: the mean of the high and low.
     Hl2,
+    /// `hlc3`: the mean of the high, low and close.
     Hlc3,
+    /// `ohlc4`: the mean of the open, high, low and close.
     Ohlc4,
+    /// `hlcc4`: the mean of the high, low and the close counted twice.
     Hlcc4,
+    /// `time`: the bar's opening time in milliseconds since the epoch.
     Time,
+    /// `time_close`: the bar's closing time in milliseconds since the epoch.
     TimeClose,
+    /// `bar_index`: the bar's number, counting from the first bar at 0.
     BarIndex,
 }
 
 impl Field {
+    /// Returns the bar field that the built-in variable name `n` reads, if any.
     pub fn by_name(n: &str) -> Option<Field> {
         Some(match n {
             "open" => Field::Open,
@@ -73,22 +91,35 @@ impl Field {
     }
 }
 
+/// A binary operator that works on two values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Bin {
+    /// Addition, or string concatenation (`+`, `+=`).
     Add,
+    /// Subtraction (`-`, `-=`).
     Sub,
+    /// Multiplication (`*`, `*=`).
     Mul,
+    /// Division (`/`, `/=`).
     Div,
+    /// Remainder (`%`, `%=`).
     Mod,
+    /// Equality (`==`).
     Eq,
+    /// Inequality (`!=`).
     Ne,
+    /// Less than (`<`).
     Lt,
+    /// Less than or equal (`<=`).
     Le,
+    /// Greater than (`>`).
     Gt,
+    /// Greater than or equal (`>=`).
     Ge,
 }
 
 impl Bin {
+    /// Returns the operator that `op` (plain or compound assignment) names, if any.
     fn of(op: &str) -> Option<Bin> {
         Some(match op {
             "+" | "+=" => Bin::Add,
@@ -107,48 +138,75 @@ impl Bin {
     }
 }
 
+/// A compiled expression, evaluated on each bar against a frame.
 #[derive(Clone, Debug)]
 pub(crate) enum E {
+    /// A constant value.
     K(V),
     /// A slot of the current frame, and its history.
     L(u16),
+    /// A slot of the current frame, read the given number of bars back.
     LH(u16, Box<E>),
     /// A slot of the script's root frame, read from inside a function.
     G(u16),
+    /// A slot of the script's root frame, read the given number of bars back.
     GH(u16, Box<E>),
+    /// A field of the current bar.
     Bar(Field),
+    /// A bar field, read the given number of bars back.
     BarH(Field, Box<E>),
     /// An input's value; `InSrc` is an `input.source` (a bar field).
     In(u16),
+    /// An `input.source` input, read as the bar field it selects.
     InSrc(u16),
+    /// An `input.source` input's bar field, read the given number of bars back.
     InSrcH(u16, Box<E>),
+    /// The arithmetic negation of the value.
     Neg(Box<E>),
+    /// The logical `not` of the value.
     Not(Box<E>),
+    /// A binary operator applied to two values.
     Bin(Bin, Box<E>, Box<E>),
+    /// Logical `and`; when the flag is set it skips the right side if the left is false.
     And(Box<E>, Box<E>, bool),
+    /// Logical `or`; when the flag is set it skips the right side if the left is true.
     Or(Box<E>, Box<E>, bool),
+    /// `cond ? a : b`.
     Tern(Box<E>, Box<E>, Box<E>),
+    /// An `if` used as a value: each condition with its block, then the `else` block.
     If(Vec<(E, Block)>, Option<Block>),
+    /// A `switch` used as a value: the optional subject, then each case (`None` for the
+    /// default) with its block.
     Switch(Option<Box<E>>, Vec<(Option<E>, Block)>),
     /// A user function, called at its own call site (`site` indexes the
     /// current frame's child frames).
     Call {
+        /// The called function's id (an index into `Program::funcs`).
         f: u16,
+        /// The call site: an index into the current frame's child frames.
         site: u16,
+        /// The argument values, one per parameter.
         args: Vec<E>,
     },
     /// A built-in; `site` is its state slot (`u16::MAX` = stateless).
     Nat {
+        /// The built-in's definition.
         f: &'static NatDef,
+        /// The argument values.
         args: Vec<E>,
+        /// The built-in's state slot in the current frame, or `u16::MAX`.
         site: u16,
     },
+    /// A tuple of values (`[a, b, …]`), as a function's result.
     Tuple(Vec<E>),
     /// `expr[n]` for anything that isn't a plain name: the value is kept in
     /// a hidden slot with a history.
     HistOf {
+        /// The hidden slot that keeps the value's history.
         slot: u16,
+        /// The expression whose history is read.
         val: Box<E>,
+        /// How many bars back to read.
         idx: Box<E>,
     },
     /// A field of a user-defined type (`obj.x`), found by name on the
@@ -159,7 +217,9 @@ pub(crate) enum E {
     /// A method call resolved at run time on the receiver's type: the
     /// built-in families (`array.*`, `map.*`, …) or user methods.
     Method {
+        /// The receiver: the value before the dot.
         recv: Box<E>,
+        /// The arguments after the receiver.
         args: Vec<E>,
         /// What picks the method (boxed: it's large and keeps `E` small).
         site: Box<MethodSite>,
@@ -174,12 +234,14 @@ pub(crate) enum E {
 /// built-in family or the user's methods.
 #[derive(Clone, Debug)]
 pub(crate) struct MethodSite {
+    /// The method's name.
     pub name: Arc<str>,
     /// The built-in candidates, looked up once when compiled.
     pub native: natives::NativeMethods,
     /// Argument names (`None` when positional), bound at run time to
     /// the parameters of whichever method the receiver picks.
     pub names: Vec<Option<Arc<str>>>,
+    /// The user methods of that name the receiver may pick.
     pub user: Vec<MethodCand>,
     /// The receiver's type when it's plain from the source (for a
     /// receiver that's `na`).
@@ -189,8 +251,11 @@ pub(crate) struct MethodSite {
 /// A user method a call may pick.
 #[derive(Clone, Debug)]
 pub(crate) struct MethodCand {
+    /// The method's function id (an index into `Program::funcs`).
     pub f: u16,
+    /// What the method's first parameter takes.
     pub this: This,
+    /// The call site this candidate runs at, in the current frame.
     pub site: u16,
     /// Default arguments, compiled for this call.
     pub defaults: Vec<Option<E>>,
@@ -199,6 +264,7 @@ pub(crate) struct MethodCand {
 /// What a method's first parameter takes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum This {
+    /// Anything: the first parameter has no declared type.
     Any,
     /// A user type.
     Udt(u16),
@@ -212,12 +278,17 @@ pub(crate) enum This {
 pub(crate) struct Sec {
     /// The symbol: `None` for this chart's (`syminfo.tickerid`).
     pub symbol: Option<E>,
+    /// The requested timeframe.
     pub tf: E,
+    /// What the request evaluates on the requested bars.
     pub body: Body,
+    /// The `gaps` argument: whether bars without a new value read `na`.
     pub gaps: E,
+    /// The `lookahead` argument: whether a higher timeframe's bar is read before it closes.
     pub lookahead: E,
     /// Index into the current frame's security states.
     pub site: u16,
+    /// Whether it's `request.security_lower_tf`, which gives each intrabar's value.
     pub lower: bool,
 }
 
@@ -225,27 +296,33 @@ pub(crate) struct Sec {
 /// recomputed on the requested bars.
 #[derive(Clone, Debug)]
 pub(crate) enum Body {
+    /// Compiled in place, with the rest of the request.
     Here(Box<SecBody>),
     /// Compiled after the rest of the script (`Program::late`), as it
     /// depends on statements below the request.
     Late(u16),
 }
 
+/// The variables, expression and statements a request evaluates on its bars.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SecBody {
     /// The script's variables the expression uses, then the expression,
     /// then what changes those variables below it.
     pub prelude: Block,
+    /// The requested expression (`None` when each call of its function compiles it).
     pub expr: Option<E>,
+    /// The statements below the request that change the variables it uses.
     pub post: Block,
     /// It contains other requests, which run on this one's bars.
     pub nested: bool,
     /// The frame it runs in.
     pub layout: Layout,
+    /// How many bars of OHLCV history the request needs on its bars.
     pub bar_hist: usize,
 }
 
 impl Sec {
+    /// Returns this request's body, looking a late one up in `p`.
     pub fn body<'a>(&'a self, p: &'a Program) -> &'a SecBody {
         match &self.body {
             Body::Here(b) => b,
@@ -254,70 +331,118 @@ impl Sec {
     }
 }
 
+/// A compiled statement, run on each bar.
 #[derive(Clone, Debug)]
 pub(crate) enum S {
+    /// Assigns the value to the slot on every bar.
     Let(u16, E),
     /// `var`/`varip`: evaluated once, on the first bar it's reached.
     Var(u16, E),
+    /// Unpacks a tuple into the slots (`None` for `_`).
     LetTuple(Vec<Option<u16>>, E),
+    /// Reassigns the slot with `:=`, or with a compound operator such as `+=`.
     Set(u16, Option<Bin>, E),
     /// Assigning a field: `obj.x := v`.
     SetField(E, Arc<str>, Option<Bin>, E),
+    /// Evaluates an expression for its effect.
     Expr(E),
+    /// A counting `for` loop.
     For {
+        /// The slot of the loop counter.
         var: u16,
+        /// The counter's first value.
         from: E,
+        /// The counter's last value.
         to: E,
+        /// The step, when given.
         step: Option<E>,
+        /// The loop's body.
         body: Block,
     },
+    /// A `for … in` loop over a collection.
     ForIn {
+        /// The slot of the index, in the `[i, x]` form.
         idx: Option<u16>,
+        /// The slot of the element.
         var: u16,
+        /// The collection to walk.
         over: E,
+        /// The loop's body.
         body: Block,
     },
+    /// A `while` loop.
     While {
+        /// The condition checked before each pass.
         cond: E,
+        /// The loop's body.
         body: Block,
     },
+    /// `break`: leaves the innermost loop.
     Break,
+    /// `continue`: starts the innermost loop's next pass.
     Continue,
+    /// `plot`, `plotshape` or `plotchar`: writes a value to a plot.
     Plot {
+        /// The plot's index.
         i: u16,
+        /// The value to plot.
         val: E,
+        /// The bar's colour, when it changes from bar to bar.
         color: Option<E>,
+        /// The bar's text colour, when it changes from bar to bar.
         text_color: Option<E>,
     },
+    /// `plotarrow`: positive values go to plot `i`, negative ones to plot `i + 1`.
     Arrow {
+        /// The index of the up-arrow plot (the down-arrow plot follows it).
         i: u16,
+        /// The value that sets the arrow's direction and length.
         val: E,
+        /// The colour of up arrows, when it changes from bar to bar.
         up: Option<E>,
+        /// The colour of down arrows, when it changes from bar to bar.
         down: Option<E>,
     },
     /// `bgcolor`/`barcolor`: plot `i` holds only a colour.
     ColorPlot {
+        /// The plot's index.
         i: u16,
+        /// The colour.
         color: E,
     },
     /// `plotcandle`/`plotbar`: four values in plots `i..i+4`.
     Candle {
+        /// The index of the first of the four plots.
         i: u16,
+        /// The open.
         o: E,
+        /// The high.
         h: E,
+        /// The low.
         l: E,
+        /// The close.
         c: E,
+        /// The body colour, when it changes from bar to bar.
         color: Option<E>,
+        /// The wick colour, when given.
         wick: Option<E>,
+        /// The border colour, when given.
         border: Option<E>,
     },
+    /// A `fill`'s colour on this bar.
     FillColor {
+        /// The fill's index.
         i: u16,
+        /// The colour.
         color: E,
     },
+    /// Several statements made from one source statement.
     Many(Vec<S>),
+    /// An `alertcondition`: records an alert on bars where the condition holds.
     AlertCond {
+        /// The index into `Program::alertconditions`.
         i: u16,
+        /// The condition.
         cond: E,
     },
 }
@@ -329,28 +454,39 @@ pub(crate) type Block = Vec<(ast::Span, S)>;
 /// What a frame needs at run time.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Layout {
+    /// How many slots the frame has.
     pub slots: usize,
     /// History length per slot (0 = none).
     pub hist: Vec<usize>,
+    /// How many built-in state slots the frame has.
     pub states: usize,
     /// The function each call site calls.
     pub calls: Vec<u16>,
+    /// How many `request.security` states the frame has.
     pub secs: usize,
     /// `varip` slots: they keep what a bar's earlier ticks left in them.
     pub varips: Vec<u16>,
 }
 
+/// A compiled user function.
 #[derive(Clone, Debug)]
 pub(crate) struct Func {
+    /// The function's name.
     pub name: String,
+    /// The parameters' names, in order.
     pub params: Vec<String>,
+    /// The compiled body; its last statement gives the result.
     pub body: Block,
+    /// The function's frame.
     pub layout: Layout,
 }
 
+/// A user-defined type (`type`).
 #[derive(Clone, Debug)]
 pub(crate) struct TypeDef {
+    /// The type's name (`alias.Name` for a library's).
     pub name: String,
+    /// The fields' names, in order.
     pub fields: Vec<String>,
     /// Declared types, where written.
     pub ftypes: Vec<Option<String>>,
@@ -358,30 +494,45 @@ pub(crate) struct TypeDef {
     pub varip_fields: Vec<usize>,
 }
 
+/// How an input's saved value becomes a script value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Conv {
+    /// An `int`.
     Int,
+    /// A `float`.
     Float,
+    /// A `bool`.
     Bool,
+    /// A `string`.
     Str,
+    /// An `input.source`: the name of the bar field it selects, as text.
     Source,
+    /// A `color`, saved as `#RRGGBBAA` text.
     Color,
     /// A timestamp, with support for legacy text in the exchange's timezone.
     Time,
+    /// An `int` chosen from `options`.
     IntChoice,
+    /// A `float` chosen from `options`.
     FloatChoice,
     /// A member of the enum with this id (`input.enum`), saved as its title.
     Enum(u16),
 }
 
+/// An input declaration: what the host shows, and how its value converts.
 #[derive(Clone, Debug)]
 pub(crate) struct InputDef {
+    /// What the host shows and saves.
     pub spec: InputSpec,
+    /// How the saved value converts.
     pub conv: Conv,
+    /// Whether the input has no `title`, so its variable's name may give one.
     untitled: bool,
 }
 
 impl InputDef {
+    /// Takes `name`, the variable an untitled input is assigned to, as its title
+    /// (except for `_`).
     fn infer_title(&mut self, name: &str) {
         if self.untitled && name != "_" {
             // The id still comes from the previous fallback, for saved values and links.
@@ -391,63 +542,107 @@ impl InputDef {
     }
 }
 
+/// A plot's declaration (`plot`, `plotshape`, `plotchar`, `plotarrow`, …).
 #[derive(Clone, Debug)]
 pub(crate) struct PlotDef {
+    /// The plot's title.
     pub title: String,
+    /// How the plot is drawn.
     pub style: PlotStyle,
+    /// The colours it may take; each bar's colour is an index into these.
     pub palette: Vec<u32>,
+    /// The line width.
     pub width: u8,
+    /// How far the plot is shifted, in bars.
     pub offset: Offset,
+    /// Whether it shows in the chart pane.
     pub visible: bool,
+    /// The base of histograms and columns (`histbase`).
     pub base: f64,
+    /// The shape, location, text and size of a `plotshape` or `plotchar`.
     pub shape: Option<(ShapeKind, Location, String, f32)>,
+    /// The remaining options (editable, `show_last`, display, format, …).
     pub options: PlotOptions,
 }
 
+/// A `fill` declaration.
 #[derive(Clone, Debug)]
 pub(crate) struct FillDef {
+    /// The fill's title.
     pub title: String,
+    /// The two plots or hlines it fills between.
     pub between: FillBetween,
+    /// The colours it may take; each bar's colour is an index into these.
     pub palette: Vec<u32>,
+    /// Whether it shows in the chart pane.
     pub visible: bool,
+    /// A rule that decides visibility from the input values.
     pub visibility: Option<FillVisibility>,
+    /// For a gradient fill, the hidden plots holding its top and bottom values.
     pub gradient: Option<[usize; 2]>,
+    /// Whether gaps in the plots are filled over.
     pub fill_gaps: bool,
+    /// How many of the last bars it shows, when limited.
     pub show_last: Option<usize>,
+    /// Whether the user may edit it in the settings.
     pub editable: bool,
 }
 
+/// An `alertcondition` declaration.
 #[derive(Clone, Debug)]
 pub(crate) struct AlertCondDef {
+    /// The alert's title.
     pub title: String,
+    /// The alert's message.
     pub message: String,
 }
 
+/// A compiled script: its declaration, outputs and executable tree.
 #[derive(Clone, Debug)]
 pub(crate) struct Program {
+    /// What the script declares itself to be.
     pub kind: Kind,
+    /// The Pine Script version (`//@version=`).
     pub version: u8,
+    /// The declaration's title.
     pub title: String,
+    /// The declaration's short title (empty when not given).
     pub short: String,
+    /// Whether it draws over the price chart rather than in its own pane.
     pub overlay: bool,
+    /// How its values are formatted.
     pub format: Format,
+    /// The declaration's other arguments (strategy properties among them), as JSON.
     pub props: serde_json::Value,
+    /// The inputs, in declaration order.
     pub inputs: Vec<InputDef>,
+    /// The plots, by index.
     pub plots: Vec<PlotDef>,
+    /// The horizontal lines.
     pub hlines: Vec<HLineSpec>,
     /// The hlines' prices and colours, in terms of the inputs.
     pub levels: Vec<(E, Option<E>)>,
+    /// The fills, by index.
     pub fills: Vec<FillDef>,
+    /// The alert conditions, by index.
     pub alertconditions: Vec<AlertCondDef>,
+    /// The user functions (and their per-call copies), by id.
     pub funcs: Vec<Func>,
+    /// The user-defined types, by id.
     pub types: Vec<TypeDef>,
+    /// The top-level statements.
     pub root: Block,
+    /// The root frame.
     pub layout: Layout,
+    /// How many bars of OHLCV history the script keeps.
     pub bar_hist: usize,
+    /// The host environment it was compiled for.
     pub env: Arc<Env>,
+    /// The most labels, lines, boxes, tables, linefills and polylines kept, in that order.
     pub limits: [usize; 6],
     /// `indicator(timeframe = …)`: the script runs on these bars.
     pub timeframe: Option<String>,
+    /// `indicator(timeframe_gaps = …)`: whether bars without a new value read `na`.
     pub timeframe_gaps: bool,
     /// It makes requests.
     pub requests: bool,
@@ -460,15 +655,25 @@ pub(crate) struct Program {
     pub vars: Vec<(String, usize, u16)>,
 }
 
+/// What a name is bound to in a scope.
 #[derive(Clone, Copy, Debug)]
 enum Bind {
-    Slot { depth: usize, slot: u16 },
+    /// A variable: the frame it lives in and its slot there.
+    Slot {
+        /// The depth of the frame the variable lives in.
+        depth: usize,
+        /// The variable's slot in that frame.
+        slot: u16,
+    },
+    /// A plot handle (`p = plot(…)`): the plot's index.
     Plot(u16),
+    /// An hline handle (`h = hline(…)`): the hline's index.
     HLine(u16),
 }
 
 /// A variable: its frame (numbered as compiled) and slot.
 type Var = (u32, u16);
+/// A scope: the frame depth it belongs to, and its names.
 type Scope = (usize, HashMap<String, Bind>);
 /// An argument, and the scopes it's read in.
 type CallArg = (Rc<Expr>, Rc<Vec<Scope>>);
@@ -493,7 +698,9 @@ struct SecCx {
     depth: usize,
     /// The script's variables recomputed in its frame, and where.
     hoisted: HashMap<Var, u16>,
+    /// Statements that recompute those variables, run before the expression.
     prelude: Block,
+    /// Whether it contains other requests.
     nested: bool,
 }
 
@@ -503,29 +710,46 @@ type Calling = (Rc<Vec<Param>>, Vec<Rc<Expr>>, Rc<ast::Block>);
 
 /// A request to compile once the whole script has been, and where it is.
 struct LateRequest {
+    /// The requested expression.
     expr: Expr,
+    /// The statements before it that the request depends on.
     before: Vec<Stmt>,
+    /// The statements below it that change the variables it uses.
     after: Vec<Stmt>,
+    /// The scopes where it's written.
     scopes: Vec<Scope>,
+    /// The frame numbers where it's written.
     uids: Vec<u32>,
+    /// The alias of the library it's in, if any.
     lib: Option<String>,
+    /// The variables its source reassigns.
     mutable: Rc<HashSet<(usize, String)>>,
+    /// The functions being compiled for one call where it's written.
     calls: Vec<Calling>,
+    /// The line it's on.
     line: usize,
+    /// The index of the top-level statement it's in.
     at: usize,
 }
 
 /// A function's source, to compile it again for one call.
 #[derive(Clone)]
 struct FnInfo {
+    /// The parameters: name, default and declared type.
     params: Rc<Vec<Param>>,
+    /// The body.
     body: Rc<ast::Block>,
+    /// The line of the declaration.
     line: usize,
+    /// The alias of the library it comes from, if any.
     lib: Option<String>,
+    /// The variables its source reassigns.
     mutable: Rc<HashSet<(usize, String)>>,
+    /// What the function does that matters to requests.
     flags: Flags,
 }
 
+/// What a function does that matters to `request.security`.
 #[derive(Clone, Copy, Default)]
 struct Flags {
     /// Reads the script's own variables, so a `request.security` needs its
@@ -543,12 +767,15 @@ const MAX_INSTANCES: usize = 4000;
 
 /// The variables some `:=` changes, by declaration (line, name).
 fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
+    /// The scopes being walked, innermost last, each mapping a name to its declaration line.
     type Names = Vec<HashMap<String, usize>>;
+    /// Declares `n`, declared on `line`, in the innermost scope of `s`.
     fn declare(s: &mut Names, n: &str, line: usize) {
         if let Some(t) = s.last_mut() {
             t.insert(n.to_string(), line);
         }
     }
+    /// Walks block `b` in a new scope of `s`, adding reassigned declarations to `out`.
     fn block(b: &ast::Block, s: &mut Names, out: &mut HashSet<(usize, String)>) {
         s.push(HashMap::new());
         for st in b {
@@ -556,6 +783,7 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
         }
         s.pop();
     }
+    /// Walks statement `st` with scopes `s`, adding reassigned declarations to `out`.
     fn stmt(st: &Stmt, s: &mut Names, out: &mut HashSet<(usize, String)>) {
         match &st.kind {
             StmtKind::Decl {
@@ -610,6 +838,7 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
             _ => {}
         }
     }
+    /// Walks expression `e` with scopes `s`, adding reassigned declarations to `out`.
     fn expr(e: &Expr, s: &mut Names, out: &mut HashSet<(usize, String)>) {
         match &e.kind {
             ExprKind::Call { args, .. } => args.iter().for_each(|a| expr(&a.value, s, out)),
@@ -653,34 +882,44 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
     out
 }
 
+/// The compiler's state while it compiles one script and its libraries.
 struct Cx {
+    /// The Pine Script version being compiled.
     version: u8,
+    /// The host environment.
     env: Arc<Env>,
     /// Scopes, innermost last, each with the frame depth it belongs to.
     scopes: Vec<Scope>,
+    /// The layouts of the frames being compiled, innermost last.
     frames: Vec<Layout>,
     /// Each frame's number.
     uids: Vec<u32>,
+    /// The number the next frame gets.
     next_uid: u32,
     /// Local-block nesting in the current frame (plots must be global).
     local: usize,
+    /// The compiled user functions, by id.
     funcs: Vec<Func>,
     /// The source of the functions in `funcs`.
     fn_info: Vec<FnInfo>,
+    /// How many copies of functions were made for requests (at most `MAX_INSTANCES`).
     instances: usize,
     /// The script, and the top-level statement being compiled.
     ast: Rc<ast::Block>,
+    /// The index of the top-level statement being compiled.
     root_at: usize,
     /// Whether `root_at` is a statement in the script's flow. Inside a
     /// function's own body (its declaration is where it's compiled) it
     /// isn't: a request there has no place in the flow to slice against
     /// until the function is called, so the call site compiles it again.
     at_flow: bool,
+    /// The script's slices for requests, made when first needed.
     slices: Option<Rc<crate::slice::Program>>,
     /// Where the top-level variables are, by declaration (line, name).
     root_slots: HashMap<(usize, String), u16>,
     /// A request needs a variable that's reassigned.
     wants_slice: bool,
+    /// Requests to compile after the rest of the script.
     late: Vec<LateRequest>,
     /// The functions being compiled for one call: their arguments, bodies.
     calls: Vec<Calling>,
@@ -688,11 +927,13 @@ struct Cx {
     flags: Vec<Flags>,
     /// Variables this script (or library) reassigns.
     mutable: Rc<HashSet<(usize, String)>>,
+    /// Each function's id by name (the latest declaration).
     fnames: HashMap<String, u16>,
     /// Every function declared under a name, in order (overloads).
     overloads: HashMap<String, Vec<u16>>,
     /// Methods by name.
     methods: HashMap<String, Vec<u16>>,
+    /// The user-defined types, by id.
     types: Vec<TypeDef>,
     /// The types' field defaults.
     type_defaults: Vec<Vec<Option<Rc<Expr>>>>,
@@ -700,6 +941,7 @@ struct Cx {
     /// those.
     known: HashMap<Var, E>,
     // Fixed-expression consumers may resolve these, but runtime reads keep the var slot.
+    /// What immutable `var` variables made of constants and inputs are, in terms of those.
     input_vars: HashMap<Var, E>,
     /// Set when a ternary with a constant condition dropped a series
     /// branch: the folded value is fixed, but Pine still types the whole
@@ -707,6 +949,7 @@ struct Cx {
     dropped_series: bool,
     /// Keep the same qualifier through aliases used as input arguments.
     series_folded_vars: HashSet<Var>,
+    /// Set when the expression being compiled read one of `series_folded_vars`.
     used_series_folded_var: bool,
     /// Types of variables, for overloads and methods.
     slot_types: HashMap<Var, String>,
@@ -715,6 +958,7 @@ struct Cx {
     /// Colour constants in a variable's defining expression, so a plot
     /// coloured by that variable gets the palette (`color = zoneColor`).
     palettes: HashMap<Var, Vec<u32>>,
+    /// The line being compiled.
     line: usize,
     /// Where the statement or expression being compiled starts, for errors.
     pos: ast::Span,
@@ -722,24 +966,41 @@ struct Cx {
     /// declaration's `max_bars_back`, or the host's default.
     dyn_hist: usize,
     // declarations
+    /// What the script declares itself to be, once it has.
     kind: Option<Kind>,
+    /// The declaration's title.
     title: String,
+    /// The declaration's short title.
     short: String,
+    /// Whether it draws over the price chart.
     overlay: bool,
+    /// How its values are formatted.
     format: Format,
+    /// The declaration's other arguments, as JSON.
     props: serde_json::Map<String, serde_json::Value>,
+    /// The inputs, in declaration order.
     inputs: Vec<InputDef>,
+    /// Each input id taken so far, with the input's index.
     input_ids: HashMap<String, usize>,
+    /// The plots, by index.
     plots: Vec<PlotDef>,
+    /// The horizontal lines.
     hlines: Vec<HLineSpec>,
+    /// The hlines' prices and colours, in terms of the inputs.
     levels: Vec<(E, Option<E>)>,
+    /// The fills, by index.
     fills: Vec<FillDef>,
+    /// The alert conditions, by index.
     alertconditions: Vec<AlertCondDef>,
+    /// How many bars of OHLCV history the script keeps.
     bar_hist: usize,
+    /// The most labels, lines, boxes, tables, linefills and polylines kept, in that order.
     limits: [usize; 6],
-    /// Bar history needed inside the `request.security` being compiled.
+    /// How many `request.security` expressions the code being compiled is inside.
     sec_depth: usize,
+    /// Bar history needed inside the `request.security` being compiled.
     sec_bar_hist: usize,
+    /// Where variables that are never reassigned get their values.
     defs: HashMap<Var, Def>,
     /// The `request.security` expressions being compiled.
     secs: Vec<SecCx>,
@@ -747,11 +1008,15 @@ struct Cx {
     inlining: Vec<Var>,
     /// Compiling source for a second time: its inputs exist already.
     again: usize,
+    /// Inputs made the first time, by line and call, reused when the source compiles again.
     input_cache: HashMap<(usize, String), E>,
     /// Constants of the imported libraries, as `alias.NAME`.
     lib_consts: HashMap<String, V>,
+    /// `indicator(timeframe = …)`: the bars the script runs on.
     timeframe: Option<String>,
+    /// `indicator(timeframe_gaps = …)`: whether bars without a new value read `na`.
     timeframe_gaps: bool,
+    /// Whether the script makes requests.
     requests: bool,
     /// Requests with constant symbol and timeframe.
     prefetch: Vec<crate::Request>,
@@ -771,8 +1036,10 @@ struct Cx {
     importing: Vec<String>,
 }
 
+/// The compiler's result: a `T`, or an error at a source position.
 type R<T> = Result<T, Error>;
 
+/// Compiles the parsed script `prog` for Pine `version` in `env` into a program.
 pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> R<Program> {
     let dyn_hist = env.limits.max_bars_back.max(1);
     let mut cx = Cx {
@@ -997,6 +1264,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
 
 // ------------------------------------------------------------ helpers
 
+/// Returns the plot style that the constant `name` names (a line by default).
 fn plot_style(name: Option<&str>) -> PlotStyle {
     match name {
         Some("plot.style_linebr") => PlotStyle::LineBr,
@@ -1013,6 +1281,7 @@ fn plot_style(name: Option<&str>) -> PlotStyle {
     }
 }
 
+/// Returns the shape that the constant `name` names (an x-cross by default).
 fn shape_kind(name: Option<&str>) -> ShapeKind {
     match name {
         Some("shape.cross") => ShapeKind::Cross,
@@ -1030,6 +1299,7 @@ fn shape_kind(name: Option<&str>) -> ShapeKind {
     }
 }
 
+/// Returns the location that the constant `name` names (above the bar by default).
 fn shape_location(name: Option<&str>) -> Location {
     match name {
         Some("location.belowbar") => Location::BelowBar,
@@ -1040,6 +1310,7 @@ fn shape_location(name: Option<&str>) -> Location {
     }
 }
 
+/// Returns the value format that the constant `name` names, if it's one.
 fn plot_format(name: Option<&str>) -> Option<Format> {
     match name {
         Some("format.price" | "format.mintick") => Some(Format::Price),
@@ -1049,6 +1320,7 @@ fn plot_format(name: Option<&str>) -> Option<Format> {
     }
 }
 
+/// Returns the line style that the constant `name` names (solid by default).
 fn plot_linestyle(name: Option<&str>) -> LineStyle {
     match name {
         Some("plot.linestyle_dashed") => LineStyle::Dashed,
@@ -1057,6 +1329,8 @@ fn plot_linestyle(name: Option<&str>) -> LineStyle {
     }
 }
 
+/// Evaluates `e` without bars, reading inputs through `input`, slots through `resolve`
+/// and pure built-ins in `env` for `version`; returns `None` when it needs more.
 fn eval_fixed(
     e: &E,
     input: &impl Fn(u16) -> V,
@@ -1138,6 +1412,7 @@ fn bind<'a>(
     .map_err(|m| Error::at(line, m))
 }
 
+/// Arguments that only matter to TradingView's own interface, accepted and dropped.
 pub(crate) const IGNORED_ARGS: &[&str] = &[
     "editable",
     "show_last",
@@ -1157,6 +1432,7 @@ pub(crate) const IGNORED_ARGS: &[&str] = &[
     "active",
 ];
 
+/// Returns `title` as an input id: lower-case words joined by `_` (`input` if empty).
 fn slug(title: &str) -> String {
     let mut s = String::new();
     for c in title.chars() {
@@ -1170,10 +1446,12 @@ fn slug(title: &str) -> String {
     if s.is_empty() { "input".into() } else { s }
 }
 
+/// Returns whether `callee` names `input` or an `input.*` function.
 fn is_input_call(callee: &str) -> bool {
     callee == "input" || callee.starts_with("input.")
 }
 
+/// Returns whether `e` calls an `input` function anywhere inside it.
 fn has_input_call(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Call { callee, args } => {
@@ -1259,6 +1537,7 @@ pub(crate) fn constant(name: &str) -> Option<V> {
         "order.ascending" => V::Int(1),
         "order.descending" => V::Int(-1),
         _ => {
+            /// The prefixes of the built-in constants whose value is their own name.
             const ENUMS: &[&str] = &[
                 "plot.style_",
                 "plot.linestyle_",
@@ -1292,6 +1571,7 @@ pub(crate) fn constant(name: &str) -> Option<V> {
                 "earnings.",
                 "splits.",
             ];
+            /// The `strategy.*` constants whose value is their own name.
             const STRATEGY: &[&str] = &[
                 "strategy.fixed",
                 "strategy.cash",
@@ -1366,6 +1646,7 @@ fn base_type(t: &str) -> String {
     t.split('<').next().unwrap_or(t).to_string()
 }
 
+/// Returns the expression that `block` gives as a value, when it's all the block holds.
 fn block_value(block: &Block) -> Option<&E> {
     match block.as_slice() {
         [(_, S::Expr(expr))] => Some(expr),
@@ -1373,6 +1654,7 @@ fn block_value(block: &Block) -> Option<&E> {
     }
 }
 
+/// Returns whether `e` reads an `input.source` input.
 fn has_source(e: &E) -> bool {
     match e {
         E::InSrc(_) => true,
@@ -1400,6 +1682,7 @@ fn has_source(e: &E) -> bool {
     }
 }
 
+/// Calls `visit` with the index of each input that `e` reads.
 fn visit_input_indices(e: &E, visit: &mut impl FnMut(u16)) {
     match e {
         E::In(i) | E::InSrc(i) => visit(*i),
@@ -1446,6 +1729,7 @@ fn visit_input_indices(e: &E, visit: &mut impl FnMut(u16)) {
     }
 }
 
+/// Returns the value of `e` when it's a constant.
 fn const_of(e: &E) -> Option<V> {
     match e {
         E::K(v) => Some(v.clone()),
@@ -1489,29 +1773,35 @@ impl Cx {
         Expr::new(kind, self.pos)
     }
 
+    /// Returns the depth of the current frame (0 for the root).
     fn depth(&self) -> usize {
         self.frames.len() - 1
     }
 
+    /// Returns the current frame's layout.
     fn frame(&mut self) -> &mut Layout {
         self.frames.last_mut().expect("a frame")
     }
 
+    /// Returns the current frame's number.
     fn uid(&self) -> u32 {
         self.uids[self.depth()]
     }
 
+    /// Starts a new frame for a function or request.
     fn push_frame(&mut self) {
         self.frames.push(Layout::default());
         self.uids.push(self.next_uid);
         self.next_uid += 1;
     }
 
+    /// Ends the current frame and returns its layout.
     fn pop_frame(&mut self) -> Layout {
         self.uids.pop();
         self.frames.pop().unwrap_or_default()
     }
 
+    /// Returns a new slot in the current frame.
     fn new_slot(&mut self) -> u16 {
         let f = self.frame();
         f.slots += 1;
@@ -1519,17 +1809,20 @@ impl Cx {
         (f.slots - 1) as u16
     }
 
+    /// Returns a new built-in state slot in the current frame.
     fn new_state(&mut self) -> u16 {
         let f = self.frame();
         f.states += 1;
         (f.states - 1) as u16
     }
 
+    /// Keeps at least `n` bars of history for `slot` of the frame at `depth`.
     fn need_hist(&mut self, depth: usize, slot: u16, n: usize) {
         let h = &mut self.frames[depth].hist[slot as usize];
         *h = (*h).max(n);
     }
 
+    /// Keeps `n` bars of OHLCV history back (in the request being compiled, if any).
     fn need_bar_hist(&mut self, n: usize) {
         if self.sec_depth > 0 {
             self.sec_bar_hist = self.sec_bar_hist.max(n + 1);
@@ -1538,6 +1831,7 @@ impl Cx {
         }
     }
 
+    /// Binds `name` to `b` in the innermost scope (`_` binds nothing).
     fn declare(&mut self, name: &str, b: Bind) {
         if name == "_" {
             return;
@@ -1547,6 +1841,7 @@ impl Cx {
         }
     }
 
+    /// Returns what `name` is bound to.
     fn lookup(&self, name: &str) -> Option<Bind> {
         self.lookup_at(name).map(|(b, _)| b)
     }
@@ -1560,11 +1855,13 @@ impl Cx {
         Some((self.scopes[k].1[name], k))
     }
 
+    /// Opens a scope in the current frame.
     fn push_scope(&mut self) {
         let d = self.depth();
         self.scopes.push((d, HashMap::new()));
     }
 
+    /// Closes the innermost scope.
     fn pop_scope(&mut self) {
         self.scopes.pop();
     }
@@ -1582,6 +1879,7 @@ impl Cx {
 
     // -------------------------------------------------------- statements
 
+    /// Compiles the statements `b` into a block, each with where it starts.
     fn block(&mut self, b: &[Stmt]) -> R<Block> {
         let mut out = Vec::with_capacity(b.len());
         for s in b {
@@ -1989,6 +2287,7 @@ impl Cx {
         name.to_string()
     }
 
+    /// Returns the id of the type called `t`, unless it's a library's unexported one.
     fn type_id(&self, t: &str) -> Option<usize> {
         let t = self.in_lib(t, |cx, n| cx.types.iter().any(|x| x.name == n));
         if self.hidden(&t) {
@@ -1997,6 +2296,8 @@ impl Cx {
         self.types.iter().position(|x| x.name == t)
     }
 
+    /// Compiles a declaration of `names` from `value`, with `persist` and the `declared`
+    /// type; `chart_qualified` marks a `simple` or `series` one, never an input.
     fn decl(
         &mut self,
         persist: Persist,
@@ -2197,7 +2498,6 @@ impl Cx {
         }
     }
 
-    /// The type of an expression, when it's plain from the source.
     /// Returns whether, in v6, a branch of `blocks` gives a bool, so the
     /// value when none runs is `false` rather than `na`.
     fn bool_valued<'b>(&self, mut blocks: impl Iterator<Item = &'b ast::Block>) -> bool {
@@ -2208,6 +2508,7 @@ impl Cx {
             })
     }
 
+    /// Returns the type of `e` when it's plain from the source.
     fn infer(&self, e: &Expr) -> Option<String> {
         let t = match &e.kind {
             ExprKind::Int(_) => "int",
@@ -2488,6 +2789,8 @@ impl Cx {
         }
     }
 
+    /// Compiles the input's `active` argument `e` into a rule over the input values
+    /// (`None` when always active).
     fn input_condition(&mut self, e: &Expr) -> R<Option<InputCondition>> {
         let error = |cx: &Self| cx.err("The input's \"active\" must be a constant or input bool.");
         if !self.is_input_qualified(e) {
@@ -2541,11 +2844,13 @@ impl Cx {
         (!has_inputs).then(|| self.eval_default(&r)).flatten()
     }
 
+    /// Returns the constant value of `source`, unless compiling it folded away a series.
     fn input_const_value(&mut self, source: &Expr) -> R<Option<V>> {
         let (expr, dropped_series) = self.expr_and_dropped_series(source)?;
         Ok((!dropped_series).then(|| self.const_value(&expr)).flatten())
     }
 
+    /// Compiles `source`, and returns whether a series was folded away in it.
     fn expr_and_dropped_series(&mut self, source: &Expr) -> R<(E, bool)> {
         let previous_series = std::mem::take(&mut self.dropped_series);
         let previous_alias = std::mem::take(&mut self.used_series_folded_var);
@@ -2556,6 +2861,8 @@ impl Cx {
         Ok((expr?, dropped))
     }
 
+    /// Compiles the function `name` with `params` and `body` (a `method` when set) and
+    /// registers it.
     fn func(
         &mut self,
         name: &str,
@@ -2973,6 +3280,7 @@ impl Cx {
         }
     }
 
+    /// Compiles `e` in a request's scope at frame `depth`.
     fn in_request(&mut self, depth: usize, e: &Expr) -> R<E> {
         self.scopes.push((depth, HashMap::new()));
         let r = self.expr(e);
@@ -2980,12 +3288,14 @@ impl Cx {
         r
     }
 
+    /// Adds `s` (at `line`) to the prelude of the request being compiled.
     fn prelude(&mut self, line: usize, s: S) {
         if let Some(sec) = self.secs.last_mut() {
             sec.prelude.push((ast::Span::new(line as u32, 0), s));
         }
     }
 
+    /// Compiles the name `n`: a variable, bar field, built-in variable, constant or field.
     fn name(&mut self, n: &str) -> R<E> {
         match self.lookup_at(n) {
             Some((Bind::Slot { depth, slot }, k)) => return self.var(n, k, depth, slot),
@@ -3072,6 +3382,7 @@ impl Cx {
         Ok((oe, Arc::from(field)))
     }
 
+    /// Returns an error unless some type has a field called `field`.
     fn check_field(&self, field: &str) -> R<()> {
         let known = crate::run::CHART_POINT_FIELDS.contains(&field)
             || self
@@ -3085,6 +3396,7 @@ impl Cx {
         }
     }
 
+    /// Compiles a call of built-in `f` with `args`, folding it when it's pure and constant.
     fn nat(&mut self, f: &'static NatDef, mut args: Vec<E>) -> E {
         // A window whose length can change from bar to bar keeps the values
         // a longer one will need.
@@ -3112,6 +3424,7 @@ impl Cx {
         E::Nat { f, args, site }
     }
 
+    /// Compiles `target[idx]`, the value of `target` `idx` bars back.
     fn index(&mut self, target: &Expr, idx: &Expr) -> R<E> {
         let i = self.expr(idx)?;
         let n = match &i {
@@ -3183,6 +3496,7 @@ impl Cx {
         })
     }
 
+    /// Compiles a call of `callee` with `args`: a user function, a built-in or a declaration.
     fn call(&mut self, callee: &str, args: &[Arg]) -> R<E> {
         // Generic arguments only matter to the type checker.
         let plain;
@@ -3362,8 +3676,10 @@ impl Cx {
         Err(self.err(format!("Unknown function \"{callee}\".")))
     }
 
+    /// Compiles `args` for the built-in `def`, in its parameters' order.
     fn nat_args(&mut self, def: &'static NatDef, args: &[Arg]) -> R<Vec<E>> {
         if def.name == "timestamp" && args.iter().any(|a| a.name.is_some()) {
+            /// The parameters of `timestamp` with named arguments, in order, the zone first.
             const PARTS: &[&str] = &[
                 "timezone", "year", "month", "day", "hour", "minute", "second",
             ];
@@ -3530,6 +3846,7 @@ impl Cx {
             .ok_or_else(|| self.err(format!("No version of {name}() takes these arguments.")))
     }
 
+    /// Compiles a call of user function `f` with `args`, at a new call site.
     fn user_call(&mut self, f: u16, args: &[Arg]) -> R<E> {
         let name = self.funcs[f as usize].name.clone();
         let info = self.fn_info[f as usize].clone();
@@ -3556,6 +3873,7 @@ impl Cx {
         })
     }
 
+    /// Compiles `Type.new(args)` for the type with id `ti`, filling in the field defaults.
     fn new_udt(&mut self, ti: usize, args: &[Arg]) -> R<E> {
         let t = self.types[ti].clone();
         let params: Vec<&str> = t.fields.iter().map(|s| s.as_str()).collect();
@@ -3597,6 +3915,7 @@ impl Cx {
         This::Of(Arc::from(base_type(t)), elem)
     }
 
+    /// Compiles the call of method `m` on `recv` with `args`.
     fn method(&mut self, recv: &Expr, m: &str, args: &[Arg]) -> R<E> {
         let r = self.expr(recv)?;
         let hint = self.infer(recv).map(Arc::from);
@@ -3663,6 +3982,8 @@ impl Cx {
         })
     }
 
+    /// Compiles a `request.security` or `request.security_lower_tf` call (`callee`) with
+    /// `args`.
     fn security(&mut self, callee: &str, args: &[Arg]) -> R<E> {
         let lower = callee == "request.security_lower_tf";
         let params: &[&str] = if lower {
@@ -3899,6 +4220,8 @@ impl Cx {
         })
     }
 
+    /// Compiles `expr` in a request's frame at `depth` with the statements `before` and
+    /// `after` it, and returns the expression and the statements after it.
     fn request_parts(
         &mut self,
         expr: &Expr,
@@ -3960,6 +4283,7 @@ impl Cx {
 
     // -------------------------------------------------------- inputs
 
+    /// Compiles the input call `callee` with `args`, and declares the input.
     fn input(&mut self, callee: &str, args: &[Arg]) -> R<E> {
         // Source compiled a second time (for request.security) means the
         // inputs it made the first time.
@@ -3970,27 +4294,34 @@ impl Cx {
             return Ok(e.clone());
         }
         // Parameter order follows the overloads in the reference manual.
+        /// The parameters of `input.int` and `input.float` without options.
         const NUMBER: &[&str] = &[
             "defval", "title", "minval", "maxval", "step", "tooltip", "inline", "group", "confirm",
             "display", "active",
         ];
+        /// The parameters of an input with a list of options.
         const CHOICE: &[&str] = &[
             "defval", "title", "options", "tooltip", "inline", "group", "confirm", "display",
             "active",
         ];
+        /// The parameters of the inputs with no range or options.
         const PLAIN: &[&str] = &[
             "defval", "title", "tooltip", "inline", "group", "confirm", "display", "active",
         ];
+        /// The parameters of v4's `input` with a `type` argument.
         const V4: &[&str] = &[
             "defval", "title", "type", "minval", "maxval", "confirm", "step", "options", "tooltip",
             "inline", "group",
         ];
+        /// The parameters of a plain `input`.
         const ANY: &[&str] = &[
             "defval", "title", "tooltip", "inline", "group", "display", "active",
         ];
+        /// The parameters of v6's `input.source`.
         const SOURCE: &[&str] = &[
             "defval", "title", "tooltip", "inline", "group", "display", "active", "confirm",
         ];
+        /// The parameters of v6's `input.text_area`.
         const TEXT_AREA: &[&str] = &[
             "defval", "title", "tooltip", "group", "confirm", "display", "active",
         ];
@@ -4309,6 +4640,7 @@ impl Cx {
         self.eval_default(e)
     }
 
+    /// Returns the default value of input `i`.
     fn input_default(&self, i: u16) -> V {
         let input = &self.inputs[i as usize];
         input.conv.read(
@@ -4454,6 +4786,7 @@ impl Cx {
         }))
     }
 
+    /// Reads the declaration `callee` (`indicator`, `strategy` or `library`) and its `args`.
     fn declaration(&mut self, callee: &str, args: &[Arg]) -> R<()> {
         if self.kind.is_some() {
             return Err(
@@ -4665,6 +4998,8 @@ impl Cx {
         }
     }
 
+    /// Compiles the colour argument `e` into its per-bar colour (when it changes) and its
+    /// palette, using `default` when there's none.
     fn color_arg(&mut self, e: Option<&Expr>, default: u32) -> R<(Option<E>, Vec<u32>)> {
         match e {
             None => Ok((None, vec![default])),
@@ -4686,6 +5021,7 @@ impl Cx {
         }
     }
 
+    /// Returns the string `e`, if it's given and constant.
     fn const_str(&mut self, e: Option<&Expr>) -> R<Option<String>> {
         match e {
             None => Ok(None),
@@ -4725,6 +5061,7 @@ impl Cx {
         Ok(E::K(V::Na))
     }
 
+    /// Returns the number `e`, if it's given, constant and not `na`.
     fn const_num(&mut self, e: Option<&Expr>) -> R<Option<f64>> {
         match e {
             None => Ok(None),
@@ -4738,10 +5075,13 @@ impl Cx {
         }
     }
 
+    /// Returns the plot title `t`, or `Plot` when it's missing or empty.
     fn plot_title(&self, t: Option<String>) -> String {
         t.filter(|s| !s.is_empty()).unwrap_or_else(|| "Plot".into())
     }
 
+    /// Compiles `source`, if given, into a rule that sets a plot option through `apply` from
+    /// the input values.
     fn plot_input(
         &mut self,
         source: Option<&Expr>,
@@ -4754,6 +5094,7 @@ impl Cx {
         Ok(self.plot_input_expr(&expr, apply))
     }
 
+    /// Returns a rule that sets a plot option through `apply` from the value of `expr`.
     fn plot_input_expr(
         &self,
         expr: &E,
@@ -4767,6 +5108,7 @@ impl Cx {
         }))
     }
 
+    /// Returns a function that evaluates `expr` from input values, when it depends on them.
     fn input_expression(
         &self,
         expr: &E,
@@ -4791,6 +5133,8 @@ impl Cx {
         })
     }
 
+    /// Compiles a plot's offset `source` into its default and, when it depends on inputs, a
+    /// rule.
     fn plot_offset(&mut self, source: Option<&Expr>) -> R<(Offset, Option<PlotInput>)> {
         let Some(source) = source else {
             return Ok((Offset::Fixed(0), None));
@@ -4817,6 +5161,8 @@ impl Cx {
         Ok((offset, input))
     }
 
+    /// Compiles the shared plot options in `bound` from index `first` (`formatted` when the
+    /// call takes `format` and `precision`).
     fn plot_options(
         &mut self,
         bound: &[Option<&Expr>],
@@ -4895,6 +5241,7 @@ impl Cx {
         e.map(|e| self.expr(e)).transpose()
     }
 
+    /// Compiles a `plot` call with `args`.
     fn plot(&mut self, args: &[Arg]) -> R<S> {
         let b = bind(
             "plot",
@@ -4997,6 +5344,7 @@ impl Cx {
         Ok(false)
     }
 
+    /// Returns whether the `display` argument `e` includes the chart pane.
     fn on_chart(&mut self, e: &Expr) -> R<bool> {
         Ok(match &e.kind {
             // display.pane + display.data_window
@@ -5021,6 +5369,7 @@ impl Cx {
         })
     }
 
+    /// Returns the shape size, in pixels, that the constant `s` names.
     fn shape_size(s: Option<&str>) -> f32 {
         match s {
             Some("size.tiny") => 6.0,
@@ -5032,6 +5381,7 @@ impl Cx {
         }
     }
 
+    /// Compiles a `plotshape` or `plotchar` call (`callee`) with `args`.
     fn plotshape(&mut self, callee: &str, args: &[Arg]) -> R<S> {
         let shape = callee == "plotshape";
         let params: &[&str] = if shape {
@@ -5140,6 +5490,7 @@ impl Cx {
         })
     }
 
+    /// Compiles a `plotarrow` call with `args`.
     fn plotarrow(&mut self, args: &[Arg]) -> R<S> {
         let b = bind(
             "plotarrow",
@@ -5284,6 +5635,7 @@ impl Cx {
         })
     }
 
+    /// Compiles a `plotcandle` or `plotbar` call (`callee`) with `args`.
     fn plotcandle(&mut self, callee: &str, args: &[Arg]) -> R<S> {
         let b = bind(
             callee,
@@ -5386,6 +5738,7 @@ impl Cx {
         })
     }
 
+    /// Declares the horizontal line that the `hline` call's `args` describe.
     fn hline(&mut self, args: &[Arg]) -> R<()> {
         let b = bind(
             "hline",
@@ -5452,6 +5805,7 @@ impl Cx {
         Ok(())
     }
 
+    /// Compiles a `fill` call with `args`, between two plots or hlines.
     fn fill(&mut self, args: &[Arg]) -> R<Option<S>> {
         // The gradient form: two values and two colours.
         let named = |n: &str| args.iter().any(|a| a.name.as_deref() == Some(n));
@@ -5631,6 +5985,8 @@ impl Cx {
 }
 
 impl Conv {
+    /// Returns the value of input `id` from `inputs`, or its `default`, converted for the
+    /// script (timestamps in `env`'s timezone).
     pub(crate) fn read(self, id: &str, default: &Value, env: &Env, inputs: &Inputs) -> V {
         let text = || match inputs.values.get(id).unwrap_or(default) {
             Value::Text(t) => t.clone(),
@@ -5680,10 +6036,12 @@ impl Conv {
     }
 }
 
+/// Tests the compiler's helpers.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks that `slug` turns input titles into ids.
     #[test]
     fn slugs() {
         assert_eq!(slug("RSI Length"), "rsi_length");
@@ -5691,6 +6049,7 @@ mod tests {
         assert_eq!(slug("…"), "input");
     }
 
+    /// Checks that `constant` knows colour, style and weekday constants.
     #[test]
     fn constants() {
         assert!(matches!(constant("color.red"), Some(V::Color(0xFF5252FF))));
