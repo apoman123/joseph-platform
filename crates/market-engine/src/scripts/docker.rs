@@ -995,6 +995,15 @@ mod tests {
                 "source_hash": "sha256:x", "libraries": {}, "bars": [], "inputs": {}}),
             )
             .await;
+        let printing = "import joseph_script\n\n\nclass Printing(joseph_script.Indicator):\n    \
+                        def on_bar(self, ctx):\n        print('close', ctx.bar['close'])\n";
+        let printed = runner
+            .run(
+                &json!({"script_id": "printing", "kind": "indicator", "source": printing,
+                "source_hash": "sha256:printing", "libraries": {}, "bars": bars, "inputs": {},
+                "_console": true}),
+            )
+            .await;
         // Remove the prewarmed containers before any assertion can fail.
         runner.close().await;
         assert_eq!(
@@ -1009,6 +1018,20 @@ mod tests {
         );
         let failed = failed.unwrap_err();
         assert!(failed.message().contains("boom"), "{}", failed.message());
+        let script = failed.script_failure().expect("a located script error");
+        assert_eq!(
+            (
+                &script.diagnostics[0]["line"],
+                &script.diagnostics[0]["code"]
+            ),
+            (&json!(1), &json!("ValueError"))
+        );
+        assert_eq!(script.console, json!({"lines": [], "truncated": false}));
+        let printed = printed.unwrap();
+        assert_eq!(
+            printed["console"],
+            json!({"lines": ["close 1.5", "close 1.5", "close 1.5"], "truncated": false})
+        );
     }
 
     /// Reads the Python service's variables.
