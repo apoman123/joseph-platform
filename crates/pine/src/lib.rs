@@ -49,6 +49,9 @@ pub mod study;
 pub mod ta;
 mod value;
 
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 
 pub use bar::{Bar, Timeframe, Unit};

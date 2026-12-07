@@ -1,0 +1,1725 @@
+// Copyright (c) 2026 Ahaan Shah (Opentern original)
+// Copyright 2026 apoman123 (port)
+// SPDX-License-Identifier: MIT
+//! Language semantics, end to end: source in, values per bar out.
+//!
+//! Ported from OpenTern `crates/pine/src/tests.rs` at commit
+//! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: the tests use
+//! Joseph's API (`Script::instance` instead of `Instance::with_factory`,
+//! owned [`Meta`](crate::Meta) strings, `InputKind::Choice { options }`,
+//! [`MemoryHost`] for libraries and `request.*` feeds, a
+//! [`SessionCalendar`](crate::SessionCalendar) for exchange hours); the
+//! plot helpers OpenTern's `Instance` had (`plot_spec`, `plot_offset`,
+//! `fill_visible`, `PlotSpec::pane`, `PlotSpec::shows_source`) are local
+//! helpers over [`PlotSpec::resolved`], [`Meta::offset`](crate::Meta::offset)
+//! and [`FillSpec::visible_with`](crate::study::FillSpec::visible_with);
+//! libraries are imported by their full path. Dropped:
+//! `strategy_orders_go_to_the_broker` and `strategy_exits_and_variables`
+//! (`strategy.*` is a seam until the broker is wired in) and
+//! `corpus_dpo_centering_updates_offset_without_recompile` (it read a corpus
+//! script that carries no licence).
+
+use crate::study::{Display, Format, InputKind, LineStyle, PlotSpec, PlotStyle};
+use crate::{
+    Bar, Env, Inputs, Instance, LibraryPath, MemoryHost, Request, Timeframe, Unit, Value, compile,
+};
+use std::sync::Arc;
+
+/// Returns `n` wavy hourly bars from 2020-09-13 12:26:40 UTC.
+fn bars(n: usize) -> Vec<Bar> {
+    (0..n)
+        .map(|i| {
+            let x = i as f64;
+            let c = 100.0 + (x * 0.7).sin() * 3.0 + x * 0.1;
+            Bar {
+                time: 1_600_000_000_000 + i as i64 * 3_600_000,
+                open: c - 0.5,
+                high: c + 1.0,
+                low: c - 1.0,
+                close: c,
+                volume: 1000.0 + x,
+            }
+        })
+        .collect()
+}
+
+/// The hourly interval the tests run on.
+const H1: Timeframe = Timeframe::new(1, Unit::Hour);
+
+/// Runs `body` (after an `indicator` line) on `n` bars and returns every plot.
+fn run(body: &str, n: usize) -> Vec<Vec<f64>> {
+    let src = format!("//@version=6\nindicator(\"T\")\n{body}");
+    let s = compile(&src, "t.pine", Env::default()).unwrap_or_else(|e| panic!("{e}\n{src}"));
+    let mut st = s.study(&Inputs::default());
+    let out = st.run(&bars(n), H1);
+    if let Some(e) = st.error() {
+        panic!("runtime: {e}");
+    }
+    out.plots
+}
+
+/// Runs `body` on `n` bars and returns its first plot.
+fn plot(body: &str, n: usize) -> Vec<f64> {
+    run(body, n).remove(0)
+}
+
+/// Returns the compile error of `body`, or the runtime error it stops with.
+fn err(body: &str) -> crate::Error {
+    let src = format!("//@version=6\nindicator(\"T\")\n{body}");
+    match compile(&src, "t.pine", Env::default()) {
+        Err(e) => e,
+        Ok(s) => {
+            let mut st = s.study(&Inputs::default());
+            st.run(&bars(5), H1);
+            st.error().cloned().expect("an error")
+        }
+    }
+}
+
+/// Returns plot `index` of `meta` as `inputs` resolve it.
+fn plot_spec(meta: &crate::Meta, inputs: &Inputs, index: usize) -> PlotSpec {
+    let plot = &meta.plots[index];
+    plot.resolved(inputs).unwrap_or_else(|| plot.clone())
+}
+
+/// Returns the pane `plot` paints on: the main pane (0) when it forces an
+/// overlay, `study_pane` otherwise.
+fn pane(plot: &PlotSpec, study_pane: u64) -> u64 {
+    if plot.options.as_ref().is_some_and(|o| o.force_overlay) {
+        0
+    } else {
+        study_pane
+    }
+}
+
+/// Returns whether `plot` shows bar `index` of `len` under its `show_last`
+/// window for `inputs`.
+fn shows_source(plot: &PlotSpec, index: usize, len: usize, inputs: &Inputs) -> bool {
+    let start = plot
+        .options
+        .as_ref()
+        .and_then(|o| o.show_last.as_ref())
+        .map_or(0, |count| {
+            len.saturating_sub(usize::try_from(count.value(inputs).max(0)).unwrap_or(0))
+        });
+    (start..len).contains(&index)
+}
+
+/// Checks that `var` keeps its value across bars and plain variables restart.
+#[test]
+fn var_persists_and_plain_vars_restart() {
+    assert_eq!(
+        plot("var c = 0\nc += 1\nplot(c)", 4),
+        vec![1.0, 2.0, 3.0, 4.0]
+    );
+    assert_eq!(plot("c = 0\nc += 1\nplot(c)", 3), vec![1.0, 1.0, 1.0]);
+    assert_eq!(plot("plot(bar_index)", 3), vec![0.0, 1.0, 2.0]);
+}
+
+/// Checks the history operator on variables, expressions and dynamic offsets.
+#[test]
+fn history_of_variables_and_expressions() {
+    let v = plot("x = bar_index * 2\nplot(x[1])", 4);
+    assert!(v[0].is_nan());
+    assert_eq!(&v[1..], &[0.0, 2.0, 4.0]);
+    let v = plot("plot((bar_index + 1)[2])", 4);
+    assert_eq!(v[2], 1.0);
+    let v = plot("plot(close[1] - close[1])", 3);
+    assert!(v[0].is_nan() && v[1] == 0.0);
+    // Self-referencing history through :=
+    let v = plot("s = 0.0\ns := nz(s[1]) + 1\nplot(s)", 4);
+    assert_eq!(v, vec![1.0, 2.0, 3.0, 4.0]);
+    // Dynamic offsets
+    let v = plot("k = bar_index % 2\nplot(bar_index[k])", 4);
+    assert_eq!(v, vec![0.0, 0.0, 2.0, 2.0]);
+}
+
+/// Checks that each call site of a function keeps its own state.
+#[test]
+fn each_call_site_has_its_own_state() {
+    let p = run(
+        "f(x) =>\n    var n = 0\n    n += 1\n    ta.sma(x, 2) + n * 0\ng() =>\n    var n = 0\n    n += 1\n    n\n\
+         plot(f(close))\nplot(f(open))\nplot(g())\nplot(g() + g())",
+        4,
+    );
+    let b = bars(4);
+    assert!(p[0][0].is_nan());
+    assert!((p[0][1] - (b[0].close + b[1].close) / 2.0).abs() < 1e-12);
+    assert!((p[1][1] - (b[0].open + b[1].open) / 2.0).abs() < 1e-12);
+    assert_eq!(p[2], vec![1.0, 2.0, 3.0, 4.0]);
+    // Two call sites, two counters.
+    assert_eq!(p[3], vec![2.0, 4.0, 6.0, 8.0]);
+}
+
+/// Checks that a function's locals get history only on the bars it runs.
+#[test]
+fn function_locals_have_history_only_when_called() {
+    // f runs on even bars only; x[1] inside it is the previous call's value.
+    let v = plot(
+        "f() =>\n    x = bar_index\n    x[1]\nr = bar_index % 2 == 0 ? f() : na\nplot(r)",
+        7,
+    );
+    assert!(v[0].is_nan() && v[1].is_nan());
+    assert_eq!(v[2], 0.0);
+    assert_eq!(v[4], 2.0);
+    assert_eq!(v[6], 4.0);
+}
+
+/// Checks loops, `break`/`continue`, `if` and `switch` expressions.
+#[test]
+fn control_flow() {
+    let v = plot(
+        "s = 0\nfor i = 0 to 10\n    if i == 3\n        continue\n    if i > 5\n        break\n    s += i\nplot(s)",
+        1,
+    );
+    assert_eq!(v[0], 12.0);
+    assert_eq!(
+        plot("s = 0\nfor i = 3 to 1\n    s := s * 10 + i\nplot(s)", 1)[0],
+        321.0
+    );
+    assert_eq!(
+        plot("s = 0.0\nfor i = 0 to 1 by 0.25\n    s += i\nplot(s)", 1)[0],
+        2.5
+    );
+    assert_eq!(plot("n = 0\nwhile n < 7\n    n += 2\nplot(n)", 1)[0], 8.0);
+    let v = plot(
+        "x = if bar_index == 0\n    10\nelse if bar_index == 1\n    20\nelse\n    30\nplot(x)",
+        3,
+    );
+    assert_eq!(v, vec![10.0, 20.0, 30.0]);
+    let v = plot(
+        "y = switch bar_index\n    0 => 5\n    1 => 6\n    => 7\nz = switch\n    bar_index > 1 => 1\n    => 0\nplot(y * 10 + z)",
+        3,
+    );
+    assert_eq!(v, vec![50.0, 60.0, 71.0]);
+    let v = plot("x = if false\n    1\nplot(na(x) ? -1 : x)", 1);
+    assert_eq!(v[0], -1.0);
+}
+
+/// Checks that v6 `and` and ternaries evaluate only what they need.
+#[test]
+fn laziness_follows_the_version() {
+    // v6: `and` doesn't evaluate its right side when the left is false, so
+    // the counter in f() only moves on odd bars.
+    let body = "var c = 0\nf() =>\n    c2 = 1\n    c2\nn = 0\ncount() =>\n    var k = 0\n    k += 1\n    k\n\
+                b = bar_index % 2 == 1 and count() > 0\nplot(count())";
+    let v = plot(body, 4);
+    // The second call site counts every bar.
+    assert_eq!(v, vec![1.0, 2.0, 3.0, 4.0]);
+    let lazy = plot(
+        "count() =>\n    var k = 0\n    k += 1\n    k\nx = bar_index % 2 == 1 and count() > 0 ? 1 : 0\nv = 0\nplot(ta.cum(x))",
+        4,
+    );
+    assert_eq!(lazy, vec![0.0, 1.0, 1.0, 2.0]);
+    // Ternaries only evaluate the chosen side: the sma only sees odd bars.
+    let v = plot("plot(bar_index % 2 == 1 ? ta.sma(bar_index, 2) : na)", 6);
+    assert!(v[1].is_nan());
+    assert_eq!(v[3], 2.0);
+    assert_eq!(v[5], 4.0);
+}
+
+/// Checks tuple returns, built-in tuples and default arguments.
+#[test]
+fn tuples_and_functions() {
+    let p = run(
+        "f(a) =>\n    [a, a * 2]\n[x, y] = f(bar_index)\nplot(x)\nplot(y)",
+        3,
+    );
+    assert_eq!(p[1], vec![0.0, 2.0, 4.0]);
+    let p = run(
+        "[m, s, h] = ta.macd(close, 3, 5, 2)\nplot(h)\nplot(m - s)",
+        30,
+    );
+    for (a, b) in p[0].iter().zip(&p[1]) {
+        assert!(a.is_nan() && b.is_nan() || (a - b).abs() < 1e-12);
+    }
+    assert_eq!(
+        plot("f(x, k = 3) => x * k\nplot(f(2) + f(2, k = 1))", 1)[0],
+        8.0
+    );
+}
+
+/// Checks `na` handling, arithmetic and colour components.
+#[test]
+fn values_and_na() {
+    assert_eq!(plot("plot(nz(na, 5) + nz(close[1]) * 0)", 1)[0], 5.0);
+    assert_eq!(plot("plot(na(close[1]) ? 1 : 0)", 2), vec![1.0, 0.0]);
+    assert_eq!(plot("plot(7 / 2)", 1)[0], 3.5);
+    assert_eq!(plot("plot(7 % 3)", 1)[0], 1.0);
+    assert!(plot("plot(1 / 0)", 1)[0].is_nan());
+    assert!(plot("plot(close / (close - close))", 1)[0].is_nan());
+    assert_eq!(plot("plot(math.max(1, 5, 3) + math.min(2, -1))", 1)[0], 4.0);
+    assert_eq!(
+        plot("plot(math.round(2.5) + math.round(1.234, 2))", 1)[0],
+        3.0 + 1.23
+    );
+    assert_eq!(plot("plot(int(3.9) + int(-3.9))", 1)[0], 0.0);
+    assert_eq!(plot("plot(color.r(color.new(#102030, 50)))", 1)[0], 16.0);
+    assert_eq!(plot("plot(color.t(color.new(color.red, 70)))", 1)[0], 70.0);
+}
+
+/// Checks the `str.*` functions.
+#[test]
+fn strings() {
+    assert_eq!(
+        plot("plot(str.length(\"abc\" + str.tostring(12)))", 1)[0],
+        5.0
+    );
+    assert_eq!(plot("plot(str.tonumber(\"1.5\") * 2)", 1)[0], 3.0);
+    assert_eq!(
+        plot("plot(str.contains(str.upper(\"pine\"), \"IN\") ? 1 : 0)", 1)[0],
+        1.0
+    );
+    assert_eq!(plot("plot(str.pos(\"hello\", \"l\"))", 1)[0], 2.0);
+    assert_eq!(
+        plot(
+            "s = str.format(\"{0}-{1,number,#.0}\", \"a\", 2.26)\nplot(s == \"a-2.3\" ? 1 : 0)",
+            1
+        )[0],
+        1.0
+    );
+    assert_eq!(
+        plot("plot(str.substring(\"abcdef\", 1, 3) == \"bc\" ? 1 : 0)", 1)[0],
+        1.0
+    );
+}
+
+/// Checks the bar's calendar fields, `timeframe.*` and `timestamp`.
+#[test]
+fn time_and_timeframe() {
+    // 2020-09-13 12:26:40 UTC is the first bar.
+    let p = run(
+        "plot(year)\nplot(month)\nplot(dayofmonth)\nplot(hour)\nplot(dayofweek)",
+        1,
+    );
+    assert_eq!(
+        (p[0][0], p[1][0], p[2][0], p[3][0], p[4][0]),
+        (2020.0, 9.0, 13.0, 12.0, 1.0)
+    );
+    assert_eq!(
+        plot("plot(timeframe.isintraday ? timeframe.multiplier : -1)", 1)[0],
+        60.0
+    );
+    assert_eq!(
+        plot(
+            "plot(timestamp(2020, 1, 2, 0, 0) - timestamp(2020, 1, 1, 0, 0))",
+            1
+        )[0],
+        86_400_000.0
+    );
+}
+
+/// Checks that `input.*` calls become settings that change the run.
+#[test]
+fn inputs_become_settings() {
+    let src = "//@version=5\nindicator(\"Inp\", overlay = true)\nlen = input.int(14, \"Length\", minval = 1, maxval = 50)\n\
+               src = input.source(close, \"Source\")\nmode = input.string(\"A\", \"Mode\", options = [\"A\", \"B\"])\n\
+               on = input.bool(true, \"Show\")\nc = input.color(#FF0000, \"Colour\")\nplot(on and mode == \"B\" ? ta.sma(src, len) : src, color = c)";
+    let s = compile(src, "inp.pine", Env::default()).unwrap();
+    let m = s.meta();
+    assert_eq!(m.id, "pine:inp.pine");
+    assert_eq!(m.name, "Inp");
+    let ids: Vec<&str> = m.inputs.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec!["length", "source", "mode", "show", "colour"]);
+    assert!(matches!(
+        m.inputs[0].kind,
+        InputKind::Int {
+            min: 1,
+            max: 50,
+            ..
+        }
+    ));
+    assert_eq!(m.plots[0].colors[0].1, 0xFF0000FF);
+    let b = bars(30);
+    let mut inputs = m.default_inputs();
+    let base = s.study(&inputs).run(&b, H1);
+    assert_eq!(base.plots[0][20], b[20].close);
+    inputs.set("mode", Value::Text("B".into()));
+    inputs.set("length", Value::Int(3));
+    inputs.set("source", Value::Text("open".into()));
+    let changed = s.study(&inputs.normalized(m)).run(&b, H1);
+    let want = (b[18].open + b[19].open + b[20].open) / 3.0;
+    assert!((changed.plots[0][20] - want).abs() < 1e-12);
+}
+
+/// Checks `hline(editable = …)` and `format.mintick`.
+#[test]
+fn hline_editable_and_mintick_format() {
+    let src = "//@version=6\nindicator(\"H\", format=format.mintick)\nhline(50, editable=false)\nhline(70)\nplot(close, format=format.mintick)";
+    let s = compile(src, "h.pine", Env::default()).unwrap();
+    let m = s.meta();
+    assert_eq!((m.hlines[0].editable, m.hlines[1].editable), (false, true));
+    assert!(matches!(m.format, Format::Price));
+    assert!(matches!(m.plots[0].format(Format::Fixed(2)), Format::Price));
+}
+
+/// Checks that constant colours become palette indices and others raw colours.
+#[test]
+fn plot_colours_map_to_the_palette() {
+    let src = "//@version=5\nindicator(\"C\")\nplot(close, color = close > close[1] ? color.green : color.red)\n\
+               plot(close, color = color.rgb(bar_index % 256, 0, 0))\nbgcolor(bar_index % 2 == 0 ? color.new(color.blue, 80) : na)";
+    let s = compile(src, "c.pine", Env::default()).unwrap();
+    assert_eq!(s.meta().plots[0].colors.len(), 2);
+    let out = s.study(&Inputs::default()).run(&bars(6), H1);
+    // Palette indices for constant colours, raw colours otherwise.
+    assert!(out.colors[0].iter().all(|c| *c <= 1));
+    assert!(out.raw[0].iter().all(|c| *c == 0));
+    assert_eq!(out.raw[1][3], 0x030000FF);
+    // bgcolor is a colour plot of its own: shown where its colour isn't na.
+    assert_eq!(s.meta().plots[2].style, PlotStyle::Background);
+    assert!(out.plots[2][0].is_finite());
+    assert!(out.plots[2][1].is_nan());
+}
+
+/// Checks that compile and runtime errors carry their line.
+#[test]
+fn errors_name_the_line() {
+    let e = err("x = 1\ny = foo + 1");
+    assert_eq!(e.line, 4);
+    assert!(e.message.contains("foo"), "{}", e.message);
+    let e = err("if close > open\n    plot(close)");
+    assert!(e.message.contains("local"), "{}", e.message);
+    let e = err("x = 1\nruntime.error(\"boom\")");
+    assert_eq!((e.line, e.message.as_str()), (4, "boom"));
+    let e = err("n = 0\nwhile true\n    n += 1");
+    assert!(e.message.contains("loop"), "{}", e.message);
+    let e = err("plot(ta.sma(close, 0))");
+    assert!(e.message.contains("greater than 0"), "{}", e.message);
+    assert!(compile("plot(close)", "x", Env::default()).is_err());
+}
+
+/// Checks that ticks on the forming bar roll back and a new bar commits it.
+#[test]
+fn forming_bar_rolls_back() {
+    // Through the real runtime: closed bars are stepped once, the last bar
+    // on a clone each time it changes.
+    let src =
+        "//@version=5\nindicator(\"Count\")\nvar n = 0\nn += 1\nplot(n)\nplot(ta.sma(close, 3))";
+    let s = compile(src, "count.pine", Env::default()).unwrap();
+    let mut inst = s.instance(&s.meta().default_inputs());
+    let mut b = bars(5);
+    inst.recompute(&b, H1, true);
+    assert_eq!(inst.output().plots[0], vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+    // Ticks on the forming bar don't add up.
+    for k in 0..3 {
+        b[4].close += 1.0 + k as f64;
+        inst.update(&b, H1, true);
+        assert_eq!(inst.output().plots[0][4], 5.0);
+        let want = (b[2].close + b[3].close + b[4].close) / 3.0;
+        assert!((inst.output().plots[1][4] - want).abs() < 1e-12);
+    }
+    // A new bar commits the old one.
+    let mut next = b[4];
+    next.time += 3_600_000;
+    b.push(next);
+    inst.update(&b, H1, true);
+    assert_eq!(inst.output().plots[0], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+}
+
+/// Checks `plotshape`, `plotchar` and `plotcandle` columns.
+#[test]
+fn shapes_and_candles() {
+    let src = "//@version=5\nindicator(\"S\", overlay = true)\nplotshape(close > open, style = shape.triangleup, location = location.belowbar)\n\
+               plotchar(bar_index == 1, char = \"x\")\nplotcandle(open, high, low, close, color = close > open ? color.green : color.red)";
+    let s = compile(src, "s.pine", Env::default()).unwrap();
+    let m = s.meta();
+    assert_eq!(m.plots.len(), 2 + 4);
+    assert_eq!(m.plots[2].style, PlotStyle::Candle);
+    let b = bars(3);
+    let out = s.study(&Inputs::default()).run(&b, H1);
+    assert_eq!(out.plots[0][0], 1.0);
+    assert_eq!(out.plots[1], [0.0, 1.0, 0.0]);
+    assert_eq!(out.plots[5][2], b[2].close);
+}
+
+/// Checks comma-separated declarations and continuation lines.
+#[test]
+fn comma_declarations_and_continuations() {
+    let v = plot("a = 1, b = 2\nc = a +\n  b\nplot(c)", 1);
+    assert_eq!(v[0], 3.0);
+}
+
+/// Runs `body` after the declaration `head` on `n` bars and returns what it
+/// drew at the end.
+fn drawn(head: &str, body: &str, n: usize) -> crate::Drawings {
+    let src = format!("//@version=6\n{head}\n{body}");
+    let s = compile(&src, "t.pine", Env::default()).unwrap_or_else(|e| panic!("{e}\n{src}"));
+    let mut st = s.study(&Inputs::default());
+    st.run(&bars(n), H1);
+    if let Some(e) = st.error() {
+        panic!("runtime: {e}");
+    }
+    st.drawings()
+}
+
+/// Checks arrays: methods, sort, `for … in`, and out-of-bounds errors.
+#[test]
+fn arrays() {
+    let src = "var a = array.new<float>()\narray.push(a, close)\nif array.size(a) > 3\n    array.shift(a)\nplot(array.size(a))\nplot(array.avg(a))\nplot(a.get(0))";
+    let p = run(src, 6);
+    assert_eq!(p[0], vec![1.0, 2.0, 3.0, 3.0, 3.0, 3.0]);
+    let c: Vec<f64> = bars(6).iter().map(|b| b.close).collect();
+    assert!((p[1][5] - (c[3] + c[4] + c[5]) / 3.0).abs() < 1e-9);
+    assert_eq!(p[2][5], c[3]);
+    // Literals, sort, slices, includes, for-in.
+    let p = plot(
+        "a = array.from(3, 1, 2)\narray.sort(a)\ns = 0\nfor [i, x] in a\n    s += i * x\nplot(s + (array.includes(a, 2) ? 100 : 0))",
+        1,
+    );
+    assert_eq!(p, vec![0.0 * 1.0 + 1.0 * 2.0 + 2.0 * 3.0 + 100.0]);
+    assert!(
+        err("a = array.new<int>(2)\nplot(array.get(a, 5))")
+            .message
+            .contains("out of bounds")
+    );
+}
+
+/// Checks maps and matrices.
+#[test]
+fn maps_and_matrices() {
+    let p = plot(
+        "var m = map.new<string, int>()\nm.put(\"k\", nz(m.get(\"k\")) + 1)\nplot(m.get(\"k\") + m.size() * 10)",
+        3,
+    );
+    assert_eq!(p, vec![11.0, 12.0, 13.0]);
+    let p = plot(
+        "m = matrix.new<float>(2, 2, 1)\nm.set(0, 1, 5)\nt = m.transpose()\nplot(t.get(1, 0) + m.rows() * 100)",
+        1,
+    );
+    assert_eq!(p, vec![205.0]);
+}
+
+/// Checks user types, methods, reference semantics and `copy()`.
+#[test]
+fn types_and_methods() {
+    let src = "type Acc\n    float sum = 0\n    int n = 0\nmethod add(Acc self, float x) =>\n    self.sum += x\n    self.n += 1\n    self\nmethod mean(Acc self) => self.sum / self.n\nvar acc = Acc.new()\nacc.add(1)\nplot(acc.mean())\nplot(acc.n)";
+    let p = run(src, 3);
+    assert_eq!(p[0], vec![1.0, 1.0, 1.0]);
+    assert_eq!(p[1], vec![1.0, 2.0, 3.0]);
+    // Objects are references; copy() makes a new one.
+    let p = plot(
+        "type P\n    float x\na = P.new(1)\nb = a\nb.x := 2\nc = a.copy()\nc.x := 3\nplot(a.x * 10 + c.x)",
+        1,
+    );
+    assert_eq!(p, vec![23.0]);
+    assert!(
+        err("type P\n    float x\np = P.new(1)\nplot(p.y)")
+            .message
+            .contains("y")
+    );
+}
+
+/// Checks that drawings live until deleted or pushed out by the count limit.
+#[test]
+fn drawings_live_until_deleted_or_pushed_out() {
+    // One label per bar, capped by max_labels_count, oldest dropped.
+    let d = drawn(
+        "indicator(\"T\", overlay = true, max_labels_count = 3)",
+        "label.new(bar_index, high, str.tostring(bar_index), style = label.style_label_up)",
+        10,
+    );
+    assert_eq!(d.labels.len(), 3);
+    assert_eq!(
+        d.labels.iter().map(|l| l.x).collect::<Vec<_>>(),
+        vec![7, 8, 9]
+    );
+    assert_eq!((&*d.labels[2].text, &*d.labels[2].style), ("9", "label_up"));
+    // A `var` line moved every bar; a deleted label is gone.
+    let d = drawn(
+        "indicator(\"T\", overlay = true)",
+        "var l = line.new(0, close, 0, close, color = color.red, width = 2)\nl.set_xy2(bar_index, close)\nx = label.new(bar_index, close)\nlabel.delete(x)\nplot(l.get_price(0))",
+        5,
+    );
+    assert!(d.labels.is_empty());
+    assert_eq!(d.lines.len(), 1);
+    assert_eq!(
+        (d.lines[0].x1, d.lines[0].x2, d.lines[0].width),
+        (0, 4, 2.0)
+    );
+    // v6's red.
+    assert_eq!(d.lines[0].color, 0xF236_45FF);
+}
+
+/// Checks `chart.point`, boxes, tables and polylines.
+#[test]
+fn points_boxes_tables_and_polylines() {
+    let d = drawn(
+        "indicator(\"T\", overlay = true)",
+        "if barstate.islast\n    p1 = chart.point.from_index(bar_index - 2, low)\n    p2 = chart.point.now(high)\n    box.new(p1, p2, border_color = color.green)\n    line.new(p1, p2)\n    polyline.new(array.from(p1, p2, chart.point.from_index(bar_index, low)), closed = true)\n    t = table.new(position.top_right, 2, 2)\n    t.cell(1, 1, \"hi\", text_color = color.white)",
+        5,
+    );
+    assert_eq!((d.boxes[0].left, d.boxes[0].right), (2, 4));
+    assert_eq!((d.lines[0].x1, d.lines[0].x2), (2, 4));
+    assert_eq!(d.polylines[0].points.len(), 3);
+    assert!(d.polylines[0].closed);
+    let t = &d.tables[0];
+    assert_eq!((&*t.position, t.columns, t.rows), ("top_right", 2, 2));
+    assert_eq!(&*t.cells[3].text, "hi");
+    assert!(
+        err("t = table.new(position.top_right, 1, 1)\nt.cell(3, 0, \"x\")")
+            .message
+            .contains("outside")
+    );
+}
+
+/// Checks that a point followed by positional and named arguments keeps the
+/// named ones in their slots. They used to slide into the coordinates'
+/// slots, so a dashed line came out solid and a label lost its text colour.
+#[test]
+fn a_point_keeps_the_named_arguments_after_a_positional_one() {
+    let d = drawn(
+        "indicator(\"T\", overlay = true)",
+        "if barstate.islast\n    p1 = chart.point.from_index(bar_index - 2, low)\n    p2 = chart.point.now(high)\n    line.new(p1, p2, xloc.bar_index, color = color.red, style = line.style_dashed, width = 3)\n    label.new(p1, \"BOS\", xloc.bar_index, color = color(na), textcolor = color.teal, style = label.style_label_up, size = size.tiny)",
+        5,
+    );
+    let l = &d.lines[0];
+    assert_eq!((&*l.style, l.width), ("dashed", 3.0));
+    assert_eq!(l.color, 0xF236_45FF);
+    let b = &d.labels[0];
+    assert_eq!((&*b.text, &*b.style, &*b.size), ("BOS", "label_up", "tiny"));
+    assert_eq!(b.color, 0, "color(na) is no bubble");
+    assert_eq!(b.textcolor, 0x0899_81FF);
+}
+
+/// Checks that a parameter given twice is an error: TradingView says so,
+/// and the point overload's arguments move by what was left out, so a silent
+/// overwrite lands the wrong values in the wrong slots.
+#[test]
+fn a_parameter_given_twice_is_an_error() {
+    let e = err("label.new(bar_index, high, \"a\", text = \"b\")");
+    assert!(
+        e.message.contains("text") && e.message.contains("twice"),
+        "{}",
+        e.message
+    );
+    let e = err("plot(close, \"p\", 1, color = color.red, 2)");
+    assert!(e.message.contains("twice"), "{}", e.message);
+}
+
+/// Checks the `chart.point` overloads by their own parameter names, mixed
+/// with the rest given by position or by name.
+#[test]
+fn drawings_take_points_by_name() {
+    let d = drawn(
+        "indicator(\"T\", overlay = true)",
+        "if barstate.islast\n    p1 = chart.point.from_index(bar_index - 2, high)\n    p2 = chart.point.from_index(bar_index, low)\n    label.new(point = p1, text = \"A\", style = label.style_label_up)\n    line.new(first_point = p1, second_point = p2, style = line.style_dotted, width = 2)\n    box.new(top_left = p1, bottom_right = p2, bgcolor = color.teal)\n    box.new(p1, p2, color.red, 2, line.style_dashed, bgcolor = color(na), text = \"Z\")",
+        5,
+    );
+    let l = &d.labels[0];
+    assert_eq!((l.x, &*l.text, &*l.style), (2, "A", "label_up"));
+    let ln = &d.lines[0];
+    assert_eq!((ln.x1, ln.x2, &*ln.style, ln.width), (2, 4, "dotted", 2.0));
+    assert!(ln.y1 > ln.y2, "high to low");
+    let b = &d.boxes[0];
+    assert_eq!(
+        (b.left, b.right, b.bgcolor, b.border_color),
+        (2, 4, 0x0899_81FF, 0x2196_F3FF)
+    );
+    let b = &d.boxes[1];
+    assert_eq!(
+        (b.border_color, b.border_width, &*b.border_style),
+        (0xF236_45FF, 2.0, "dashed")
+    );
+    assert_eq!((b.bgcolor, &*b.text), (0, "Z"));
+}
+
+/// Checks that a drawing tells positional from named arguments when its
+/// point comes from a function the compiler can't see through.
+#[test]
+fn a_point_from_a_function_keeps_the_named_arguments() {
+    let d = drawn(
+        "indicator(\"T\", overlay = true)\nat(i) => chart.point.from_index(i, high)",
+        "if barstate.islast\n    label.new(at(bar_index - 1), \"BOS\", xloc.bar_index, color = color(na), textcolor = color.teal, size = size.tiny)\n    line.new(at(bar_index - 3), at(bar_index), xloc.bar_index, style = line.style_dashed, width = 3)",
+        5,
+    );
+    let l = &d.labels[0];
+    assert_eq!(
+        (l.x, &*l.text, &*l.size, l.color, l.textcolor),
+        (3, "BOS", "tiny", 0, 0x0899_81FF)
+    );
+    let ln = &d.lines[0];
+    assert_eq!((ln.x1, ln.x2, &*ln.style, ln.width), (1, 4, "dashed", 3.0));
+}
+
+/// Checks that a coordinate beside a point, or a later parameter given both
+/// by position and by name, is an error whether the compiler sees the point
+/// or the drawing meets it only at run time.
+#[test]
+fn a_point_call_with_an_argument_twice_is_an_error() {
+    let known = "p = chart.point.from_index(bar_index, high)\n";
+    let unknown = "at(i) => chart.point.from_index(i, high)\np = at(bar_index)\n";
+    for head in [known, unknown] {
+        let e = err(&format!("{head}label.new(p, \"A\", text = \"B\")"));
+        assert!(e.message.contains("\"text\" twice"), "{}", e.message);
+        let e = err(&format!(
+            "{head}line.new(p, p, xloc.bar_index, xloc = xloc.bar_time)"
+        ));
+        assert!(e.message.contains("\"xloc\" twice"), "{}", e.message);
+        let e = err(&format!("{head}label.new(p, y = 1)"));
+        assert!(e.message.contains("\"y\""), "{}", e.message);
+    }
+    let e = err("p = chart.point.now()\nlabel.new(point = p, x = 1)");
+    assert!(e.message.contains("\"x\""), "{}", e.message);
+}
+
+/// Checks the binding rules for methods, whose parameters are known only
+/// when the receiver picks one at run time.
+#[test]
+fn a_method_with_an_argument_twice_is_an_error() {
+    let e = err(
+        "type P\n    float v\nmethod scale(P this, float k, float add = 0) => this.v * k + add\np = P.new(1)\nx = p.scale(2, k = 3)",
+    );
+    assert!(e.message.contains("\"k\" twice"), "{}", e.message);
+    let e = err(
+        "type P\n    float v\nmethod scale(P this, float k) => this.v * k\np = P.new(1)\nx = p.scale(2, 3)",
+    );
+    assert!(e.message.contains("Too many arguments"), "{}", e.message);
+}
+
+/// Checks that a colour left out is Pine's default while an explicit or
+/// computed `na` is none (`box.new(border_color = na)` has no border), in
+/// every form.
+#[test]
+fn na_colours_mean_none_left_out_ones_the_default() {
+    /// Pine's default drawing blue.
+    const BLUE: u32 = 0x2196_F3FF;
+    let d = drawn(
+        "indicator(\"T\", overlay = true)",
+        "if barstate.islast\n    box.new(bar_index - 3, high, bar_index, low)\n    box.new(bar_index - 3, high, bar_index, low, border_color = na, bgcolor = color.red)\n    box.new(bar_index - 3, high, bar_index, low, na)\n    p1 = chart.point.from_index(bar_index - 2, low)\n    p2 = chart.point.now(high)\n    box.new(p1, p2)\n    box.new(p1, p2, na)\n    c = close > 1e9 ? color.red : na\n    label.new(bar_index, high, \"a\")\n    label.new(bar_index, high, \"b\", color = c)\n    line.new(bar_index - 1, low, bar_index, high)\n    line.new(bar_index - 1, low, bar_index, high, color = c)\n    t = table.new(position.top_right, 1, 2)\n    t.cell(0, 0, \"x\")\n    t.cell(0, 1, \"y\", text_color = na)",
+        5,
+    );
+    let b = &d.boxes;
+    assert_eq!(
+        (b[0].border_color, b[0].bgcolor),
+        (BLUE, BLUE),
+        "left out: blue"
+    );
+    assert_eq!(b[1].border_color, 0, "border_color = na: none");
+    assert_eq!(b[2].border_color, 0, "positional na");
+    assert_eq!(b[3].border_color, BLUE, "points, left out");
+    assert_eq!(b[4].border_color, 0, "points, positional na");
+    assert_eq!(d.labels[0].color, BLUE);
+    assert_eq!(d.labels[1].color, 0, "a computed na");
+    assert_eq!((d.lines[0].color, d.lines[1].color), (BLUE, 0));
+    let t = &d.tables[0];
+    assert_ne!(
+        t.cells[0].text_color, 0,
+        "the method form, left out: the default"
+    );
+    assert_eq!(t.cells[1].text_color, 0);
+}
+
+/// Returns the daily closes of `n` hourly test bars (UTC days) and, for each
+/// hourly bar, the index of its day.
+fn days(n: usize) -> (Vec<f64>, Vec<usize>) {
+    let mut closes = Vec::new();
+    let mut day_of = Vec::new();
+    let mut cur = i64::MIN;
+    for b in bars(n) {
+        let d = b.time.div_euclid(86_400_000);
+        if d != cur {
+            cur = d;
+            closes.push(b.close);
+        }
+        *closes.last_mut().unwrap() = b.close;
+        day_of.push(closes.len() - 1);
+    }
+    (closes, day_of)
+}
+
+/// Checks `request.security` on a higher timeframe of the chart's symbol.
+#[test]
+fn security_on_a_higher_timeframe() {
+    let n = 24 * 6;
+    let (closes, day_of) = days(n);
+    let b = bars(n);
+    // lookahead off: the last finished day, or this day on its last bar.
+    let expected = |i: usize| -> f64 {
+        let d = day_of[i];
+        let last_of_day = i + 1 < n && day_of[i + 1] != d;
+        if last_of_day {
+            closes[d]
+        } else if d == 0 {
+            f64::NAN
+        } else {
+            closes[d - 1]
+        }
+    };
+    let p = plot("plot(request.security(syminfo.tickerid, \"D\", close))", n);
+    for (i, &a) in p.iter().enumerate() {
+        let e = expected(i);
+        assert!(a == e || (a.is_nan() && e.is_nan()), "bar {i}: {a} vs {e}");
+    }
+    // ta.* inside steps once per day; a variable is recomputed on the day.
+    let sma3 = |d: usize| (closes[d] + closes[d - 1] + closes[d - 2]) / 3.0;
+    for src in [
+        "plot(request.security(syminfo.tickerid, \"1D\", ta.sma(close, 3)))",
+        "ma = ta.sma(close, 3)\nplot(request.security(syminfo.tickerid, \"D\", ma))",
+        "f() => ta.sma(close, 3)\nplot(request.security(syminfo.tickerid, \"D\", f()))",
+    ] {
+        let p = plot(src, n);
+        let last_full = day_of[n - 1] - 1;
+        assert!((p[n - 2] - sma3(last_full)).abs() < 1e-9, "{src}");
+    }
+    // The non-repainting idiom: yesterday's close from the day's first bar.
+    let p = plot(
+        "plot(request.security(syminfo.tickerid, \"D\", close[1], lookahead = barmerge.lookahead_on))",
+        n,
+    );
+    for i in 0..n {
+        let d = day_of[i];
+        if d > 0 {
+            assert_eq!(p[i], closes[d - 1], "bar {i}");
+        }
+    }
+    // gaps_on: a value only where a day finishes.
+    let p = plot(
+        "plot(request.security(syminfo.tickerid, \"D\", close, gaps = barmerge.gaps_on))",
+        n,
+    );
+    let shown = p.iter().filter(|v| !v.is_nan()).count();
+    assert_eq!(shown, closes.len() - 1); // the last day is still open
+    assert!(b.len() == n);
+    // Same timeframe is just the expression.
+    assert_eq!(
+        plot("plot(request.security(syminfo.tickerid, \"60\", close))", 3),
+        b[..3].iter().map(|b| b.close).collect::<Vec<_>>()
+    );
+}
+
+/// Checks that a request whose expression can't be recomputed is refused.
+#[test]
+fn security_still_refuses_what_it_cant_recompute() {
+    let e =
+        err("for i = 0 to 2\n    request.security(syminfo.tickerid, \"D\", close[i])\nplot(close)");
+    assert!(e.message.contains("function"), "{}", e.message);
+}
+
+/// Runs `body` on `b` in `env` and returns the first plot and the series the
+/// script asked for that the host had not loaded.
+fn run_fed(body: &str, b: &[Bar], env: Env) -> (Vec<f64>, Vec<Request>) {
+    let src = format!("//@version=6\nindicator(\"T\")\n{body}");
+    let s = compile(&src, "t.pine", env).unwrap_or_else(|e| panic!("{e}\n{src}"));
+    let mut st = s.study(&Inputs::default());
+    let out = st.run(b, H1);
+    if let Some(e) = st.error() {
+        panic!("runtime: {e}");
+    }
+    (out.plots[0].clone(), st.wanted())
+}
+
+/// Checks `request.security` on other symbols and lower timeframes served by
+/// the host, and `request.security_lower_tf`.
+#[test]
+fn security_on_other_symbols_and_lower_timeframes() {
+    let n = 48;
+    let b = bars(n);
+    let host = Arc::new(MemoryHost::new());
+    let env = Env::default().with_host(host.clone());
+    // Not loaded yet: na, and the script says what it needs.
+    let (p, wanted) = run_fed(
+        "plot(request.security(\"BINANCE:ETHUSDT\", \"60\", close))",
+        &b,
+        env.clone(),
+    );
+    assert!(p.iter().all(|v| v.is_nan()));
+    assert_eq!(
+        wanted,
+        vec![Request {
+            symbol: "BINANCE:ETHUSDT".to_string(),
+            timeframe: H1
+        }]
+    );
+    // Another symbol on the same timeframe: its bar at the same time.
+    let other: Vec<Bar> = b
+        .iter()
+        .map(|x| Bar {
+            close: x.close * 2.0,
+            ..*x
+        })
+        .collect();
+    host.set_bars("BINANCE:ETHUSDT", H1, other.clone());
+    let (p, wanted) = run_fed(
+        "plot(request.security(\"BINANCE:ETHUSDT\", \"60\", close))",
+        &b,
+        env.clone(),
+    );
+    assert!(wanted.is_empty());
+    for i in 0..n {
+        assert_eq!(p[i], other[i].close, "bar {i}");
+    }
+    // ta.* inside runs on the other series.
+    let (p, _) = run_fed(
+        "plot(request.security(\"BINANCE:ETHUSDT\", \"60\", ta.sma(close, 3)))",
+        &b,
+        env.clone(),
+    );
+    assert!((p[10] - (other[8].close + other[9].close + other[10].close) / 3.0).abs() < 1e-9);
+    // A lower timeframe of this chart's symbol: two 30-minute bars an hour.
+    let m30 = Timeframe::new(30, Unit::Minute);
+    let halves: Vec<Bar> = b
+        .iter()
+        .flat_map(|x| {
+            let mid = (x.open + x.close) / 2.0;
+            [
+                Bar {
+                    time: x.time,
+                    close: mid,
+                    ..*x
+                },
+                Bar {
+                    time: x.time + 1_800_000,
+                    open: mid,
+                    ..*x
+                },
+            ]
+        })
+        .collect();
+    host.set_bars(env.tickerid.clone(), m30, halves.clone());
+    let (p, _) = run_fed(
+        "plot(request.security(syminfo.tickerid, \"30\", close))",
+        &b,
+        env.clone(),
+    );
+    for i in 0..n {
+        assert_eq!(p[i], b[i].close, "the last half hour's close, bar {i}");
+    }
+    let (p, _) = run_fed(
+        "v = request.security_lower_tf(syminfo.tickerid, \"30\", close)\nplot(array.size(v))\nplot(array.get(v, 0))",
+        &b,
+        env.clone(),
+    );
+    assert!(p.iter().all(|v| *v == 2.0));
+    let src = "//@version=6\nindicator(\"T\")\nv = request.security_lower_tf(syminfo.tickerid, \"30\", close)\nplot(array.get(v, 0))";
+    let s = compile(src, "t.pine", env.clone()).unwrap();
+    let out = s.study(&Inputs::default()).run(&b, H1);
+    assert_eq!(out.plots[0][5], halves[10].close);
+    // An input picks the symbol.
+    let (p, _) = run_fed(
+        "s = input.symbol(\"BINANCE:ETHUSDT\", \"Symbol\")\nplot(request.security(s, \"60\", close))",
+        &b,
+        env,
+    );
+    assert_eq!(p[3], other[3].close);
+}
+
+/// Returns the exchange calendar of record for the US stock tests.
+#[cfg(feature = "market-core")]
+fn us_calendar() -> Option<Arc<dyn crate::SessionCalendar>> {
+    Some(Arc::new(crate::ExchangeCalendarAdapter::new(
+        &joseph_market_core::calendar::XNYS,
+        true,
+    )))
+}
+
+/// Returns no calendar: the engine is built without `joseph-market-core`.
+#[cfg(not(feature = "market-core"))]
+fn us_calendar() -> Option<Arc<dyn crate::SessionCalendar>> {
+    None
+}
+
+/// Checks that a stock's daily bar ends at the exchange close.
+#[test]
+fn a_stocks_day_ends_at_the_close() {
+    // NASDAQ, 1h bars 09:30–15:30 New York (UTC−4 in October): 7 a day.
+    let env = Env {
+        tickerid: "NASDAQ:AAPL".into(),
+        kind: "stock".into(),
+        timezone: "America/New_York".into(),
+        calendar: us_calendar(),
+        ..Env::default()
+    };
+    let monday = "2026-10-12T13:30:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_millisecond();
+    let mut b = Vec::new();
+    for day in 0..3 {
+        for h in 0..7 {
+            let c = 100.0 + (day * 10 + h) as f64;
+            b.push(Bar {
+                time: monday + day * 86_400_000 + h * 3_600_000,
+                open: c,
+                high: c + 1.0,
+                low: c - 1.0,
+                close: c,
+                volume: 1.0,
+            });
+        }
+    }
+    let (p, _) = run_fed(
+        "plot(request.security(syminfo.tickerid, \"D\", close))",
+        &b,
+        env,
+    );
+    // The 15:30 bar closes the day: it shows the day's own close.
+    assert_eq!(p[6], b[6].close);
+    assert_eq!(p[13], b[13].close);
+    // Earlier bars show the day before.
+    assert_eq!(p[8], b[6].close);
+    assert!(p[0].is_nan());
+}
+
+/// Checks enums, `input.enum` and unknown members.
+#[test]
+fn enums() {
+    let src = "//@version=6\nindicator(\"T\")\nenum Side\n    long = \"Long only\"\n    short\n    both = \"Both\"\nside = input.enum(Side.both, \"Side\")\nplot(side == Side.both ? 1 : side == Side.long ? 2 : 3)\nplot(str.length(str.tostring(Side.long)))";
+    let s = compile(src, "t.pine", Env::default()).unwrap();
+    let spec = &s.meta().inputs[0];
+    assert!(
+        matches!(&spec.kind, InputKind::Choice { options } if options == &["Long only", "short", "Both"])
+    );
+    let mut st = s.study(&Inputs::default());
+    let out = st.run(&bars(1), H1);
+    assert_eq!((out.plots[0][0], out.plots[1][0]), (1.0, 9.0));
+    let mut ins = Inputs::default();
+    ins.set(&spec.id, Value::Text("Long only".into()));
+    let out = s.study(&ins).run(&bars(1), H1);
+    assert_eq!(out.plots[0][0], 2.0);
+    assert!(
+        err("enum E\n    a\nplot(E.b == E.a ? 1 : 0)")
+            .message
+            .contains("no member")
+    );
+}
+
+/// Checks user libraries served by the host under their full path: exported
+/// functions, types, methods and enums, private internals, unknown paths.
+#[test]
+fn libraries() {
+    let lib = "//@version=6\nlibrary(\"Tools\")\nhalf(x) => x / 2\nexport avg2(float a, float b) => half(a + b)\nexport type Acc\n    float sum = 0\nexport method add(Acc self, float x) =>\n    self.sum += x\n    self.sum\nexport enum Mode\n    fast\n    slow = \"Slow\"";
+    assert_eq!(crate::library_title(lib).as_deref(), Some("Tools"));
+    let host = MemoryHost::new();
+    host.add_library(LibraryPath::parse("someone/Tools/1").unwrap(), lib);
+    let env = Env::default().with_host(Arc::new(host));
+    let src = "//@version=6\nindicator(\"T\")\nimport someone/Tools/1 as t\nvar a = t.Acc.new()\nplot(t.avg2(2, 4))\nplot(a.add(1))\nplot(t.Mode.slow == \"Slow\" ? 1 : 0)";
+    let s = compile(src, "t.pine", env.clone()).unwrap_or_else(|e| panic!("{e}"));
+    let out = s.study(&Inputs::default()).run(&bars(3), H1);
+    assert_eq!(out.plots[0], vec![3.0; 3]);
+    assert_eq!(out.plots[1], vec![1.0, 2.0, 3.0]);
+    assert_eq!(out.plots[2], vec![1.0; 3]);
+    // Library internals stay private; unknown libraries say so.
+    let e = compile(
+        &src.replace("t.avg2(2, 4)", "half(2)"),
+        "t.pine",
+        env.clone(),
+    )
+    .err()
+    .unwrap();
+    assert!(e.message.contains("half"), "{e}");
+    let e = compile(
+        "//@version=6\nindicator(\"T\")\nimport a/Nope/1\nplot(1)",
+        "t.pine",
+        env.clone(),
+    )
+    .err()
+    .unwrap();
+    assert!(e.message.contains("no library a/Nope/1"), "{e}");
+    // Another publisher or version of the same title is another library.
+    let e = compile(
+        &src.replace("someone/Tools/1", "someone/Tools/2"),
+        "t.pine",
+        env,
+    )
+    .err()
+    .unwrap();
+    assert!(e.message.contains("no library someone/Tools/2"), "{e}");
+}
+
+/// Checks every export of the bundled `TradingView/ta/9` library.
+#[test]
+fn tradingview_ta_library() {
+    // Every export of the bundled TradingView/ta/9 (which imports
+    // TradingView/RelativeValue/3), aliased as `ta` beside the built-ins.
+    let src = r#"//@version=6
+indicator("TA lib")
+import TradingView/ta/9 as ta
+[up, dn, osc] = ta.aroon(14)
+[st, dir] = ta.supertrend(3, 10)
+[st2, dir2] = ta.supertrend2(3, 10)
+[k, d] = ta.stochFull(14, 3, 3)
+[sk, sd] = ta.stochRsi(14, 14, 3, 3)
+[dU, dL, dM] = ta.donchian(20)
+[conv, base, lead1, lead2] = ta.ichimoku()
+[kvo, kvoSig] = ta.kvo(34, 55, 13)
+[vip, vim] = ta.vi(14)
+[tr, trSig, trHist] = ta.trix(close, 18, 9)
+[vs, vsUp] = ta.vStop(close, 20, 2)
+[vs2, vs2Up] = ta.vStop2(close, 20, 2)
+[fUp, fDn] = ta.williamsFractal(2)
+[cv, pv, rv] = ta.relativeVolume(5, "D", true, false)
+[rwiH, rwiL] = ta.rwi(14)
+[upV, dnV, dV] = ta.requestUpAndDownVolume("15")
+[oV, hV, lV, cV] = ta.requestVolumeDelta("15", "D")
+plot(ta.ao())
+plot(ta.atr2(14))
+plot(ta.cagr(time[50], close[50], time, close))
+plot(ta.changePercent(close, close[1]))
+plot(ta.coppock(close, 14, 11, 10))
+plot(ta.dema(close, 9))
+plot(ta.dema2(close, 9))
+plot(ta.ema2(close, 9))
+plot(ta.dm(14))
+plot(ta.eom(14))
+plot(ta.frama(close, 16))
+plot(ta.ft(close, 9))
+plot(ta.highestSince(ta.change(close) > 0))
+plot(ta.lowestSince(ta.change(close) < 0))
+plot(ta.ht(close))
+plot(ta.ift(ta.rsi(close, 14) / 50 - 1))
+plot(ta.pzo(14))
+plot(ta.rma2(close, 14))
+plot(ta.rms(close, 14))
+plot(ta.stc(close, 23, 50, 10, 3, 3))
+plot(ta.t3(close, 5))
+plot(ta.t3Alt(close, 5))
+plot(ta.tema(close, 9))
+plot(ta.tema2(close, 9))
+plot(ta.trima(close, 9))
+plot(ta.szo(close, 14))
+plot(ta.uo(7, 14, 28))
+plot(ta.vhf(close, 28))
+plot(ta.vzo(14))
+plot(ta.wpo(14))
+plot(up)
+plot(st)
+plot(st2)
+plot(k)
+plot(sk)
+plot(dU)
+plot(conv)
+plot(kvo)
+plot(vip)
+plot(tr)
+plot(vs)
+plot(vs2)
+plot(fUp ? 1 : 0)
+plot(rv)
+plot(rwiH)
+plot(ta.dema(close, 9) - (2 * ta.ema(close, 9) - ta.ema(ta.ema(close, 9), 9)))
+"#;
+    let s = compile(src, "t.pine", Env::default()).unwrap_or_else(|e| panic!("{e}"));
+    let mut st = s.study(&Inputs::default());
+    // Wide bars, so wpo's asin(close[1] / high) stays defined.
+    let wide: Vec<Bar> = bars(400)
+        .into_iter()
+        .map(|b| Bar {
+            high: b.high + 5.0,
+            low: b.low - 5.0,
+            ..b
+        })
+        .collect();
+    let out = st.run(&wide, H1);
+    assert!(st.error().is_none(), "{:?}", st.error());
+    let plots = &out.plots;
+    // Every plot gets values once warmed up.
+    for (i, p) in plots.iter().enumerate() {
+        assert!(p.iter().any(|v| v.is_finite()), "plot {i} is all na");
+    }
+    // The library's DEMA is the textbook formula, next to the built-in `ta.ema`.
+    let dema_diff = &plots[plots.len() - 1];
+    assert!(
+        dema_diff
+            .iter()
+            .filter(|v| v.is_finite())
+            .all(|v| v.abs() < 1e-9)
+    );
+
+    // Older versions are part of the bundled one; newer ones say which ships.
+    let e = compile(
+        "//@version=6\nindicator(\"T\")\nimport TradingView/ta/10 as t\nplot(t.dema(close, 9))",
+        "t.pine",
+        Env::default(),
+    )
+    .err()
+    .unwrap();
+    assert!(e.message.contains("TradingView/ta/9"), "{e}");
+}
+
+/// The Pine source of TradingView's built-in volatility stop, for comparing
+/// with the library's `vStop`.
+const VSTOP: &str = "volStop(src, atrlen, atrfactor) =>
+    if not na(src)
+        var max     = src
+        var min     = src
+        var uptrend = true
+        var float stop    = na
+        atrM        = nz(ta.atr(atrlen) * atrfactor, ta.tr)
+        max         := math.max(max, src)
+        min         := math.min(min, src)
+        stop        := nz(uptrend ? math.max(stop, max - atrM) : math.min(stop, min + atrM), src)
+        uptrend     := src - stop >= 0.0
+        if uptrend != nz(uptrend[1], true)
+            max    := src
+            min    := src
+            stop   := uptrend ? max - atrM : min + atrM
+        [stop, uptrend]
+[c, up] = volStop(close, 20, 2.0)";
+
+/// Checks that `TradingView/ta/9` exports agree with the same formulas built
+/// from the built-ins.
+#[test]
+fn tradingview_ta_matches_builtins() {
+    // (library call, the same thing from built-ins, exact from the start).
+    // The library's "alternate" versions (series lengths) and vStop seed
+    // differently, so they only have to agree once warmed up.
+    let pairs: &[(&str, &str, bool)] = &[
+        (
+            "[a, b] = t.supertrend(3, 10)",
+            "[c, d] = ta.supertrend(3, 10)",
+            true,
+        ),
+        (
+            "[a, b] = t.supertrend2(3, 10)",
+            "[c, d] = ta.supertrend(3, 10)",
+            false,
+        ),
+        ("a = t.ao()", "c = ta.sma(hl2, 5) - ta.sma(hl2, 34)", true),
+        ("a = t.atr2(14)", "c = ta.atr(14)", false),
+        ("a = t.rma2(close, 14)", "c = ta.rma(close, 14)", false),
+        ("a = t.ema2(close, 14)", "c = ta.ema(close, 14)", false),
+        (
+            "a = t.tema(close, 9)",
+            "e1 = ta.ema(close, 9)\ne2 = ta.ema(e1, 9)\nc = 3 * (e1 - e2) + ta.ema(e2, 9)",
+            true,
+        ),
+        (
+            "a = t.trima(close, 10)",
+            "c = ta.sma(ta.sma(close, 5), 6)",
+            true,
+        ),
+        (
+            "[a, b] = t.vi(14)",
+            "vp = math.sum(math.abs(high - low[1]), 14)\nst = math.sum(ta.atr(1), 14)\nc = vp / st",
+            true,
+        ),
+        (
+            "[a, b] = t.stochRsi(14, 14, 3, 3)",
+            "r = ta.rsi(close, 14)\nc = ta.sma(ta.stoch(r, r, r, 14), 3)",
+            true,
+        ),
+        (
+            "[a, b, x] = t.aroon(14)",
+            "c = 100 * (ta.highestbars(high, 15) + 14) / 14",
+            true,
+        ),
+        (
+            "a = t.coppock(close, 14, 11, 10)",
+            "c = ta.wma(ta.roc(close, 14) + ta.roc(close, 11), 10)",
+            true,
+        ),
+        ("[a, b] = t.vStop(close, 20, 2)", VSTOP, false),
+        (
+            "a = t.uo(7, 14, 28)",
+            "h_ = math.max(high, close[1])\nl_ = math.min(low, close[1])\nbp = close - l_\ntr_ = h_ - l_\nav(n) => math.sum(bp, n) / math.sum(tr_, n)\nc = 100 * (4 * av(7) + 2 * av(14) + av(28)) / 7",
+            true,
+        ),
+        (
+            "[a, b, x] = t.trix(close, 18, 9)",
+            "c = ta.roc(ta.ema(ta.ema(ta.ema(close, 18), 18), 18), 1)",
+            true,
+        ),
+        ("[a, b, x] = t.donchian(20)", "c = ta.highest(20)", true),
+        (
+            "[a, b, x, y, z] = t.ichimoku()",
+            "c = math.avg(ta.highest(9), ta.lowest(9))",
+            true,
+        ),
+    ];
+    for (lib, built, exact) in pairs {
+        let src = format!(
+            "//@version=6\nindicator(\"T\")\nimport TradingView/ta/9 as t\n{lib}\n{built}\nplot(a)\nplot(c)"
+        );
+        let s = compile(&src, "t.pine", Env::default()).unwrap_or_else(|e| panic!("{lib}: {e}"));
+        let out = s.study(&Inputs::default()).run(&bars(400), H1);
+        let from = if *exact { 0 } else { 300 };
+        for (i, (x, y)) in out.plots[0]
+            .iter()
+            .zip(&out.plots[1])
+            .enumerate()
+            .skip(from)
+        {
+            if x.is_finite() && y.is_finite() {
+                assert!(
+                    (x - y).abs() <= 1e-9 * y.abs().max(1.0),
+                    "{lib}: bar {i}: {x} vs {y}"
+                );
+            }
+        }
+        let both = out.plots[0]
+            .iter()
+            .zip(&out.plots[1])
+            .filter(|(x, y)| x.is_finite() && y.is_finite())
+            .count();
+        assert!(both > 300, "{lib}: only {both} bars to compare");
+    }
+}
+
+/// Checks `display` masks, including ones bound by position or through a
+/// variable, and that they don't change the values.
+#[test]
+fn plot_display_masks_keep_the_value_and_accept_bound_arguments() {
+    let script = compile(
+        r#"//@version=6
+indicator("Display")
+mixed = display.status_line + display.data_window
+plot(close)
+plot(close, display=display.all)
+plot(close, display=display.none)
+plot(close, display=display.pane)
+plot(close, display=display.status_line)
+plot(close, display=display.data_window)
+plot(close, display=display.price_scale)
+plot(close, display=display.all - display.pane)
+plot(close, display=display.all - display.status_line)
+plot(close, display=display.all - display.data_window)
+plot(close, display=display.all - display.price_scale)
+plot(close, display=mixed)
+plot(close, display=display.price_scale + display.status_line)
+plot(close, "positional", color.green, 1, plot.style_line, false, 0, 0, false, true, 5, display.data_window)
+plot(close, display=(mixed + display.pane) - display.status_line)
+"#,
+        "display.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let expected = [
+        Display::ALL,
+        Display::ALL,
+        Display::NONE,
+        Display::PANE,
+        Display::STATUS_LINE,
+        Display::DATA_WINDOW,
+        Display::PRICE_SCALE,
+        Display::ALL.without(Display::PANE),
+        Display::ALL.without(Display::STATUS_LINE),
+        Display::ALL.without(Display::DATA_WINDOW),
+        Display::ALL.without(Display::PRICE_SCALE),
+        Display::STATUS_LINE.union(Display::DATA_WINDOW),
+        Display::PRICE_SCALE.union(Display::STATUS_LINE),
+        Display::DATA_WINDOW,
+        Display::PANE.union(Display::DATA_WINDOW),
+    ];
+    let b = bars(8);
+    let out = script.study(&Inputs::default()).run(&b, H1);
+    for ((spec, values), expected) in script.meta().plots.iter().zip(&out.plots).zip(expected) {
+        assert_eq!(spec.display(), expected);
+        assert!(
+            values
+                .iter()
+                .zip(&b)
+                .all(|(value, bar)| *value == bar.close)
+        );
+    }
+}
+
+/// Checks that every `plot` argument and style reaches the declaration.
+#[test]
+fn plot_properties_and_styles_survive_compilation() {
+    let script = compile(
+        r#"//@version=6
+indicator("Properties", overlay=false, precision=4)
+last = input.int(2, "Last")
+plot(close, "full", color.green, 2, plot.style_stepline_diamond, true, 11, 3, false, false, last, display.pane, format.percent, 3, true, plot.linestyle_dashed)
+plot(close, style=plot.style_steplinebr)
+plot(close, style=plot.style_areabr, format=format.volume, precision=8)
+plot(close, style=plot.style_area)
+plot(close, style=plot.style_cross, join=true)
+"#,
+        "properties.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let p = &meta.plots[0];
+    let opts = p.options.as_ref().unwrap();
+    assert_eq!(p.style, PlotStyle::StepLineDiamond);
+    assert_eq!(meta.plots[1].style, PlotStyle::StepLineBr);
+    assert_eq!(meta.plots[2].style, PlotStyle::AreaBr);
+    assert_eq!(meta.plots[3].style, PlotStyle::Area);
+    assert!(meta.plots[4].options.as_ref().unwrap().join);
+    assert_eq!(p.base, 11.0);
+    assert!(opts.trackprice && !p.editable());
+    assert_eq!(p.display(), Display::PANE);
+    assert_eq!(opts.linestyle, LineStyle::Dashed);
+    assert_eq!(pane(p, 9), 0);
+    assert_eq!(pane(&meta.plots[1], 9), 9);
+    assert_eq!(p.format(meta.format), Format::Percent(3));
+    assert_eq!(meta.plots[2].format(meta.format), Format::Volume);
+    let mut inputs = meta.default_inputs();
+    assert_eq!(meta.offset(0, &inputs), 3);
+    assert!(!shows_source(p, 5, 8, &inputs));
+    assert!(shows_source(p, 6, 8, &inputs));
+    inputs.values.insert("last".into(), Value::Int(1));
+    assert!(!shows_source(p, 6, 8, &inputs));
+    assert!(shows_source(p, 7, 8, &inputs));
+    assert_eq!(script.study(&inputs).run(&bars(8), H1).plots[0].len(), 8);
+}
+
+/// Checks `plotchar`, `plotshape`, `plotarrow`, `plotcandle` and `plotbar`:
+/// their series, their own colours and their options.
+#[test]
+fn shapes_arrows_and_candles_keep_series_and_independent_colors() {
+    let script = compile(
+        r#"//@version=6
+indicator("Glyphs")
+t = bar_index % 2 == 0 ? color.red : color.green
+plotchar(bar_index, char="X", text="note", textcolor=t, display=display.status_line + display.data_window)
+plotshape(bar_index - 2, text="word", textcolor=t)
+x = bar_index == 3 ? na : bar_index - 1
+plotarrow(x, colorup=t, colordown=t, minheight=4, maxheight=24, show_last=3, display=display.pane + display.data_window, force_overlay=true)
+plotcandle(bar_index == 1 ? na : open, high, low, close, color=t, wickcolor=color.blue, bordercolor=t, show_last=2, display=display.pane, precision=3, force_overlay=true)
+plotbar(open, high, low, close, color=t, display=display.data_window, format=format.volume)
+"#,
+        "glyphs.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let out = script.study(&Inputs::default()).run(&bars(4), H1);
+    assert_eq!(out.plots[0], [0.0, 1.0, 2.0, 3.0]);
+    assert_eq!(out.plots[1], [-2.0, -1.0, 0.0, 1.0]);
+    assert_eq!(
+        meta.plots[0].options.as_ref().unwrap().character.as_deref(),
+        Some("X")
+    );
+    assert_eq!(out.auxiliary[0], out.auxiliary[1]);
+    assert_ne!(
+        out.auxiliary[0].as_ref().unwrap()[0][0],
+        out.auxiliary[0].as_ref().unwrap()[1][0]
+    );
+    let arrow = meta.plots[2].options.as_ref().unwrap().arrow.unwrap();
+    assert_eq!((arrow.min, arrow.max), (4.0, 24.0));
+    assert!(arrow.up && !meta.plots[3].options.as_ref().unwrap().arrow.unwrap().up);
+    assert_eq!(out.plots[2][2], 1.0);
+    assert_eq!(out.plots[3][0], -1.0);
+    for i in [1, 3] {
+        assert!(out.plots[2][i].is_nan() && out.plots[3][i].is_nan());
+    }
+    assert_eq!(
+        meta.plots[2].display(),
+        Display::PANE.union(Display::DATA_WINDOW)
+    );
+    assert_eq!(pane(&meta.plots[2], 2), 0);
+    let actual_color = |p: usize, i: usize| {
+        if out.raw[p][i] == 0 {
+            meta.plots[p].colors[out.colors[p][i] as usize].1
+        } else {
+            out.raw[p][i]
+        }
+    };
+    assert_eq!(actual_color(2, 2), 0xF23645FF);
+    assert_eq!(actual_color(3, 0), 0xF23645FF);
+    assert_ne!(actual_color(2, 2), actual_color(2, 1));
+    assert!(out.plots[4][1].is_nan());
+    assert_eq!(out.plots[5][1], bars(4)[1].high);
+    assert_ne!(
+        out.auxiliary[4].as_ref().unwrap()[0][0],
+        out.auxiliary[4].as_ref().unwrap()[0][1]
+    );
+    assert_eq!(
+        out.auxiliary[4].as_ref().unwrap()[0][0],
+        out.auxiliary[4].as_ref().unwrap()[1][0]
+    );
+    assert_ne!(
+        out.auxiliary[4].as_ref().unwrap()[0][1],
+        out.auxiliary[4].as_ref().unwrap()[1][1]
+    );
+    assert_eq!(pane(&meta.plots[4], 2), 0);
+    assert_eq!(meta.plots[4].format(meta.format), Format::Fixed(3));
+    assert_eq!(meta.plots[8].format(meta.format), Format::Volume);
+}
+
+/// Checks that plot options driven by inputs follow new input values without
+/// recompiling.
+#[test]
+fn plot_options_follow_changed_inputs_without_recompiling() {
+    let script = compile(
+        r#"//@version=6
+indicator("Inputs")
+enabled = input.bool(false, "Enabled")
+count = input.int(1, "Count")
+d = enabled ? display.pane + display.status_line : display.data_window
+plot(close, display=d, show_last=count * 2, editable=enabled, trackprice=enabled,
+     histbase=count, join=enabled, precision=count, linestyle=enabled ? plot.linestyle_dotted : plot.linestyle_solid)
+"#,
+        "inputs.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let original = script.instance(&meta.default_inputs());
+    let p = plot_spec(meta, original.inputs(), 0);
+    assert_eq!(p.display(), Display::DATA_WINDOW);
+    assert!(!p.editable());
+    assert!(!shows_source(&p, 2, 5, original.inputs()));
+    let mut inputs = original.inputs().clone();
+    inputs.set("enabled", Value::Bool(true));
+    inputs.set("count", Value::Int(2));
+    let changed = original.with_inputs(&inputs);
+    let p = plot_spec(meta, changed.inputs(), 0);
+    assert_eq!(p.display(), Display::PANE.union(Display::STATUS_LINE));
+    assert!(p.editable());
+    assert!(shows_source(&p, 2, 5, changed.inputs()));
+    assert_eq!(p.base, 2.0);
+    assert_eq!(p.format(meta.format), Format::Fixed(2));
+    let options = p.options.as_ref().unwrap();
+    assert!(options.trackprice && options.join);
+    assert_eq!(options.linestyle, LineStyle::Dotted);
+}
+
+/// Checks that plot width, style, shape, location and character follow input
+/// changes.
+#[test]
+fn plot_width_style_and_shape_metadata_follow_input_changes() {
+    use crate::study::{Location, ShapeKind};
+
+    let script = compile(
+        r#"//@version=6
+indicator("Input plots")
+wide = input.bool(false, "Wide")
+glyph = input.string("X", "Glyph")
+plot(close, linewidth=wide ? 4 : 1, style=wide ? plot.style_linebr : plot.style_line)
+plotshape(close, style=wide ? shape.diamond : shape.circle, location=wide ? location.absolute : location.top)
+plotchar(close, char=glyph, location=wide ? location.bottom : location.abovebar)
+"#,
+        "input_plots.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let original = script.instance(&meta.default_inputs());
+    let mut inputs = original.inputs().clone();
+    inputs.set("wide", Value::Bool(true));
+    inputs.set("glyph", Value::Text("Y".into()));
+    let updated = original.with_inputs(&inputs);
+
+    let props = |study: &Instance| {
+        let line = plot_spec(meta, study.inputs(), 0);
+        let shape_spec = plot_spec(meta, study.inputs(), 1);
+        let shape = shape_spec.shape.as_ref().unwrap();
+        let char_spec = plot_spec(meta, study.inputs(), 2);
+        let glyph = char_spec
+            .options
+            .as_ref()
+            .unwrap()
+            .character
+            .as_deref()
+            .unwrap()
+            .to_string();
+        (
+            line.width,
+            line.style,
+            shape.kind,
+            shape.location,
+            glyph,
+            char_spec.shape.as_ref().unwrap().location,
+        )
+    };
+    assert_eq!(
+        props(&original),
+        (
+            1,
+            PlotStyle::Line,
+            ShapeKind::Circle,
+            Location::Top,
+            "X".into(),
+            Location::AboveBar
+        )
+    );
+    assert_eq!(
+        props(&updated),
+        (
+            4,
+            PlotStyle::LineBr,
+            ShapeKind::Diamond,
+            Location::Absolute,
+            "Y".into(),
+            Location::Bottom
+        )
+    );
+}
+
+/// Checks that plot offsets follow inputs and series offsets are refused.
+#[test]
+fn general_plot_offsets_follow_inputs_and_reject_series() {
+    let script = compile(
+        r#"//@version=6
+indicator("Shift")
+left = input.int(2, "Left")
+right = input.int(3, "Right")
+center = input.bool(true, "Center")
+shift = switch center
+    true => -(left + right * 2)
+    => right
+plot(close, offset=shift)
+plotshape(close, offset=center ? -left * right : 0)
+plotchar(close, offset=left + right)
+plotarrow(close, offset=center ? right : left)
+"#,
+        "shift.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let original = script.instance(&meta.default_inputs());
+    let offsets = |study: &Instance| {
+        (0..5)
+            .map(|p| meta.offset(p, study.inputs()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offsets(&original), [-8, -6, 5, 3, 3]);
+    let mut inputs = original.inputs().clone();
+    inputs.set("left", Value::Int(7));
+    inputs.set("right", Value::Int(5));
+    assert_eq!(
+        offsets(&original.with_inputs(&inputs)),
+        [-17, -35, 12, 5, 5]
+    );
+    inputs.set("center", Value::Bool(false));
+    assert_eq!(offsets(&original.with_inputs(&inputs)), [5, 0, 12, 7, 7]);
+
+    for expression in [
+        "int(close)",
+        "input.int(2) + bar_index",
+        "input.source(close)",
+        "true ? 0 : bar_index",
+    ] {
+        let source =
+            format!("//@version=6\nindicator(\"Bad offset\")\nplot(close, offset={expression})");
+        assert!(
+            compile(&source, "bad_offset.pine", Env::default()).is_err(),
+            "{expression}"
+        );
+    }
+}
+
+/// Checks that plot and fill `display` read from inputs, directly or through
+/// a `var` that is never reassigned.
+#[test]
+fn display_inputs_resolve_directly_and_through_immutable_vars() {
+    let script = compile(
+        r#"//@version=6
+indicator("Display inputs")
+show = input.bool(false, "Show")
+var plotDisplay = show ? display.all : display.status_line
+var fillDisplay = show ? display.all : display.none
+p1 = plot(close, display=plotDisplay)
+p2 = plot(close + 1, display=plotDisplay)
+plot(open, display=show ? display.all : display.status_line)
+fill(p1, p2, display=fillDisplay)
+fill(p1, p2, display=show ? display.all : display.none)
+"#,
+        "display_inputs.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let mut study = script.instance(&meta.default_inputs());
+    for show in [false, true, false] {
+        let mut inputs = study.inputs().clone();
+        inputs.set("show", Value::Bool(show));
+        study = study.with_inputs(&inputs);
+        for pi in 0..3 {
+            let display = plot_spec(meta, study.inputs(), pi).display();
+            assert_eq!(display.contains(Display::PANE), show);
+            assert!(display.contains(Display::STATUS_LINE));
+        }
+        assert_eq!(meta.fills[0].visible_with(study.inputs()), show);
+        assert_eq!(meta.fills[1].visible_with(study.inputs()), show);
+        assert!(!meta.fills[0].visible);
+    }
+}
+
+/// Checks that a reassigned `var` isn't treated as a fixed input expression.
+#[test]
+fn reassigned_var_is_not_a_fixed_input_expression() {
+    let script = compile(
+        r#"//@version=6
+indicator("Mutable display")
+show = input.bool(false, "Show")
+var mask = show ? display.all : display.status_line
+if bar_index > 0
+    mask := display.none
+plot(close, display=mask)
+plot(mask == display.none ? 1 : 0)
+"#,
+        "mutable_display.pine",
+        Env::default(),
+    )
+    .unwrap();
+    let meta = script.meta();
+    let mut inputs = meta.default_inputs();
+    for show in [false, true] {
+        inputs.set("show", Value::Bool(show));
+        let study = script.instance(&inputs);
+        assert_eq!(plot_spec(meta, study.inputs(), 0).display(), Display::ALL);
+        let out = script.study(&inputs).run(&bars(3), H1);
+        assert_eq!(out.plots[1], [0.0, 1.0, 1.0]);
+    }
+
+    let source = r#"//@version=6
+indicator("Mutable offset")
+var shift = input.int(1)
+if bar_index > 0
+    shift += 1
+plot(close, offset=shift)
+"#;
+    let err = compile(source, "mutable_offset.pine", Env::default())
+        .err()
+        .unwrap();
+    assert!(err.to_string().contains("offset"));
+}
+
+/// Checks that every value the editor offers is one the engine knows: a
+/// script that reads it compiles (functions are checked by name: they're
+/// the natives).
+#[test]
+fn completions_are_real() {
+    let all = crate::completions();
+    assert!(
+        all.iter()
+            .any(|c| c.name == "ta.sma" && c.params.is_some_and(|p| p.contains(&"length")))
+    );
+    assert!(
+        all.iter()
+            .any(|c| c.name == "barstate.islast" && c.params.is_none())
+    );
+    assert!(all.iter().any(|c| c.name == "color.red"));
+    for c in all.iter().filter(|c| c.params.is_none()) {
+        let src = format!("//@version=6\nindicator(\"t\")\nx = {}\nplot(0)\n", c.name);
+        if let Err(e) = compile(&src, "t.pine", Env::default()) {
+            panic!("{}: {}", c.name, e.message);
+        }
+    }
+}
+
+/// Checks the debugger's view: every top-level variable by name, and its
+/// value after each bar, stepped one bar at a time as the debugger does.
+#[test]
+fn variables_bar_by_bar() {
+    let src = "//@version=6\nindicator(\"d\")\nlen = input.int(3)\nvar int count = 0\ncount += 1\navg = ta.sma(close, len)\nup = close > open\nlabelText = str.tostring(count)\nxs = array.from(1, 2, 3)\nplot(avg)\n";
+    let script = compile(src, "d.pine", Env::default()).unwrap();
+    let mut inst = script.instance(&script.meta().default_inputs());
+    let b = bars(20);
+    let tf = Timeframe::new(1, Unit::Hour);
+    let mut seen = Vec::new();
+    for k in 1..=b.len() {
+        inst.update(&b[..k], tf, false);
+        let st = inst.latest();
+        if k == 1 {
+            let names: Vec<String> = st.variables().into_iter().map(|(n, _)| n).collect();
+            assert_eq!(names, ["len", "count", "avg", "up", "labelText", "xs"]);
+        }
+        seen.push(st.values());
+    }
+    assert_eq!(seen[0][1], "1");
+    assert_eq!(seen[19][1], "20", "var keeps counting");
+    assert_eq!(seen[0][2], "na", "no average on the first bar");
+    let avg: f64 = seen[2][2].parse().unwrap();
+    let want = (b[0].close + b[1].close + b[2].close) / 3.0;
+    assert!((avg - want).abs() < 1e-6, "{avg} vs {want}");
+    assert!(seen[5][3] == "true" || seen[5][3] == "false");
+    assert_eq!(seen[4][4], "5");
+    assert_eq!(seen[4][5], "[1, 2, 3]");
+}
