@@ -29,6 +29,8 @@
 //! Pine Script® and TradingView® are trademarks of TradingView, Inc. This is
 //! an independent implementation written from the public reference manual.
 
+#![warn(missing_docs, clippy::missing_docs_in_private_items)]
+
 mod args;
 mod ast;
 pub mod bar;
@@ -410,7 +412,7 @@ pub fn compile(src: &str, file: &str, env: Env) -> Result<Script, Error> {
     })
 }
 
-/// Compiles on the current thread (see [`compile`]).
+/// Compiles on the current thread (see [`compile()`]).
 fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
     let src = src.trim_start_matches('\u{feff}');
     let lines = lexer::lines(src)?;

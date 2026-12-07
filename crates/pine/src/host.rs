@@ -9,7 +9,7 @@
 //! [`Host`] instead:
 //!
 //! - the chart symbol's [`SymbolInfo`] (`syminfo.*`) and exchange
-//!   [`SessionCalendar`](crate::SessionCalendar) travel in [`Env`];
+//!   [`SessionCalendar`] travel in [`Env`];
 //! - libraries resolve by `publisher/name/version` through
 //!   [`Host::library`];
 //! - `request.security` and `request.security_lower_tf` read other symbols
