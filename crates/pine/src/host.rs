@@ -107,6 +107,9 @@ pub struct NoHost;
 
 impl Host for NoHost {}
 
+/// Bars by symbol and interval.
+type FeedMap = HashMap<(String, Timeframe), Arc<Vec<Bar>>>;
+
 /// An in-memory host for tests, tools and single-process use: libraries by
 /// path and bars by `(symbol, timeframe)`, which may be filled while scripts
 /// run.
@@ -115,7 +118,7 @@ pub struct MemoryHost {
     /// Library sources by path.
     libraries: RwLock<HashMap<LibraryPath, String>>,
     /// Bars by symbol and interval.
-    feeds: RwLock<HashMap<(String, Timeframe), Arc<Vec<Bar>>>>,
+    feeds: RwLock<FeedMap>,
     /// Other symbols' details.
     symbols: RwLock<HashMap<String, SymbolInfo>>,
 }

@@ -100,26 +100,26 @@ impl Walk<'_> {
     }
 
     fn stmt(&mut self, s: &Stmt) {
-        match s {
-            Stmt::Decl { names, value, .. } => {
+        match &s.kind {
+            StmtKind::Decl { names, value, .. } => {
                 self.expr(value);
                 match self.locals.last_mut() {
                     Some(l) => l.extend(names.iter().cloned()),
                     None => self.u.writes.extend(names.iter().cloned()),
                 }
             }
-            Stmt::Assign { name, value, .. } => {
+            StmtKind::Assign { name, value, .. } => {
                 self.write(name);
                 self.read(name);
                 self.expr(value);
             }
-            Stmt::AssignField { obj, value, .. } => {
+            StmtKind::AssignField { obj, value, .. } => {
                 self.changed(obj);
                 self.expr(obj);
                 self.expr(value);
             }
-            Stmt::Expr(e, _) => self.expr(e),
-            Stmt::For {
+            StmtKind::Expr(e, _) => self.expr(e),
+            StmtKind::For {
                 var,
                 from,
                 to,
@@ -135,13 +135,13 @@ impl Walk<'_> {
                 self.block(body);
                 self.locals.pop();
             }
-            Stmt::ForIn { over, body, .. } => {
+            StmtKind::ForIn { over, body, .. } => {
                 self.expr(over);
                 // Its items may be changed through the loop's variable.
                 self.changed(over);
                 self.block(body);
             }
-            Stmt::While { cond, body, .. } => {
+            StmtKind::While { cond, body, .. } => {
                 self.expr(cond);
                 self.block(body);
             }
@@ -151,13 +151,13 @@ impl Walk<'_> {
 
     /// The variable an object expression starts from is changed.
     fn changed(&mut self, e: &Expr) {
-        match e {
-            Expr::Name(n) => self.write(n),
-            Expr::Dot(x, _) | Expr::Index(x, _) => self.changed(x),
-            Expr::MethodCall { recv, .. } => self.changed(recv),
+        match &e.kind {
+            ExprKind::Name(n) => self.write(n),
+            ExprKind::Dot(x, _) | ExprKind::Index(x, _) => self.changed(x),
+            ExprKind::MethodCall { recv, .. } => self.changed(recv),
             // `array.get(a, 0).n := …` changes `a`; `a.get(0).n := …`
             // changes `a` too (the receiver, not the first argument).
-            Expr::Call { callee, args } => {
+            ExprKind::Call { callee, args } => {
                 match callee.split('<').next().unwrap_or(callee).rsplit_once('.') {
                     Some((obj, _)) if !matches!(obj, "array" | "map" | "matrix") => self.write(obj),
                     _ => {
@@ -181,9 +181,9 @@ impl Walk<'_> {
     }
 
     fn expr(&mut self, e: &Expr) {
-        match e {
-            Expr::Name(n) => self.read(n),
-            Expr::Call { callee, args } => {
+        match &e.kind {
+            ExprKind::Name(n) => self.read(n),
+            ExprKind::Call { callee, args } => {
                 let plain = callee.split('<').next().unwrap_or(callee);
                 let (obj, m) = plain.rsplit_once('.').unwrap_or(("", plain));
                 // x.push(…) or array.push(x, …)
@@ -198,13 +198,13 @@ impl Walk<'_> {
                 }
                 if !obj.is_empty() {
                     self.read(obj);
-                    let recv = Expr::Name(obj.to_string());
+                    let recv = Expr::new(ExprKind::Name(obj.to_string()), Span::default());
                     self.call(m, Some(&recv), args);
                 }
                 self.call(plain, None, args);
                 args.iter().for_each(|a| self.expr(&a.value));
             }
-            Expr::MethodCall { recv, name, args } => {
+            ExprKind::MethodCall { recv, name, args } => {
                 if CHANGES.contains(&name.as_str()) {
                     self.changed(recv);
                 }
@@ -212,13 +212,13 @@ impl Walk<'_> {
                 self.expr(recv);
                 args.iter().for_each(|a| self.expr(&a.value));
             }
-            Expr::Index(a, b) | Expr::Binary(_, a, b) => {
+            ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) => {
                 self.expr(a);
                 self.expr(b);
             }
-            Expr::Dot(a, _) | Expr::Unary(_, a) => self.expr(a),
-            Expr::Ternary(a, b, c) => [a, b, c].into_iter().for_each(|x| self.expr(x)),
-            Expr::If(branches, o) => {
+            ExprKind::Dot(a, _) | ExprKind::Unary(_, a) => self.expr(a),
+            ExprKind::Ternary(a, b, c) => [a, b, c].into_iter().for_each(|x| self.expr(x)),
+            ExprKind::If(branches, o) => {
                 for (c, b) in branches {
                     self.expr(c);
                     self.block(b);
@@ -227,7 +227,7 @@ impl Walk<'_> {
                     self.block(b);
                 }
             }
-            Expr::Switch(subj, cases) => {
+            ExprKind::Switch(subj, cases) => {
                 if let Some(x) = subj {
                     self.expr(x);
                 }
@@ -238,8 +238,8 @@ impl Walk<'_> {
                     self.block(b);
                 }
             }
-            Expr::Loop(s) => self.stmt(s),
-            Expr::Tuple(xs) => xs.iter().for_each(|x| self.expr(x)),
+            ExprKind::Loop(s) => self.stmt(s),
+            ExprKind::Tuple(xs) => xs.iter().for_each(|x| self.expr(x)),
             _ => {}
         }
     }
@@ -253,9 +253,9 @@ impl Program {
             let was: usize = fns.values().filter(|f| f.changes_args).count();
             let mut next: HashMap<String, FnUse> = HashMap::new();
             for s in b {
-                if let Stmt::Func {
+                if let StmtKind::Func {
                     name, params, body, ..
-                } = s
+                } = &s.kind
                 {
                     // A function's parameters are locals: one of them being
                     // written is what changes_args means, not a global write.
@@ -310,9 +310,9 @@ impl Program {
         };
         p.stmts = b
             .iter()
-            .map(|s| match s {
-                Stmt::Func { .. } => Use::default(),
-                s => {
+            .map(|s| match &s.kind {
+                StmtKind::Func { .. } => Use::default(),
+                _ => {
                     let mut w = Walk {
                         fns: &p.fns,
                         u: Use::default(),
@@ -376,7 +376,7 @@ impl Program {
                 }
             }
             for s in body {
-                if let Stmt::Decl { names: n, .. } = s {
+                if let StmtKind::Decl { names: n, .. } = &s.kind {
                     locals.extend(n.iter().filter(|n| names.contains(*n)).cloned());
                 }
             }

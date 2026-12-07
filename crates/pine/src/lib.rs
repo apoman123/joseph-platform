@@ -254,6 +254,11 @@ impl Error {
             message: message.into(),
         }
     }
+
+    /// Returns an error at the start of `span`.
+    pub fn at_span(span: ast::Span, message: impl Into<String>) -> Error {
+        Error::at_col(span.line as usize, span.col as usize, message)
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -418,17 +423,20 @@ fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
 pub fn library_title(src: &str) -> Option<String> {
     let lines = lexer::lines(src.trim_start_matches('\u{feff}')).ok()?;
     let ast = parser::Parser::new(lines).program().ok()?;
-    ast.iter().find_map(|s| match s {
-        ast::Stmt::Expr(ast::Expr::Call { callee, args }, _) if callee == "library" => {
-            let a = args
-                .iter()
-                .find(|a| a.name.as_deref() == Some("title"))
-                .or(args.first())?;
-            match &a.value {
-                ast::Expr::Str(s) => Some(s.to_string()),
-                _ => None,
+    ast.iter().find_map(|s| match &s.kind {
+        ast::StmtKind::Expr(e, _) => match &e.kind {
+            ast::ExprKind::Call { callee, args } if callee == "library" => {
+                let a = args
+                    .iter()
+                    .find(|a| a.name.as_deref() == Some("title"))
+                    .or(args.first())?;
+                match &a.value.kind {
+                    ast::ExprKind::Str(s) => Some(s.to_string()),
+                    _ => None,
+                }
             }
-        }
+            _ => None,
+        },
         _ => None,
     })
 }

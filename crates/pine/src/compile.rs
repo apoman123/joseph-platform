@@ -14,7 +14,7 @@
 //! libraries resolve through the host by `publisher/name/version`, and
 //! constant `request.*` arguments are recorded for prefetching.
 
-use crate::ast::{self, Arg, Expr, Param, Persist, Stmt};
+use crate::ast::{self, Arg, Expr, ExprKind, Param, Persist, Stmt, StmtKind};
 use crate::natives::{self, NatDef};
 use crate::study::{
     ArrowSize, Display, FillBetween, FillSpec, FillVisibility, Format, HLineSpec, InputCondition,
@@ -323,7 +323,8 @@ pub(crate) enum S {
 }
 
 /// Statements with their source lines (for runtime errors).
-pub(crate) type Block = Vec<(u32, S)>;
+/// Compiled statements with where each starts.
+pub(crate) type Block = Vec<(ast::Span, S)>;
 
 /// What a frame needs at run time.
 #[derive(Clone, Debug, Default)]
@@ -554,8 +555,8 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
         s.pop();
     }
     fn stmt(st: &Stmt, s: &mut Names, out: &mut HashSet<(usize, String)>) {
-        match st {
-            Stmt::Decl {
+        match &st.kind {
+            StmtKind::Decl {
                 names, value, line, ..
             } => {
                 expr(value, s, out);
@@ -563,18 +564,18 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
                     declare(s, n, *line);
                 }
             }
-            Stmt::Assign { name, value, .. } => {
+            StmtKind::Assign { name, value, .. } => {
                 expr(value, s, out);
                 if let Some(line) = s.iter().rev().find_map(|t| t.get(name)) {
                     out.insert((*line, name.clone()));
                 }
             }
-            Stmt::AssignField { obj, value, .. } => {
+            StmtKind::AssignField { obj, value, .. } => {
                 expr(obj, s, out);
                 expr(value, s, out);
             }
-            Stmt::Expr(e, _) => expr(e, s, out),
-            Stmt::For {
+            StmtKind::Expr(e, _) => expr(e, s, out),
+            StmtKind::For {
                 var,
                 from,
                 to,
@@ -589,15 +590,15 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
                 block(body, s, out);
                 s.pop();
             }
-            Stmt::ForIn { over, body, .. } => {
+            StmtKind::ForIn { over, body, .. } => {
                 expr(over, s, out);
                 block(body, s, out);
             }
-            Stmt::While { cond, body, .. } => {
+            StmtKind::While { cond, body, .. } => {
                 expr(cond, s, out);
                 block(body, s, out);
             }
-            Stmt::Func {
+            StmtKind::Func {
                 params, body, line, ..
             } => {
                 s.push(params.iter().map(|p| (p.0.clone(), *line)).collect());
@@ -608,19 +609,19 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
         }
     }
     fn expr(e: &Expr, s: &mut Names, out: &mut HashSet<(usize, String)>) {
-        match e {
-            Expr::Call { args, .. } => args.iter().for_each(|a| expr(&a.value, s, out)),
-            Expr::MethodCall { recv, args, .. } => {
+        match &e.kind {
+            ExprKind::Call { args, .. } => args.iter().for_each(|a| expr(&a.value, s, out)),
+            ExprKind::MethodCall { recv, args, .. } => {
                 expr(recv, s, out);
                 args.iter().for_each(|a| expr(&a.value, s, out));
             }
-            Expr::Index(a, b) | Expr::Binary(_, a, b) => {
+            ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) => {
                 expr(a, s, out);
                 expr(b, s, out);
             }
-            Expr::Dot(a, _) | Expr::Unary(_, a) => expr(a, s, out),
-            Expr::Ternary(a, b, c) => [a, b, c].into_iter().for_each(|x| expr(x, s, out)),
-            Expr::If(branches, o) => {
+            ExprKind::Dot(a, _) | ExprKind::Unary(_, a) => expr(a, s, out),
+            ExprKind::Ternary(a, b, c) => [a, b, c].into_iter().for_each(|x| expr(x, s, out)),
+            ExprKind::If(branches, o) => {
                 for (c, b) in branches {
                     expr(c, s, out);
                     block(b, s, out);
@@ -629,7 +630,7 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
                     block(b, s, out);
                 }
             }
-            Expr::Switch(subj, cases) => {
+            ExprKind::Switch(subj, cases) => {
                 if let Some(x) = subj {
                     expr(x, s, out);
                 }
@@ -640,8 +641,8 @@ fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
                     block(b, s, out);
                 }
             }
-            Expr::Loop(l) => stmt(l, s, out),
-            Expr::Tuple(xs) => xs.iter().for_each(|x| expr(x, s, out)),
+            ExprKind::Loop(l) => stmt(l, s, out),
+            ExprKind::Tuple(xs) => xs.iter().for_each(|x| expr(x, s, out)),
             _ => {}
         }
     }
@@ -713,6 +714,8 @@ struct Cx {
     /// coloured by that variable gets the palette (`color = zoneColor`).
     palettes: HashMap<Var, Vec<u32>>,
     line: usize,
+    /// Where the statement or expression being compiled starts, for errors.
+    pos: ast::Span,
     // declarations
     kind: Option<Kind>,
     title: String,
@@ -794,6 +797,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         input_qualified: HashSet::new(),
         palettes: HashMap::new(),
         line: 0,
+        pos: ast::Span::default(),
         kind: None,
         title: String::new(),
         short: String::new(),
@@ -829,8 +833,11 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
     for (k, s) in prog.iter().enumerate() {
         cx.root_at = k;
         cx.at_flow = !matches!(
-            s,
-            Stmt::Func { .. } | Stmt::Type { .. } | Stmt::Enum { .. } | Stmt::Import { .. }
+            &s.kind,
+            StmtKind::Func { .. }
+                | StmtKind::Type { .. }
+                | StmtKind::Enum { .. }
+                | StmtKind::Import { .. }
         );
         root.extend(cx.block(std::slice::from_ref(s))?);
     }
@@ -1146,14 +1153,14 @@ fn is_input_call(callee: &str) -> bool {
 }
 
 fn has_input_call(e: &Expr) -> bool {
-    match e {
-        Expr::Call { callee, args } => {
+    match &e.kind {
+        ExprKind::Call { callee, args } => {
             is_input_call(callee) || args.iter().any(|a| has_input_call(&a.value))
         }
-        Expr::Unary(_, x) | Expr::Dot(x, _) => has_input_call(x),
-        Expr::Binary(_, a, b) | Expr::Index(a, b) => has_input_call(a) || has_input_call(b),
-        Expr::Ternary(c, a, b) => has_input_call(c) || has_input_call(a) || has_input_call(b),
-        Expr::MethodCall { recv, args, .. } => {
+        ExprKind::Unary(_, x) | ExprKind::Dot(x, _) => has_input_call(x),
+        ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) => has_input_call(a) || has_input_call(b),
+        ExprKind::Ternary(c, a, b) => has_input_call(c) || has_input_call(a) || has_input_call(b),
+        ExprKind::MethodCall { recv, args, .. } => {
             has_input_call(recv) || args.iter().any(|a| has_input_call(&a.value))
         }
         _ => false,
@@ -1426,28 +1433,38 @@ fn const_of(e: &E) -> Option<V> {
 
 /// Whether an expression could be a constant: no calls but pure ones.
 fn constant_like(e: &Expr) -> bool {
-    match e {
-        Expr::Call { callee, args } => {
+    match &e.kind {
+        ExprKind::Call { callee, args } => {
             natives::lookup(callee).is_some_and(|d| d.pure)
                 && args.iter().all(|a| constant_like(&a.value))
         }
-        Expr::Unary(_, a) => constant_like(a),
-        Expr::Binary(_, a, b) => constant_like(a) && constant_like(b),
-        Expr::Ternary(a, b, c) => [a, b, c].into_iter().all(|x| constant_like(x)),
-        Expr::Int(_)
-        | Expr::Float(_)
-        | Expr::Str(_)
-        | Expr::Bool(_)
-        | Expr::Color(_)
-        | Expr::Na
-        | Expr::Name(_) => true,
+        ExprKind::Unary(_, a) => constant_like(a),
+        ExprKind::Binary(_, a, b) => constant_like(a) && constant_like(b),
+        ExprKind::Ternary(a, b, c) => [a, b, c].into_iter().all(|x| constant_like(x)),
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Color(_)
+        | ExprKind::Na
+        | ExprKind::Name(_) => true,
         _ => false,
     }
 }
 
 impl Cx {
+    /// Returns an error `msg` at the expression or statement being compiled.
     fn err(&self, msg: impl Into<String>) -> Error {
-        Error::at(self.line, msg)
+        if self.pos.line as usize == self.line && self.line > 0 {
+            Error::at_span(self.pos, msg)
+        } else {
+            Error::at(self.line, msg)
+        }
+    }
+
+    /// Returns the synthesized expression `kind` at the current position.
+    fn node(&self, kind: ExprKind) -> Expr {
+        Expr::new(kind, self.pos)
     }
 
     fn depth(&self) -> usize {
@@ -1546,18 +1563,23 @@ impl Cx {
     fn block(&mut self, b: &[Stmt]) -> R<Block> {
         let mut out = Vec::with_capacity(b.len());
         for s in b {
-            let line = match s {
-                Stmt::Decl { line, .. }
-                | Stmt::Assign { line, .. }
-                | Stmt::AssignField { line, .. }
-                | Stmt::Expr(_, line)
-                | Stmt::For { line, .. }
-                | Stmt::ForIn { line, .. }
-                | Stmt::While { line, .. } => *line,
+            let line = match &s.kind {
+                StmtKind::Decl { line, .. }
+                | StmtKind::Assign { line, .. }
+                | StmtKind::AssignField { line, .. }
+                | StmtKind::Expr(_, line)
+                | StmtKind::For { line, .. }
+                | StmtKind::ForIn { line, .. }
+                | StmtKind::While { line, .. } => *line,
                 _ => self.line,
             };
             if let Some(st) = self.stmt(s)? {
-                out.push((line as u32, st));
+                let col = if s.span.line as usize == line {
+                    s.span.col
+                } else {
+                    0
+                };
+                out.push((ast::Span::new(line as u32, col), st));
             }
         }
         Ok(out)
@@ -1573,9 +1595,21 @@ impl Cx {
         r
     }
 
+    /// Compiles statement `s`, keeping its position for errors.
     fn stmt(&mut self, s: &Stmt) -> R<Option<S>> {
-        match s {
-            Stmt::Decl {
+        let saved = self.pos;
+        self.pos = s.span;
+        let r = self.stmt_kind(s);
+        if r.is_ok() {
+            self.pos = saved;
+        }
+        r
+    }
+
+    /// Compiles statement `s` (see [`Cx::stmt`]).
+    fn stmt_kind(&mut self, s: &Stmt) -> R<Option<S>> {
+        match &s.kind {
+            StmtKind::Decl {
                 persist,
                 names,
                 ty,
@@ -1587,7 +1621,7 @@ impl Cx {
                 self.decl(*persist, names, ty.as_deref(), value, *chart_qualified)
                     .map(Some)
             }
-            Stmt::Assign {
+            StmtKind::Assign {
                 name,
                 op,
                 value,
@@ -1617,7 +1651,7 @@ impl Cx {
                     ))),
                 }
             }
-            Stmt::AssignField {
+            StmtKind::AssignField {
                 obj,
                 field,
                 op,
@@ -1631,16 +1665,16 @@ impl Cx {
                 let op = if *op == ":=" { None } else { Bin::of(op) };
                 Ok(Some(S::SetField(o, Arc::from(field.as_str()), op, e)))
             }
-            Stmt::Expr(e, line) => {
+            StmtKind::Expr(e, line) => {
                 self.line = *line;
-                if let Expr::Call { callee, args } = e
+                if let ExprKind::Call { callee, args } = &e.kind
                     && let Some(st) = self.output_call(callee, args)?
                 {
                     return Ok(st);
                 }
                 Ok(Some(S::Expr(self.expr(e)?)))
             }
-            Stmt::For {
+            StmtKind::For {
                 var,
                 from,
                 to,
@@ -1668,7 +1702,7 @@ impl Cx {
                     body: body?,
                 }))
             }
-            Stmt::ForIn {
+            StmtKind::ForIn {
                 idx,
                 var,
                 over,
@@ -1702,15 +1736,15 @@ impl Cx {
                     body: body?,
                 }))
             }
-            Stmt::While { cond, body, line } => {
+            StmtKind::While { cond, body, line } => {
                 self.line = *line;
                 let cond = self.expr(cond)?;
                 let body = self.local_block(body)?;
                 Ok(Some(S::While { cond, body }))
             }
-            Stmt::Break => Ok(Some(S::Break)),
-            Stmt::Continue => Ok(Some(S::Continue)),
-            Stmt::Func {
+            StmtKind::Break => Ok(Some(S::Break)),
+            StmtKind::Continue => Ok(Some(S::Continue)),
+            StmtKind::Func {
                 name,
                 params,
                 body,
@@ -1721,7 +1755,7 @@ impl Cx {
                 self.func(name, params, body, *method)?;
                 Ok(None)
             }
-            Stmt::Type { name, fields, line } => {
+            StmtKind::Type { name, fields, line } => {
                 self.line = *line;
                 for field in fields {
                     if let Some(e) = &field.default {
@@ -1746,7 +1780,7 @@ impl Cx {
                 );
                 Ok(None)
             }
-            Stmt::Enum {
+            StmtKind::Enum {
                 name,
                 members,
                 line,
@@ -1763,7 +1797,7 @@ impl Cx {
                 self.enums.insert(name.clone(), members.clone());
                 Ok(None)
             }
-            Stmt::Import { path, alias, line } => {
+            StmtKind::Import { path, alias, line } => {
                 self.line = *line;
                 self.import(path, alias)?;
                 Ok(None)
@@ -1809,8 +1843,8 @@ impl Cx {
         let saved_mutable = std::mem::replace(&mut self.mutable, Rc::new(reassigned(&ast)));
         let r = (|| {
             for s in &ast {
-                match s {
-                    Stmt::Func {
+                match &s.kind {
+                    StmtKind::Func {
                         name: f,
                         params,
                         body,
@@ -1825,24 +1859,25 @@ impl Cx {
                         };
                         self.func(&full, params, body, *method)?;
                     }
-                    Stmt::Type { name: t, .. } | Stmt::Enum { name: t, .. } => {
+                    StmtKind::Type { name: t, .. } | StmtKind::Enum { name: t, .. } => {
                         // Registered under the alias.
-                        let renamed = match s.clone() {
-                            Stmt::Type { fields, line, .. } => Stmt::Type {
+                        let kind = match &s.kind {
+                            StmtKind::Type { fields, line, .. } => StmtKind::Type {
                                 name: format!("{alias}.{t}"),
-                                fields,
-                                line,
+                                fields: fields.clone(),
+                                line: *line,
                             },
-                            Stmt::Enum { members, line, .. } => Stmt::Enum {
+                            StmtKind::Enum { members, line, .. } => StmtKind::Enum {
                                 name: format!("{alias}.{t}"),
-                                members,
-                                line,
+                                members: members.clone(),
+                                line: *line,
                             },
                             _ => unreachable!(),
                         };
+                        let renamed = Stmt { kind, ..s.clone() };
                         self.stmt(&renamed)?;
                     }
-                    Stmt::Import {
+                    StmtKind::Import {
                         path,
                         alias: a,
                         line,
@@ -1851,7 +1886,7 @@ impl Cx {
                         self.import(path, a)?;
                     }
                     // Its constants, for its functions and (exported) for us.
-                    Stmt::Decl {
+                    StmtKind::Decl {
                         persist: Persist::No,
                         names,
                         value,
@@ -1914,7 +1949,7 @@ impl Cx {
     ) -> R<S> {
         // Outputs that return a handle: p = plot(...), h = hline(...).
         if names.len() == 1
-            && let Expr::Call { callee, args } = value
+            && let ExprKind::Call { callee, args } = &value.kind
             && matches!(callee.as_str(), "plot" | "hline")
         {
             let st = self.output_call(callee, args)?;
@@ -1929,7 +1964,7 @@ impl Cx {
         }
         // Other outputs give nothing to keep.
         if names.len() == 1
-            && let Expr::Call { callee, args } = value
+            && let ExprKind::Call { callee, args } = &value.kind
             && matches!(
                 callee.as_str(),
                 "plotshape"
@@ -1954,7 +1989,7 @@ impl Cx {
             && let [input] = added
         {
             input.infer_title(name);
-        } else if let (Expr::Tuple(items), E::Tuple(values)) = (value, &e)
+        } else if let (ExprKind::Tuple(items), E::Tuple(values)) = (&value.kind, &e)
             && names.len() == items.len()
         {
             for ((name, item), compiled) in names.iter().zip(items).zip(values) {
@@ -2106,35 +2141,37 @@ impl Cx {
 
     /// The type of an expression, when it's plain from the source.
     fn infer(&self, e: &Expr) -> Option<String> {
-        let t = match e {
-            Expr::Int(_) => "int",
-            Expr::Float(_) => "float",
-            Expr::Str(_) => "string",
-            Expr::Bool(_) => "bool",
-            Expr::Color(_) => "color",
-            Expr::Na => "na",
-            Expr::Unary("not", _) => "bool",
-            Expr::Unary(_, x) => return self.infer(x),
-            Expr::Binary("==" | "!=" | "<" | ">" | "<=" | ">=" | "and" | "or", ..) => "bool",
-            Expr::Binary(op, a, b) => match (self.infer(a)?.as_str(), self.infer(b)?.as_str()) {
-                ("string", _) | (_, "string") if *op == "+" => "string",
-                ("int", "int") if *op != "/" => "int",
-                ("int" | "float", "int" | "float") => "float",
-                _ => return None,
-            },
-            Expr::Ternary(_, a, b) => match (self.infer(a)?, self.infer(b)?) {
+        let t = match &e.kind {
+            ExprKind::Int(_) => "int",
+            ExprKind::Float(_) => "float",
+            ExprKind::Str(_) => "string",
+            ExprKind::Bool(_) => "bool",
+            ExprKind::Color(_) => "color",
+            ExprKind::Na => "na",
+            ExprKind::Unary("not", _) => "bool",
+            ExprKind::Unary(_, x) => return self.infer(x),
+            ExprKind::Binary("==" | "!=" | "<" | ">" | "<=" | ">=" | "and" | "or", ..) => "bool",
+            ExprKind::Binary(op, a, b) => {
+                match (self.infer(a)?.as_str(), self.infer(b)?.as_str()) {
+                    ("string", _) | (_, "string") if *op == "+" => "string",
+                    ("int", "int") if *op != "/" => "int",
+                    ("int" | "float", "int" | "float") => "float",
+                    _ => return None,
+                }
+            }
+            ExprKind::Ternary(_, a, b) => match (self.infer(a)?, self.infer(b)?) {
                 (a, b) if a == b || b == "na" => return Some(a),
                 (a, b) if a == "na" => return Some(b),
                 (a, b) if (a == "int" || a == "float") && (b == "int" || b == "float") => "float",
                 _ => return None,
             },
-            Expr::Index(x, _) => return self.infer(x),
-            Expr::Name(n) => {
+            ExprKind::Index(x, _) => return self.infer(x),
+            ExprKind::Name(n) => {
                 // obj.field.field
                 if let Some((obj, f)) = n.rsplit_once('.')
                     && self.lookup(n.split('.').next().unwrap_or(n)).is_some()
                 {
-                    let t = self.infer(&Expr::Name(obj.to_string()))?;
+                    let t = self.infer(&self.node(ExprKind::Name(obj.to_string())))?;
                     return self.field_type(&t, f);
                 }
                 if let Some(b) = self.lookup(n) {
@@ -2167,7 +2204,7 @@ impl Cx {
                     },
                 }
             }
-            Expr::Call { callee, args } => {
+            ExprKind::Call { callee, args } => {
                 let (name, generic) = match callee.split_once('<') {
                     Some((n, g)) => (n, g.strip_suffix('>')),
                     None => (callee.as_str(), None),
@@ -2181,7 +2218,7 @@ impl Cx {
                     && natives::lookup(name).is_none()
                     && self.lookup(obj.split('.').next().unwrap_or(obj)).is_some()
                 {
-                    let t = self.infer(&Expr::Name(obj.to_string()))?;
+                    let t = self.infer(&self.node(ExprKind::Name(obj.to_string())))?;
                     return self.method_type(&t, m);
                 }
                 if let Some((fam @ ("array" | "map" | "matrix"), m)) = name.split_once('.')
@@ -2254,8 +2291,8 @@ impl Cx {
                     _ => return None,
                 }
             }
-            Expr::Dot(obj, f) => return self.field_type(&self.infer(obj)?, f),
-            Expr::MethodCall { recv, name, .. } => {
+            ExprKind::Dot(obj, f) => return self.field_type(&self.infer(obj)?, f),
+            ExprKind::MethodCall { recv, name, .. } => {
                 return self.method_type(&self.infer(recv)?, name);
             }
             _ => return None,
@@ -2332,14 +2369,14 @@ impl Cx {
     fn is_input_qualified(&self, e: &Expr) -> bool {
         let qualified = |e: &Expr| self.is_input_qualified(e);
         let bool_arg = |e: &Expr| self.version < 6 || self.infer(e).is_none_or(|t| t == "bool");
-        match e {
-            Expr::Int(_)
-            | Expr::Float(_)
-            | Expr::Str(_)
-            | Expr::Bool(_)
-            | Expr::Color(_)
-            | Expr::Na => true,
-            Expr::Name(n) => match self.lookup(n) {
+        match &e.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Color(_)
+            | ExprKind::Na => true,
+            ExprKind::Name(n) => match self.lookup(n) {
                 Some(Bind::Slot { depth, slot }) => {
                     self.input_qualified.contains(&(self.uids[depth], slot))
                 }
@@ -2357,7 +2394,7 @@ impl Cx {
                         })
                 }
             },
-            Expr::Call { callee, args } => {
+            ExprKind::Call { callee, args } => {
                 !self
                     .fnames
                     .contains_key(&self.in_lib(callee, |cx, n| cx.fnames.contains_key(n)))
@@ -2365,20 +2402,20 @@ impl Cx {
                         || natives::lookup(callee).is_some_and(|f| f.pure))
                     && args.iter().all(|a| qualified(&a.value))
             }
-            Expr::Unary("not", x) => bool_arg(x) && qualified(x),
-            Expr::Unary(_, x) => qualified(x),
-            Expr::Binary("and" | "or", a, b) => {
+            ExprKind::Unary("not", x) => bool_arg(x) && qualified(x),
+            ExprKind::Unary(_, x) => qualified(x),
+            ExprKind::Binary("and" | "or", a, b) => {
                 bool_arg(a) && bool_arg(b) && qualified(a) && qualified(b)
             }
-            Expr::Binary(_, a, b) => qualified(a) && qualified(b),
-            Expr::Ternary(c, a, b) => {
+            ExprKind::Binary(_, a, b) => qualified(a) && qualified(b),
+            ExprKind::Ternary(c, a, b) => {
                 let compatible = match (self.infer(a).as_deref(), self.infer(b).as_deref()) {
                     (Some(a), Some(b)) if a == "bool" || b == "bool" => a == b,
                     _ => true,
                 };
                 compatible && bool_arg(c) && qualified(c) && qualified(a) && qualified(b)
             }
-            Expr::Tuple(items) => items.iter().all(qualified),
+            ExprKind::Tuple(items) => items.iter().all(qualified),
             _ => false,
         }
     }
@@ -2610,7 +2647,10 @@ impl Cx {
             .enumerate()
             .map(|(k, p)| match args.get(k).copied().flatten() {
                 Some(e) => (Rc::new(e.clone()), here.clone()),
-                None => (Rc::new(p.1.clone().unwrap_or(Expr::Na)), globals.clone()),
+                None => (
+                    Rc::new(p.1.clone().unwrap_or_else(|| self.node(ExprKind::Na))),
+                    globals.clone(),
+                ),
             })
             .collect();
         self.instance(f, &args)
@@ -2628,18 +2668,30 @@ impl Cx {
 
     // -------------------------------------------------------- expressions
 
+    /// Compiles expression `e`; an error keeps the innermost position.
     fn expr(&mut self, e: &Expr) -> R<E> {
-        Ok(match e {
-            Expr::Int(i) => E::K(V::Int(*i)),
-            Expr::Float(f) => E::K(V::Float(*f)),
-            Expr::Str(s) => E::K(V::str(s.as_str())),
-            Expr::Bool(b) => E::K(V::Bool(*b)),
-            Expr::Color(c) => E::K(V::Color(*c)),
-            Expr::Na => E::K(V::Na),
-            Expr::Name(n) => self.name(n)?,
-            Expr::Call { callee, args } => self.call(callee, args)?,
-            Expr::Index(target, idx) => self.index(target, idx)?,
-            Expr::Unary(op, x) => {
+        let saved = self.pos;
+        self.pos = e.span;
+        let r = self.expr_kind(e);
+        if r.is_ok() {
+            self.pos = saved;
+        }
+        r
+    }
+
+    /// Compiles expression `e` (see [`Cx::expr`]).
+    fn expr_kind(&mut self, e: &Expr) -> R<E> {
+        Ok(match &e.kind {
+            ExprKind::Int(i) => E::K(V::Int(*i)),
+            ExprKind::Float(f) => E::K(V::Float(*f)),
+            ExprKind::Str(s) => E::K(V::str(s.as_str())),
+            ExprKind::Bool(b) => E::K(V::Bool(*b)),
+            ExprKind::Color(c) => E::K(V::Color(*c)),
+            ExprKind::Na => E::K(V::Na),
+            ExprKind::Name(n) => self.name(n)?,
+            ExprKind::Call { callee, args } => self.call(callee, args)?,
+            ExprKind::Index(target, idx) => self.index(target, idx)?,
+            ExprKind::Unary(op, x) => {
                 let x = self.expr(x)?;
                 let neg = *op == "-";
                 if let E::K(v) = &x {
@@ -2655,7 +2707,7 @@ impl Cx {
                     E::Not(Box::new(x))
                 }
             }
-            Expr::Binary(op, a, b) => {
+            ExprKind::Binary(op, a, b) => {
                 let (a, b) = (self.expr(a)?, self.expr(b)?);
                 let lazy = self.version >= 6;
                 match *op {
@@ -2680,7 +2732,7 @@ impl Cx {
                     }
                 }
             }
-            Expr::Ternary(c, a, b) => {
+            ExprKind::Ternary(c, a, b) => {
                 let c = self.expr(c)?;
                 let (a, b) = (self.expr(a)?, self.expr(b)?);
                 if let E::K(v) = &c {
@@ -2692,7 +2744,7 @@ impl Cx {
                 }
                 E::Tern(Box::new(c), Box::new(a), Box::new(b))
             }
-            Expr::If(branches, otherwise) => {
+            ExprKind::If(branches, otherwise) => {
                 let mut bs = Vec::new();
                 for (c, b) in branches {
                     let c = self.expr(c)?;
@@ -2704,7 +2756,7 @@ impl Cx {
                     .transpose()?;
                 E::If(bs, o)
             }
-            Expr::Switch(subject, cases) => {
+            ExprKind::Switch(subject, cases) => {
                 let subj = subject
                     .as_ref()
                     .map(|s| self.expr(s))
@@ -2717,17 +2769,19 @@ impl Cx {
                 }
                 E::Switch(subj, cs)
             }
-            Expr::Loop(l) => match self.stmt(l)? {
+            ExprKind::Loop(l) => match self.stmt(l)? {
                 Some(s) => E::Loop(Box::new(s)),
                 None => E::K(V::Na),
             },
-            Expr::Tuple(items) => E::Tuple(items.iter().map(|x| self.expr(x)).collect::<R<_>>()?),
-            Expr::Dot(obj, field) => {
+            ExprKind::Tuple(items) => {
+                E::Tuple(items.iter().map(|x| self.expr(x)).collect::<R<_>>()?)
+            }
+            ExprKind::Dot(obj, field) => {
                 let o = self.expr(obj)?;
                 self.check_field(field)?;
                 E::Get(Box::new(o), Arc::from(field.as_str()))
             }
-            Expr::MethodCall { recv, name, args } => self.method(recv, name, args)?,
+            ExprKind::MethodCall { recv, name, args } => self.method(recv, name, args)?,
         })
     }
 
@@ -2850,7 +2904,7 @@ impl Cx {
 
     fn prelude(&mut self, line: usize, s: S) {
         if let Some(sec) = self.secs.last_mut() {
-            sec.prelude.push((line as u32, s));
+            sec.prelude.push((ast::Span::new(line as u32, 0), s));
         }
     }
 
@@ -2986,7 +3040,7 @@ impl Cx {
             },
             _ => DYN_HIST,
         };
-        if let Expr::Name(name) = target {
+        if let ExprKind::Name(name) = &target.kind {
             match self.lookup_at(name) {
                 Some((Bind::Slot { depth, slot }, k)) => {
                     // An input.source variable reads bar history directly.
@@ -3107,7 +3161,7 @@ impl Cx {
                     || natives::lookup(obj).is_some_and(|d| d.var)
                     || constant_in(self.version, obj).is_some());
             if var || built_in {
-                return self.method(&Expr::Name(obj.to_string()), m, args);
+                return self.method(&self.node(ExprKind::Name(obj.to_string())), m, args);
             }
             // Type.copy(obj)
             if m == "copy" && self.type_id(obj).is_some() && args.len() == 1 {
@@ -3160,17 +3214,17 @@ impl Cx {
         if self.version < 5 {
             match (callee, args) {
                 ("iff", [c, a, b]) => {
-                    return self.expr(&Expr::Ternary(
+                    return self.expr(&self.node(ExprKind::Ternary(
                         Box::new(c.value.clone()),
                         Box::new(a.value.clone()),
                         Box::new(b.value.clone()),
-                    ));
+                    )));
                 }
                 ("offset", [x, k]) => {
-                    return self.expr(&Expr::Index(
+                    return self.expr(&self.node(ExprKind::Index(
                         Box::new(x.value.clone()),
                         Box::new(k.value.clone()),
-                    ));
+                    )));
                 }
                 _ => {}
             }
@@ -3648,8 +3702,11 @@ impl Cx {
             // set it again so a request in a late statement is not mistaken for
             // one inside a function declaration (which has no flow position).
             self.at_flow = !matches!(
-                &self.ast[l.at],
-                Stmt::Func { .. } | Stmt::Type { .. } | Stmt::Enum { .. } | Stmt::Import { .. }
+                &self.ast[l.at].kind,
+                StmtKind::Func { .. }
+                    | StmtKind::Type { .. }
+                    | StmtKind::Enum { .. }
+                    | StmtKind::Import { .. }
             );
             self.frames = vec![Layout::default(); l.uids.len()];
             self.uids = l.uids;
@@ -3688,7 +3745,7 @@ impl Cx {
             .needed(self.root_at, names)
             .into_iter()
             .filter(|k| {
-                !matches!(&ast[*k], Stmt::Decl { value: Expr::Call { callee, .. }, .. } if callee == "plot" || callee == "hline")
+                !matches!(&ast[*k].kind, StmtKind::Decl { value: Expr { kind: ExprKind::Call { callee, .. }, .. }, .. } if callee == "plot" || callee == "hline")
             })
             .partition(|k| *k < self.root_at);
         let get = |ks: Vec<usize>| ks.into_iter().map(|k| ast[k].clone()).collect();
@@ -3769,7 +3826,7 @@ impl Cx {
             }
             out.extend(compiled);
             // From here on the script's variable is this one.
-            if let Stmt::Decl { names, line, .. } = s {
+            if let StmtKind::Decl { names, line, .. } = &s.kind {
                 for n in names {
                     let Some(g) = self.root_slots.get(&(*line, n.clone())).copied() else {
                         continue;
@@ -3829,7 +3886,10 @@ impl Cx {
             args.get(2),
             Some(Arg {
                 name: None,
-                value: Expr::Tuple(_)
+                value: Expr {
+                    kind: ExprKind::Tuple(_),
+                    ..
+                }
             })
         ) || args.iter().any(|a| a.name.as_deref() == Some("options"));
         let params: &[&str] = match callee {
@@ -3900,14 +3960,14 @@ impl Cx {
         // input.source's default is a bar field.
         let defval_expr =
             b[0].ok_or_else(|| self.err(format!("{callee}() needs a default value.")))?;
-        let options: Vec<V> = match arg("options") {
-            Some(Expr::Tuple(items)) => {
+        let options: Vec<V> = match arg("options").map(|e| &e.kind) {
+            Some(ExprKind::Tuple(items)) => {
                 if callee == "input.enum"
-                    && let Expr::Name(default) = defval_expr
+                    && let ExprKind::Name(default) = &defval_expr.kind
                     && let Some((en, _)) = default.rsplit_once('.')
                     && (!items
                         .iter()
-                        .all(|e| matches!(e, Expr::Name(n) if n.rsplit_once('.').is_some_and(|(ty, _)| ty == en)))
+                        .all(|e| matches!(&e.kind, ExprKind::Name(n) if n.rsplit_once('.').is_some_and(|(ty, _)| ty == en)))
                         || !items.contains(defval_expr))
                 {
                     return Err(self.err("Input options must contain the default member and belong to its enum."));
@@ -3929,8 +3989,8 @@ impl Cx {
             None => Vec::new(),
         };
         let options = if callee == "input.enum" {
-            let en = match defval_expr {
-                Expr::Name(n) => n.rsplit_once('.').map(|(e, _)| e.to_string()),
+            let en = match &defval_expr.kind {
+                ExprKind::Name(n) => n.rsplit_once('.').map(|(e, _)| e.to_string()),
                 _ => None,
             }
             .filter(|e| self.enums.contains_key(e))
@@ -3948,8 +4008,8 @@ impl Cx {
         } else {
             options
         };
-        let src_default = match defval_expr {
-            Expr::Name(n) if Field::by_name(n).is_some() => Some(n.clone()),
+        let src_default = match &defval_expr.kind {
+            ExprKind::Name(n) if Field::by_name(n).is_some() => Some(n.clone()),
             _ => None,
         };
         let is_source = callee == "input.source" || (callee == "input" && src_default.is_some());
@@ -4372,8 +4432,10 @@ impl Cx {
                 "title" => self.title = v.as_str().unwrap_or("").to_string(),
                 "shorttitle" => self.short = v.as_str().unwrap_or("").to_string(),
                 "overlay" => self.overlay = v.truthy(),
-                "format" => fmt = Some(Expr::Str(v.as_str().unwrap_or("").to_string())),
-                "precision" => precision = Some(Expr::Int(v.i().unwrap_or(2))),
+                "format" => {
+                    fmt = Some(self.node(ExprKind::Str(v.as_str().unwrap_or("").to_string())))
+                }
+                "precision" => precision = Some(self.node(ExprKind::Int(v.i().unwrap_or(2)))),
                 "max_lines_count" => self.limits[1] = v.i_or(50).clamp(1, 500) as usize,
                 "max_labels_count" => self.limits[0] = v.i_or(50).clamp(1, 500) as usize,
                 "max_boxes_count" => self.limits[2] = v.i_or(50).clamp(1, 500) as usize,
@@ -4786,19 +4848,19 @@ impl Cx {
     }
 
     fn on_chart(&mut self, e: &Expr) -> R<bool> {
-        Ok(match e {
+        Ok(match &e.kind {
             // display.pane + display.data_window
-            Expr::Binary("+", a, b) => self.on_chart(a)? || self.on_chart(b)?,
+            ExprKind::Binary("+", a, b) => self.on_chart(a)? || self.on_chart(b)?,
             // display.all - display.status_line
-            Expr::Binary("-", a, b) => self.on_chart(a)? && !self.on_chart(b)?,
-            Expr::Ternary(c, a, b) => {
+            ExprKind::Binary("-", a, b) => self.on_chart(a)? && !self.on_chart(b)?,
+            ExprKind::Ternary(c, a, b) => {
                 let c = self.expr(c)?;
                 match self.eval_default(&c) {
                     Some(v) if !v.truthy() => self.on_chart(b)?,
                     _ => self.on_chart(a)?,
                 }
             }
-            e => {
+            _ => {
                 let e = self.expr(e)?;
                 match self.eval_default(&e) {
                     Some(V::Display(mask)) => mask.contains(Display::PANE),
@@ -5248,7 +5310,7 @@ impl Cx {
             || named("top_value")
             || (plain(4).is_some() && plain(5).is_some() && {
                 // fill(p1, p2, 100, 70, color.red, color.blue)
-                !matches!(plain(5).map(|a| &a.value), Some(Expr::Bool(_)))
+                !matches!(plain(5).map(|a| &a.value.kind), Some(ExprKind::Bool(_)))
                     && plain(2).is_some_and(|a| self.infer(&a.value).is_none_or(|t| t != "color"))
             });
         let params: &[&str] = if gradient {
@@ -5291,12 +5353,12 @@ impl Cx {
         let b = bind("fill", params, &args, self.line)?;
         let mut before = Vec::new();
         let mut handle = |cx: &mut Cx, e: Option<&Expr>| -> R<Bind> {
-            match e {
-                Some(Expr::Name(n)) => match cx.lookup(n) {
+            match e.map(|e| &e.kind) {
+                Some(ExprKind::Name(n)) => match cx.lookup(n) {
                     Some(b @ (Bind::Plot(_) | Bind::HLine(_))) => Ok(b),
                     _ => Err(cx.err(format!("fill() takes plots or hlines; \"{n}\" isn't one."))),
                 },
-                Some(Expr::Call { callee, args }) if callee == "plot" || callee == "hline" => {
+                Some(ExprKind::Call { callee, args }) if callee == "plot" || callee == "hline" => {
                     before.extend(cx.output_call(callee, args)?.flatten());
                     Ok(if callee == "plot" {
                         Bind::Plot((cx.plots.len() - 1) as u16)

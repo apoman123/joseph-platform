@@ -11,6 +11,7 @@
 //! documentation.
 
 use crate::Error;
+use crate::ast::Span;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
@@ -23,10 +24,15 @@ pub enum Tok {
     Op(&'static str),
 }
 
+/// A logical line: one statement, possibly wrapped over physical lines.
 #[derive(Clone, Debug)]
 pub struct Line {
+    /// Indentation level (four spaces or one tab each).
     pub indent: usize,
+    /// The tokens.
     pub toks: Vec<Tok>,
+    /// Where each token starts, parallel to `toks`.
+    pub spans: Vec<Span>,
     /// 1-based source line where the statement starts.
     pub line: usize,
 }
@@ -36,7 +42,8 @@ const OPS: [&str; 30] = [
     "/", "%", "?", ":", ",", "(", ")", "[", "]", ".", "!", "{", "}",
 ];
 
-fn lex_line(s: &str, line: usize) -> Result<Vec<Tok>, Error> {
+/// Returns the tokens of physical line `line`, text `s`, with their spans.
+fn lex_line(s: &str, line: usize) -> Result<Vec<(Tok, Span)>, Error> {
     let c: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -49,6 +56,8 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<Tok>, Error> {
         if ch == '/' && c.get(i + 1) == Some(&'/') {
             break;
         }
+        let at = Span::new(line as u32, i as u32 + 1);
+        let err = |msg: String| Error::at_col(line, i + 1, msg);
         if ch == '"' || ch == '\'' {
             let mut j = i + 1;
             let mut text = String::new();
@@ -66,9 +75,9 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<Tok>, Error> {
                 j += 1;
             }
             if j >= c.len() {
-                return Err(Error::at(line, "This string isn't closed."));
+                return Err(err("This string isn't closed.".into()));
             }
-            out.push(Tok::Str(text));
+            out.push((Tok::Str(text), at));
             i = j + 1;
             continue;
         }
@@ -82,14 +91,13 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<Tok>, Error> {
                 6 => u32::from_str_radix(&hex, 16).map(|v| (v << 8) | 0xFF),
                 8 => u32::from_str_radix(&hex, 16),
                 _ => {
-                    return Err(Error::at(
-                        line,
-                        format!("\"#{hex}\" isn't a colour (use #RRGGBB or #RRGGBBAA)."),
-                    ));
+                    return Err(err(format!(
+                        "\"#{hex}\" isn't a colour (use #RRGGBB or #RRGGBBAA)."
+                    )));
                 }
             }
-            .map_err(|_| Error::at(line, "Bad colour."))?;
-            out.push(Tok::Color(v));
+            .map_err(|_| err("Bad colour.".into()))?;
+            out.push((Tok::Color(v), at));
             i = j;
             continue;
         }
@@ -114,18 +122,24 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<Tok>, Error> {
             }
             let text: String = c[i..j].iter().filter(|x| **x != '_').collect();
             if float {
-                out.push(Tok::Float(
-                    text.parse()
-                        .map_err(|_| Error::at(line, format!("Bad number {text}.")))?,
+                out.push((
+                    Tok::Float(
+                        text.parse()
+                            .map_err(|_| err(format!("Bad number {text}.")))?,
+                    ),
+                    at,
                 ));
             } else {
                 // Too big for an int: as near as a float gets.
                 match text.parse::<i64>() {
-                    Ok(v) => out.push(Tok::Int(v)),
-                    Err(_) => out
-                        .push(Tok::Float(text.parse().map_err(|_| {
-                            Error::at(line, format!("Bad number {text}."))
-                        })?)),
+                    Ok(v) => out.push((Tok::Int(v), at)),
+                    Err(_) => out.push((
+                        Tok::Float(
+                            text.parse()
+                                .map_err(|_| err(format!("Bad number {text}.")))?,
+                        ),
+                        at,
+                    )),
                 }
             }
             i = j;
@@ -136,17 +150,17 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<Tok>, Error> {
             while j < c.len() && (c[j].is_alphanumeric() || c[j] == '_') {
                 j += 1;
             }
-            out.push(Tok::Ident(c[i..j].iter().collect()));
+            out.push((Tok::Ident(c[i..j].iter().collect()), at));
             i = j;
             continue;
         }
         let rest: String = c[i..c.len().min(i + 2)].iter().collect();
         match OPS.iter().find(|op| rest.starts_with(**op)) {
             Some(op) => {
-                out.push(Tok::Op(op));
+                out.push((Tok::Op(op), at));
                 i += op.len();
             }
-            None => return Err(Error::at(line, format!("Unexpected character '{ch}'."))),
+            None => return Err(err(format!("Unexpected character '{ch}'."))),
         }
     }
     Ok(out)
@@ -228,7 +242,8 @@ pub fn lines(src: &str) -> Result<Vec<Line>, Error> {
         }
         let expanded = raw.replace('\t', "    ");
         let spaces = expanded.len() - expanded.trim_start().len();
-        let toks = lex_line(&expanded, line_no)?;
+        let (toks, spans): (Vec<Tok>, Vec<Span>) =
+            lex_line(&expanded, line_no)?.into_iter().unzip();
         if toks.is_empty() {
             continue;
         }
@@ -237,6 +252,7 @@ pub fn lines(src: &str) -> Result<Vec<Line>, Error> {
         let cont = open || (spaces % 4 != 0 && !out.is_empty());
         if cont && let Some(prev) = out.last_mut() {
             prev.toks.extend(toks);
+            prev.spans.extend(spans);
             open = depth(&prev.toks) > 0 || ends_open(&prev.toks);
             continue;
         }
@@ -244,6 +260,7 @@ pub fn lines(src: &str) -> Result<Vec<Line>, Error> {
         out.push(Line {
             indent: spaces / 4,
             toks,
+            spans,
             line: line_no,
         });
     }
@@ -277,5 +294,16 @@ mod tests {
         let ls = lines("s = \"a long\n  text\" // c\nx = 1").unwrap();
         assert_eq!(ls[0].toks[2], Tok::Str("a longtext".into()));
         assert_eq!(ls[1].line, 3);
+    }
+
+    /// Checks that tokens keep their line and column, also when wrapped.
+    #[test]
+    fn tokens_keep_columns() {
+        let ls = lines("x = 1 +\n  foo(2)").unwrap();
+        assert_eq!(ls[0].spans[0], Span::new(1, 1));
+        assert_eq!(ls[0].spans[2], Span::new(1, 5));
+        assert_eq!(ls[0].spans[4], Span::new(2, 3));
+        let e = lines("a = 1\nb = 2 $").unwrap_err();
+        assert_eq!((e.line, e.column), (2, 7));
     }
 }

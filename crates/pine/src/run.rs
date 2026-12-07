@@ -357,6 +357,8 @@ pub(crate) struct G {
     pub heap: Heap,
     pub out: OutBuf,
     pub line: u32,
+    /// The column of the statement running now (0 when unknown).
+    pub col: u32,
     pub ops: u64,
     pub logs: Vec<LogEntry>,
     pub alerts: Vec<Alert>,
@@ -415,6 +417,7 @@ impl G {
             heap: Heap::default(),
             out: OutBuf::default(),
             line: 0,
+            col: 0,
             ops: 0,
             logs: Vec::new(),
             alerts: Vec::new(),
@@ -1067,7 +1070,7 @@ impl X<'_> {
             child.v[k] = v;
             child.touched[k] = bar;
         }
-        let saved_line = self.g.line;
+        let saved_line = (self.g.line, self.g.col);
         let r = {
             let globals: &Frame = match root {
                 Some(r) => r,
@@ -1076,7 +1079,10 @@ impl X<'_> {
             self.exec(&func.body, &mut child, Some(globals))
         };
         f.calls[site as usize] = Some(child);
-        self.g.line = saved_line;
+        // A runtime error keeps the place inside the function that failed.
+        if !matches!(r, Err(Stop::Err(_))) {
+            (self.g.line, self.g.col) = saved_line;
+        }
         match r {
             Ok(v) => Ok(v),
             Err(Stop::Break | Stop::Continue) => Ok(V::Na),
@@ -1308,8 +1314,9 @@ impl X<'_> {
     /// Runs a block; its value is the last statement's.
     pub fn exec(&mut self, b: &Block, f: &mut Frame, root: Option<&Frame>) -> R<V> {
         let mut last = V::Na;
-        for (line, s) in b {
-            self.g.line = *line;
+        for (at, s) in b {
+            self.g.line = at.line;
+            self.g.col = at.col;
             last = self.stmt(s, f, root)?;
         }
         Ok(last)
@@ -2004,7 +2011,11 @@ impl PineStudy {
                 Stop::Err(m) => m,
                 Stop::Break | Stop::Continue => "break/continue outside a loop.".into(),
             };
-            return Err(Error::at(self.g.line as usize, msg));
+            return Err(Error::at_col(
+                self.g.line as usize,
+                self.g.col as usize,
+                msg,
+            ));
         }
         self.root
             .commit(&self.prog.layout, &self.prog.funcs, self.g.bar_no);
