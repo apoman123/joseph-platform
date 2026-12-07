@@ -614,11 +614,16 @@ export function StudyLegend({
                     <span
                       key={value.name}
                       className={styles.legendValue}
-                      style={{color: value.color}}
                       title={value.name}
                       data-testid={`legend-value-${study.study_id}-${value.name}`}
                     >
-                      {' '}
+                      {/* The plot's colour marks its value; the text keeps
+                          the legend's contrast. */}
+                      <span
+                        className={styles.legendSwatch}
+                        style={{background: value.color}}
+                        aria-hidden="true"
+                      />
                       {value.text}
                     </span>
                   ))}
