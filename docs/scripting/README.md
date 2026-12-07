@@ -31,6 +31,7 @@ scripts (see [Libraries](#libraries)).
 - [Libraries](#libraries)
 - [Limits](#limits)
 - [Rules every script follows](#rules-every-script-follows)
+- [The script editor](#the-script-editor)
 - [Testing a script](#testing-a-script)
 - [Built-in scripts as examples](#built-in-scripts-as-examples)
 
@@ -349,11 +350,51 @@ ordinary Python modules and packages instead, bundled with each script. Built-in
 - **Bounded output.** Reuse drawing ids instead of creating a new object on
   every bar.
 
+## The script editor
+
+The **Python editor** bottom tab is a small code editor (CodeMirror 6, loaded
+the first time the tab opens):
+
+- **Tabs.** Each script opens in its own tab; a dot marks unsaved changes.
+  **New indicator**, **New strategy** and the other role buttons open a
+  template; **My scripts** opens a saved script.
+- **Code view.** Line numbers, the current line, bracket matching,
+  auto-indent, comment toggling (Ctrl/Cmd+/) and syntax highlighting in the
+  Terminal's light or dark theme. Completion (as you type, or Ctrl+Space)
+  offers the `joseph_script` API: the role classes, `Input`, `Request`, the
+  class declarations such as `INPUTS`, and every `ctx.` member with its
+  signature, plus the names in the file; it stays quiet in comments and
+  strings.
+- **Errors.** When validation, saving or a run fails, the engine returns
+  diagnostics (`ScriptDiagnostic`: severity, message, line, column and an
+  optional end). The editor marks each one in the gutter and underlines it,
+  and **Problems** lists them; click one to jump to its line. Syntax errors
+  point at the parser's position, a missing class or entry point at its
+  line, and a run error at the line of your script that raised it.
+- **Console.** What the script printed (`print`, standard output and
+  standard error) during the last run, from a successful run or one that
+  failed. The runner keeps at most 200 lines and 16 KiB and says when it
+  dropped the rest.
+- **Status bar and outline.** Cursor line and column, language, save state
+  (*Not saved*, *Unsaved changes*, *Saved vN*) and whether the script is on
+  the chart. The outline lists classes and methods (Ctrl/Cmd+B hides it).
+- **Keys.** Ctrl/Cmd+S saves a new version. Ctrl/Cmd+Enter saves if needed,
+  runs the version on the chart's closed bars and updates its study on the
+  chart, keeping the study's inputs, colors and visibility (**Update on
+  chart** does the same without a new run). The keys come from the keymap's
+  `editor` and `editorText` focus contexts; the Terminal's global shortcuts
+  do not fire while you type code.
+- **Pine Script tabs.** **New Pine script** opens a Pine Script v6 tab with
+  highlighting of keywords, types and the built-in namespaces, functions,
+  variables and constants, `//` comment toggling, indentation after block
+  lines and completion of the built-ins. Pine scripts cannot be saved or run
+  yet; that arrives with the Pine engine.
+
 ## Testing a script
 
 In the terminal, **Preview on closed bars** (strategies: **Run backtest**) in
 the Python editor evaluates the saved version on the chart's symbol and shows
-plots, alerts, fills and errors. From code or MCP, run any script on real
+plots, alerts, fills, errors and the console. From code or MCP, run any script on real
 closed bars with:
 
 ```http

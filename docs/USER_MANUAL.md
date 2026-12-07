@@ -264,6 +264,17 @@ Default keys (the settings list all of them):
 | Alt B / Alt N | Buy / sell ticket (fixed) |
 | Alt 0 / Alt K | Fit all bars / replay (fixed) |
 
+In the script editor's code (fixed keys, from the keymap's editor contexts; global shortcuts do not fire there):
+
+| Keys | Action |
+|---|---|
+| ⌘S | Save a new version of the script |
+| ⌘Enter | Save if changed, run on the chart's closed bars and update the script's study on the chart |
+| ⌘/ | Comment or uncomment the selected lines |
+| Tab / ⇧Tab | Indent / outdent |
+| ⌘B | Show or hide the outline |
+| ⌘W | Close the script tab (desktop app; browsers keep ⌘W) |
+
 ## Troubleshooting
 
 | Message | What to do |
