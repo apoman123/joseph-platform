@@ -68,7 +68,8 @@ export function pythonState(runtime: TerminalRuntime): PythonState {
 
 /**
  * Attaches an owned visual script's immutable version to a chart as a
- * study, replacing an earlier study of the same script.
+ * study. An earlier study of the same script is updated to the version
+ * and keeps its visibility, colors and the input values the user set.
  * @param runtime Workspace-owning terminal runtime.
  * @param chart Current chart state.
  * @param script Owned immutable indicator, strategy or alert version.
@@ -79,10 +80,19 @@ export function attachPython(
   script: ScriptVersion
 ): void {
   if (!['indicator', 'strategy', 'alert'].includes(script.kind)) return;
+  const study = ownedStudy(script);
+  const existing = chart.studies.find(item => item.study_id === study.study_id);
   runtime.dispatch({
     type: 'addStudy',
     chartId: chart.chart_id,
-    study: ownedStudy(script),
+    study: existing
+      ? {
+          ...study,
+          visible: existing.visible,
+          colors: existing.colors,
+          inputs: {...study.inputs, ...existing.inputs},
+        }
+      : study,
   });
 }
 

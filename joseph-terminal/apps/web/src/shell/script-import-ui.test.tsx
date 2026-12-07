@@ -32,6 +32,8 @@ import {pythonState} from './python-state';
 import {RuntimeProvider} from './runtime-context';
 import {ownedStudy} from './study-catalog';
 
+vi.mock('./editor/code-editor', () => import('./editor/code-editor-stub'));
+
 /** Synthetic configuration; tests switch `demo` off to reach the mocks. */
 const DEMO = {
   marketApiUrl: null,
@@ -359,7 +361,7 @@ describe('editing an imported script', () => {
       'readonly'
     );
     expect(screen.getByLabelText('Name')).toHaveAttribute('readonly');
-    fireEvent.change(screen.getByLabelText('Python source'), {
+    fireEvent.change(await screen.findByLabelText('Python source'), {
       target: {value: `${BAND.source}# edited\n`},
     });
     fireEvent.click(screen.getByRole('button', {name: 'Save version'}));
