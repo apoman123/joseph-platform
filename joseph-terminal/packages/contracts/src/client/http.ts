@@ -34,6 +34,7 @@ import type {
   KillSwitchRequest,
   KillSwitchState,
   MarketSnapshot,
+  MarketSnapshotList,
   Order,
   OrderBook,
   OrderIntentRequest,
@@ -51,6 +52,10 @@ import type {
   StrategyActivationList,
   SubmitIntentResponse,
   VenueStatusList,
+  Watchlist,
+  WatchlistInput,
+  WatchlistItemInput,
+  WatchlistList,
 } from '../generated/contracts';
 import type {
   CandleQuery,
@@ -62,6 +67,7 @@ import type {
   StrategyClient,
   StrategyScript,
   StrategyScriptList,
+  WatchlistsClient,
 } from './ports';
 
 /** Error raised for non-2xx responses, carrying the contract error body. */
@@ -336,6 +342,10 @@ export class HttpMarketDataClient implements MarketDataClient {
       market_type: query.marketType,
       q: query.q,
       limit: query.limit,
+      prefer:
+        query.prefer && query.prefer.length > 0
+          ? query.prefer.slice(0, 500)
+          : undefined,
     });
   }
 
@@ -374,6 +384,17 @@ export class HttpMarketDataClient implements MarketDataClient {
   }
 
   /**
+   * Fetches up to 50 snapshots (`GET /v1/market/snapshots`).
+   * @param instrumentIds Canonical instrument ids.
+   * @return Snapshots and failures in request order.
+   */
+  getSnapshots(instrumentIds: readonly string[]): Promise<MarketSnapshotList> {
+    return this.http.request('GET', '/v1/market/snapshots', {
+      instrument_ids: instrumentIds.join(','),
+    });
+  }
+
+  /**
    * Fetches the order book (`GET /v1/market/orderbook`).
    * @param instrumentId Canonical instrument id.
    * @param depth Levels per side.
@@ -397,6 +418,107 @@ export class HttpMarketDataClient implements MarketDataClient {
       'GET',
       `/v1/calendars/${encodeURIComponent(query.calendar)}/sessions`,
       {from_ms: query.fromMs, to_ms: query.toMs}
+    );
+  }
+}
+
+/**
+ * HTTP implementation of `WatchlistsClient` (`/v1/watchlists` on the
+ * market engine, bearer token required).
+ */
+export class HttpWatchlistsClient implements WatchlistsClient {
+  private readonly http: HttpTransport;
+
+  /**
+   * Creates the client.
+   * @param options Transport options for the market engine.
+   */
+  constructor(options: HttpClientOptions) {
+    this.http = new HttpTransport(options);
+  }
+
+  /**
+   * Lists watchlists (`GET /v1/watchlists`).
+   * @return Lists, oldest first.
+   */
+  list(): Promise<WatchlistList> {
+    return this.http.request('GET', '/v1/watchlists');
+  }
+
+  /**
+   * Creates a watchlist (`POST /v1/watchlists`).
+   * @param input Name and optional sections.
+   * @return The new list.
+   */
+  create(input: WatchlistInput): Promise<Watchlist> {
+    return this.http.request('POST', '/v1/watchlists', undefined, input);
+  }
+
+  /**
+   * Reads a watchlist (`GET /v1/watchlists/{id}`).
+   * @param watchlistId List id.
+   * @return The list.
+   */
+  get(watchlistId: string): Promise<Watchlist> {
+    return this.http.request(
+      'GET',
+      `/v1/watchlists/${encodeURIComponent(watchlistId)}`
+    );
+  }
+
+  /**
+   * Replaces a watchlist (`PUT /v1/watchlists/{id}`).
+   * @param watchlistId List id.
+   * @param input New name, sections and revision.
+   * @return The list at the next revision.
+   */
+  replace(watchlistId: string, input: WatchlistInput): Promise<Watchlist> {
+    return this.http.request(
+      'PUT',
+      `/v1/watchlists/${encodeURIComponent(watchlistId)}`,
+      undefined,
+      input
+    );
+  }
+
+  /**
+   * Deletes a watchlist (`DELETE /v1/watchlists/{id}`).
+   * @param watchlistId List id.
+   * @return Completion.
+   */
+  async remove(watchlistId: string): Promise<void> {
+    await this.http.request(
+      'DELETE',
+      `/v1/watchlists/${encodeURIComponent(watchlistId)}`
+    );
+  }
+
+  /**
+   * Adds an instrument (`POST /v1/watchlists/{id}/items`).
+   * @param watchlistId List id.
+   * @param item Instrument and optional section.
+   * @return The list.
+   */
+  addItem(watchlistId: string, item: WatchlistItemInput): Promise<Watchlist> {
+    return this.http.request(
+      'POST',
+      `/v1/watchlists/${encodeURIComponent(watchlistId)}/items`,
+      undefined,
+      item
+    );
+  }
+
+  /**
+   * Removes an instrument (`DELETE /v1/watchlists/{id}/items`).
+   * @param watchlistId List id.
+   * @param instrumentId Instrument to remove.
+   * @return The list.
+   */
+  removeItem(watchlistId: string, instrumentId: string): Promise<Watchlist> {
+    return this.http.request(
+      'DELETE',
+      `/v1/watchlists/${encodeURIComponent(watchlistId)}/items`,
+      {instrument_id: instrumentId}
     );
   }
 }

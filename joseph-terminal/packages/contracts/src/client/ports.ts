@@ -45,6 +45,7 @@ import type {
   KillSwitchRequest,
   KillSwitchState,
   MarketSnapshot,
+  MarketSnapshotList,
   MarketType,
   Order,
   OrderBook,
@@ -67,6 +68,10 @@ import type {
   Timeframe,
   Venue,
   VenueStatusList,
+  Watchlist,
+  WatchlistInput,
+  WatchlistItemInput,
+  WatchlistList,
 } from '../generated/contracts';
 import type {ExchangeCalendarId} from '../sessions';
 
@@ -152,6 +157,11 @@ export interface InstrumentQuery {
   q?: string;
   /** Maximum results (the engine serves up to 5000; default 500). */
   limit?: number;
+  /**
+   * The user's own instrument ids (watchlists, recent picks), ranked first
+   * among the matches; the engine reads the first 500.
+   */
+  prefer?: readonly string[];
 }
 
 /** Query for historical candles. */
@@ -222,6 +232,14 @@ export interface MarketDataClient {
    */
   getSnapshot(instrumentId: string): Promise<MarketSnapshot>;
   /**
+   * Fetches the snapshots of up to 50 instruments in one request
+   * (`GET /v1/market/snapshots`). Optional: without it callers fetch one
+   * snapshot at a time.
+   * @param instrumentIds Canonical instrument ids (at most 50).
+   * @return Snapshots in request order and the instruments without one.
+   */
+  getSnapshots?(instrumentIds: readonly string[]): Promise<MarketSnapshotList>;
+  /**
    * Fetches the reconciled order book.
    * @param instrumentId Canonical instrument id.
    * @param depth Levels per side.
@@ -236,6 +254,60 @@ export interface MarketDataClient {
    * @return Session list.
    */
   getSessions?(query: SessionQuery): Promise<SessionList>;
+}
+
+/**
+ * The user's named watchlists, saved by the market engine per tenant and
+ * user (`/v1/watchlists`). Every method rejects with an `ApiError`-shaped
+ * error for a refusal: 404 for an unknown list, 409 for a stale revision,
+ * 422 for a broken rule.
+ */
+export interface WatchlistsClient {
+  /**
+   * Lists the user's watchlists.
+   * @return Lists, oldest first.
+   */
+  list(): Promise<WatchlistList>;
+  /**
+   * Creates a watchlist.
+   * @param input Name and optional sections.
+   * @return The new list at revision 1.
+   */
+  create(input: WatchlistInput): Promise<Watchlist>;
+  /**
+   * Reads one watchlist.
+   * @param watchlistId List id.
+   * @return The list.
+   */
+  get(watchlistId: string): Promise<Watchlist>;
+  /**
+   * Renames a list and, with `sections`, replaces its sections.
+   * @param watchlistId List id.
+   * @param input New name, sections and the revision they were made from.
+   * @return The list at the next revision.
+   */
+  replace(watchlistId: string, input: WatchlistInput): Promise<Watchlist>;
+  /**
+   * Deletes a watchlist.
+   * @param watchlistId List id.
+   * @return Completion.
+   */
+  remove(watchlistId: string): Promise<void>;
+  /**
+   * Appends an instrument to a section (default the last one); one the
+   * list already holds changes nothing.
+   * @param watchlistId List id.
+   * @param item Instrument and optional section.
+   * @return The list.
+   */
+  addItem(watchlistId: string, item: WatchlistItemInput): Promise<Watchlist>;
+  /**
+   * Removes an instrument; one the list does not hold changes nothing.
+   * @param watchlistId List id.
+   * @param instrumentId Instrument to remove.
+   * @return The list.
+   */
+  removeItem(watchlistId: string, instrumentId: string): Promise<Watchlist>;
 }
 
 /** Where a Strategy script comes from. */
@@ -604,6 +676,8 @@ export interface BackendClients {
   scripts: ScriptsClient;
   /** Chart study catalog and runs. */
   studies: StudyClient;
+  /** The user's saved watchlists. */
+  watchlists: WatchlistsClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
 }
