@@ -66,7 +66,9 @@ Search matches names, categories and descriptions; with several categories a
 current chart (add one more than once to compare settings). Escape or the
 close button dismisses the picker and returns focus to the toolbar. Chart
 options list the chart's studies with show/hide and settings, plus Volume,
-Session breaks and Data window.
+Session breaks and Data window. Session breaks mark UTC days on 24x7 markets
+and each trading session in exchange time on stock exchanges; the toggle
+names the zone.
 
 ### Data badges
 
@@ -232,7 +234,7 @@ Nothing in the browser enables live trading. The engine checks every order again
 
 ## Workspaces and pop-outs
 
-- **Layout:** one chart, two side by side or stacked, four or eight; *Sync* crosshair, instrument, timeframe and viewport.
+- **Layout:** one chart, two side by side or stacked, four or eight; *Sync* crosshair, instrument, timeframe and viewport. A synced crosshair shows the price line only on charts of the same instrument; other charts show the time.
 - The workspace autosaves in the browser. ⌘K → *Export workspace as JSON* saves layout, chart settings and every instrument's drawings; *Import a workspace from a JSON file* (≤2 MB) replaces the layout and the drawings of instruments in the file. *Copy workspace share link* carries no drawings or account data.
 - **Chart templates** save style, scale, volume, studies and session breaks, never the instrument.
 - **Pop-outs:** the window button opens a chart or the Market, Watchlist, Screener or Alerts panel in another window, which stays in sync with the main one. Closing it or *Bring back* docks it, as does a window that stops responding. Pop-outs survive a reload; after a browser restart, *Restore pop-outs* reopens them (one per click unless pop-ups are allowed) or *Keep here* docks them. Every window keeps the trading guards (Paper by default, no orders from replay).

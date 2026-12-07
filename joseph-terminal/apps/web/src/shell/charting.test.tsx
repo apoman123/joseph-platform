@@ -217,8 +217,20 @@ describe('TopBar chart tools', () => {
       chartId: 'chart-1',
       studyId: 'builtin:pivot_points',
     });
-    fireEvent.click(screen.getByTestId('session-separators-toggle'));
+    const separators = screen.getByTestId('session-separators-toggle');
+    expect(separators.closest('label')).toHaveTextContent(
+      'Session breaks (UTC)'
+    );
+    fireEvent.click(separators);
     expect(activeChart(runtime.workspace.get()).session_separators).toBe(true);
+    runtime.dispatch({
+      type: 'setInstrument',
+      chartId: 'chart-1',
+      instrumentId: 'twse:stock:2330',
+    });
+    expect(
+      (await screen.findByTestId('session-separators-toggle')).closest('label')
+    ).toHaveTextContent('Session breaks (exchange time, Asia/Taipei)');
   });
 
   it('applies a typed custom resolution and explains unsupported ones', async () => {

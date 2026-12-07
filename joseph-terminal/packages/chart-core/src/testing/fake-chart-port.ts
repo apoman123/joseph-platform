@@ -67,7 +67,7 @@ export class FakeChartPort implements ChartPort {
   /** Last comparison series. */
   compare: readonly CompareSeriesSpec[] = [];
   /** Last synchronized crosshair. */
-  crosshair: {timeMs: number; price: number} | null = null;
+  crosshair: {timeMs: number; price: number | null} | null = null;
   /** Last visible range set (null after `fitContent`). */
   visibleRange: TimeRange | null = null;
   /** Number of `invalidate` calls. */
@@ -233,7 +233,7 @@ export class FakeChartPort implements ChartPort {
    * Records the synced crosshair.
    * @param point Point or null.
    */
-  setCrosshair(point: {timeMs: number; price: number} | null): void {
+  setCrosshair(point: {timeMs: number; price: number | null} | null): void {
     this.crosshair = point;
   }
 

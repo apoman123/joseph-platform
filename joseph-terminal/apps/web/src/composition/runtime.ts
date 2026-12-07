@@ -15,6 +15,7 @@
 import {
   SessionCalendarCache,
   type BackendClients,
+  type CalendarId,
   type InstrumentId,
   type OrderMode,
   type WorkspaceDocument,
@@ -99,6 +100,8 @@ export interface Toast {
 export interface SyncedPoint {
   /** Chart the pointer is over; it ignores its own broadcast. */
   sourceChartId: string;
+  /** Instrument of that chart; only charts of it show the price line. */
+  instrumentId: string;
   /** Time (UTC ms) and price, or null when the pointer left the chart. */
   point: {timeMs: number; price: number} | null;
 }
@@ -300,6 +303,8 @@ export interface TerminalRuntime {
   crosshair: Broadcast<SyncedPoint>;
   /** Provenance reported by each chart pane. */
   feedStates: WritableStore<Readonly<Record<string, ChartFeedState>>>;
+  /** Session calendar each chart pane resolved for its instrument. */
+  chartCalendars: WritableStore<Readonly<Record<string, CalendarId>>>;
   /**
    * Latest request to reveal a panel tab (`shell.showPanel`); slot hosts
    * select and expand the tab when its slot matches.
@@ -542,6 +547,7 @@ export function createRuntime(
     palette: createStore<PaletteState>({open: false, query: '', index: 0}),
     crosshair: createBroadcast<SyncedPoint>(),
     feedStates: createStore<Readonly<Record<string, ChartFeedState>>>({}),
+    chartCalendars: createStore<Readonly<Record<string, CalendarId>>>({}),
     replay,
     charts: new Map(),
     dataWindow: createStore(storage.getItem('joseph.dataWindow') === 'on'),
