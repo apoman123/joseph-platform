@@ -15,9 +15,6 @@
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {openTerminal} from './support';
 
-/** Folder of the documentation screenshots, relative to `apps/web`. */
-const SHOTS = 'e2e/screenshots';
-
 /** The DEMO built-in the tests style: a pane study with levels and a fill. */
 const RSI = 'builtin:rsi';
 
@@ -120,7 +117,6 @@ test('Style tab edits plots, levels, fills and outputs', async ({page}) => {
     /^\s*\d+\.\d$/
   );
   await expect(legend(page)).not.toContainText('close');
-  await page.screenshot({path: `${SHOTS}/indicator-settings-style.png`});
   await dialog.getByLabel('Show RSI').uncheck();
   await expect(page.getByTestId(`legend-value-${RSI}-RSI`)).toHaveCount(0);
   await dialog.getByLabel('Show RSI').check();
