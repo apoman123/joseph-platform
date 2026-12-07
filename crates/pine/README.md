@@ -19,17 +19,20 @@ independent implementation written from the public reference manual.
 ## Architecture
 
 ```
-source ─► lexer::lines ─► parser::Parser ─► compile ─────────────► Script
-          tokens with      ast::Stmt/Expr    slots, constants,     { Program, Arc<Meta> }
-          line:column      with spans        per-call-site state,        │
-                                             declarations → Meta         ▼
+source ─► lexer::lines ─► parser::Parser ─► check ─► compile ─────────────► Script
+          tokens with      ast::Stmt/Expr    types and  slots, constants,     { Program, Arc<Meta>,
+          line:column      with spans        qualifiers per-call-site state,    warnings }
+                                             (errors,   declarations → Meta         │
+                                             warnings)                              ▼
                                                     Instance / PineStudy::step per bar (run)
 ```
 
 | Module | Role |
 |---|---|
-| `lexer` | Logical lines of tokens; each token keeps its line and column. Joins wrapped lines (open brackets, trailing operators, indents that aren't a multiple of four, v6 wrapped strings). |
-| `parser`, `ast` | Recursive descent into `Stmt`/`Expr` nodes, each with the `Span` of its first token and an `export` flag. Nesting is capped at 512 levels, so hostile input is an error, not a stack overflow. |
+| `lexer` | Logical lines of tokens; each token keeps its line and column. Joins wrapped lines (open brackets, trailing operators, indents that aren't a multiple of four, v6 wrapped strings) and reads `"""` and `'''` multiline strings. |
+| `parser`, `ast` | Recursive descent into `Stmt`/`Expr` nodes, each with the `Span` of its first token and an `export` flag; declarations and parameters keep their `const`/`simple`/`series` qualifier. Nesting is capped at 512 levels, so hostile input is an error, not a stack overflow. |
+| `check` | The static type and qualifier checker (see below), with TradingView's v6 built-in signatures in `check/v6.sigs`. |
+| `docs` | `//@description`, `//@function`, `//@param`, `//@returns`, `//@type`, `//@field`, `//@enum` and `//@variable` annotations, attached to their declarations for editor hovers (`docs()`). |
 | `compile` | Resolves names to frame slots, folds constants, gives each stateful built-in call and each user-function call site its own state, compiles libraries, `request.*` bodies (with `slice`) and the declarations into the study `Meta`. |
 | `run` | The tree-walking interpreter (`X::eval`, `X::stmt`), frames with per-slot history rings, `G` (the running state), `PineStudy`. |
 | `instance` | `Instance`: Pine's execution model over history, the forming bar and its ticks (commit, rollback, `varip` carry). |
@@ -203,6 +206,103 @@ unchanged.
 | `lookahead_on` on the chart's own symbol saw the partial longer bar on history | Sees the whole longer bar, as for a series the host supplies |
 | `ta.*` lengths unbounded and reserved up front (a huge length aborted the process) | Lengths are capped at 1,000,000 bars and windows grow with their values |
 
+## Type and qualifier checker
+
+`check` runs on the syntax tree before the compiler, for v5 and v6 scripts
+(v4 and older are not checked). It gives every expression a qualified type:
+a type (`int`, `float`, `bool`, `color`, `string`, an enum, a unique
+parameter type such as `plot_style` or `plot_display`, a drawing,
+`chart.point`, `plot`/`hline`, `array<T>`, `matrix<T>`, `map<K, V>`, a
+user-defined type, a tuple or `void`) and a qualifier in the lattice
+`const < input < simple < series`. `compile()` fails with the first error
+(the compiler's name and shape errors win on the same line);
+`Script::warnings()` keeps the warnings and `diagnose(src, env)` lists
+every error and warning for an editor.
+
+The rules, from the manual's Type system, Operators, Variable declarations,
+User-defined functions, Methods, Enums, Objects and v6 migration pages:
+
+- **Built-in calls** resolve against TradingView's v6 reference: every
+  overload with the qualified types each parameter accepts and what it
+  returns (`check/v6.sigs`, written by `tools/pine_reference_signatures.py`
+  from the reference page's data; names and types only). Arguments bind by
+  position and name; among the overloads that fit, the one needing the
+  fewest int-to-float widenings, then the narrowest parameter types, then
+  the weakest return qualifier wins (so `int(LEN)` of a constant is
+  `const int` and `ta.valuewhen(c, time, 0)` is `int`). Generic parameters
+  and returns (`array.get` → the element type, `map.get` → the value type,
+  `request.security` → the expression's type, `input.enum` → the enum)
+  follow the collection or expression they work on.
+- **Qualifiers**: an expression takes its strongest operand's qualifier;
+  `[]` and reference types are `series`; inputs are `input` except
+  `input.source`; a variable declared with a qualifier keyword keeps it and
+  rejects stronger values, and one declared `const` can't be reassigned; in
+  v6 a variable some `:=` changes is `series` (v5 kept its first value's
+  qualifier, as TradingView did). Tuples returned from local scopes share
+  one qualifier, at least `simple`.
+- **Casts**: `int` widens to `float` everywhere (and an `int` array element
+  to a `float` one); nothing else converts implicitly. In v6 numbers are not
+  `bool`s, `bool` is never `na` (`bool b = na`, `na()`, `nz()` and
+  `fixnan()` on bools are errors) and unique parameters don't take `na`; v5
+  keeps its looser rules for all four.
+- **Declarations**: an untyped `x = na` needs a type keyword; `void` can't
+  be assigned; tuple declarations need a tuple of the same size; a name
+  can't be declared twice in one local scope, and a built-in variable the
+  script already read can't be redeclared.
+- **Operators**: arithmetic on numbers (`+` also on two strings, `+`/`-` on
+  display masks and text formats), `<`/`>` on numbers only, `==`/`!=` on the
+  same type (an enum only with its own members; in v6 never against a
+  literal `na`), `and`/`or`/`not`, `?:` and `if`/`switch` conditions on
+  `bool` (CE10101), branches of one type, no tuples from `?:`; v6 forbids
+  `[]` on a literal or directly on a user-defined type's field.
+- **User functions** are checked once per distinct set of argument types,
+  as Pine compiles them: a typed parameter checks its argument, an untyped
+  one takes the argument's type and qualifier; overloads pick the first
+  definition whose typed parameters fit; a function whose parameters are all
+  typed is also checked where it is written. Bodies see only the globals
+  declared before them; recursion is the compiler's error. A function that
+  ends with `once` returns nothing.
+- **Methods** resolve on the receiver: user methods by their first
+  parameter's type first, then the built-in method families of the
+  reference (`array`, `matrix`, `map`, `str`, drawings, `chart.point`).
+- **User-defined types and enums**: `T.new()` arguments match the fields'
+  types; field reads and assignments use the field's type; enum members are
+  `const` values of their own enum.
+
+Warnings:
+
+| Code | When |
+|---|---|
+| CW10003 | A history-dependent call (`ta.*`, `fixnan`, `timeframe.change`, or a user function using `[]` or one of them) runs in an `if`/`switch` block, a `?:` branch, a lazy `and`/`or` operand in v6, a later `if`/`switch` condition or a loop. `math.random` and `request.*` are not flagged. |
+| CW10026 | More than one input on the same `inline` row and `group` has a title. |
+| — | A local variable shadows an outer one (`Shadowing variable "x" which exists in parent scope…`) or a built-in variable. |
+
+Known differences from TradingView:
+
+- Library members (`lib.f()`, `lib.Type`) and v4 names are typed `any` and
+  accepted; an imported library is compiled, not type-checked again.
+- Collections accept an `int` element where a `float` one is expected, and
+  `int / int` is typed `int`, so a few scripts TradingView rejects pass.
+- `x = plotcandle(…)` and the other output calls that return `void` may be
+  assigned (published scripts do it); other `void` values may not.
+- `nz()`'s `replacement` is optional although the reference data marks it
+  required; a `fill()` of two `hline`s takes the gradient arguments the
+  plot form has (the manual's FAQ uses them).
+- `timestamp()` of constants is `const int` (the reference says `simple`),
+  as `input.time(timestamp(2024, 1, 2))` needs.
+- The manual's own examples disagree on `na()` of a `bool` in v6 (the
+  Methods page calls it, the migration guide forbids it); the checker
+  follows the migration guide.
+- Messages follow TradingView's wording where the manual quotes it; the
+  rest are written in the same style and may differ word for word.
+
+The checker was measured on the 881 v6/v5 examples of the User Manual (the
+errors left are the examples the manual marks as failing, the missing
+`request.*` data functions and the `ticker` chart types), the two bundled
+TradingView libraries and OpenTern's 98 corpus, oracle and demo scripts,
+which all pass; `tests/checker.rs` `survey_a_folder` repeats such a survey
+on any folder.
+
 ## Coverage against the v6 reference
 
 [`02-builtins-coverage.md`](../../docs/migration/opentern-study/02-builtins-coverage.md)
@@ -292,10 +392,6 @@ Wave 1 changed the study's counts as follows:
   does. TradingView's rule for skipping the separate closing calculation
   after a fill on the last path point is not known yet (see the backtest
   oracles' README). Neither changes a trade.
-- **Type and qualifier checker (wave 2):** a pass over the spanned AST for
-  Pine's types and the const/input/simple/series lattice, the v6 compile
-  errors (implicit int-to-bool, `na()` on bools, `[]` on literals and fields,
-  redeclarations), warnings, and annotations (`//@function`, `//@param`, …).
 - **Missing built-ins (wave 2):** the `request.*` data functions, `ticker`
   chart types, `runtime.calculation.mode`, footprints, `once`, and the
   partial items above (`chart.*`, `syminfo` fundamentals,
@@ -311,6 +407,10 @@ Wave 1 changed the study's counts as follows:
 cargo +1.94.1 test -p joseph-pine
 ```
 
+- `tests/checker.rs`: valid v6 and v5 scripts covering every language
+  feature, invalid scripts asserting each error's line, column and
+  message, the warnings, and an ignored survey of a folder of scripts
+  (`JOSEPH_PINE_CHECK_DIR`).
 - Unit tests next to the code, `src/tests.rs` (core semantics) and
   `src/hunt.rs` (regressions found against the manual), ported from OpenTern
   with the deviations above asserted the Joseph way.
