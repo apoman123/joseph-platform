@@ -179,7 +179,7 @@ export function normalizeWatchlistSections(
   return sections.map(section => {
     let id = section.section_id;
     if (id === undefined) {
-      while (used.has(`s${number}`)) number += 1;
+      while (used.has(`s${number}`)) {number += 1;}
       id = `s${number}`;
       used.add(id);
     }
@@ -263,6 +263,7 @@ export class DemoWatchlistsClient implements WatchlistsClient {
    * @param name New name.
    * @param sections New sections.
    * @return Copy of the stored list.
+   * @throws ApiError 422 without sections.
    */
   private store(
     previous: Watchlist,

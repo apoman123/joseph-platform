@@ -32,6 +32,7 @@ import {
 import {
   BrowserStorage,
   FeatureRegistry,
+  type ActiveWatchlist,
   MemoryStorage,
   createChartLayerRegistry,
   createCommandRegistry,
@@ -301,6 +302,16 @@ export interface TerminalRuntime {
   palette: WritableStore<PaletteState>;
   /** Crosshair sync channel. */
   crosshair: Broadcast<SyncedPoint>;
+  /**
+   * Requests to open the top-bar symbol search with initial text (typing a
+   * letter on the chart sends it).
+   */
+  symbolSearch: Broadcast<string>;
+  /**
+   * The open watchlist, as last published on `watchlist.active`; the
+   * symbol search stars rows against it.
+   */
+  activeWatchlist: ReadableStore<ActiveWatchlist>;
   /** Provenance reported by each chart pane. */
   feedStates: WritableStore<Readonly<Record<string, ChartFeedState>>>;
   /** Session calendar each chart pane resolved for its instrument. */
@@ -502,6 +513,12 @@ export function createRuntime(
   const slots = createSlotRegistry<WebView>();
   const chartLayers = createChartLayerRegistry();
   const events = createEventBus();
+  const activeWatchlist = createStore<ActiveWatchlist>({
+    watchlistId: null,
+    name: '',
+    instrumentIds: [],
+  });
+  events.on('watchlist.active', list => void activeWatchlist.set(list));
   const capabilities = createStore<CapabilitySet>({
     names: new Set(bundle.capabilities),
   });
@@ -546,6 +563,8 @@ export function createRuntime(
     theme,
     palette: createStore<PaletteState>({open: false, query: '', index: 0}),
     crosshair: createBroadcast<SyncedPoint>(),
+    symbolSearch: createBroadcast<string>(),
+    activeWatchlist,
     feedStates: createStore<Readonly<Record<string, ChartFeedState>>>({}),
     chartCalendars: createStore<Readonly<Record<string, CalendarId>>>({}),
     replay,
