@@ -27,6 +27,7 @@ mod sparse;
 mod sql;
 mod subscriptions;
 mod url;
+mod watchlists;
 
 pub use bodies::{BodyRow, BodyStore, BodyTable, RowAfter, SignalCommit};
 pub use catalog::CatalogEntry;
@@ -40,6 +41,7 @@ pub use spans::{clip_spans, merge_spans, subtract_spans};
 pub use sparse::SparseBar;
 pub use sql::{Backend, SqlStore};
 pub use subscriptions::{SubscriptionRow, SubscriptionStore, subscription_key};
+pub use watchlists::{WatchlistRow, WatchlistStore};
 
 use futures_util::future::BoxFuture;
 use std::hash::{Hash, Hasher};

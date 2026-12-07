@@ -17,8 +17,11 @@ use axum::{
 };
 use futures_util::future::BoxFuture;
 use joseph_contracts::{Instrument, MarketType, Venue};
-use joseph_market_core::MarketError;
-use serde_json::{Value, json};
+use joseph_market_core::{
+    MarketError,
+    search::{self, SearchOptions, SearchRow},
+};
+use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
 /// Default number of results, as in the Python route.
@@ -41,6 +44,12 @@ pub struct Listing {
     pub local_name: Option<String>,
     /// Contract `InstrumentStatus`, such as `TRADING`.
     pub status: String,
+    /// Quote asset, such as `USDT`.
+    pub quote: String,
+    /// Contract `AssetClass`, such as `CRYPTO`.
+    pub asset_class: String,
+    /// Exchange that lists a security, such as `NASDAQ`.
+    pub listing_exchange: Option<String>,
     /// The contract `Instrument` object, served verbatim.
     pub body: Value,
 }
@@ -69,6 +78,11 @@ impl Listing {
             .and_then(Value::as_str)
             .map(str::to_owned)
             .ok_or_else(|| ListingError("missing key.canonical_base".into()))?;
+        let quote = body
+            .pointer("/key/quote")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
         Ok(Self {
             instrument,
             canonical_base,
@@ -76,8 +90,29 @@ impl Listing {
             name: optional("name"),
             local_name: optional("local_name"),
             status: text("status")?,
+            quote,
+            asset_class: optional("asset_class").unwrap_or_else(|| "UNKNOWN".into()),
+            listing_exchange: optional("listing_exchange"),
             body,
         })
+    }
+
+    /// Returns the searchable fields of this listing.
+    pub fn search_row(&self) -> SearchRow {
+        SearchRow {
+            instrument_id: self.instrument.to_string(),
+            venue: self.instrument.venue().to_string(),
+            market_type: self.instrument.market_type().to_string(),
+            venue_market_id: self.instrument.venue_market_id().to_owned(),
+            canonical_base: self.canonical_base.clone(),
+            quote: self.quote.clone(),
+            display_symbol: self.display_symbol.clone(),
+            name: self.name.clone().unwrap_or_default(),
+            local_name: self.local_name.clone().unwrap_or_default(),
+            status: self.status.clone(),
+            asset_class: self.asset_class.clone(),
+            listing_exchange: self.listing_exchange.clone().unwrap_or_default(),
+        }
     }
 
     /// Parses a contract `InstrumentList` document in `text`.
@@ -188,21 +223,6 @@ impl InstrumentDirectory for CatalogDirectory {
     }
 }
 
-/// Returns the search rank of a contract status: tradable first, delisted last.
-fn status_rank(status: &str) -> u8 {
-    match status {
-        "TRADING" => 0,
-        "PRE_LAUNCH" => 1,
-        "HALTED" => 2,
-        "DELISTED" => 4,
-        _ => 3,
-    }
-}
-
-/// Sort key of a match: exact match, base prefix, status, venue order and
-/// native ID, each ascending.
-type RankKey = (u8, u8, u8, usize, String);
-
 /// Resolves an OpenTern-style `HYPERLIQUID:{dex}:{COIN}` alias of a HIP-3
 /// perpetual in `query` to its uppercased canonical ID
 /// `HYPERLIQUID:PERP:{DEX}/{COIN}`, as the Python catalog does. Returns None
@@ -223,10 +243,77 @@ fn resolve_alias(query: &str) -> Option<String> {
     .then(|| format!("HYPERLIQUID:PERP:{dex}/{coin}").to_uppercase())
 }
 
-/// Filters `rows` by `market_type` and the case-insensitive `query`, ranks
-/// them like the Python registry and keeps the first `limit`. `venues`
-/// gives the configured venue order used as a tie breaker. An alias such as
-/// `HYPERLIQUID:xyz:TSLA` matches only the instrument it names.
+/// Ranked search results: listings best first and, when the query had
+/// text, the matched spans of each by instrument ID.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hits {
+    /// Matching listings, best first.
+    pub listings: Vec<Listing>,
+    /// Highlights as a contract `InstrumentList.highlights` object.
+    pub highlights: Option<Value>,
+}
+
+/// Ranks `rows` for `query` like the Python registry
+/// ([`joseph_market_core::search`]): `market_type` filters, `venues` gives
+/// the configured venue order used as a tie breaker, `prefer` lists the
+/// caller's own instrument IDs and `limit` caps the results. An alias such
+/// as `HYPERLIQUID:xyz:TSLA` matches only the instrument it names, without
+/// highlights.
+pub fn rank(
+    rows: Vec<Listing>,
+    query: Option<&str>,
+    market_type: Option<MarketType>,
+    venues: &[Venue],
+    prefer: &[String],
+    limit: usize,
+) -> Hits {
+    if let Some(alias) = resolve_alias(query.unwrap_or_default()) {
+        let listings = rows
+            .into_iter()
+            .filter(|row| market_type.is_none_or(|kind| row.instrument.market_type() == kind))
+            .filter(|row| row.instrument.to_string().to_uppercase() == alias)
+            .take(limit)
+            .collect();
+        return Hits {
+            listings,
+            highlights: None,
+        };
+    }
+    let search_rows: Vec<SearchRow> = rows.iter().map(Listing::search_row).collect();
+    let venue_order: Vec<String> = venues.iter().map(ToString::to_string).collect();
+    let kind = market_type.map(|kind| kind.to_string());
+    let options = SearchOptions {
+        venue_order: &venue_order,
+        market_type: kind.as_deref(),
+        prefer,
+        limit,
+    };
+    let result = search::search(
+        &search_rows,
+        &search::parse_query(query.unwrap_or_default()),
+        &options,
+    );
+    let highlights = result.highlights.map(|found| {
+        Value::Object(
+            found
+                .into_iter()
+                .map(|(id, spans)| (id, json!(spans)))
+                .collect::<Map<String, Value>>(),
+        )
+    });
+    let mut slots: Vec<Option<Listing>> = rows.into_iter().map(Some).collect();
+    Hits {
+        listings: result
+            .indices
+            .into_iter()
+            .filter_map(|index| slots[index].take())
+            .collect(),
+        highlights,
+    }
+}
+
+/// Filters `rows` by `market_type` and `query`, ranks them like the Python
+/// registry and keeps the first `limit` (see [`rank`]).
 pub fn search(
     rows: Vec<Listing>,
     query: Option<&str>,
@@ -234,60 +321,20 @@ pub fn search(
     venues: &[Venue],
     limit: usize,
 ) -> Vec<Listing> {
-    if let Some(alias) = resolve_alias(query.unwrap_or_default()) {
-        return rows
-            .into_iter()
-            .filter(|row| market_type.is_none_or(|kind| row.instrument.market_type() == kind))
-            .filter(|row| row.instrument.to_string().to_uppercase() == alias)
-            .take(limit)
-            .collect();
+    rank(rows, query, market_type, venues, &[], limit).listings
+}
+
+/// Splits the comma-separated IDs of `text`: blanks and repeats dropped,
+/// the rest trimmed, in order.
+pub fn split_ids(text: Option<&str>) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for part in text.unwrap_or_default().split(',') {
+        let item = part.trim();
+        if !item.is_empty() && !found.iter().any(|seen| seen == item) {
+            found.push(item.to_owned());
+        }
     }
-    let needle = query.unwrap_or_default().trim().to_uppercase();
-    let venue_rank = |venue: Venue| {
-        venues
-            .iter()
-            .position(|item| *item == venue)
-            .or_else(|| Venue::ALL.iter().position(|item| *item == venue))
-            .unwrap_or(usize::MAX)
-    };
-    let mut matches: Vec<(RankKey, Listing)> = rows
-        .into_iter()
-        .filter(|row| market_type.is_none_or(|kind| row.instrument.market_type() == kind))
-        .filter_map(|row| {
-            let base = row.canonical_base.to_uppercase();
-            let native = row.instrument.venue_market_id().to_uppercase();
-            let names = [
-                row.display_symbol.as_str(),
-                row.name.as_deref().unwrap_or_default(),
-                row.local_name.as_deref().unwrap_or_default(),
-            ];
-            if !needle.is_empty()
-                && !base.contains(&needle)
-                && !native.contains(&needle)
-                && !names
-                    .iter()
-                    .any(|text| text.to_uppercase().contains(&needle))
-            {
-                return None;
-            }
-            let exact = u8::from(needle != base && needle != native);
-            let prefix = u8::from(!base.starts_with(&needle));
-            let key = (
-                exact,
-                prefix,
-                status_rank(&row.status),
-                venue_rank(row.instrument.venue()),
-                native,
-            );
-            Some((key, row))
-        })
-        .collect();
-    matches.sort_by(|left, right| left.0.cmp(&right.0));
-    matches
-        .into_iter()
-        .take(limit)
-        .map(|(_, row)| row)
-        .collect()
+    found
 }
 
 /// Parses optional enum query value `value` of parameter `field` with
@@ -305,8 +352,20 @@ fn parse_enum<T>(
     }
 }
 
-/// Searches exact-venue instruments by `venue`, `market_type`, `q` and
-/// `limit` (1..5000, default 500) and returns a contract `InstrumentList`.
+/// Returns the venue order search ranks by: the configured `venues`, else
+/// every venue in contract order.
+fn search_venues(venues: &[Venue]) -> Vec<Venue> {
+    if venues.is_empty() {
+        Venue::ALL.to_vec()
+    } else {
+        venues.to_vec()
+    }
+}
+
+/// Searches exact-venue instruments by `venue`, `market_type`, `q`,
+/// `prefer` (the caller's own instrument IDs) and `limit` (1..5000,
+/// default 500) and returns a contract `InstrumentList` with `highlights`
+/// when `q` has text.
 pub async fn list(
     State(v1): State<Arc<V1>>,
     Query(pairs): Query<Vec<(String, String)>>,
@@ -318,6 +377,7 @@ pub async fn list(
     let venue_text = params.text("venue");
     let market_text = params.text("market_type");
     let query = params.text("q");
+    let prefer = split_ids(params.text("prefer").as_deref());
     params.finish()?;
     let venue = parse_enum(venue_text, "venue", |raw| raw.parse::<Venue>().ok())?;
     let market_type = parse_enum(market_text, "market_type", |raw| {
@@ -332,11 +392,23 @@ pub async fn list(
         .filter(|row| v1.venue_enabled(row.instrument.venue()))
         .collect();
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    let found = search(rows, query.as_deref(), market_type, &v1.venues, limit);
-    Ok(Json(json!({
-        "instruments": found.into_iter().map(|row| row.body).collect::<Vec<_>>(),
+    let venues = search_venues(&v1.venues);
+    let hits = rank(
+        rows,
+        query.as_deref(),
+        market_type,
+        &venues,
+        &prefer,
+        limit,
+    );
+    let mut body = json!({
+        "instruments": hits.listings.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "as_of_ms": v1.clock.now_ms(),
-    })))
+    });
+    if let Some(highlights) = hits.highlights {
+        body["highlights"] = highlights;
+    }
+    Ok(Json(body))
 }
 
 #[cfg(test)]

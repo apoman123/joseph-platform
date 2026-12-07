@@ -207,6 +207,7 @@ pub fn app_with(
         .route("/v1/market/orderbook", get(orderbook::orderbook))
         .route("/v1/instruments", get(api::instruments::list))
         .route("/v1/market/snapshot", get(api::snapshot::snapshot))
+        .route("/v1/market/snapshots", get(api::snapshot::snapshots))
         .route("/v1/stream/market", get(api::stream::upgrade))
         .merge(api::alerts::routes())
         .fallback(api::error::not_found)
