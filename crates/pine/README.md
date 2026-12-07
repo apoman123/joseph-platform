@@ -1,8 +1,9 @@
 # joseph-pine
 
 A native Pine Script® v5/v6 engine in Rust: lexer, parser, compiler and a
-bar-by-bar interpreter with every non-strategy built-in namespace. It is a
-library with no I/O. The Rust Market service links it directly; a later wave
+bar-by-bar interpreter with every built-in namespace, strategies included:
+`strategy.*` drives [`joseph-backtest`](../backtest/README.md)'s broker
+emulator and returns its Strategy Report. It is a library with no I/O. The Rust Market service links it directly; a later wave
 exposes it to the Python Market service through a PyO3 binding.
 
 The engine is ported from OpenTern's `crates/pine` (MIT, commit
@@ -10,6 +11,7 @@ The engine is ported from OpenTern's `crates/pine` (MIT, commit
 `series` and `core` crates it needs. It is the wave 1 delivery of
 [the Pine and OpenTern parity plan](../../docs/migration/PINE_AND_OPENTERN_PARITY.md);
 the specification is in [`docs/migration/opentern-study/`](../../docs/migration/opentern-study/).
+Strategies on the shared broker are the wave 2 delivery.
 
 Pine Script® and TradingView® are trademarks of TradingView, Inc. This is an
 independent implementation written from the public reference manual.
@@ -32,7 +34,8 @@ source ─► lexer::lines ─► parser::Parser ─► compile ─────�
 | `run` | The tree-walking interpreter (`X::eval`, `X::stmt`), frames with per-slot history rings, `G` (the running state), `PineStudy`. |
 | `instance` | `Instance`: Pine's execution model over history, the forming bar and its ticks (commit, rollback, `varip` carry). |
 | `heap` | Arrays, maps, matrices, user types and drawings behind handles, with mark-and-sweep collection between bars and per-kind drawing limits. |
-| `natives` | Built-ins: `mod.rs` (core, `math`, `str`, `color`, `input`, time, `syminfo`, `barstate`, `ticker`, `log`, `alert`, …), `ta.rs`, `collections.rs` (`array`, `map`, `matrix`), `draw.rs` (drawings and `chart.point`), `security.rs` (`request.security*`), `strategy.rs` (the seam). |
+| `natives` | Built-ins: `mod.rs` (core, `math`, `str`, `color`, `input`, time, `syminfo`, `barstate`, `ticker`, `log`, `alert`, …), `ta.rs`, `collections.rs` (`array`, `map`, `matrix`), `draw.rs` (drawings and `chart.point`), `security.rs` (`request.security*`), `strategy.rs` (`strategy.*` on the broker, order-fill alerts, the bar magnifier and currency rates). |
+| `strategy` | `StrategyReport`: the Strategy Report, fills and waiting orders a strategy run returns. |
 | `ta` | Pine-exact `ta` primitives (see below). |
 | `study`, `drawings`, `color`, `bar` | The Joseph-owned, serde-serializable output model. |
 | `host`, `calendar` | The host interface. |
@@ -47,6 +50,57 @@ objects and `varip` fields of objects) are carried from the previous tick.
 `barstate.isnew` is true only on a bar's first run. Histories grow only on
 bars where a slot is set, so a function's locals keep history per call site,
 as in Pine.
+
+### Strategies
+
+A `strategy()` script owns a `joseph-backtest` `Broker`, built from its
+declaration with `Props::from_json(args, syminfo.mintick,
+syminfo.mincontract)`. Each `strategy.*` function is one `Command` for
+`Broker::apply`; each variable and trade accessor reads the broker.
+`PineStudy::bar` drives it as the backtest README's low-level loop says:
+
+- **By default** the broker fills at the open and along the bar's path
+  (`open_bar`), the script runs on the close, and `close_bar` fills
+  `process_orders_on_close` orders and records equity. On a forming bar the
+  script doesn't run (TradingView's "on bar close"), but orders still fill.
+- **`calc_on_order_fills`** walks the bar in fill groups
+  (`begin_fill_bar`, `next_bar_fill_group`). After each group the script
+  runs again from the state the bar began with: `var` slots, histories and
+  the heap roll back (`Frame::snapshot`, `take_hist`, `retain_varip`,
+  `Heap::rollback`), while `varip` slots and fields, the broker, logs and
+  alerts are kept. The closing calculation follows, then the fills at the
+  close, which the script sees on the next bar.
+- **A forming bar** with `calc_on_every_tick` or `calc_on_order_fills`
+  resumes the broker from its previous update (`resume_fill_bar`), so
+  orders fill once and only on what is new; the alert bookkeeping is carried
+  with it.
+- **`calc_on_every_history_tick`** runs each historical bar on its open,
+  its nearer extreme and its other extreme (each on a copy, as a forming
+  bar's ticks are) before its close, resuming the broker between them;
+  `barstate.isconfirmed` is false on those ticks.
+- **`use_bar_magnifier`** fills along the host's lower-timeframe bars of
+  the chart symbol (`magnifier_request` below); without them the broker
+  falls back to the four-point path and `Instance::wanted` lists the feed.
+- **Currency.** With `strategy(currency = …)` different from the symbol's,
+  each bar's rate comes from `Host::currency_rate`; profits, commission,
+  margin, sizing and `strategy.convert_to_account`/`convert_to_symbol` use
+  it. A missing rate stops the script with an error that names the pair.
+- **Order-fill alerts.** Each fill raises one `Alert` of kind
+  `AlertKind::OrderFill` (a reversal's two legs are one order). The message
+  is the `//@strategy_alert_message` annotation, or TradingView's default
+  "Order {{strategy.order.action}} @ {{strategy.order.contracts}} filled on
+  {{ticker}}. New strategy position is {{strategy.position_size}}", with
+  `{{strategy.order.action}}`, `.contracts`, `.price`, `.id`, `.comment`,
+  `.alert_message`, `{{strategy.position_size}}`,
+  `{{strategy.market_position}}`, `{{strategy.market_position_size}}`,
+  `{{strategy.prev_market_position}}`,
+  `{{strategy.prev_market_position_size}}` and the study placeholders
+  (`{{close}}`, `{{ticker}}`, `{{plot_0}}`, …) filled in.
+  `{{strategy.order.alert_message}}` is the order's `alert_message`, an
+  exit leg's `alert_profit`, `alert_loss` or `alert_trailing`, or for a
+  risk rule's forced close the rule's `alert_message`; `disable_alert`
+  silences an order. On a forming bar a fill alerts once across its ticks
+  and the bar's close.
 
 ## Host interface
 
@@ -79,6 +133,9 @@ let (out, drawings, alerts, logs) = (run.output(), run.drawings(), run.alerts(),
 | `request.security`, `request.security_lower_tf` | `Host::bars(symbol, timeframe)`, called synchronously while the script runs. `Script::requests()` lists the requests whose symbol and timeframe are constants, for prefetching; `Instance::wanted()` lists the series the host could not serve, for a second pass. The chart's own symbol at the same or a higher timeframe is built from the chart's bars. |
 | Libraries | `Host::library(&LibraryPath)` by `publisher/name/version`. The bundled TradingView libraries resolve first. |
 | Limits | `Env::limits` (`Limits`): loop iterations per bar (5,000,000), a per-bar time budget (500 ms, as TradingView; `None` on targets without a clock), log and alert caps, and the default `max_bars_back` (5,000). |
+| Currency rates | `Host::currency_rate(from, to, time)`: units of `to` per unit of `from` for the bar that opens at `time`, as TradingView takes it (the previous daily close of the pair). Strategies whose `currency` differs from `syminfo.currency` need it on every bar; `request.currency_rate` reads it too. `MemoryHost::set_currency_rates` keeps step series (the inverse pair is derived). |
+| Bar-magnifier bars | `Host::bars(tickerid, lower)`, the same `request` feed `request.security_lower_tf` reads, at the lower timeframe `Script::magnifier_request(chart_tf)` names (10 minutes for 1h, 30 for 4h, 60 for 1D, 1D for 1W, …). Prefetch it for strategies with `use_bar_magnifier`. |
+| Strategy properties | `Script::strategy_props()` holds the `strategy(...)` arguments (presentation ones such as `scale`, `explicit_plot_zorder`, `behind_chart` and `calc_bars_count` included, for the host); `Script::with_props` applies a Properties dialog's overrides. |
 
 `NoHost` serves nothing; `MemoryHost` keeps libraries, feeds and symbols in
 memory for tests, tools and single-process use.
@@ -102,10 +159,17 @@ onto the contracts.
   each plot's display mask.
 - `Drawings`: labels, lines, boxes, tables, linefills and polylines with every
   Pine field, each with its stable heap `id`.
-- `Alert` (from `alert()` and `alertcondition`, with title, frequency and
-  whether it fired on a forming bar), `LogEntry` (level, bar, time, line,
-  message), and `Error` (line, column, message) for compile and runtime
-  errors.
+- `Alert` (from `alert()`, `alertcondition` and strategy order fills, told
+  apart by `AlertKind`, with title, frequency and whether it fired on a
+  forming bar), `LogEntry` (level, bar, time, line, message), and `Error`
+  (line, column, message) for compile and runtime errors.
+- `strategy::StrategyReport` (`PineStudy::report(bars, tf)`,
+  `Instance::report(bars, tf)`): `joseph-backtest`'s `Report` with all six
+  tabs (Overview with the equity series, Performance, Trades analysis,
+  Risk/performance ratios, the List of trades and Properties with the
+  symbol, timeframe and inputs), the fills and the waiting orders.
+  `PineStudy::broker`/`Instance::broker` expose the broker itself;
+  `joseph_pine::backtest` re-exports the crate.
 
 ## `ta` primitives
 
@@ -150,6 +214,47 @@ changes it as follows:
 |---|---|---|---|---|
 | OpenTern (study) | 683 | 181 | 37 | 901 |
 | joseph-pine, wave 1 | 633 | 149 | 119 | 901 |
+| joseph-pine, wave 2 (strategies) | 773 | 91 | 37 | 901 |
+
+The `strategy` namespace by kind:
+
+| `strategy` namespace | Implemented | Partial | Missing | Total |
+|---|---|---|---|---|
+| OpenTern (study) | 88 | 8 | 0 | 96 |
+| joseph-pine, wave 1 | 14 | 0 | 82 | 96 |
+| joseph-pine, wave 2: functions | 47 | 0 | 0 | 47 |
+| joseph-pine, wave 2: variables | 35 | 0 | 0 | 35 |
+| joseph-pine, wave 2: constants | 14 | 0 | 0 | 14 |
+| joseph-pine, wave 2 | 96 | 0 | 0 | 96 |
+
+Wave 2 changes wave 1's counts as follows:
+
+- **Strategies** (82 items, missing → implemented): the 47 `strategy.*`
+  functions (`entry`, `order`, `exit`, `close`, `close_all`, `cancel`,
+  `cancel_all`, the six `strategy.risk.*` rules, the 18
+  `strategy.closedtrades.*` and 13 `strategy.opentrades.*` accessors,
+  `convert_to_account`, `convert_to_symbol`, `default_entry_qty`) and the 35
+  variables run on the broker. OpenTern's 8 partial items are complete:
+  `alert_message` and `disable_alert` raise order-fill alerts, the
+  conversions use the host's rate, and `strategy.account_currency` is the
+  declaration's `currency`.
+- **`strategy()`** (partial → implemented): every parameter is read.
+  `calc_on_every_history_tick` (new), `use_bar_magnifier`, `currency`,
+  `risk_free_rate` (Sharpe and Sortino), `margin_long`/`margin_short`,
+  `close_entries_rule`, `backtest_fill_limits_assumption`,
+  `process_orders_on_close`, `calc_on_every_tick`, `calc_on_order_fills`
+  and the sizing and cost parameters drive the broker; `max_bars_back`
+  sizes the buffers; `dynamic_requests` is how requests always work;
+  `fill_orders_on_standard_ohlc` needs nothing, since the engine fills on
+  the chart's own OHLC and runs no Heikin Ashi charts; the presentation
+  parameters reach the host through `strategy_props()`.
+- **`request.currency_rate`** (partial → implemented) and the 56
+  **`currency.*` constants** (partial → implemented): rates come from
+  `Host::currency_rate`.
+- **Language**: the `//@strategy_alert_message` annotation is implemented
+  (47 implemented, 8 partial, 1 missing of 56; `once` is still missing).
+
+Wave 1 changed the study's counts as follows:
 
 - **Now implemented** (31 items that were partial): `barstate.isnew`;
   `syminfo.pointvalue`, `syminfo.country`, `syminfo.sector`,
@@ -181,26 +286,20 @@ changes it as follows:
 
 ## Left for later waves
 
-- **Strategies (wave 2):** wire `joseph-backtest`'s broker emulator (see its
-  README, "Wiring the consumers"). `Script::strategy_props()` already holds
-  the `strategy(...)` arguments for `Props::from_json(args, mintick,
-  mincontract)` (`Env::mintick`, `Env::mincontract()`), and `with_props`
-  applies a Properties dialog's overrides. `natives/strategy.rs` lists every
-  `strategy.*` signature; each function maps onto one `Command` for
-  `Broker::apply` and each variable onto a `Broker` reader. `PineStudy::bar`
-  marks where `open_bar`/`close_bar`, or the fill-group loop for
-  `calc_on_order_fills` (with the kept `Frame::snapshot`, `take_hist`,
-  `retain_varip` and `Heap::rollback`), and `resume_fill_bar` on live bars
-  belong. The Pine-state oracle tests (`conditional_state.pine` and the two
-  order-fill rollback cases) land with it.
+- **Strategy state, still open:** TradingView keeps a `var` array apart
+  from a `varip` variable that aliases it (`sameSize=0` in the
+  `conditional_state` oracle); the engine shares one array, as OpenTern
+  does. TradingView's rule for skipping the separate closing calculation
+  after a fill on the last path point is not known yet (see the backtest
+  oracles' README). Neither changes a trade.
 - **Type and qualifier checker (wave 2):** a pass over the spanned AST for
   Pine's types and the const/input/simple/series lattice, the v6 compile
   errors (implicit int-to-bool, `na()` on bools, `[]` on literals and fields,
   redeclarations), warnings, and annotations (`//@function`, `//@param`, …).
 - **Missing built-ins (wave 2):** the `request.*` data functions, `ticker`
   chart types, `runtime.calculation.mode`, footprints, `once`, and the
-  partial items above (`chart.*`, `syminfo` fundamentals, currency
-  conversion, `sort_field`, `timeframe_bars_back`).
+  partial items above (`chart.*`, `syminfo` fundamentals,
+  `request.security(currency = …)`, `sort_field`, `timeframe_bars_back`).
 - **Bindings and contracts:** the PyO3 binding, a compile API with
   `language: pine` in both Market services, the output contracts and the
   Terminal painter, alert delivery honouring `alert()` frequencies, library
@@ -216,7 +315,14 @@ cargo +1.94.1 test -p joseph-pine
   `src/hunt.rs` (regressions found against the manual), ported from OpenTern
   with the deviations above asserted the Joseph way.
 - `tests/`: Joseph's own conformance fixtures per language feature and
-  namespace (`conformance.rs`), `ta` parity with `joseph-indicators` bar for
+  namespace (`conformance.rs`); strategies end to end (`strategy.rs`: one
+  generic script per order type and rule with hand-worked fills and report
+  numbers, alerts, currency, the bar magnifier, history ticks and every
+  variable); OpenTern's Pine-level `calc_on_order_fills` tests with the two
+  rollback cases (`order_fills.rs`), the TradingView order-fill oracles run
+  as Pine, `conditional_state.pine` included (`oracles.rs`, reading
+  `crates/backtest/tests/oracles/order_fills/`), and live-bar order
+  carry-over (`live_bars.rs`); `ta` parity with `joseph-indicators` bar for
   bar within 1e-9 (`ta_parity.rs`; `ta.supertrend` gives 0 on the first bar
   as Pine's reference code does, where the built-in gives `na`), realtime and
   input semantics (`realtime.rs`), a deterministic mutation fuzzer

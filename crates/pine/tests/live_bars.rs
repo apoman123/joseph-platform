@@ -191,17 +191,35 @@ plot(submitted ? 1 : 0)
             .iter()
             .map(|fill| (fill.id.as_str(), fill.bar, fill.price, fill.qty))
             .collect();
-        assert_eq!(fills, [("E", 1, 100.0, 1.0), ("CB", 1, 99.0, 1.0)], "{phase}");
-        let lots: Vec<_> = broker.lots.iter().map(|lot| (lot.id.as_str(), lot.qty)).collect();
+        assert_eq!(
+            fills,
+            [("E", 1, 100.0, 1.0), ("CB", 1, 99.0, 1.0)],
+            "{phase}"
+        );
+        let lots: Vec<_> = broker
+            .lots
+            .iter()
+            .map(|lot| (lot.id.as_str(), lot.qty))
+            .collect();
         assert_eq!(lots, [("E", 1.0), ("CB", 1.0)], "{phase}");
         assert!(broker.pending.is_empty(), "{phase}");
-        assert!(!study.logs().iter().any(|log| log.message.ends_with("submitted CB")), "{phase}");
+        assert!(
+            !study
+                .logs()
+                .iter()
+                .any(|log| log.message.ends_with("submitted CB")),
+            "{phase}"
+        );
     };
 
     // The next update of the same bar crosses the limit with the guard still set.
     bars[1] = bar((hour, 100.0, 100.0, 98.0, 98.0, 2.0));
     instance.update(&bars, tf, true);
-    assert_eq!(instance.output().plots[0][1], 1.0, "the varip guard survives the update");
+    assert_eq!(
+        instance.output().plots[0][1],
+        1.0,
+        "the varip guard survives the update"
+    );
     assert_filled(pine(instance.latest()), "second update of the same bar");
 
     bars[1] = bar((hour, 100.0, 101.0, 98.0, 100.0, 3.0));
@@ -226,7 +244,9 @@ if strategy.position_size > 0
         let script = compile(&source, "live_like_history.pine", Env::default()).unwrap();
         let tf = Timeframe::new(1, Unit::Hour);
         let h = 3_600_000;
-        let mut bars: Vec<Bar> = (0..3).map(|i| bar((i * h, 100.0, 100.5, 99.5, 100.0, 1.0))).collect();
+        let mut bars: Vec<Bar> = (0..3)
+            .map(|i| bar((i * h, 100.0, 100.5, 99.5, 100.0, 1.0)))
+            .collect();
         let mut live = script.instance(&Inputs::default());
         live.recompute(&bars, tf, true);
         // The live bar: up to 101, down through the limit to 95, close 97.
@@ -256,7 +276,11 @@ if strategy.position_size > 0
                 .map(|f| (f.id.clone(), f.bar, f.price))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(fills(&live), [("L".to_string(), 3, 96.0)], "calc_on_order_fills={coof}");
+        assert_eq!(
+            fills(&live),
+            [("L".to_string(), 3, 96.0)],
+            "calc_on_order_fills={coof}"
+        );
         assert_eq!(fills(&live), fills(&history), "calc_on_order_fills={coof}");
     }
 }
@@ -295,7 +319,11 @@ plot(runs)
             assert!(study.broker().unwrap().pending.is_empty(), "fills={fills}");
             let last: Vec<f64> = instance.output().plots.iter().map(|p| p[2]).collect();
             assert!(last.iter().all(|v| v.is_nan()), "fills={fills}: {last:?}");
-            assert_eq!(instance.output().plots[1][1], 1.0, "the closed bar keeps its shape");
+            assert_eq!(
+                instance.output().plots[1][1],
+                1.0,
+                "the closed bar keeps its shape"
+            );
         }
 
         instance.update(&bars, tf, false);
@@ -303,15 +331,24 @@ plot(runs)
         assert_eq!(study.alerts().len(), 1, "fills={fills}");
         assert_eq!(study.broker().unwrap().pending.len(), 1, "fills={fills}");
         assert_eq!(instance.output().plots[0][2], 103.0);
-        assert_eq!(instance.output().plots[2][2], 1.0, "fills={fills}: runs once at the close");
+        assert_eq!(
+            instance.output().plots[2][2],
+            1.0,
+            "fills={fills}: runs once at the close"
+        );
 
         bars.push(bar((180_000, 103.0, 103.0, 103.0, 103.0, 1.0)));
         instance.update(&bars, tf, true);
         assert_eq!(
-            instance.output().plots[2][2], 1.0,
+            instance.output().plots[2][2],
+            1.0,
             "fills={fills}: the closed bar doesn't run again"
         );
         let broker = pine(instance.latest()).broker().unwrap();
-        assert_eq!(broker.fills.len(), 1, "fills={fills}: its order fills on the next bar");
+        assert_eq!(
+            broker.fills.len(),
+            1,
+            "fills={fills}: its order fills on the next bar"
+        );
     }
 }

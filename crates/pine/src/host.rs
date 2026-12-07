@@ -119,6 +119,10 @@ pub struct NoHost;
 
 impl Host for NoHost {}
 
+/// Currency rates by (from, to): (time each takes effect, rate), oldest
+/// first.
+type RateMap = HashMap<(String, String), Vec<(i64, f64)>>;
+
 /// Bars by symbol and interval.
 type FeedMap = HashMap<(String, Timeframe), Arc<Vec<Bar>>>;
 
@@ -135,7 +139,7 @@ pub struct MemoryHost {
     symbols: RwLock<HashMap<String, SymbolInfo>>,
     /// Currency rates by (from, to): (time each takes effect, rate), oldest
     /// first.
-    rates: RwLock<HashMap<(String, String), Vec<(i64, f64)>>>,
+    rates: RwLock<RateMap>,
 }
 
 impl MemoryHost {

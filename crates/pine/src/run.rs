@@ -2391,10 +2391,7 @@ impl PineStudy {
         if !Arc::ptr_eq(&last.prog, &self.prog) {
             return;
         }
-        if let (Some(s), Some(l)) = (
-            self.g.strategy.as_deref_mut(),
-            last.g.strategy.as_deref(),
-        ) {
+        if let (Some(s), Some(l)) = (self.g.strategy.as_deref_mut(), last.g.strategy.as_deref()) {
             let previous = last.g.bars.get(0).copied();
             let resumed = last.error.is_none() && l.resumes();
             let resumed = match previous.filter(|p| resumed && p.time == bar.time) {

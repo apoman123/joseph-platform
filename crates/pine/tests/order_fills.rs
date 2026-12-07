@@ -115,7 +115,11 @@ if strategy.closedtrades == 1 and strategy.closedtrades.exit_id(0) == "TP"
     for (source, closed_entry) in [(source, "L1"), (any.as_str(), "L2")] {
         let (run, _) = run(source, &bars());
         let b = run.broker().unwrap();
-        let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.bar, f.price)).collect();
+        let fills: Vec<_> = b
+            .fills
+            .iter()
+            .map(|f| (f.id.as_str(), f.bar, f.price))
+            .collect();
         assert_eq!(fills, [("L1", 1, 100.0), ("L2", 1, 106.0), ("TP", 1, 95.0)]);
         assert_eq!(b.trades.len(), 1);
         assert_eq!(b.trades[0].entry_id, closed_entry);
@@ -148,7 +152,11 @@ plot(cancelled ? 1 : 0)
         );
         let (run, out) = run(&source, &bars());
         let b = run.broker().unwrap();
-        let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.bar, f.price)).collect();
+        let fills: Vec<_> = b
+            .fills
+            .iter()
+            .map(|f| (f.id.as_str(), f.bar, f.price))
+            .collect();
         assert_eq!(fills, [("A", bar, 100.0), ("B", bar, 100.0)]);
         assert!(b.pending.is_empty());
         assert_eq!(out.plots[0], passes);
@@ -176,7 +184,11 @@ plot(saw_one ? 1 : 0)
         &bars(),
     );
     let b = run.broker().unwrap();
-    let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.bar, f.price)).collect();
+    let fills: Vec<_> = b
+        .fills
+        .iter()
+        .map(|f| (f.id.as_str(), f.bar, f.price))
+        .collect();
     assert_eq!(fills, [("A", 1, 95.0), ("B", 1, 90.0)]);
     assert_eq!(out.plots[0], [1.0, 4.0, 5.0]);
     assert_eq!(out.plots[1], [0.0, 1.0, 1.0]);
@@ -204,7 +216,11 @@ plot(passes)
         &bars(),
     );
     let b = run.broker().unwrap();
-    let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.bar, f.price)).collect();
+    let fills: Vec<_> = b
+        .fills
+        .iter()
+        .map(|f| (f.id.as_str(), f.bar, f.price))
+        .collect();
     assert_eq!(
         fills,
         [
@@ -220,7 +236,10 @@ plot(passes)
 /// OCA cancel and reduce act within one tick group.
 #[test]
 fn oca_cancel_and_reduce_apply_within_one_tick_group() {
-    for (mode, expected) in [("cancel", vec![("A", 1.0)]), ("reduce", vec![("A", 1.0), ("B", 2.0)])] {
+    for (mode, expected) in [
+        ("cancel", vec![("A", 1.0)]),
+        ("reduce", vec![("A", 1.0), ("B", 2.0)]),
+    ] {
         let source = format!(
             r#"//@version=6
 strategy("COOF same tick OCA", calc_on_order_fills=true)
@@ -235,7 +254,10 @@ plot(passes)
         let (run, out) = run(&source, &bars());
         let b = run.broker().unwrap();
         assert_eq!(
-            b.fills.iter().map(|f| (f.id.as_str(), f.qty)).collect::<Vec<_>>(),
+            b.fills
+                .iter()
+                .map(|f| (f.id.as_str(), f.qty))
+                .collect::<Vec<_>>(),
             expected
         );
         assert!(b.fills.iter().all(|f| f.bar == 1 && f.price == 95.0));
@@ -411,7 +433,11 @@ plot(passes[1])
         .collect();
     assert_eq!(
         fills,
-        [("L1", false, 1, 80.0), ("TP", true, 1, 105.0), ("L1", false, 2, 102.0)]
+        [
+            ("L1", false, 1, 80.0),
+            ("TP", true, 1, 105.0),
+            ("L1", false, 2, 102.0)
+        ]
     );
     assert_eq!(out.plots[0], [1.0, 4.0, 6.0, 7.0]);
     assert_eq!(out.plots[1], [1.0, 2.0, 3.0, 4.0]);
@@ -490,7 +516,11 @@ if strategy.opentrades == 2
         &bars(),
     );
     let b = run.broker().unwrap();
-    let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.bar, f.price)).collect();
+    let fills: Vec<_> = b
+        .fills
+        .iter()
+        .map(|f| (f.id.as_str(), f.bar, f.price))
+        .collect();
     assert_eq!(fills, [("A", 1, 100.0), ("B", 1, 100.0), ("C", 1, 110.0)]);
 }
 
@@ -566,7 +596,11 @@ if strategy.position_size > 0
         &data,
     );
     let b = run.broker().unwrap();
-    let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.bar, f.price)).collect();
+    let fills: Vec<_> = b
+        .fills
+        .iter()
+        .map(|f| (f.id.as_str(), f.bar, f.price))
+        .collect();
     assert_eq!(fills, [("L", 2, 95.0), ("TP", 3, 99.0)]);
 }
 
@@ -585,7 +619,13 @@ plot(passes)
 "#,
         &bars(),
     );
-    let fills: Vec<_> = run.broker().unwrap().fills.iter().map(|f| f.price).collect();
+    let fills: Vec<_> = run
+        .broker()
+        .unwrap()
+        .fills
+        .iter()
+        .map(|f| f.price)
+        .collect();
     assert_eq!(fills, [95.0, 95.0]);
     assert_eq!(out.plots[0], [1.0, 3.0, 4.0]);
 }
@@ -663,8 +703,15 @@ plot(saw_flat ? 1 : 0)
         &bars(),
     );
     let b = run.broker().unwrap();
-    let fills: Vec<_> = b.fills.iter().map(|f| (f.id.as_str(), f.exit, f.price)).collect();
-    assert_eq!(fills, [("A", false, 100.0), ("R", true, 100.0), ("R", false, 100.0)]);
+    let fills: Vec<_> = b
+        .fills
+        .iter()
+        .map(|f| (f.id.as_str(), f.exit, f.price))
+        .collect();
+    assert_eq!(
+        fills,
+        [("A", false, 100.0), ("R", true, 100.0), ("R", false, 100.0)]
+    );
     // TradingView never shows a flat position between the two legs
     // (shared_tick oracle, reversal mode: +1, then -1).
     assert_eq!(out.plots[0], [0.0, 0.0, 0.0]);

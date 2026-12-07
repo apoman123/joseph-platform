@@ -88,7 +88,10 @@ fn shared_tick_fills_both_orders_before_a_callback_can_cancel() {
 fn shared_tick_reversal_shows_no_flat_position() {
     let run = run(
         "shared_tick.pine",
-        &[("input.bool(false, \"Reverse instead of cancelling\")", "true")],
+        &[(
+            "input.bool(false, \"Reverse instead of cancelling\")",
+            "true",
+        )],
     );
     let sizes: Vec<_> = logs(&run)
         .iter()
@@ -105,8 +108,14 @@ fn closing_tick_ladder_fills_four_times_on_one_bar() {
     let run = run(
         "closing_tick.pine",
         &[
-            ("process_orders_on_close=true", "process_orders_on_close=false"),
-            ("input.bool(false, \"Fill on four successive ticks\")", "true"),
+            (
+                "process_orders_on_close=true",
+                "process_orders_on_close=false",
+            ),
+            (
+                "input.bool(false, \"Fill on four successive ticks\")",
+                "true",
+            ),
         ],
     );
     let bars: Vec<_> = fills(&run).iter().map(|f| f.2).collect();
@@ -140,7 +149,10 @@ fn both_at_the_open() -> Vec<(String, bool, usize, f64)> {
 fn closing_tick_callback_close_fills_on_the_open_tick() {
     let run = run(
         "closing_tick.pine",
-        &[("process_orders_on_close=true", "process_orders_on_close=false")],
+        &[(
+            "process_orders_on_close=true",
+            "process_orders_on_close=false",
+        )],
     );
     assert_eq!(fills(&run), both_at_the_open());
     // Three passes: after A, after its close, at the bar's close.
@@ -153,7 +165,10 @@ fn closing_tick_immediate_close_fills_on_the_open_tick() {
     let run = run(
         "closing_tick.pine",
         &[
-            ("process_orders_on_close=true", "process_orders_on_close=false"),
+            (
+                "process_orders_on_close=true",
+                "process_orders_on_close=false",
+            ),
             ("input.bool(false, \"Immediate exit\")", "true"),
         ],
     );

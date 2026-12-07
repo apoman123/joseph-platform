@@ -151,7 +151,12 @@ if bar_index == 4
 /// of 3 closes 1 and leaves 2.
 #[test]
 fn orders_net_against_the_position() {
-    let bars = days(&[FLAT, FLAT, (100.0, 104.0, 100.0, 104.0), (104.0, 104.0, 104.0, 104.0)]);
+    let bars = days(&[
+        FLAT,
+        FLAT,
+        (100.0, 104.0, 100.0, 104.0),
+        (104.0, 104.0, 104.0, 104.0),
+    ]);
     let (study, out) = run(
         r#"//@version=6
 strategy("Netting")
@@ -165,7 +170,10 @@ plot(strategy.position_size)
     );
     assert_eq!(
         fills(&study),
-        [("Buy".into(), 1, 100.0, 3.0), ("Sell".into(), 2, 103.0, -1.0)]
+        [
+            ("Buy".into(), 1, 100.0, 3.0),
+            ("Sell".into(), 2, 103.0, -1.0)
+        ]
     );
     assert_eq!(out.plots[0], [0.0, 3.0, 2.0, 2.0]);
     let b = study.broker().unwrap();
@@ -367,7 +375,11 @@ if bar_index == 0
 /// that places them.
 #[test]
 fn process_orders_on_close_fills_at_the_close() {
-    let bars = days(&[(100.0, 101.0, 99.0, 100.5), (101.0, 103.0, 100.0, 102.0), FLAT]);
+    let bars = days(&[
+        (100.0, 101.0, 99.0, 100.5),
+        (101.0, 103.0, 100.0, 102.0),
+        FLAT,
+    ]);
     let (study, out) = run(
         r#"//@version=6
 strategy("On close", process_orders_on_close = true)
@@ -395,7 +407,11 @@ plot(strategy.position_size)
 /// `varip` counter sees every run while `var` sees one per bar.
 #[test]
 fn calc_on_order_fills_runs_after_each_fill() {
-    let bars = days(&[FLAT, (100.0, 110.0, 90.0, 105.0), (105.0, 105.0, 105.0, 105.0)]);
+    let bars = days(&[
+        FLAT,
+        (100.0, 110.0, 90.0, 105.0),
+        (105.0, 105.0, 105.0, 105.0),
+    ]);
     let (study, out) = run(
         r#"//@version=6
 strategy("Fills", calc_on_order_fills = true)
@@ -426,7 +442,11 @@ plot(bars)
 /// next one.
 #[test]
 fn history_ticks_run_each_bar_four_times() {
-    let bars = days(&[FLAT, (100.0, 105.0, 98.0, 103.0), (103.0, 103.0, 103.0, 103.0)]);
+    let bars = days(&[
+        FLAT,
+        (100.0, 105.0, 98.0, 103.0),
+        (103.0, 103.0, 103.0, 103.0),
+    ]);
     let (study, out) = run(
         r#"//@version=6
 strategy("Ticks", calc_on_every_history_tick = true)
@@ -499,7 +519,12 @@ if bar_index == 0
 /// host's rate; the conversion functions use it too.
 #[test]
 fn currency_conversion_uses_the_host_rate() {
-    let bars = days(&[FLAT, FLAT, (110.0, 110.0, 110.0, 110.0), (110.0, 110.0, 110.0, 110.0)]);
+    let bars = days(&[
+        FLAT,
+        FLAT,
+        (110.0, 110.0, 110.0, 110.0),
+        (110.0, 110.0, 110.0, 110.0),
+    ]);
     let host = Arc::new(MemoryHost::new());
     host.set_currency_rates("USD", "EUR", vec![(0, 0.5)]);
     let source = r#"//@version=6
@@ -613,53 +638,53 @@ plot(na(strategy.closedtrades.entry_price(5)) ? 1 : 0)
     );
     let last = |k: usize| *out.plots[k].last().unwrap();
     let expected = [
-        20.0,          // netprofit
-        0.002,         // netprofit_percent
-        20.0,          // grossprofit
-        0.002,         // grossprofit_percent
-        0.0,           // grossloss
-        0.0,           // grossloss_percent
-        1.0,           // wintrades
-        0.0,           // losstrades
-        0.0,           // eventrades
-        1.0,           // closedtrades
-        1.0,           // opentrades
-        -1.0,          // position_size
-        109.0,         // position_avg_price
-        4.0,           // openprofit
-        1_000_024.0,   // equity
-        1_000_000.0,   // initial_capital
-        20.0,          // avg_trade
-        20.0,          // avg_winning_trade
-        f64::NAN,      // avg_losing_trade
-        2.0,           // max_contracts_held_all
-        2.0,           // max_contracts_held_long
-        1.0,           // max_contracts_held_short
-        105.0,         // opentrades.capital_held
-        2.0,           // default_entry_qty
-        100.0,         // closedtrades.entry_price
-        110.0,         // closedtrades.exit_price
-        1.0,           // closedtrades.entry_bar_index
-        3.0,           // closedtrades.exit_bar_index
-        20.0,          // closedtrades.profit
-        10.0,          // closedtrades.profit_percent
-        2.0,           // closedtrades.size
-        22.0,          // closedtrades.max_runup
-        11.0,          // closedtrades.max_runup_percent
-        4.0,           // closedtrades.max_drawdown
-        2.0,           // closedtrades.max_drawdown_percent
-        0.0,           // closedtrades.commission
-        109.0,         // opentrades.entry_price
-        -1.0,          // opentrades.size
-        4.0,           // opentrades.profit
-        4.0,           // opentrades.entry_bar_index
-        5.0,           // opentrades.max_runup
-        3.0,           // opentrades.max_drawdown
-        0.0,           // closedtrades.first_index
-        1.0,           // closedtrades.entry_time
-        1.0,           // closedtrades.exit_time
-        1.0,           // opentrades.entry_time
-        1.0,           // margin_liquidation_price
+        20.0,        // netprofit
+        0.002,       // netprofit_percent
+        20.0,        // grossprofit
+        0.002,       // grossprofit_percent
+        0.0,         // grossloss
+        0.0,         // grossloss_percent
+        1.0,         // wintrades
+        0.0,         // losstrades
+        0.0,         // eventrades
+        1.0,         // closedtrades
+        1.0,         // opentrades
+        -1.0,        // position_size
+        109.0,       // position_avg_price
+        4.0,         // openprofit
+        1_000_024.0, // equity
+        1_000_000.0, // initial_capital
+        20.0,        // avg_trade
+        20.0,        // avg_winning_trade
+        f64::NAN,    // avg_losing_trade
+        2.0,         // max_contracts_held_all
+        2.0,         // max_contracts_held_long
+        1.0,         // max_contracts_held_short
+        105.0,       // opentrades.capital_held
+        2.0,         // default_entry_qty
+        100.0,       // closedtrades.entry_price
+        110.0,       // closedtrades.exit_price
+        1.0,         // closedtrades.entry_bar_index
+        3.0,         // closedtrades.exit_bar_index
+        20.0,        // closedtrades.profit
+        10.0,        // closedtrades.profit_percent
+        2.0,         // closedtrades.size
+        22.0,        // closedtrades.max_runup
+        11.0,        // closedtrades.max_runup_percent
+        4.0,         // closedtrades.max_drawdown
+        2.0,         // closedtrades.max_drawdown_percent
+        0.0,         // closedtrades.commission
+        109.0,       // opentrades.entry_price
+        -1.0,        // opentrades.size
+        4.0,         // opentrades.profit
+        4.0,         // opentrades.entry_bar_index
+        5.0,         // opentrades.max_runup
+        3.0,         // opentrades.max_drawdown
+        0.0,         // closedtrades.first_index
+        1.0,         // closedtrades.entry_time
+        1.0,         // closedtrades.exit_time
+        1.0,         // opentrades.entry_time
+        1.0,         // margin_liquidation_price
     ];
     for (k, want) in expected.iter().enumerate() {
         let got = last(k);
@@ -762,10 +787,7 @@ if bar_index == 0
 "#,
         &falling,
     );
-    assert_eq!(
-        fill_alerts(&study),
-        ["L: in", "Risk management: risk stop"]
-    );
+    assert_eq!(fill_alerts(&study), ["L: in", "Risk management: risk stop"]);
 }
 
 /// The Strategy Report comes with the run's fills, waiting orders and

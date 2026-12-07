@@ -981,9 +981,11 @@ fn closed_trades() -> Vec<NatDef> {
         d("strategy.closedtrades.max_drawdown", N, |g, a, _| {
             closed(g, a, |t| V::Float(-t.drawdown))
         }),
-        d("strategy.closedtrades.max_drawdown_percent", N, |g, a, _| {
-            closed(g, a, |t| V::Float(-t.drawdown_pct()))
-        }),
+        d(
+            "strategy.closedtrades.max_drawdown_percent",
+            N,
+            |g, a, _| closed(g, a, |t| V::Float(-t.drawdown_pct())),
+        ),
     ]
 }
 

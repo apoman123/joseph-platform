@@ -2609,7 +2609,8 @@ fn limit_orders_have_no_slippage() {
 /// Checks that a stop-limit fills only at its limit after its stop trades.
 #[test]
 fn a_stop_limit_waits_for_its_limit() {
-    let body = "if bar_index == 0\n    strategy.entry(\"L\", strategy.long, limit = 99, stop = 102)";
+    let body =
+        "if bar_index == 0\n    strategy.entry(\"L\", strategy.long, limit = 99, stop = 102)";
     // 102 trades, then the price stays above 99: nothing.
     let b = fills(
         "",
