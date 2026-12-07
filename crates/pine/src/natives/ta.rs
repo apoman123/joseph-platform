@@ -1104,7 +1104,7 @@ fn pivot(a: &[V], st: &mut Option<Ta>, high: bool) -> Result<V, String> {
         }
     };
     // Left of the pivot must be strictly beaten; on the right, ties are
-    // allowed (see docs/ta-semantics.md).
+    // allowed, as in OpenTern (whose notes cite TradingView's behaviour).
     let left = (r + 1..n).all(|i| beats(w.get(i), true));
     let right = (0..r).all(|i| beats(w.get(i), false));
     Ok(if left && right { V::Float(c) } else { V::Na })
