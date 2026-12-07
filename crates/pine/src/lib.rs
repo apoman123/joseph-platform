@@ -50,6 +50,8 @@ pub mod ta;
 mod value;
 
 #[cfg(test)]
+mod hunt;
+#[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
