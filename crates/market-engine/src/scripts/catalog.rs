@@ -221,19 +221,18 @@ impl Catalog {
         script_id: &str,
         inputs: &Map<String, Value>,
     ) -> (String, Map<String, Value>) {
-        let target = self.aliases.get(script_id).and_then(|alias| {
-            self.scripts
+        if let Some(alias) = self.aliases.get(script_id)
+            && let Some(entry) = self
+                .scripts
                 .iter()
                 .find(|entry| entry.script_id == alias.script_id)
-                .map(|entry| (alias, entry))
-        });
-        match target {
-            Some((alias, entry)) => (
+        {
+            return (
                 alias.script_id.clone(),
                 alias.translate(&entry.inputs, inputs),
-            ),
-            None => (script_id.to_owned(), inputs.clone()),
+            );
         }
+        (script_id.to_owned(), inputs.clone())
     }
 }
 
