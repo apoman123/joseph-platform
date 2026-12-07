@@ -130,7 +130,7 @@ describe('script editor', () => {
     fireEvent.click(await screen.findByRole('button', {name: 'Validate'}));
     const problems = await screen.findByRole('region', {name: 'Problems'});
     expect(problems).toHaveTextContent('Line 7, Col 9: ValueError: boom');
-    expect(screen.getByTestId('marked-lines')).toHaveTextContent('7');
+    expect(await screen.findByTestId('marked-lines')).toHaveTextContent('7');
     const console = screen.getByRole('region', {name: 'Console'});
     expect(console).toHaveTextContent('bar 1');
     expect(console).toHaveTextContent('Output truncated');
