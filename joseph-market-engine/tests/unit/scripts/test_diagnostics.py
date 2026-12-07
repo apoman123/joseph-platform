@@ -131,9 +131,8 @@ def test_structure_errors_mark_the_statement_at_fault() -> None:
         "implement on_bar with the required self/context arguments"
     )
     two = _invalid(
-        _HEAD
-        + "    def on_bar(self, ctx):\n        pass\n\n\n"
-        + "class Other(Indicator):\n    pass\n"
+        f"{_HEAD}    def on_bar(self, ctx):\n        pass\n\n\n"
+        "class Other(Indicator):\n    pass\n"
     )
     assert two["line"] == 9
     wrong_kind = _invalid(
@@ -162,11 +161,10 @@ def test_alias_and_module_errors_carry_no_diagnostics() -> None:
 def test_runtime_errors_point_at_the_script_line() -> None:
     """A run error is located at its line with the console printed so far."""
     source = (
-        _HEAD
-        + "    def on_bar(self, ctx):\n"
-        + "        print('close', ctx.bar['close'])\n"
-        + "        if ctx.bar['close'] > 2:\n"
-        + "            value = {'é': 1}['é' + 'missing']\n"
+        f"{_HEAD}    def on_bar(self, ctx):\n"
+        "        print('close', ctx.bar['close'])\n"
+        "        if ctx.bar['close'] > 2:\n"
+        "            value = {'é': 1}['é' + 'missing']\n"
     )
     reply = worker.respond(_bundle(source))
     assert reply == {
@@ -190,9 +188,8 @@ def test_runtime_errors_point_at_the_script_line() -> None:
 def test_errors_inside_the_sdk_point_at_the_calling_line() -> None:
     """A failure inside the SDK marks the script call that caused it."""
     source = (
-        _HEAD
-        + "    def on_bar(self, ctx):\n"
-        + "        ctx.plot('x', ctx.sma(length=-1))\n"
+        f"{_HEAD}    def on_bar(self, ctx):\n"
+        "        ctx.plot('x', ctx.sma(length=-1))\n"
     )
     (diagnostic,) = worker.respond(_bundle(source))["diagnostics"]
     assert (diagnostic["line"], diagnostic["column"]) == (6, 23)
@@ -255,7 +252,7 @@ def test_compile_errors_mark_the_parser_position() -> None:
 def test_successful_runs_return_their_console() -> None:
     """A run's prints, standard error included, come back when asked for."""
     source = (
-        "import sys\n" + _HEAD + "    def on_bar(self, ctx):\n"
+        f"import sys\n{_HEAD}    def on_bar(self, ctx):\n"
         "        print('bar', ctx.bar_index, end='')\n"
         "        print(' done')\n"
         "        print('warn', file=sys.stderr)\n"

@@ -119,7 +119,7 @@ def test_validation_errors_carry_diagnostics(
     client: testclient.TestClient,
     contract_validate: Callable[[str, str, object], None],
 ) -> None:
-    """Validate and save answer source errors with a located diagnostic."""
+    """Validation and saving answer source errors with a diagnostic."""
     body = _script("broken", "from joseph_script import Indicator\nx = (\n")
     for path in ("/v1/scripts/validate", "/v1/scripts"):
         response = client.post(path, headers=HEADERS, json=body)
