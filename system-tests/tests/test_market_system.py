@@ -13,18 +13,14 @@ import httpx
 
 MOCK_BTC = "mock:perp:BTCUSD"
 _Validate: TypeAlias = Callable[[str, str, object], None]
-BUILTIN_INDICATORS = (
-    "builtin:sma",
-    "builtin:ema",
+RUST_INDICATORS = 102
+"""The Rust built-in indicators, listed first under OpenTern's ids."""
+PYTHON_INDICATORS = (
     "builtin:anchored_vwap",
     "builtin:regression_channel",
-    "builtin:bollinger_bands",
-    "builtin:rsi",
-    "builtin:atr",
     "builtin:volume_delta",
-    "builtin:pivot_points",
 )
-"""The built-in indicator scripts, in their fixed catalog order."""
+"""The Python built-in indicators listed after them, in catalog order."""
 
 
 def test_health_and_metrics(market: httpx.Client) -> None:
@@ -128,13 +124,18 @@ def test_unknown_instrument_returns_contract_error(
 def test_builtin_indicator_catalog_and_default_studies(
     market: httpx.Client, validate: _Validate
 ) -> None:
-    """The built-in indicators come first; default studies run in a batch."""
+    """The Rust built-ins come first; default studies run in a batch."""
     catalog = market.get(
         "/v1/scripts/catalog", params={"kind": "indicator"}
     ).json()
     validate("python-scripts.schema.json", "CatalogList", catalog)
     ids = tuple(script["script_id"] for script in catalog["scripts"])
-    assert ids[: len(BUILTIN_INDICATORS)] == BUILTIN_INDICATORS
+    count = RUST_INDICATORS + len(PYTHON_INDICATORS)
+    assert ids[RUST_INDICATORS:count] == PYTHON_INDICATORS
+    assert {"builtin:ema", "builtin:supertrend"} <= set(ids[:RUST_INDICATORS])
+    aliases = catalog["aliases"]
+    assert aliases["builtin:pivot_points"]["script_id"] == "builtin:pivots_std"
+    assert aliases["builtin:rust-ema"]["script_id"] == "builtin:ema"
     batch = market.post(
         "/v1/scripts/run-batch",
         json={

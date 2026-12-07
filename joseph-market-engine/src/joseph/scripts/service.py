@@ -1331,6 +1331,13 @@ class ScriptService:
             errors.ValidationFailedError: On invalid data, user-code failure or
                 resource limits; malformed worker output is never trusted.
         """
+        if catalog_lib.is_catalog_id(script_id):
+            # Retired catalog ids and inputs run as their alias target.
+            script_id, inputs = self.catalog.canonical(
+                script_id, request.inputs
+            )
+            if inputs != request.inputs:
+                request = request.model_copy(update={"inputs": inputs})
         script = self.resolve(principal.tenant_id, script_id, request.version)
         if script.kind == "library":
             raise errors.UnsupportedError(

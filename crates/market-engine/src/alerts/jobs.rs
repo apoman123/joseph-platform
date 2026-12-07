@@ -218,6 +218,12 @@ pub async fn save(
     request.validate()?;
     request.inputs.values_mut().for_each(normalize_numbers);
     require_write(principal)?;
+    if is_catalog_id(&request.script_id) {
+        // Retired catalog ids and inputs are saved as their target.
+        let (script_id, inputs) = host.catalog.canonical(&request.script_id, &request.inputs);
+        request.script_id = script_id;
+        request.inputs = inputs;
+    }
     if is_catalog_id(&request.script_id) != (request.version == 0) {
         return Err(V1Error::validation(
             "pin version 0 for built-in and plugin scripts and a positive version for your own \

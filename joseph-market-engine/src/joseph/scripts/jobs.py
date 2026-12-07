@@ -722,6 +722,14 @@ class ScriptJobs:
         """
         service.require_write(principal)
         catalog_script = catalog.is_catalog_id(request.script_id)
+        if catalog_script:
+            # Retired catalog ids and inputs are saved as their target.
+            script_id, inputs = self.scripts.catalog.canonical(
+                request.script_id, request.inputs
+            )
+            request = request.model_copy(
+                update={"script_id": script_id, "inputs": inputs}
+            )
         if catalog_script != (request.version == 0):
             raise errors.ValidationFailedError(
                 "pin version 0 for built-in and plugin scripts and a "

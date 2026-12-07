@@ -7,17 +7,13 @@ use serde_json::json;
 
 use crate::support::{instrument_ids, q, run_scan};
 
-/// The built-in indicator scripts, in their fixed catalog order.
-const BUILTIN_INDICATORS: [&str; 9] = [
-    "builtin:sma",
-    "builtin:ema",
+/// The Rust built-in indicators, listed first under OpenTern's ids.
+const RUST_INDICATORS: usize = 102;
+/// The Python built-in indicators listed after them, in catalog order.
+const PYTHON_INDICATORS: [&str; 3] = [
     "builtin:anchored_vwap",
     "builtin:regression_channel",
-    "builtin:bollinger_bands",
-    "builtin:rsi",
-    "builtin:atr",
     "builtin:volume_delta",
-    "builtin:pivot_points",
 ];
 
 /// Checks that health is green and metrics are in Prometheus text format.
@@ -147,7 +143,7 @@ fn test_unknown_instrument_returns_contract_error() {
     s.validate("common.schema.json", "ErrorResponse", &body);
 }
 
-/// Checks that the built-in indicators come first and default studies run in a batch.
+/// Checks that the Rust built-ins come first and default studies run in a batch.
 #[test]
 #[ignore = "system test: needs JOSEPH_SYSTEM_TESTS=1 and the engines"]
 fn test_builtin_indicator_catalog_and_default_studies() {
@@ -163,8 +159,18 @@ fn test_builtin_indicator_catalog_and_default_studies() {
         .flatten()
         .filter_map(|script| script["script_id"].as_str())
         .collect();
-    assert!(ids.len() >= BUILTIN_INDICATORS.len(), "{ids:?}");
-    assert_eq!(ids[..BUILTIN_INDICATORS.len()], BUILTIN_INDICATORS);
+    let count = RUST_INDICATORS + PYTHON_INDICATORS.len();
+    assert!(ids.len() >= count, "{ids:?}");
+    assert_eq!(ids[RUST_INDICATORS..count], PYTHON_INDICATORS);
+    assert!(ids[..RUST_INDICATORS].contains(&"builtin:supertrend"), "{ids:?}");
+    assert_eq!(
+        catalog["aliases"]["builtin:pivot_points"]["script_id"],
+        "builtin:pivots_std"
+    );
+    assert_eq!(
+        catalog["aliases"]["builtin:rust-ema"]["script_id"],
+        "builtin:ema"
+    );
     let body = market
         .post(
             "/v1/scripts/run-batch",

@@ -17,8 +17,9 @@ once its catalog is built (or ``{"op": "failed", "error"}``), then answers
 each request line with one reply line carrying the request ``id``:
 
 * ``{"id", "op": "catalog"}`` returns ``{"scripts": [...], "failures":
-  [...]}``: each script is the catalog ``describe()`` plus ``source``,
-  ``periods`` and ``language``.
+  [...], "aliases": {...}}``: each script is the catalog ``describe()`` plus
+  ``source``, ``periods`` and ``language``; ``aliases`` maps each retired
+  catalog id to its ``Alias.describe()``.
 * ``{"id", "op": "run", "script_id", "bundle", "timeout_s"}`` returns the
   worker result of ``run_class``, failing with ``Expired`` past
   ``timeout_s`` seconds. With ``_checkpoint_enabled`` "raw" (the host's
@@ -430,6 +431,10 @@ def main() -> int:
                         }
                         for failure in catalog.report.failures
                     ],
+                    "aliases": {
+                        script_id: alias.describe()
+                        for script_id, alias in catalog.aliases_of().items()
+                    },
                 }
             elif op == "run":
                 entry = catalog.get(str(request["script_id"]))

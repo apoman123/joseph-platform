@@ -1,6 +1,34 @@
 # syntax=docker/dockerfile:1.7
 # Joseph market engine — production image (non-root, no build tools).
+# Build from the repository root, so the Rust built-in indicators
+# (crates/indicators-py) compile into the image:
+#   docker build -f joseph-market-engine/Dockerfile .
+# Dockerfile.dockerignore next to this file limits the context to the
+# Cargo workspace and this project.
 ARG PYTHON_VERSION=3.13
+
+# The `rust` extra: joseph_indicators, the Rust built-in indicators the
+# catalog lists by default, as a stable-ABI wheel. Only the wheel leaves
+# this stage; the Rust toolchain and compiler stay behind.
+FROM python:${PYTHON_VERSION}-slim-bookworm AS indicators
+COPY --from=ghcr.io/astral-sh/uv:0.12.15 /uv /bin/uv
+COPY --from=rust:1.94-slim-bookworm /usr/local/rustup /usr/local/rustup
+COPY --from=rust:1.94-slim-bookworm /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH \
+    UV_PYTHON_DOWNLOADS=never \
+    MATURIN_PEP517_ARGS=--locked
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
+# Optional cap on parallel rustc jobs, for shared build hosts.
+ARG CARGO_BUILD_JOBS
+WORKDIR /source
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv build --wheel --out-dir /wheels crates/indicators-py
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS build
 COPY --from=ghcr.io/astral-sh/uv:0.12.15 /uv /bin/uv
@@ -15,21 +43,26 @@ RUN apt-get update \
  && install -m 700 -d /root/.ssh \
  && echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > /root/.ssh/known_hosts
 # Optional market-data extras; the free-first build uses none. The `rust`
-# extra (Rust built-in indicators) builds from ../crates, outside this
-# build context, so this image leaves it out and joseph_script.ta raises
-# RustUnavailableError.
+# extra is always installed, from the wheel built above.
 ARG UV_EXTRAS=""
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
+COPY joseph-market-engine/pyproject.toml joseph-market-engine/uv.lock \
+     joseph-market-engine/README.md joseph-market-engine/LICENSE \
+     joseph-market-engine/NOTICE ./
 # Dependencies first, without the project, so source changes reuse this
 # layer.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project ${UV_EXTRAS}
-COPY src ./src
+COPY joseph-market-engine/src ./src
 # --no-editable installs the project into the venv: the runtime stage
-# copies only /app/.venv.
+# copies only /app/.venv. The wheel's version is the one uv.lock pins for
+# the `rust` extra; the catalog check fails the build if the Rust
+# built-ins do not load.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable ${UV_EXTRAS}
+    --mount=type=bind,from=indicators,source=/wheels,target=/wheels \
+    uv sync --frozen --no-dev --no-editable ${UV_EXTRAS} \
+ && uv pip install --python /app/.venv/bin/python --no-deps /wheels/*.whl \
+ && /app/.venv/bin/python -m joseph.scripts.catalog --check > /dev/null
 # Optional script plugin packages (joseph.scripts entry points): pip requirements
 # (pinned git URLs, wheels or index names) installed without their
 # dependencies, so list every package a plugin needs; the catalog check

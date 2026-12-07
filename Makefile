@@ -1,5 +1,6 @@
 # Joseph platform task runner. `make help` lists targets.
-# Requires: uv (Python 3.12+), Node 20.11+ with corepack (pnpm 10).
+# Requires: uv (Python 3.12+), Node 20.11+ with corepack (pnpm 10), and a
+# Rust toolchain for the market engine's `rust` extra (the built-in indicators).
 
 SHELL := /bin/bash
 # Each uv project owns its .venv; do not inherit a sibling's activated one.
@@ -28,7 +29,7 @@ help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 setup: ## Install every dependency (locked versions)
-	cd $(ME) && $(UV) sync --frozen
+	cd $(ME) && $(UV) sync --frozen --extra rust
 	cd $(EE) && $(UV) sync --frozen
 	cd system-tests && $(UV) sync --frozen
 	cd $(TERM_DIR) && pnpm install --frozen-lockfile
@@ -153,7 +154,7 @@ script-runner: ## Build the isolated Python script executor (requires Docker)
 	docker build -f $(ME)/script-runner/Dockerfile -t $(SCRIPT_RUNNER_IMAGE) $(ME)
 
 images: ## Build the three production container images (PLUGIN_REQUIREMENTS for the market image)
-	docker build $(strip $(MARKET_BUILD_ARGS) -t joseph-market-engine:local $(ME))
+	docker build $(strip $(MARKET_BUILD_ARGS) -f $(ME)/Dockerfile -t joseph-market-engine:local .)
 	docker build -t joseph-execution-engine:local $(EE)
 	docker build -t joseph-terminal:local $(TERM_DIR)
 

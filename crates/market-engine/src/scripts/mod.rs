@@ -537,6 +537,23 @@ impl ScriptsHost {
         tf: Timeframe,
         source: Option<&CandleBatch>,
     ) -> Result<ScriptResult, V1Error> {
+        // Retired catalog ids and inputs run as their alias target.
+        let canonical;
+        let (script_id, request) = if is_catalog_id(script_id) {
+            let (id, inputs) = self.catalog.canonical(script_id, &request.inputs);
+            if inputs == request.inputs {
+                (id, request)
+            } else {
+                canonical = ScriptRun {
+                    inputs,
+                    ..request.clone()
+                };
+                (id, &canonical)
+            }
+        } else {
+            (script_id.to_owned(), request)
+        };
+        let script_id = script_id.as_str();
         let version = request
             .version
             .and_then(|version| i64::try_from(version).ok());

@@ -710,13 +710,12 @@ pub(crate) fn builtins() -> Vec<Builtin> {
             create: create_vap,
         },
         Builtin {
-            // The specification lists Seasonality under Trend; this crate
-            // has a category for studies rendered as their own chart.
+            // Listed under Trend, like OpenTern's registry.
             spec: charted(
                 "seasonality",
                 "Seasonality",
                 "Seasonality",
-                Category::Chart,
+                Category::Trend,
                 Placement::Pane,
                 vec![int("years", "Number of years", 3, 1, 10)],
             ),

@@ -44,8 +44,9 @@ use support::{TestClock, serve};
 const GOLDENS: &str = include_str!("../fixtures/v1/scripts-cases.json");
 
 /// Returns the command that starts the Market service's Python without
-/// plugin packages, as recorded, or None (failing under
-/// `JOSEPH_REQUIRE_PYTHON_COMPAT=1`) without one.
+/// plugin packages and with the Rust built-ins (the `rust` extra), as
+/// recorded, or None (failing under `JOSEPH_REQUIRE_PYTHON_COMPAT=1`)
+/// without one.
 fn python() -> Option<Vec<String>> {
     let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine");
     let venv = project.join(".venv/bin/python");
@@ -55,19 +56,27 @@ fn python() -> Option<Vec<String>> {
         format!("PYTHONPATH={}", project.join("src").display()),
     ];
     if venv.is_file() {
-        command.push(venv.display().to_string());
-        return Some(command);
-    }
-    if Command::new("uv")
+        let extension = Command::new(&venv)
+            .args(["-c", "import joseph_indicators"])
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if extension {
+            command.push(venv.display().to_string());
+            return Some(command);
+        }
+    } else if Command::new("uv")
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success())
     {
+        // uv builds the extension when the environment lacks it.
         command.extend(
             [
                 "uv",
                 "run",
                 "--frozen",
+                "--extra",
+                "rust",
                 "--project",
                 &project.display().to_string(),
                 "python",
@@ -78,7 +87,8 @@ fn python() -> Option<Vec<String>> {
     }
     assert!(
         std::env::var("JOSEPH_REQUIRE_PYTHON_COMPAT").as_deref() != Ok("1"),
-        "uv or a synced joseph-market-engine/.venv is required for the script goldens"
+        "uv or a joseph-market-engine/.venv synced with --extra rust is required for the \
+         script goldens"
     );
     eprintln!("skipping the script goldens: no Market Python environment");
     None

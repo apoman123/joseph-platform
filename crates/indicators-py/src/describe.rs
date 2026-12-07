@@ -30,8 +30,6 @@ pub fn category_name(category: Category) -> &'static str {
         Category::Oscillator => "oscillator",
         Category::Volatility => "volatility",
         Category::Volume => "volume",
-        Category::Drawing => "drawing",
-        Category::Chart => "chart",
     }
 }
 

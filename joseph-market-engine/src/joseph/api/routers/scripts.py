@@ -274,9 +274,7 @@ def build_router(
             ],
             aliases={
                 script_id: CatalogAlias.model_validate(alias.describe())
-                for script_id, alias in service.catalog.aliases_of(
-                    kind
-                ).items()
+                for script_id, alias in service.catalog.aliases_of(kind).items()
             },
         )
 

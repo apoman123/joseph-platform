@@ -264,31 +264,102 @@ def test_step_feeds_each_bar_once(parity: dict[str, Any]) -> None:
         assert [point["value"] for point in series["points"]] == expected
 
 
-def test_catalog_lists_rust_wrappers_behind_the_setting() -> None:
-    """The setting adds 102 builtin:rust-<id> entries; old ids stay."""
-    plain = catalog.build(catalog.CatalogConfig(packages="none"))
-    built = catalog.build(
-        catalog.CatalogConfig(packages="none", rust_builtins=True)
+def test_catalog_lists_rust_builtins_under_opentern_ids() -> None:
+    """By default 102 builtin:<id> wrappers replace the aliased built-ins."""
+    plain = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False)
     )
+    built = catalog.build(catalog.CatalogConfig(packages="none"))
     rust = [
         entry
         for entry in built.entries()
-        if entry.script_id.startswith("builtin:rust-")
+        if issubclass(entry.cls, rust_indicators.RustIndicator)
     ]
     assert len(rust) == 102
-    assert len(built.entries()) == len(plain.entries()) + 102
-    assert {entry.script_id for entry in plain.entries()} < {
-        entry.script_id for entry in built.entries()
-    }
+    assert built.entries()[:102] == rust
     assert len({entry.source_hash for entry in rust}) == 102
-    entry = built.get("builtin:rust-bb")
-    assert entry.kind == "indicator"
+    assert {entry.category for entry in rust} == set(
+        rust_indicators.CATEGORIES.values()
+    )
+    retired = {
+        "builtin:sma",
+        "builtin:ema",
+        "builtin:rsi",
+        "builtin:atr",
+        "builtin:bollinger_bands",
+        "builtin:pivot_points",
+    }
+    kept = {entry.script_id for entry in plain.entries()} - retired
+    assert {entry.script_id for entry in built.entries()} == kept | {
+        entry.script_id for entry in rust
+    }
+    entry = built.get("builtin:bb")
+    assert (entry.title, entry.category) == (
+        "Bollinger Bands",
+        "Bands and channels",
+    )
     assert entry.overlay is True
     assert entry.inputs["length"]["default"] == 20
+    assert built.get("builtin:sma").inputs["length"]["default"] == 9
+    assert built.get("builtin:zigzag").category == "Trend"
+    assert "builtin:correlation" not in built
     assert all(catalog.is_catalog_id(item.script_id) for item in rust)
-    assert catalog.CatalogConfig.from_env(
-        {catalog.RUST_BUILTINS_ENV: "true"}
+    assert catalog.CatalogConfig().rust_builtins
+    assert catalog.CatalogConfig.from_env({}).rust_builtins
+    assert not catalog.CatalogConfig.from_env(
+        {catalog.RUST_BUILTINS_ENV: "false"}
     ).rust_builtins
+
+
+def test_retired_ids_resolve_as_aliases() -> None:
+    """builtin:rust-<id> and superseded ids run their target's inputs."""
+    built = catalog.build(catalog.CatalogConfig(packages="none"))
+    aliases = built.aliases_of("indicator")
+    assert set(aliases) == {
+        f"builtin:rust-{entry.script_id.removeprefix('builtin:')}"
+        for entry in built.entries()[:102]
+    } | {
+        "builtin:sma",
+        "builtin:ema",
+        "builtin:rsi",
+        "builtin:atr",
+        "builtin:bollinger_bands",
+        "builtin:pivot_points",
+    }
+    assert built.aliases_of("filter") == {}
+    assert built.canonical("builtin:rust-macd", {"fast": 8}) == (
+        "builtin:macd",
+        {"fast": 8},
+    )
+    assert built.canonical(
+        "builtin:pivot_points",
+        {
+            "period": "1w",
+            "pivots_back": 5,
+            "show_labels": False,
+            "pivot_color": "#ffffff",
+        },
+    ) == ("builtin:pivots_std", {"tf": "Weekly", "back": 5, "labels": False})
+    assert built.canonical(
+        "builtin:rsi",
+        {"length": 10, "upper": 80, "color": "#000000", "nope": 1},
+    ) == ("builtin:rsi", {"length": 10, "nope": 1})
+    assert built.canonical(
+        "builtin:bollinger_bands", {"mult": 3.0, "fill_color": "#000000"}
+    ) == ("builtin:bb", {"mult": 3.0})
+    assert built.canonical("builtin:anchored_vwap", {"anchor": "Week"}) == (
+        "builtin:anchored_vwap",
+        {"anchor": "Week"},
+    )
+    level = aliases["builtin:rsi"].describe()["levels"]["upper"]
+    spec = built.get("builtin:rsi").cls.SPEC
+    assert level in rust_indicators.level_names(spec)
+    for alias in aliases.values():
+        target = built.get(alias.script_id)
+        plots = set(rust_indicators.plot_names(target.cls.SPEC).values())
+        assert set(alias.colors.values()) <= plots
+        assert set(alias.plots.values()) <= plots
+        assert set(alias.inputs.values()) <= set(target.inputs)
 
 
 def _unavailable() -> NoReturn:
@@ -303,17 +374,19 @@ def _unavailable() -> NoReturn:
 def test_missing_extension_is_a_load_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Without the extension the setting records a "rust" failure."""
+    """Without the extension the Python built-ins keep their ids."""
     monkeypatch.setattr(ta, "native", _unavailable)
-    built = catalog.build(
-        catalog.CatalogConfig(packages="none", rust_builtins=True)
+    built = catalog.build(catalog.CatalogConfig(packages="none"))
+    plain = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False)
     )
     assert [failure.entry_point for failure in built.report.failures] == [
         "rust"
     ]
-    assert not any(
-        entry.script_id.startswith("builtin:rust-") for entry in built.entries()
-    )
+    assert [entry.script_id for entry in built.entries()] == [
+        entry.script_id for entry in plain.entries()
+    ]
+    assert built.aliases == {}
 
 
 def test_every_wrapper_runs_and_matches_its_series(

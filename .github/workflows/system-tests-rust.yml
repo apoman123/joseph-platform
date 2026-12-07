@@ -64,7 +64,7 @@ jobs:
           cache-dependency-glob: '**/uv.lock'
       - name: Sync the engine environments
         run: |
-          (cd joseph-market-engine && uv sync --frozen)
+          (cd joseph-market-engine && uv sync --frozen --extra rust)
           (cd joseph-execution-engine && uv sync --frozen)
       - name: Build the harness and the Rust service binaries
         run: |

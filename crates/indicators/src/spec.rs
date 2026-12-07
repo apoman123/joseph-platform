@@ -37,10 +37,6 @@ pub enum Category {
     Volatility,
     /// Volume-based studies.
     Volume,
-    /// Studies that draw objects such as lines, labels or profiles.
-    Drawing,
-    /// Studies rendered as their own chart, such as seasonality tables.
-    Chart,
 }
 
 /// Where an indicator's plots are drawn.
