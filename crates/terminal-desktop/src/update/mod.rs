@@ -26,7 +26,9 @@
 //! [`install`].
 //!
 //! Checking itself contacts the feed, so it also happens only when the user
-//! asks or has turned on automatic checks (off by default).
+//! asks or has turned on automatic checks (off by default). With automatic
+//! checks on, the shell checks once when it starts ([`check_at_start`]);
+//! a trial start of a new version does not.
 
 pub mod install;
 pub mod package;
@@ -39,6 +41,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 use url::Url;
+
+use crate::settings::UpdateSettings;
 
 /// The product name every manifest must carry.
 pub const PRODUCT: &str = "joseph-terminal-desktop";
@@ -409,6 +413,72 @@ impl UpdatePolicy {
             artifact,
         }))
     }
+}
+
+/// What a check of the update feed found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FeedCheck {
+    /// Reports a build with no feed URL or no pinned keys.
+    NotConfigured,
+    /// Reports the outcome of a verified manifest.
+    Checked(CheckOutcome),
+}
+
+/// Checks the update feed for the installation with `settings`: the feed in
+/// the settings or `default_feed`, verified against the pinned `keys`, for
+/// the running `current_version`, fetched with `client`.
+///
+/// # Errors
+///
+/// Returns an [`UpdateError`] when the feed cannot be read or its manifest
+/// fails a check.
+pub async fn check_feed(
+    client: &reqwest::Client,
+    settings: &UpdateSettings,
+    default_feed: &str,
+    keys: Vec<VerifyingKey>,
+    current_version: Version,
+) -> Result<FeedCheck, UpdateError> {
+    let feed = settings.feed_url.as_deref().unwrap_or(default_feed);
+    if feed.is_empty() || keys.is_empty() {
+        return Ok(FeedCheck::NotConfigured);
+    }
+    let envelope = fetch_envelope(client, feed).await?;
+    let policy = UpdatePolicy {
+        trusted_keys: keys,
+        channel: settings.channel.clone(),
+        current_version,
+        target: current_target(),
+        last_seen_released_at_ms: settings.last_seen_released_at_ms,
+        skipped_versions: settings.skipped_versions.clone(),
+    };
+    policy.evaluate(&envelope).map(FeedCheck::Checked)
+}
+
+/// Returns whether the shell checks for updates as it starts: the user
+/// turned on [`UpdateSettings::check_automatically`] and this process is
+/// not a `trial` start of a new version (which must only report its
+/// health).
+pub fn checks_at_start(settings: &UpdateSettings, trial: bool) -> bool {
+    settings.check_automatically && !trial
+}
+
+/// Runs the start-up check: [`check_feed`] with `client`, `default_feed`,
+/// `keys` and `current_version` when [`checks_at_start`] allows it for
+/// `settings` and `trial`, else `None` without contacting the feed. The
+/// inner result carries [`check_feed`]'s errors.
+pub async fn check_at_start(
+    client: &reqwest::Client,
+    settings: &UpdateSettings,
+    trial: bool,
+    default_feed: &str,
+    keys: Vec<VerifyingKey>,
+    current_version: Version,
+) -> Option<Result<FeedCheck, UpdateError>> {
+    if !checks_at_start(settings, trial) {
+        return None;
+    }
+    Some(check_feed(client, settings, default_feed, keys, current_version).await)
 }
 
 /// Checks that `bytes` are the artifact `artifact` describes: same size and

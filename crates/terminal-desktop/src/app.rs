@@ -42,7 +42,7 @@ use crate::settings::{self, DesktopSettings};
 use crate::ui_source::{self, ASSET_SCHEME, UiSource};
 use crate::update::install::{self, Installer, TrialOutcome};
 use crate::update::package::{self, Installation};
-use crate::update::{self, CheckOutcome, UpdateOffer, UpdatePolicy};
+use crate::update::{self, CheckOutcome, FeedCheck, UpdateOffer};
 use crate::workspace_file::{self, WorkspaceFile};
 
 /// The label of the Terminal window.
@@ -91,6 +91,7 @@ const PANEL_COMMANDS: &[&str] = &[
     "settings_get",
     "settings_update",
     "update_check",
+    "update_offered",
     "update_install",
     "update_decline",
     "agent_enable",
@@ -476,36 +477,14 @@ fn pinned_keys() -> Vec<ed25519_dalek::VerifyingKey> {
         .collect()
 }
 
-/// Checks the signed update feed; offers nothing unless the manifest
-/// verifies against a pinned key.
-#[tauri::command]
-async fn update_check(app: AppHandle, shell: State<'_, Shell>) -> Result<UpdateStatus, String> {
-    let settings = shell.settings();
-    let feed = settings
-        .updates
-        .feed_url
-        .clone()
-        .unwrap_or_else(|| DEFAULT_FEED_URL.to_string());
-    let keys = pinned_keys();
-    if feed.is_empty() || keys.is_empty() {
-        return Ok(UpdateStatus::NotConfigured);
-    }
-    let envelope = update::fetch_envelope(&shell.http, &feed)
-        .await
-        .map_err(|e| e.to_string())?;
-    let policy = UpdatePolicy {
-        trusted_keys: keys,
-        channel: settings.updates.channel.clone(),
-        current_version: app.package_info().version.clone(),
-        target: update::current_target(),
-        last_seen_released_at_ms: settings.updates.last_seen_released_at_ms,
-        skipped_versions: settings.updates.skipped_versions.clone(),
-    };
-    let outcome = policy.evaluate(&envelope).map_err(|e| e.to_string())?;
-    Ok(match outcome {
-        CheckOutcome::UpToDate { latest } => UpdateStatus::UpToDate { latest },
-        CheckOutcome::Skipped { version } => UpdateStatus::Skipped { version },
-        CheckOutcome::Available(offer) => {
+/// Records what a feed check found in `shell`: an available offer becomes
+/// the current offer and its release time the newest one seen.
+fn record_check(shell: &Shell, found: FeedCheck) -> Result<UpdateStatus, String> {
+    Ok(match found {
+        FeedCheck::NotConfigured => UpdateStatus::NotConfigured,
+        FeedCheck::Checked(CheckOutcome::UpToDate { latest }) => UpdateStatus::UpToDate { latest },
+        FeedCheck::Checked(CheckOutcome::Skipped { version }) => UpdateStatus::Skipped { version },
+        FeedCheck::Checked(CheckOutcome::Available(offer)) => {
             shell.change_settings(|s| {
                 s.updates.last_seen_released_at_ms = Some(offer.released_at_ms);
             })?;
@@ -513,6 +492,67 @@ async fn update_check(app: AppHandle, shell: State<'_, Shell>) -> Result<UpdateS
             UpdateStatus::Available { offer }
         }
     })
+}
+
+/// Checks the signed update feed; offers nothing unless the manifest
+/// verifies against a pinned key.
+#[tauri::command]
+async fn update_check(app: AppHandle, shell: State<'_, Shell>) -> Result<UpdateStatus, String> {
+    let found = update::check_feed(
+        &shell.http,
+        &shell.settings().updates,
+        DEFAULT_FEED_URL,
+        pinned_keys(),
+        app.package_info().version.clone(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    record_check(&shell, found)
+}
+
+/// Returns the update offered by the last check (the start-up check
+/// included), if any.
+#[tauri::command]
+fn update_offered(shell: State<'_, Shell>) -> Option<UpdateOffer> {
+    shell
+        .offer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Checks for updates once at start when the user turned on automatic
+/// checks; an offer opens the desktop panel, which shows it. Nothing is
+/// downloaded or installed without the user.
+fn spawn_start_check(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let shell = app.state::<Shell>();
+        let checked = update::check_at_start(
+            &shell.http,
+            &shell.settings().updates,
+            is_trial(),
+            DEFAULT_FEED_URL,
+            pinned_keys(),
+            app.package_info().version.clone(),
+        )
+        .await;
+        let status = match checked {
+            None => return,
+            Some(Ok(found)) => record_check(&shell, found),
+            Some(Err(error)) => Err(error.to_string()),
+        };
+        match status {
+            Ok(UpdateStatus::Available { offer }) => {
+                show_panel(&app);
+                // The event is informational; a panel still loading reads
+                // the offer with `update_offered`.
+                let _ = tauri::Emitter::emit(&app, "joseph-desktop://update-available", offer);
+            }
+            Ok(_) => {}
+            Err(error) => eprintln!("joseph-desktop: the start-up update check failed: {error}"),
+        }
+    });
 }
 
 /// Records that the user declined `version`.
@@ -959,6 +999,7 @@ pub fn run() -> tauri::Result<()> {
             agent_enable,
             agent_run,
             update_check,
+            update_offered,
             update_decline,
             update_install,
         ])
@@ -1010,6 +1051,7 @@ pub fn run() -> tauri::Result<()> {
             });
             let requests = parse_launch_args(std::env::args().skip(1));
             handle_launch(&handle, requests);
+            spawn_start_check(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {

@@ -218,7 +218,10 @@ address before connecting.
 Nothing is downloaded or installed without the user:
 
 1. Checking contacts the feed only when the user clicks Check now or turned
-   on automatic checks (off by default).
+   on automatic checks (off by default). With *Check for updates when Joseph
+   starts* on, the shell checks once at start (`update::check_at_start`; a
+   trial start of a new version does not) and an offer opens the desktop
+   panel showing it (`update_offered`, `joseph-desktop://update-available`).
 2. The feed serves `{"manifest": base64, "signature": base64, "key_id": hex}`.
    The shell verifies the Ed25519 signature (`verify_strict`) over the exact
    manifest bytes against the keys pinned at build time
