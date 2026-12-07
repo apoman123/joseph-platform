@@ -2393,3 +2393,58 @@ fn compiling_does_not_leak_the_declaration() {
     drop(s);
     assert!(meta.upgrade().is_none());
 }
+
+/// Checks that drawings keep `force_overlay`, fonts, bold/italic and
+/// wrapping for the painter (OpenTern dropped them).
+#[test]
+fn drawings_keep_fonts_formatting_and_overlay() {
+    let body = "if barstate.islast\n    l = label.new(bar_index, close, \"x\", text_font_family = font.family_monospace, force_overlay = true, text_formatting = text.format_bold)\n    b = box.new(0, 2, 1, 1, text_wrap = text.wrap_auto, force_overlay = true)\n    b.set_text_formatting(text.format_italic)\n    t = table.new(position.top_right, 1, 1)\n    t.cell(0, 0, \"c\", text_font_family = font.family_monospace)\n    line.new(0, 1, 1, 2, force_overlay = true)";
+    let s = load(6, body, Env::default());
+    let mut st = s.study(&Inputs::default());
+    st.run(&hours(3), H1);
+    assert!(st.error().is_none(), "{:?}", st.error());
+    let d = st.drawings();
+    let l = &d.labels[0];
+    assert_eq!(
+        (&*l.text_font_family, &*l.text_formatting, l.force_overlay),
+        ("monospace", "bold", true)
+    );
+    let b = &d.boxes[0];
+    assert_eq!(
+        (&*b.text_wrap, &*b.text_formatting, b.force_overlay),
+        ("auto", "italic", true)
+    );
+    assert_eq!(&*d.tables[0].cells[0].text_font_family, "monospace");
+    assert!(d.lines[0].force_overlay);
+    assert_ne!(l.id, b.id);
+}
+
+/// Checks `barstate.isnew` on realtime ticks: true on a bar's first tick
+/// only (OpenTern always said true), with `varip` counting every tick and
+/// keeping its array across them.
+#[test]
+fn isnew_and_varip_follow_ticks() {
+    let s = load(
+        6,
+        "varip ticks = 0\nvarip a = array.new<float>()\nticks += 1\nif barstate.isrealtime\n    a.push(close)\nplot(barstate.isnew ? 1 : 0)\nplot(ticks)\nplot(a.size())",
+        Env::default(),
+    );
+    let mut bars = hours(3);
+    let mut inst = s.instance(&Inputs::default());
+    inst.recompute(&bars[..2], H1, true);
+    let isnew = |i: &crate::Instance| i.output().plots[0][i.output().len() - 1];
+    assert_eq!(isnew(&inst), 1.0, "first run of the forming bar");
+    for k in 0..3 {
+        bars[1].close += 1.0 + k as f64;
+        inst.update(&bars[..2], H1, true);
+        assert_eq!(isnew(&inst), 0.0, "tick {k}");
+    }
+    let out = inst.output();
+    assert_eq!(
+        out.plots[1][1], 5.0,
+        "varip counts the history bar and four ticks"
+    );
+    assert_eq!(out.plots[2][1], 4.0, "varip array kept across ticks");
+    inst.update(&bars[..3], H1, true);
+    assert_eq!(isnew(&inst), 1.0, "a new bar's first tick");
+}

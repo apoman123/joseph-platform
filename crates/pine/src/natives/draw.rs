@@ -849,6 +849,8 @@ pub(crate) fn defs() -> Vec<NatDef> {
                     text_size: name(arg(a, 9), "size.", "normal"),
                     bgcolor: color_or_none(arg(a, 10)),
                     tooltip: text(arg(a, 11)),
+                    text_font_family: name(arg(a, 12), "font.family_", "default"),
+                    text_formatting: name(arg(a, 13), "text.format_", "none"),
                 };
                 Ok(V::Na)
             },
@@ -1015,40 +1017,66 @@ pub(crate) fn defs() -> Vec<NatDef> {
                 Ok(V::Na)
             },
         ),
-        // Fonts and bold/italic aren't drawn differently.
+        // Joseph keeps fonts, bold/italic and wrapping for the painter
+        // (OpenTern dropped them).
         d(
             "table.cell_set_text_font_family",
             &["table_id", "column", "row", "text_font_family"],
-            |_, _, _| Ok(V::Na),
+            |g, a, _| {
+                set_cell(g, a, |c, v| {
+                    c.text_font_family = name(v, "font.family_", "default")
+                })
+            },
         ),
         d(
             "table.cell_set_text_formatting",
             &["table_id", "column", "row", "text_formatting"],
-            |_, _, _| Ok(V::Na),
+            |g, a, _| {
+                set_cell(g, a, |c, v| {
+                    c.text_formatting = name(v, "text.format_", "none")
+                })
+            },
         ),
-        d(
+        setter!(
             "label.set_text_font_family",
             &["id", "text_font_family"],
-            |_, _, _| Ok(V::Na),
+            label_mut,
+            |l, a| {
+                l.text_font_family = name(arg(a, 1), "font.family_", "default");
+            }
         ),
-        d(
+        setter!(
             "label.set_text_formatting",
             &["id", "text_formatting"],
-            |_, _, _| Ok(V::Na),
+            label_mut,
+            |l, a| {
+                l.text_formatting = name(arg(a, 1), "text.format_", "none");
+            }
         ),
-        d(
+        setter!(
             "box.set_text_font_family",
             &["id", "text_font_family"],
-            |_, _, _| Ok(V::Na),
+            box_mut,
+            |b, a| {
+                b.text_font_family = name(arg(a, 1), "font.family_", "default");
+            }
         ),
-        d(
+        setter!(
             "box.set_text_formatting",
             &["id", "text_formatting"],
-            |_, _, _| Ok(V::Na),
+            box_mut,
+            |b, a| {
+                b.text_formatting = name(arg(a, 1), "text.format_", "none");
+            }
         ),
-        d("box.set_text_wrap", &["id", "text_wrap"], |_, _, _| {
-            Ok(V::Na)
-        }),
+        setter!(
+            "box.set_text_wrap",
+            &["id", "text_wrap"],
+            box_mut,
+            |b, a| {
+                b.text_wrap = name(arg(a, 1), "text.wrap_", "none");
+            }
+        ),
         d("table.delete", &["table_id"], |g, a, _| {
             delete(g, arg(a, 0), DrawKind::Table)
         }),

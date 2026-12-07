@@ -153,6 +153,10 @@ pub struct TableCell {
     pub bgcolor: u32,
     /// Hover text.
     pub tooltip: Arc<str>,
+    /// "default" or "monospace".
+    pub text_font_family: Arc<str>,
+    /// "none", "bold", "italic" or "bold_italic".
+    pub text_formatting: Arc<str>,
 }
 
 /// A `table.new` object.

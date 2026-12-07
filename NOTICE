@@ -20,3 +20,22 @@ repository, SHA-256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d
 identical to lighter-go's). The files were translated from Go to Rust by
 the Joseph Platform contributors in 2026; the changes are listed in each
 file's module documentation. No upstream NOTICE file exists.
+
+Pine Script engine port (crates/pine, MIT): Rust code ported from OpenTern
+(github.com/ahaan-shah/opentern) at commit
+3b1e4d7c026f587837fbf769f6d52d188d778bd6, namely crates/pine and the parts
+of crates/series and crates/core the engine needs. Copyright (c) 2026 Ahaan
+Shah, licensed under the MIT License; the license text is in
+licenses/MIT-opentern.txt (copied unmodified from OpenTern's LICENSE). The
+files were ported by the Joseph Platform contributors in 2026; each ported
+file names its OpenTern path, the commit and what changed in its module
+documentation.
+
+TradingView Pine libraries ta/9 and RelativeValue/3
+(crates/pine/libs/TradingView/ta-9.pine and RelativeValue-3.pine, Mozilla
+Public License 2.0), (c) TradingView: bundled unmodified as source with
+their MPL-2.0 headers, together with crates/pine/src/libs.rs, which embeds
+them and is MPL-2.0 too. The license text is at https://mozilla.org/MPL/2.0/.
+Sources: https://www.tradingview.com/script/BICzyhq0-ta/ and
+https://www.tradingview.com/script/cZnSLls2-RelativeValue/.
+Pine Script and TradingView are trademarks of TradingView, Inc.
