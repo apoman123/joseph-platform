@@ -90,6 +90,10 @@
   opacity: 0.55;
 }
 
+.legendValue {
+  font-variant-numeric: tabular-nums;
+}
+
 .editor {
   display: grid;
   gap: var(--space-2);

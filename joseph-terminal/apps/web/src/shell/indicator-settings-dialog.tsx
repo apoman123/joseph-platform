@@ -5,17 +5,44 @@
  */
 
 /**
- * @fileoverview Settings dialog of one chart study, generated from the
- * script's declared inputs: an Inputs section per input group, then the
- * Style inputs and per-plot color overrides. Owned scripts whose version
- * declares its inputs (imported scripts) use those declarations; other owned
- * scripts edit the inputs their version stores. Saving changes this chart's
- * study only.
+ * @fileoverview Settings dialog of one chart study, in three tabs:
+ *
+ * - Inputs: generated from the script's declared inputs, a section per
+ *   input group. Owned scripts whose version declares its inputs
+ *   (imported scripts) use those declarations; other owned scripts edit
+ *   the inputs their version stores.
+ * - Style: the script's Style inputs, then every plot (visibility, color,
+ *   width, plot type, line style), level (visibility, value, color, line
+ *   style) and fill (visibility, color, opacity) of its last result, and
+ *   the outputs: precision, labels on the price scale and what the status
+ *   line shows.
+ * - Visibility: the chart intervals the study shows on.
+ *
+ * Changes are previewed on the chart as they are made; Save keeps them,
+ * Cancel restores the settings the dialog opened with. Both change this
+ * chart's study only.
  */
 
 'use client';
-import type {CatalogInput, InputSpec, ScriptVersion} from '@joseph/contracts';
-import type {StudyState} from '@joseph/terminal-shell';
+import type {
+  CatalogInput,
+  InputSpec,
+  ScriptVersion,
+  StudyFillStyle,
+  StudyIntervalRange,
+  StudyIntervals,
+  StudyLevelStyle,
+  StudyPlotStyle,
+  StudyStyle,
+} from '@joseph/contracts';
+import {
+  INTERVAL_LIMITS,
+  INTERVAL_UNITS,
+  allIntervals,
+  defaultStudyStyle,
+  type IntervalUnit,
+  type StudyState,
+} from '@joseph/terminal-shell';
 import {X} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 import {pythonState} from './python-state';
@@ -23,6 +50,7 @@ import {studyKey} from './python-studies';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {catalogEntry, studyName, useStudyCatalog} from './study-catalog';
+import {LINE_STYLES, PLOT_TYPES, PLOT_TYPE_LABELS} from './study-look';
 
 /** Hex colors the color inputs accept. */
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -214,8 +242,61 @@ function useOwnedVersion(
   );
 }
 
+/** Dialog tabs, in order. */
+const TABS = [
+  {id: 'inputs', title: 'Inputs'},
+  {id: 'style', title: 'Style'},
+  {id: 'visibility', title: 'Visibility'},
+] as const;
+
+/** One dialog tab. */
+type Tab = (typeof TABS)[number]['id'];
+
+/** Dialog labels of the interval units. */
+const UNIT_LABELS: Readonly<Record<IntervalUnit, string>> = {
+  seconds: 'Seconds',
+  minutes: 'Minutes',
+  hours: 'Hours',
+  days: 'Days',
+  weeks: 'Weeks',
+  months: 'Months',
+};
+
+/** Settings of a study the dialog edits and Cancel restores. */
+type Settings = Pick<StudyState, 'inputs' | 'colors' | 'style'>;
+
 /**
- * Renders the form of one study.
+ * Tells whether interval visibility shows a study everywhere, so it can be
+ * stored as null.
+ * @param intervals Edited intervals.
+ * @return True when every unit is enabled over its whole range.
+ */
+function showsEverywhere(intervals: StudyIntervals): boolean {
+  return INTERVAL_UNITS.every(unit => {
+    const range = intervals[unit];
+    return (
+      range.enabled && range.from <= 1 && range.to >= INTERVAL_LIMITS[unit]
+    );
+  });
+}
+
+/**
+ * Reads a script color as a `#rrggbb` color input value.
+ * @param value Declared color, possibly with alpha.
+ * @param fallback Color when the value is not a hex color.
+ * @return Six-digit hex color.
+ */
+function hex6(value: unknown, fallback = '#5cb8e6'): string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}/.test(value)
+    ? value.slice(0, 7)
+    : fallback;
+}
+
+/**
+ * Renders the form of one study. Edits are previewed on the chart at once:
+ * every change updates the study, Save keeps it and Cancel (also Escape,
+ * the close button and a click outside) restores the settings the dialog
+ * opened with.
  * @param props Chart id and study.
  * @return Modal dialog.
  */
@@ -233,72 +314,192 @@ function SettingsForm({
   const entry = catalogEntry(catalog, study);
   const version = useOwnedVersion(study, entry === undefined);
   const owned = useMemo(() => declaredInputs(version?.inputs), [version]);
-  const saved = study.inputs as Record<string, unknown>;
+  const original = useRef<Settings>(
+    structuredClone({
+      inputs: study.inputs,
+      colors: study.colors,
+      style: study.style,
+    })
+  );
+  const saved = original.current.inputs as Record<string, unknown>;
   const fields = studyFields(entry?.inputs ?? owned, saved);
   const description = entry?.description || version?.description;
   const initial = () =>
     Object.fromEntries(
       fields.map(({name, spec}) => [name, saved[name] ?? spec.default])
     );
+  const [tab, setTab] = useState<Tab>('inputs');
   const [values, setValues] = useState<Record<string, unknown>>(initial);
   const [colors, setColors] = useState<Record<string, string>>({
-    ...(study.colors as Record<string, string>),
+    ...(original.current.colors as Record<string, string>),
   });
+  const [style, setStyle] = useState<StudyStyle>(
+    structuredClone(original.current.style)
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const dialog = useRef<HTMLDivElement>(null);
+  const edited = useRef(false);
   const result = results[studyKey(chartId, study.study_id)];
   const plots = (result?.plots ?? []).filter(
     plot => result?.plot_styles?.[plot.name]?.display !== 'data_window'
   );
+  const visuals = result?.visuals ?? [];
+  const levels = visuals.filter(visual => visual.kind === 'hline');
+  const fills = visuals.filter(visual => visual.kind === 'fill');
   const name = studyName(catalog, study);
-  const close = () => void runtime.indicatorSettings.set(null);
+  /**
+   * Updates the study on the chart.
+   * @param patch Settings to apply.
+   */
+  const apply = (patch: Partial<Settings>) =>
+    void runtime.dispatch({
+      type: 'updateStudy',
+      chartId,
+      studyId: study.study_id,
+      patch,
+    });
+  const cancel = () => {
+    if (edited.current) apply(structuredClone(original.current));
+    runtime.indicatorSettings.set(null);
+  };
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
   useEffect(() => {
     // Declared inputs arrive with the catalog after the first render.
     setValues(initial);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reinitializes only when the declarations arrive; edits stay local until saved
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reinitializes only when the declarations arrive
   }, [entry, owned]);
   useEffect(() => {
     dialog.current
-      ?.querySelector<HTMLElement>('input, select, button')
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       ?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') cancelRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => void window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- set up once per dialog; `close` only clears a store
   }, []);
+  // Live preview: valid inputs and every style change reach the chart.
+  useEffect(() => {
+    if (!edited.current) return;
+    const collected = collectInputs(fields, values);
+    apply({
+      colors,
+      style,
+      ...(collected.ok ? {inputs: collected.inputs} : {}),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- previews the edited values only; `fields` and `apply` follow them
+  }, [values, colors, style]);
+  /**
+   * Records an edit, so the preview and Cancel know the study changed.
+   * @param change State update to run.
+   */
+  const edit = (change: () => void) => {
+    edited.current = true;
+    change();
+  };
   const save = () => {
     const collected = collectInputs(fields, values);
     if (!collected.ok) {
       setErrors(collected.errors);
+      setTab('inputs');
       return;
     }
-    runtime.dispatch({
-      type: 'updateStudy',
-      chartId,
-      studyId: study.study_id,
-      patch: {inputs: collected.inputs, colors},
-    });
+    apply({inputs: collected.inputs, colors, style});
     runtime.notifier.notify(`${name} settings saved for this chart`, 'success');
-    close();
+    runtime.indicatorSettings.set(null);
   };
-  const reset = () => {
-    setValues(
-      Object.fromEntries(fields.map(({name: key, spec}) => [key, spec.default]))
+  const reset = () =>
+    void edit(() => {
+      setValues(
+        Object.fromEntries(
+          fields.map(({name: key, spec}) => [key, spec.default])
+        )
+      );
+      setColors({});
+      setStyle(defaultStudyStyle());
+      setErrors({});
+    });
+  /**
+   * Changes the overrides of one plot.
+   * @param plot Plot name.
+   * @param patch Fields to change.
+   */
+  const setPlot = (plot: string, patch: StudyPlotStyle) =>
+    void edit(
+      () =>
+        void setStyle(s => ({
+          ...s,
+          plots: {...s.plots, [plot]: {...s.plots[plot], ...patch}},
+        }))
     );
-    setColors({});
-    setErrors({});
-  };
+  /**
+   * Changes the overrides of one level.
+   * @param level Level name.
+   * @param patch Fields to change.
+   */
+  const setLevel = (level: string, patch: StudyLevelStyle) =>
+    void edit(
+      () =>
+        void setStyle(s => ({
+          ...s,
+          levels: {...s.levels, [level]: {...s.levels[level], ...patch}},
+        }))
+    );
+  /**
+   * Changes the overrides of one fill.
+   * @param fill Fill id.
+   * @param patch Fields to change.
+   */
+  const setFill = (fill: string, patch: StudyFillStyle) =>
+    void edit(
+      () =>
+        void setStyle(s => ({
+          ...s,
+          fills: {...s.fills, [fill]: {...s.fills[fill], ...patch}},
+        }))
+    );
+  /**
+   * Changes the range of one interval unit.
+   * @param unit Interval unit.
+   * @param patch Fields to change.
+   */
+  const setInterval = (
+    unit: IntervalUnit,
+    patch: Partial<StudyIntervalRange>
+  ) =>
+    void edit(
+      () =>
+        void setStyle(s => {
+          const intervals = structuredClone(s.intervals ?? allIntervals());
+          intervals[unit] = {...intervals[unit], ...patch};
+          return {
+            ...s,
+            intervals: showsEverywhere(intervals) ? null : intervals,
+          };
+        })
+    );
   const groups = new Map<string, StudyField[]>();
   for (const field of fields) {
     const group = field.spec.group || 'Inputs';
     groups.set(group, [...(groups.get(group) ?? []), field]);
   }
-  const style = groups.get('Style') ?? [];
+  const styleInputs = groups.get('Style') ?? [];
   groups.delete('Style');
+  const intervals = style.intervals ?? allIntervals();
+  const inputField = (field: StudyField) => (
+    <InputField
+      key={field.name}
+      field={field}
+      value={values[field.name]}
+      error={errors[field.name]}
+      onChange={value =>
+        void edit(() => void setValues(v => ({...v, [field.name]: value})))
+      }
+    />
+  );
   return (
-    <div className="dialog-backdrop" onPointerDown={close}>
+    <div className="dialog-backdrop" onPointerDown={cancel}>
       <div
         ref={dialog}
         className="dialog indicator-dialog"
@@ -314,7 +515,7 @@ function SettingsForm({
             type="button"
             className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
             aria-label="Close settings"
-            onClick={close}
+            onClick={cancel}
           >
             <X size={15} aria-hidden="true" />
           </button>
@@ -326,61 +527,423 @@ function SettingsForm({
             save();
           }}
         >
-          {description && (
-            <p className="indicator-dialog__help">{description}</p>
+          <div
+            className="indicator-dialog__tabs"
+            role="tablist"
+            aria-label="Settings sections"
+          >
+            {TABS.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`indicator-tab-${item.id}`}
+                aria-controls={`indicator-panel-${item.id}`}
+                aria-selected={tab === item.id}
+                tabIndex={tab === item.id ? 0 : -1}
+                data-testid={`indicator-tab-${item.id}`}
+                className="indicator-dialog__tab"
+                onClick={() => void setTab(item.id)}
+              >
+                {item.title}
+              </button>
+            ))}
+          </div>
+          {tab === 'inputs' && (
+            <div
+              id="indicator-panel-inputs"
+              role="tabpanel"
+              aria-labelledby="indicator-tab-inputs"
+              className="indicator-dialog__panel"
+            >
+              {description && (
+                <p className="indicator-dialog__help">{description}</p>
+              )}
+              {groups.size === 0 && (
+                <p className="indicator-dialog__help">
+                  This script has no inputs.
+                </p>
+              )}
+              {[...groups].map(([group, items]) => (
+                <fieldset key={group} className="indicator-dialog__group">
+                  <legend>{group}</legend>
+                  {items.map(inputField)}
+                </fieldset>
+              ))}
+            </div>
           )}
-          {[...groups].map(([group, items]) => (
-            <fieldset key={group} className="indicator-dialog__group">
-              <legend>{group}</legend>
-              {items.map(field => (
-                <InputField
-                  key={field.name}
-                  field={field}
-                  value={values[field.name]}
-                  error={errors[field.name]}
-                  onChange={value =>
-                    void setValues(v => ({...v, [field.name]: value}))
-                  }
-                />
-              ))}
-            </fieldset>
-          ))}
-          {(style.length > 0 || plots.length > 0) && (
-            <fieldset className="indicator-dialog__group">
-              <legend>Style</legend>
-              {style.map(field => (
-                <InputField
-                  key={field.name}
-                  field={field}
-                  value={values[field.name]}
-                  error={errors[field.name]}
-                  onChange={value =>
-                    void setValues(v => ({...v, [field.name]: value}))
-                  }
-                />
-              ))}
-              {plots.map(plot => (
-                <div key={plot.name} className="indicator-dialog__kind">
-                  <span>{plot.name}</span>
-                  <input
-                    type="color"
-                    aria-label={`Color of ${plot.name}`}
-                    value={
-                      colors[plot.name] ??
-                      String(
-                        result?.plot_styles?.[plot.name]?.color ?? '#5cb8e6'
-                      ).slice(0, 7)
-                    }
+          {tab === 'style' && (
+            <div
+              id="indicator-panel-style"
+              role="tabpanel"
+              aria-labelledby="indicator-tab-style"
+              className="indicator-dialog__panel"
+            >
+              {styleInputs.length > 0 && (
+                <fieldset className="indicator-dialog__group">
+                  <legend>Style inputs</legend>
+                  {styleInputs.map(inputField)}
+                </fieldset>
+              )}
+              {!result && (
+                <p className="indicator-dialog__help">
+                  Plots, levels and fills appear here once the study has run on
+                  this chart.
+                </p>
+              )}
+              {plots.length > 0 && (
+                <fieldset className="indicator-dialog__group">
+                  <legend>Plots</legend>
+                  {plots.map(plot => {
+                    const base = result?.plot_styles?.[plot.name] ?? {};
+                    const own = style.plots[plot.name] ?? {};
+                    const label = plot.name;
+                    return (
+                      <div
+                        key={plot.name}
+                        className="indicator-dialog__row"
+                        data-testid={`style-plot-${plot.name}`}
+                      >
+                        <label className="j-check indicator-dialog__row-name">
+                          <input
+                            type="checkbox"
+                            checked={own.visible !== false}
+                            aria-label={`Show ${label}`}
+                            onChange={event =>
+                              void setPlot(plot.name, {
+                                visible: event.target.checked,
+                              })
+                            }
+                          />
+                          {label}
+                        </label>
+                        <input
+                          type="color"
+                          aria-label={`Color of ${label}`}
+                          value={colors[plot.name] ?? hex6(base.color)}
+                          onChange={event =>
+                            void edit(
+                              () =>
+                                void setColors(c => ({
+                                  ...c,
+                                  [plot.name]: event.target.value,
+                                }))
+                            )
+                          }
+                        />
+                        <select
+                          className="j-select"
+                          aria-label={`Width of ${label}`}
+                          value={String(
+                            own.width ??
+                              Math.min(4, Math.max(1, Number(base.width) || 1))
+                          )}
+                          onChange={event =>
+                            void setPlot(plot.name, {
+                              width: Number(event.target.value),
+                            })
+                          }
+                        >
+                          {[1, 2, 3, 4].map(width => (
+                            <option key={width} value={width}>
+                              {width}px
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="j-select"
+                          aria-label={`Plot type of ${label}`}
+                          value={
+                            own.plot_type ??
+                            (PLOT_TYPES.find(item => item === base.style) ||
+                              'line')
+                          }
+                          onChange={event => {
+                            const chosen = PLOT_TYPES.find(
+                              item => item === event.target.value
+                            );
+                            if (chosen) setPlot(plot.name, {plot_type: chosen});
+                          }}
+                        >
+                          {PLOT_TYPES.map(item => (
+                            <option key={item} value={item}>
+                              {PLOT_TYPE_LABELS[item]}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="j-select"
+                          aria-label={`Line style of ${label}`}
+                          value={own.line_style ?? 'solid'}
+                          onChange={event => {
+                            const chosen = LINE_STYLES.find(
+                              item => item === event.target.value
+                            );
+                            if (chosen) {
+                              setPlot(plot.name, {line_style: chosen});
+                            }
+                          }}
+                        >
+                          {LINE_STYLES.map(item => (
+                            <option key={item} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </fieldset>
+              )}
+              {levels.length > 0 && (
+                <fieldset className="indicator-dialog__group">
+                  <legend>Levels</legend>
+                  {levels.map(level => {
+                    const own = style.levels[level.id] ?? {};
+                    const price =
+                      typeof level.data.price === 'number'
+                        ? level.data.price
+                        : 0;
+                    return (
+                      <div
+                        key={level.id}
+                        className="indicator-dialog__row"
+                        data-testid={`style-level-${level.id}`}
+                      >
+                        <label className="j-check indicator-dialog__row-name">
+                          <input
+                            type="checkbox"
+                            checked={own.visible !== false}
+                            aria-label={`Show ${level.id}`}
+                            onChange={event =>
+                              void setLevel(level.id, {
+                                visible: event.target.checked,
+                              })
+                            }
+                          />
+                          {level.id}
+                        </label>
+                        <LevelValue
+                          label={level.id}
+                          value={own.value ?? price}
+                          onChange={value => void setLevel(level.id, {value})}
+                        />
+                        <input
+                          type="color"
+                          aria-label={`Color of ${level.id}`}
+                          value={own.color ?? hex6(level.data.color, '#8fa5b3')}
+                          onChange={event =>
+                            void setLevel(level.id, {
+                              color: event.target.value,
+                            })
+                          }
+                        />
+                        <select
+                          className="j-select"
+                          aria-label={`Line style of ${level.id}`}
+                          value={
+                            own.line_style ??
+                            (LINE_STYLES.find(
+                              item => item === level.data.style
+                            ) ||
+                              'dashed')
+                          }
+                          onChange={event => {
+                            const chosen = LINE_STYLES.find(
+                              item => item === event.target.value
+                            );
+                            if (chosen) {
+                              setLevel(level.id, {line_style: chosen});
+                            }
+                          }}
+                        >
+                          {LINE_STYLES.map(item => (
+                            <option key={item} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </fieldset>
+              )}
+              {fills.length > 0 && (
+                <fieldset className="indicator-dialog__group">
+                  <legend>Fills</legend>
+                  {fills.map(fill => {
+                    const own = style.fills[fill.id] ?? {};
+                    const label = `${String(fill.data.first)} – ${String(fill.data.second)}`;
+                    const opacity =
+                      own.opacity ??
+                      (typeof fill.data.opacity === 'number'
+                        ? fill.data.opacity
+                        : 0.15);
+                    return (
+                      <div
+                        key={fill.id}
+                        className="indicator-dialog__row"
+                        data-testid={`style-fill-${fill.id}`}
+                      >
+                        <label className="j-check indicator-dialog__row-name">
+                          <input
+                            type="checkbox"
+                            checked={own.visible !== false}
+                            aria-label={`Show fill ${label}`}
+                            onChange={event =>
+                              void setFill(fill.id, {
+                                visible: event.target.checked,
+                              })
+                            }
+                          />
+                          {label}
+                        </label>
+                        <input
+                          type="color"
+                          aria-label={`Color of fill ${label}`}
+                          value={own.color ?? hex6(fill.data.color)}
+                          onChange={event =>
+                            void setFill(fill.id, {color: event.target.value})
+                          }
+                        />
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          aria-label={`Opacity of fill ${label}`}
+                          value={Math.round(opacity * 100)}
+                          onChange={event =>
+                            void setFill(fill.id, {
+                              opacity: Number(event.target.value) / 100,
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </fieldset>
+              )}
+              <fieldset className="indicator-dialog__group">
+                <legend>Outputs</legend>
+                <div className="indicator-dialog__row">
+                  <label
+                    className="j-label indicator-dialog__row-name"
+                    htmlFor="study-precision"
+                  >
+                    Precision
+                  </label>
+                  <select
+                    id="study-precision"
+                    className="j-select"
+                    value={style.precision === null ? '' : style.precision}
                     onChange={event =>
-                      void setColors(c => ({
-                        ...c,
-                        [plot.name]: event.target.value,
-                      }))
+                      void edit(
+                        () =>
+                          void setStyle(s => ({
+                            ...s,
+                            precision:
+                              event.target.value === ''
+                                ? null
+                                : Number(event.target.value),
+                          }))
+                      )
                     }
-                  />
+                  >
+                    <option value="">Default</option>
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(digits => (
+                      <option key={digits} value={digits}>
+                        {digits}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ))}
-            </fieldset>
+                {(
+                  [
+                    ['scale_labels', 'Labels on price scale'],
+                    ['status_values', 'Values in status line'],
+                    ['status_inputs', 'Inputs in status line'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="j-check">
+                    <input
+                      type="checkbox"
+                      checked={style[key]}
+                      onChange={event =>
+                        void edit(
+                          () =>
+                            void setStyle(s => ({
+                              ...s,
+                              [key]: event.target.checked,
+                            }))
+                        )
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+          )}
+          {tab === 'visibility' && (
+            <div
+              id="indicator-panel-visibility"
+              role="tabpanel"
+              aria-labelledby="indicator-tab-visibility"
+              className="indicator-dialog__panel"
+            >
+              <fieldset className="indicator-dialog__group">
+                <legend>Show on intervals</legend>
+                {INTERVAL_UNITS.map(unit => {
+                  const range = intervals[unit];
+                  return (
+                    <div
+                      key={unit}
+                      className="indicator-dialog__row"
+                      data-testid={`visibility-${unit}`}
+                    >
+                      <label className="j-check indicator-dialog__row-name">
+                        <input
+                          type="checkbox"
+                          checked={range.enabled}
+                          aria-label={`Show on ${UNIT_LABELS[unit]}`}
+                          onChange={event =>
+                            void setInterval(unit, {
+                              enabled: event.target.checked,
+                            })
+                          }
+                        />
+                        {UNIT_LABELS[unit]}
+                      </label>
+                      <IntervalBound
+                        label={`${UNIT_LABELS[unit]} from`}
+                        value={range.from}
+                        limit={INTERVAL_LIMITS[unit]}
+                        disabled={!range.enabled}
+                        onChange={from =>
+                          void setInterval(unit, {
+                            from,
+                            to: Math.max(from, range.to),
+                          })
+                        }
+                      />
+                      <span className="j-muted">to</span>
+                      <IntervalBound
+                        label={`${UNIT_LABELS[unit]} to`}
+                        value={range.to}
+                        limit={INTERVAL_LIMITS[unit]}
+                        disabled={!range.enabled}
+                        onChange={to =>
+                          void setInterval(unit, {
+                            to,
+                            from: Math.min(to, range.from),
+                          })
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </fieldset>
+            </div>
           )}
           <footer className="dialog__foot">
             <button
@@ -391,7 +954,12 @@ function SettingsForm({
               Reset to defaults
             </button>
             <span className="dialog__spacer" />
-            <button type="button" className="j-btn" onClick={close}>
+            <button
+              type="button"
+              className="j-btn"
+              data-testid="indicator-settings-cancel"
+              onClick={cancel}
+            >
               Cancel
             </button>
             <button
@@ -405,6 +973,75 @@ function SettingsForm({
         </form>
       </div>
     </div>
+  );
+}
+
+/**
+ * Renders a level value field that applies finite numbers only.
+ * @param props Level name, value and change callback.
+ * @return Text field.
+ */
+function LevelValue({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}): ReactElement {
+  const [text, setText] = useState(String(value));
+  return (
+    <input
+      className="j-input j-tabular indicator-dialog__number"
+      inputMode="decimal"
+      aria-label={`Value of ${label}`}
+      value={text}
+      onChange={event => {
+        setText(event.target.value);
+        const number = Number(event.target.value);
+        if (event.target.value.trim() !== '' && Number.isFinite(number)) {
+          onChange(number);
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * Renders one bound of an interval range, clamped to the unit's limit.
+ * @param props Label, value, limit, disabled state and change callback.
+ * @return Number field.
+ */
+function IntervalBound({
+  label,
+  value,
+  limit,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  limit: number;
+  disabled: boolean;
+  onChange: (value: number) => void;
+}): ReactElement {
+  return (
+    <input
+      type="number"
+      className="j-input j-tabular indicator-dialog__number"
+      aria-label={label}
+      min={1}
+      max={limit}
+      value={value}
+      disabled={disabled}
+      onChange={event => {
+        const number = Math.round(Number(event.target.value));
+        if (Number.isFinite(number)) {
+          onChange(Math.min(limit, Math.max(1, number)));
+        }
+      }}
+    />
   );
 }
 

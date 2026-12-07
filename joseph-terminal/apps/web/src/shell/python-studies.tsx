@@ -23,7 +23,7 @@ import type {
   ScriptBatchRun,
   ScriptResult,
 } from '@joseph/contracts';
-import type {StudyState} from '@joseph/terminal-shell';
+import {shownOnInterval, type StudyState} from '@joseph/terminal-shell';
 import {Braces, Eye, EyeOff, Settings2, X} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import type {TerminalRuntime} from '../composition/runtime';
@@ -33,10 +33,13 @@ import {useStore} from './react-bindings';
 import {ScriptDialog} from './script-dialog';
 import {useRuntime} from './runtime-context';
 import styles from './script-ui.module.css';
+import {statusValues, styledResult} from './study-look';
 import {
+  aliasedStudy,
   catalogEntry,
   isLegacyPlaceholder,
   legacyPluginEntry,
+  studyAliases,
   studyCatalog,
   studyName,
   useStudyCatalog,
@@ -70,6 +73,12 @@ const PRICE_FIELDS = [
   'low',
   'close',
 ] as const;
+
+/** What a study run depends on; its style only affects drawing. */
+type RunRow = Pick<
+  StudyState,
+  'study_id' | 'script_id' | 'version' | 'kind' | 'name' | 'inputs'
+>;
 
 /**
  * Returns the results-store key of a study.
@@ -119,7 +128,7 @@ export function resultAsOf(
 function nativePlot(result: ScriptResult): string | null {
   const plot = result.plots.find(item => {
     const style = result.plot_styles?.[item.name] ?? {};
-    return style.display !== 'data_window';
+    return style.display !== 'data_window' && style.hidden !== true;
   });
   if (!plot) return null;
   const style = result.plot_styles?.[plot.name]?.style;
@@ -141,7 +150,8 @@ function paneRange(result: ScriptResult): {min: number; max: number} {
     }
   };
   for (const plot of result.plots) {
-    if (result.plot_styles?.[plot.name]?.display === 'data_window') continue;
+    const style = result.plot_styles?.[plot.name];
+    if (style?.display === 'data_window' || style?.hidden === true) continue;
     for (const point of plot.points) {
       add(point.value);
     }
@@ -163,26 +173,33 @@ function paneRange(result: ScriptResult): {min: number; max: number} {
  * @param port Chart renderer.
  * @param id Layer or pane id.
  * @param title Pane title.
- * @param result Result as of the replay cursor.
- * @param colors User plot colors.
+ * @param raw Result as of the replay cursor.
+ * @param study The study, whose colors and style apply.
  * @return Disposer removing what was added.
  */
 function renderStudy(
   port: ChartPort,
   id: string,
   title: string,
-  result: ScriptResult,
-  colors: Readonly<Record<string, string>>
+  raw: ScriptResult,
+  study: Pick<StudyState, 'colors' | 'style'>
 ): () => void {
+  const result = styledResult(raw, study);
+  const colors = study.colors as Record<string, string>;
+  const labels = {
+    show: study.style.scale_labels,
+    precision: study.style.precision,
+  };
   if (result.overlay) {
-    return port.addCanvasLayer(pythonCanvas(id, result, colors));
+    return port.addCanvasLayer(pythonCanvas(id, result, colors, null, labels));
   }
   const native = nativePlot(result);
   const first =
     result.plots.find(plot => plot.name === native) ??
-    result.plots.find(
-      plot => result.plot_styles?.[plot.name]?.display !== 'data_window'
-    );
+    result.plots.find(plot => {
+      const style = result.plot_styles?.[plot.name];
+      return style?.display !== 'data_window' && style?.hidden !== true;
+    });
   const points: StudyPoint[] = (first?.points ?? []).flatMap(point =>
     point.value === null
       ? []
@@ -206,7 +223,10 @@ function renderStudy(
     points,
     caption: result.data_source,
     range: paneRange(result),
-    canvas: pythonCanvas(id, result, colors, native),
+    ...(study.style.precision !== null
+      ? {precision: study.style.precision}
+      : {}),
+    canvas: pythonCanvas(id, result, colors, native, labels),
   });
   const extra = result.fills.length
     ? port.addCanvasLayer(
@@ -251,30 +271,80 @@ export function useStudyRuns(
   const [liveTick, setLiveTick] = useState(0);
   const drawn = useRef(new Map<string, () => void>());
   const pending = useRef<Promise<void[]> | null>(null);
-  const rows = chart.studies.filter(study => study.visible);
-  const fingerprint = JSON.stringify(rows);
-  const live = atMs === null && rows.some(row => row.kind === 'indicator');
   const {chart_id: chartId, instrument_id: instrumentId, timeframe} = chart;
+  // Studies hidden on this interval are neither run nor drawn.
+  const rows: RunRow[] = chart.studies
+    .filter(study => study.visible && shownOnInterval(study.style, timeframe))
+    .map(study => ({
+      study_id: study.study_id,
+      script_id: study.script_id,
+      version: study.version,
+      kind: study.kind,
+      name: study.name,
+      inputs: study.inputs,
+    }));
+  // Runs depend on what is computed; styles only repaint the last result.
+  const fingerprint = JSON.stringify(rows);
+  const look = JSON.stringify(
+    chart.studies.map(study => [study.study_id, study.colors, study.style])
+  );
+  const latest = useRef(new Map<string, StudyState>());
+  latest.current = new Map(chart.studies.map(study => [study.study_id, study]));
+  const live = atMs === null && rows.some(row => row.kind === 'indicator');
   const limit = Math.min(MAX_STUDY_BARS, Math.max(STUDY_BARS, loadedBars));
   const catalog = useStore(studyCatalog(runtime));
+  const aliases = useStore(studyAliases(runtime));
   // Migrated plugin layers become the installed plugin script with the same
-  // ID once the catalog is known; the replacement keeps the study id.
+  // ID once the catalog is known, and studies of retired catalog ids the
+  // script that replaced them; both keep the study id.
   useEffect(() => {
     if (!catalog) return;
     for (const study of chart.studies) {
       const entry = legacyPluginEntry(catalog, study);
-      if (!entry) continue;
-      runtime.dispatch({
-        type: 'addStudy',
-        chartId,
-        study: {...study, script_id: entry.script_id, name: entry.short_title},
-      });
+      if (entry) {
+        runtime.dispatch({
+          type: 'addStudy',
+          chartId,
+          study: {
+            ...study,
+            script_id: entry.script_id,
+            name: entry.short_title,
+          },
+        });
+        continue;
+      }
+      const aliased = aliasedStudy(catalog, aliases, study);
+      if (aliased) {
+        runtime.dispatch({type: 'addStudy', chartId, study: aliased});
+      }
     }
-  }, [catalog, chart.studies, chartId, runtime]);
+  }, [catalog, aliases, chart.studies, chartId, runtime]);
+  // A style change repaints the drawn studies from their last results.
+  useEffect(() => {
+    if (!port) return;
+    const results = state.results.get();
+    for (const [studyId, dispose] of drawn.current) {
+      const study = latest.current.get(studyId);
+      const result = results[studyKey(chartId, studyId)];
+      if (!study || !result) continue;
+      dispose();
+      drawn.current.set(
+        studyId,
+        renderStudy(
+          port,
+          `study:${chartId}:${studyId}`,
+          study.name,
+          resultAsOf(result, atMs),
+          study
+        )
+      );
+    }
+    port.invalidate();
+  }, [look, port, chartId, state, atMs]);
   // Drawings of studies that are gone or hidden are removed at once.
   useEffect(() => {
     const wanted = new Set(
-      (JSON.parse(fingerprint) as StudyState[]).map(row => row.study_id)
+      (JSON.parse(fingerprint) as RunRow[]).map(row => row.study_id)
     );
     for (const [id, dispose] of drawn.current) {
       if (!wanted.has(id)) {
@@ -296,7 +366,7 @@ export function useStudyRuns(
   useEffect(() => {
     if (!port || closedBarMs === null) return;
     const failures: Record<string, string> = {};
-    const studies = (JSON.parse(fingerprint) as StudyState[]).filter(row => {
+    const studies = (JSON.parse(fingerprint) as RunRow[]).filter(row => {
       if (!isLegacyPlaceholder(row)) return true;
       failures[row.study_id] =
         `Plugin script "${row.name}" is not installed on the market engine`;
@@ -309,7 +379,7 @@ export function useStudyRuns(
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const windowFrom = port.serialize().visibleRange?.fromMs;
-    const groups: StudyState[][] = [];
+    const groups: RunRow[][] = [];
     for (const includeOpen of [true, false]) {
       const group = studies.filter(
         row => (row.kind === 'indicator') === includeOpen
@@ -318,24 +388,26 @@ export function useStudyRuns(
         groups.push(group.slice(start, start + BATCH_SIZE));
       }
     }
-    const apply = (row: StudyState, result: ScriptResult) => {
+    const apply = (row: RunRow, result: ScriptResult) => {
       state.results.update(all => ({
         ...all,
         [studyKey(chartId, row.study_id)]: result,
       }));
+      const study = latest.current.get(row.study_id);
+      if (!study) return;
       drawn.current.get(row.study_id)?.();
       drawn.current.set(
         row.study_id,
         renderStudy(
           port,
           `study:${chartId}:${row.study_id}`,
-          row.name,
+          study.name,
           resultAsOf(result, atMs),
-          row.colors as Record<string, string>
+          study
         )
       );
     };
-    const run = async (group: StudyState[]) => {
+    const run = async (group: RunRow[]) => {
       const body: ScriptBatchRun = {
         instrument_id: instrumentId,
         tf: timeframe,
@@ -452,18 +524,25 @@ export function inputsSummary(
 /**
  * Displays the chart's studies at its top left with settings, source,
  * visibility and remove controls.
- * @param props Current chart and study errors by study id.
+ * Each row shows the study's inputs and plot values (the status line) as
+ * its style allows: values of the bar under the crosshair, else of the
+ * latest bar.
+ * @param props Current chart, study errors by study id and the bar under
+ *     the crosshair (null for the latest bar).
  * @return Legend rows and the source dialog.
  */
 export function StudyLegend({
   chart,
   errors,
+  barMs = null,
 }: {
   chart: ChartState;
   errors: Readonly<Record<string, string>>;
+  barMs?: number | null;
 }): ReactElement {
   const runtime = useRuntime();
   const catalog = useStudyCatalog();
+  const results = useStore(pythonState(runtime).results);
   const drawingTool = useStore(runtime.drawing.activeTool);
   const [source, setSource] = useState<{name: string; text: string} | null>(
     null
@@ -503,7 +582,18 @@ export function StudyLegend({
         {chart.studies.map(study => {
           const entry = catalogEntry(catalog, study);
           const name = studyName(catalog, study);
-          const summary = inputsSummary(study, entry);
+          const summary = study.style.status_inputs
+            ? inputsSummary(study, entry)
+            : '';
+          const shown = shownOnInterval(study.style, chart.timeframe);
+          const values =
+            study.visible && shown
+              ? statusValues(
+                  results[studyKey(chartId, study.study_id)],
+                  study,
+                  barMs
+                )
+              : [];
           const owned = study.version > 0;
           const sourceOff =
             !owned &&
@@ -512,13 +602,26 @@ export function StudyLegend({
           return (
             <div key={study.study_id}>
               <div
-                className={`${styles.legendRow} ${study.visible ? '' : styles.hidden}`}
+                className={`${styles.legendRow} ${study.visible && shown ? '' : styles.hidden}`}
                 data-testid={`legend-${study.study_id}`}
+                title={shown ? undefined : 'Hidden on this interval'}
               >
                 <span>
                   {name}
                   {owned && ` · v${study.version}`}
                   {summary && <span className="j-muted"> {summary}</span>}
+                  {values.map(value => (
+                    <span
+                      key={value.name}
+                      className={styles.legendValue}
+                      style={{color: value.color}}
+                      title={value.name}
+                      data-testid={`legend-value-${study.study_id}-${value.name}`}
+                    >
+                      {' '}
+                      {value.text}
+                    </span>
+                  ))}
                 </span>
                 <button
                   type="button"

@@ -39,7 +39,12 @@ import {attachPython, editPython, pythonState} from './python-state';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {readImportSelection, type SkippedFile} from './script-import';
-import {catalogStudy, loadStudyCatalog} from './study-catalog';
+import {
+  catalogStudy,
+  groupByCategory,
+  loadStudyCatalog,
+  matchesStudySearch,
+} from './study-catalog';
 
 /** Workspace panel key storing the user's starred indicator identifiers. */
 export const INDICATOR_COLLECTION_KEY = 'shell.indicator-collection';
@@ -197,14 +202,9 @@ function IndicatorLibrary({
       alive = false;
     };
   }, [runtime, retry]);
-  const sections = [
-    ...new Set(
-      (plugins ?? [])
-        .filter(info => info.origin === category)
-        .map(info => info.category)
-        .filter(Boolean)
-    ),
-  ].sort();
+  const sections = groupByCategory(
+    (plugins ?? []).filter(info => info.origin === category && info.category)
+  ).map(([name]) => name);
   const matches = (plugins ?? []).filter(info => {
     if (category === 'scripts') return false;
     if (category === 'collection') {
@@ -213,10 +213,15 @@ function IndicatorLibrary({
     if (section && category !== 'collection' && info.category !== section) {
       return false;
     }
-    return `${info.title} ${info.short_title} ${info.script_id} ${info.category} ${info.description}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase());
+    return (
+      matchesStudySearch(info, query) ||
+      info.description.toLowerCase().includes(query.trim().toLowerCase())
+    );
   });
+  // The built-ins and plugins list by section in the dialog's order; the
+  // collection keeps the order it was starred in.
+  const groups: Array<[string, CatalogScript[]]> =
+    category === 'collection' ? [['', matches]] : groupByCategory(matches);
   const onChart = (scriptId: string) =>
     chart.studies.filter(study => study.script_id === scriptId).length;
   const managed = (owned?.scripts ?? []).filter(
@@ -285,6 +290,73 @@ function IndicatorLibrary({
       if (filesInput.current) filesInput.current.value = '';
       if (folderInput.current) folderInput.current.value = '';
     }
+  };
+  /**
+   * Renders one catalog script with its star and Add button.
+   * @param info Catalog script.
+   * @return Library entry.
+   */
+  const renderEntry = (info: CatalogScript): ReactElement => {
+    const saved = favorites.includes(info.script_id);
+    const count = onChart(info.script_id);
+    return (
+      <div key={info.script_id} className="indicator-library__entry">
+        <button
+          type="button"
+          className={`j-btn j-btn--ghost j-btn--icon indicator-library__star ${saved ? 'indicator-library__star--saved' : ''}`}
+          aria-label={`Collect ${info.title}`}
+          aria-pressed={saved}
+          title="Save to My collection"
+          onClick={() =>
+            void runtime.dispatch({
+              type: 'setPanel',
+              featureId: INDICATOR_COLLECTION_KEY,
+              state: saved
+                ? favorites.filter(id => id !== info.script_id)
+                : [...favorites, info.script_id],
+            })
+          }
+        >
+          <Star
+            size={16}
+            fill={saved ? 'currentColor' : 'none'}
+            aria-hidden="true"
+          />
+        </button>
+        <div className="indicator-library__study">
+          <strong
+            className="indicator-library__name"
+            title={`${info.title} (${info.short_title})`}
+          >
+            {info.title} <span className="j-muted">{info.short_title}</span>
+          </strong>
+          <p>
+            {[
+              info.category,
+              info.origin === 'plugin' ? info.package : null,
+              count ? `${count} on chart` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <p>{info.description}</p>
+          <button
+            type="button"
+            className="j-btn"
+            data-testid={`add-study-${info.script_id}`}
+            onClick={() =>
+              void runtime.dispatch({
+                type: 'addStudy',
+                chartId: chart.chart_id,
+                study: catalogStudy(chart, info),
+              })
+            }
+          >
+            Add {info.short_title || info.title}
+          </button>
+        </div>
+      </div>
+    );
   };
   const choose = (picker: HTMLInputElement | null) => {
     setImportMenu(false);
@@ -566,69 +638,18 @@ function IndicatorLibrary({
                 </p>
               </div>
             ) : (
-              matches.map(info => {
-                const saved = favorites.includes(info.script_id);
-                const count = onChart(info.script_id);
-                return (
-                  <div
-                    key={info.script_id}
-                    className="indicator-library__entry"
-                  >
-                    <button
-                      type="button"
-                      className={`j-btn j-btn--ghost j-btn--icon indicator-library__star ${saved ? 'indicator-library__star--saved' : ''}`}
-                      aria-label={`Collect ${info.title}`}
-                      aria-pressed={saved}
-                      title="Save to My collection"
-                      onClick={() =>
-                        void runtime.dispatch({
-                          type: 'setPanel',
-                          featureId: INDICATOR_COLLECTION_KEY,
-                          state: saved
-                            ? favorites.filter(id => id !== info.script_id)
-                            : [...favorites, info.script_id],
-                        })
-                      }
-                    >
-                      <Star
-                        size={16}
-                        fill={saved ? 'currentColor' : 'none'}
-                        aria-hidden="true"
-                      />
-                    </button>
-                    <div className="indicator-library__study">
-                      <strong>
-                        {info.title}{' '}
-                        <span className="j-muted">{info.short_title}</span>
-                      </strong>
-                      <p>
-                        {[
-                          info.category,
-                          info.origin === 'plugin' ? info.package : null,
-                          count ? `${count} on chart` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                      <p>{info.description}</p>
-                      <button
-                        type="button"
-                        className="j-btn"
-                        data-testid={`add-study-${info.script_id}`}
-                        onClick={() =>
-                          void runtime.dispatch({
-                            type: 'addStudy',
-                            chartId: chart.chart_id,
-                            study: catalogStudy(chart, info),
-                          })
-                        }
-                      >
-                        Add {info.short_title || info.title}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
+              groups.map(([group, items]) => (
+                <section
+                  key={group || 'all'}
+                  className="indicator-library__group"
+                  aria-label={group || undefined}
+                >
+                  {group && (
+                    <h3 className="indicator-library__group-title">{group}</h3>
+                  )}
+                  {items.map(info => renderEntry(info))}
+                </section>
+              ))
             )}
             {managed.map(script => (
               <div

@@ -13,6 +13,7 @@ import {
   type ScriptVisual,
   type Timeframe,
 } from '@joseph/contracts';
+import {formatStudyValue} from './study-look';
 
 /**
  * Accepts only literal hex colors; user output cannot inject CSS or URLs.
@@ -217,6 +218,8 @@ function paintVisual(
     return;
   }
   if (kind === 'hline') {
+    // A level hidden in the study's style still bounds its fills.
+    if (d.hidden === true) return;
     const yy = y(d.price);
     if (yy !== null) {
       ctx.beginPath();
@@ -378,20 +381,61 @@ function paintVisual(
   }
 }
 
+/** Value labels of a study at the right edge of its pane. */
+export interface ScaleLabels {
+  /** Whether each drawn plot's last value is labelled. */
+  show: boolean;
+  /** Decimals of the labels; null for the default. */
+  precision: number | null;
+}
+
+/**
+ * Paints one value label at the right edge of the pane, next to the price
+ * scale, in the plot's color.
+ * @param ctx Canvas context clipped to the pane.
+ * @param transform Pane transforms.
+ * @param tag Value and plot color.
+ * @param precision Decimals, or null for the default.
+ */
+function paintScaleLabel(
+  ctx: CanvasRenderingContext2D,
+  transform: CoordinateTransform,
+  tag: {value: number; color: string},
+  precision: number | null
+): void {
+  const yy = transform.priceToY(tag.value);
+  if (yy === null || yy < 0 || yy > transform.height) return;
+  const label = formatStudyValue(tag.value, precision);
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  ctx.font = '11px monospace';
+  const width = ctx.measureText(label).width + 8;
+  ctx.fillStyle = tag.color.slice(0, 7);
+  ctx.fillRect(transform.width - width, yy - 8, width, 16);
+  ctx.fillStyle = '#0b1820';
+  ctx.fillText(label, transform.width - width + 4, yy + 4);
+  ctx.restore();
+}
+
 /**
  * Builds a canvas layer covering Python plots, all drawing categories and fills.
  * @param id Chart-local unique layer identity.
  * @param result Validated backend result for the selected source/version.
  * @param colors Per-series user style overrides.
  * @param skip Plot drawn natively by the host pane (not painted again).
+ * @param labels Value labels at the right edge: whether to draw them and
+ *     the decimals of their values.
  * @return Renderer using only finite coordinates, literal colors and plain
- *     text; plots listed only in the data window are not painted.
+ *     text; plots listed only in the data window or hidden by the study's
+ *     style are not painted.
  */
 export function pythonCanvas(
   id: string,
   result: ScriptResult,
   colors: Readonly<Record<string, string>> = {},
-  skip: string | null = null
+  skip: string | null = null,
+  labels: ScaleLabels = {show: false, precision: null}
 ): CanvasLayer {
   return {
     id,
@@ -416,9 +460,20 @@ export function pythonCanvas(
         paintVisual(ctx, transform, visual, result);
         ctx.restore();
       }
+      const tags: Array<{value: number; color: string}> = [];
       for (const plot of result.plots) {
         const style = result.plot_styles?.[plot.name] ?? {};
-        if (plot.name === skip || style.display === 'data_window') continue;
+        if (style.display === 'data_window' || style.hidden === true) continue;
+        if (labels.show) {
+          const last = plot.points.findLast(point => point.value !== null);
+          if (last && last.value !== null) {
+            tags.push({
+              value: last.value,
+              color: pythonColor(colors[plot.name] ?? style.color),
+            });
+          }
+        }
+        if (plot.name === skip) continue;
         const color = pythonColor(colors[plot.name] ?? style.color);
         const offset = numeric(style.offset) ?? 0;
         const points = plot.points.map(point => {
@@ -437,7 +492,13 @@ export function pythonCanvas(
         ctx.strokeStyle = color;
         ctx.fillStyle = color;
         ctx.lineWidth = Math.min(5, Math.max(1, numeric(style.width) ?? 2));
-        ctx.setLineDash([]);
+        ctx.setLineDash(
+          style.line_style === 'dotted'
+            ? [2, 3]
+            : style.line_style === 'dashed'
+              ? [6, 4]
+              : []
+        );
         ctx.beginPath();
         let previous: {x: number; y: number} | null = null;
         let strokeColor = color;
@@ -505,6 +566,9 @@ export function pythonCanvas(
         ctx.save();
         paintVisual(ctx, transform, visual, result);
         ctx.restore();
+      }
+      for (const tag of tags) {
+        paintScaleLabel(ctx, transform, tag, labels.precision);
       }
       if (result.overlay) {
         for (const fill of result.fills) {

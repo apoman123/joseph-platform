@@ -1255,7 +1255,11 @@ export function ChartPane({
         data-testid="chart-canvas"
         data-replay={replay?.phase ?? 'off'}
       />
-      <StudyLegend chart={chart} errors={studyErrors} />
+      <StudyLegend
+        chart={chart}
+        errors={studyErrors}
+        barMs={hover?.timeMs ?? null}
+      />
       {dataWindow && status.phase === 'ready' && (
         <ChartDataWindow
           runtime={runtime}
