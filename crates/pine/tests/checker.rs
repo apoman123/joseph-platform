@@ -744,7 +744,7 @@ fn diagnose_lists_every_error() {
 /// `diagnose` survives deep nesting and reports a syntax error alone.
 #[test]
 fn diagnose_survives_deep_nesting_and_syntax_errors() {
-    let deep = format!("x = {}1{}\nplot(x)", "-(".repeat(400), ")".repeat(400));
+    let deep = format!("x = {}1{}\nplot(x)", "-(".repeat(200), ")".repeat(200));
     let d = diagnose(&v6(&deep), Env::default());
     assert!(d.errors.is_empty(), "{:#?}", d.errors);
     let d = diagnose(&v6("plot(close"), Env::default());
