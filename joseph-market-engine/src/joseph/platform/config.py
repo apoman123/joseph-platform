@@ -392,6 +392,12 @@ class Settings:
             ``service_token``), ``JOSEPH_FORWARD_SIGNALS``. Default true.
         alert_interval_s: Time between alert outbox passes, in seconds,
             ``JOSEPH_ALERT_INTERVAL_S``. Default 2, at least 0.5.
+        alert_live_interval_s: Shortest time between two script rounds of
+            one live alert series (alert jobs that fire only once, once per
+            bar or every time), in seconds,
+            ``JOSEPH_ALERT_LIVE_INTERVAL_S``. Default 1, at least 0.1.
+        alert_live_concurrency: Live alert script runs that may execute at
+            once, ``JOSEPH_ALERT_LIVE_CONCURRENCY``. Default 2, 1 to 32.
         max_anchored_bars: Deep-history budget of one candle series: the
             candle store keeps and refreshes this many bars plus a margin,
             ``JOSEPH_MAX_ANCHORED_BARS``. Default 50000, at least 2000.
@@ -556,6 +562,8 @@ class Settings:
     strategy_interval_s: float = 10.0
     forward_signals: bool = True
     alert_interval_s: float = 2.0
+    alert_live_interval_s: float = 1.0
+    alert_live_concurrency: int = 2
     max_anchored_bars: int = 50_000
     script_plugin_packages: str = "*"
     script_plugins_disabled: tuple[str, ...] = ()
@@ -789,6 +797,13 @@ class Settings:
             forward_signals=_bool(source.get("JOSEPH_FORWARD_SIGNALS"), True),
             alert_interval_s=max(
                 0.5, float(source.get("JOSEPH_ALERT_INTERVAL_S", "2"))
+            ),
+            alert_live_interval_s=max(
+                0.1, float(source.get("JOSEPH_ALERT_LIVE_INTERVAL_S", "1"))
+            ),
+            alert_live_concurrency=min(
+                32,
+                max(1, int(source.get("JOSEPH_ALERT_LIVE_CONCURRENCY", "2"))),
             ),
             max_anchored_bars=max(
                 2_000, int(source.get("JOSEPH_MAX_ANCHORED_BARS", "50000"))
