@@ -27,7 +27,11 @@ import {
   demoInstrument,
   DEMO_INSTRUMENT_SPECS,
 } from '@joseph/mock-provider';
-import {activeChart, createChartState} from '@joseph/terminal-shell';
+import {
+  activeChart,
+  createChartState,
+  defaultStudyStyle,
+} from '@joseph/terminal-shell';
 import {
   fireEvent,
   render,
@@ -369,6 +373,7 @@ describe('data window on session markets', () => {
                 visible: true,
                 inputs: {},
                 colors: {},
+                style: defaultStudyStyle(),
               },
             ],
           },

@@ -3991,6 +3991,126 @@ export interface DrawingCollection {
   drawings: DrawingDocument[];
 }
 /**
+ * User overrides of one plot of a study, by plot name; omitted fields keep the script's style. The plot color is in StudyState.colors.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyPlotStyle".
+ */
+export interface StudyPlotStyle {
+  /**
+   * Whether the plot is painted.
+   */
+  visible?: boolean;
+  /**
+   * Line width in pixels.
+   */
+  width?: number;
+  /**
+   * How the values are drawn.
+   */
+  plot_type?:
+    'line' | 'step' | 'area' | 'histogram' | 'columns' | 'circles' | 'crosses';
+  line_style?: 'solid' | 'dashed' | 'dotted';
+}
+/**
+ * User overrides of one horizontal level (hline) of a study, by level name; omitted fields keep the script's level.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyLevelStyle".
+ */
+export interface StudyLevelStyle {
+  visible?: boolean;
+  /**
+   * Level value on the study's scale.
+   */
+  value?: number;
+  color?: string;
+  line_style?: 'solid' | 'dashed' | 'dotted';
+  width?: number;
+}
+/**
+ * User overrides of one fill of a study, by fill id; omitted fields keep the script's fill.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyFillStyle".
+ */
+export interface StudyFillStyle {
+  visible?: boolean;
+  color?: string;
+  opacity?: number;
+}
+/**
+ * Whether a study shows on the intervals of one unit, and from which to which count (both inclusive).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyIntervalRange".
+ */
+export interface StudyIntervalRange {
+  enabled: boolean;
+  from: number;
+  to: number;
+}
+/**
+ * Chart intervals a study shows on, per unit (1s..30s are seconds, 1m..45m minutes, 1h..12h hours, 1d days, 1w weeks, 1M months).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyIntervals".
+ */
+export interface StudyIntervals {
+  seconds: StudyIntervalRange;
+  minutes: StudyIntervalRange;
+  hours: StudyIntervalRange;
+  days: StudyIntervalRange;
+  weeks: StudyIntervalRange;
+  months: StudyIntervalRange;
+}
+/**
+ * Presentation of a study beyond its inputs: plot, level and fill overrides by name, value precision, price-scale labels, status-line contents and the intervals it shows on.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyStyle".
+ */
+export interface StudyStyle {
+  /**
+   * Overrides by plot name.
+   */
+  plots: {
+    [k: string]: StudyPlotStyle | undefined;
+  };
+  /**
+   * Overrides by level name.
+   */
+  levels: {
+    [k: string]: StudyLevelStyle | undefined;
+  };
+  /**
+   * Overrides by fill id.
+   */
+  fills: {
+    [k: string]: StudyFillStyle | undefined;
+  };
+  /**
+   * Decimals of the study's values; null keeps the default.
+   */
+  precision: number | null;
+  /**
+   * Label each plot's last value on the price scale.
+   */
+  scale_labels: boolean;
+  /**
+   * Show plot values in the legend (status line).
+   */
+  status_values: boolean;
+  /**
+   * Show input values in the legend (status line).
+   */
+  status_inputs: boolean;
+  /**
+   * Intervals the study shows on; null shows it on every interval.
+   */
+  intervals: StudyIntervals | null;
+}
+/**
  * One study on a chart: a built-in, plugin or owned script instance with its inputs. Built-in and plugin scripts use version 0; owned scripts pin an immutable version.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -4022,6 +4142,7 @@ export interface StudyState {
   colors: {
     [k: string]: string | undefined;
   };
+  style: StudyStyle;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -4080,7 +4201,7 @@ export interface SyncOptions {
  * via the `definition` "WorkspaceDocument".
  */
 export interface WorkspaceDocument {
-  schema_version: 2;
+  schema_version: 3;
   workspace_id: string;
   name: string;
   layout: LayoutId;
@@ -4122,7 +4243,7 @@ export interface WorkspaceExportDrawings {
   opaque?: {}[];
 }
 /**
- * Workspace export file, format version 2: the workspace document plus the drawings of its instruments. Import also accepts a plain WorkspaceDocument (export format 1, no drawings) and the V4 starter shape (format 0), migrated step by step; schema v1 documents are migrated to v2 (indicator layers and attached scripts become studies); drawings of unknown tools are kept.
+ * Workspace export file, format version 2: the workspace document plus the drawings of its instruments. Import also accepts a plain WorkspaceDocument (export format 1, no drawings) and the V4 starter shape (format 0), migrated step by step; schema v1 documents are migrated to v2 (indicator layers and attached scripts become studies) and v2 documents to v3 (studies gain their style); drawings of unknown tools are kept.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "WorkspaceExport".

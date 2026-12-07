@@ -25,6 +25,7 @@
  * - Attached owned scripts keep their pinned version, inputs and colors.
  */
 
+import {defaultStudyStyle} from './study-style';
 import type {StudyState} from './workspace';
 
 /** Script-id prefix of a migrated plugin layer awaiting catalog lookup. */
@@ -169,6 +170,7 @@ export function studiesFromLayers(layers: unknown): StudyState[] {
       visible,
       inputs: inputsFromLayerSettings(pluginId, layer?.settings),
       colors: builtin ? colorsFromStyle(layer?.style) : {},
+      style: defaultStudyStyle(),
     });
   }
   return studies;
@@ -213,6 +215,7 @@ export function studiesFromAttachments(attachments: unknown): StudyState[] {
       visible: row.visible !== false,
       inputs: {...(record(row.inputs) ?? {})},
       colors,
+      style: defaultStudyStyle(),
     });
   }
   return studies;

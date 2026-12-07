@@ -15,6 +15,7 @@
 import type {ChartState} from '@joseph/contracts';
 import type {WorkspaceStorage} from './persistence';
 import {studiesFromLayers} from './study-migration';
+import {migrateStudyV2} from './study-style';
 import type {ChartPresentation} from './workspace';
 
 /** Storage key of the template list, stored as one JSON array. */
@@ -81,21 +82,27 @@ export function createTemplate(
 }
 
 /**
- * Migrates a schema v1 template (indicator layers) to schema v2 (studies);
- * other values are returned unchanged.
+ * Migrates a schema v1 template (indicator layers) to schema v2 (studies)
+ * and completes the style of studies saved before workspace schema v3
+ * (`migrateStudyV2`); other values are returned unchanged.
  * @param value Candidate, usually from storage.
  * @return The v2 candidate.
  */
 export function migrateTemplate(value: unknown): unknown {
   if (!value || typeof value !== 'object') return value;
   const t = value as {schema_version?: unknown; presentation?: unknown};
-  if (t.schema_version !== 1) return value;
+  if (t.schema_version !== 1 && t.schema_version !== 2) return value;
   const presentation = (t.presentation ?? {}) as Record<string, unknown>;
   const {indicator_layers: layers, ...rest} = presentation;
+  const studies =
+    t.schema_version === 1 ? studiesFromLayers(layers) : presentation.studies;
   return {
     ...t,
     schema_version: 2,
-    presentation: {...rest, studies: studiesFromLayers(layers)},
+    presentation: {
+      ...(t.schema_version === 1 ? rest : presentation),
+      studies: Array.isArray(studies) ? studies.map(migrateStudyV2) : studies,
+    },
   };
 }
 

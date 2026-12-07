@@ -9,10 +9,11 @@
  * JSON import/export, share links and debounced autosave.
  *
  * Workspaces are stored under `joseph.workspace.v1.<workspace id>`. The
- * stored and shared `WorkspaceDocument` is at schema v2 (charts list their
- * studies); a schema v1 document, from storage, a link or a file, is
- * migrated on read (`migrateWorkspaceV1`: indicator layers and attached
- * scripts become studies). Export files carry their own format version,
+ * stored and shared `WorkspaceDocument` is at schema v3 (charts list their
+ * studies with their style); older documents, from storage, a link or a
+ * file, are migrated on read step by step (`migrateWorkspaceV1`: indicator
+ * layers and attached scripts become studies; `migrateWorkspaceV2`: studies
+ * gain their style). Export files carry their own format version,
  * migrated step by step on import:
  *
  * - format 0: the single chart (`exchange`/`symbol`/`timeframe`) of the V4
@@ -37,6 +38,7 @@ import {
   type WorkspaceExportDrawings,
 } from '@joseph/contracts';
 import {migrateWorkspaceV1} from './study-migration';
+import {migrateWorkspaceV2} from './study-style';
 import {LAYOUT_PANES, createChartState} from './workspace';
 
 /**
@@ -117,12 +119,12 @@ interface LegacyV0Workspace {
 }
 
 /**
- * Migrates the V4 starter's single-chart state to schema v2. The instrument
+ * Migrates the V4 starter's single-chart state to schema v3. The instrument
  * becomes a perpetual (`<exchange>:perp:<SYMBOL>`) and the timeframe is
  * copied unchecked; callers validate the result with `validateWorkspace`.
  * @param raw Legacy object.
  * @param nowMs Migration time (UTC epoch ms), stored as `updated_at_ms`.
- * @return v2 workspace candidate, not yet validated.
+ * @return v3 workspace candidate, not yet validated.
  */
 export function migrateWorkspaceV0(
   raw: LegacyV0Workspace,
@@ -132,7 +134,7 @@ export function migrateWorkspaceV0(
   const symbol = (raw.symbol ?? 'BTCUSD').toUpperCase();
   const instrumentId = `${venue}:perp:${symbol}`;
   return {
-    schema_version: 2,
+    schema_version: 3,
     workspace_id: 'default',
     name: 'Imported workspace',
     layout: '1',
@@ -183,7 +185,7 @@ export function migrateHeatmapViewType(raw: unknown): boolean {
 }
 
 /**
- * Checks the structure of a v2 workspace candidate: schema version, id,
+ * Checks the structure of a v3 workspace candidate: schema version, id,
  * layout, a nonempty chart list with ids, valid instrument ids and study
  * lists, and the sync options. Other fields are not checked.
  * @param value Candidate, usually parsed JSON.
@@ -192,7 +194,7 @@ export function migrateHeatmapViewType(raw: unknown): boolean {
 export function validateWorkspace(value: unknown): string | null {
   if (!value || typeof value !== 'object') return 'Workspace must be an object';
   const doc = value as Partial<WorkspaceDocument>;
-  if (doc.schema_version !== 2) return 'Unsupported workspace version';
+  if (doc.schema_version !== 3) return 'Unsupported workspace version';
   if (typeof doc.workspace_id !== 'string' || !doc.workspace_id) {
     return 'Missing workspace id';
   }
@@ -219,7 +221,7 @@ export function validateWorkspace(value: unknown): string | null {
 
 /**
  * Validates a parsed workspace value, migrating the V4 starter shape (an
- * object without `schema_version`) and schema v1 documents.
+ * object without `schema_version`) and schema v1 and v2 documents.
  * @param value Parsed JSON.
  * @param nowMs Current time (UTC epoch ms) for migrations.
  * @param maxBytes Optional text limit in UTF-16 units; defaults to the share
@@ -243,6 +245,15 @@ function readWorkspaceValue(
   ) {
     raw = migrateWorkspaceV1(raw);
     migrated = true;
+  }
+  // v2 → v3 only adds study styles with their defaults (and pins retired
+  // defaults), so it does not count as an upgrade of the file format.
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    (raw as {schema_version?: unknown}).schema_version === 2
+  ) {
+    raw = migrateWorkspaceV2(raw);
   }
   if (migrateHeatmapViewType(raw)) migrated = true;
   const error = validateWorkspace(raw);

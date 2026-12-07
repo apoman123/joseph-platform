@@ -13,10 +13,17 @@
  */
 
 'use client';
-import type {CatalogScript, ChartState, ScriptVersion} from '@joseph/contracts';
+import type {
+  CatalogAlias,
+  CatalogScript,
+  ChartState,
+  ScriptVersion,
+} from '@joseph/contracts';
 import {createStore, type ReadableStore} from '@joseph/feature-registry';
 import {
   LEGACY_PLUGIN_PREFIX,
+  applyStudyAlias,
+  defaultStudyStyle,
   nextStudyId,
   type StudyState,
 } from '@joseph/terminal-shell';
@@ -24,14 +31,60 @@ import type {TerminalRuntime} from '../composition/runtime';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 
+/** Retired catalog ids and the aliases that resolve them. */
+export type StudyAliases = Readonly<Record<string, CatalogAlias | undefined>>;
+
+/** The indicator catalog as the terminal keeps it. */
+interface StudyCatalogList {
+  /** Enabled indicator scripts in catalog order. */
+  scripts: readonly CatalogScript[];
+  /** Retired ids of indicator scripts. */
+  aliases: StudyAliases;
+}
+
 /** Catalog requests in flight or answered, per runtime. */
-const loads = new WeakMap<TerminalRuntime, Promise<readonly CatalogScript[]>>();
+const loads = new WeakMap<TerminalRuntime, Promise<StudyCatalogList>>();
 
 /** Catalog stores, per runtime. */
 const stores = new WeakMap<
   TerminalRuntime,
   ReadableStore<readonly CatalogScript[] | null>
 >();
+
+/** Alias stores, per runtime. */
+const aliasStores = new WeakMap<
+  TerminalRuntime,
+  ReadableStore<StudyAliases | null>
+>();
+
+/** Catalog sections in the order of the indicator dialog. */
+export const CATEGORY_ORDER: readonly string[] = [
+  'Moving averages',
+  'Bands and channels',
+  'Trend',
+  'Oscillators',
+  'Volatility',
+  'Volume',
+];
+
+/**
+ * Loads the indicator catalog and its aliases once per runtime; a failed
+ * request is forgotten, so the next call retries.
+ * @param runtime Runtime whose study client is asked.
+ * @return Enabled indicator scripts in catalog order and their aliases.
+ */
+function loadCatalogList(runtime: TerminalRuntime): Promise<StudyCatalogList> {
+  let promise = loads.get(runtime);
+  if (!promise) {
+    promise = runtime.clients.studies.catalog('indicator').then(list => ({
+      scripts: list.scripts.filter(script => script.enabled),
+      aliases: list.aliases ?? {},
+    }));
+    promise.catch(() => void loads.delete(runtime));
+    loads.set(runtime, promise);
+  }
+  return promise;
+}
 
 /**
  * Loads the indicator catalog once per runtime; a failed request is
@@ -42,15 +95,122 @@ const stores = new WeakMap<
 export function loadStudyCatalog(
   runtime: TerminalRuntime
 ): Promise<readonly CatalogScript[]> {
-  let promise = loads.get(runtime);
-  if (!promise) {
-    promise = runtime.clients.studies
-      .catalog('indicator')
-      .then(list => list.scripts.filter(script => script.enabled));
-    promise.catch(() => void loads.delete(runtime));
-    loads.set(runtime, promise);
+  return loadCatalogList(runtime).then(list => list.scripts);
+}
+
+/**
+ * Returns the shared alias store of a runtime; subscribing starts the
+ * catalog request while it is missing.
+ * @param runtime Runtime whose study client is asked.
+ * @return Store of the aliases; null until the engine answers.
+ */
+export function studyAliases(
+  runtime: TerminalRuntime
+): ReadableStore<StudyAliases | null> {
+  const existing = aliasStores.get(runtime);
+  if (existing) return existing;
+  const inner = createStore<StudyAliases | null>(null);
+  /** Requests the list unless it has arrived. */
+  function request(): void {
+    if (inner.get() !== null) return;
+    loadCatalogList(runtime).then(
+      list => void inner.set(list.aliases),
+      () => undefined
+    );
   }
-  return promise;
+  const store: ReadableStore<StudyAliases | null> = {
+    get: () => inner.get(),
+    subscribe(listener) {
+      request();
+      return inner.subscribe(listener);
+    },
+  };
+  aliasStores.set(runtime, store);
+  request();
+  return store;
+}
+
+/**
+ * Rewrites a study of a retired catalog id onto the script that replaced
+ * it (see `applyStudyAlias`).
+ * @param catalog Loaded catalog, or null.
+ * @param aliases Loaded aliases, or null.
+ * @param study Chart study.
+ * @return The rewritten study named after its new script, or null when the
+ *     study needs no rewrite or the catalog has not loaded.
+ */
+export function aliasedStudy(
+  catalog: readonly CatalogScript[] | null,
+  aliases: StudyAliases | null,
+  study: StudyState
+): StudyState | null {
+  const alias = aliases?.[study.script_id];
+  if (!catalog || !alias || study.version > 0) return null;
+  const target = catalog.find(script => script.script_id === alias.script_id);
+  if (!target) return null;
+  const rewritten = applyStudyAlias(study, alias, target.inputs);
+  if (!rewritten) return null;
+  return {
+    ...rewritten,
+    name: (target.short_title || target.title).slice(0, 120),
+  };
+}
+
+/**
+ * Groups catalog scripts by section in the indicator dialog's order:
+ * OpenTern's sections first, then the others alphabetically, then
+ * scripts without a section.
+ * @param scripts Scripts to group.
+ * @return Section name and its scripts sorted by title.
+ */
+export function groupByCategory(
+  scripts: readonly CatalogScript[]
+): Array<[string, CatalogScript[]]> {
+  const groups = new Map<string, CatalogScript[]>();
+  for (const script of scripts) {
+    const category = script.category || 'Other';
+    groups.set(category, [...(groups.get(category) ?? []), script]);
+  }
+  /**
+   * Ranks a section: known sections by dialog order, others after them.
+   * @param name Section name.
+   * @return Sort rank.
+   */
+  function rank(name: string): number {
+    const index = CATEGORY_ORDER.indexOf(name);
+    if (index >= 0) return index;
+    return name === 'Other' ? CATEGORY_ORDER.length + 1 : CATEGORY_ORDER.length;
+  }
+  return [...groups]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([name, items]) => [
+      name,
+      [...items].sort((a, b) => a.title.localeCompare(b.title)),
+    ]);
+}
+
+/**
+ * Tells whether a catalog script matches a search: every word must occur
+ * in its title, short title, id or category, ignoring case.
+ * @param script Catalog script.
+ * @param query Search text.
+ * @return True for an empty query or a match.
+ */
+export function matchesStudySearch(
+  script: Pick<CatalogScript, 'title' | 'short_title' | 'script_id'> &
+    Partial<Pick<CatalogScript, 'category' | 'description'>>,
+  query: string
+): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const haystack = [
+    script.title,
+    script.short_title,
+    script.script_id.replace(/^builtin:/, ''),
+    script.category ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  return words.every(word => haystack.includes(word));
 }
 
 /**
@@ -170,6 +330,7 @@ export function catalogStudy(
     visible: true,
     inputs: {},
     colors: {},
+    style: defaultStudyStyle(),
   };
 }
 
@@ -192,5 +353,6 @@ export function ownedStudy(script: ScriptVersion): StudyState {
     visible: true,
     inputs: {...script.defaults},
     colors: {},
+    style: defaultStudyStyle(),
   };
 }

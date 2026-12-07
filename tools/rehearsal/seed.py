@@ -343,6 +343,16 @@ def write_workspaces(
                             "visible": True,
                             "inputs": {},
                             "colors": {},
+                            "style": {
+                                "plots": {},
+                                "levels": {},
+                                "fills": {},
+                                "precision": None,
+                                "scale_labels": True,
+                                "status_values": True,
+                                "status_inputs": True,
+                                "intervals": None,
+                            },
                         }
                         for s in rng.sample(("ema", "sma", "rsi", "atr"), k=2)
                     ],
@@ -357,7 +367,7 @@ def write_workspaces(
                 "schema_version": 2,
                 "exported_at_ms": now,
                 "workspace": {
-                    "schema_version": 2,
+                    "schema_version": 3,
                     "workspace_id": f"ws-{index}",
                     "name": rng.choice(
                         ("Main", "Scalping", "Swing", "Overview")

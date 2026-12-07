@@ -26,6 +26,7 @@ import type {
   WorkspaceDocument,
 } from '@joseph/contracts';
 import {LAYOUT_TRACKS} from './layout-sizes';
+import {defaultStudyStyle} from './study-style';
 
 /** Number of chart panes each layout shows. */
 export const LAYOUT_PANES: Readonly<Record<LayoutId, number>> = {
@@ -57,6 +58,7 @@ export const DEFAULT_STUDIES: readonly StudyState[] = [
     visible: true,
     inputs: {},
     colors: {},
+    style: defaultStudyStyle(),
   },
   {
     study_id: 'builtin:volume_delta',
@@ -67,6 +69,7 @@ export const DEFAULT_STUDIES: readonly StudyState[] = [
     visible: true,
     inputs: {},
     colors: {},
+    style: defaultStudyStyle(),
   },
   {
     study_id: 'builtin:pivot_points',
@@ -77,6 +80,7 @@ export const DEFAULT_STUDIES: readonly StudyState[] = [
     visible: true,
     inputs: {},
     colors: {},
+    style: defaultStudyStyle(),
   },
 ];
 
@@ -88,7 +92,10 @@ export const MAX_STUDIES = 40;
 
 /** Fields of a study that `updateStudy` may change. */
 export type StudyPatch = Partial<
-  Pick<StudyState, 'visible' | 'inputs' | 'colors' | 'version' | 'name'>
+  Pick<
+    StudyState,
+    'visible' | 'inputs' | 'colors' | 'style' | 'version' | 'name' | 'script_id'
+  >
 >;
 
 /**
@@ -145,6 +152,7 @@ export function createChartState(
       ...study,
       inputs: {},
       colors: {},
+      style: defaultStudyStyle(),
     })),
     link_group: null,
     feed_mode: 'AUTO',
@@ -156,13 +164,13 @@ export function createChartState(
  * Creates the default single-chart workspace: layout `1`, crosshair sync
  * only, and the default favorite timeframes.
  * @param input Workspace id, first chart and clock.
- * @return Workspace document (schema v2).
+ * @return Workspace document (schema v3).
  */
 export function createDefaultWorkspace(
   input: DefaultWorkspaceInput
 ): WorkspaceDocument {
   return {
-    schema_version: 2,
+    schema_version: 3,
     workspace_id: input.workspaceId,
     name: 'My workspace',
     layout: '1',
@@ -216,7 +224,10 @@ export type WorkspaceAction =
       study: StudyState;
     }
   | {
-      /** Changes a study's visibility, inputs, colors, version or name. */
+      /**
+       * Changes a study's visibility, inputs, colors, style, version, name
+       * or script (alias rewrites keep the study id).
+       */
       type: 'updateStudy';
       chartId: string;
       studyId: string;

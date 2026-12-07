@@ -211,6 +211,231 @@
         "percent"
       ]
     },
+    "StudyPlotStyle": {
+      "title": "StudyPlotStyle",
+      "description": "User overrides of one plot of a study, by plot name; omitted fields keep the script's style. The plot color is in StudyState.colors.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "visible": {
+          "type": "boolean",
+          "description": "Whether the plot is painted."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Line width in pixels."
+        },
+        "plot_type": {
+          "type": "string",
+          "enum": [
+            "line",
+            "step",
+            "area",
+            "histogram",
+            "columns",
+            "circles",
+            "crosses"
+          ],
+          "description": "How the values are drawn."
+        },
+        "line_style": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        }
+      }
+    },
+    "StudyLevelStyle": {
+      "title": "StudyLevelStyle",
+      "description": "User overrides of one horizontal level (hline) of a study, by level name; omitted fields keep the script's level.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "visible": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "number",
+          "description": "Level value on the study's scale."
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "line_style": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        }
+      }
+    },
+    "StudyFillStyle": {
+      "title": "StudyFillStyle",
+      "description": "User overrides of one fill of a study, by fill id; omitted fields keep the script's fill.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "visible": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "StudyIntervalRange": {
+      "title": "StudyIntervalRange",
+      "description": "Whether a study shows on the intervals of one unit, and from which to which count (both inclusive).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        }
+      }
+    },
+    "StudyIntervals": {
+      "title": "StudyIntervals",
+      "description": "Chart intervals a study shows on, per unit (1s..30s are seconds, 1m..45m minutes, 1h..12h hours, 1d days, 1w weeks, 1M months).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seconds",
+        "minutes",
+        "hours",
+        "days",
+        "weeks",
+        "months"
+      ],
+      "properties": {
+        "seconds": {
+          "$ref": "#/$defs/StudyIntervalRange"
+        },
+        "minutes": {
+          "$ref": "#/$defs/StudyIntervalRange"
+        },
+        "hours": {
+          "$ref": "#/$defs/StudyIntervalRange"
+        },
+        "days": {
+          "$ref": "#/$defs/StudyIntervalRange"
+        },
+        "weeks": {
+          "$ref": "#/$defs/StudyIntervalRange"
+        },
+        "months": {
+          "$ref": "#/$defs/StudyIntervalRange"
+        }
+      }
+    },
+    "StudyStyle": {
+      "title": "StudyStyle",
+      "description": "Presentation of a study beyond its inputs: plot, level and fill overrides by name, value precision, price-scale labels, status-line contents and the intervals it shows on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plots",
+        "levels",
+        "fills",
+        "precision",
+        "scale_labels",
+        "status_values",
+        "status_inputs",
+        "intervals"
+      ],
+      "properties": {
+        "plots": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/StudyPlotStyle"
+          },
+          "description": "Overrides by plot name."
+        },
+        "levels": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/StudyLevelStyle"
+          },
+          "description": "Overrides by level name."
+        },
+        "fills": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/StudyFillStyle"
+          },
+          "description": "Overrides by fill id."
+        },
+        "precision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Decimals of the study's values; null keeps the default."
+        },
+        "scale_labels": {
+          "type": "boolean",
+          "description": "Label each plot's last value on the price scale."
+        },
+        "status_values": {
+          "type": "boolean",
+          "description": "Show plot values in the legend (status line)."
+        },
+        "status_inputs": {
+          "type": "boolean",
+          "description": "Show input values in the legend (status line)."
+        },
+        "intervals": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StudyIntervals"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Intervals the study shows on; null shows it on every interval."
+        }
+      }
+    },
     "StudyState": {
       "title": "StudyState",
       "description": "One study on a chart: a built-in, plugin or owned script instance with its inputs. Built-in and plugin scripts use version 0; owned scripts pin an immutable version.",
@@ -224,7 +449,8 @@
         "name",
         "visible",
         "inputs",
-        "colors"
+        "colors",
+        "style"
       ],
       "properties": {
         "study_id": {
@@ -269,6 +495,9 @@
             "pattern": "^#[0-9a-fA-F]{6}$"
           },
           "description": "Per-plot color overrides by plot name."
+        },
+        "style": {
+          "$ref": "#/$defs/StudyStyle"
         }
       }
     },
@@ -427,7 +656,7 @@
       ],
       "properties": {
         "schema_version": {
-          "const": 2
+          "const": 3
         },
         "workspace_id": {
           "type": "string"
@@ -512,7 +741,7 @@
     },
     "WorkspaceExport": {
       "title": "WorkspaceExport",
-      "description": "Workspace export file, format version 2: the workspace document plus the drawings of its instruments. Import also accepts a plain WorkspaceDocument (export format 1, no drawings) and the V4 starter shape (format 0), migrated step by step; schema v1 documents are migrated to v2 (indicator layers and attached scripts become studies); drawings of unknown tools are kept.",
+      "description": "Workspace export file, format version 2: the workspace document plus the drawings of its instruments. Import also accepts a plain WorkspaceDocument (export format 1, no drawings) and the V4 starter shape (format 0), migrated step by step; schema v1 documents are migrated to v2 (indicator layers and attached scripts become studies) and v2 documents to v3 (studies gain their style); drawings of unknown tools are kept.",
       "type": "object",
       "additionalProperties": false,
       "required": [

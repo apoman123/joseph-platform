@@ -56,7 +56,7 @@ pub enum FileFormat {
     Starter,
     /// A plain workspace document (export format 1) of this schema version.
     Workspace {
-        /// Its `schema_version` (1 or 2 today; newer ones are kept as is).
+        /// Its `schema_version` (1 to 3 today; newer ones are kept as is).
         schema_version: i64,
     },
     /// A workspace export with drawings (format 2).
