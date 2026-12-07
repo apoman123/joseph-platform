@@ -278,9 +278,9 @@ impl Broker {
         let today = rules
             .max_intraday_loss
             .is_some_and(|limit| limit.reached(self.risk.peak_today, equity))
-            || rules
-                .max_intraday_filled_orders
-                .is_some_and(|n| self.fills.len() - self.risk.fills_at_open >= n as usize);
+            || rules.max_intraday_filled_orders.is_some_and(|n| {
+                self.fills.len().saturating_sub(self.risk.fills_at_open) >= n as usize
+            });
         if !(stop || today && !self.risk.stopped_today) {
             return;
         }
