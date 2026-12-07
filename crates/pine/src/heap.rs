@@ -18,19 +18,27 @@ use crate::value::V;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
+/// A hashable form of a Pine value, used as a [`PineMap`] key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Key {
+    /// `na`, and any value that can't be a key.
     Na,
+    /// An int, a whole float, or a heap handle (as `-handle - 1`).
     I(i64),
+    /// A float with a fraction, by its bit pattern.
     F(u64),
+    /// A string.
     S(Arc<str>),
+    /// A bool.
     B(bool),
+    /// A colour as RGBA.
     C(u32),
     /// An enum member: enum id and title.
     E(u16, Arc<str>),
 }
 
 impl Key {
+    /// Returns the key for value `v`; whole floats share the key of the equal int.
     pub fn of(v: &V) -> Key {
         match v {
             V::Int(i) => Key::I(*i),
@@ -47,14 +55,19 @@ impl Key {
     }
 }
 
+/// A Pine `map`: keys and values in insertion order, with a hash index.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PineMap {
+    /// The keys, in insertion order.
     pub keys: Vec<V>,
+    /// The values, parallel to `keys`.
     pub vals: Vec<V>,
+    /// Each key's position in `keys` and `vals`.
     pub index: HashMap<Key, usize>,
 }
 
 impl PineMap {
+    /// Returns the value stored under key `k`, if any.
     pub fn get(&self, k: &V) -> Option<&V> {
         self.index.get(&Key::of(k)).map(|i| &self.vals[*i])
     }
@@ -72,6 +85,7 @@ impl PineMap {
         }
     }
 
+    /// Removes key `k` and returns its value, or `na` when it wasn't there.
     pub fn remove(&mut self, k: &V) -> V {
         let Some(i) = self.index.remove(&Key::of(k)) else {
             return V::Na;
@@ -86,6 +100,7 @@ impl PineMap {
         v
     }
 
+    /// Removes every key and value.
     pub fn clear(&mut self) {
         self.keys.clear();
         self.vals.clear();
@@ -98,39 +113,61 @@ pub use crate::drawings::{
     Drawings, Label, Line, Linefill, PineBox, Polyline, Table, TableCell, XLoc,
 };
 
+/// An object on the heap, which a [`V::Ref`] handle points to.
 #[derive(Clone, Debug)]
 pub(crate) enum Obj {
+    /// A Pine `array`.
     Array(Vec<V>),
     /// `array.slice`: items `from..to` of another array, which it shares.
     Slice {
+        /// The handle of the array the slice views.
         of: u32,
+        /// The first item of the slice (inclusive).
         from: usize,
+        /// The end of the slice (exclusive).
         to: usize,
     },
+    /// A Pine `map`.
     Map(PineMap),
+    /// A Pine `matrix`, stored row by row.
     Matrix {
+        /// The number of rows.
         rows: usize,
+        /// The number of columns.
         cols: usize,
+        /// The cells, row-major: `rows * cols` values.
         data: Vec<V>,
     },
     /// A user-defined type's fields (`ty` indexes `Program::types`).
     Udt {
+        /// The type's index in `Program::types`.
         ty: u16,
+        /// The field values, in declaration order.
         fields: Vec<V>,
     },
+    /// A `label` drawing.
     Label(Label),
+    /// A `line` drawing.
     Line(Line),
+    /// A `box` drawing.
     Box(PineBox),
+    /// A `table` drawing.
     Table(Table),
+    /// A `linefill` between two lines.
     Linefill {
+        /// The handle of the first line.
         a: u32,
+        /// The handle of the second line.
         b: u32,
+        /// The fill colour as RGBA.
         color: u32,
     },
+    /// A `polyline` drawing.
     Polyline(Polyline),
 }
 
 impl Obj {
+    /// Pushes onto `out` the handles this object holds, so the collector can follow them.
     fn refs(&self, out: &mut Vec<u32>) {
         let mut push = |v: &V| {
             if let V::Ref(r) = v {
@@ -158,36 +195,49 @@ impl Obj {
 /// Which drawing list an object belongs to (for the count limits).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DrawKind {
+    /// `label.*` drawings.
     Label,
+    /// `line.*` drawings.
     Line,
+    /// `box.*` drawings.
     Box,
+    /// `table.*` drawings.
     Table,
+    /// `linefill.*` drawings.
     Linefill,
+    /// `polyline.*` drawings.
     Polyline,
 }
 
+/// The table of a script's objects, indexed by handle, with its collector and drawing limits.
 #[derive(Clone, Debug)]
 pub(crate) struct Heap {
     /// Shared, so copying the table for a recalculation copies pointers
     /// and an object is copied only when one copy changes.
     objs: Vec<Option<Arc<Obj>>>,
+    /// Places freed by the collector that `alloc` hands out again, last in first out.
     free: Vec<u32>,
     /// Deleted drawings some variable may still hold: their places aren't
     /// used again until nothing does, or the old handle would reach the
     /// new object.
     dead: Vec<u32>,
+    /// Objects allocated since the last collection, to decide when to collect.
     allocated: usize,
+    /// Objects that survived the last collection.
     live_after_gc: usize,
     /// Live drawings by kind, oldest first.
     pub drawn: [VecDeque<u32>; 6],
     /// `max_labels_count` etc.
     pub limits: [usize; 6],
+    /// Set between `begin_recalculations` and `end_recalculations`, when changes are tracked.
     recalculating: bool,
     /// Objects made on this bar while it's recalculated after order fills.
     born: HashSet<u32>,
+    /// The initial fields of each user-type object made on this bar during a recalculation.
     new_udts: HashMap<u32, Vec<V>>,
     /// Places changed since the bar began, so a rollback restores only those.
     changed: Vec<u32>,
+    /// Whether each place is already in `changed`, indexed by handle.
     changed_mark: Vec<bool>,
     /// `free` below this length is as it was when the bar began.
     free_low: usize,
@@ -213,6 +263,7 @@ impl Default for Heap {
     }
 }
 
+/// Returns the index of drawing kind `k` in `Heap::drawn` and `Heap::limits`.
 pub(crate) fn kind_index(k: DrawKind) -> usize {
     match k {
         DrawKind::Label => 0,
@@ -225,6 +276,7 @@ pub(crate) fn kind_index(k: DrawKind) -> usize {
 }
 
 impl Heap {
+    /// Stores object `o` in a free place or a new one and returns its handle.
     pub fn alloc(&mut self, o: Obj) -> u32 {
         self.allocated += 1;
         if self.recalculating {
@@ -279,6 +331,7 @@ impl Heap {
         id
     }
 
+    /// Deletes drawing `id` of kind `kind` and keeps its place reserved while handles may remain.
     pub fn delete_drawing(&mut self, kind: DrawKind, id: u32) {
         let k = kind_index(kind);
         if let Some(p) = self.drawn[k].iter().position(|x| *x == id) {
@@ -289,6 +342,7 @@ impl Heap {
         }
     }
 
+    /// Returns the object with handle `r`, or `None` when it was freed or deleted.
     pub fn get(&self, r: u32) -> Option<&Obj> {
         self.objs.get(r as usize).and_then(|o| o.as_deref())
     }
@@ -306,6 +360,7 @@ impl Heap {
         }
     }
 
+    /// Returns the items of array or slice `r` for writing, or `None` for other objects.
     pub fn items_mut(&mut self, r: u32) -> Option<&mut [V]> {
         if let Some(Obj::Slice { of, from, to }) = self.get(r) {
             let (of, from, to) = (*of, *from, *to);
@@ -319,6 +374,7 @@ impl Heap {
         }
     }
 
+    /// Returns the object with handle `r` for writing, copying it first if it is shared.
     pub fn get_mut(&mut self, r: u32) -> Option<&mut Obj> {
         if self.recalculating && self.get(r).is_some() {
             self.mark(r);
@@ -344,6 +400,7 @@ impl Heap {
         }
     }
 
+    /// Clears the record of places changed on this bar.
     #[allow(
         dead_code,
         reason = "used by the strategy seam (calc_on_order_fills recalculations)"
@@ -354,6 +411,7 @@ impl Heap {
         }
     }
 
+    /// Starts tracking changes so the bar can be recalculated and rolled back.
     #[allow(
         dead_code,
         reason = "used by the strategy seam (calc_on_order_fills recalculations)"
@@ -364,6 +422,7 @@ impl Heap {
         self.clear_changed();
     }
 
+    /// Stops tracking changes and forgets this bar's new objects.
     #[allow(
         dead_code,
         reason = "used by the strategy seam (calc_on_order_fills recalculations)"
@@ -563,6 +622,8 @@ impl Heap {
         next
     }
 
+    /// Copies the `varip` fields of user-type object `id` from `previous`, its state in the last
+    /// execution, using `types` to find them, and pushes any handles they hold onto `roots`.
     #[allow(
         dead_code,
         reason = "used by the strategy seam (calc_on_order_fills recalculations)"
@@ -773,6 +834,7 @@ impl Heap {
         self.live_after_gc = live;
     }
 
+    /// Returns the number of objects in the table.
     #[allow(
         dead_code,
         reason = "used by the strategy seam (calc_on_order_fills recalculations)"
@@ -781,8 +843,8 @@ impl Heap {
         self.objs.iter().filter(|o| o.is_some()).count()
     }
 
-    /// A deep copy of an object (`array.copy`, `udt.copy`): one level for
-    /// arrays and maps, as Pine's `copy` is shallow.
+    /// Returns the handle of a shallow copy of object `r` (`array.copy`,
+    /// `udt.copy`): one level for arrays and maps, as Pine's `copy` is shallow.
     pub fn shallow_copy(&mut self, r: u32) -> Option<u32> {
         let o = self.get(r)?.clone();
         Some(self.alloc(o))
@@ -853,10 +915,12 @@ impl Heap {
     }
 }
 
+/// Tests the object heap.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks that bars recalculated after a fill reuse free places, keeping the table small.
     #[test]
     fn recalculated_bars_reuse_free_places() {
         // Each bar makes an object, is recalculated once after a fill and
@@ -876,6 +940,7 @@ mod tests {
         assert!(h.objs.len() < 10_000, "{} places", h.objs.len());
     }
 
+    /// Checks that a rollback restores old objects, drops new ones and keeps `varip` ones.
     #[test]
     fn rollback_drops_new_objects_and_keeps_varip_ones() {
         let mut h = Heap::default();
@@ -897,6 +962,7 @@ mod tests {
         assert_eq!(ints(kept), Some(vec![Some(3)]));
     }
 
+    /// Checks that collection keeps reachable objects and drawings and frees the rest.
     #[test]
     fn gc_keeps_reachable_and_drawings() {
         let mut h = Heap::default();
@@ -928,6 +994,7 @@ mod tests {
         assert!(h.get(lost).is_none());
     }
 
+    /// Checks that going over a drawing kind's limit deletes the oldest drawing.
     #[test]
     fn drawing_limit_drops_oldest() {
         let mut h = Heap::default();
@@ -954,6 +1021,7 @@ mod tests {
         assert!(!h.drawn[1].contains(&a));
     }
 
+    /// Checks that a map keeps first-insertion order through updates and removals.
     #[test]
     fn map_keeps_insertion_order() {
         let mut m = PineMap::default();

@@ -20,6 +20,7 @@ use crate::heap::{Drawings, Heap, Obj};
 
 /// `chart.point` is a built-in object type with these fields.
 pub(crate) const CHART_POINT: u16 = u16::MAX - 1;
+/// The field names of `chart.point`, in field order.
 pub(crate) const CHART_POINT_FIELDS: [&str; 3] = ["index", "time", "price"];
 use crate::bar::{Bar, Timeframe, Unit};
 use crate::calendar::{DAY, SessionCalendar, date_of, days_to, local_day_in, midnight, session_on};
@@ -48,18 +49,23 @@ pub const INVISIBLE: u32 = 0xFFFF_FF00;
 /// plot on the chart (the input is linked; see `crate::study::link_key`).
 #[derive(Clone, Debug)]
 pub(crate) enum Src {
+    /// A field of the bar (`close`, `hl2`, …).
     Field(Field),
     /// Linked: the values come with each bar (`Ctx::links`), by input id.
     Link(Arc<str>),
 }
 
+/// A bounded history: the newest `cap` values pushed, oldest dropped first.
 #[derive(Clone, Debug)]
 pub(crate) struct Ring<T> {
+    /// The values, oldest first.
     buf: VecDeque<T>,
+    /// The most values kept (at least 1).
     cap: usize,
 }
 
 impl<T: Clone> Ring<T> {
+    /// Returns an empty ring that keeps at most `cap` values (at least 1).
     pub fn new(cap: usize) -> Ring<T> {
         Ring {
             buf: VecDeque::new(),
@@ -67,6 +73,7 @@ impl<T: Clone> Ring<T> {
         }
     }
 
+    /// Pushes `x` as the newest value, dropping the oldest when the ring is full.
     pub fn push(&mut self, x: T) {
         if self.buf.len() == self.cap {
             self.buf.pop_front();
@@ -80,29 +87,39 @@ impl<T: Clone> Ring<T> {
         (k < n).then(|| &self.buf[n - 1 - k])
     }
 
+    /// Returns the value `k` pushes ago for writing; `k` = 0 is the newest.
     pub fn get_mut(&mut self, k: usize) -> Option<&mut T> {
         let n = self.buf.len();
         (k < n).then(|| &mut self.buf[n - 1 - k])
     }
 
+    /// Returns the values, oldest first.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.buf.iter()
     }
 }
 
+/// The slots of the main script or of one user-function call site.
 #[derive(Clone, Debug)]
 pub(crate) struct Frame {
+    /// Each slot's current value.
     pub v: Vec<V>,
+    /// Each slot's past values, for the slots read with `[n]`; `None` for the others.
     pub hist: Vec<Option<Ring<V>>>,
     /// The bar number each slot was last set on.
     pub touched: Vec<u32>,
+    /// Whether each `var`/`varip` slot has run its initialiser.
     pub inited: Vec<bool>,
+    /// The state of each `ta.*` (stateful built-in) call site.
     pub st: Vec<Option<Ta>>,
+    /// The frame of each user-function call site, made on its first call.
     pub calls: Vec<Option<Box<Frame>>>,
+    /// The state of each `request.*` call site.
     pub secs: Vec<crate::natives::Contexts>,
 }
 
 impl Frame {
+    /// Returns an empty frame with the slots, states and call sites of layout `l`.
     pub fn new(l: &Layout) -> Frame {
         Frame {
             v: vec![V::Na; l.slots],
@@ -225,6 +242,8 @@ impl Frame {
         }
     }
 
+    /// Takes back the `varip` slots of `previous`, the last execution of this bar, for layout `l`
+    /// (recursively through `funcs`), and pushes the handles they hold onto `roots`.
     #[allow(
         dead_code,
         reason = "used by the strategy seam (calc_on_order_fills recalculations)"
@@ -251,7 +270,10 @@ impl Frame {
         }
     }
 
+    /// Pushes onto `out` every heap handle the frame reaches: slots, histories, call sites,
+    /// requests and built-in states.
     pub fn refs(&self, out: &mut Vec<u32>) {
+        /// Pushes onto `out` the heap handle `v` holds, and those inside a tuple `v`.
         fn walk(v: &V, out: &mut Vec<u32>) {
             match v {
                 V::Ref(r) => out.push(*r),
@@ -278,15 +300,22 @@ impl Frame {
 /// This bar's outputs.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OutBuf {
+    /// Each plot slot's value (NaN for `na`).
     pub vals: Vec<f64>,
+    /// Each plot slot's colour as an index into its palette.
     pub cols: Vec<u8>,
+    /// Each plot slot's colour as RGBA when it isn't in the palette; 0 when the palette is used.
     pub raw: Vec<u32>,
+    /// Each plot slot's extra colours: text colour, or a candle's wick and border colours.
     pub auxiliary: Vec<[u32; 2]>,
+    /// Each fill's colour as an index into its palette.
     pub fill_cols: Vec<u8>,
+    /// Each fill's colour as RGBA when it isn't in the palette; 0 when the palette is used.
     pub fill_raw: Vec<u32>,
 }
 
 impl OutBuf {
+    /// Clears every output to `na` and the default colours before a bar runs.
     fn reset(&mut self) {
         self.vals.fill(f64::NAN);
         self.cols.fill(0);
@@ -297,6 +326,7 @@ impl OutBuf {
     }
 }
 
+/// Returns colour `value` as RGBA, or [`INVISIBLE`] for `na` and the palette colour 0.
 fn auxiliary_color(value: &V) -> u32 {
     value
         .color()
@@ -355,28 +385,45 @@ pub struct LogEntry {
 /// Everything a running script holds besides its frames.
 #[derive(Clone, Debug)]
 pub(crate) struct G {
+    /// The host environment: symbol, limits, libraries and calendar.
     pub env: Arc<Env>,
+    /// The time zone `time` functions use by default (the exchange's, else UTC).
     pub tz: jiff::tz::TimeZone,
+    /// The Pine version the script declares (5 or 6).
     pub version: u8,
+    /// The bars seen so far, newest first, as many as the script reads back.
     pub bars: Ring<Bar>,
+    /// The current bar's index (`bar_index`).
     pub index: usize,
+    /// The number of bars run, which marks when a slot was last set.
     pub bar_no: u32,
+    /// The number of bars in the series (`last_bar_index + 1`).
     pub count: usize,
     /// Bars when the script started (see `Ctx::loaded`).
     pub loaded: usize,
+    /// Whether the current bar is still forming (a realtime tick).
     pub forming: bool,
+    /// Whether the current bar opens a new trading day (`session.isfirstbar`).
     pub new_session: bool,
+    /// The interval of the bars being run (a request's own while one runs).
     pub tf: Timeframe,
+    /// The script's arrays, maps, objects and drawings.
     pub heap: Heap,
+    /// The current bar's plot outputs.
     pub out: OutBuf,
+    /// The source line of the statement running now.
     pub line: u32,
     /// The column of the statement running now (0 when unknown).
     pub col: u32,
+    /// Loop iterations counted on the current bar, against the iteration cap.
     pub ops: u64,
+    /// The `log.*` entries written so far.
     pub logs: Vec<LogEntry>,
+    /// The alerts raised so far.
     pub alerts: Vec<Alert>,
     /// This bar's `alertcondition`s, before their text is written.
     pub pending_alerts: Vec<(usize, Alert)>,
+    /// The number of user-defined types in the program.
     pub ntypes: usize,
     /// The chart's last bar (`last_bar_time`).
     pub last_time: i64,
@@ -385,12 +432,14 @@ pub(crate) struct G {
     /// The finished bars before this one, kept when the script makes
     /// requests.
     pub all: Arc<Vec<Bar>>,
+    /// Whether to keep every finished bar in `all`, because the script makes requests.
     pub keep_all: bool,
     /// Inside a request: nothing is drawn, ordered, logged or alerted.
     pub quiet: bool,
     /// Other indicators' plots the linked `input.source`s read, and the
     /// chart bar they're read at (from the `Ctx` of the bar being run).
     pub links: crate::study::Links,
+    /// The chart bar index the linked sources are read at.
     pub link_at: usize,
     /// How many requests are running inside each other (a request whose
     /// prelude or post calls a function holding another one nests them).
@@ -412,6 +461,8 @@ pub(crate) struct G {
 }
 
 impl G {
+    /// Returns the state for a script of Pine `version` in `env` that keeps `bar_hist` bars of
+    /// history.
     pub fn new(env: Arc<Env>, version: u8, bar_hist: usize) -> G {
         let tz = jiff::tz::TimeZone::get(&env.timezone).unwrap_or(jiff::tz::TimeZone::UTC);
         let cal = env.calendar.clone();
@@ -458,6 +509,7 @@ impl G {
         G::new(env, version, 1)
     }
 
+    /// Returns the current bar, or a bar of `na` values before the first one.
     pub fn bar(&self) -> Bar {
         self.bars.get(0).copied().unwrap_or(Bar {
             time: 0,
@@ -576,6 +628,8 @@ pub(crate) fn calendar_bucket(day: i64, tf: Timeframe) -> i64 {
     }
 }
 
+/// Returns bar field `f` of bar `b`, whose index is `index`, using `g` for its open and close
+/// times; `na` for the empty bar.
 pub(crate) fn field(b: &Bar, f: Field, index: i64, g: &G) -> V {
     if b.time == 0 && b.open.is_nan() {
         return V::Na;
@@ -596,6 +650,7 @@ pub(crate) fn field(b: &Bar, f: Field, index: i64, g: &G) -> V {
     }
 }
 
+/// Parses colour `s` as `#RRGGBB` (opaque) or `#RRGGBBAA` into RGBA.
 pub(crate) fn parse_hex(s: &str) -> Option<u32> {
     let h = s.trim().trim_start_matches('#');
     match h.len() {
@@ -605,6 +660,7 @@ pub(crate) fn parse_hex(s: &str) -> Option<u32> {
     }
 }
 
+/// Returns the negation of number `v`, or `na` for anything else.
 pub(crate) fn neg(v: &V) -> V {
     match v {
         V::Int(i) => V::Int(i.wrapping_neg()),
@@ -613,6 +669,8 @@ pub(crate) fn neg(v: &V) -> V {
     }
 }
 
+/// Applies binary operator `op` to `a` and `b` with Pine's rules for `na`, ints, strings and
+/// division by zero.
 pub(crate) fn binary(op: Bin, a: &V, b: &V) -> V {
     if let (V::Display(a), V::Display(b)) = (a, b) {
         return match op {
@@ -718,8 +776,11 @@ pub(crate) fn binary(op: Bin, a: &V, b: &V) -> V {
 /// Why evaluation stopped early.
 #[derive(Debug)]
 pub(crate) enum Stop {
+    /// A runtime error with its message.
     Err(String),
+    /// A `break` leaving the innermost loop.
     Break,
+    /// A `continue` going to the innermost loop's next iteration.
     Continue,
 }
 
@@ -729,6 +790,7 @@ impl From<String> for Stop {
     }
 }
 
+/// The result of evaluating a node: a value, or why evaluation stopped.
 type R<T> = Result<T, Stop>;
 
 /// Call arguments, without a heap allocation for the usual few.
@@ -736,9 +798,13 @@ pub(crate) type Args = smallvec::SmallVec<[V; 6]>;
 
 /// One step's evaluator.
 pub(crate) struct X<'a> {
+    /// The compiled program.
     pub p: &'a Program,
+    /// The input values, by input index.
     pub inputs: &'a [V],
+    /// What each `input.source` reads, by input index.
     pub srcs: &'a [Src],
+    /// The running script's state besides its frames.
     pub g: &'a mut G,
 }
 
@@ -762,6 +828,8 @@ fn index_of(v: &V) -> R<Option<usize>> {
 }
 
 impl X<'_> {
+    /// Evaluates expression `e` in frame `f`, with `root` as the main script's frame when `f`
+    /// is a function's.
     pub fn eval(&mut self, e: &E, f: &mut Frame, root: Option<&Frame>) -> R<V> {
         Ok(match e {
             E::K(v) => v.clone(),
@@ -940,6 +1008,7 @@ impl X<'_> {
     // The call arms live outside `eval` so its stack frame stays small
     // (it recurses for every node).
 
+    /// Evaluates `args` and calls user function `fid` at call site `site` of frame `f`.
     #[inline(never)]
     fn eval_call(
         &mut self,
@@ -956,6 +1025,8 @@ impl X<'_> {
         self.call_user(fid, site, vals, f, root)
     }
 
+    /// Evaluates `args` and calls built-in `def`, with the state of call site `site` in frame `f`
+    /// (`u16::MAX` for none).
     #[inline(never)]
     fn eval_nat(
         &mut self,
@@ -985,6 +1056,8 @@ impl X<'_> {
         sized(natives::call(def, self.g, &vals, st)?)
     }
 
+    /// Evaluates receiver `recv` and `args` and calls method `dispatch` with argument `names`,
+    /// trying the `user` methods first.
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
     fn eval_method(
@@ -1051,8 +1124,6 @@ impl X<'_> {
         }
     }
 
-    /// Returns bar field `fld` `k` bars ago, `na` before the series has
-    /// that many bars, or an error beyond the bar history kept.
     /// Returns history value `h` of a series whose value now is `now`; in
     /// v6 a bool series is never `na`, so missing history is `false`.
     fn never_na_bool(&self, now: &V, h: V) -> V {
@@ -1062,6 +1133,8 @@ impl X<'_> {
         }
     }
 
+    /// Returns bar field `fld` `k` bars ago, `na` before the series has that many bars, or an
+    /// error beyond the bar history kept.
     fn bar_back(&self, fld: Field, k: usize) -> R<V> {
         if k >= self.g.bars.cap {
             return Err(beyond_buffer(k, self.g.bars.cap.saturating_sub(1)));
@@ -1085,6 +1158,7 @@ impl X<'_> {
         index.ok_or_else(|| Stop::Err(format!("This object has no field called \"{name}\".")))
     }
 
+    /// Returns field `name` of object `o`, or an error when `o` is `na` or has no such field.
     pub fn get_field(&self, o: &V, name: &str) -> R<V> {
         match o {
             V::Ref(r) => match self.g.heap.get(*r) {
@@ -1101,6 +1175,8 @@ impl X<'_> {
         }
     }
 
+    /// Calls user function `fid` with arguments `vals` in the frame of call site `site` of `f`,
+    /// with `root` as the main script's frame.
     pub fn call_user(
         &mut self,
         fid: u16,
@@ -1138,6 +1214,8 @@ impl X<'_> {
         }
     }
 
+    /// Calls method `dispatch` on the receiver `vals[0]` with argument `names`: the best-fitting
+    /// of the `user` methods, else the built-in for the receiver's family.
     fn method(
         &mut self,
         dispatch: (&str, &natives::NativeMethods),
@@ -1330,6 +1408,7 @@ impl X<'_> {
         }
     }
 
+    /// Sets slot `slot` of frame `f` to `v` and marks it set on this bar.
     fn set(&mut self, f: &mut Frame, slot: u16, v: V) {
         let s = slot as usize;
         f.v[s] = v;
@@ -1370,6 +1449,8 @@ impl X<'_> {
         Ok(last)
     }
 
+    /// Runs statement `s` in frame `f`, with `root` as the main script's frame, and returns its
+    /// value.
     fn stmt(&mut self, s: &S, f: &mut Frame, root: Option<&Frame>) -> R<V> {
         match s {
             S::Let(slot, e) => {
@@ -1700,6 +1781,8 @@ impl X<'_> {
         }
     }
 
+    /// Writes colour `c` for plot slot `i`: as a palette index when it is in the palette, else as
+    /// RGBA.
     fn plot_color(&mut self, i: usize, c: &V) {
         let pal = &self.p.plots[i].palette;
         match c.color() {
@@ -1837,6 +1920,7 @@ impl PineStudy {
     /// Returns each top-level variable's value now, as text, in the order of
     /// [`PineStudy::variables`]; a long one is cut short.
     pub fn values(&self) -> Vec<String> {
+        /// The longest value text, in characters, before it is cut short.
         const MAX: usize = 120;
         self.prog
             .vars
