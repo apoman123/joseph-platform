@@ -21,6 +21,7 @@
   },
   "python_requests": [
     "GET www.okx.com/api/v5/market/ticker?instId=BTC-USDT",
-    "GET www.okx.com/api/v5/public/instruments?instType=SPOT"
+    "GET www.okx.com/api/v5/public/instruments?instType=SPOT",
+    "GET www.okx.com/api/v5/public/instruments?instType=SWAP"
   ]
 }

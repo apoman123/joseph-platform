@@ -1,7 +1,7 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""OKX v5 public spot market data over REST.
+"""OKX v5 public spot and USDT perpetual swap market data over REST.
 
 Written from OKX's public v5 documentation
 (https://www.okx.com/docs-v5/en/): instruments from
@@ -10,14 +10,20 @@ Written from OKX's public v5 documentation
 ``GET /api/v5/market/history-candles`` (older bars), and the ticker from
 ``GET /api/v5/market/ticker``.
 
-Canonical ids use the OKX ``instId`` (``okx:spot:BTC-USDT``). Only spot
-pairs are listed, including the exchange's tokenized gold. Live prices are
-explicit REST polling by the feed router; this adapter opens no WebSocket.
-Daily and longer bars use the UTC-anchored ``utc`` bar sizes.
+Canonical ids use the OKX ``instId``: ``okx:spot:BTC-USDT`` for spot pairs,
+including the exchange's tokenized gold, and ``okx:perp:BTC-USDT-SWAP`` for
+USDT-margined linear swaps (``instType=SWAP``), as the Rust Market streams
+them. Swap sizes are converted from contracts to the base currency (times
+``ctVal``), so quantities read like every other venue's; swap candles and
+tickers count ``vol`` and ``vol24h`` in contracts, so their base volume is
+``volCcy`` and ``volCcy24h``. Live prices are explicit REST polling by the
+feed router; this adapter opens no WebSocket. Daily and longer bars use the
+UTC-anchored ``utc`` bar sizes.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
@@ -31,6 +37,7 @@ from joseph.market_data.adapters import base
 from joseph.market_data.adapters import public_venue
 from joseph.market_data.domain import capabilities
 
+_LOG = logging.getLogger(__name__)
 REST_URL = "https://www.okx.com"
 """Public REST origin."""
 DOCS_URL = "https://www.okx.com/docs-v5/en/"
@@ -64,6 +71,68 @@ _STATUS = {
     "preopen": instruments.InstrumentStatus.PRE_LAUNCH,
     "test": instruments.InstrumentStatus.PRE_LAUNCH,
 }
+
+
+def is_swap(instrument: instruments.InstrumentId) -> bool:
+    """Checks whether an OKX instrument is a perpetual swap.
+
+    Args:
+        instrument: Canonical id.
+
+    Returns:
+        True for ``okx:perp:…-SWAP``.
+    """
+    return instrument.market_type is instruments.MarketType.PERP
+
+
+def parse_swap(
+    row: Mapping[str, Any], now_ms: int
+) -> instruments.Instrument | None:
+    """Converts one ``public/instruments`` swap row.
+
+    Args:
+        row: Instrument row of ``instType=SWAP``.
+        now_ms: Fetch time.
+
+    Returns:
+        A USDT-margined linear perpetual in base-currency sizes, or ``None``
+        for other swaps (inverse, USDC-margined).
+    """
+    inst_id = str(row["instId"])
+    if not inst_id.endswith("-USDT-SWAP") or row.get("ctType") != "linear":
+        return None
+    underlying = str(row.get("uly") or inst_id).split("-")[0]
+    base_coin = public_venue.canonical_coin(
+        str(row.get("ctValCcy") or underlying)
+    )
+    size = base.dec(row.get("ctVal") or "1") * base.dec(
+        row.get("ctMult") or "1"
+    )
+    lot = base.dec(row.get("lotSz") or "1")
+    settlement = str(row.get("settleCcy") or "USDT").upper()
+    return instruments.Instrument(
+        key=instruments.InstrumentKey(
+            instrument_id=instruments.InstrumentId(
+                instruments.Venue.OKX, instruments.MarketType.PERP, inst_id
+            ),
+            canonical_base=base_coin,
+            quote="USDT",
+            settlement=settlement,
+        ),
+        display_symbol=inst_id,
+        tick_size=base.dec(row.get("tickSz") or "0.01"),
+        lot_size=lot * size,
+        min_qty=(base.opt_dec(row.get("minSz")) or lot) * size,
+        contract_multiplier=decimals.ONE,
+        linear=True,
+        status=_STATUS.get(
+            str(row.get("state")), instruments.InstrumentStatus.UNKNOWN
+        ),
+        asset_class=public_venue.asset_class(base_coin),
+        source=OkxAdapter.REST_SOURCE,
+        as_of_ms=now_ms,
+        max_leverage=base.opt_dec(row.get("lever")),
+    )
 
 
 def parse_instrument(
@@ -107,7 +176,7 @@ def parse_instrument(
 
 
 class OkxAdapter(public_venue.PublicVenueAdapter):
-    """OKX public spot market data (REST only).
+    """OKX public spot and USDT swap market data (REST only).
 
     Attributes:
         VENUE: Venue served.
@@ -118,6 +187,7 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
     VENUE = instruments.Venue.OKX
     REST_SOURCE = "okx.rest"
     WS_SOURCE = "okx.ws"
+    _swaps: tuple[instruments.Instrument, ...] = ()
 
     def capabilities(self) -> capabilities.VenueCapabilities:
         """Returns what this adapter serves.
@@ -128,11 +198,15 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
         return capabilities.VenueCapabilities(
             venue=self.VENUE,
             display_name="OKX",
-            market_types=(instruments.MarketType.SPOT,),
+            market_types=(
+                instruments.MarketType.SPOT,
+                instruments.MarketType.PERP,
+            ),
             market_data=capabilities.MarketDataCapabilities(rest_history=True),
             timeframes=tuple(_BARS),
             notes=(
-                "Public v5 spot data; no API key.",
+                "Public v5 spot and USDT perpetual swap data; no API key.",
+                "Swap sizes are in the base currency (contracts times ctVal).",
                 "Live prices are REST polling (labelled POLL); no exchange "
                 "WebSocket is opened.",
             ),
@@ -159,7 +233,10 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
     async def _load_instruments(
         self,
     ) -> tuple[list[instruments.Instrument], dict[str, Mapping[str, Any]]]:
-        """Loads the spot instruments.
+        """Loads the spot pairs, then the USDT perpetual swaps.
+
+        A failed swap listing keeps the previous swaps and never fails the
+        spot pairs.
 
         Returns:
             Instruments and empty metadata.
@@ -168,7 +245,19 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
             "/api/v5/public/instruments", {"instType": "SPOT"}
         )
         now = self._clock.now_ms()
-        return [parse_instrument(row, now) for row in rows], {}
+        try:
+            swaps = await self._data(
+                "/api/v5/public/instruments", {"instType": "SWAP"}
+            )
+        except errors.JosephError as err:
+            _LOG.warning("okx swap listing failed: %s", err)
+        else:
+            self._swaps = tuple(
+                parsed
+                for parsed in (parse_swap(row, now) for row in swaps)
+                if parsed is not None
+            )
+        return [*(parse_instrument(row, now) for row in rows), *self._swaps], {}
 
     async def fetch_candles(
         self,
@@ -231,7 +320,8 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
         """Converts ``[ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]``.
 
         Args:
-            row: Candle row (spot ``vol`` is in the base currency).
+            row: Candle row (spot ``vol`` is in the base currency; a swap's
+                ``vol`` counts contracts and ``volCcy`` the base currency).
             instrument: Instrument.
             timeframe: Resolution.
 
@@ -239,11 +329,12 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
             Display-grade candle.
         """
         confirm = str(row[8]) == "1" if len(row) > 8 else None
+        volume = row[6] if is_swap(instrument) else row[5]
         return self.rest_candle(
             instrument,
             timeframe,
             int(row[0]),
-            (row[1], row[2], row[3], row[4], row[5]),
+            (row[1], row[2], row[3], row[4], volume),
             quote_turnover=row[7] if len(row) > 7 else None,
             is_final=confirm,
         )
@@ -270,13 +361,15 @@ class OkxAdapter(public_venue.PublicVenueAdapter):
             raise errors.MissingDataError(f"okx has no ticker {instrument}")
         row = data[0]
         last = base.opt_dec(row.get("last"))
+        # A swap's vol24h counts contracts and volCcy24h the base currency.
+        swap = is_swap(instrument)
         return self.snapshot(
             instrument,
             last=last,
             best_bid=row.get("bidPx"),
             best_ask=row.get("askPx"),
-            volume_24h_base=row.get("vol24h"),
-            turnover_24h_quote=row.get("volCcy24h"),
+            volume_24h_base=row.get("volCcy24h") if swap else row.get("vol24h"),
+            turnover_24h_quote=None if swap else row.get("volCcy24h"),
             change_24h_pct=public_venue.change_pct(
                 last, base.opt_dec(row.get("open24h"))
             ),

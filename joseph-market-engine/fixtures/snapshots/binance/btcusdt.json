@@ -77,6 +77,7 @@
     "stale": false
   },
   "python_requests": [
+    "GET data-api.binance.vision/api/v3/exchangeInfo?",
     "GET fapi.binance.com/fapi/v1/exchangeInfo?",
     "GET fapi.binance.com/fapi/v1/fundingInfo?",
     "GET fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT",

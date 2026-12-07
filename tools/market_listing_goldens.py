@@ -10,8 +10,8 @@ fixed clock, and writes the contract ``Instrument`` bodies to
 parsers must produce the same bodies from the same responses.
 
 Inputs: the Binance USD-M and Hyperliquid recordings under
-``joseph-market-engine/fixtures/venues`` and the Bybit, OKX, Coinbase and
-Kraken samples under ``crates/market-feeds/fixtures``.
+``joseph-market-engine/fixtures/venues`` and the Binance spot, Bybit, OKX,
+Coinbase and Kraken samples under ``crates/market-feeds/fixtures``.
 
 Run from the repository root::
 
@@ -65,14 +65,20 @@ def _load(path: pathlib.Path) -> Any:
 
 
 def _binance(request: httpx.Request) -> httpx.Response:
-    """Answers the Binance USD-M listing endpoints.
+    """Answers the Binance USD-M and spot listing endpoints.
 
     Args:
-        request: Request to ``fapi.binance.com``.
+        request: Request to ``fapi.binance.com`` or the spot host.
 
     Returns:
-        The recorded ``exchangeInfo`` or ``fundingInfo``.
+        The recorded ``exchangeInfo`` or ``fundingInfo``, or the spot
+        ``exchangeInfo`` sample.
     """
+    if request.url.path == "/api/v3/exchangeInfo":
+        return httpx.Response(
+            200,
+            json=_load(RUST_FIXTURES / "binance" / "spot_exchange_info.json"),
+        )
     names = {
         "/fapi/v1/exchangeInfo": "exchange_info",
         "/fapi/v1/fundingInfo": "funding_info",
@@ -104,17 +110,18 @@ def _bybit(request: httpx.Request) -> httpx.Response:
 
 
 def _okx(request: httpx.Request) -> httpx.Response:
-    """Answers the OKX spot instrument list.
+    """Answers the OKX spot and swap instrument lists.
 
     Args:
         request: Request to ``www.okx.com``.
 
     Returns:
-        The sample list.
+        The sample list of the requested ``instType``.
     """
     assert request.url.path == "/api/v5/public/instruments"  # noqa: S101 - fixture guard.
+    kind = request.url.params["instType"].lower()
     return httpx.Response(
-        200, json=_load(RUST_FIXTURES / "okx" / "instruments_spot.json")
+        200, json=_load(RUST_FIXTURES / "okx" / f"instruments_{kind}.json")
     )
 
 
@@ -190,7 +197,11 @@ def _adapter(
     fixed = clock.ManualClock(NOW_MS)
     if venue is instruments.Venue.BINANCE:
         return binance.BinanceAdapter(
-            http.VenueHttp(venue, binance.REST_URL, client=client), fixed
+            http.VenueHttp(venue, binance.REST_URL, client=client),
+            fixed,
+            spot_http=http.VenueHttp(
+                venue, binance.SPOT_REST_URL, client=client
+            ),
         )
     if venue is instruments.Venue.HYPERLIQUID:
         return hyperliquid.HyperliquidAdapter(

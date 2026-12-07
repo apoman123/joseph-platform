@@ -20,6 +20,7 @@
     "error": "NOT_FOUND"
   },
   "python_requests": [
-    "GET www.okx.com/api/v5/public/instruments?instType=SPOT"
+    "GET www.okx.com/api/v5/public/instruments?instType=SPOT",
+    "GET www.okx.com/api/v5/public/instruments?instType=SWAP"
   ]
 }
