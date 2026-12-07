@@ -26,6 +26,7 @@ from mcp.server.auth import provider
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.platform import config
+from joseph.platform import db
 from joseph.platform import redaction
 
 METADATA = sa.MetaData()
@@ -148,7 +149,7 @@ class Authority:
         self.engine = engine
         self.resource = resource.rstrip("/")
         self._tokens = tuple(tokens)
-        METADATA.create_all(engine)
+        db.migrate(engine)
         with engine.begin() as connection:
             stored = connection.execute(
                 sa.select(KEYS.c.value).where(KEYS.c.name == "resource-signing")

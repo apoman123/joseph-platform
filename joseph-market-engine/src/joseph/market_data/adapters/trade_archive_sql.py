@@ -32,6 +32,7 @@ from joseph.domain import market
 from joseph.domain import quality
 from joseph.domain import timeframes
 from joseph.market_data.domain import recorded_trades
+from joseph.platform import db
 
 METADATA = sa.MetaData()
 """Schema of the recorded-trade archive."""
@@ -84,7 +85,7 @@ def create_schema(engine: sa.Engine) -> None:
     Args:
         engine: SQLAlchemy engine.
     """
-    METADATA.create_all(engine)
+    db.migrate(engine)
 
 
 def _text(value: decimal.Decimal | None) -> str | None:

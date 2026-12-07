@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! SQLx connection handling and the value conversions every table shares.
 
-use crate::{PriceAdjustment, StoreError, schema, url::Target};
+use crate::{PriceAdjustment, StoreError, migrations, url::Target};
+use joseph_schema_migrations::{Dialect, Outcome};
 use rust_decimal::Decimal;
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{
@@ -14,6 +15,13 @@ use std::{str::FromStr, sync::Once, time::Duration};
 const SQLITE_BUSY_TIMEOUT_MS: u32 = 10_000;
 /// Connections kept for a file or server database.
 const MAX_CONNECTIONS: u32 = 8;
+/// Runtime recorded in the migration ledger.
+const APPLIED_BY: &str = concat!(
+    "rust ",
+    env!("CARGO_PKG_NAME"),
+    " ",
+    env!("CARGO_PKG_VERSION")
+);
 
 /// Database engine behind a [`SqlStore`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,14 +116,38 @@ impl SqlStore {
         Ok(Self { pool, backend })
     }
 
-    /// Creates every table and index that is missing. Existing tables, such
-    /// as those the Python service created, are left unchanged.
-    pub async fn migrate(&self) -> Result<(), StoreError> {
+    /// Brings the database to the newest Market schema version with the
+    /// migrations shared with the Python service (see [`crate::MIGRATIONS`]).
+    ///
+    /// A database without a version ledger whose tables match the baseline
+    /// (created by either service before versioning) is adopted, never
+    /// recreated. Pending migrations run one transaction each under the
+    /// migration lock, so services starting together migrate once.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Schema`] when the database is newer than this release,
+    /// an applied migration changed or the database is not a Market
+    /// database; the service must not start then.
+    pub async fn migrate(&self) -> Result<Outcome, StoreError> {
+        let dialect = match self.backend {
+            Backend::Sqlite => Dialect::Sqlite,
+            Backend::Postgres => Dialect::Postgres,
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| {
+                i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+            });
         let mut conn = self.pool.acquire().await?;
-        for statement in schema::STATEMENTS {
-            conn.execute(statement).await?;
-        }
-        Ok(())
+        Ok(joseph_schema_migrations::migrate(
+            &mut conn,
+            dialect,
+            &migrations::CATALOG,
+            APPLIED_BY,
+            now_ms,
+        )
+        .await?)
     }
 
     /// Returns the database engine of this store.
@@ -214,12 +246,15 @@ mod tests {
         assert_eq!(decimal("1E+2", "open").unwrap(), Decimal::from(100));
     }
 
-    /// Checks that an in-memory store keeps its tables across statements.
+    /// Checks that an in-memory store keeps its tables across statements
+    /// and that migrating twice applies the baseline once.
     #[tokio::test]
     async fn migrates_an_in_memory_database_twice() {
         let store = SqlStore::connect("sqlite://").await.unwrap();
-        store.migrate().await.unwrap();
-        store.migrate().await.unwrap();
+        let first = store.migrate().await.unwrap();
+        assert_eq!((first.from, first.to, first.stamped), (0, 1, false));
+        let second = store.migrate().await.unwrap();
+        assert_eq!((second.from, second.to), (1, 1));
         assert_eq!(store.backend(), Backend::Sqlite);
         let tables: Vec<(String,)> =
             sqlx::query_as("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -234,14 +269,22 @@ mod tests {
                 "alert_subscriptions",
                 "candle_cache",
                 "candle_cache_coverage",
+                "inbox",
                 "instrument_catalog",
+                "joseph_schema_migrations",
+                "mcp_connections",
+                "mcp_resource_keys",
+                "outbox",
                 "python_script_heads",
                 "python_script_jobs",
                 "python_script_versions",
                 "signals",
                 "sparse_bar_coverage",
                 "sparse_bars",
-                "strategy_activations"
+                "strategy_activations",
+                "trade_coverage",
+                "trade_minutes",
+                "trade_seconds"
             ]
         );
     }

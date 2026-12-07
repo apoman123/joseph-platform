@@ -20,8 +20,12 @@ cross-language migration tests:
   writes its SQL dump to ``SQL`` and its snapshot to ``SNAPSHOT`` (the
   committed fixtures ``crates/execution-engine/tests/fixtures/
   python-execution.sql`` and ``python-execution.snapshot.json``);
-* ``ddl`` prints the SQLite DDL SQLAlchemy creates, for review against
-  ``crates/execution-engine/src/storage/schema.rs``;
+* ``ddl`` prints the SQLite DDL SQLAlchemy would create from the
+  repositories' table definitions, for review against the baseline
+  migration (``adapters/persistence/migrations/sqlite/0001_baseline.sql``);
+* ``migrate URL`` migrates the SQLite or PostgreSQL database at ``URL``
+  with the Python service's versioned migrations and prints the outcome
+  as JSON; a refused database exits nonzero with the service's message;
 * ``vault-vectors OUT`` writes envelopes sealed by the Python vault with
   fixed data keys and nonces (and random ones) for
   ``crates/execution-engine/tests/fixtures/vault-vectors.json``;
@@ -55,6 +59,7 @@ from fastapi import testclient
 from joseph_execution import bootstrap
 from joseph_execution.adapters import vault as vault_lib
 from joseph_execution.adapters.persistence import schema
+from joseph_execution.adapters.persistence import schema_migrations
 from joseph_execution.adapters.persistence import sql
 from joseph_execution.audit import service as audit_service
 from joseph_execution.domain import accounts
@@ -772,6 +777,30 @@ def _verify(db: str, expected: str) -> int:
     return 1 if problems else 0
 
 
+def _migrate(url: str) -> int:
+    """Migrates a database with the Python migrator and prints the outcome.
+
+    Args:
+        url: SQLite or PostgreSQL URL (``postgres://`` is accepted).
+
+    Returns:
+        0 when migrated, 1 when the database was refused.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg://" + url.removeprefix(prefix)
+    engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
+    try:
+        outcome = sql.migrate(engine)
+    except schema_migrations.SchemaMigrationError as err:
+        sys.stderr.write(f"{err}\n")
+        return 1
+    finally:
+        engine.dispose()
+    sys.stdout.write(json.dumps(dataclasses.asdict(outcome)) + "\n")
+    return 0
+
+
 def _ddl() -> None:
     """Prints the SQLite DDL of the Python schema."""
     dialect = sqlite_dialect.dialect()
@@ -877,6 +906,8 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911 - one return per command
     if len(argv) == 3 and argv[0] == "dump":
         _dump(argv[1], argv[2])
         return 0
+    if len(argv) == 2 and argv[0] == "migrate":
+        return _migrate(argv[1])
     if argv == ["ddl"]:
         _ddl()
         return 0

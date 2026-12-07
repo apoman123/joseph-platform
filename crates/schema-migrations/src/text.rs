@@ -154,7 +154,10 @@ mod tests {
         assert_eq!(
             baseline_tables(sql).unwrap(),
             [
-                ("orders".to_owned(), vec!["id".to_owned(), "version".to_owned()]),
+                (
+                    "orders".to_owned(),
+                    vec!["id".to_owned(), "version".to_owned()]
+                ),
                 ("plain".to_owned(), vec!["x".to_owned()]),
             ]
         );

@@ -9,11 +9,17 @@ then ``mark_delivered`` or ``mark_failed``); no relay runs in this engine
 yet. The inbox records processed idempotency keys so consumers can ignore
 redeliveries. SQLite is used for development and tests; PostgreSQL works
 unchanged via ``JOSEPH_DATABASE_URL``.
+
+The schema of the whole Market database (every adapter's tables and the
+Rust service's) is created and changed only by the versioned migrations in
+``migrations/`` (``migrate``), which the Rust Market service applies too.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import functools
+import importlib.metadata
 import json
 import pathlib
 import sqlite3
@@ -25,6 +31,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects import sqlite
 
 from joseph.domain import events
+from joseph.platform import schema_migrations
 
 METADATA = sa.MetaData()
 
@@ -134,7 +141,11 @@ def _enable_sqlite_wal(engine: sa.Engine) -> None:
 
 
 def create_engine(url: str) -> sa.Engine:
-    """Creates an engine and ensures platform tables exist.
+    """Creates an engine and migrates the Market schema.
+
+    A database newer than this release, or one whose applied migration
+    changed, raises ``schema_migrations.SchemaMigrationError``: the service
+    must not start on it.
 
     For file-based SQLite URLs the parent directory is created.
 
@@ -157,8 +168,47 @@ def create_engine(url: str) -> sa.Engine:
     engine = sa.create_engine(url, **kwargs)
     if url.startswith("sqlite") and kwargs.get("poolclass") is None:
         _enable_sqlite_wal(engine)
-    METADATA.create_all(engine)
+    migrate(engine)
     return engine
+
+
+@functools.cache
+def migrations() -> schema_migrations.Catalog:
+    """Returns the Market database's migrations (shared with Rust).
+
+    Returns:
+        The catalog read from ``joseph/platform/migrations``.
+    """
+    return schema_migrations.Catalog.from_package("market", "joseph.platform")
+
+
+def _applied_by() -> str:
+    """Returns the runtime recorded in the migration ledger.
+
+    Returns:
+        ``python joseph-market-engine <version>``.
+    """
+    try:
+        version = importlib.metadata.version("joseph-market-engine")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown"
+    return f"python joseph-market-engine {version}"
+
+
+def migrate(engine: sa.Engine) -> schema_migrations.Outcome:
+    """Brings a Market database to this release's schema version.
+
+    Idempotent and cheap once the database is current, so every adapter
+    that needs tables may call it. A database the services created before
+    versioning is adopted as version 1, never recreated.
+
+    Args:
+        engine: SQLite or PostgreSQL engine.
+
+    Returns:
+        What was done.
+    """
+    return schema_migrations.migrate(engine, migrations(), _applied_by())
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

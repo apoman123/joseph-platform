@@ -722,14 +722,16 @@ def test_live_consent_http_errors_are_contract_shaped(
         assert uow.live_arming.get("tenant-a", LIVE_ID) is None
 
 
-def test_live_arming_persists_and_needs_no_migration(
+def test_live_arming_persists_and_an_old_database_gains_the_table(
     tmp_path: pathlib.Path,
 ) -> None:
-    """The arming survives a restart; ``create_all`` adds the new table."""
+    """The arming survives a restart; adopting an old database adds it."""
     url = f"sqlite:///{tmp_path}/execution.db"
     engine = sql.create_engine(url)
+    # A database from before versioning and before this table.
     with engine.begin() as conn:
         schema.account_live_arming.drop(conn)
+        conn.exec_driver_sql("DROP TABLE joseph_schema_migrations")
     engine.dispose()
     engine = sql.create_engine(url)
     assert "account_live_arming" in sa.inspect(engine).get_table_names()

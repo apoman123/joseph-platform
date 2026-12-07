@@ -11,6 +11,8 @@ schema and never change here.
 from __future__ import annotations
 
 import decimal
+import functools
+import importlib.metadata
 import json
 import pathlib
 import threading
@@ -24,6 +26,7 @@ from sqlalchemy import exc as sa_exc
 from sqlalchemy import pool as sa_pool
 
 from joseph_execution.adapters.persistence import schema
+from joseph_execution.adapters.persistence import schema_migrations
 from joseph_execution.adapters.persistence import writer_lock
 from joseph_execution.domain import accounts
 from joseph_execution.domain import audit
@@ -88,12 +91,15 @@ def _enable_sqlite_wal(engine: sa.Engine) -> None:
 
 
 def create_engine(url: str) -> sa.Engine:
-    """Creates an engine and the schema.
+    """Creates an engine and migrates the Execution schema.
 
     In-memory SQLite uses a single shared connection so every unit of work
-    sees the same database. File-based SQLite runs in WAL mode, and on
-    SQLite and PostgreSQL the audit table gets triggers that make it
-    append-only.
+    sees the same database. File-based SQLite runs in WAL mode. The
+    versioned migrations (``migrate``) create the tables and the triggers
+    that make the audit table append-only; a database newer than this
+    release, or one whose applied migration changed, raises
+    ``schema_migrations.SchemaMigrationError`` and the service must not
+    start on it.
 
     Args:
         url: SQLAlchemy URL, e.g. ``sqlite:///./var/execution.db``.
@@ -117,16 +123,50 @@ def create_engine(url: str) -> sa.Engine:
             _enable_sqlite_wal(engine)
     else:
         engine = sa.create_engine(url, pool_pre_ping=True)
-    schema.METADATA.create_all(engine)
-    triggers = {
-        "sqlite": schema.SQLITE_AUDIT_TRIGGERS,
-        "postgresql": schema.POSTGRES_AUDIT_TRIGGERS,
-    }.get(engine.dialect.name, ())
-    if triggers:
-        with engine.begin() as conn:
-            for statement in triggers:
-                conn.exec_driver_sql(statement)
+    migrate(engine)
     return engine
+
+
+@functools.cache
+def migrations() -> schema_migrations.Catalog:
+    """Returns the Execution database's migrations (shared with Rust).
+
+    Returns:
+        The catalog read from ``adapters/persistence/migrations``.
+    """
+    return schema_migrations.Catalog.from_package(
+        "execution", "joseph_execution.adapters.persistence"
+    )
+
+
+def _applied_by() -> str:
+    """Returns the runtime recorded in the migration ledger.
+
+    Returns:
+        ``python joseph-execution-engine <version>``.
+    """
+    try:
+        version = importlib.metadata.version("joseph-execution-engine")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown"
+    return f"python joseph-execution-engine {version}"
+
+
+def migrate(engine: sa.Engine) -> schema_migrations.Outcome:
+    """Brings an Execution database to this release's schema version.
+
+    The migrations create every table and, on SQLite and PostgreSQL, the
+    triggers that keep ``audit_events`` append-only. A database the
+    services created before versioning is adopted as version 1, never
+    recreated.
+
+    Args:
+        engine: SQLite or PostgreSQL engine.
+
+    Returns:
+        What was done.
+    """
+    return schema_migrations.migrate(engine, migrations(), _applied_by())
 
 
 class SqlUnitOfWorkFactory:

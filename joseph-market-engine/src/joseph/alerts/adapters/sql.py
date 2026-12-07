@@ -57,7 +57,7 @@ def create_schema(engine: sa.Engine) -> None:
     Args:
         engine: SQLAlchemy engine.
     """
-    METADATA.create_all(engine)
+    db.migrate(engine)
     migrate_legacy_kinds(engine)
 
 

@@ -25,12 +25,15 @@
 //! returns the failure, so a failed read can never lead to a committed
 //! write.
 
+mod migrations;
 mod pyjson;
 mod repos;
 mod schema;
 mod url;
 mod writer_lock;
 
+pub use joseph_schema_migrations::{MigrationError, Outcome as MigrationOutcome};
+pub use migrations::CATALOG as MIGRATIONS;
 pub use pyjson::dumps as python_json;
 pub use repos::SqlUnitOfWork;
 pub use schema::TABLES;
@@ -60,6 +63,13 @@ const SQLITE_ACQUIRE_TIMEOUT_S: u64 = 120;
 const MAX_CONNECTIONS: u32 = 8;
 /// Worker threads of the storage runtime.
 const STORAGE_THREADS: usize = 2;
+/// Runtime recorded in the migration ledger.
+const APPLIED_BY: &str = concat!(
+    "rust ",
+    env!("CARGO_PKG_NAME"),
+    " ",
+    env!("CARGO_PKG_VERSION")
+);
 
 /// Failure of the storage layer; messages never contain the database URL.
 #[derive(Debug, thiserror::Error)]
@@ -67,6 +77,10 @@ pub enum StorageError {
     /// The database rejected a statement or the connection failed.
     #[error("execution store database error: {0}")]
     Database(String),
+    /// The database cannot be brought to this release's schema: it is
+    /// newer, an applied migration changed, or it is another database.
+    #[error(transparent)]
+    Schema(#[from] MigrationError),
     /// The database URL uses an unsupported scheme or form.
     #[error("unsupported execution store URL; use sqlite or postgresql")]
     UnsupportedUrl,
@@ -424,36 +438,35 @@ impl SqlStore {
         })
     }
 
-    /// Creates every table, index and audit trigger (SQLite or PostgreSQL) that is
-    /// missing, exactly as the Python service does at startup. Existing
-    /// tables are left unchanged.
+    /// Brings the database to the newest Execution schema version with the
+    /// migrations shared with the Python service (see [`MIGRATIONS`]):
+    /// tables, indexes and the triggers that keep `audit_events`
+    /// append-only.
+    ///
+    /// A database without a version ledger whose tables match the baseline
+    /// (created by either service before versioning) is adopted, never
+    /// recreated. Pending migrations run one transaction each under the
+    /// migration lock, so services starting together migrate once.
     ///
     /// # Errors
     ///
-    /// A statement the database rejects.
-    pub fn migrate(&self) -> Result<(), StorageError> {
-        let auto = match self.inner.backend {
-            Backend::Sqlite => "INTEGER",
-            Backend::Postgres => "SERIAL",
+    /// [`StorageError::Schema`] when the database is newer than this
+    /// release, an applied migration changed or the database is not an
+    /// Execution database (the service must not start then), or a
+    /// statement the database rejects.
+    pub fn migrate(&self) -> Result<MigrationOutcome, StorageError> {
+        let dialect = match self.inner.backend {
+            Backend::Sqlite => joseph_schema_migrations::Dialect::Sqlite,
+            Backend::Postgres => joseph_schema_migrations::Dialect::Postgres,
         };
-        let mut statements: Vec<String> = schema::STATEMENTS
-            .iter()
-            .map(|s| schema::render(s, auto))
-            .collect();
-        let triggers = match self.inner.backend {
-            Backend::Sqlite => schema::SQLITE_AUDIT_TRIGGERS,
-            Backend::Postgres => schema::POSTGRES_AUDIT_TRIGGERS,
-        };
-        statements.extend(triggers.iter().map(|s| (*s).to_owned()));
+        let now_ms = self.inner.clock.now_ms();
         let pool = self.inner.pool.clone();
-        self.block(async move {
+        let outcome = self.block(async move {
             let mut conn = pool.acquire().await?;
-            for statement in statements {
-                conn.execute(AssertSqlSafe(statement.as_str())).await?;
-            }
-            Ok::<(), sqlx::Error>(())
+            joseph_schema_migrations::migrate(&mut conn, dialect, &MIGRATIONS, APPLIED_BY, now_ms)
+                .await
         })??;
-        Ok(())
+        Ok(outcome)
     }
 
     /// Returns the database engine of this store.

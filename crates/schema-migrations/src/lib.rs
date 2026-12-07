@@ -26,11 +26,15 @@
 //!   advisory lock ([`LOCK_CLASS`] and the current schema) on PostgreSQL.
 //!   Two services starting together therefore apply each migration once.
 //!
-//! [`schema_dump`] describes a schema in a dialect-neutral text form, so
-//! tests can prove that databases migrated by either runtime are equal.
+//! [`schema_dump`] describes a schema in a runtime-neutral text form, so
+//! tests can prove that databases migrated by either runtime are equal;
+//! the `testing` feature adds the cross-runtime checks both services' test
+//! suites run.
 
 mod dump;
 mod runner;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod text;
 
 pub use dump::schema_dump;

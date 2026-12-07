@@ -31,6 +31,7 @@ from joseph.domain import quality
 from joseph.domain import sessions
 from joseph.domain import timeframes
 from joseph.market_data.domain import candles as candle_rules
+from joseph.platform import db
 
 METADATA = sa.MetaData()
 """Schema of the sparse-bar archive."""
@@ -242,7 +243,7 @@ class SqlBarArchive:
             engine: SQLAlchemy engine.
         """
         self.engine = engine
-        METADATA.create_all(engine)
+        db.migrate(engine)
 
     def put(
         self,
