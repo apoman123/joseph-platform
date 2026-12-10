@@ -15,6 +15,12 @@
 //! built-in's first defined value, and requires every value from there on
 //! to be defined, so warmup changes are caught too.
 //!
+//! # Reference sources
+//!
+//! Every case runs twice: against `reference.csv`, and against the same
+//! TA-Lib calls made in-process through the `ta-lib` crate
+//! (`ta_lib_reference`), with the same alignment, pins and tolerance.
+//!
 //! # Alignment
 //!
 //! Most series match from TA-Lib's first value. Where the definitions
@@ -50,6 +56,8 @@
 //! | `smma` | TA-Lib exposes no standalone Wilder average |
 //! | `hv` | annualised by the chart's bar width; TA-Lib has no counterpart |
 //! | `cmf`, `tsi`, `vwma`, `alma`, `mcginley`, `vwap`, `efi`, `pvt`, `eom`, `vosc`, `kst`, `coppock`, `fisher`, `dpo`, `mass`, `vortex`, `chop`, `ichimoku`, `supertrend`, `alligator`, `env`, `bbp`, `ma_channel`, `ma_cross`, `ema_cross`, `hamming`, `volume` and the remaining `wave2`, drawn and charted built-ins | TA-Lib has no counterpart; their hand-computed unit tests stand |
+
+mod ta_lib_reference;
 
 use joseph_indicators::{Bar, Context, by_id, run_batch};
 
@@ -224,6 +232,28 @@ fn sample_bars() -> Vec<Bar> {
         .collect()
 }
 
+/// Returns the `ta-lib` crate's value of every reference column over `bars`.
+///
+/// # Panics
+///
+/// Panics if a column has no mapping in `ta_lib_reference`.
+fn ta_lib_table(bars: &[Bar]) -> Table {
+    let names: Vec<String> = CASES
+        .iter()
+        .map(|case| case.column)
+        .chain([PSAR])
+        .map(String::from)
+        .collect();
+    let columns = names
+        .iter()
+        .map(|name| {
+            ta_lib_reference::column(name, bars)
+                .unwrap_or_else(|| panic!("no `ta-lib` mapping for `{name}`"))
+        })
+        .collect();
+    Table { names, columns }
+}
+
 /// Returns the default-input output of plot `column` (`<id>.<plot>`) over `bars`.
 fn built_in_series(column: &str, bars: &[Bar]) -> Vec<f64> {
     let (id, plot) = column.split_once('.').expect("column is `<id>.<plot>`");
@@ -262,12 +292,36 @@ fn every_reference_column_has_a_case() {
     assert_eq!(sample_bars().len(), 1_000);
 }
 
-/// Checks every case: the built-in's warmup ends at `first`, and from
-/// `from` on every value matches TA-Lib within the tolerance.
+/// Checks that every case and the Parabolic SAR have a `ta-lib` mapping.
+#[test]
+fn every_case_has_a_ta_lib_mapping() {
+    let bars = sample_bars();
+    let unmapped: Vec<&str> = CASES
+        .iter()
+        .map(|case| case.column)
+        .chain([PSAR])
+        .filter(|name| ta_lib_reference::column(name, &bars).is_none())
+        .collect();
+    assert!(unmapped.is_empty(), "no `ta-lib` mapping for {unmapped:?}");
+}
+
+/// Checks every case against `reference.csv`; see [`assert_cases_match`].
 #[test]
 fn built_ins_match_ta_lib() {
+    assert_cases_match(&Table::read("reference.csv"));
+}
+
+/// Checks every case against the `ta-lib` crate; see [`assert_cases_match`].
+#[test]
+fn built_ins_match_the_ta_lib_crate() {
+    assert_cases_match(&ta_lib_table(&sample_bars()));
+}
+
+/// Checks every case against `reference`: the built-in's warmup ends at
+/// `first`, and from `from` on every value matches TA-Lib within the
+/// tolerance.
+fn assert_cases_match(reference: &Table) {
     let bars = sample_bars();
-    let reference = Table::read("reference.csv");
     let mut failures = Vec::new();
     for case in CASES {
         let ours = built_in_series(case.column, &bars);
@@ -298,17 +352,31 @@ fn built_ins_match_ta_lib() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Checks that the Parabolic SAR matches TA-Lib on the bulk of the sample.
+/// Checks the Parabolic SAR against `reference.csv`; see
+/// [`assert_psar_agrees`].
+#[test]
+fn psar_agrees_between_reversal_order_differences() {
+    assert_psar_agrees(&Table::read("reference.csv"));
+}
+
+/// Checks the Parabolic SAR against the `ta-lib` crate; see
+/// [`assert_psar_agrees`].
+#[test]
+fn psar_agrees_with_the_ta_lib_crate() {
+    assert_psar_agrees(&ta_lib_table(&sample_bars()));
+}
+
+/// Checks that the Parabolic SAR matches TA-Lib's column in `reference` on
+/// the bulk of the sample.
 ///
 /// The two differ only in whether the projected stop is clamped before or
 /// after the reversal test (see the module table), which shifts a reversal
 /// now and then; between such shifts both trail the same extremes with the
 /// same acceleration, so most bars must agree exactly.
-#[test]
-fn psar_agrees_between_reversal_order_differences() {
+fn assert_psar_agrees(reference: &Table) {
     let bars = sample_bars();
     let ours = built_in_series(PSAR, &bars);
-    let expected = Table::read("reference.csv").column(PSAR).to_vec();
+    let expected = reference.column(PSAR);
     assert_eq!(ours.iter().position(|value| !value.is_nan()), Some(1));
     let agreeing = (1..ours.len())
         .filter(|&index| matches(ours[index], expected[index]))

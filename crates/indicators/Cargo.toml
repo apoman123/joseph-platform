@@ -9,3 +9,6 @@ license.workspace = true
 
 [dependencies]
 jiff.workspace = true
+
+[dev-dependencies]
+ta-lib = "=0.8.4"
