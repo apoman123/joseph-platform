@@ -97,7 +97,7 @@ describe('FIRST_PARTY_TOOLS', () => {
     for (const tool of FIRST_PARTY_TOOLS) {
       registry.register(tool);
     }
-    expect(registry.list()).toHaveLength(37);
+    expect(registry.list()).toHaveLength(52);
     expect(registry.list().map(t => t.manifest.id)).toEqual(
       expect.arrayContaining([
         'ray',

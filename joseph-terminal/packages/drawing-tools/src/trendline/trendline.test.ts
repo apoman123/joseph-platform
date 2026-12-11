@@ -14,8 +14,9 @@ import {
   makeDoc,
   manifestProblems,
   renderOps,
+  texts,
 } from '../testing/harness';
-import {trendlineTool as tool} from '.';
+import {infoLineTool, trendlineTool as tool} from '.';
 
 describe('trendline', () => {
   const doc = makeDoc(tool, [
@@ -47,5 +48,20 @@ describe('trendline', () => {
     expect(tool.hitTest(doc, TRANSFORM, {x: 150, y: 225}, 6)).toEqual({
       part: 'body',
     });
+  });
+
+  it('shows stats when props.stats is on, as the info line does', () => {
+    expect(texts(renderOps(tool, doc))).toEqual([]);
+    const stats = {...doc, props: {stats: true}};
+    expect(texts(renderOps(tool, stats))).toEqual([
+      '10.0 (+6.67%) 100',
+      '10 bars, 10m',
+      '27\u00b0',
+    ]);
+    expect(manifestProblems(infoLineTool)).toEqual([]);
+    const info = makeDoc(infoLineTool, doc.anchors);
+    expect(info.tool_id).toBe('info-line');
+    expect(info.props).toEqual({stats: true});
+    expect(texts(renderOps(infoLineTool, info))).toHaveLength(3);
   });
 });

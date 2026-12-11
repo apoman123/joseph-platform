@@ -147,7 +147,10 @@ function compact(volume: number): string {
   ] as const) {
     if (volume >= size) return `${(volume / size).toFixed(1)}${unit}`;
   }
-  return volume.toFixed(volume >= 100 ? 0 : 2).replace(/\.?0+$/, '');
+  // Whole volumes keep their zeros (410, not 41); fractions lose trailing ones.
+  return volume >= 100
+    ? volume.toFixed(0)
+    : volume.toFixed(2).replace(/\.?0+$/, '');
 }
 
 /**

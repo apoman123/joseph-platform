@@ -239,6 +239,28 @@ describe('keymap contract', () => {
   });
 });
 
+/**
+ * Commands of the first-party tools the toolbar shows in place of the
+ * reference kinds they replaced (`TOOLBAR_FIRST_PARTY_IDS` in
+ * drawing-tools).
+ */
+const FIRST_PARTY_TOOLBAR: ReadonlySet<string> = new Set(
+  [
+    'cross-line',
+    'flat-top-bottom',
+    'elliott-triangle',
+    'fixed-range-volume-profile',
+    'anchored-volume-profile',
+    'date-range',
+    'date-price-range',
+    'highlighter',
+    'callout',
+    'price-label',
+    'arrow-mark-up',
+    'arrow-mark-down',
+  ].map(id => `drawing.tool.${id}`)
+);
+
 describe('Terminal bindings', () => {
   it('maps every action of the contract to a Terminal command', () => {
     // Parity with the Rust crate: the same action ids, every one wired
@@ -269,10 +291,18 @@ describe('Terminal bindings', () => {
       expect(
         pointerMode
           ? command === id
-          : engine || command.startsWith('drawing.tool.reference.'),
+          : engine ||
+              FIRST_PARTY_TOOLBAR.has(command) ||
+              command.startsWith('drawing.tool.reference.'),
         `${id} -> ${command}`
       ).toBe(true);
     }
+    expect(ACTION_COMMANDS['drawing.tool.cross-line']).toBe(
+      'drawing.tool.cross-line'
+    );
+    expect(ACTION_COMMANDS['drawing.tool.arrow-up']).toBe(
+      'drawing.tool.arrow-mark-up'
+    );
     expect(ACTION_COMMANDS['drawing.tool.trendline']).toBe(
       'drawing.tool.reference.trend-line'
     );
