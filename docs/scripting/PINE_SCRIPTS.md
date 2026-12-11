@@ -223,7 +223,8 @@ result, and offsets and drawings past the last bar step on by one bar's
 width. `bgcolor` bands paint below the price series; within a study the
 order is `barcolor`, fills, levels, plots, candles and shapes, then
 linefills, boxes, polylines, lines, labels and tables. A pane study's
-outputs with `force_overlay` go to the price pane. The legend and the Data
+outputs with `force_overlay` go to the price pane; its `abovebar` and
+`belowbar` shapes sit at the top and bottom of its own pane. The legend and the Data
 Window read a series' value at the hovered bar minus its `offset`, in its
 `format` and `precision` (the study's Precision setting wins). Label and
 table cell `tooltip`s show on hover on the price pane. `pine.logs` and a
