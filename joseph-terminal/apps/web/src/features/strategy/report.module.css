@@ -37,7 +37,10 @@
   color: var(--haze);
   font-size: var(--text-sm);
   margin: 0;
-  min-height: 1em;
+}
+
+.status:empty {
+  display: none;
 }
 
 .headline {
@@ -207,12 +210,13 @@
 }
 
 .drawdown {
-  fill: var(--ask-soft);
+  fill: var(--ask);
+  fill-opacity: 0.45;
   stroke: none;
 }
 
 .worst {
-  fill: var(--ask-soft);
+  fill: var(--sodium-soft);
 }
 
 .selection {

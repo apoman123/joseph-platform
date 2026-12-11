@@ -22,7 +22,7 @@ DEMO instruments: `mock:perp:BTCUSD`, `ETHUSD`, `SOLUSD`; `mock:stock:ACME` (NYS
 | Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, lock all, hide all |
 | Centre | 1, 2, 4 or 8 charts |
 | Side panel | Market, Watchlist, Screener, Strategy, Objects, Order ticket |
-| Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Audit, Risk controls, Accounts, Data health |
+| Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Strategy Report, Audit, Risk controls, Accounts, Data health |
 | Status bar | Venue feed health, UTC clock, chart attribution, licences |
 
 Pane headers show instrument, timeframe, bar-close countdown, market status, link group (*Link A–D*: linked charts follow each other), feed menu (*Auto feed*, *WebSocket*, *REST polling*), OHLC and data badge. Panels collapse; drag edges and chart gaps to resize.
@@ -215,7 +215,28 @@ An activation evaluates bars that close after it was created or resumed, never h
 
 ## Backtests
 
-*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars, with the tab's *Properties*: initial capital, commission and slippage in basis points per fill (10,000, 0 and 0 unless you change them). Orders fill at the next bar's open with adverse slippage and per-fill fees; the built-ins exit at the next open after a bar trades through their stop or target. It reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade, and marks entries and exits on the chart. Live activations use the same simulator. DEMO results are labelled sample data.
+*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars. For a Python strategy that reports summary metrics only, the tab's *Properties* set the initial capital, commission and slippage in basis points per fill (10,000, 0 and 0 unless you change them); orders fill at the next bar's open with adverse slippage and per-fill fees, and the built-ins exit at the next open after a bar trades through their stop or target. The tab reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade; *Show on chart* marks entries and exits on charts of that instrument and timeframe, and *Open report* opens the backtest in the [Strategy Report](#strategy-report). *Add to chart* puts the strategy on the active chart with the edited inputs, where it reruns with the chart and drives the report. Live activations use the same simulator. DEMO results are labelled sample data; DEMO mode adds a generic *SMA Cross (sample)* strategy that returns a full Strategy Report.
+
+### Strategy Report
+
+*Strategy Report* (bottom panel) shows the report of a strategy on the active chart, or of the Strategy panel's backtest; pick one in *Strategy*. Strategies that use the shared broker, such as Pine strategies, return the full report; others say they have none.
+
+| Tab | Contents |
+|---|---|
+| *Overview* | Total P&L, max equity drawdown, total trades, profitable trades and profit factor, and the equity chart |
+| *Performance* | Net profit, gross profit and loss, commission, buy & hold return, max equity run-up and drawdown, max contracts held, open P&L and trades, strategy outperformance, in *All*, *Long* and *Short* columns |
+| *Trades analysis* | Winning, losing and even trades, percent profitable, average, largest and bars-in-trade figures per side |
+| *Risk/performance ratios* | Sharpe, Sortino, profit factor, CAGR, return on initial capital and on the account size required, close-to-close and intrabar run-up and drawdown with their averages, return of max drawdown, margin used and efficiency, margin calls and liquidations |
+| *List of trades* | Each trade's exit and entry: type, signal, date, price, contracts, profit, cumulative profit, run-up and drawdown. Click a column title to sort; click a trade number to show its bar on the chart |
+| *Properties* | Trading and backtesting range, symbol, inputs and the strategy properties the run used |
+
+The currency and *%* buttons show money metrics as amounts, percentages or both. *Export trades CSV* saves the List of trades with TradingView's columns; *Export metrics CSV* saves every metric with its All, Long and Short values. Cells that look like spreadsheet formulas are neutralised.
+
+**Equity chart.** The legend turns *Equity*, *Buy & hold* and *Drawdown* on and off; *Absolute* or *Percent* switches money and percent of initial capital, and *Log scale* applies when every value is above zero. Drag across the chart to zoom in: a row shows that range's P&L, max drawdown and trades closed. The mouse wheel zooms too; double-click or *Reset zoom* goes back. Hovering shows the bar's equity, buy & hold, drawdown and the trades closed on it; a click shows that bar on the price chart. The worst drawdown is shaded in the drawdown strip.
+
+**Strategy properties.** *Strategy properties* opens the strategy's properties, each starting at the value the strategy runs with (its `strategy()` declaration unless you changed it): initial capital, base currency, order size (contracts, cash or % of equity), pyramiding, commission (%, per contract or per order), slippage in ticks, margin for long and short positions, recalculation (*After order is filled*, *On every tick*), fills (*Use bar magnifier*, *On bar close*; runs always use standard OHLC bars) and a backtest range in UTC, which runs the strategy on the bars inside it only. *Style* sets the execution marks: *Trades on chart*, *Signal labels*, *Quantity* and the long, short and exit colours. *OK* reruns the strategy; *Reset to script values* drops every change. A strategy on a chart saves its properties with the chart in the workspace; the Strategy panel's backtest keeps them per strategy in this browser.
+
+**Execution marks.** A strategy on the chart marks each fill with an arrow at its price: buys below pointing up in the long colour, sells above pointing down in the short colour, exits in the exit colour. Labels give the signal name and the signed quantity; a reversal is one arrow with the total quantity and both signals. Marks follow bar replay.
 
 ## Trading
 

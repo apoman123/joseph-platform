@@ -410,9 +410,14 @@ the following:
      `worker.py`'s `ctx.entry`/`ctx.close` emit `Command` JSON.
    - Python and Rust must return identical results (the maintainer rule);
      share golden runs between the two test suites.
-5. **Contracts and Terminal.** Add the `Report` and `TradeRow` shapes to
-   `joseph-terminal/packages/contracts/schemas` (C-WP18 UI, C-WP20
-   Properties).
+5. **Contracts and Terminal, done.** `StrategyReportOutput` in
+   `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`
+   describes the report, its fills and waiting orders as this crate
+   serializes them (`crates/pine-host/tests/report_contract.rs` validates a
+   Pine run against it). The Terminal's Strategy Report panel, equity chart,
+   Strategy Properties dialog and execution marks read it (C-WP18 to
+   C-WP20; `apps/web/src/features/strategy`). A host that returns the report
+   outside `pine.strategy` must also be read by `strategyReportOf` there.
 6. **Legacy settings.** Joseph's current `Simulation` has `commission_bps`
    and `slippage_bps`. They map to `CommissionType::Percent` with
    `commission_value = bps / 100`. Slippage in bps has no TradingView

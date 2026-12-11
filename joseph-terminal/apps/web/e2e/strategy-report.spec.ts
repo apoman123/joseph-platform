@@ -1,0 +1,147 @@
+/**
+ * @license
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview End-to-end (DEMO): the generic SMA cross sample strategy
+ * added to the chart drives the Strategy Report. Every report tab opens,
+ * a changed Strategy Property reruns the strategy and survives a reload,
+ * the List of trades exports as CSV and a trade shows its bar on the
+ * chart.
+ */
+
+import {readFile} from 'node:fs/promises';
+import {expect, test, type Page} from '@playwright/test';
+import {loadTerminal, openPanel} from './trading-helpers';
+
+/** The DEMO sample strategy. */
+const SAMPLE = 'builtin:sma-cross-sample';
+
+/**
+ * Adds the sample strategy to the active chart from the Strategy panel and
+ * waits for its report.
+ * @param page Playwright page.
+ * @return Promise resolving when the report's overview shows.
+ */
+async function addSample(page: Page): Promise<void> {
+  await openPanel(page, 'Strategy');
+  await page
+    .getByRole('combobox', {name: 'Strategy script'})
+    .selectOption(SAMPLE);
+  await page.getByRole('tab', {name: 'Backtest', exact: true}).click();
+  await page.getByRole('button', {name: 'Add to chart'}).click();
+  await expect(page.getByTestId(`legend-${SAMPLE}`)).toBeVisible();
+  await openPanel(page, 'Strategy Report');
+  await expect(page.getByTestId('report-overview')).toBeVisible({
+    timeout: 20_000,
+  });
+}
+
+test('the Strategy Report follows a strategy on the chart', async ({page}) => {
+  await loadTerminal(page);
+  await addSample(page);
+  const report = page.getByTestId('strategy-report');
+  await expect(report.getByText(/DEMO report/)).toBeVisible();
+  await expect(report.getByText('Total P&L')).toBeVisible();
+  await expect(report.getByTestId('equity-chart')).toBeVisible();
+
+  // Every tab.
+  await report.getByRole('tab', {name: 'Performance', exact: true}).click();
+  await expect(
+    report.getByRole('table', {name: 'Performance'}).getByText('Net profit')
+  ).toBeVisible();
+  await report.getByRole('tab', {name: 'Trades analysis', exact: true}).click();
+  await expect(report.getByText('Percent profitable')).toBeVisible();
+  await report
+    .getByRole('tab', {name: 'Risk/performance ratios', exact: true})
+    .click();
+  await expect(report.getByText('Sortino ratio')).toBeVisible();
+  await report.getByRole('tab', {name: 'Properties', exact: true}).click();
+  const properties = report.getByTestId('report-properties');
+  await expect(properties).toContainText('10,000.00');
+  await report.getByRole('tab', {name: 'List of trades', exact: true}).click();
+  await expect(
+    report.getByRole('table', {name: 'List of trades'})
+  ).toBeVisible();
+
+  // Export the List of trades.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    report.getByRole('button', {name: 'Export trades CSV'}).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/trades\.csv$/);
+  const path = await download.path();
+  const csv = await readFile(path, 'utf8');
+  expect(csv.split('\n')[0]).toBe(
+    'Trade #,Type,Signal,Date/Time,Price,Contracts,Profit,Profit %,Cum. Profit,Cum. Profit %,Run-up,Run-up %,Drawdown,Drawdown %'
+  );
+  expect(csv).toMatch(/\n1,Entry (long|short),(Long|Short),/);
+
+  // A trade shows its bar on the chart.
+  await report
+    .getByRole('button', {name: 'Show trade 1 entry on the chart'})
+    .click();
+  await expect(report.getByTestId('report-status')).toContainText(
+    'Showing the bar of'
+  );
+
+  // Change a property: the strategy reruns with it.
+  await report.getByRole('button', {name: /Strategy properties/}).click();
+  const dialog = page.getByRole('dialog', {name: /properties/});
+  const capital = dialog.getByRole('spinbutton', {name: 'Initial capital'});
+  await expect(capital).toHaveValue('10000');
+  await capital.fill('5000');
+  await dialog
+    .getByRole('combobox', {name: 'Commission type'})
+    .selectOption('cash_per_order');
+  await dialog.getByRole('button', {name: 'OK'}).click();
+  await expect(dialog).toBeHidden();
+  await report.getByRole('tab', {name: 'Properties', exact: true}).click();
+  await expect(properties).toContainText('5,000.00', {timeout: 20_000});
+  await expect(properties).toContainText('per order');
+
+  // The properties are saved with the study in the workspace.
+  await page.reload();
+  const tab = page.getByRole('tab', {name: 'Strategy Report', exact: true});
+  await expect(tab).toBeVisible();
+  await tab.click();
+  await report.getByRole('tab', {name: 'Properties', exact: true}).click();
+  await expect(properties).toContainText('5,000.00', {timeout: 20_000});
+  await report.getByRole('button', {name: /Strategy properties/}).click();
+  await expect(
+    page
+      .getByRole('dialog', {name: /properties/})
+      .getByRole('spinbutton', {name: 'Initial capital'})
+  ).toHaveValue('5000');
+});
+
+test('the equity chart zooms and shows range statistics', async ({page}) => {
+  await loadTerminal(page);
+  await addSample(page);
+  const chart = page.getByTestId('equity-svg');
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  if (!box) throw new Error('the equity chart has no box');
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, y, {steps: 5});
+  await page.mouse.up();
+  await expect(page.getByTestId('equity-range-stats')).toContainText(
+    'Trades closed'
+  );
+  await page.getByRole('button', {name: 'Reset zoom'}).click();
+  await expect(page.getByTestId('equity-range-stats')).toHaveCount(0);
+  await page
+    .getByRole('group', {name: 'Equity unit'})
+    .getByRole('button', {name: 'Percent'})
+    .click();
+  await page.getByLabel('Log scale').check();
+  // A click on the chart shows that bar on the price chart.
+  await chart.click({position: {x: box.width / 2, y: box.height / 2}});
+  await expect(page.getByTestId('report-status')).toContainText(
+    'Showing the bar of'
+  );
+});
