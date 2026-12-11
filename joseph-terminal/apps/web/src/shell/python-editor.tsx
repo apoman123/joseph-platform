@@ -700,15 +700,15 @@ export function PythonEditor({
         const listed = await state.client.list();
         state.catalog.set(listed);
         const done = answer.scripts.filter(row => row.status !== 'failed');
-        setMessage(
-          `Imported ${done.length} of ${answer.scripts.length} script${answer.scripts.length === 1 ? '' : 's'}.`
-        );
         // Opens the first imported script that is not a library.
         const opened = done.find(row => row.kind !== 'library') ?? done[0];
         const version = listed.scripts.find(
           row => row.script_id === opened?.script_id
         );
         if (version) adopt(version);
+        setMessage(
+          `Imported ${done.length} of ${answer.scripts.length} script${answer.scripts.length === 1 ? '' : 's'}.`
+        );
       } catch (error) {
         if (error instanceof ImportSelectionError) {
           setFailure(error.message);
