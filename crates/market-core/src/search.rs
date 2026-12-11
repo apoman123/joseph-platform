@@ -182,7 +182,11 @@ pub fn fold(text: &str) -> (Vec<char>, Vec<usize>) {
 
 /// Folds `text` and drops its separators.
 pub fn compact(text: &str) -> String {
-    fold(text).0.into_iter().filter(|ch| !is_separator(*ch)).collect()
+    fold(text)
+        .0
+        .into_iter()
+        .filter(|ch| !is_separator(*ch))
+        .collect()
 }
 
 /// Splits `text` into its folded words between separators.

@@ -113,14 +113,13 @@ impl SqlStore {
     /// See [`WatchlistStore::insert_watchlist`].
     async fn add_watchlist(&self, row: &WatchlistRow, max: i64) -> Result<bool, StoreError> {
         let mut tx = self.pool.begin().await?;
-        let count: i64 = sqlx::query(
-            "SELECT COUNT(*) FROM watchlists WHERE tenant_id = $1 AND user_id = $2",
-        )
-        .bind(row.tenant_id.as_str())
-        .bind(row.user_id.as_str())
-        .fetch_one(&mut *tx)
-        .await?
-        .try_get(0)?;
+        let count: i64 =
+            sqlx::query("SELECT COUNT(*) FROM watchlists WHERE tenant_id = $1 AND user_id = $2")
+                .bind(row.tenant_id.as_str())
+                .bind(row.user_id.as_str())
+                .fetch_one(&mut *tx)
+                .await?
+                .try_get(0)?;
         if count >= max {
             tx.rollback().await?;
             return Ok(false);
@@ -143,7 +142,11 @@ impl SqlStore {
     }
 
     /// See [`WatchlistStore::update_watchlist`].
-    async fn replace_watchlist(&self, row: &WatchlistRow, previous: i64) -> Result<bool, StoreError> {
+    async fn replace_watchlist(
+        &self,
+        row: &WatchlistRow,
+        previous: i64,
+    ) -> Result<bool, StoreError> {
         let revision =
             i32::try_from(row.revision).map_err(|_| StoreError::Invalid("revision".into()))?;
         let previous =
@@ -245,15 +248,45 @@ mod tests {
     async fn stores_rows_per_user_with_revision_checks() {
         let store = SqlStore::connect("sqlite://").await.unwrap();
         store.migrate().await.unwrap();
-        assert!(store.insert_watchlist(&row("u1", "wl_b", 1, 5), 2).await.unwrap());
-        assert!(store.insert_watchlist(&row("u1", "wl_a", 1, 5), 2).await.unwrap());
-        assert!(!store.insert_watchlist(&row("u1", "wl_c", 1, 6), 2).await.unwrap());
-        assert!(store.insert_watchlist(&row("u2", "wl_c", 1, 1), 2).await.unwrap());
+        assert!(
+            store
+                .insert_watchlist(&row("u1", "wl_b", 1, 5), 2)
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .insert_watchlist(&row("u1", "wl_a", 1, 5), 2)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .insert_watchlist(&row("u1", "wl_c", 1, 6), 2)
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .insert_watchlist(&row("u2", "wl_c", 1, 1), 2)
+                .await
+                .unwrap()
+        );
         let listed = store.watchlists("tenant", "u1").await.unwrap();
         assert_eq!(listed.len(), 2);
         assert!(listed[0].contains("wl_a"));
-        assert!(store.update_watchlist(&row("u1", "wl_a", 2, 5), 1).await.unwrap());
-        assert!(!store.update_watchlist(&row("u1", "wl_a", 2, 5), 1).await.unwrap());
+        assert!(
+            store
+                .update_watchlist(&row("u1", "wl_a", 2, 5), 1)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .update_watchlist(&row("u1", "wl_a", 2, 5), 1)
+                .await
+                .unwrap()
+        );
         assert!(
             store
                 .watchlist("tenant", "u1", "wl_a")
@@ -263,7 +296,17 @@ mod tests {
                 .contains("\"revision\":2")
         );
         assert_eq!(store.watchlist("tenant", "u2", "wl_a").await.unwrap(), None);
-        assert!(store.delete_watchlist("tenant", "u1", "wl_a").await.unwrap());
-        assert!(!store.delete_watchlist("tenant", "u1", "wl_a").await.unwrap());
+        assert!(
+            store
+                .delete_watchlist("tenant", "u1", "wl_a")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .delete_watchlist("tenant", "u1", "wl_a")
+                .await
+                .unwrap()
+        );
     }
 }

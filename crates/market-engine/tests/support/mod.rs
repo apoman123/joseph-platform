@@ -176,7 +176,8 @@ pub async fn serve(app: Router) -> (SocketAddr, JoinHandle<()>) {
 
 /// The contract JSON Schemas, registered under their `$id`s.
 pub struct Contracts {
-    /// Registry of the common, market, stream, scripts and signal schemas.
+    /// Registry of the common, market, stream, scripts, signal and watchlist
+    /// schemas.
     registry: jsonschema::Registry<'static>,
 }
 
@@ -188,7 +189,14 @@ impl Contracts {
             "/../../joseph-terminal/packages/contracts/schemas"
         );
         let mut builder = jsonschema::Registry::new();
-        for name in ["common", "market", "stream", "python-scripts", "signal"] {
+        for name in [
+            "common",
+            "market",
+            "stream",
+            "python-scripts",
+            "signal",
+            "watchlist",
+        ] {
             let text = std::fs::read_to_string(format!("{dir}/{name}.schema.json")).unwrap();
             let schema: Value = serde_json::from_str(&text).unwrap();
             let id = schema["$id"].as_str().unwrap().to_owned();
@@ -200,7 +208,8 @@ impl Contracts {
     }
 
     /// Asserts that `value` is a valid `definition` of the `schema` file
-    /// (`common`, `market`, `stream`, `python-scripts` or `signal`),
+    /// (`common`, `market`, `stream`, `python-scripts`, `signal` or
+    /// `watchlist`),
     /// reporting every violation.
     pub fn assert_valid(&self, schema: &str, definition: &str, value: &Value) {
         let reference =

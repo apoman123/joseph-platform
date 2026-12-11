@@ -2900,6 +2900,216 @@
   },
   {
    "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Deletes a watchlist. Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "additionalProperties": false,
+      "properties": {
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "type": "object"
+   },
+   "method": "DELETE",
+   "name": "market_delete_watchlists_watchlist_id",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       204
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists/{watchlist_id}",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Removes an instrument from a watchlist. Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "additionalProperties": false,
+      "properties": {
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id"
+      ],
+      "type": "object"
+     },
+     "query": {
+      "additionalProperties": false,
+      "properties": {
+       "instrument_id": {
+        "title": "Instrument Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "instrument_id"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "path",
+     "query"
+    ],
+    "type": "object"
+   },
+   "method": "DELETE",
+   "name": "market_delete_watchlists_watchlist_id_items",
+   "outputSchema": {
+    "$defs": {
+     "Watchlist": {
+      "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+      "properties": {
+       "created_at_ms": {
+        "title": "Created At Ms",
+        "type": "integer"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "integer"
+       },
+       "sections": {
+        "items": {
+         "$ref": "#/$defs/WatchlistSection"
+        },
+        "title": "Sections",
+        "type": "array"
+       },
+       "updated_at_ms": {
+        "title": "Updated At Ms",
+        "type": "integer"
+       },
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id",
+       "name",
+       "sections",
+       "revision",
+       "created_at_ms",
+       "updated_at_ms"
+      ],
+      "title": "Watchlist",
+      "type": "object"
+     },
+     "WatchlistSection": {
+      "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "title": "Section Id",
+        "type": "string"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "required": [
+       "section_id",
+       "title",
+       "collapsed",
+       "instrument_ids"
+      ],
+      "title": "WatchlistSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Watchlist"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists/{watchlist_id}/items",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
     "destructiveHint": false,
     "idempotentHint": true,
     "openWorldHint": true,
@@ -3875,6 +4085,17 @@
         ],
         "title": "Market Type"
        },
+       "prefer": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Prefer"
+       },
        "q": {
         "anyOf": [
          {
@@ -4063,6 +4284,68 @@
     "type": "object"
    },
    "path": "/v1/market/snapshot",
+   "read_only": true,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Returns the snapshots of up to 50 instruments in one request.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "query": {
+      "additionalProperties": false,
+      "properties": {
+       "instrument_ids": {
+        "title": "Instrument Ids",
+        "type": "string"
+       }
+      },
+      "required": [
+       "instrument_ids"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "method": "GET",
+   "name": "market_get_market_snapshots",
+   "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "title": "Response Snapshots V1 Market Snapshots Get",
+        "type": "object"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/market/snapshots",
    "read_only": true,
    "service": "market",
    "trading": false
@@ -7930,6 +8213,284 @@
     "type": "object"
    },
    "path": "/v1/venues",
+   "read_only": true,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Lists the caller's watchlists, oldest first.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "method": "GET",
+   "name": "market_get_watchlists",
+   "outputSchema": {
+    "$defs": {
+     "Watchlist": {
+      "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+      "properties": {
+       "created_at_ms": {
+        "title": "Created At Ms",
+        "type": "integer"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "integer"
+       },
+       "sections": {
+        "items": {
+         "$ref": "#/$defs/WatchlistSection"
+        },
+        "title": "Sections",
+        "type": "array"
+       },
+       "updated_at_ms": {
+        "title": "Updated At Ms",
+        "type": "integer"
+       },
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id",
+       "name",
+       "sections",
+       "revision",
+       "created_at_ms",
+       "updated_at_ms"
+      ],
+      "title": "Watchlist",
+      "type": "object"
+     },
+     "WatchlistList": {
+      "description": "The caller's watchlists (contract ``WatchlistList``).\n\nAttributes:\n    watchlists: Lists, oldest first.\n    as_of_ms: Service time of the answer.",
+      "properties": {
+       "as_of_ms": {
+        "title": "As Of Ms",
+        "type": "integer"
+       },
+       "watchlists": {
+        "items": {
+         "$ref": "#/$defs/Watchlist"
+        },
+        "title": "Watchlists",
+        "type": "array"
+       }
+      },
+      "required": [
+       "watchlists",
+       "as_of_ms"
+      ],
+      "title": "WatchlistList",
+      "type": "object"
+     },
+     "WatchlistSection": {
+      "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "title": "Section Id",
+        "type": "string"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "required": [
+       "section_id",
+       "title",
+       "collapsed",
+       "instrument_ids"
+      ],
+      "title": "WatchlistSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/WatchlistList"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists",
+   "read_only": true,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Reads one watchlist.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "additionalProperties": false,
+      "properties": {
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "type": "object"
+   },
+   "method": "GET",
+   "name": "market_get_watchlists_watchlist_id",
+   "outputSchema": {
+    "$defs": {
+     "Watchlist": {
+      "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+      "properties": {
+       "created_at_ms": {
+        "title": "Created At Ms",
+        "type": "integer"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "integer"
+       },
+       "sections": {
+        "items": {
+         "$ref": "#/$defs/WatchlistSection"
+        },
+        "title": "Sections",
+        "type": "array"
+       },
+       "updated_at_ms": {
+        "title": "Updated At Ms",
+        "type": "integer"
+       },
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id",
+       "name",
+       "sections",
+       "revision",
+       "created_at_ms",
+       "updated_at_ms"
+      ],
+      "title": "Watchlist",
+      "type": "object"
+     },
+     "WatchlistSection": {
+      "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "title": "Section Id",
+        "type": "string"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "required": [
+       "section_id",
+       "title",
+       "collapsed",
+       "instrument_ids"
+      ],
+      "title": "WatchlistSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Watchlist"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists/{watchlist_id}",
    "read_only": true,
    "service": "market",
    "trading": false
@@ -14798,6 +15359,378 @@
   {
    "annotations": {
     "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Creates a watchlist (at most 50 per user). Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "$defs": {
+     "WatchlistInput": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /v1/watchlists`` and ``PUT /v1/watchlists/{id}``.\n\nAttributes:\n    name: List name, 1 to 64 characters.\n    sections: Sections, or None to keep (or, for a new list, create\n        one empty untitled) section.\n    revision: On ``PUT``, the revision the change was made from; a\n        newer stored revision answers 409.",
+      "properties": {
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Revision"
+       },
+       "sections": {
+        "anyOf": [
+         {
+          "items": {
+           "$ref": "#/$defs/WatchlistSectionInput"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Sections"
+       }
+      },
+      "required": [
+       "name"
+      ],
+      "title": "WatchlistInput",
+      "type": "object"
+     },
+     "WatchlistSectionInput": {
+      "additionalProperties": false,
+      "description": "A section to save.\n\nAttributes:\n    section_id: Section id, or None to have one assigned.\n    title: Heading; empty only for the first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "default": false,
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Section Id"
+       },
+       "title": {
+        "default": "",
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "title": "WatchlistSectionInput",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "$ref": "#/$defs/WatchlistInput"
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "type": "object"
+   },
+   "method": "POST",
+   "name": "market_post_watchlists",
+   "outputSchema": {
+    "$defs": {
+     "Watchlist": {
+      "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+      "properties": {
+       "created_at_ms": {
+        "title": "Created At Ms",
+        "type": "integer"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "integer"
+       },
+       "sections": {
+        "items": {
+         "$ref": "#/$defs/WatchlistSection"
+        },
+        "title": "Sections",
+        "type": "array"
+       },
+       "updated_at_ms": {
+        "title": "Updated At Ms",
+        "type": "integer"
+       },
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id",
+       "name",
+       "sections",
+       "revision",
+       "created_at_ms",
+       "updated_at_ms"
+      ],
+      "title": "Watchlist",
+      "type": "object"
+     },
+     "WatchlistSection": {
+      "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "title": "Section Id",
+        "type": "string"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "required": [
+       "section_id",
+       "title",
+       "collapsed",
+       "instrument_ids"
+      ],
+      "title": "WatchlistSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Watchlist"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       201
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Appends an instrument to a watchlist section (default the last). Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "$defs": {
+     "WatchlistItemInput": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /v1/watchlists/{id}/items``.\n\nAttributes:\n    instrument_id: Instrument to append.\n    section_id: Section to append to, or None for the last one.",
+      "properties": {
+       "instrument_id": {
+        "title": "Instrument Id",
+        "type": "string"
+       },
+       "section_id": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Section Id"
+       }
+      },
+      "required": [
+       "instrument_id"
+      ],
+      "title": "WatchlistItemInput",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "$ref": "#/$defs/WatchlistItemInput"
+     },
+     "path": {
+      "additionalProperties": false,
+      "properties": {
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "path",
+     "body"
+    ],
+    "type": "object"
+   },
+   "method": "POST",
+   "name": "market_post_watchlists_watchlist_id_items",
+   "outputSchema": {
+    "$defs": {
+     "Watchlist": {
+      "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+      "properties": {
+       "created_at_ms": {
+        "title": "Created At Ms",
+        "type": "integer"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "integer"
+       },
+       "sections": {
+        "items": {
+         "$ref": "#/$defs/WatchlistSection"
+        },
+        "title": "Sections",
+        "type": "array"
+       },
+       "updated_at_ms": {
+        "title": "Updated At Ms",
+        "type": "integer"
+       },
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id",
+       "name",
+       "sections",
+       "revision",
+       "created_at_ms",
+       "updated_at_ms"
+      ],
+      "title": "Watchlist",
+      "type": "object"
+     },
+     "WatchlistSection": {
+      "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "title": "Section Id",
+        "type": "string"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "required": [
+       "section_id",
+       "title",
+       "collapsed",
+       "instrument_ids"
+      ],
+      "title": "WatchlistSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Watchlist"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists/{watchlist_id}/items",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
     "idempotentHint": true,
     "openWorldHint": true,
     "readOnlyHint": false
@@ -15385,6 +16318,224 @@
     "type": "object"
    },
    "path": "/v1/script-alerts/{job_id}",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Renames a watchlist or replaces its sections and their order. Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "$defs": {
+     "WatchlistInput": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /v1/watchlists`` and ``PUT /v1/watchlists/{id}``.\n\nAttributes:\n    name: List name, 1 to 64 characters.\n    sections: Sections, or None to keep (or, for a new list, create\n        one empty untitled) section.\n    revision: On ``PUT``, the revision the change was made from; a\n        newer stored revision answers 409.",
+      "properties": {
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Revision"
+       },
+       "sections": {
+        "anyOf": [
+         {
+          "items": {
+           "$ref": "#/$defs/WatchlistSectionInput"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Sections"
+       }
+      },
+      "required": [
+       "name"
+      ],
+      "title": "WatchlistInput",
+      "type": "object"
+     },
+     "WatchlistSectionInput": {
+      "additionalProperties": false,
+      "description": "A section to save.\n\nAttributes:\n    section_id: Section id, or None to have one assigned.\n    title: Heading; empty only for the first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "default": false,
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Section Id"
+       },
+       "title": {
+        "default": "",
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "title": "WatchlistSectionInput",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "$ref": "#/$defs/WatchlistInput"
+     },
+     "path": {
+      "additionalProperties": false,
+      "properties": {
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "path",
+     "body"
+    ],
+    "type": "object"
+   },
+   "method": "PUT",
+   "name": "market_put_watchlists_watchlist_id",
+   "outputSchema": {
+    "$defs": {
+     "Watchlist": {
+      "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+      "properties": {
+       "created_at_ms": {
+        "title": "Created At Ms",
+        "type": "integer"
+       },
+       "name": {
+        "title": "Name",
+        "type": "string"
+       },
+       "revision": {
+        "title": "Revision",
+        "type": "integer"
+       },
+       "sections": {
+        "items": {
+         "$ref": "#/$defs/WatchlistSection"
+        },
+        "title": "Sections",
+        "type": "array"
+       },
+       "updated_at_ms": {
+        "title": "Updated At Ms",
+        "type": "integer"
+       },
+       "watchlist_id": {
+        "title": "Watchlist Id",
+        "type": "string"
+       }
+      },
+      "required": [
+       "watchlist_id",
+       "name",
+       "sections",
+       "revision",
+       "created_at_ms",
+       "updated_at_ms"
+      ],
+      "title": "Watchlist",
+      "type": "object"
+     },
+     "WatchlistSection": {
+      "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+      "properties": {
+       "collapsed": {
+        "title": "Collapsed",
+        "type": "boolean"
+       },
+       "instrument_ids": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Instrument Ids",
+        "type": "array"
+       },
+       "section_id": {
+        "title": "Section Id",
+        "type": "string"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string"
+       }
+      },
+      "required": [
+       "section_id",
+       "title",
+       "collapsed",
+       "instrument_ids"
+      ],
+      "title": "WatchlistSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Watchlist"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/watchlists/{watchlist_id}",
    "read_only": false,
    "service": "market",
    "trading": false

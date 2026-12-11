@@ -102,14 +102,16 @@ class WatchlistService:
         self,
         engine: sa.Engine,
         now_ms: Callable[[], int],
-        new_id: Callable[[], str] = new_watchlist_id,
+        new_id: Callable[[], str] | None = None,
     ) -> None:
         """Connects the service and migrates the database if needed.
 
         Args:
             engine: Application SQL engine.
             now_ms: Service clock in UTC epoch milliseconds.
-            new_id: Watchlist id generator (tests pin it).
+            new_id: Watchlist id generator, or None for
+                ``new_watchlist_id`` (looked up on each call, so a recorder
+                can pin it).
         """
         self._engine = engine
         self._now_ms = now_ms
@@ -188,7 +190,7 @@ class WatchlistService:
         )
         now = self._now_ms()
         watchlist = models.Watchlist(
-            watchlist_id=self._new_id(),
+            watchlist_id=(self._new_id or new_watchlist_id)(),
             name=name,
             sections=sections,
             revision=1,

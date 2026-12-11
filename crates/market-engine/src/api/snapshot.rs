@@ -158,10 +158,13 @@ async fn one(v1: &V1, raw: &str) -> Result<MarketSnapshot, V1Error> {
     let instrument = parse_instrument(raw)?;
     v1.check_venue(instrument.venue())?;
     // Like the Python adapters, answer an instrument the venue's refreshed
-    // catalog does not list with NOT_FOUND, without asking the venue.
+    // catalog does not list with NOT_FOUND and their message, without
+    // asking the venue.
     let listed = v1.instruments.listings(Some(instrument.venue())).await?;
     if !listed.is_empty() && !listed.iter().any(|row| row.instrument == instrument) {
-        return Err(MarketError::NotFound("instrument is not listed by the venue").into());
+        return Err(V1Error::not_found(format!(
+            "unknown instrument {instrument}"
+        )));
     }
     Ok(v1.snapshots.snapshot(&instrument).await?)
 }

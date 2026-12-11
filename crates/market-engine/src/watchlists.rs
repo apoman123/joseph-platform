@@ -216,12 +216,10 @@ pub fn new_watchlist_id() -> String {
     SystemRandom::new()
         .fill(&mut bytes)
         .expect("the system random number generator is available");
-    bytes
-        .iter()
-        .fold(String::from("wl_"), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        })
+    bytes.iter().fold(String::from("wl_"), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
 }
 
 /// Generator of watchlist IDs (tests pin it).
@@ -274,7 +272,11 @@ impl Watchlists {
     }
 
     /// Creates the application with the ID generator `new_id`.
-    pub fn with_ids(store: Arc<dyn WatchlistStore>, clock: Arc<dyn Clock>, new_id: IdSource) -> Self {
+    pub fn with_ids(
+        store: Arc<dyn WatchlistStore>,
+        clock: Arc<dyn Clock>,
+        new_id: IdSource,
+    ) -> Self {
         Self {
             store,
             clock,
@@ -302,7 +304,11 @@ impl Watchlists {
     }
 
     /// Returns list `watchlist_id` of `principal`, or a 404.
-    pub async fn get(&self, principal: &Principal, watchlist_id: &str) -> Result<Watchlist, V1Error> {
+    pub async fn get(
+        &self,
+        principal: &Principal,
+        watchlist_id: &str,
+    ) -> Result<Watchlist, V1Error> {
         let body = self
             .store
             .watchlist(&principal.tenant_id, &principal.user_id, watchlist_id)
@@ -524,7 +530,10 @@ mod tests {
 
     /// Returns the message of the refusal of `sections`.
     fn refusal(sections: &[SectionInput]) -> String {
-        normalize_sections(sections).unwrap_err().message().to_owned()
+        normalize_sections(sections)
+            .unwrap_err()
+            .message()
+            .to_owned()
     }
 
     /// Applies the Python rules in the Python order with its messages.

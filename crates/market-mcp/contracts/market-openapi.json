@@ -3737,6 +3737,204 @@
     ],
     "title": "Venue",
     "type": "string"
+   },
+   "Watchlist": {
+    "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+    "properties": {
+     "created_at_ms": {
+      "title": "Created At Ms",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "sections": {
+      "items": {
+       "$ref": "#/components/schemas/WatchlistSection"
+      },
+      "title": "Sections",
+      "type": "array"
+     },
+     "updated_at_ms": {
+      "title": "Updated At Ms",
+      "type": "integer"
+     },
+     "watchlist_id": {
+      "title": "Watchlist Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "watchlist_id",
+     "name",
+     "sections",
+     "revision",
+     "created_at_ms",
+     "updated_at_ms"
+    ],
+    "title": "Watchlist",
+    "type": "object"
+   },
+   "WatchlistInput": {
+    "additionalProperties": false,
+    "description": "Body of ``POST /v1/watchlists`` and ``PUT /v1/watchlists/{id}``.\n\nAttributes:\n    name: List name, 1 to 64 characters.\n    sections: Sections, or None to keep (or, for a new list, create\n        one empty untitled) section.\n    revision: On ``PUT``, the revision the change was made from; a\n        newer stored revision answers 409.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "sections": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/WatchlistSectionInput"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sections"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "WatchlistInput",
+    "type": "object"
+   },
+   "WatchlistItemInput": {
+    "additionalProperties": false,
+    "description": "Body of ``POST /v1/watchlists/{id}/items``.\n\nAttributes:\n    instrument_id: Instrument to append.\n    section_id: Section to append to, or None for the last one.",
+    "properties": {
+     "instrument_id": {
+      "title": "Instrument Id",
+      "type": "string"
+     },
+     "section_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section Id"
+     }
+    },
+    "required": [
+     "instrument_id"
+    ],
+    "title": "WatchlistItemInput",
+    "type": "object"
+   },
+   "WatchlistList": {
+    "description": "The caller's watchlists (contract ``WatchlistList``).\n\nAttributes:\n    watchlists: Lists, oldest first.\n    as_of_ms: Service time of the answer.",
+    "properties": {
+     "as_of_ms": {
+      "title": "As Of Ms",
+      "type": "integer"
+     },
+     "watchlists": {
+      "items": {
+       "$ref": "#/components/schemas/Watchlist"
+      },
+      "title": "Watchlists",
+      "type": "array"
+     }
+    },
+    "required": [
+     "watchlists",
+     "as_of_ms"
+    ],
+    "title": "WatchlistList",
+    "type": "object"
+   },
+   "WatchlistSection": {
+    "description": "A saved section (contract ``WatchlistSection``).\n\nAttributes:\n    section_id: Section id.\n    title: Heading; empty for an untitled first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+    "properties": {
+     "collapsed": {
+      "title": "Collapsed",
+      "type": "boolean"
+     },
+     "instrument_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Instrument Ids",
+      "type": "array"
+     },
+     "section_id": {
+      "title": "Section Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "section_id",
+     "title",
+     "collapsed",
+     "instrument_ids"
+    ],
+    "title": "WatchlistSection",
+    "type": "object"
+   },
+   "WatchlistSectionInput": {
+    "additionalProperties": false,
+    "description": "A section to save.\n\nAttributes:\n    section_id: Section id, or None to have one assigned.\n    title: Heading; empty only for the first section.\n    collapsed: Whether the Terminal shows it folded.\n    instrument_ids: Instruments in order.",
+    "properties": {
+     "collapsed": {
+      "default": false,
+      "title": "Collapsed",
+      "type": "boolean"
+     },
+     "instrument_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Instrument Ids",
+      "type": "array"
+     },
+     "section_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section Id"
+     },
+     "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "title": "WatchlistSectionInput",
+    "type": "object"
    }
   }
  },
@@ -4290,7 +4488,7 @@
   },
   "/v1/instruments": {
    "get": {
-    "description": "Searches exact-venue instruments.\n\nArgs:\n    venue: Optional contract ``Venue`` filter.\n    market_type: Optional contract ``MarketType`` filter.\n    q: Optional search text.\n    limit: Maximum results (1..5000, 422 outside).\n\nReturns:\n    Contract ``InstrumentList``.\n\nRaises:\n    errors.ValidationFailedError: On an unknown ``venue`` or\n        ``market_type`` (422).",
+    "description": "Searches exact-venue instruments.\n\nWord order, punctuation, accents and small typos do not matter;\ncoin names (``bitcoin``) find their coins; ``binance:btc`` keeps\none venue and ``binance:`` alone lists its biggest coins first.\n\nArgs:\n    venue: Optional contract ``Venue`` filter.\n    market_type: Optional contract ``MarketType`` filter.\n    q: Optional search text.\n    limit: Maximum results (1..5000, 422 outside).\n    prefer: Optional comma-separated instrument ids of the caller's\n        own symbols (watchlists, recent picks; the first 500\n        count), listed first among the matches.\n\nReturns:\n    Contract ``InstrumentList``, with ``highlights`` when ``q``\n    has text.\n\nRaises:\n    errors.ValidationFailedError: On an unknown ``venue`` or\n        ``market_type`` (422).",
     "operationId": "list_instruments_v1_instruments_get",
     "parameters": [
      {
@@ -4351,6 +4549,22 @@
        "minimum": 1,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "prefer",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Prefer"
       }
      }
     ],
@@ -4481,6 +4695,51 @@
      }
     },
     "summary": "Snapshot",
+    "tags": [
+     "market"
+    ]
+   }
+  },
+  "/v1/market/snapshots": {
+   "get": {
+    "description": "Returns the snapshots of up to 50 instruments in one request.\n\nEach instrument is answered as ``/v1/market/snapshot`` would; one\nthat fails is listed under ``failures`` with that error.\n\nArgs:\n    instrument_ids: Comma-separated canonical instrument ids;\n        repeats are dropped.\n\nReturns:\n    Contract ``MarketSnapshotList`` in request order.\n\nRaises:\n    errors.ValidationFailedError: Without ids or with more than 50\n        (422).",
+    "operationId": "snapshots_v1_market_snapshots_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "instrument_ids",
+      "required": true,
+      "schema": {
+       "title": "Instrument Ids",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Snapshots V1 Market Snapshots Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Snapshots",
     "tags": [
      "market"
     ]
@@ -6089,6 +6348,299 @@
     "summary": "Venues",
     "tags": [
      "market"
+    ]
+   }
+  },
+  "/v1/watchlists": {
+   "get": {
+    "description": "Lists the caller's watchlists, oldest first.\n\nArgs:\n    principal: Authenticated owner.\n\nReturns:\n    Contract ``WatchlistList``.",
+    "operationId": "list_watchlists_v1_watchlists_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WatchlistList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Watchlists",
+    "tags": [
+     "watchlists"
+    ]
+   },
+   "post": {
+    "description": "Creates a watchlist (at most 50 per user).\n\nNames have 1 to 64 characters; a list has 1 to 50 sections and at\nmost 1000 instruments, each once. Without ``sections`` the list\nstarts with one empty untitled section.\n\nArgs:\n    body: Name and optional sections.\n    principal: Authenticated owner.\n\nReturns:\n    The new contract ``Watchlist`` at revision 1.",
+    "operationId": "create_watchlist_v1_watchlists_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchlistInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watchlist"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Watchlist",
+    "tags": [
+     "watchlists"
+    ]
+   }
+  },
+  "/v1/watchlists/{watchlist_id}": {
+   "delete": {
+    "description": "Deletes a watchlist.\n\nArgs:\n    watchlist_id: List id.\n    principal: Authenticated owner.\n\nReturns:\n    Empty 204 response.",
+    "operationId": "delete_watchlist_v1_watchlists__watchlist_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "watchlist_id",
+      "required": true,
+      "schema": {
+       "title": "Watchlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Watchlist",
+    "tags": [
+     "watchlists"
+    ]
+   },
+   "get": {
+    "description": "Reads one watchlist.\n\nArgs:\n    watchlist_id: List id.\n    principal: Authenticated owner.\n\nReturns:\n    Contract ``Watchlist``.",
+    "operationId": "get_watchlist_v1_watchlists__watchlist_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "watchlist_id",
+      "required": true,
+      "schema": {
+       "title": "Watchlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watchlist"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Watchlist",
+    "tags": [
+     "watchlists"
+    ]
+   },
+   "put": {
+    "description": "Renames a watchlist or replaces its sections and their order.\n\nWithout ``sections`` the sections stay. With ``revision``, a list\nchanged since that revision answers 409 ``CONFLICT``.\n\nArgs:\n    watchlist_id: List id.\n    body: New name, optional sections and the revision read.\n    principal: Authenticated owner.\n\nReturns:\n    The contract ``Watchlist`` at the next revision.",
+    "operationId": "replace_watchlist_v1_watchlists__watchlist_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "watchlist_id",
+      "required": true,
+      "schema": {
+       "title": "Watchlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchlistInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watchlist"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Replace Watchlist",
+    "tags": [
+     "watchlists"
+    ]
+   }
+  },
+  "/v1/watchlists/{watchlist_id}/items": {
+   "delete": {
+    "description": "Removes an instrument from a watchlist.\n\nAn instrument the list does not hold changes nothing.\n\nArgs:\n    watchlist_id: List id.\n    instrument_id: Instrument to remove.\n    principal: Authenticated owner.\n\nReturns:\n    The contract ``Watchlist``.",
+    "operationId": "remove_watchlist_item_v1_watchlists__watchlist_id__items_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "watchlist_id",
+      "required": true,
+      "schema": {
+       "title": "Watchlist Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "instrument_id",
+      "required": true,
+      "schema": {
+       "title": "Instrument Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watchlist"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Watchlist Item",
+    "tags": [
+     "watchlists"
+    ]
+   },
+   "post": {
+    "description": "Appends an instrument to a watchlist section (default the last).\n\nAn instrument the list already holds changes nothing.\n\nArgs:\n    watchlist_id: List id.\n    body: Instrument and optional section.\n    principal: Authenticated owner.\n\nReturns:\n    The contract ``Watchlist``.",
+    "operationId": "add_watchlist_item_v1_watchlists__watchlist_id__items_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "watchlist_id",
+      "required": true,
+      "schema": {
+       "title": "Watchlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchlistItemInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watchlist"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Watchlist Item",
+    "tags": [
+     "watchlists"
     ]
    }
   }

@@ -15,6 +15,7 @@ pub mod scripts;
 pub mod snapshot;
 pub mod stream;
 pub mod venues;
+pub mod watchlists;
 
 use crate::metrics::MetricsRegistry;
 use error::V1Error;
@@ -53,6 +54,8 @@ pub struct V1Options {
     /// Alerts application (subscriptions and the outbox dispatcher), when a
     /// database is configured.
     pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
+    /// Saved watchlists, when a database is configured.
+    pub watchlists: Option<Arc<crate::watchlists::Watchlists>>,
     /// Browser origins that may open the market stream from another origin
     /// (`JOSEPH_CORS_ORIGINS`; `*` allows any). Same-origin pages always may.
     pub stream_origins: Vec<String>,
@@ -74,6 +77,7 @@ impl Default for V1Options {
             metrics: Arc::new(MetricsRegistry::standard()),
             scripts: None,
             alerts: None,
+            watchlists: None,
             stream_origins: Vec::new(),
         }
     }
@@ -121,6 +125,8 @@ pub struct V1 {
     pub scripts: Option<Arc<crate::scripts::ScriptsHost>>,
     /// Alerts application, when configured.
     pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
+    /// Saved watchlists, when configured.
+    pub watchlists: Option<Arc<crate::watchlists::Watchlists>>,
     /// Cross-origin browser origins allowed on the market stream.
     pub stream_origins: Vec<String>,
 }
@@ -159,6 +165,7 @@ impl V1 {
             metrics: options.metrics,
             scripts: options.scripts,
             alerts: options.alerts,
+            watchlists: options.watchlists,
             stream_origins: options.stream_origins,
         })
     }

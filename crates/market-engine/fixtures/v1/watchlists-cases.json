@@ -1,0 +1,769 @@
+{
+  "now_ms": 1795538833250,
+  "tokens": "golden-a:tenant-a:user-a,golden-b:tenant-b:user-b",
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/v1/watchlists",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlists": [],
+        "as_of_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists",
+      "token": null,
+      "request": null,
+      "status": 401,
+      "body": {
+        "code": "UNAUTHENTICATED",
+        "message": "Sign in to use this endpoint.",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists",
+      "token": "golden-a",
+      "request": {
+        "name": "  Majors "
+      },
+      "status": 201,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Majors",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": []
+          }
+        ],
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists",
+      "token": "golden-a",
+      "request": {
+        "name": "Sectioned",
+        "sections": [
+          {
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          },
+          {
+            "section_id": "alts",
+            "title": " Alts ",
+            "collapsed": true
+          },
+          {
+            "title": "Later",
+            "instrument_ids": [
+              "mock:perp:SOLUSD"
+            ]
+          }
+        ]
+      },
+      "status": 201,
+      "body": {
+        "watchlist_id": "wl_0000000000000002",
+        "name": "Sectioned",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          },
+          {
+            "section_id": "alts",
+            "title": "Alts",
+            "collapsed": true,
+            "instrument_ids": []
+          },
+          {
+            "section_id": "s2",
+            "title": "Later",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:SOLUSD"
+            ]
+          }
+        ],
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Majors",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": []
+          }
+        ],
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-b",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown watchlist wl_0000000000000001",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists/wl_0000000000000009",
+      "token": "golden-a",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown watchlist wl_0000000000000009",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists/wl_0000000000000001/items",
+      "token": "golden-a",
+      "request": {
+        "instrument_id": "mock:perp:BTCUSD"
+      },
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Majors",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          }
+        ],
+        "revision": 2,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists/wl_0000000000000001/items",
+      "token": "golden-a",
+      "request": {
+        "instrument_id": "mock:perp:BTCUSD"
+      },
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Majors",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          }
+        ],
+        "revision": 2,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists/wl_0000000000000002/items",
+      "token": "golden-a",
+      "request": {
+        "instrument_id": "mock:perp:ETHUSD",
+        "section_id": "alts"
+      },
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000002",
+        "name": "Sectioned",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          },
+          {
+            "section_id": "alts",
+            "title": "Alts",
+            "collapsed": true,
+            "instrument_ids": [
+              "mock:perp:ETHUSD"
+            ]
+          },
+          {
+            "section_id": "s2",
+            "title": "Later",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:SOLUSD"
+            ]
+          }
+        ],
+        "revision": 2,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists/wl_0000000000000002/items",
+      "token": "golden-a",
+      "request": {
+        "instrument_id": "mock:perp:ETHUSD",
+        "section_id": "nope"
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "watchlist wl_0000000000000002 has no section nope",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists/wl_0000000000000002/items",
+      "token": "golden-a",
+      "request": {
+        "instrument_id": "BTC"
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "instrument_id is not an instrument id such as binance:perp:BTCUSDT",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists/wl_0000000000000009/items",
+      "token": "golden-a",
+      "request": {
+        "instrument_id": "mock:perp:BTCUSD"
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown watchlist wl_0000000000000009",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "Core"
+      },
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Core",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          }
+        ],
+        "revision": 3,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "X",
+        "revision": 1
+      },
+      "status": 409,
+      "body": {
+        "code": "CONFLICT",
+        "message": "watchlist wl_0000000000000001 is at revision 3, not 1",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "Core",
+        "revision": 3,
+        "sections": [
+          {
+            "section_id": "s2",
+            "instrument_ids": [
+              "mock:perp:ETHUSD"
+            ]
+          },
+          {
+            "title": "Coins",
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Core",
+        "sections": [
+          {
+            "section_id": "s2",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:ETHUSD"
+            ]
+          },
+          {
+            "section_id": "s1",
+            "title": "Coins",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          }
+        ],
+        "revision": 4,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "   "
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "name must have 1 to 64 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": []
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a watchlist has 1 to 50 sections",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": [
+          {
+            "section_id": "bad id"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "sections[0].section_id must be 1 to 32 letters, digits, _ or -",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": [
+          {
+            "section_id": "a"
+          },
+          {
+            "section_id": "a"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "section id a is used twice",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": [
+          {
+            "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "sections[0].title must have at most 64 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": [
+          {},
+          {
+            "title": " "
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "sections[1].title is empty; only the first section may be untitled",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": [
+          {
+            "instrument_ids": [
+              "mock:perp:BTCUSD",
+              "x:y:z"
+            ]
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "sections[0].instrument_ids[1] is not an instrument id such as binance:perp:BTCUSDT",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/watchlists/wl_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "L",
+        "sections": [
+          {
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          },
+          {
+            "title": "Dup",
+            "instrument_ids": [
+              "mock:perp:BTCUSD"
+            ]
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "mock:perp:BTCUSD is listed twice",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/watchlists/wl_0000000000000001/items?instrument_id=mock:perp:BTCUSD",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Core",
+        "sections": [
+          {
+            "section_id": "s2",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:ETHUSD"
+            ]
+          },
+          {
+            "section_id": "s1",
+            "title": "Coins",
+            "collapsed": false,
+            "instrument_ids": []
+          }
+        ],
+        "revision": 5,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/watchlists/wl_0000000000000001/items?instrument_id=mock:perp:BTCUSD",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Core",
+        "sections": [
+          {
+            "section_id": "s2",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:ETHUSD"
+            ]
+          },
+          {
+            "section_id": "s1",
+            "title": "Coins",
+            "collapsed": false,
+            "instrument_ids": []
+          }
+        ],
+        "revision": 5,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlists": [
+          {
+            "watchlist_id": "wl_0000000000000001",
+            "name": "Core",
+            "sections": [
+              {
+                "section_id": "s2",
+                "title": "",
+                "collapsed": false,
+                "instrument_ids": [
+                  "mock:perp:ETHUSD"
+                ]
+              },
+              {
+                "section_id": "s1",
+                "title": "Coins",
+                "collapsed": false,
+                "instrument_ids": []
+              }
+            ],
+            "revision": 5,
+            "updated_at_ms": 1795538833250
+          },
+          {
+            "watchlist_id": "wl_0000000000000002",
+            "name": "Sectioned",
+            "sections": [
+              {
+                "section_id": "s1",
+                "title": "",
+                "collapsed": false,
+                "instrument_ids": [
+                  "mock:perp:BTCUSD"
+                ]
+              },
+              {
+                "section_id": "alts",
+                "title": "Alts",
+                "collapsed": true,
+                "instrument_ids": [
+                  "mock:perp:ETHUSD"
+                ]
+              },
+              {
+                "section_id": "s2",
+                "title": "Later",
+                "collapsed": false,
+                "instrument_ids": [
+                  "mock:perp:SOLUSD"
+                ]
+              }
+            ],
+            "revision": 2,
+            "updated_at_ms": 1795538833250
+          }
+        ],
+        "as_of_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists",
+      "token": "golden-b",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlists": [],
+        "as_of_ms": 1795538833250
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/watchlists/wl_0000000000000002",
+      "token": "golden-b",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown watchlist wl_0000000000000002",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/watchlists/wl_0000000000000002",
+      "token": "golden-a",
+      "request": null,
+      "status": 204
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/watchlists/wl_0000000000000002",
+      "token": "golden-a",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown watchlist wl_0000000000000002",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/watchlists",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "watchlists": [
+          {
+            "watchlist_id": "wl_0000000000000001",
+            "name": "Core",
+            "sections": [
+              {
+                "section_id": "s2",
+                "title": "",
+                "collapsed": false,
+                "instrument_ids": [
+                  "mock:perp:ETHUSD"
+                ]
+              },
+              {
+                "section_id": "s1",
+                "title": "Coins",
+                "collapsed": false,
+                "instrument_ids": []
+              }
+            ],
+            "revision": 5,
+            "updated_at_ms": 1795538833250
+          }
+        ],
+        "as_of_ms": 1795538833250
+      }
+    }
+  ]
+}

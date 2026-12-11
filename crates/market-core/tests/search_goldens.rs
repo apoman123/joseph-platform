@@ -46,6 +46,10 @@ fn rust_ranking_matches_the_python_goldens() {
                 .map(|(id, spans)| (id, json!(spans)))
                 .collect::<Map<String, Value>>()
         });
-        assert_eq!(json!(highlights), case["highlights"], "highlights of {text:?}");
+        assert_eq!(
+            json!(highlights),
+            case["highlights"],
+            "highlights of {text:?}"
+        );
     }
 }

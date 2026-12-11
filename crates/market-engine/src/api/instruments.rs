@@ -393,14 +393,7 @@ pub async fn list(
         .collect();
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let venues = search_venues(&v1.venues);
-    let hits = rank(
-        rows,
-        query.as_deref(),
-        market_type,
-        &venues,
-        &prefer,
-        limit,
-    );
+    let hits = rank(rows, query.as_deref(), market_type, &venues, &prefer, limit);
     let mut body = json!({
         "instruments": hits.listings.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "as_of_ms": v1.clock.now_ms(),

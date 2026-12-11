@@ -267,6 +267,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Some(store) => Some(AlertsHost::new(AlertSettings::from_env()?, store.clone())?),
             None => None,
         },
+        watchlists: store.as_ref().map(|store| {
+            Arc::new(joseph_market_engine::watchlists::Watchlists::new(
+                store.clone(),
+                clock.clone(),
+            ))
+        }),
         stream_origins: cors_origins.clone(),
         ..V1Options::default()
     };
