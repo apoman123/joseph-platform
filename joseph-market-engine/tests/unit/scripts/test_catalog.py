@@ -329,3 +329,67 @@ def test_plugin_hash_without_distribution_reads_the_module() -> None:
     expected = catalog.plugin_digest(Echo, None, None)
     assert entry.source_hash == expected
     assert expected != catalog.plugin_digest(NoId, None, None)
+
+
+class Sized(joseph_script.Strategy):
+    """Declares its strategy properties; a plugin fixture.
+
+    Attributes:
+        PROPERTIES: Capital, pyramiding and commission.
+    """
+
+    ID = "sized"
+    PROPERTIES: ClassVar[dict[str, Any]] = {
+        "initial_capital": 5000,
+        "pyramiding": 2,
+        "commission_type": "percent",
+        "commission_value": 0.1,
+    }
+
+    def on_bar(self, ctx: worker.Context) -> None:
+        """Does nothing.
+
+        Args:
+            ctx: Script context.
+        """
+
+
+def test_strategy_properties_reach_the_catalog() -> None:
+    """Declared PROPERTIES are read, checked and described."""
+    entry = catalog.make_entry(
+        Sized, origin="plugin", entry_point="sized", package=None
+    )
+    assert entry.strategy == Sized.PROPERTIES
+    assert entry.describe()["strategy"] == Sized.PROPERTIES
+    plain = catalog.make_entry(
+        Echo, origin="plugin", entry_point="echo", package=None
+    )
+    assert "strategy" not in plain.describe()
+    assert "strategy" not in joseph_script.declarations(Echo)
+
+
+def test_bad_strategy_properties_are_refused() -> None:
+    """Unknown names, values and properties outside strategies fail."""
+    raw = joseph_script.declarations(Sized)
+    for strategy, kind in (
+        ({"title": "x"}, "strategy"),
+        ({"pyramiding": [1]}, "strategy"),
+        ({"pyramiding": 1}, "indicator"),
+    ):
+        with pytest.raises(errors.ValidationFailedError, match="PROPERTIES"):
+            catalog.check_declarations(
+                {**raw, "strategy": strategy}, kind=kind, name="Sized"
+            )
+
+    with pytest.raises(TypeError, match="PROPERTIES"):
+        joseph_script.declarations(_Broken)
+
+
+class _Broken(Sized):
+    """Declares properties that are not a mapping.
+
+    Attributes:
+        PROPERTIES: A list, which is refused.
+    """
+
+    PROPERTIES: ClassVar[Any] = ["pyramiding"]

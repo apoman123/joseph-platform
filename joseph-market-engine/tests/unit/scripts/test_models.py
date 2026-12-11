@@ -109,51 +109,38 @@ def test_indicator_cannot_create_simulated_orders() -> None:
 
 
 def test_simulated_fill_uses_following_open_and_reports_entry_exit() -> None:
-    """Uses actual next-bar fill prices, slippage and fees."""
+    """Fills at the next open with tick slippage and percent commission."""
+    pytest.importorskip("joseph_backtest")
+    bars = [
+        {"time_ms": 0, "open": 100, "high": 101, "low": 99, "close": 100},
+        {"time_ms": 1000, "open": 110, "high": 112, "low": 109, "close": 111},
+        {"time_ms": 2000, "open": 120, "high": 122, "low": 119, "close": 121},
+    ]
     context = worker.Context(
         {
             "kind": "strategy",
+            "bars": bars,
+            "timeframe": "1s",
             "initial_equity": 10000,
             "commission_bps": 10,
             "slippage_bps": 10,
         }
     )
-    context.advance(
-        {
-            "time_ms": 0,
-            "open": 100,
-            "high": 101,
-            "low": 99,
-            "close": 100,
-            "volume": 1,
-        }
-    )
+    context.advance(bars[0])
+    assert context.next_stage() == "close"
     context.entry("long", 2)
     assert not context.fills
-    context.advance(
-        {
-            "time_ms": 1000,
-            "open": 110,
-            "high": 112,
-            "low": 109,
-            "close": 111,
-            "volume": 2,
-        }
-    )
+    assert context.next_stage() is None
+    context.advance(bars[1])
     assert context.fills[0]["time_ms"] == 1000
-    assert context.fills[0]["price"] == pytest.approx(110.11)
+    # 10 bps of the first open is 10 ticks of 0.01.
+    assert context.fills[0]["price"] == pytest.approx(110.10)
+    assert context.fills[0]["fee"] == pytest.approx(2 * 110.10 * 0.001)
     assert context.fills[0]["effect"] == "entry"
+    assert context.next_stage() == "close"
     context.close()
-    context.advance(
-        {
-            "time_ms": 2000,
-            "open": 120,
-            "high": 122,
-            "low": 119,
-            "close": 121,
-            "volume": 3,
-        }
-    )
+    assert context.next_stage() is None
+    context.advance(bars[2])
     assert context.fills[-1]["effect"] == "exit"
     assert context.fills[-1]["time_ms"] == 2000
     assert context.position_size == 0

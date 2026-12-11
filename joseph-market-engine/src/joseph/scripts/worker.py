@@ -1,11 +1,14 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Container-only Python script SDK and deterministic simulated broker.
+"""Container-only Python script SDK.
 
 The application never imports user source through this module. Its image entry
 point receives a bounded JSON bundle, runs it without host mounts or network,
-and returns plots and simulated fills. Indicators cannot submit orders.
+and returns plots and, for strategies, the record of their orders. Strategies
+trade on the platform's TradingView-style broker emulator (the
+``joseph_backtest`` extension, the one Pine strategies use); the host replays
+their orders and never trusts their fills. Indicators cannot submit orders.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import base64
 import builtins
 import contextlib
 import gzip
+import importlib
 import inspect
 import io
 import json
@@ -40,16 +44,506 @@ OPTIONAL_FIELDS = frozenset(
 """Optional numeric bar fields; absent values stay None, never zero."""
 
 
-def _sign(value: float) -> int:
-    """Classifies a signed position.
+BACKTEST_MODULE = "joseph_backtest"
+"""Import name of the broker emulator extension."""
 
-    Args:
-        value: Signed quantity.
+
+def _backtest() -> Any:
+    """Imports the broker emulator extension.
 
     Returns:
-        1 for long, -1 for short and 0 for flat.
+        The ``joseph_backtest`` module.
+
+    Raises:
+        RuntimeError: If the extension is not installed.
     """
-    return (value > 0) - (value < 0)
+    try:
+        return importlib.import_module(BACKTEST_MODULE)
+    except ImportError:
+        raise RuntimeError(
+            "strategies need the joseph_backtest extension (the Market"
+            " engine's rust extra)"
+        ) from None
+
+
+def _command(name: str, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Builds one broker command, leaving out arguments that are None.
+
+    Args:
+        name: Command name, such as "entry".
+        args: Its arguments.
+
+    Returns:
+        The externally tagged command mapping.
+    """
+    return {
+        name: {key: value for key, value in args.items() if value is not None}
+    }
+
+
+def _float(value: float | None, name: str) -> float | None:
+    """Converts an optional number argument to a float.
+
+    Args:
+        value: The argument.
+        name: Its name, for the error.
+
+    Returns:
+        The float, or None.
+
+    Raises:
+        ValueError: If the value is not a finite number.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a number")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be a finite number")
+    return number
+
+
+def _direction(direction: str, name: str = "direction") -> str:
+    """Checks a trade direction.
+
+    Args:
+        direction: "long" or "short".
+        name: Argument name, for the error.
+
+    Returns:
+        The direction.
+
+    Raises:
+        ValueError: If it is neither.
+    """
+    if direction not in {"long", "short"}:
+        raise ValueError(f'{name} must be "long" or "short"')
+    return direction
+
+
+class RiskRules:
+    """``ctx.strategy.risk``: the ``strategy.risk.*`` rules of a strategy.
+
+    Each call sets one rule from the bar it runs on, as in Pine.
+    """
+
+    def __init__(self, orders: StrategyOrders) -> None:
+        """Binds the rules to a strategy's order API.
+
+        Args:
+            orders: The strategy's ``ctx.strategy``.
+        """
+        self._orders = orders
+
+    def _rule(self, rule: dict[str, Any]) -> None:
+        """Sends one risk rule.
+
+        Args:
+            rule: The externally tagged rule.
+        """
+        self._orders.send({"risk": rule})
+
+    def allow_entry_in(self, direction: str | None) -> None:
+        """Allows entries one way only; entries the other way close instead.
+
+        Args:
+            direction: "long", "short", or None for both.
+        """
+        if direction is not None:
+            _direction(direction)
+        self._rule({"allow_entry_in": {"direction": direction}})
+
+    def max_drawdown(self, value: float, percent: bool = False) -> None:
+        """Stops trading for good after a drawdown from peak equity.
+
+        Args:
+            value: Loss limit in money, or percent when ``percent``.
+            percent: Whether ``value`` is a percentage of peak equity.
+        """
+        limit = {"value": _float(value, "value"), "percent": bool(percent)}
+        self._rule({"max_drawdown": {"limit": limit}})
+
+    def max_intraday_loss(self, value: float, percent: bool = False) -> None:
+        """Stops trading for the session after a loss from its peak equity.
+
+        Args:
+            value: Loss limit in money, or percent when ``percent``.
+            percent: Whether ``value`` is a percentage of peak equity.
+        """
+        limit = {"value": _float(value, "value"), "percent": bool(percent)}
+        self._rule({"max_intraday_loss": {"limit": limit}})
+
+    def max_cons_loss_days(self, count: int) -> None:
+        """Stops trading for good after losing days in a row.
+
+        Args:
+            count: Losing days.
+        """
+        self._rule({"max_cons_loss_days": {"count": int(count)}})
+
+    def max_intraday_filled_orders(self, count: int) -> None:
+        """Stops trading for the session after this many fills.
+
+        Args:
+            count: Fills per session.
+        """
+        self._rule({"max_intraday_filled_orders": {"count": int(count)}})
+
+    def max_position_size(self, contracts: float) -> None:
+        """Trims entries to keep the position at most this size.
+
+        Args:
+            contracts: Largest absolute position.
+        """
+        self._rule(
+            {"max_position_size": {"contracts": _float(contracts, "contracts")}}
+        )
+
+
+class StrategyOrders:
+    """``ctx.strategy``: the broker emulator's order API and readers.
+
+    The calls and their arguments are Pine's ``strategy.*``, and the Rust
+    SDK's ``ctx.strategy()``; orders fill as TradingView's broker emulator
+    fills them. Readers reflect the bar being calculated: fills at this
+    bar's open and along its path are in, orders placed now fill later.
+
+    Attributes:
+        risk: The ``strategy.risk.*`` rules.
+    """
+
+    def __init__(self, session: Any) -> None:
+        """Wraps a broker session.
+
+        Args:
+            session: The run's ``joseph_backtest.Session``.
+        """
+        self._session = session
+        self.risk = RiskRules(self)
+
+    def send(self, command: dict[str, Any] | str) -> None:
+        """Sends one broker command.
+
+        Args:
+            command: An externally tagged command, such as
+                ``{"cancel": {"id": "L"}}`` or ``"cancel_all"``.
+
+        Raises:
+            ValueError: If the command is malformed or out of bounds.
+        """
+        try:
+            text = json.dumps(command, allow_nan=False)
+        except ValueError:
+            raise ValueError("order arguments must be finite numbers") from None
+        self._session.send(text)
+
+    def _entry(self, kind: str, args: dict[str, Any]) -> None:
+        """Sends an entry or order.
+
+        Args:
+            kind: "entry" or "order".
+            args: The call's arguments: id, direction, qty, limit, stop,
+                oca_name, oca_type and comment.
+
+        Raises:
+            ValueError: For an unknown OCA type.
+        """
+        if args["oca_type"] not in {"none", "cancel", "reduce"}:
+            raise ValueError('oca_type must be "none", "cancel" or "reduce"')
+        self.send(
+            _command(
+                kind,
+                {
+                    "id": str(args["id"]),
+                    "direction": _direction(args["direction"]),
+                    "qty": _float(args["qty"], "qty"),
+                    "limit": _float(args["limit"], "limit"),
+                    "stop": _float(args["stop"], "stop"),
+                    "oca_name": str(args["oca_name"]),
+                    "oca_type": args["oca_type"],
+                    "comment": str(args["comment"]),
+                },
+            )
+        )
+
+    def entry(
+        self,
+        id: str,  # noqa: A002 - Pine's argument name.
+        direction: str,
+        qty: float | None = None,
+        *,
+        limit: float | None = None,
+        stop: float | None = None,
+        oca_name: str = "",
+        oca_type: str = "none",
+        comment: str = "",
+    ) -> None:
+        """Enters a position (``strategy.entry``), reversing an opposite one.
+
+        A market order without ``limit`` or ``stop``; a limit, stop or
+        stop-limit order with them. Entries the same way follow
+        ``pyramiding``.
+
+        Args:
+            id: Order id; an entry placed again with it replaces it.
+            direction: "long" or "short".
+            qty: Contracts, or None for the default order size.
+            limit: Limit price.
+            stop: Stop price.
+            oca_name: One-cancels-all group.
+            oca_type: "none", "cancel" or "reduce".
+            comment: Fill comment; the id when empty.
+        """
+        self._entry(
+            "entry",
+            {
+                "id": id,
+                "direction": direction,
+                "qty": qty,
+                "limit": limit,
+                "stop": stop,
+                "oca_name": oca_name,
+                "oca_type": oca_type,
+                "comment": comment,
+            },
+        )
+
+    def order(
+        self,
+        id: str,  # noqa: A002 - Pine's argument name.
+        direction: str,
+        qty: float | None = None,
+        *,
+        limit: float | None = None,
+        stop: float | None = None,
+        oca_name: str = "",
+        oca_type: str = "none",
+        comment: str = "",
+    ) -> None:
+        """Buys or sells (``strategy.order``), netting against the position.
+
+        Args:
+            id: Order id.
+            direction: "long" (buy) or "short" (sell).
+            qty: Contracts, or None for the default order size.
+            limit: Limit price.
+            stop: Stop price.
+            oca_name: One-cancels-all group.
+            oca_type: "none", "cancel" or "reduce".
+            comment: Fill comment; the id when empty.
+        """
+        self._entry(
+            "order",
+            {
+                "id": id,
+                "direction": direction,
+                "qty": qty,
+                "limit": limit,
+                "stop": stop,
+                "oca_name": oca_name,
+                "oca_type": oca_type,
+                "comment": comment,
+            },
+        )
+
+    def exit(
+        self,
+        id: str,  # noqa: A002 - Pine's argument name.
+        from_entry: str = "",
+        *,
+        qty: float | None = None,
+        qty_percent: float | None = None,
+        profit: float | None = None,
+        limit: float | None = None,
+        loss: float | None = None,
+        stop: float | None = None,
+        trail_price: float | None = None,
+        trail_points: float | None = None,
+        trail_offset: float | None = None,
+        oca_name: str = "",
+        comment: str = "",
+        comment_profit: str = "",
+        comment_loss: str = "",
+        comment_trailing: str = "",
+    ) -> None:
+        """Places or replaces an exit bracket (``strategy.exit``).
+
+        Args:
+            id: Exit id.
+            from_entry: Entry it closes; every entry when empty.
+            qty: Contracts; wins over ``qty_percent``.
+            qty_percent: Percent of the entered size (100 when None).
+            profit: Target in ticks from the average entry price.
+            limit: Target price.
+            loss: Stop in ticks from the average entry price.
+            stop: Stop price.
+            trail_price: Price that activates the trailing stop.
+            trail_points: Ticks into profit that activate it.
+            trail_offset: Ticks the trailing stop follows the best price by.
+            oca_name: One-cancels-all group.
+            comment: Fill comment; the id when empty.
+            comment_profit: Comment of a target fill.
+            comment_loss: Comment of a stop fill.
+            comment_trailing: Comment of a trailing-stop fill.
+        """
+        self.send(
+            _command(
+                "exit",
+                {
+                    "id": str(id),
+                    "from_entry": str(from_entry),
+                    "qty": _float(qty, "qty"),
+                    "qty_percent": _float(qty_percent, "qty_percent"),
+                    "profit": _float(profit, "profit"),
+                    "limit": _float(limit, "limit"),
+                    "loss": _float(loss, "loss"),
+                    "stop": _float(stop, "stop"),
+                    "trail_price": _float(trail_price, "trail_price"),
+                    "trail_points": _float(trail_points, "trail_points"),
+                    "trail_offset": _float(trail_offset, "trail_offset"),
+                    "oca_name": str(oca_name),
+                    "comment": str(comment),
+                    "comment_profit": str(comment_profit),
+                    "comment_loss": str(comment_loss),
+                    "comment_trailing": str(comment_trailing),
+                },
+            )
+        )
+
+    def close(
+        self,
+        id: str,  # noqa: A002 - Pine's argument name.
+        *,
+        comment: str = "",
+        qty: float | None = None,
+        qty_percent: float | None = None,
+        immediately: bool = False,
+    ) -> None:
+        """Closes an entry at market (``strategy.close``).
+
+        Ignored when no entry ``id`` is open. Under ``close_entries_rule``
+        FIFO the oldest entries close first.
+
+        Args:
+            id: Entry to close.
+            comment: Fill comment.
+            qty: Contracts; wins over ``qty_percent``.
+            qty_percent: Percent of the open size (100 when None).
+            immediately: Fill at this bar's close instead of the next open.
+        """
+        self.send(
+            _command(
+                "close",
+                {
+                    "id": str(id),
+                    "comment": str(comment),
+                    "qty": _float(qty, "qty"),
+                    "qty_percent": _float(qty_percent, "qty_percent"),
+                    "immediately": bool(immediately),
+                },
+            )
+        )
+
+    def close_all(
+        self, *, comment: str = "", immediately: bool = False
+    ) -> None:
+        """Closes the whole position at market (``strategy.close_all``).
+
+        Args:
+            comment: Fill comment.
+            immediately: Fill at this bar's close instead of the next open.
+        """
+        self.send(
+            _command(
+                "close_all",
+                {"comment": str(comment), "immediately": bool(immediately)},
+            )
+        )
+
+    def cancel(self, id: str) -> None:  # noqa: A002 - Pine's argument name.
+        """Cancels waiting entries, orders and exits named ``id``.
+
+        Args:
+            id: Order id.
+        """
+        self.send({"cancel": {"id": str(id)}})
+
+    def cancel_all(self) -> None:
+        """Cancels every waiting entry, order and exit."""
+        self.send("cancel_all")
+
+    @property
+    def position_size(self) -> float:
+        """Signed position: positive long, negative short, zero flat."""
+        return float(self._session.position_size)
+
+    @property
+    def position_avg_price(self) -> float | None:
+        """Average entry price of the position, None when flat."""
+        value = self._session.position_avg_price
+        return None if value is None else float(value)
+
+    @property
+    def equity(self) -> float:
+        """Capital plus closed and open profit, marked at the bar's close."""
+        return float(self._session.equity)
+
+    @property
+    def open_profit(self) -> float:
+        """Profit of the open trades, marked at the bar's close."""
+        return float(self._session.open_profit)
+
+    @property
+    def net_profit(self) -> float:
+        """Profit of the closed trades, after commission."""
+        return float(self._session.net_profit)
+
+    @property
+    def commission_paid(self) -> float:
+        """Commission paid so far."""
+        return float(self._session.commission_paid)
+
+    @property
+    def initial_capital(self) -> float:
+        """Starting capital of the run."""
+        return float(self._session.initial_capital)
+
+    @property
+    def open_trades(self) -> list[dict[str, Any]]:
+        """Open trades (entry lots), oldest first."""
+        return list(json.loads(self._session.read("lots")))
+
+    @property
+    def closed_trades(self) -> list[dict[str, Any]]:
+        """Closed trades, oldest first."""
+        return list(json.loads(self._session.read("trades")))
+
+    @property
+    def pending_orders(self) -> list[dict[str, Any]]:
+        """Orders waiting to fill."""
+        return list(json.loads(self._session.read("pending")))
+
+    @property
+    def fills(self) -> list[dict[str, Any]]:
+        """Every fill so far, oldest first."""
+        return list(json.loads(self._session.read("fills")))
+
+    @property
+    def properties(self) -> dict[str, Any]:
+        """The run's resolved strategy properties."""
+        return dict(json.loads(self._session.read("props")))
+
+    def default_qty(self, price: float) -> float:
+        """Returns the default order size if an order filled at ``price``.
+
+        Args:
+            price: Fill price.
+
+        Returns:
+            Contracts from ``default_qty_type`` and ``default_qty_value``.
+        """
+        return float(self._session.default_qty(float(price)))
 
 
 class Context:
@@ -63,29 +557,18 @@ class Context:
         state: Mutable user dictionary retained across bars of this run.
         history: Closed OHLCV dictionaries visible through the current bar.
         plots: Named scalar series with UTC millisecond timestamps.
-        fills: Simulated next-bar-open fills; never forwarded to execution.
-        equity_curve: Simulated marked equity at each closed bar.
-        position_size: Signed simulated base-asset quantity.
-        cash: Simulated quote-asset cash balance.
-        pending: Pending side/quantity intents filled on the next bar's open.
-        orders: Every queued strategy order in bar order, with its protective
-            stop/target, comment and outcome (pending, filled, rejected or
-            unchanged); the host turns orders queued on the latest closed
-            bar of an activation into live signals.
+        initial_equity: Starting simulated capital of a run without a
+            broker (roles other than strategy).
         position_stop: Protective stop of the open simulated position, if
-            its entry declared one.
+            the ``entry`` that opened it declared one.
         position_target: Profit target of the open simulated position, if
-            its entry declared one.
-        commission_bps: Per-fill commission in basis points.
-        slippage_bps: Adverse per-fill price adjustment in basis points.
+            the ``entry`` that opened it declared one.
         overlay: Whether plots belong on the price pane.
         instrument_id: Canonical instrument currently being evaluated.
         timeframe: Current source resolution.
         alerts: Matched plain-text condition events, bounded to source bars.
         visuals: Declarative drawing objects keyed by stable script-local ids.
         plot_styles: Per-series visual settings.
-        rejected_orders: Number of simulated orders rejected for insufficient
-            equity.
         snapshot: Actual available market metrics for a filter candidate.
         instrument: Source instrument metadata; absent fields remain
             unavailable.
@@ -98,14 +581,22 @@ class Context:
             provisional bar (live alert jobs).
     """
 
-    def __init__(self, bundle: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        bundle: dict[str, Any],
+        properties: Mapping[str, Any] | None = None,
+    ) -> None:
         """Initializes a fresh isolated run.
 
         Initializes a fresh isolated run without side effects outside the
-        process.
+        process. A strategy run starts its broker session here.
 
         Args:
             bundle: Host-validated source, role, inputs and simulation settings.
+            properties: A strategy's declared ``PROPERTIES``.
+
+        Raises:
+            ValueError: If the strategy's properties are refused.
         """
         self.kind = str(bundle["kind"])
         self.total_bars = len(bundle.get("bars", []))
@@ -113,23 +604,15 @@ class Context:
         self.state: dict[str, Any] = {}
         self.history: list[dict[str, Any]] = []
         self.plots: dict[str, list[dict[str, Any]]] = {}
-        self.fills: list[dict[str, Any]] = []
-        self.equity_curve: list[dict[str, Any]] = []
-        self.position_size = 0.0
-        self.cash = float(bundle.get("initial_equity", 10000))
-        self.pending: list[tuple[str, float]] = []
-        self.orders: list[dict[str, Any]] = []
+        self.initial_equity = float(bundle.get("initial_equity", 10000))
         self.position_stop: float | None = None
         self.position_target: float | None = None
-        self.commission_bps = float(bundle.get("commission_bps", 0))
-        self.slippage_bps = float(bundle.get("slippage_bps", 0))
         self.overlay = bool(bundle.get("overlay", True))
         self.instrument_id = str(bundle.get("instrument_id", ""))
         self.timeframe = str(bundle.get("timeframe", ""))
         self.alerts: list[dict[str, Any]] = []
         self.visuals: dict[str, dict[str, Any]] = {}
         self.plot_styles: dict[str, dict[str, Any]] = {}
-        self.rejected_orders = 0
         self.snapshot: dict[str, Any] = dict(bundle.get("snapshot", {}))
         self.instrument: dict[str, Any] = dict(bundle.get("instrument", {}))
         self.extra_series: dict[str, list[dict[str, Any]]] = dict(
@@ -142,6 +625,48 @@ class Context:
         self.provisional_alerts = bool(bundle.get("provisional_alerts"))
         self._cursors: dict[str, int] = {}
         self._closed: dict[str, int] = {}
+        self._session: Any = None
+        self._orders: StrategyOrders | None = None
+        self._sessions: list[bool] = []
+        self._levels: dict[str, tuple[float | None, float | None]] = {}
+        self._held = 0.0
+        if self.kind == "strategy":
+            self._start(bundle, dict(properties or {}))
+
+    def _start(
+        self, bundle: Mapping[str, Any], declared: dict[str, Any]
+    ) -> None:
+        """Starts the broker session of a strategy run.
+
+        Args:
+            bundle: The run bundle with its ``strategy_settings``.
+            declared: The strategy's declared properties.
+
+        Raises:
+            ValueError: If the properties are refused.
+        """
+        backtest = _backtest()
+        settings = bundle.get("strategy_settings") or {
+            "initial_equity": float(bundle.get("initial_equity", 10000)),
+            "commission_bps": float(bundle.get("commission_bps", 0)),
+            "slippage_bps": float(bundle.get("slippage_bps", 0)),
+            "mintick": 0.01,
+            "min_qty": 0.0,
+        }
+        bars = bundle.get("bars") or []
+        first_open = float(bars[0]["open"]) if bars else math.nan
+        declared_json = json.dumps(declared, allow_nan=False)
+        props = backtest.script_props(
+            declared_json, json.dumps(settings, allow_nan=False), first_open
+        )
+        self._sessions = list(
+            backtest.new_sessions(
+                [int(bar["time_ms"]) for bar in bars],
+                str(bundle.get("timeframe", "")),
+            )
+        )
+        self._session = backtest.Session(props, declared_json)
+        self._orders = StrategyOrders(self._session)
 
     @property
     def bar(self) -> dict[str, Any]:
@@ -153,13 +678,92 @@ class Context:
         return self.history[-1]
 
     @property
+    def strategy(self) -> StrategyOrders:
+        """The broker emulator's order API and readers (strategies only).
+
+        Returns:
+            ``ctx.strategy``.
+
+        Raises:
+            ValueError: If the script is not a strategy.
+        """
+        if self._orders is None:
+            raise ValueError("only strategy scripts can place orders")
+        return self._orders
+
+    @property
+    def position_size(self) -> float:
+        """Signed simulated position: positive long, negative short.
+
+        Returns:
+            The broker's position; zero for other roles.
+        """
+        if self._session is None:
+            return 0.0
+        return float(self._session.position_size)
+
+    @property
     def equity(self) -> float:
         """Marks the simulated account at the current bar's close.
 
         Returns:
-            Quote-asset cash plus marked signed position value.
+            Capital plus closed and open profit; the starting equity for
+            other roles.
         """
-        return self.cash + self.position_size * float(self.bar["close"])
+        if self._session is None:
+            return self.initial_equity
+        return float(self._session.equity)
+
+    @property
+    def cash(self) -> float:
+        """Simulated cash: equity minus the position marked at the close.
+
+        Returns:
+            Equity less the signed position value.
+        """
+        if self._session is None or not self.history:
+            return self.equity
+        return self.equity - self.position_size * float(self.bar["close"])
+
+    @property
+    def pending(self) -> list[dict[str, Any]]:
+        """Orders waiting to fill.
+
+        Returns:
+            The broker's waiting orders; empty for other roles.
+        """
+        if self._orders is None:
+            return []
+        return self._orders.pending_orders
+
+    @property
+    def fills(self) -> list[dict[str, Any]]:
+        """Fills so far, in the result's fill shape.
+
+        Returns:
+            ``time_ms``, ``side``, ``quantity``, ``price``, ``fee`` and
+            ``effect`` (entry, exit or reversal) of each fill.
+        """
+        if self._orders is None:
+            return []
+        found = []
+        for fill in self._orders.fills:
+            effect = "entry"
+            if fill["exit"]:
+                effect = "exit"
+            elif fill.get("reversal_close") is not None:
+                effect = "reversal"
+            found.append(
+                {
+                    "time_ms": fill["time_ms"],
+                    "side": "buy" if fill["qty"] > 0 else "sell",
+                    "quantity": abs(fill["qty"]),
+                    "price": fill["price"],
+                    "fee": fill.get("commission", 0.0),
+                    "effect": effect,
+                }
+            )
+        return found
 
     @property
     def bar_index(self) -> int:
@@ -1106,13 +1710,18 @@ class Context:
         target: float | None = None,
         comment: str = "",
     ) -> None:
-        """Queues a simulated order for the following bar's opening price.
+        """Targets a long or short position from the next bar's open.
 
-        The stop and target are protective levels: live activations forward
-        them with entry signals (the execution engine places them as
-        venue-held stop-loss and take-profit orders), while the simulation
-        leaves exits to the strategy, which reads them back through
-        ``position_stop`` and ``position_target``.
+        The original order call, kept for existing strategies: a broker
+        ``strategy.entry`` named after the side (``"long"`` or
+        ``"short"``), which reverses an opposite position. The last of
+        ``entry`` and ``close`` on a bar wins. The stop and target are
+        protective levels, not orders: live activations forward them with
+        entry signals (the execution engine places them as venue-held
+        stop-loss and take-profit orders), while the simulation leaves
+        exits to the strategy, which reads them back through
+        ``position_stop`` and ``position_target``. Use ``ctx.strategy``
+        for limit, stop and bracket orders.
 
         Args:
             side: long or short; any other value is rejected.
@@ -1124,7 +1733,7 @@ class Context:
             comment: Optional plain-text reason, at most 120 characters.
 
         Returns:
-            None after replacing this bar's pending intent.
+            None after replacing this bar's earlier entry or close.
 
         Raises:
             ValueError: If used by an indicator or with an invalid side,
@@ -1154,18 +1763,22 @@ class Context:
                     f"{side} entry"
                 )
             levels[name] = value
-        self._queue(
+        self._target(
             side, quantity, levels["stop"], levels["target"], str(comment)
         )
 
     def close(self, comment: str = "") -> None:
-        """Queues closing the simulated position on the next bar's open.
+        """Closes the simulated position from the next bar's open.
+
+        The original call, kept for existing strategies: a broker
+        ``strategy.close_all``; it also withdraws an entry placed earlier
+        on the same bar.
 
         Args:
             comment: Optional plain-text reason, at most 120 characters.
 
         Returns:
-            None after replacing the pending intent with a simulated close.
+            None after replacing this bar's earlier entry.
 
         Raises:
             ValueError: If called from an indicator script or with an
@@ -1173,113 +1786,114 @@ class Context:
         """
         if self.kind != "strategy":
             raise ValueError("only strategy scripts can close positions")
-        self._queue("flat", 0.0, None, None, str(comment))
+        self._target(None, 0.0, None, None, str(comment))
 
-    def _queue(
+    def _target(
         self,
-        side: str,
+        side: str | None,
         quantity: float,
         stop: float | None,
         target: float | None,
         comment: str,
     ) -> None:
-        """Replaces this bar's pending intent and records the order.
+        """Sends the original entry or close to the broker.
 
         Args:
-            side: long, short or flat.
-            quantity: Target absolute quantity; zero when flat.
+            side: long, short, or None to close.
+            quantity: Absolute quantity; zero when closing.
             stop: Protective stop, if any.
             target: Profit target, if any.
             comment: Plain-text reason.
 
         Returns:
-            None after queuing the intent.
+            None after sending the orders.
 
         Raises:
             ValueError: If the comment exceeds 120 characters.
         """
         if len(comment) > 120:
             raise ValueError("order comments are limited to 120 characters")
-        order = {
-            "time_ms": self.bar["time_ms"],
-            "action": "close" if side == "flat" else side,
-            "reference": float(self.bar["close"]),
-            "quantity": quantity,
-            "stop": stop,
-            "target": target,
-            "comment": comment,
-            "status": "pending",
-            "fill_time_ms": None,
-        }
-        if self.orders and self.orders[-1]["time_ms"] == order["time_ms"]:
-            self.orders[-1] = order
-        else:
-            self.orders.append(order)
-        self.pending = [(side, quantity)]
+        if side is not None:
+            self._levels[side] = (stop, target)
+        self._session.send_target(side, quantity, comment, stop, target)
 
     def advance(self, bar: dict[str, Any]) -> None:
-        """Fills prior-bar intents.
+        """Shows the script one more closed bar.
 
-        Fills prior-bar intents and exposes one more closed bar to the script.
+        A strategy's broker first fills what was ordered before the bar,
+        at its open and along its path.
 
         Args:
             bar: Next chronological closed OHLCV dictionary.
 
         Returns:
-            None after accounting for adverse slippage and per-fill fees.
+            None after the bar is visible.
         """
-        order = self.orders[-1] if self.pending and self.orders else None
-        for side, quantity in self.pending:
-            desired = quantity if side == "long" else -quantity
-            if side == "flat":
-                desired = 0.0
-            change = desired - self.position_size
-            if order is not None:
-                order["status"] = "unchanged"
-            if not change:
-                continue
-            price = float(bar["open"]) * (
-                1 + math.copysign(self.slippage_bps / 10000, change)
-            )
-            fee = abs(change) * price * self.commission_bps / 10000
-            previous = self.position_size
-            marked = self.cash + previous * float(bar["open"])
-            if desired and abs(desired) * price + fee > max(0, marked):
-                self.rejected_orders += 1
-                if order is not None:
-                    order["status"] = "rejected"
-                continue
-            if order is not None:
-                order["status"] = "filled"
-                order["fill_time_ms"] = bar["time_ms"]
-            if desired == 0:
-                self.position_stop = self.position_target = None
-            elif order is not None and _sign(self.position_size) != _sign(
-                desired
-            ):
-                self.position_stop = order["stop"]
-                self.position_target = order["target"]
-            self.cash -= change * price + fee
-            self.position_size = desired
-            effect = "entry"
-            if desired == 0 or (
-                previous * desired > 0 and abs(desired) < abs(previous)
-            ):
-                effect = "exit"
-            elif previous and previous * desired < 0:
-                effect = "reversal"
-            self.fills.append(
-                {
-                    "time_ms": bar["time_ms"],
-                    "side": "buy" if change > 0 else "sell",
-                    "quantity": abs(change),
-                    "price": price,
-                    "fee": fee,
-                    "effect": effect,
-                }
-            )
-        self.pending = []
+        index = len(self.history)
         self.history.append(dict(bar))
+        if self._session is None:
+            return
+        new_session = (
+            self._sessions[index] if index < len(self._sessions) else False
+        )
+        self._session.begin_bar(
+            index,
+            int(bar["time_ms"]),
+            float(bar["open"]),
+            float(bar["high"]),
+            float(bar["low"]),
+            float(bar["close"]),
+            float(bar.get("volume") or 0.0),
+            bool(new_session),
+        )
+        self._track_levels(index)
+
+    def _track_levels(self, index: int) -> None:
+        """Moves the protective levels to a position an entry just opened.
+
+        Args:
+            index: The bar being calculated.
+        """
+        size = self.position_size
+        held = self._held
+        self._held = size
+        if size == 0:
+            self.position_stop = self.position_target = None
+            return
+        if held != 0 and (held > 0) == (size > 0):
+            return
+        side = "long" if size > 0 else "short"
+        opened = any(
+            fill["bar"] == index and not fill["exit"] and fill["id"] == side
+            for fill in json.loads(self._session.read("fills"))
+        )
+        stop, target = self._levels.get(side, (None, None))
+        self.position_stop, self.position_target = (
+            (stop, target) if opened else (None, None)
+        )
+
+    def next_stage(self) -> str | None:
+        """Advances a strategy's session to where the script runs next.
+
+        Returns:
+            The stage, or None once the bar has closed.
+        """
+        return None if self._session is None else self._session.next_stage()
+
+    def finish(self) -> dict[str, Any] | None:
+        """Ends a strategy's broker session.
+
+        Returns:
+            The record the host verifies (declared properties, the order
+            tape, the fills seen and protective levels); None for other
+            roles.
+        """
+        if self._session is None:
+            return None
+        record: dict[str, Any] = json.loads(self._session.finish())
+        self._session = None
+        self._orders = None
+        return record
 
 
 class _Modules:
@@ -1815,20 +2429,25 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
     to "raw") keep raw pickle bytes in host memory instead. Unsupported
     state falls back to full recomputation.
 
+    A strategy trades on the broker emulator; its result carries the record
+    of its orders as ``backtest`` and leaves the fills, orders, equity and
+    metrics to the host, which replays the orders on its own bars.
+
     Args:
         instance: Fresh concrete script instance for this run.
         bundle: Kind, full closed/open bars, inputs, simulation settings and
             optional opaque _checkpoint supplied by the host's private cache.
 
     Returns:
-        Plot series, simulated fills/equity, reproducibility statistics,
-        optional opaque _checkpoint and _evaluated_bars for host accounting.
+        Plot series, a strategy's ``backtest`` record, reproducibility
+        statistics, optional opaque _checkpoint and _evaluated_bars for
+        host accounting.
 
     Raises:
-        ValueError: If a filter returns a non-boolean or equity is not finite.
+        ValueError: If a filter returns a non-boolean.
     """
-    context = Context(bundle)
-    peak = context.cash
+    context = Context(bundle, getattr(type(instance), "PROPERTIES", None))
+    peak = context.initial_equity
     drawdown = 0.0
     incremental = (
         context.kind == "indicator"
@@ -1854,25 +2473,38 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
                     (instance, context, peak, drawdown), raw=raw
                 )
         context.advance(bar)
-        run(context)
-        value = context.equity
-        if not math.isfinite(value):
-            raise ValueError("simulated account value is not finite")
-        peak = max(peak, value)
-        drawdown = max(drawdown, (peak - value) / peak * 100 if peak > 0 else 0)
-        context.equity_curve.append({"time_ms": bar["time_ms"], "value": value})
-    final = context.equity if context.history else context.cash
-    initial = float(bundle.get("initial_equity", 10000))
+        if context.kind != "strategy":
+            run(context)
+            continue
+        while context.next_stage() is not None:
+            run(context)
+    record = context.finish()
+    initial = context.initial_equity
     matched = None
     if context.kind == "filter":
         matched = instance.matches(context)
         if not isinstance(matched, bool):
             raise ValueError("Filter.matches must return a boolean")
-    diagnostics = {}
+    diagnostics: dict[str, Any] = {}
     if bundle.get("_checkpoint_enabled"):
         diagnostics = {
             "_checkpoint": checkpoint,
             "_evaluated_bars": len(bundle["bars"]) - start,
+        }
+    metrics: dict[str, Any] = {}
+    if record is not None:
+        diagnostics["backtest"] = record
+    else:
+        metrics = {
+            "initial_equity": initial,
+            "final_equity": initial,
+            "net_profit": 0.0,
+            "return_pct": 0.0,
+            "max_drawdown_pct": drawdown,
+            "fill_count": 0,
+            "fees": 0,
+            "unfilled_intents": 0,
+            "rejected_orders": 0,
         }
     return {
         **diagnostics,
@@ -1880,28 +2512,16 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
             {"name": name, "points": points}
             for name, points in context.plots.items()
         ],
-        "fills": context.fills,
-        "orders": context.orders if context.kind == "strategy" else [],
-        "position_size": context.position_size,
+        "fills": [],
+        "orders": [],
+        "position_size": 0.0,
         "matched": matched,
         "alerts": context.alerts,
         "visuals": list(context.visuals.values()),
         "bar_visuals": list(context.bar_visuals.values()),
         "plot_styles": context.plot_styles,
-        "equity_curve": context.equity_curve
-        if context.kind == "strategy"
-        else [],
-        "metrics": {
-            "initial_equity": initial,
-            "final_equity": final,
-            "net_profit": final - initial,
-            "return_pct": (final / initial - 1) * 100,
-            "max_drawdown_pct": drawdown,
-            "fill_count": len(context.fills),
-            "fees": sum(fill["fee"] for fill in context.fills),
-            "unfilled_intents": len(context.pending),
-            "rejected_orders": context.rejected_orders,
-        },
+        "equity_curve": [],
+        "metrics": metrics,
     }
 
 

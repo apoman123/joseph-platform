@@ -137,7 +137,7 @@ jobs:
         run: uv run mypy
       - name: Build isolated Python runner
         if: matrix.project == 'joseph-market-engine'
-        run: docker build -f script-runner/Dockerfile -t joseph-python-runner:1 .
+        run: docker build -f script-runner/Dockerfile -t joseph-python-runner:1 ..
       - name: Unit, integration, contract, architecture, property, security, chaos
         env:
           JOSEPH_SCRIPT_TESTS: '1'
@@ -262,7 +262,7 @@ jobs:
           (cd joseph-execution-engine && uv sync --frozen)
           (cd joseph-terminal && pnpm install --frozen-lockfile)
       - name: Build isolated Python runner for browser integration
-        run: docker build -f joseph-market-engine/script-runner/Dockerfile -t joseph-python-runner:1 joseph-market-engine
+        run: docker build -f joseph-market-engine/script-runner/Dockerfile -t joseph-python-runner:1 .
       - working-directory: joseph-terminal
         env:
           JOSEPH_SCRIPT_TESTS: '1'

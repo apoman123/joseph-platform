@@ -189,6 +189,8 @@ class CatalogEntry:
         enabled: False when disabled by configuration.
         metrics: Market data a filter needs beyond the snapshot
             (``joseph_script.FILTER_METRICS`` names); empty otherwise.
+        strategy: A strategy's declared ``PROPERTIES`` (Pine ``strategy()``
+            argument names); empty otherwise.
     """
 
     script_id: str
@@ -209,6 +211,7 @@ class CatalogEntry:
     enabled: bool = True
     periods: tuple[str, ...] = ()
     metrics: tuple[str, ...] = ()
+    strategy: dict[str, Any] = dataclasses.field(default_factory=dict)
 
     @property
     def defaults(self) -> dict[str, Any]:
@@ -242,6 +245,7 @@ class CatalogEntry:
             "source_hash": self.source_hash,
             "enabled": self.enabled,
             "metrics": list(self.metrics),
+            **({"strategy": dict(self.strategy)} if self.strategy else {}),
         }
 
 
@@ -448,6 +452,7 @@ class Declarations:
         requests: Declared additional series as JSON objects.
         periods: Declared calendar periods.
         metrics: Declared filter metrics.
+        strategy: Declared strategy properties.
     """
 
     slug: str
@@ -460,6 +465,7 @@ class Declarations:
     requests: dict[str, dict[str, Any]]
     periods: tuple[str, ...]
     metrics: tuple[str, ...]
+    strategy: dict[str, Any] = dataclasses.field(default_factory=dict)
 
     @property
     def defaults(self) -> dict[str, Any]:
@@ -537,6 +543,20 @@ def check_declarations(
             f"{name}.METRICS must name filter metrics: "
             + ", ".join(joseph_script.FILTER_METRICS)
         )
+    strategy = raw.get("strategy") or {}
+    if not isinstance(strategy, Mapping) or (kind != "strategy" and strategy):
+        raise errors.ValidationFailedError(
+            f"{name}.PROPERTIES belongs to strategies only"
+        )
+    unknown = sorted(set(strategy) - set(joseph_script.STRATEGY_PROPERTIES))
+    if unknown or not all(
+        value is None or isinstance(value, (bool, int, float, str))
+        for value in strategy.values()
+    ):
+        raise errors.ValidationFailedError(
+            f"{name}.PROPERTIES holds unknown or non-scalar properties: "
+            + ", ".join(unknown or ["values"])
+        )
     title = str(raw.get("title") or name)
     return Declarations(
         slug=slug,
@@ -549,6 +569,7 @@ def check_declarations(
         requests={key: dict(spec) for key, spec in requests.items()},
         periods=periods,
         metrics=metrics,
+        strategy=dict(strategy),
     )
 
 
@@ -622,6 +643,7 @@ def make_entry(
         source_hash=digest,
         periods=declared.periods,
         metrics=declared.metrics,
+        strategy=declared.strategy,
     )
 
 
