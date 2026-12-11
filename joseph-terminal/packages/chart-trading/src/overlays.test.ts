@@ -10,13 +10,18 @@
 
 import {describe, expect, it} from 'vitest';
 import {defaultTicketInputs} from './intent-builder';
+import {Decimal} from '@joseph/contracts';
 import {
+  CANCEL_ACTION,
+  CLOSE_ACTION,
   DRAFT_LAYER_ID,
   ORDERS_LAYER_ID,
   buildDraftLayer,
   buildOrderLayer,
   buildPositionLayer,
+  formatPnl,
   interpretDrag,
+  positionPnl,
 } from './overlays';
 import {BTC, order, position} from './testing/fixtures';
 
@@ -98,6 +103,74 @@ describe('buildPositionLayer', () => {
       PRECISION
     );
     expect(layer.models.map(m => m.id)).toEqual(['pos-1:entry', 'pos-1:liq']);
+  });
+});
+
+describe('chart trading tags', () => {
+  it('puts a cancel × on working orders only when cancelable', () => {
+    const orders = [
+      order(),
+      order({order_id: 'ord-2', state: 'SUBMITTING'}),
+      order({
+        order_id: 'ord-3',
+        state: 'PARTIALLY_FILLED',
+        filled_base: '0.005',
+      }),
+    ];
+    const plain = buildOrderLayer(orders, BTC.instrument_id, PRECISION, true);
+    expect(plain.models.some(m => m.kind === 'price-line' && m.actions)).toBe(
+      false
+    );
+    const layer = buildOrderLayer(orders, BTC.instrument_id, PRECISION, true, {
+      cancelable: true,
+    });
+    const actions = Object.fromEntries(
+      layer.models.map(m => [
+        m.id,
+        m.kind === 'price-line' ? (m.actions ?? []).map(a => a.id) : [],
+      ])
+    );
+    expect(actions).toEqual({
+      'ord-1': [CANCEL_ACTION],
+      'ord-2': [],
+      'ord-3': [CANCEL_ACTION],
+    });
+    const first = layer.models[0];
+    expect(first?.kind === 'price-line' && first.actions?.[0]?.title).toBe(
+      'Cancel buy order 0.010'
+    );
+  });
+
+  it('shows live P&L and a close × on the entry line', () => {
+    const layer = buildPositionLayer(
+      [position()],
+      BTC.instrument_id,
+      PRECISION,
+      {
+        mark: Decimal.parse('95250'),
+        closable: true,
+      }
+    );
+    const entry = layer.models[0];
+    if (entry?.kind !== 'price-line') throw new Error('missing entry line');
+    expect(entry.label).toBe('Long 0.020 · P&L +5.00');
+    expect(entry.tag).toBe(true);
+    expect(entry.actions?.map(a => a.id)).toEqual([CLOSE_ACTION]);
+    const liq = layer.models[1];
+    expect(liq?.kind === 'price-line' && liq.actions).toBeFalsy();
+  });
+
+  it('computes P&L from the mark, else the position, for both sides', () => {
+    const mark = Decimal.parse('94000');
+    expect(positionPnl(position(), mark)?.toString()).toBe('-20');
+    expect(positionPnl(position({side: 'short'}), mark)?.toString()).toBe('20');
+    expect(
+      positionPnl(position({unrealized_pnl: '1.5'}), null)?.toString()
+    ).toBe('1.5');
+    expect(positionPnl(position({unrealized_pnl: null}), null)).toBe(null);
+    expect(formatPnl(Decimal.parse('1234.5'))).toBe('+1,234.50');
+    expect(formatPnl(Decimal.parse('-12'))).toBe('-12.00');
+    expect(formatPnl(Decimal.parse('-0.001'))).toBe('0.00');
   });
 });
 
