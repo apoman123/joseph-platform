@@ -3430,6 +3430,7 @@ dependencies = [
  "data-encoding",
  "futures-util",
  "jiff 0.2.46",
+ "joseph-backtest",
  "joseph-contracts",
  "joseph-market-core",
  "joseph-market-feeds",

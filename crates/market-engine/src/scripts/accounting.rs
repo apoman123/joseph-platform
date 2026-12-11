@@ -1,289 +1,290 @@
 // Copyright 2026 apoman123
 // SPDX-License-Identifier: MIT
-//! Host-side reconciliation of simulated fills against the source candles,
-//! a port of the Python service's `scripts/accounting.py`: the host never
-//! trusts a script's balances and recomputes equity, metrics and round
-//! trips from verified fills.
+//! Host-side verification of Python and Rust SDK strategy runs, the
+//! counterpart of the Python service's `scripts/accounting.py`.
+//!
+//! A strategy runs on `joseph-backtest`'s broker emulator wherever its code
+//! runs (a Python worker or sandbox, a Wasm guest) and reports a broker
+//! record: its declared properties, the tape of its orders, the fills it
+//! saw and its entries' protective levels. The host never trusts that
+//! record: [`reconcile`] replays the tape over the source bars with the
+//! settings the host resolved, refuses fills that do not reproduce, and
+//! returns its own fills, trades, waiting orders, equity, metrics and
+//! Strategy Report. Both services call the same `joseph_backtest`
+//! function, so they answer alike.
 
-use super::models::{PlotPoint, ScriptResult, ScriptRun, SimulatedFill, StrategyTrade};
+use super::models::{ScriptResult, ScriptRun};
 use crate::api::error::V1Error;
-use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use joseph_backtest::{
+    Backtest, Bar, HostRun, InputValue, ReportContext, RunRequest, RunSettings, verify_run,
+};
+use serde_json::{Map, Value};
 
-/// Returns whether `a` and `b` are close like Python's `math.isclose`.
-fn is_close(a: f64, b: f64, rel_tol: f64, abs_tol: f64) -> bool {
-    a == b || (a - b).abs() <= (rel_tol * a.abs().max(b.abs())).max(abs_tol)
+/// Returns the broker settings of a strategy run of `request` on the
+/// contract `Instrument` `instrument`, as both the script and the host use
+/// them.
+pub fn run_settings(instrument: &Value, request: &ScriptRun) -> RunSettings {
+    RunSettings::from_request(&RunRequest {
+        instrument: instrument.clone(),
+        strategy_properties: request.strategy_properties.clone(),
+        initial_equity: Some(request.initial_equity),
+        commission_bps: Some(request.commission_bps),
+        slippage_bps: Some(request.slippage_bps),
+    })
 }
 
-/// Returns `magnitude` with the sign of `sign` (Python `math.copysign`).
-fn copysign(magnitude: f64, sign: f64) -> f64 {
-    magnitude.abs().copysign(sign)
+/// Returns the Properties tab's inputs: every input by name, in name order,
+/// text values as they are and others as compact JSON.
+fn input_values(inputs: &Map<String, Value>) -> Vec<InputValue> {
+    let mut values: Vec<InputValue> = inputs
+        .iter()
+        .map(|(name, value)| InputValue {
+            name: name.clone(),
+            value: match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            },
+        })
+        .collect();
+    values.sort_by(|a, b| a.name.cmp(&b.name));
+    values
 }
 
-/// Recomputes the performance of a strategy `result` from its fills over
-/// the authoritative `bars` and the run's settings in `request`; other
-/// roles pass through.
+/// Returns the source bar `bar` (a bar record) for the broker.
+fn bar_of(bar: &Value) -> Bar {
+    let field = |name: &str| bar[name].as_f64().unwrap_or(f64::NAN);
+    Bar::new(
+        bar["time_ms"].as_i64().unwrap_or_default(),
+        field("open"),
+        field("high"),
+        field("low"),
+        field("close"),
+        bar["volume"].as_f64().unwrap_or_default(),
+    )
+}
+
+/// Verifies the broker `record` of a strategy `result` over the
+/// authoritative `bars` with the run's `settings`, and returns the result
+/// with the host's fills, trades, orders, position, equity, metrics and
+/// Strategy Report; `inputs` fill the report's Properties tab.
+///
+/// # Errors
+///
+/// Returns a validation error when the record is missing, malformed, out
+/// of bounds or does not reproduce its fills, or when a property is
+/// refused.
 pub fn reconcile(
     mut result: ScriptResult,
+    record: Option<Value>,
     bars: &[Value],
     request: &ScriptRun,
+    settings: &RunSettings,
+    inputs: &Map<String, Value>,
 ) -> Result<ScriptResult, V1Error> {
     if result.kind != "strategy" {
         return Ok(result);
     }
-    let field = |bar: &Value, name: &str| bar[name].as_f64().unwrap_or(f64::NAN);
-    let time = |bar: &Value| bar["time_ms"].as_i64().unwrap_or_default();
-    let by_time: HashMap<i64, &SimulatedFill> = result
-        .fills
-        .iter()
-        .map(|fill| (fill.time_ms, fill))
-        .collect();
-    let starts: HashSet<i64> = bars.iter().skip(1).map(time).collect();
-    if by_time.len() != result.fills.len() || !by_time.keys().all(|t| starts.contains(t)) {
+    let Some(record) = record.filter(|record| !record.is_null()) else {
         return Err(V1Error::validation(
-            "simulated fills require distinct next-bar source timestamps",
+            "the strategy did not report its orders; rebuild the script runner image",
         ));
-    }
-    let mut cash = request.initial_equity;
-    let mut position = 0.0_f64;
-    let mut peak = cash;
-    let mut drawdown = 0.0_f64;
-    let mut fees = 0.0_f64;
-    let mut curve = Vec::with_capacity(bars.len());
-    for bar in bars {
-        if let Some(fill) = by_time.get(&time(bar)) {
-            let change = if fill.side == "buy" {
-                fill.quantity
-            } else {
-                -fill.quantity
-            };
-            let open = field(bar, "open");
-            let price = open * (1.0 + copysign(request.slippage_bps / 10_000.0, change));
-            let fee = change.abs() * price * request.commission_bps / 10_000.0;
-            let desired = position + change;
-            let effect =
-                if desired == 0.0 || (position * desired > 0.0 && desired.abs() < position.abs()) {
-                    "exit"
-                } else if position * desired < 0.0 {
-                    "reversal"
-                } else {
-                    "entry"
-                };
-            let marked = cash + position * open;
-            let valid = is_close(fill.price, price, 1e-10, 0.0)
-                && is_close(fill.fee, fee, 1e-10, 1e-9)
-                && fill.effect == effect
-                && desired.abs() <= 1e9
-                && (desired == 0.0 || desired.abs() * price + fee <= marked.max(0.0) + 1e-7);
-            if !valid {
-                return Err(V1Error::validation(
-                    "simulated fill does not reconcile with source prices, costs or account limits",
-                ));
-            }
-            cash -= change * price + fee;
-            position = desired;
-            fees += fee;
-        }
-        let equity = cash + position * field(bar, "close");
-        if !equity.is_finite() {
-            return Err(V1Error::validation("simulated equity is not finite"));
-        }
-        peak = peak.max(equity);
-        drawdown = drawdown.max(if peak > 0.0 {
-            (peak - equity) / peak * 100.0
-        } else {
-            0.0
-        });
-        curve.push(PlotPoint {
-            time_ms: time(bar),
-            value: Some(equity),
-            color: None,
-            hidden: None,
-        });
-    }
-    let initial = request.initial_equity;
-    let final_equity = curve
-        .last()
-        .and_then(|point| point.value)
-        .unwrap_or(initial);
-    let mut metrics = BTreeMap::from([
-        ("initial_equity".to_owned(), initial),
-        ("final_equity".to_owned(), final_equity),
-        ("net_profit".to_owned(), final_equity - initial),
-        (
-            "return_pct".to_owned(),
-            (final_equity / initial - 1.0) * 100.0,
-        ),
-        ("max_drawdown_pct".to_owned(), drawdown),
-        ("fill_count".to_owned(), result.fills.len() as f64),
-        ("fees".to_owned(), fees),
-    ]);
-    for name in ["unfilled_intents", "rejected_orders"] {
-        let value = result.metrics.get(name).copied().unwrap_or(0.0);
-        if value.fract() != 0.0 || !(0.0..=bars.len() as f64).contains(&value) {
-            return Err(V1Error::validation(
-                "invalid simulated order diagnostic count",
-            ));
-        }
-        metrics.insert(name.to_owned(), value);
-    }
-    let trades = round_trips(&result.fills);
-    let closed: Vec<&StrategyTrade> = trades.iter().filter(|trade| trade.pnl.is_some()).collect();
-    metrics.insert("trade_count".to_owned(), closed.len() as f64);
-    let wins = closed
-        .iter()
-        .filter(|trade| trade.pnl.unwrap_or(0.0) > 0.0)
-        .count();
-    metrics.insert(
-        "win_rate_pct".to_owned(),
-        if closed.is_empty() {
-            0.0
-        } else {
-            wins as f64 / closed.len() as f64 * 100.0
+    };
+    let record: Backtest = serde_json::from_value(record).map_err(|error| {
+        V1Error::validation(format!("the strategy record is malformed: {error}"))
+    })?;
+    let run = HostRun {
+        settings: settings.clone(),
+        bars: bars.iter().map(bar_of).collect(),
+        timeframe: request.tf.clone(),
+        record,
+        context: ReportContext {
+            symbol: Some(request.instrument_id.clone()),
+            timeframe: Some(request.tf.clone()),
+            inputs: input_values(inputs),
         },
-    );
-    result.equity_curve = curve;
-    result.metrics = metrics;
-    result.trades = trades;
-    result.position_size = position;
+    };
+    let verified = verify_run(&run).map_err(|error| V1Error::validation(error.to_string()))?;
+    let summary = serde_json::to_value(&verified.summary).map_err(|_| contract())?;
+    let fields = |name: &str| summary[name].clone();
+    result.fills = serde_json::from_value(fields("fills")).map_err(|_| contract())?;
+    result.trades = serde_json::from_value(fields("trades")).map_err(|_| contract())?;
+    result.orders = serde_json::from_value(fields("orders")).map_err(|_| contract())?;
+    result.equity_curve = serde_json::from_value(fields("equity_curve")).map_err(|_| contract())?;
+    result.metrics = verified.summary.metrics.clone();
+    result.position_size = verified.summary.position_size;
+    result.strategy = Some(serde_json::to_value(&verified.report).map_err(|_| contract())?);
+    if !result.check() {
+        return Err(contract());
+    }
     Ok(result)
 }
 
-/// The fills of one round trip being accumulated (Python `_OpenTrade`).
-struct OpenTrade {
-    /// 1 for long, -1 for short.
-    sign: f64,
-    /// Opening fill bar start.
-    entry_time_ms: i64,
-    /// Current absolute quantity.
-    size: f64,
-    /// Largest absolute quantity held.
-    peak: f64,
-    /// Quantity opened.
-    opened: f64,
-    /// Quote notional of the opening fills.
-    open_cost: f64,
-    /// Quantity closed.
-    closed: f64,
-    /// Quote notional of the closing fills.
-    close_value: f64,
-    /// Commissions.
-    fees: f64,
-}
-
-impl OpenTrade {
-    /// Describes the trade, closed at `time_ms` or still open.
-    fn finish(&self, time_ms: Option<i64>) -> StrategyTrade {
-        let entry_price = self.open_cost / self.opened;
-        let exit_price = (self.closed != 0.0).then(|| self.close_value / self.closed);
-        let (pnl, return_pct) = match (time_ms, exit_price) {
-            (Some(_), Some(exit)) => {
-                let pnl = self.sign * (exit - entry_price) * self.closed - self.fees;
-                (Some(pnl), Some(pnl / (entry_price * self.closed) * 100.0))
-            }
-            _ => (None, None),
-        };
-        StrategyTrade {
-            direction: if self.sign > 0.0 { "LONG" } else { "SHORT" }.into(),
-            entry_time_ms: self.entry_time_ms,
-            exit_time_ms: time_ms,
-            quantity: self.peak,
-            entry_price,
-            exit_price: time_ms.and(exit_price),
-            fees: self.fees,
-            pnl,
-            return_pct,
-        }
-    }
-}
-
-/// Pairs verified `fills` into round trips (Python `round_trips`).
-pub fn round_trips(fills: &[SimulatedFill]) -> Vec<StrategyTrade> {
-    let mut trades = Vec::new();
-    let mut position = 0.0_f64;
-    let mut current: Option<OpenTrade> = None;
-    for fill in fills {
-        let change = if fill.side == "buy" {
-            fill.quantity
-        } else {
-            -fill.quantity
-        };
-        let mut remaining = change.abs();
-        if let Some(trade) = current.as_mut()
-            && position * change < 0.0
-        {
-            let closing = position.abs().min(remaining);
-            trade.size -= closing;
-            trade.closed += closing;
-            trade.close_value += closing * fill.price;
-            trade.fees += fill.fee * closing / change.abs();
-            remaining -= closing;
-            position += copysign(closing, change);
-            if is_close(position, 0.0, 1e-9, 1e-12) {
-                position = 0.0;
-                trades.push(trade.finish(Some(fill.time_ms)));
-                current = None;
-            }
-        }
-        if remaining > 1e-12 {
-            let trade = current.get_or_insert_with(|| OpenTrade {
-                sign: if change > 0.0 { 1.0 } else { -1.0 },
-                entry_time_ms: fill.time_ms,
-                size: 0.0,
-                peak: 0.0,
-                opened: 0.0,
-                open_cost: 0.0,
-                closed: 0.0,
-                close_value: 0.0,
-                fees: 0.0,
-            });
-            trade.size += remaining;
-            trade.peak = trade.peak.max(trade.size);
-            trade.opened += remaining;
-            trade.open_cost += remaining * fill.price;
-            trade.fees += fill.fee * remaining / change.abs();
-            position += copysign(remaining, change);
-        }
-    }
-    if let Some(trade) = current {
-        trades.push(trade.finish(None));
-    }
-    trades
+/// The error of a verified run that does not fit the result contract.
+fn contract() -> V1Error {
+    V1Error::validation("script output does not match the plot/simulation contract")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use joseph_backtest::{
+        Command, Direction, EntryArgs, ExitArgs, Stage, Step, Tape, bar_inputs, script_props,
+    };
+    use serde_json::json;
 
-    /// Builds a fill.
-    fn fill(time_ms: i64, side: &str, quantity: f64, price: f64) -> SimulatedFill {
-        SimulatedFill {
-            time_ms,
-            side: side.into(),
-            quantity,
-            price,
-            fee: 0.0,
-            effect: "entry".into(),
-        }
+    /// Returns hourly source bars as bar records.
+    fn bars() -> Vec<Value> {
+        (0..12)
+            .map(|i| {
+                let price = 100.0 + f64::from(i % 5) * 2.0 - f64::from(i / 5);
+                json!({"time_ms": i64::from(i) * 3_600_000, "open": price,
+                    "high": price + 3.0, "low": price - 3.0, "close": price + 1.0,
+                    "volume": 10.0, "is_final": true})
+            })
+            .collect()
     }
 
-    /// Pairs a long round trip and leaves a reversal's remainder open.
+    /// Returns a strategy run request on the test bars.
+    fn request() -> ScriptRun {
+        serde_json::from_value(json!({"instrument_id": "mock:perp:BTCUSD", "tf": "1h"}))
+            .expect("a run")
+    }
+
+    /// Returns an empty strategy result as a guest returns it.
+    fn result() -> ScriptResult {
+        serde_json::from_value(json!({
+            "script_id": "s", "version": 1, "kind": "strategy", "source_hash": "h",
+            "instrument_id": "mock:perp:BTCUSD", "tf": "1h", "bars_count": 12,
+            "feed_state": "LIVE", "data_source": "x", "complete": true, "overlay": true,
+            "plots": [], "fills": [], "equity_curve": [], "metrics": {},
+        }))
+        .expect("a result")
+    }
+
+    /// Returns the honest record of a strategy that enters on bar 1 with a
+    /// bracket and enters short on bar 8, run as an SDK runs it.
+    fn honest(settings: &RunSettings) -> Value {
+        let tape = Tape {
+            steps: vec![
+                Step {
+                    bar: 1,
+                    stage: Stage::Close,
+                    commands: vec![
+                        Command::Entry(EntryArgs::new("long", Direction::Long).qty(2.0)),
+                        Command::Exit(ExitArgs::new("X", "long").profit(400.0).loss(300.0)),
+                    ],
+                },
+                Step {
+                    bar: 11,
+                    stage: Stage::Close,
+                    commands: vec![Command::Entry(
+                        EntryArgs::new("short", Direction::Short).qty(1.0),
+                    )],
+                },
+            ],
+        };
+        let bars: Vec<Bar> = bars().iter().map(bar_of).collect();
+        let props = script_props(&Map::new(), settings, bars[0].open).expect("props");
+        let ran = joseph_backtest::replay(props, &bar_inputs(&bars, "1h"), &tape);
+        json!({
+            "declared": {}, "tape": tape, "fills": ran.broker.fills,
+            "protections": [{"bar": 11, "id": "short", "stop": 120.0}],
+        })
+    }
+
+    /// Returns the settings of `request` on an instrument with a 0.01 tick.
+    fn settings(request: &ScriptRun) -> RunSettings {
+        run_settings(&json!({"tick_size": "0.01"}), request)
+    }
+
+    /// An honest record verifies and the host's fields replace the guest's.
     #[test]
-    fn pairs_round_trips_like_python() {
-        let trades = round_trips(&[
-            fill(1, "buy", 2.0, 100.0),
-            fill(2, "sell", 2.0, 110.0),
-            fill(3, "sell", 1.0, 120.0),
-            fill(4, "buy", 3.0, 100.0),
-        ]);
-        assert_eq!(trades.len(), 3);
-        assert_eq!(trades[0].pnl, Some(20.0));
-        assert_eq!(trades[1].direction, "SHORT");
-        assert_eq!(trades[1].pnl, Some(20.0));
+    fn honest_records_verify() {
+        let request = request();
+        let settings = settings(&request);
+        let inputs = Map::from_iter([("fast".to_owned(), json!(5))]);
+        let verified = reconcile(
+            result(),
+            Some(honest(&settings)),
+            &bars(),
+            &request,
+            &settings,
+            &inputs,
+        )
+        .expect("verifies");
+        assert_eq!(verified.fills.len(), 2, "{:?}", verified.fills);
+        assert_eq!(verified.trades.len(), 1);
+        assert_eq!(verified.equity_curve.len(), 12);
+        assert_eq!(verified.metrics["initial_equity"], 10_000.0);
+        let orders = &verified.orders;
+        assert_eq!(orders.len(), 1);
         assert_eq!(
-            (trades[2].direction.as_str(), trades[2].pnl),
-            ("LONG", None)
+            (orders[0].action.as_str(), orders[0].stop),
+            ("short", Some(120.0))
         );
-        assert_eq!(trades[2].quantity, 2.0);
+        let report = verified.strategy.expect("a Strategy Report");
+        assert_eq!(report["report"]["properties"]["inputs"][0]["value"], "5");
+        assert_eq!(report["report"]["properties"]["symbol"], "mock:perp:BTCUSD");
+    }
+
+    /// Forged, malformed and refused records are validation errors.
+    #[test]
+    fn forged_or_malformed_records_are_refused() {
+        let request = request();
+        let settings = settings(&request);
+        let check = |record: Option<Value>, settings: &RunSettings, needle: &str| {
+            let error = reconcile(result(), record, &bars(), &request, settings, &Map::new())
+                .expect_err("refused");
+            assert_eq!(error.status().as_u16(), 422, "{needle}");
+            assert!(error.message().contains(needle), "{}", error.message());
+        };
+        check(None, &settings, "did not report its orders");
+        check(Some(json!({"tape": 3})), &settings, "malformed");
+        let mut forged = honest(&settings);
+        forged["fills"][0]["price"] = json!(1.0);
+        check(Some(forged), &settings, "do not reconcile");
+        let mut missing = honest(&settings);
+        missing["fills"].as_array_mut().unwrap().pop();
+        check(Some(missing), &settings, "do not reconcile");
+        let mut extra = honest(&settings);
+        let first = extra["fills"][0].clone();
+        extra["fills"].as_array_mut().unwrap().push(first);
+        check(Some(extra), &settings, "do not reconcile");
+        let mut late = honest(&settings);
+        late["tape"]["steps"][1]["bar"] = json!(12);
+        check(Some(late), &settings, "do not follow the run's bars");
+        let mut fill_stage = honest(&settings);
+        fill_stage["tape"]["steps"][0]["stage"] = json!({"fill": 0});
+        check(Some(fill_stage), &settings, "bar's close only");
+        let mut bad_id = honest(&settings);
+        bad_id["tape"]["steps"][0]["commands"][0]["entry"]["id"] = json!("");
+        check(Some(bad_id), &settings, "must not be empty");
+        let mut unknown = honest(&settings);
+        unknown["declared"] = json!({"title": "x"});
+        check(Some(unknown), &settings, "unknown strategy property");
+        let mut pine_only = settings.clone();
+        pine_only.strategy_properties = Some(Map::from_iter([(
+            "calc_on_order_fills".to_owned(),
+            json!(true),
+        )]));
+        check(Some(honest(&settings)), &pine_only, "Pine strategies only");
+    }
+
+    /// Other roles pass through untouched.
+    #[test]
+    fn other_roles_pass_through() {
+        let mut indicator = result();
+        indicator.kind = "indicator".into();
+        let request = request();
+        let same = reconcile(
+            indicator.clone(),
+            None,
+            &bars(),
+            &request,
+            &settings(&request),
+            &Map::new(),
+        )
+        .expect("passes");
+        assert_eq!(same, indicator);
     }
 }
