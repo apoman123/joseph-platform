@@ -5,9 +5,12 @@
  */
 
 /**
- * @fileoverview Script editor: tabs of Python (and, for editing only, Pine
- * Script) sources in a lazily loaded code view, with diagnostics, console,
- * outline and status bar, plus simulations, market scans and alerts.
+ * @fileoverview Script editor: tabs of Python and Pine Script sources in a
+ * lazily loaded code view, with diagnostics, console, outline and status
+ * bar, plus simulations, market scans and alerts. A new script picks its
+ * language and role; a Pine tab is checked by the Market service as it is
+ * typed (debounced), saved with `language: 'pine'`, and `.pine` files are
+ * imported from the file picker or dropped on the editor.
  */
 
 'use client';
@@ -17,6 +20,7 @@ import {
   type AlertSubscription,
   type ScriptConsole,
   type ScriptDiagnostic,
+  type ScriptImportResult,
   type ScriptInput,
   type ScriptResult,
   type ScriptVersion,
@@ -42,6 +46,22 @@ import {
 import type {TerminalRuntime} from '../composition/runtime';
 import {useStore, type WebFeature} from './react-bindings';
 import {attachPython, pythonState} from './python-state';
+import {
+  pineDraft,
+  pineTemplate,
+  problemSummary,
+  usePineCheck,
+  type PineCheckResult,
+} from './pine-authoring';
+import {
+  ImportSelectionError,
+  confirmCollisions,
+  prepareImport,
+  pythonImportRefusal,
+  readImportSelection,
+  type SkippedFile,
+} from './script-import';
+import {DEMO_RUN} from './demo-owned-scripts';
 import {shellManifest} from '../features/shell/manifest';
 import type {JumpRequest, ScriptLanguage} from './editor/code-editor';
 import {
@@ -147,19 +167,19 @@ export function declaredFields(version: ScriptVersion): Partial<ScriptInput> {
   };
 }
 
-/** A generic Pine Script v6 indicator a new Pine tab starts with. */
-export const PINE_TEMPLATE = `//@version=6
-indicator("My Pine indicator", overlay = true)
-length = input.int(20, "Length", minval = 1)
-average = ta.sma(close, length)
-plot(average, "Average", color = color.blue)
-`;
+/** What the last import from the editor did. */
+interface ImportOutcome {
+  /** One outcome per script file. */
+  scripts: ScriptImportResult['scripts'];
+  /** Files left out, with the reason. */
+  skipped: SkippedFile[];
+}
 
 /** One open document of the editor. */
 export interface ScriptTab {
   /** Tab identity, stable while the tab is open. */
   id: string;
-  /** Source language; Pine tabs are for editing only. */
+  /** Source language. */
   language: ScriptLanguage;
   /** Script role. */
   kind: Kind;
@@ -185,6 +205,11 @@ export interface ScriptTab {
   diagnostics: ScriptDiagnostic[];
   /** Output of the last run, or null. */
   console: ScriptConsole | null;
+  /**
+   * State of the as-you-type check of a Pine source: `idle` before the
+   * first answer, `ok`, `errors`, or `unavailable` without an answer.
+   */
+  check: PineCheckResult['state'] | 'idle';
 }
 
 /**
@@ -197,6 +222,15 @@ export function isDirty(tab: ScriptTab): boolean {
   const saved = tab.saved;
   if (!saved) return true;
   try {
+    if (tab.language === 'pine') {
+      // A Pine script's name and overlay come from its declaration.
+      return (
+        tab.source !== saved.source ||
+        tab.slug !== saved.script_id ||
+        JSON.stringify(object(tab.libraries)) !==
+          JSON.stringify(saved.libraries ?? {})
+      );
+    }
     return (
       tab.source !== saved.source ||
       tab.slug !== saved.script_id ||
@@ -219,7 +253,7 @@ export function isDirty(tab: ScriptTab): boolean {
  * Creates a tab for a new script of a role.
  * @param id Tab identity.
  * @param kind Script role.
- * @param language Python, or Pine for an editing-only Pine tab.
+ * @param language Python or Pine.
  * @return The tab, with the role's template.
  */
 function newTab(id: string, kind: Kind, language: ScriptLanguage): ScriptTab {
@@ -228,9 +262,9 @@ function newTab(id: string, kind: Kind, language: ScriptLanguage): ScriptTab {
     id,
     language,
     kind,
-    slug: pine ? 'my-pine-indicator' : `my-${kind}`,
-    name: pine ? 'My Pine indicator' : `My ${kind}`,
-    source: pine ? PINE_TEMPLATE : pythonTemplate(kind),
+    slug: pine ? `my-pine-${kind}` : `my-${kind}`,
+    name: pine ? `My Pine ${kind}` : `My ${kind}`,
+    source: pine ? pineTemplate(kind) : pythonTemplate(kind),
     defaults: pine ? '{}' : templateDefaults(kind),
     libraries: '{}',
     requests: '{}',
@@ -239,6 +273,7 @@ function newTab(id: string, kind: Kind, language: ScriptLanguage): ScriptTab {
     selectedVersion: 1,
     diagnostics: [],
     console: null,
+    check: 'idle',
   };
 }
 
@@ -251,7 +286,7 @@ function newTab(id: string, kind: Kind, language: ScriptLanguage): ScriptTab {
 function versionTab(id: string, version: ScriptVersion): ScriptTab {
   return {
     id,
-    language: 'python',
+    language: version.language === 'pine' ? 'pine' : 'python',
     kind: version.kind,
     slug: version.script_id,
     name: version.name,
@@ -264,6 +299,7 @@ function versionTab(id: string, version: ScriptVersion): ScriptTab {
     selectedVersion: version.version,
     diagnostics: [],
     console: null,
+    check: 'idle',
   };
 }
 
@@ -315,6 +351,11 @@ export function PythonEditor({
   const [cursor, setCursor] = useState({line: 1, column: 1});
   const [jump, setJump] = useState<JumpRequest | null>(null);
   const [sidebar, setSidebar] = useState(true);
+  const [newLanguage, setNewLanguage] = useState<ScriptLanguage>('python');
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<ImportOutcome | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const pineFiles = useRef<HTMLInputElement>(null);
   // Changes fields of one tab.
   const updateTab = useCallback((id: string, patch: Partial<ScriptTab>) => {
     setTabs(current =>
@@ -324,8 +365,9 @@ export function PythonEditor({
   // Changes fields of the active tab.
   const update = (patch: Partial<ScriptTab>) => void updateTab(tab.id, patch);
   const load = useCallback(async () => {
-    if (runtime.config.demo) return;
     state.catalog.set(await state.client.list());
+    // DEMO keeps Pine scripts only: no alert jobs or subscriptions.
+    if (runtime.config.demo) return;
     setAlerts(await state.client.alerts());
     setSubscriptions(
       (await runtime.clients.strategy.listAlertSubscriptions()).subscriptions
@@ -342,7 +384,7 @@ export function PythonEditor({
         item =>
           item.saved?.script_id === version.script_id ||
           (item.saved === null &&
-            item.language === 'python' &&
+            item.language === (version.language ?? 'python') &&
             item.slug === version.script_id)
       );
       const id = open?.id ?? `script:${version.script_id}`;
@@ -384,18 +426,57 @@ export function PythonEditor({
     }
   };
   const declared = saved?.declared === true ? saved : null;
-  const draft = (): ScriptInput => ({
-    script_id: slug,
-    kind,
-    name,
-    source,
-    defaults: object(defaults),
-    libraries: object(libraries) as ScriptInput['libraries'],
-    requests: object(requests) as ScriptInput['requests'],
-    overlay,
-    ...(saved ? {expected_version: saved.version} : {}),
-    ...(declared ? declaredFields(declared) : {}),
-  });
+  const draft = (): ScriptInput =>
+    pine
+      ? pineDraft({
+          slug,
+          kind,
+          name,
+          source,
+          defaults: object(defaults),
+          libraries: object(libraries) as ScriptInput['libraries'],
+          expectedVersion: saved?.version ?? null,
+        })
+      : {
+          script_id: slug,
+          kind,
+          name,
+          source,
+          defaults: object(defaults),
+          libraries: object(libraries) as ScriptInput['libraries'],
+          requests: object(requests) as ScriptInput['requests'],
+          overlay,
+          ...(saved ? {expected_version: saved.version} : {}),
+          ...(declared ? declaredFields(declared) : {}),
+        };
+  // The draft a Pine tab is checked with as it is typed; library pins that
+  // do not parse yet leave the last check in place.
+  let liveDraft: ScriptInput | null = null;
+  if (pine) {
+    try {
+      liveDraft = draft();
+    } catch {
+      // Pins are being typed; the save reports them.
+    }
+  }
+  usePineCheck(
+    state.client,
+    liveDraft,
+    (id, checked) => {
+      const declaration = checked.declaration;
+      updateTab(id, {
+        diagnostics: checked.diagnostics,
+        check: checked.state,
+        ...(declaration
+          ? {
+              name: declaration.title || name,
+              overlay: declaration.overlay,
+            }
+          : {}),
+      });
+    },
+    tab.id
+  );
   const ensureSaved = () => {
     if (!saved || isDirty(tab)) {
       throw new Error(
@@ -485,7 +566,30 @@ export function PythonEditor({
     study => study.study_id === saved?.script_id
   );
   const dirty = isDirty(tab);
-  const offline = runtime.config.demo || pine;
+  // DEMO keeps Pine scripts in memory; Python needs the market engine.
+  const offline = runtime.config.demo && !pine;
+  // Pine runs in the Market service itself; Python needs its runner.
+  const canRun = pine ? !runtime.config.demo : runtimeEnabled;
+  /**
+   * Returns the run request of a version on the active chart: the
+   * simulation settings of a Python strategy, none for Pine (a Pine
+   * strategy's properties are its own).
+   * @param version Saved version.
+   * @return The request body.
+   */
+  const runBody = (version: ScriptVersion) => ({
+    version: version.version,
+    instrument_id: chart.instrument_id,
+    tf: chart.timeframe,
+    limit: 2000,
+    ...(pine
+      ? {}
+      : {
+          initial_equity: equity,
+          commission_bps: commission,
+          slippage_bps: slippage,
+        }),
+  });
   /**
    * Saves when needed, then previews the script on the chart's closed bars
    * and updates its study on the chart (Ctrl/Cmd+Enter).
@@ -493,11 +597,7 @@ export function PythonEditor({
   const saveAndRun = () =>
     void run(async () => {
       if (offline) {
-        setMessage(
-          pine
-            ? 'Pine Script runs once the Pine engine ships; this tab can be edited, highlighted and completed.'
-            : 'Connect the market engine to save or execute scripts.'
-        );
+        setMessage('Connect the market engine to save or execute scripts.');
         return;
       }
       const version = saved && !dirty ? saved : await saveVersion();
@@ -508,21 +608,25 @@ export function PythonEditor({
         );
         return;
       }
-      if (!runtimeEnabled) {
+      if (pine && runtime.config.demo) {
+        if (chart.view_type !== 'heatmap') {
+          attachPython(runtime, chart, version);
+        }
+        setMessage(
+          `Saved v${version.version} and put it on the chart. ${DEMO_RUN}`
+        );
+        return;
+      }
+      if (!canRun) {
         setMessage(
           `Saved v${version.version}. Running needs JOSEPH_SCRIPT_RUNTIME=docker and the runner image.`
         );
         return;
       }
-      const output = await state.client.run(version.script_id, {
-        version: version.version,
-        instrument_id: chart.instrument_id,
-        tf: chart.timeframe,
-        limit: 2000,
-        initial_equity: equity,
-        commission_bps: commission,
-        slippage_bps: slippage,
-      });
+      const output = await state.client.run(
+        version.script_id,
+        runBody(version)
+      );
       setResult(output);
       updateTab(tab.id, {diagnostics: [], console: output.console ?? null});
       if (chart.view_type !== 'heatmap') {
@@ -536,11 +640,7 @@ export function PythonEditor({
   const saveShortcut = () =>
     void run(async () => {
       if (offline) {
-        setMessage(
-          pine
-            ? 'Pine scripts cannot be saved yet; the Pine engine is on its way.'
-            : 'Connect the market engine to save scripts.'
-        );
+        setMessage('Connect the market engine to save scripts.');
         return;
       }
       if (saved && !dirty) {
@@ -556,31 +656,134 @@ export function PythonEditor({
     else if (id === 'editor.tab.close') closeTab(tab.id);
     else if (id === 'editor.sidebar.toggle') setSidebar(shown => !shown);
   };
+  /**
+   * Imports `.pine` (and, with the runtime, `.py`) files through the Market
+   * service's import: libraries first, a second file for one script id
+   * left out, and files that would add a version to an existing script
+   * imported only when the user agrees.
+   * @param list Chosen or dropped files.
+   */
+  const importFiles = (list: FileList | readonly File[] | null) =>
+    void run(async () => {
+      if (!list || list.length === 0) return;
+      setImporting(true);
+      setImported(null);
+      try {
+        const selection = await readImportSelection(list);
+        const existing =
+          catalog?.scripts ?? (await state.client.list()).scripts;
+        const {files, skipped} = prepareImport(
+          selection,
+          existing,
+          runtimeEnabled ? null : pythonImportRefusal(runtime.config.demo),
+          confirmCollisions
+        );
+        const [first, ...rest] = files;
+        if (!first) {
+          setImported({scripts: [], skipped});
+          setMessage('Nothing to import.');
+          return;
+        }
+        const answer = await state.client.importScripts({
+          files: [first, ...rest],
+        });
+        setImported({
+          scripts: answer.scripts,
+          skipped: [
+            ...skipped,
+            ...(answer.skipped ?? []).map(row => ({
+              path: row.path ?? '',
+              reason: row.reason ?? '',
+            })),
+          ],
+        });
+        const listed = await state.client.list();
+        state.catalog.set(listed);
+        const done = answer.scripts.filter(row => row.status !== 'failed');
+        // Opens the first imported script that is not a library.
+        const opened = done.find(row => row.kind !== 'library') ?? done[0];
+        const version = listed.scripts.find(
+          row => row.script_id === opened?.script_id
+        );
+        if (version) adopt(version);
+        setMessage(
+          `Imported ${done.length} of ${answer.scripts.length} script${answer.scripts.length === 1 ? '' : 's'}.`
+        );
+      } catch (error) {
+        if (error instanceof ImportSelectionError) {
+          setFailure(error.message);
+          return;
+        }
+        throw error;
+      } finally {
+        setImporting(false);
+        if (pineFiles.current) pineFiles.current.value = '';
+      }
+    });
   const outline = pine ? pineOutline(source) : pythonOutline(source);
   const saveState = saving
     ? 'Saving…'
-    : pine
-      ? 'Not saved (Pine)'
-      : dirty
-        ? saved
-          ? 'Unsaved changes'
-          : 'Not saved'
-        : `Saved v${saved?.version ?? 0}`;
+    : dirty
+      ? saved
+        ? 'Unsaved changes'
+        : 'Not saved'
+      : `Saved v${saved?.version ?? 0}`;
+  const checkState = !pine
+    ? null
+    : tab.check === 'idle'
+      ? 'Checking…'
+      : tab.check === 'unavailable'
+        ? 'Not checked'
+        : problemSummary(tab.diagnostics);
   const chartState = !onChart
     ? 'Not on chart'
     : onChart.version === saved?.version
       ? `On chart v${onChart.version ?? ''}`
       : `On chart v${onChart.version ?? ''} (older)`;
   return (
-    <section className={styles.editor} aria-label="Python scripts">
+    <section
+      className={styles.editor}
+      aria-label="Python scripts"
+      data-dropping={dropping}
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={event => {
+        if (event.currentTarget === event.target) setDropping(false);
+      }}
+      onDrop={event => {
+        if (event.dataTransfer.files.length === 0) return;
+        event.preventDefault();
+        setDropping(false);
+        importFiles(event.dataTransfer.files);
+      }}
+    >
       <div className={styles.toolbar}>
+        <label>
+          Language{' '}
+          <select
+            className="j-select"
+            aria-label="New script language"
+            value={newLanguage}
+            onChange={event =>
+              void setNewLanguage(
+                event.target.value === 'pine' ? 'pine' : 'python'
+              )
+            }
+          >
+            <option value="python">Python</option>
+            <option value="pine">Pine Script v6</option>
+          </select>
+        </label>
         {PYTHON_KINDS.map(role => (
           <button
             key={role}
             type="button"
             className="j-btn"
             disabled={busy}
-            onClick={() => void fresh(role)}
+            onClick={() => void fresh(role, newLanguage)}
           >
             New {role}
           </button>
@@ -588,11 +791,22 @@ export function PythonEditor({
         <button
           type="button"
           className="j-btn"
-          disabled={busy}
-          onClick={() => void fresh('indicator', 'pine')}
+          disabled={busy || importing}
+          title="Import .pine files (or drop them on the editor)"
+          onClick={() => pineFiles.current?.click()}
         >
-          New Pine script
+          Import .pine
         </button>
+        <input
+          ref={pineFiles}
+          type="file"
+          accept=".pine"
+          multiple
+          hidden
+          aria-label="Pine files to import"
+          data-testid="pine-import-input"
+          onChange={event => void importFiles(event.target.files)}
+        />
         <label>
           My scripts{' '}
           <select
@@ -663,7 +877,7 @@ export function PythonEditor({
       </div>
       <p className={styles.notice}>
         {runtime.config.demo
-          ? 'Connect the market engine to save or execute Python. DEMO never fabricates executed script results.'
+          ? 'DEMO keeps Pine scripts for this session and checks them with the editor; connect the market engine to compile them fully, to run them and for Python. DEMO never fabricates executed script results.'
           : runtimeEnabled
             ? 'Isolated Python runtime enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
             : 'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'}{' '}
@@ -671,8 +885,14 @@ export function PythonEditor({
       </p>
       {pine && (
         <p className={styles.notice} data-testid="pine-note">
-          Pine Script v6 tab: highlighting, completion of the built-ins and
-          editing work now. Saving and running Pine arrive with the Pine engine.
+          Pine Script v6: the script is checked as you type. Its name, overlay
+          and inputs come from its declarations; edit inputs from the
+          study&apos;s settings on the chart.
+        </p>
+      )}
+      {dropping && (
+        <p className={styles.notice} data-testid="pine-drop">
+          Drop .pine files to import them.
         </p>
       )}
       {declared && (
@@ -701,19 +921,24 @@ export function PythonEditor({
           <input
             className="j-input"
             value={name}
-            readOnly={declared !== null}
+            readOnly={declared !== null || pine}
+            title={pine ? 'The declaration statement’s title' : undefined}
             onChange={event => void update({name: event.target.value})}
           />
         </label>
         <label className={styles.field}>
           Kind
-          <input className="j-input" readOnly value={pine ? 'pine' : kind} />
+          <input
+            className="j-input"
+            readOnly
+            value={pine ? `Pine ${kind}` : kind}
+          />
         </label>
         <label className="j-check">
           <input
             type="checkbox"
             checked={overlay}
-            disabled={declared !== null}
+            disabled={declared !== null || pine}
             onChange={event => void update({overlay: event.target.checked})}
           />
           Overlay price chart
@@ -808,6 +1033,9 @@ export function PythonEditor({
         </span>
         <span>{pine ? 'Pine Script v6' : 'Python'}</span>
         <span data-testid="save-state">{saveState}</span>
+        {checkState !== null && (
+          <span data-testid="check-state">{checkState}</span>
+        )}
         <span>{chartState}</span>
         <span className={styles.notice}>
           Ctrl/Cmd+S save · Ctrl/Cmd+Enter run and update on chart · Ctrl/Cmd+/
@@ -822,6 +1050,7 @@ export function PythonEditor({
               type="button"
               className={styles.problem}
               data-severity={item.severity}
+              data-testid="problem"
               onClick={() =>
                 void setJump({
                   line: item.line,
@@ -830,8 +1059,29 @@ export function PythonEditor({
                 })
               }
             >
-              Line {item.line}, Col {item.column}: {item.message}
+              {item.severity === 'error' ? 'Error' : 'Warning'} · Line{' '}
+              {item.line}, Col {item.column}: {item.message}
+              {item.code && !item.message.startsWith(item.code)
+                ? ` (${item.code})`
+                : ''}
             </button>
+          ))}
+        </section>
+      )}
+      {imported && (
+        <section className={styles.problems} aria-label="Import report">
+          {imported.scripts.map(row => (
+            <p key={row.path} data-status={row.status}>
+              {row.path}: {row.status}
+              {row.script_id ? ` · ${row.script_id}` : ''}
+              {row.version ? ` v${row.version}` : ''}
+              {row.error ? ` · ${row.error}` : ''}
+            </p>
+          ))}
+          {imported.skipped.map(row => (
+            <p key={`skip:${row.path}`} data-status="skipped">
+              {row.path}: skipped · {row.reason}
+            </p>
           ))}
         </section>
       )}
@@ -849,37 +1099,47 @@ export function PythonEditor({
         </section>
       )}
       <div className={styles.fields}>
+        {!pine && (
+          <label className={styles.field}>
+            Default inputs (JSON)
+            <textarea
+              className="j-input"
+              value={defaults}
+              readOnly={declared !== null}
+              onChange={event => void update({defaults: event.target.value})}
+              rows={4}
+            />
+          </label>
+        )}
         <label className={styles.field}>
-          Default inputs (JSON)
+          {pine
+            ? 'Library pins by import path (JSON)'
+            : 'Pinned libraries (JSON)'}
           <textarea
             className="j-input"
-            value={defaults}
-            readOnly={declared !== null}
-            onChange={event => void update({defaults: event.target.value})}
-            rows={4}
-          />
-        </label>
-        <label className={styles.field}>
-          Pinned libraries (JSON)
-          <textarea
-            className="j-input"
-            placeholder='{"math": {"script_id": "math-tools", "version": 1}}'
+            placeholder={
+              pine
+                ? '{"me/BandMath/2": {"script_id": "band-math", "version": 2}}'
+                : '{"math": {"script_id": "math-tools", "version": 1}}'
+            }
             value={libraries}
             onChange={event => void update({libraries: event.target.value})}
             rows={4}
           />
         </label>
-        <label className={styles.field}>
-          Other timeframes / symbols (JSON)
-          <textarea
-            className="j-input"
-            placeholder='{"daily": {"tf": "1d", "limit": 500}}'
-            value={requests}
-            readOnly={declared !== null}
-            onChange={event => void update({requests: event.target.value})}
-            rows={4}
-          />
-        </label>
+        {!pine && (
+          <label className={styles.field}>
+            Other timeframes / symbols (JSON)
+            <textarea
+              className="j-input"
+              placeholder='{"daily": {"tf": "1d", "limit": 500}}'
+              value={requests}
+              readOnly={declared !== null}
+              onChange={event => void update({requests: event.target.value})}
+              rows={4}
+            />
+          </label>
+        )}
       </div>
       <div className={styles.toolbar}>
         <button
@@ -887,8 +1147,11 @@ export function PythonEditor({
           disabled={busy || offline}
           onClick={() =>
             void run(async () => {
-              await state.client.validate(draft());
-              update({diagnostics: []});
+              const validation = await state.client.validate(draft());
+              update({
+                diagnostics: [...(validation.diagnostics ?? [])],
+                ...(pine ? {check: 'ok' as const} : {}),
+              });
               setMessage(
                 'Source and dependency pins are valid. No code was executed.'
               );
@@ -928,19 +1191,14 @@ export function PythonEditor({
           <>
             <button
               className="j-btn"
-              disabled={busy || !runtimeEnabled || pine}
+              disabled={busy || !canRun}
               onClick={() =>
                 void run(async () => {
                   const version = ensureSaved();
-                  const output = await state.client.run(version.script_id, {
-                    version: version.version,
-                    instrument_id: chart.instrument_id,
-                    tf: chart.timeframe,
-                    limit: 2000,
-                    initial_equity: equity,
-                    commission_bps: commission,
-                    slippage_bps: slippage,
-                  });
+                  const output = await state.client.run(
+                    version.script_id,
+                    runBody(version)
+                  );
                   setResult(output);
                   update({diagnostics: [], console: output.console ?? null});
                 })
@@ -953,8 +1211,7 @@ export function PythonEditor({
               disabled={
                 busy ||
                 !saved ||
-                !runtimeEnabled ||
-                pine ||
+                !(canRun || (pine && runtime.config.demo)) ||
                 chart.view_type === 'heatmap'
               }
               onClick={() =>
@@ -974,7 +1231,7 @@ export function PythonEditor({
           </>
         )}
       </div>
-      {kind === 'strategy' && (
+      {kind === 'strategy' && !pine && (
         <div className={styles.toolbar}>
           <label>
             Initial equity

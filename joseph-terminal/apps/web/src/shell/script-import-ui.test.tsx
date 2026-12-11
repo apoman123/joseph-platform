@@ -5,9 +5,10 @@
  */
 
 /**
- * @fileoverview Importing script files from the indicator library, the
- * owned scripts it lists, settings built from declared inputs and editing
- * an imported script.
+ * @fileoverview Importing script files from the indicator library (Python
+ * and Pine, in DEMO mode too, with collisions settled), the owned scripts
+ * it lists, settings built from declared inputs (every Pine input kind)
+ * and editing an imported script.
  */
 
 import type {ScriptImportResult, ScriptVersion} from '@joseph/contracts';
@@ -23,12 +24,10 @@ import {
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {createRuntime, type TerminalRuntime} from '../composition/runtime';
 import {IndicatorsButton} from './indicator-library';
-import {
-  IndicatorSettingsDialog,
-  declaredInputs,
-} from './indicator-settings-dialog';
+import {IndicatorSettingsDialog} from './indicator-settings-dialog';
+import {declaredInputs} from './study-inputs';
 import {PythonEditor, declaredFields} from './python-editor';
-import {pythonState} from './python-state';
+import {attachPython, pythonState} from './python-state';
 import {RuntimeProvider} from './runtime-context';
 import {ownedStudy} from './study-catalog';
 
@@ -255,14 +254,14 @@ describe('script import in the indicator library', () => {
     await waitFor(
       () =>
         void expect(notify).toHaveBeenCalledWith(
-          'No Python script files found in the selection.',
+          'No Python (.py) or Pine (.pine) script files found in the selection.',
           'error'
         )
     );
     expect(importScripts).not.toHaveBeenCalled();
   });
 
-  it('disables import in DEMO mode and lists no scripts', async () => {
+  it('imports .pine files in DEMO mode, libraries first, and lists them', async () => {
     const runtime = createRuntime(() => [], DEMO);
     render(
       <RuntimeProvider runtime={runtime}>
@@ -271,17 +270,100 @@ describe('script import in the indicator library', () => {
     );
     fireEvent.click(screen.getByRole('button', {name: 'Indicators'}));
     const button = screen.getByTestId('import-scripts');
-    expect(button).toBeDisabled();
+    expect(button).toBeEnabled();
     expect(button).toHaveAttribute(
       'title',
-      expect.stringContaining('needs the market engine')
+      expect.stringContaining('Python scripts need the market engine')
     );
-    fireEvent.click(screen.getByRole('tab', {name: 'My scripts'}));
+    const importScripts = vi.spyOn(
+      pythonState(runtime).client,
+      'importScripts'
+    );
+    fireEvent.change(screen.getByTestId('import-files-input'), {
+      target: {
+        files: [
+          folderFile(
+            'Band_Width.pine',
+            '//@version=6\nindicator("Band width")\nplot(ta.stdev(close, 20))\n'
+          ),
+          folderFile(
+            'helpers.pine',
+            '//@version=6\nlibrary("BandMath")\nexport half(float x) => x / 2\n'
+          ),
+          folderFile('band.py', 'class Band: ...\n'),
+        ],
+      },
+    });
+    await waitFor(() => void expect(importScripts).toHaveBeenCalled());
     expect(
-      await screen.findByText(
-        'Indicators you write in the Python editor or import appear here.'
-      )
-    ).toBeVisible();
+      importScripts.mock.calls[0]?.[0].files.map(file => file.path)
+    ).toEqual(['helpers.pine', 'Band_Width.pine']);
+    const report = await screen.findByRole('region', {name: 'Import results'});
+    expect(report).toHaveTextContent('helpers.pine');
+    expect(report).toHaveTextContent('band.py');
+    expect(report).toHaveTextContent('Python scripts need the market engine');
+    const listed = await pythonState(runtime).client.list();
+    expect(
+      listed.scripts.map(script => [script.script_id, script.kind])
+    ).toEqual([
+      ['bandmath', 'library'],
+      ['band-width', 'indicator'],
+    ]);
+    fireEvent.click(screen.getByRole('tab', {name: 'My scripts'}));
+    expect((await screen.findAllByText('Band width')).length).toBeGreaterThan(
+      0
+    );
+  });
+
+  it('asks before an import adds versions to existing scripts', async () => {
+    const runtime = connectedRuntime();
+    const python = pythonState(runtime);
+    const existing = version({
+      script_id: 'band-width',
+      language: 'pine',
+      source: '//@version=6\nindicator("Band width")\n',
+    });
+    vi.spyOn(python.client, 'list').mockResolvedValue({
+      scripts: [existing],
+      runtime_enabled: true,
+    });
+    const importScripts = vi
+      .spyOn(python.client, 'importScripts')
+      .mockResolvedValue({scripts: [], skipped: [], files: 1});
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(
+      <RuntimeProvider runtime={runtime}>
+        <IndicatorsButton chart={activeChart(runtime.workspace.get())} />
+      </RuntimeProvider>
+    );
+    fireEvent.click(screen.getByRole('button', {name: 'Indicators'}));
+    await waitFor(() => void expect(python.catalog.get()).not.toBeNull());
+    const files = [
+      folderFile('band_width.pine', '//@version=6\nindicator("New")\n'),
+      folderFile('Band-Width.pine', '//@version=6\nindicator("Twin")\n'),
+      folderFile('other.pine', '//@version=6\nindicator("Other")\n'),
+    ];
+    fireEvent.change(screen.getByTestId('import-files-input'), {
+      target: {files},
+    });
+    await waitFor(() => void expect(importScripts).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0]?.[0]).toContain('band-width');
+    // Cancel keeps the existing script; the twin file is left out anyway.
+    expect(
+      importScripts.mock.calls[0]?.[0].files.map(file => file.path)
+    ).toEqual(['other.pine']);
+    const report = await screen.findByRole('region', {name: 'Import results'});
+    expect(report).toHaveTextContent('kept your script band-width');
+    expect(report).toHaveTextContent('saves to script id band-width');
+    confirm.mockReturnValue(true);
+    fireEvent.change(screen.getByTestId('import-files-input'), {
+      target: {files},
+    });
+    await waitFor(() => void expect(importScripts).toHaveBeenCalledTimes(2));
+    expect(
+      importScripts.mock.calls[1]?.[0].files.map(file => file.path)
+    ).toEqual(['Band-Width.pine', 'other.pine']);
+    confirm.mockRestore();
   });
 });
 
@@ -332,6 +414,123 @@ describe('settings of an imported script', () => {
         group: '',
         tooltip: '',
       },
+    });
+  });
+});
+
+describe('settings of a Pine script', () => {
+  it('renders every Pine input kind, rows and tooltips, and saves typed values', async () => {
+    const runtime = createRuntime(() => [], DEMO);
+    const chartId = activeChart(runtime.workspace.get()).chart_id;
+    const pine = version({
+      script_id: 'bands',
+      name: 'Bands',
+      language: 'pine',
+      source: '//@version=6\nindicator("Bands")\n',
+      defaults: {length: 20},
+      inputs: {
+        length: {
+          default: 20,
+          title: 'Length',
+          minimum: 1,
+          step: 1,
+          type: 'int',
+          inline: 'a',
+          tooltip: 'Bars in the average.',
+        },
+        mult: {
+          default: 2,
+          title: 'Mult',
+          step: 0.5,
+          type: 'float',
+          inline: 'a',
+        },
+        line: {default: '#2196F3FF', title: 'Line', type: 'color'},
+        src: {
+          default: 'close',
+          title: 'Source',
+          type: 'source',
+          options: ['open', 'close'],
+        },
+        tf: {default: '', title: 'Timeframe', type: 'timeframe'},
+        session: {default: '0930-1600', title: 'Session', type: 'session'},
+        start: {default: 1_767_225_600_000, title: 'Start', type: 'time'},
+        notes: {default: '', title: 'Notes', type: 'text_area'},
+        mode: {
+          default: 'Fast',
+          title: 'Mode',
+          type: 'enum',
+          options: ['Fast', 'Slow'],
+          confirm: true,
+        },
+      },
+    });
+    pythonState(runtime).catalog.set({scripts: [pine], runtime_enabled: false});
+    // Adding a script with `confirm` inputs opens its settings.
+    attachPython(runtime, activeChart(runtime.workspace.get()), pine);
+    expect(runtime.indicatorSettings.get()).toEqual({
+      chartId,
+      studyId: 'bands',
+    });
+    render(
+      <RuntimeProvider runtime={runtime}>
+        <IndicatorSettingsDialog />
+      </RuntimeProvider>
+    );
+    const dialog = await screen.findByTestId('indicator-settings');
+    expect(within(dialog).getByTestId('confirm-inputs')).toBeVisible();
+    const row = within(dialog).getByTestId('input-row');
+    expect(within(row).getByLabelText('Length')).toHaveAttribute(
+      'type',
+      'number'
+    );
+    expect(within(row).getByLabelText('Mult')).toHaveAttribute('step', '0.5');
+    expect(
+      within(dialog).getByRole('img', {name: 'Bars in the average.'})
+    ).toBeVisible();
+    expect(within(dialog).getByLabelText('Source')).toHaveDisplayValue('close');
+    expect(
+      within(within(dialog).getByLabelText('Timeframe'))
+        .getAllByRole('option')
+        .map(option => option.textContent)
+    ).toContain('Chart');
+    expect(within(dialog).getByLabelText('Start')).toHaveValue(
+      '2026-01-01T00:00'
+    );
+    expect(within(dialog).getByLabelText('Notes').tagName).toBe('TEXTAREA');
+    fireEvent.change(within(dialog).getByLabelText('Session'), {
+      target: {value: '9-5'},
+    });
+    fireEvent.click(within(dialog).getByTestId('indicator-settings-save'));
+    expect(
+      within(dialog).getByText('Use HHMM-HHMM, such as 0930-1600')
+    ).toBeVisible();
+    fireEvent.change(within(dialog).getByLabelText('Session'), {
+      target: {value: '0800-1700'},
+    });
+    fireEvent.change(within(row).getByLabelText('Length'), {
+      target: {value: '30'},
+    });
+    fireEvent.change(within(dialog).getByLabelText('Opacity of Line (%)'), {
+      target: {value: '50'},
+    });
+    fireEvent.change(within(dialog).getByLabelText('Start'), {
+      target: {value: '2026-01-01T09:30'},
+    });
+    fireEvent.change(within(dialog).getByLabelText('Mode'), {
+      target: {value: 'Slow'},
+    });
+    fireEvent.click(within(dialog).getByTestId('indicator-settings-save'));
+    expect(
+      activeChart(runtime.workspace.get()).studies.find(
+        study => study.study_id === 'bands'
+      )?.inputs
+    ).toEqual({
+      length: 30,
+      line: '#2196F380',
+      session: '0800-1700',
+      start: 1_767_259_800_000,
+      mode: 'Slow',
     });
   });
 });

@@ -70,7 +70,8 @@ function offsetOf(doc: LineSource, line: number, column: number): number {
 
 /**
  * Returns the range a diagnostic marks. A diagnostic with an end marks up
- * to it; one without marks the word at its position, or its whole line
+ * to it; one without marks the word (or dotted name) at its position, or
+ * its whole line
  * when no word starts there. Positions past the document clamp to it, and
  * an empty range on a non-empty line widens to one character.
  * @param doc Document.
@@ -88,7 +89,8 @@ export function diagnosticRange(
     to = offsetOf(doc, diagnostic.end_line, diagnostic.end_column);
   } else {
     const rest = line.text.slice(from - line.from);
-    const word = /^\w+/.exec(rest);
+    // A dotted name (`ta.sma`, `np.mean`) is marked whole.
+    const word = /^\w+(?:\.\w+)*/.exec(rest);
     to = word ? from + word[0].length : from;
     if (to === from) return {from: line.from, to: line.to};
   }

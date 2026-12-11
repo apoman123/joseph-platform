@@ -28,6 +28,7 @@ manual.
 - [Why Pine needs no Docker sandbox](#why-pine-needs-no-docker-sandbox)
 - [What is not supported yet](#what-is-not-supported-yet)
 - [MCP](#mcp)
+- [In the Terminal](#in-the-terminal)
 
 ## Saving a Pine script
 
@@ -212,7 +213,24 @@ contract (`python-scripts.schema.json`, `PlotStyleSpec`, `VisualData`,
 | `strategy.*` | `pine.strategy` (the Strategy Report), `equity_curve` and `metrics` |
 
 Status-line and Data Window values are the series' values on the hovered bar,
-shown where `display_flags` says. Bar-index coordinates of drawings become
+shown where `display_flags` says.
+
+**On the chart.** The Terminal paints every key above (see the
+[user manual](../USER_MANUAL.md#pine-studies-on-the-chart)). It draws a
+`plot()` by `pine_style` (the legacy `style` only for Python series, or when
+the user picks a plot type in the Style tab), each bar in its own `color`
+and not at all where `hidden`; `offset` and `show_last` count bars of the
+result, and offsets and drawings past the last bar step on by one bar's
+width. `bgcolor` bands paint below the price series; within a study the
+order is `barcolor`, fills, levels, plots, candles and shapes, then
+linefills, boxes, polylines, lines, labels and tables. A pane study's
+outputs with `force_overlay` go to the price pane; its `abovebar` and
+`belowbar` shapes sit at the top and bottom of its own pane. The legend and the Data
+Window read a series' value at the hovered bar minus its `offset`, in its
+`format` and `precision` (the study's Precision setting wins). Label and
+table cell `tooltip`s show on hover on the price pane. `pine.logs` and a
+run's `PineRuntimeError` fill the Pine Logs panel; the error also shows on
+the study's legend. Bar-index coordinates of drawings become
 times; an index past the last bar steps on by the chart's bar length. A
 result keeps at most 64 series, 500 drawings and 16,000 per-bar visuals; the
 oldest beyond a limit are left out and `pine.notes` says so.
@@ -317,11 +335,12 @@ in the Market service process, on a blocking thread pool (Python
 
 ## What is not supported yet
 
-- The Terminal painter draws the legacy keys of each output; the Pine keys
-  of [Outputs](#outputs) (label styles, table cell styling, per-bar fill
-  colours, gradients, shapes and candles, `display_flags`,
-  `force_overlay` panes) are typed in the contract for it, and a Pine editor
-  mode is a Terminal task.
+- Label and table tooltips show on hover only on the price pane, not in a
+  study's own pane. `text_wrap` wraps box text only; `explicit_plot_zorder`
+  is not applied (declaration order is the z-order).
+- A run that stops with a runtime error returns no logs in a batched run,
+  so the Pine Logs panel shows the error but not the `log.*` lines before
+  it (a single `/run` returns them as the error's `console`).
 - `request.financial`, `request.economic`, `request.dividends`,
   `request.splits`, `request.earnings`, `request.quandl`, `request.seed` and
   `request.footprint`; currency conversion between different currencies.
@@ -335,3 +354,51 @@ Both MCP servers derive their tools from the same API, so
 `market_post_scripts_script_id_run` and the batch, scan and alert-job tools
 take Pine scripts with `language: "pine"`, with identical schemas. The
 `joseph://scripts/sdk` resource summarizes the Pine rules above.
+
+## In the Terminal
+
+The Terminal's script editor writes, checks, saves, imports and configures
+Pine scripts ([user manual](../USER_MANUAL.md#script-editor)):
+
+- **Language mode.** v6 highlighting (keywords, types and qualifiers,
+  annotations, built-in namespaces, functions, variables and constants, the
+  script's own types), block indentation, `//` comments and bracket
+  closing. Completion, signature help and hover docs cover every built-in
+  of the v6 reference and the script's own functions, variables, types,
+  enum members and fields. The built-in data is
+  `joseph-terminal/apps/web/src/shell/editor/pine-builtins.json`, generated
+  from the engine's signature table (`crates/pine/src/check/v6.sigs`) by
+  `node joseph-terminal/apps/web/scripts/pine-builtins.mjs`; run it after
+  changing the table (`--check` fails when the file is stale, and a unit
+  test runs it).
+- **Diagnostics as you type.** About half a second after typing stops the
+  editor sends the tab to `POST /v1/scripts/validate` with
+  `language: "pine"` and marks the answer: a 422's `diagnostics`, or a
+  valid script's warnings in `ScriptValidation.diagnostics`, each with its
+  line, column and code. The declaration's title and overlay fill the
+  tab's name and overlay.
+- **Saving.** A Pine tab saves with `language: "pine"`, its role, source,
+  library pins (`libraries`, by import path) and the default values of
+  its inputs; it never sends `requests`, `modules` or `periods`. Version
+  history works as for Python. Runs send no `initial_equity`,
+  `commission_bps` or `slippage_bps`.
+- **Templates.** New Pine scripts start from generic templates for the
+  indicator, strategy, library, filter and alert roles.
+- **Import.** `.pine` files go to `POST /v1/scripts/import` from the
+  editor's *Import .pine* button or a drop on the editor, and from the
+  indicator picker's *Import* with `.py` files. Before sending, the
+  Terminal previews each file with the service's rules (role from the
+  declaration, id from the file stem or a library's title): it sends
+  libraries first, leaves out a second file for the same script id, and
+  asks before a file adds a version to one of the user's scripts. Python
+  files are left out when the isolated runtime is off; Pine files need
+  none.
+- **Inputs.** The study settings dialog renders every `InputSpec` type
+  with its own control, `inline` rows, tooltips and `confirm` (adding a
+  study whose script has a `confirm` input opens its settings); changed
+  values rerun the study.
+- **DEMO mode** keeps Pine scripts in memory for the session
+  (`DemoOwnedScripts`). Its validation is a stand-in from the signature
+  table (`editor/pine-check.ts`): unknown functions and named arguments,
+  a missing or mismatched declaration, and the declaration and inputs read
+  as the engine reads them. It does not type-check or run scripts.

@@ -90,6 +90,10 @@
   opacity: 0.55;
 }
 
+.legendError {
+  color: var(--ask);
+}
+
 .legendValue {
   align-items: center;
   display: inline-flex;
@@ -112,6 +116,11 @@
   min-height: 0;
   overflow: auto;
   padding: var(--space-3);
+}
+
+.editor[data-dropping='true'] {
+  outline: 2px dashed var(--info);
+  outline-offset: -4px;
 }
 
 .fields {

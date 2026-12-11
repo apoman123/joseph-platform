@@ -239,6 +239,11 @@ export interface CanvasLayer {
    */
   readonly zIndex: number;
   /**
+   * Paints below the price series instead of above it (script `bgcolor`
+   * bands); false by default.
+   */
+  readonly behind?: boolean;
+  /**
    * Paints the layer.
    * @param ctx 2D context in CSS-pixel space (the device pixel ratio is
    *     already applied).
@@ -295,6 +300,8 @@ export interface StudyPaneSpec {
   caption?: string;
   /** Optional declarative canvas renderer sharing this study's time/value axes. */
   canvas?: CanvasLayer;
+  /** Optional renderer painted below the pane's series (`bgcolor` bands). */
+  background?: CanvasLayer;
   /** Finite value bounds including every custom plot/drawing in this pane. */
   range?: {min: number; max: number};
 }

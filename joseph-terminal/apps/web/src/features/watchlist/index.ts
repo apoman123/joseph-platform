@@ -5,8 +5,10 @@
  */
 
 /**
- * @fileoverview Watchlist feature: exact-venue instruments with live
- * prices; selecting a row changes the active chart.
+ * @fileoverview Watchlist feature: the user's named watchlists of
+ * exact-venue instruments with live prices, saved by the market engine;
+ * selecting a row changes the active chart. It publishes the open list on
+ * `watchlist.active` so the symbol search can star rows into it.
  */
 
 import {createStore} from '@joseph/feature-registry';
@@ -16,20 +18,27 @@ import type {
   WebSlotProps,
   WebView,
 } from '../../shell/react-bindings';
+import {WatchlistBook} from './book';
 import {
   normalizeColumns,
   type WatchColumn,
   type WatchSort,
   type WatchlistPrefs,
 } from './columns';
+import {instrumentsOf} from './sections';
 
 export type {WatchlistPrefs} from './columns';
 import {WatchlistPanel} from './watchlist-panel';
 
 /** Persisted watchlist settings (schema version 1). */
 export interface WatchlistSettings {
-  /** Ordered instrument ids. */
-  items: string[];
+  /**
+   * Rows of the earlier single local list; read once to fill the first
+   * server list.
+   */
+  items?: string[];
+  /** Open list id. */
+  activeId?: string | null;
   /** Visible columns. */
   columns?: WatchColumn[];
   /** Sort (null keeps the manual order). */
@@ -59,8 +68,14 @@ export function prefsFromSettings(stored: WatchlistSettings): WatchlistPrefs {
   };
 }
 
-/** Command that appends `{instrumentId}` (default: the active chart) to the list. */
+/** Command that appends `{instrumentId}` (default: the active chart) to the open list. */
 export const WATCHLIST_ADD_COMMAND = 'watchlist.add';
+
+/**
+ * Command that adds `{instrumentId}` to the open list, or removes it when
+ * the list holds it (the star in symbol search).
+ */
+export const WATCHLIST_TOGGLE_COMMAND = 'watchlist.toggle';
 
 /** Default rows in DEMO mode. */
 export const DEMO_WATCHLIST: readonly string[] = [
@@ -78,15 +93,25 @@ export const LIVE_WATCHLIST: readonly string[] = [
   'bitget:perp:BTCUSDT',
 ];
 
-/** The watchlist feature; it persists rows, columns, sort and source. */
+/**
+ * Reads the instrument id of a command argument.
+ * @param args Command argument.
+ * @return `instrumentId` when it is a non-empty string, else null.
+ */
+function instrumentArg(args: unknown): string | null {
+  const wanted = (args as {instrumentId?: unknown} | undefined)?.instrumentId;
+  return typeof wanted === 'string' && wanted ? wanted : null;
+}
+
+/** The watchlist feature; it persists the open list, columns, sort and source. */
 export const WATCHLIST_FEATURE: WebFeature = {
   manifest: {
     id: 'watchlist',
-    version: '1.0.0',
+    version: '2.0.0',
     owner: 'terminal-trading',
     displayName: 'Watchlist',
     description:
-      'Exact-venue instruments with last price, 24h change, funding and data freshness.',
+      'Named watchlists in sections with last price, change, volume, funding and data freshness.',
     uiSlots: ['side-panel'],
     requiredCapabilities: ['market'],
     permissions: ['market:read'],
@@ -94,61 +119,91 @@ export const WATCHLIST_FEATURE: WebFeature = {
     contractVersion: 1,
     removal: {
       notes:
-        'Saved watchlist rows remain in feature settings and reappear if the feature is restored.',
+        'Watchlists stay saved on the market engine and reappear if the feature is restored.',
     },
   },
   activate(ctx) {
-    const fallback: WatchlistSettings = {
-      items: [...(ctx.clients.demo ? DEMO_WATCHLIST : LIVE_WATCHLIST)],
-    };
-    const stored = ctx.settings.read<WatchlistSettings>(fallback);
-    const items = createStore<readonly string[]>(
-      Array.isArray(stored.items) ? stored.items : fallback.items
-    );
+    const stored = ctx.settings.read<WatchlistSettings>({});
+    const legacy = Array.isArray(stored.items)
+      ? stored.items
+      : ctx.clients.demo
+        ? DEMO_WATCHLIST
+        : LIVE_WATCHLIST;
+    const book = new WatchlistBook(ctx.clients.watchlists, {
+      activeId: typeof stored.activeId === 'string' ? stored.activeId : null,
+      legacyItems: legacy,
+    });
     const prefs = createStore<WatchlistPrefs>(prefsFromSettings(stored));
     const persist = () => {
       const view = prefs.get();
+      const {activeId} = book.state.get();
       ctx.settings.write<WatchlistSettings>({
-        items: [...items.get()],
+        ...(Array.isArray(stored.items) ? {items: stored.items} : {}),
+        activeId,
         columns: [...view.columns],
         sort: view.sort,
         source: view.source,
       });
     };
-    const offItems = items.subscribe(persist);
-    const offPrefs = prefs.subscribe(persist);
-    const off = () => {
-      offItems();
-      offPrefs();
+    const publish = () => {
+      const list = book.active();
+      ctx.events.emit('watchlist.active', {
+        watchlistId: list?.watchlist_id ?? null,
+        name: list?.name ?? '',
+        instrumentIds: list ? instrumentsOf(list) : [],
+      });
     };
+    const offBook = book.state.subscribe(() => {
+      persist();
+      publish();
+    });
+    const offPrefs = prefs.subscribe(persist);
+    void book.load();
     /**
-     * Renders the panel bound to the feature's item and preference stores.
+     * Renders the panel bound to the feature's lists and preferences.
      * @param props Slot props.
      * @return Element.
      */
     function WatchlistSlot(props: WebSlotProps) {
-      return createElement(WatchlistPanel, {ctx: props.ctx, items, prefs});
+      return createElement(WatchlistPanel, {ctx: props.ctx, book, prefs});
     }
     const view: WebView = WatchlistSlot;
-    const removeCommand = ctx.commands.register({
+    const removeAdd = ctx.commands.register({
       id: WATCHLIST_ADD_COMMAND,
       title: 'Add active chart to watchlist',
-      run: args => {
-        const wanted = (args as {instrumentId?: unknown} | undefined)
-          ?.instrumentId;
+      run: async args => {
         const instrumentId =
-          typeof wanted === 'string' && wanted
-            ? wanted
-            : ctx.selection.get().instrumentId;
-        if (items.get().includes(instrumentId)) {
-          ctx.notifier.notify(`${instrumentId} is already in the watchlist.`);
+          instrumentArg(args) ?? ctx.selection.get().instrumentId;
+        const list = book.active();
+        if (!list) {
+          ctx.notifier.notify('Open a watchlist first.', 'warning');
           return;
         }
-        items.set([...items.get(), instrumentId]);
-        ctx.notifier.notify(
-          `${instrumentId} added to the watchlist.`,
-          'success'
-        );
+        if (instrumentsOf(list).includes(instrumentId)) {
+          ctx.notifier.notify(`${instrumentId} is already in ${list.name}.`);
+          return;
+        }
+        if (await book.add(instrumentId)) {
+          ctx.notifier.notify(
+            `${instrumentId} added to ${list.name}.`,
+            'success'
+          );
+        }
+      },
+    });
+    const removeToggle = ctx.commands.register({
+      id: WATCHLIST_TOGGLE_COMMAND,
+      title: 'Add to or remove from the open watchlist',
+      run: async args => {
+        const instrumentId =
+          instrumentArg(args) ?? ctx.selection.get().instrumentId;
+        const name = book.active()?.name ?? '';
+        const outcome = await book.toggle(instrumentId);
+        if (outcome === 'added') {
+          ctx.notifier.notify(`${instrumentId} added to ${name}.`, 'success');
+        } else if (outcome === 'removed') {
+          ctx.notifier.notify(`${instrumentId} removed from ${name}.`);
+        }
       },
     });
     const remove = ctx.slots.contribute('side-panel', {
@@ -160,8 +215,15 @@ export const WATCHLIST_FEATURE: WebFeature = {
     });
     return () => {
       remove();
-      removeCommand();
-      off();
+      removeAdd();
+      removeToggle();
+      offBook();
+      offPrefs();
+      ctx.events.emit('watchlist.active', {
+        watchlistId: null,
+        name: '',
+        instrumentIds: [],
+      });
     };
   },
 };

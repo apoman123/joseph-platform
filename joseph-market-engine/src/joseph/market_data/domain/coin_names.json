@@ -1,0 +1,1596 @@
+{
+ "source": "Names: Coinbase Exchange public GET /currencies (crypto assets, id and name), plus project-authored extra names. size_order: project-authored coarse market-capitalisation order. Regenerate with tools/coin_names.py.",
+ "size_order": [
+  "BTC",
+  "ETH",
+  "XRP",
+  "BNB",
+  "SOL",
+  "TRX",
+  "DOGE",
+  "ADA",
+  "HYPE",
+  "LINK",
+  "BCH",
+  "XLM",
+  "SUI",
+  "AVAX",
+  "LTC",
+  "HBAR",
+  "TON",
+  "SHIB",
+  "DOT",
+  "XMR",
+  "UNI",
+  "NEAR",
+  "APT",
+  "AAVE",
+  "PEPE",
+  "ICP",
+  "ETC",
+  "ONDO",
+  "ENA",
+  "TAO",
+  "POL",
+  "ARB",
+  "ATOM",
+  "FIL",
+  "ALGO",
+  "OP",
+  "VET",
+  "RENDER",
+  "WLD",
+  "INJ",
+  "SEI",
+  "TIA",
+  "BONK",
+  "JUP",
+  "STX",
+  "IMX",
+  "GRT",
+  "FET",
+  "KAS",
+  "CRO"
+ ],
+ "names": {
+  "00": [
+   "00 Token"
+  ],
+  "1INCH": [
+   "1Inch"
+  ],
+  "2Z": [
+   "Doublezero"
+  ],
+  "A8": [
+   "Ancient8"
+  ],
+  "AAVE": [
+   "Aave"
+  ],
+  "ABT": [
+   "Arcblock"
+  ],
+  "ACH": [
+   "Alchemy Pay"
+  ],
+  "ACS": [
+   "Access Protocol"
+  ],
+  "ACX": [
+   "Across Protocol"
+  ],
+  "ADA": [
+   "Cardano"
+  ],
+  "AERGO": [
+   "Aergo"
+  ],
+  "AERO": [
+   "Aerodrome Finance"
+  ],
+  "AGLD": [
+   "Adventure Gold"
+  ],
+  "AI": [
+   "Gensyn"
+  ],
+  "AIOZ": [
+   "Aioz Network"
+  ],
+  "AKT": [
+   "Akash"
+  ],
+  "ALCX": [
+   "Alchemix"
+  ],
+  "ALEO": [
+   "Aleo"
+  ],
+  "ALEPH": [
+   "Aleph.im v2"
+  ],
+  "ALGO": [
+   "Algorand"
+  ],
+  "ALICE": [
+   "My Neighbor Alice"
+  ],
+  "ALIGN": [
+   "Aligned"
+  ],
+  "ALLO": [
+   "Allora"
+  ],
+  "ALT": [
+   "Altlayer"
+  ],
+  "AMP": [
+   "Amp"
+  ],
+  "ANKR": [
+   "Ankr"
+  ],
+  "ANT": [
+   "Aragon"
+  ],
+  "APE": [
+   "ApeCoin"
+  ],
+  "API3": [
+   "API3"
+  ],
+  "APR": [
+   "aPriori"
+  ],
+  "APT": [
+   "Aptos"
+  ],
+  "ARB": [
+   "Arbitrum"
+  ],
+  "ARKM": [
+   "Arkham"
+  ],
+  "ARPA": [
+   "ARPA"
+  ],
+  "ARX": [
+   "Arcium"
+  ],
+  "ASM": [
+   "Assemble Protocol"
+  ],
+  "AST": [
+   "AirSwap"
+  ],
+  "ASTER": [
+   "Aster"
+  ],
+  "ATA": [
+   "Automata Network"
+  ],
+  "ATH": [
+   "Aethir"
+  ],
+  "ATOM": [
+   "Cosmos"
+  ],
+  "AUCTION": [
+   "Bounce Token"
+  ],
+  "AUDD": [
+   "Australian Digital Dollar"
+  ],
+  "AUDIO": [
+   "Audius"
+  ],
+  "AURORA": [
+   "Aurora"
+  ],
+  "AVAX": [
+   "Avalanche"
+  ],
+  "AVNT": [
+   "Avantis"
+  ],
+  "AVT": [
+   "Aventus"
+  ],
+  "AWE": [
+   "Awe"
+  ],
+  "AXIS": [
+   "Axis Robotics"
+  ],
+  "AXL": [
+   "Axelar"
+  ],
+  "AXS": [
+   "Axie Infinity"
+  ],
+  "AZTEC": [
+   "Aztec"
+  ],
+  "B3": [
+   "B3 (Base)"
+  ],
+  "BADGER": [
+   "Badger DAO"
+  ],
+  "BAL": [
+   "Balancer"
+  ],
+  "BAND": [
+   "Band Protocol"
+  ],
+  "BARD": [
+   "Lombard"
+  ],
+  "BASECAT": [
+   "Basecat"
+  ],
+  "BASED1": [
+   "Based One"
+  ],
+  "BAT": [
+   "Basic Attention Token"
+  ],
+  "BCH": [
+   "Bitcoin Cash"
+  ],
+  "BEAM": [
+   "Beam"
+  ],
+  "BERA": [
+   "Berachain"
+  ],
+  "BICO": [
+   "Biconomy"
+  ],
+  "BIGTIME": [
+   "Big Time"
+  ],
+  "BILL": [
+   "Billions Network"
+  ],
+  "BIO": [
+   "Bio Protocol"
+  ],
+  "BIRB": [
+   "Moonbirds"
+  ],
+  "BIT": [
+   "BitDAO"
+  ],
+  "BLAST": [
+   "Blast"
+  ],
+  "BLEND": [
+   "Fluent"
+  ],
+  "BLUECHIP": [
+   "Blue Chip"
+  ],
+  "BLUR": [
+   "Blur"
+  ],
+  "BLZ": [
+   "Bluzelle"
+  ],
+  "BNB": [
+   "BNB"
+  ],
+  "BNKR": [
+   "BankrCoin"
+  ],
+  "BNT": [
+   "Bancor"
+  ],
+  "BOBA": [
+   "Boba Network"
+  ],
+  "BOBBOB": [
+   "Bob"
+  ],
+  "BOND": [
+   "BarnBridge"
+  ],
+  "BONK": [
+   "Bonk"
+  ],
+  "BREV": [
+   "Brevis"
+  ],
+  "BTC": [
+   "Bitcoin"
+  ],
+  "BTRST": [
+   "Braintrust"
+  ],
+  "BUSD": [
+   "Binance USD"
+  ],
+  "C98": [
+   "Coin98"
+  ],
+  "CAKE": [
+   "Pancakeswap"
+  ],
+  "CAP": [
+   "Cap"
+  ],
+  "CARD": [
+   "Collector Crypt"
+  ],
+  "CBETH": [
+   "Coinbase Wrapped Staked ETH"
+  ],
+  "CELR": [
+   "Celer Network"
+  ],
+  "CFG": [
+   "Centrifuge"
+  ],
+  "CGLD": [
+   "Celo"
+  ],
+  "CHECK": [
+   "Checkmate"
+  ],
+  "CHIP": [
+   "USD.AI"
+  ],
+  "CHZ": [
+   "Chiliz"
+  ],
+  "CLANKER": [
+   "Tokenbot"
+  ],
+  "CLV": [
+   "Clover Finance"
+  ],
+  "COMP": [
+   "Compound"
+  ],
+  "COOKIE": [
+   "Cookie Dao"
+  ],
+  "CORECHAIN": [
+   "Core"
+  ],
+  "COSMOSDYDX": [
+   "dYdX"
+  ],
+  "COTI": [
+   "COTI"
+  ],
+  "COVAL": [
+   "Circuits of Value"
+  ],
+  "COW": [
+   "Cow Protocol"
+  ],
+  "CP": [
+   "Cluster Protocol"
+  ],
+  "CRO": [
+   "Crypto.com Coin"
+  ],
+  "CRPT": [
+   "Crypterium"
+  ],
+  "CRV": [
+   "Curve DAO Token"
+  ],
+  "CT": [
+   "Concrete"
+  ],
+  "CTR": [
+   "Citrea"
+  ],
+  "CTSI": [
+   "Cartesi"
+  ],
+  "CTX": [
+   "Cryptex Finance"
+  ],
+  "CVC": [
+   "Civic"
+  ],
+  "CVX": [
+   "Convex Finance"
+  ],
+  "DAI": [
+   "Dai"
+  ],
+  "DAR": [
+   "Mines of Dalarnia"
+  ],
+  "DASH": [
+   "Dash"
+  ],
+  "DATA": [
+   "Data Network"
+  ],
+  "DBR": [
+   "Debridge"
+  ],
+  "DDX": [
+   "DerivaDAO"
+  ],
+  "DEEP": [
+   "Deepbook"
+  ],
+  "DEGEN": [
+   "Degen"
+  ],
+  "DESO": [
+   "Decentralized Social"
+  ],
+  "DEXT": [
+   "DEXTools"
+  ],
+  "DIA": [
+   "DIA"
+  ],
+  "DIEM": [
+   "Diem"
+  ],
+  "DIMO": [
+   "Dimo"
+  ],
+  "DNT": [
+   "district0x"
+  ],
+  "DOGE": [
+   "Dogecoin"
+  ],
+  "DOGINME": [
+   "Doginme"
+  ],
+  "DOLO": [
+   "Dolomite"
+  ],
+  "DOOD": [
+   "Doodles"
+  ],
+  "DOT": [
+   "Polkadot"
+  ],
+  "DRB": [
+   "Debtreliefbot"
+  ],
+  "DREP": [
+   "Drep"
+  ],
+  "DRIFT": [
+   "Drift Protocol"
+  ],
+  "DRV": [
+   "Derive"
+  ],
+  "DYP": [
+   "DeFi Yield Protocol"
+  ],
+  "EDGE": [
+   "Definitive"
+  ],
+  "EDGEX": [
+   "Edgex"
+  ],
+  "EGLD": [
+   "MultiversX"
+  ],
+  "EIGEN": [
+   "Eigenlayer"
+  ],
+  "ELA": [
+   "Elastos"
+  ],
+  "ELSA": [
+   "Elsa"
+  ],
+  "ENA": [
+   "Ethena"
+  ],
+  "ENJ": [
+   "Enjin Coin"
+  ],
+  "ENS": [
+   "Ethereum Name Service"
+  ],
+  "EOS": [
+   "EOS"
+  ],
+  "ERA": [
+   "Caldera"
+  ],
+  "ERN": [
+   "Ethernity Chain"
+  ],
+  "ESP": [
+   "Espresso"
+  ],
+  "ETC": [
+   "Ether Classic",
+   "Ethereum Classic"
+  ],
+  "ETH": [
+   "Ether",
+   "Ethereum"
+  ],
+  "ETHFI": [
+   "Ether.Fi"
+  ],
+  "EUL": [
+   "Euler"
+  ],
+  "EURC": [
+   "EURC"
+  ],
+  "FAI": [
+   "Freysa Ai"
+  ],
+  "FARM": [
+   "Harvest Finance"
+  ],
+  "FARTCOIN": [
+   "Fartcoin"
+  ],
+  "FET": [
+   "Fetch.ai"
+  ],
+  "FIDA": [
+   "Bonfida"
+  ],
+  "FIGHT": [
+   "Fight"
+  ],
+  "FIL": [
+   "Filecoin"
+  ],
+  "FIS": [
+   "Stafi"
+  ],
+  "FLOCK": [
+   "Flock"
+  ],
+  "FLOKI": [
+   "Floki"
+  ],
+  "FLOW": [
+   "Flow"
+  ],
+  "FLR": [
+   "Flare"
+  ],
+  "FLUID": [
+   "Fluid"
+  ],
+  "FORT": [
+   "Forta"
+  ],
+  "FORTH": [
+   "Ampleforth Governance Token"
+  ],
+  "FOX": [
+   "ShapeShift FOX Token"
+  ],
+  "FUN1": [
+   "Sport.Fun"
+  ],
+  "FX": [
+   "Function X"
+  ],
+  "G": [
+   "Gravity"
+  ],
+  "GAL": [
+   "Project Galaxy"
+  ],
+  "GALA": [
+   "Gala V1"
+  ],
+  "GEOD": [
+   "Geodnet"
+  ],
+  "GFI": [
+   "Goldfinch"
+  ],
+  "GHST": [
+   "Aavegotchi"
+  ],
+  "GIGA": [
+   "Gigachad"
+  ],
+  "GLM": [
+   "Golem Network"
+  ],
+  "GMT": [
+   "STEPN"
+  ],
+  "GNO": [
+   "Gnosis"
+  ],
+  "GNT": [
+   "Golem"
+  ],
+  "GODS": [
+   "Gods Unchained"
+  ],
+  "GRASS": [
+   "Grass"
+  ],
+  "GROVE": [
+   "Grove"
+  ],
+  "GRT": [
+   "The Graph"
+  ],
+  "GRVT": [
+   "Grvt"
+  ],
+  "GST": [
+   "Green Satoshi Token"
+  ],
+  "GTC": [
+   "Gitcoin"
+  ],
+  "GUSD": [
+   "Gemini Dollar"
+  ],
+  "GWEI": [
+   "Ethgas"
+  ],
+  "GYEN": [
+   "GYEN"
+  ],
+  "HBAR": [
+   "Hedera"
+  ],
+  "HFT": [
+   "Hashflow"
+  ],
+  "HIGH": [
+   "Highstreet"
+  ],
+  "HNT": [
+   "Helium"
+  ],
+  "HOME": [
+   "HOME"
+  ],
+  "HONEY": [
+   "Hivemapper"
+  ],
+  "HOPR": [
+   "Hopr Token"
+  ],
+  "HYPE": [
+   "Hyperliquid"
+  ],
+  "HYPER": [
+   "Hyperlane"
+  ],
+  "ICNT": [
+   "Impossible Cloud Network"
+  ],
+  "ICP": [
+   "Internet Computer"
+  ],
+  "IDEX": [
+   "IDEX"
+  ],
+  "ILV": [
+   "Illuvium"
+  ],
+  "IMU": [
+   "Immunefi"
+  ],
+  "IMX": [
+   "ImmutableX"
+  ],
+  "INDEX": [
+   "Index Cooperative"
+  ],
+  "INJ": [
+   "Injective Protocol"
+  ],
+  "INV": [
+   "Inverse Finance"
+  ],
+  "INX": [
+   "Infinex"
+  ],
+  "IO": [
+   "Io.Net"
+  ],
+  "IOTX": [
+   "IoTeX (ERC-20)"
+  ],
+  "IP": [
+   "Story"
+  ],
+  "IRYS": [
+   "Irys"
+  ],
+  "JASMY": [
+   "JasmyCoin"
+  ],
+  "JITOSOL": [
+   "Jito Staked Sol"
+  ],
+  "JTO": [
+   "Jito"
+  ],
+  "JUP": [
+   "Jupiter"
+  ],
+  "JUPITER": [
+   "Jupiter"
+  ],
+  "KAIO": [
+   "Kaio"
+  ],
+  "KAITO": [
+   "Kaito"
+  ],
+  "KARRAT": [
+   "Karrat"
+  ],
+  "KAS": [
+   "Kaspa"
+  ],
+  "KAT": [
+   "Katana"
+  ],
+  "KAVA": [
+   "Kava"
+  ],
+  "KEEP": [
+   "Keep Network"
+  ],
+  "KERNEL": [
+   "Kernel"
+  ],
+  "KEYCAT": [
+   "Keyboard Cat"
+  ],
+  "KITE": [
+   "Kite"
+  ],
+  "KMNO": [
+   "Kamino"
+  ],
+  "KNC": [
+   "Kyber Network"
+  ],
+  "KRL": [
+   "kryll"
+  ],
+  "KSM": [
+   "Kusama"
+  ],
+  "KTA": [
+   "Keeta"
+  ],
+  "L3": [
+   "Layer3"
+  ],
+  "LA": [
+   "Lagrange"
+  ],
+  "LAYER": [
+   "Solayer"
+  ],
+  "LCX": [
+   "LCX Token"
+  ],
+  "LDO": [
+   "Lido DAO"
+  ],
+  "LIGHTER": [
+   "Lighter"
+  ],
+  "LINEA": [
+   "Linea"
+  ],
+  "LINK": [
+   "Chainlink"
+  ],
+  "LIT": [
+   "Litentry"
+  ],
+  "LMTS": [
+   "Limitless"
+  ],
+  "LOKA": [
+   "League of Kingdoms Arena"
+  ],
+  "LOOM": [
+   "Loom Network"
+  ],
+  "LPT": [
+   "Livepeer"
+  ],
+  "LQTY": [
+   "Liquity"
+  ],
+  "LRC": [
+   "Loopring"
+  ],
+  "LRDS": [
+   "Blocklords"
+  ],
+  "LSETH": [
+   "Liquid Staked ETH"
+  ],
+  "LTC": [
+   "Litecoin"
+  ],
+  "MAGIC": [
+   "Magic"
+  ],
+  "MAMO": [
+   "Mamo"
+  ],
+  "MANA": [
+   "Decentraland"
+  ],
+  "MANTLE": [
+   "Mantle"
+  ],
+  "MASK": [
+   "Mask Network"
+  ],
+  "MATH": [
+   "MATH"
+  ],
+  "MATIC": [
+   "Polygon"
+  ],
+  "MCO2": [
+   "Moss Carbon Credit"
+  ],
+  "MDT": [
+   "Measurable Data Token"
+  ],
+  "ME": [
+   "Magic Eden"
+  ],
+  "MEDIA": [
+   "Media Network"
+  ],
+  "MEGA": [
+   "MegaETH"
+  ],
+  "MET": [
+   "Meteora"
+  ],
+  "META": [
+   "Metadao"
+  ],
+  "METIS": [
+   "MetisDAO"
+  ],
+  "MEZO": [
+   "Mezo"
+  ],
+  "MINA": [
+   "Mina"
+  ],
+  "MIR": [
+   "Mirror Protocol"
+  ],
+  "MKR": [
+   "Maker"
+  ],
+  "MLN": [
+   "Enzyme"
+  ],
+  "MNDE": [
+   "Marinade"
+  ],
+  "MNT": [
+   "Mantle"
+  ],
+  "MOBILE": [
+   "Helium Mobile"
+  ],
+  "MOG": [
+   "Mog Coin"
+  ],
+  "MON": [
+   "Monad"
+  ],
+  "MONA": [
+   "Monavale"
+  ],
+  "MOODENG": [
+   "Moo Deng"
+  ],
+  "MORPHO": [
+   "Morpho"
+  ],
+  "MOVE": [
+   "Movement"
+  ],
+  "MPL": [
+   "Maple"
+  ],
+  "MPLX": [
+   "Metaplex"
+  ],
+  "MSOL": [
+   "Marinade staked SOL"
+  ],
+  "MTL": [
+   "Metal"
+  ],
+  "MULTI": [
+   "Multichain"
+  ],
+  "MUSD": [
+   "mStable USD"
+  ],
+  "MUSE": [
+   "Muse Dao"
+  ],
+  "MXC": [
+   "MXC"
+  ],
+  "NCT": [
+   "Polyswarm"
+  ],
+  "NEAR": [
+   "Near Protocol"
+  ],
+  "NEON": [
+   "Neon"
+  ],
+  "NEST": [
+   "Nest Protocol"
+  ],
+  "NEWT": [
+   "Newton"
+  ],
+  "NEX": [
+   "Nexus"
+  ],
+  "NKN": [
+   "NKN"
+  ],
+  "NMR": [
+   "Numeraire"
+  ],
+  "NOICE": [
+   "Noice"
+  ],
+  "NOM": [
+   "Nomina"
+  ],
+  "NU": [
+   "NuCypher"
+  ],
+  "O": [
+   "O1.Exchange"
+  ],
+  "OCEAN": [
+   "Ocean Protocol"
+  ],
+  "OGN": [
+   "Origin Token"
+  ],
+  "OMG": [
+   "OMG Network"
+  ],
+  "OMNI": [
+   "Omni Network"
+  ],
+  "ONDO": [
+   "Ondo Finance"
+  ],
+  "ONED": [
+   "Oned"
+  ],
+  "OOKI": [
+   "Ooki Protocol"
+  ],
+  "OP": [
+   "Optimism"
+  ],
+  "OPG": [
+   "Opengradient"
+  ],
+  "OPN": [
+   "OPINION"
+  ],
+  "ORCA": [
+   "Orca"
+  ],
+  "ORN": [
+   "Orion Protocol"
+  ],
+  "OSMO": [
+   "Osmosis"
+  ],
+  "OUSD": [
+   "Openusd"
+  ],
+  "OXT": [
+   "Orchid"
+  ],
+  "PAX": [
+   "Paxos Standard"
+  ],
+  "PAXG": [
+   "PAX Gold"
+  ],
+  "PEARL": [
+   "Pearl"
+  ],
+  "PENDLE": [
+   "Pendle"
+  ],
+  "PENGU": [
+   "Pudgy Penguins"
+  ],
+  "PEPE": [
+   "Pepe"
+  ],
+  "PERP": [
+   "Perpetual Protocol"
+  ],
+  "PIRATE": [
+   "Pirate Nation"
+  ],
+  "PLA": [
+   "PlayDapp"
+  ],
+  "PLU": [
+   "Pluton"
+  ],
+  "PLUME": [
+   "Plume"
+  ],
+  "PNG": [
+   "Pangolin"
+  ],
+  "PNUT": [
+   "Peanut The Squirrel"
+  ],
+  "POL": [
+   "Polygon Ecosystem Token",
+   "Polygon"
+  ],
+  "POLS": [
+   "Polkastarter"
+  ],
+  "POLY": [
+   "Polymath Network"
+  ],
+  "POND": [
+   "Marlin"
+  ],
+  "PONS": [
+   "Pons"
+  ],
+  "POPCAT": [
+   "Popcat"
+  ],
+  "POWR": [
+   "Power Ledger"
+  ],
+  "PRCL": [
+   "Parcl"
+  ],
+  "PRIME": [
+   "Prime"
+  ],
+  "PRL": [
+   "Perle"
+  ],
+  "PRO": [
+   "Propy"
+  ],
+  "PROMPT": [
+   "Prompt"
+  ],
+  "PROS": [
+   "Pharos"
+  ],
+  "PROVE": [
+   "Succinct"
+  ],
+  "PRQ": [
+   "PARSIQ"
+  ],
+  "PUMP": [
+   "Pump.fun"
+  ],
+  "PUNDIX": [
+   "Pundi X"
+  ],
+  "PYR": [
+   "Vulcan Forged"
+  ],
+  "PYTH": [
+   "Pyth Network"
+  ],
+  "PYUSD": [
+   "Paypal Usd"
+  ],
+  "QI": [
+   "Benqi"
+  ],
+  "QNT": [
+   "Quant"
+  ],
+  "QSP": [
+   "Quantstamp"
+  ],
+  "QUICK": [
+   "QuickSwap"
+  ],
+  "RAD": [
+   "Radicle"
+  ],
+  "RAI": [
+   "Rai Reflex Index"
+  ],
+  "RARE": [
+   "SuperRare"
+  ],
+  "RARI": [
+   "Rarible"
+  ],
+  "RAVE": [
+   "Ravedao"
+  ],
+  "RAY": [
+   "Raydium"
+  ],
+  "RBN": [
+   "Ribbon Finance"
+  ],
+  "RE": [
+   "Re"
+  ],
+  "RECALL": [
+   "Recall Network"
+  ],
+  "RED": [
+   "Redstone"
+  ],
+  "REN": [
+   "Ren"
+  ],
+  "RENDER": [
+   "Render Network"
+  ],
+  "REP": [
+   "Augur"
+  ],
+  "REQ": [
+   "Request"
+  ],
+  "REZ": [
+   "Renzo"
+  ],
+  "RGT": [
+   "Rari Governance Token"
+  ],
+  "RITUAL": [
+   "Ritual"
+  ],
+  "RLC": [
+   "iExec RLC"
+  ],
+  "RLS": [
+   "Rayls"
+  ],
+  "RLUSD": [
+   "Ripple Usd"
+  ],
+  "RLY": [
+   "Rally"
+  ],
+  "RNBW": [
+   "Rainbow"
+  ],
+  "RNDR": [
+   "Render Token"
+  ],
+  "ROBO": [
+   "Robo Token"
+  ],
+  "RONIN": [
+   "Ronin"
+  ],
+  "ROSE": [
+   "Oasis Network"
+  ],
+  "RPL": [
+   "Rocket Pool"
+  ],
+  "RSC": [
+   "ResearchCoin"
+  ],
+  "RSR": [
+   "Reserve Rights"
+  ],
+  "S": [
+   "Sonic"
+  ],
+  "SAFE": [
+   "Safe"
+  ],
+  "SAND": [
+   "The Sandbox"
+  ],
+  "SAPIEN": [
+   "Sapien"
+  ],
+  "SD": [
+   "Stader"
+  ],
+  "SEAM": [
+   "Seamless"
+  ],
+  "SEI": [
+   "Sei"
+  ],
+  "SENT": [
+   "Sentient"
+  ],
+  "SHDW": [
+   "Shadow"
+  ],
+  "SHIB": [
+   "Shiba Inu"
+  ],
+  "SHPING": [
+   "Shping"
+  ],
+  "SIGN": [
+   "Sign"
+  ],
+  "SKL": [
+   "SKALE"
+  ],
+  "SKR": [
+   "Seeker"
+  ],
+  "SKY": [
+   "Sky"
+  ],
+  "SNT": [
+   "Status"
+  ],
+  "SNX": [
+   "Synthetix"
+  ],
+  "SOL": [
+   "Solana"
+  ],
+  "SPA": [
+   "Sperax"
+  ],
+  "SPELL": [
+   "Spell Token"
+  ],
+  "SPK": [
+   "Spark"
+  ],
+  "SPX": [
+   "Spx6900"
+  ],
+  "SQD": [
+   "Subsquid"
+  ],
+  "STABLE": [
+   "Stable"
+  ],
+  "STG": [
+   "Stargate Finance V1"
+  ],
+  "STORJ": [
+   "Storj"
+  ],
+  "STRK": [
+   "Starknet"
+  ],
+  "STX": [
+   "Stacks"
+  ],
+  "SUI": [
+   "Sui"
+  ],
+  "SUKU": [
+   "SUKU"
+  ],
+  "SUP": [
+   "Superfluid"
+  ],
+  "SUPER": [
+   "SuperVerse"
+  ],
+  "SUSHI": [
+   "SushiSwap"
+  ],
+  "SWELL": [
+   "Swell"
+  ],
+  "SWFTC": [
+   "SwftCoin"
+  ],
+  "SXT": [
+   "Space and Time"
+  ],
+  "SYLO": [
+   "Sylo"
+  ],
+  "SYN": [
+   "Synapse"
+  ],
+  "SYND": [
+   "Syndicate"
+  ],
+  "SYRUP": [
+   "Maple Finance"
+  ],
+  "T": [
+   "Threshold"
+  ],
+  "TAO": [
+   "Bittensor"
+  ],
+  "TBTC": [
+   "TBTC"
+  ],
+  "TGBP": [
+   "Tokenised Gbp"
+  ],
+  "THQ": [
+   "Theoriq"
+  ],
+  "TIA": [
+   "Celestia"
+  ],
+  "TIME": [
+   "Chrono.tech"
+  ],
+  "TNSR": [
+   "Tensor"
+  ],
+  "TON": [
+   "Toncoin"
+  ],
+  "TONE": [
+   "TE-FOOD"
+  ],
+  "TOSHI": [
+   "Toshi"
+  ],
+  "TOWNS": [
+   "Towns Protocol"
+  ],
+  "TRAC": [
+   "OriginTrail"
+  ],
+  "TRB": [
+   "Tellor"
+  ],
+  "TREE": [
+   "Treehouse"
+  ],
+  "TRIA": [
+   "Tria"
+  ],
+  "TRIBE": [
+   "Tribe"
+  ],
+  "TROLL": [
+   "Troll"
+  ],
+  "TRU": [
+   "TrueFi"
+  ],
+  "TRUMP": [
+   "Official Trump"
+  ],
+  "TRUST": [
+   "Intuition"
+  ],
+  "TRX": [
+   "Tron"
+  ],
+  "TURBO": [
+   "Turbo"
+  ],
+  "TVK": [
+   "The Virtua Kolect"
+  ],
+  "UMA": [
+   "UMA"
+  ],
+  "UNFI": [
+   "Unifi Protocol DAO"
+  ],
+  "UNI": [
+   "Uniswap"
+  ],
+  "UP": [
+   "Superform"
+  ],
+  "UPI": [
+   "Pawtocol"
+  ],
+  "USD1": [
+   "World Liberty Financial Usd"
+  ],
+  "USDC": [
+   "USDC"
+  ],
+  "USDF": [
+   "Usdf"
+  ],
+  "USDS": [
+   "USDS"
+  ],
+  "USDT": [
+   "Tether"
+  ],
+  "USELESS": [
+   "Useless Coin"
+  ],
+  "UST": [
+   "TerraClassicUSD"
+  ],
+  "VARA": [
+   "Vara"
+  ],
+  "VELO": [
+   "Velodrome Finance"
+  ],
+  "VET": [
+   "VeChain"
+  ],
+  "VGX": [
+   "Voyager Token"
+  ],
+  "VIRTUAL": [
+   "Virtuals Protocol"
+  ],
+  "VOXEL": [
+   "Voxies"
+  ],
+  "VTHO": [
+   "VeThor"
+  ],
+  "VVV": [
+   "Venice Token"
+  ],
+  "W": [
+   "Wormhole"
+  ],
+  "WAL": [
+   "Walrus"
+  ],
+  "WAMPL": [
+   "Wrapped Ampleforth"
+  ],
+  "WAXL": [
+   "Wrapped Axelar"
+  ],
+  "WBTC": [
+   "Wrapped Bitcoin"
+  ],
+  "WCFG": [
+   "Wrapped Centrifuge"
+  ],
+  "WCT": [
+   "Walletconnect Token"
+  ],
+  "WELL": [
+   "Moonwell"
+  ],
+  "WET": [
+   "Humidifi"
+  ],
+  "WHUF": [
+   "Ethos"
+  ],
+  "WIF": [
+   "Dogwifhat"
+  ],
+  "WLD": [
+   "Worldcoin"
+  ],
+  "WLFI": [
+   "World Liberty Financial"
+  ],
+  "WLUNA": [
+   "Wrapped Luna Classic"
+  ],
+  "WMTX": [
+   "World Mobile Token"
+  ],
+  "WRON": [
+   "Wrapped Ronin"
+  ],
+  "XAN": [
+   "Anoma"
+  ],
+  "XCN": [
+   "Onyxcoin"
+  ],
+  "XLM": [
+   "Stellar"
+  ],
+  "XMON": [
+   "XMON"
+  ],
+  "XMR": [
+   "Monero"
+  ],
+  "XPL": [
+   "Plasma"
+  ],
+  "XRP": [
+   "XRP"
+  ],
+  "XSGD": [
+   "XSGD"
+  ],
+  "XTZ": [
+   "Tezos"
+  ],
+  "XYO": [
+   "XYO"
+  ],
+  "YB": [
+   "Yield Basis"
+  ],
+  "YFI": [
+   "yearn.finance"
+  ],
+  "YFII": [
+   "DFI.Money"
+  ],
+  "ZAMA": [
+   "Zama"
+  ],
+  "ZEC": [
+   "Zcash"
+  ],
+  "ZEN": [
+   "Horizen"
+  ],
+  "ZETA": [
+   "Zetachain"
+  ],
+  "ZETACHAIN": [
+   "ZetaChain"
+  ],
+  "ZK": [
+   "zkSync"
+  ],
+  "ZKC": [
+   "Boundless"
+  ],
+  "ZKP": [
+   "Zkpass"
+  ],
+  "ZORA": [
+   "Zora"
+  ],
+  "ZRO": [
+   "Layerzero"
+  ],
+  "ZRX": [
+   "0x"
+  ]
+ }
+}

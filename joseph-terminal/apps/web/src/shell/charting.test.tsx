@@ -37,9 +37,9 @@ import {DrawingStyleBar} from './drawing-style-bar';
 import {groupTools} from './drawing-toolbar';
 import {
   IndicatorSettingsDialog,
-  collectInputs,
   studyFields,
 } from './indicator-settings-dialog';
+import {collectInputs} from './study-inputs';
 import {useStudyRuns} from './python-studies';
 import {useStore} from './react-bindings';
 import {RuntimeProvider} from './runtime-context';

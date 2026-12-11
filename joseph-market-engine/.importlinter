@@ -94,10 +94,23 @@ source_modules =
     joseph.scripts
     joseph.signals
     joseph.alerts
+    joseph.watchlists
     joseph.workspaces
 forbidden_modules =
     joseph.api
     joseph.bootstrap
+
+[importlinter:contract:watchlists-standalone]
+name = Watchlists depend only on the shared domain and the platform
+type = forbidden
+source_modules =
+    joseph.watchlists
+forbidden_modules =
+    joseph.market_data
+    joseph.scripts
+    joseph.signals
+    joseph.alerts
+    joseph.mcp
 
 [importlinter:contract:workspaces-service-pure]
 name = The workspace set service never imports storage or web frameworks

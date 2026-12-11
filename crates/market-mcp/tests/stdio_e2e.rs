@@ -47,7 +47,7 @@ async fn stdio_server_serves_a_full_session() {
     let tools = wire.call("tools/list", json!({})).await;
     assert_eq!(
         tools["result"]["tools"].as_array().expect("tools").len(),
-        73
+        81
     );
 
     let venues = wire.tool("market_get_venues", json!({})).await;

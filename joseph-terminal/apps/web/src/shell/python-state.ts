@@ -18,12 +18,17 @@ import {
 } from '@joseph/contracts';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
 import type {TerminalRuntime} from '../composition/runtime';
+import {DemoOwnedScripts} from './demo-owned-scripts';
+import type {OwnedScriptsClient} from './owned-scripts';
 import {ownedStudy} from './study-catalog';
 
 /** Runtime-local authoring state; private sources never enter shared workspaces. */
 export interface PythonState {
-  /** Fixed-origin authenticated managed-script client. */
-  client: PythonClient;
+  /**
+   * Fixed-origin authenticated managed-script client; in DEMO mode the
+   * in-memory DEMO store, which keeps Pine scripts for the session.
+   */
+  client: OwnedScriptsClient;
   /** Latest owned catalog or null before loading. */
   catalog: WritableStore<PythonCatalog | null>;
   /** Source selected for editing by the legend or library. */
@@ -52,10 +57,12 @@ export function pythonState(runtime: TerminalRuntime): PythonState {
   let state = states.get(runtime);
   if (!state) {
     state = {
-      client: new PythonClient({
-        baseUrl: runtime.config.marketApiUrl ?? '',
-        getToken: runtime.sessionTokens.provider('market'),
-      }),
+      client: runtime.config.demo
+        ? new DemoOwnedScripts()
+        : new PythonClient({
+            baseUrl: runtime.config.marketApiUrl ?? '',
+            getToken: runtime.sessionTokens.provider('market'),
+          }),
       catalog: createStore<PythonCatalog | null>(null),
       editing: createStore<ScriptVersion | null>(null),
       results: createStore<Readonly<Record<string, ScriptResult>>>({}),
@@ -69,7 +76,9 @@ export function pythonState(runtime: TerminalRuntime): PythonState {
 /**
  * Attaches an owned visual script's immutable version to a chart as a
  * study. An earlier study of the same script is updated to the version
- * and keeps its visibility, colors and the input values the user set.
+ * and keeps its visibility, colors and the input values the user set. A
+ * new study whose script has `confirm` inputs (Pine `confirm = true`)
+ * opens its settings at once, so they are confirmed before it is used.
  * @param runtime Workspace-owning terminal runtime.
  * @param chart Current chart state.
  * @param script Owned immutable indicator, strategy or alert version.
@@ -95,6 +104,15 @@ export function attachPython(
         }
       : study,
   });
+  const confirm = Object.values(script.inputs ?? {}).some(
+    spec => spec?.confirm === true
+  );
+  if (!existing && confirm) {
+    runtime.indicatorSettings.set({
+      chartId: chart.chart_id,
+      studyId: study.study_id,
+    });
+  }
 }
 
 /**

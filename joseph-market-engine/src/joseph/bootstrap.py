@@ -48,6 +48,7 @@ from joseph.api.routers import script_jobs as script_jobs_router
 from joseph.api.routers import scripts as scripts_router
 from joseph.api.routers import signals as signals_router
 from joseph.api.routers import strategy_activations as activations_router
+from joseph.api.routers import watchlists as watchlists_router
 from joseph.api.routers import workspaces as workspaces_router
 from joseph.domain import clock as clock_lib
 from joseph.domain import events
@@ -102,6 +103,7 @@ from joseph.scripts import runner as script_runner
 from joseph.scripts import service as script_service
 from joseph.signals.adapters import sql as signals_sql
 from joseph.signals.app import service as signal_service
+from joseph.watchlists import service as watchlist_service
 from joseph.workspaces import service as workspace_service
 from joseph.workspaces import sql as workspace_sql
 
@@ -931,6 +933,12 @@ def create_application(
             activations_router.build_router(activations, deps.get_principal)
         )
         routers = signal_routers(built.signal_stack) + routers
+    watchlists = watchlist_service.WatchlistService(
+        built.engine, built.clock.now_ms
+    )
+    routers.append(
+        watchlists_router.build_router(watchlists, deps.get_principal)
+    )
     terminal = terminal_control.TerminalHub(
         built.authenticator, built.settings.cors_origins
     )
@@ -947,6 +955,7 @@ def create_application(
     app = api_app.create_app(built, routers)
     app.state.python_scripts = scripts
     app.state.terminal_hub = terminal
+    app.state.watchlists = watchlists
     if built.signal_stack is not None:
         app.state.script_jobs = jobs
         app.state.strategy_activations = activations

@@ -13,6 +13,7 @@ import {
   HttpExecutionClient,
   HttpMarketDataClient,
   HttpStrategyClient,
+  HttpWatchlistsClient,
   HttpWorkspaceSetClient,
   PythonClient,
   WebSocketStreamClient,
@@ -30,8 +31,10 @@ import {
   DemoStrategyClient,
   DemoStudyClient,
   DemoUserStream,
+  DemoWatchlistsClient,
   DemoWorkspaceSetClient,
   demoLastPrice,
+  type DemoWatchlistStorage,
 } from '@joseph/mock-provider';
 import type {TerminalConfig} from './env';
 import {historyFirst} from './history-first';
@@ -99,6 +102,19 @@ export function demoMark(instrumentId: string): string | null {
   return demoLastPrice(spec, Date.now()).price.toString();
 }
 
+/**
+ * Returns the browser's local storage for the DEMO watchlists, or null
+ * where it is unavailable (server rendering, blocked site data).
+ * @return Storage or null.
+ */
+export function demoWatchlistStorage(): DemoWatchlistStorage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 /** URL query parameter that opts the DEMO into the LIVE arming rehearsal. */
 export const DEMO_LIVE_REHEARSAL_PARAM = 'demo-live-rehearsal';
 
@@ -148,6 +164,7 @@ export function buildClients(
         userStream: new DemoUserStream(execution, strategy),
         scripts: new DemoScriptsClient({market}),
         studies: gate.studies(new DemoStudyClient(market)),
+        watchlists: new DemoWatchlistsClient({storage: demoWatchlistStorage()}),
         demo: true,
       },
       capabilities: [
@@ -198,6 +215,10 @@ export function buildClients(
       studies: gate.studies(
         new PythonClient({baseUrl: marketBase, getToken: token})
       ),
+      watchlists: new HttpWatchlistsClient({
+        baseUrl: marketBase,
+        getToken: token,
+      }),
       demo: false,
     },
     capabilities,

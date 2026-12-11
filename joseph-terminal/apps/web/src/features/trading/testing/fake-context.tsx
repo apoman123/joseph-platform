@@ -24,6 +24,7 @@ import {
   DemoStrategyClient,
   DemoStudyClient,
   DemoUserStream,
+  DemoWatchlistsClient,
 } from '@joseph/mock-provider';
 import {
   SessionCalendarCache,
@@ -215,6 +216,7 @@ export function createFakeContext(
     userStream: new DemoUserStream(broker, strategy),
     scripts: new DemoScriptsClient({market: new DemoMarketDataClient()}),
     studies: new DemoStudyClient(market),
+    watchlists: new DemoWatchlistsClient(),
     demo: true,
     ...options.clients,
   };

@@ -39,10 +39,11 @@ function diagnostic(fields: Partial<ScriptDiagnostic>): ScriptDiagnostic {
  * @param range Offsets.
  * @param range.from Start offset.
  * @param range.to End offset.
+ * @param doc Document, the three-line one by default.
  * @return The covered text.
  */
-function covered(range: {from: number; to: number}): string {
-  return DOC.sliceString(range.from, range.to);
+function covered(range: {from: number; to: number}, doc = DOC): string {
+  return doc.sliceString(range.from, range.to);
 }
 
 describe('diagnosticRange', () => {
@@ -61,6 +62,10 @@ describe('diagnosticRange', () => {
     expect(
       covered(diagnosticRange(DOC, diagnostic({line: 3, column: 1})))
     ).toBe('    return a + bé');
+    const pine = Text.of(['x = ta.smaa(close, 3)']);
+    expect(
+      covered(diagnosticRange(pine, diagnostic({line: 1, column: 5})), pine)
+    ).toBe('ta.smaa');
   });
 
   it('counts columns in characters', () => {

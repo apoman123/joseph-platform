@@ -86,6 +86,7 @@ _SCHEMA_MODULES = (
     "joseph.market_data.adapters.trade_archive_sql",
     "joseph.signals.adapters.sql",
     "joseph.alerts.adapters.sql",
+    "joseph.watchlists.service",
     "joseph.workspaces.sql",
 )
 

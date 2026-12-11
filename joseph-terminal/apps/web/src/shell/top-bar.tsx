@@ -148,6 +148,7 @@ export function TopBar(): ReactElement {
       ) : (
         <InstrumentSelector
           instrumentId={chart.instrument_id}
+          searchCommand
           onSelect={instrumentId =>
             // Over the overview the active tab may be a heatmap, so open a
             // chart of the symbol (as a heatmap tile does) instead.

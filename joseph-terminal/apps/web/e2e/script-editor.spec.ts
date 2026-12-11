@@ -8,9 +8,9 @@
  * @fileoverview The script editor's code view in the DEMO build: typing,
  * highlighting, auto-indent, comment toggling, completion, the outline,
  * Pine tabs, and the keys staying inside the editor (the save key does not
- * reach the browser, global hotkeys do not fire). Saving, running and the
- * engine's error marks need the Market service; the full-stack suite
- * covers them.
+ * reach the browser, global hotkeys do not fire). Saving and running Python
+ * and the engine's error marks need the Market service; the full-stack
+ * suite covers them. `pine-editor.spec.ts` covers Pine authoring.
  */
 
 import {expect, test, type Locator, type Page} from '@playwright/test';
@@ -119,7 +119,10 @@ test('Pine tabs highlight, indent and complete the built-ins', async ({
   page,
 }) => {
   const {editor} = await openEditor(page);
-  await editor.getByRole('button', {name: 'New Pine script'}).click();
+  await editor
+    .getByRole('combobox', {name: 'New script language'})
+    .selectOption('pine');
+  await editor.getByRole('button', {name: 'New indicator'}).click();
   const tabs = editor.getByRole('tablist', {name: 'Open scripts'});
   await expect(tabs.getByRole('tab')).toHaveCount(2);
   await expect(
@@ -128,9 +131,6 @@ test('Pine tabs highlight, indent and complete the built-ins', async ({
   const code = editor.getByRole('textbox', {name: 'Pine source'});
   await expect(code).toContainText('indicator("My Pine indicator"');
   await expect(editor.getByTestId('pine-note')).toBeVisible();
-  await expect(
-    editor.getByRole('button', {name: 'Save version'})
-  ).toBeDisabled();
   const builtin = code.locator('span', {hasText: /^ta\.sma$/}).first();
   await expect(builtin).toBeVisible();
   await replaceText(page, code, 'double(x) =>\nx * 2');
@@ -140,7 +140,7 @@ test('Pine tabs highlight, indent and complete the built-ins', async ({
   await page.keyboard.press('End');
   await page.keyboard.type('\nta.cross');
   await expect(page.locator('.cm-tooltip-autocomplete')).toContainText(
-    'ta.crossover'
+    'crossover'
   );
   await expect(
     editor.getByRole('status', {name: 'Editor status'})

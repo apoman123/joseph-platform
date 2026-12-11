@@ -44,11 +44,13 @@ Run from the repository root::
 from __future__ import annotations
 
 import argparse
+import itertools
 import decimal
 import json
 import pathlib
 import sys
 from typing import Any
+from unittest import mock
 
 import httpx
 import respx
@@ -66,6 +68,7 @@ from joseph.market_data.app import service
 from joseph.platform import config
 from joseph.scripts import runner
 from joseph.scripts import worker
+from joseph.watchlists import service as watchlist_service
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VENUE = ROOT / "joseph-market-engine" / "fixtures" / "venues" / "binance"
@@ -86,8 +89,33 @@ INSTRUMENT_CASES = [
     {"venue": "nowhere"},
     {"market_type": "swap"},
     {"venue": "okx"},
+    {"q": "binance:"},
+    {"q": "BINANCE:perp:eth"},
+    {"q": "okx:btc"},
+    {"q": "bitcoin"},
+    {"q": "etherium"},
+    {"q": "usdt eth"},
+    {"q": "btc", "prefer": "binance:perp:ETHUSDT, binance:perp:BTCUSDT"},
+    {"q": "", "prefer": "binance:perp:SOLUSDT"},
 ]
 """Query cases of ``/v1/instruments``."""
+
+SNAPSHOTS_CASES = [
+    {
+        "instrument_ids": (
+            "binance:perp:BTCUSDT,binance:perp:ETHUSDT,binance:perp:BTCUSDT"
+        )
+    },
+    {"instrument_ids": "BTCUSDT, okx:spot:BTC-USDT,binance:perp:NOPEUSDT"},
+    {},
+    {"instrument_ids": " , "},
+    {
+        "instrument_ids": ",".join(
+            f"binance:perp:C{index}USDT" for index in range(51)
+        )
+    },
+]
+"""Query cases of ``/v1/market/snapshots``."""
 
 SNAPSHOT_CASES = [
     {"instrument_id": "binance:perp:BTCUSDT"},
@@ -1029,6 +1057,182 @@ def _strip(value: Any) -> Any:
     return value
 
 
+_WL = "wl_000000000000000"
+"""Prefix of the pinned watchlist ids (``wl_0000000000000001``, ...)."""
+
+_BTC = "mock:perp:BTCUSD"
+_ETH = "mock:perp:ETHUSD"
+_SOL = "mock:perp:SOLUSD"
+
+WATCHLIST_CASES: list[tuple[str, str, str | None, Any]] = [
+    ("GET", "/v1/watchlists", _OWNER, None),
+    ("GET", "/v1/watchlists", None, None),
+    ("POST", "/v1/watchlists", _OWNER, {"name": "  Majors "}),
+    (
+        "POST",
+        "/v1/watchlists",
+        _OWNER,
+        {
+            "name": "Sectioned",
+            "sections": [
+                {"instrument_ids": [_BTC]},
+                {"section_id": "alts", "title": " Alts ", "collapsed": True},
+                {"title": "Later", "instrument_ids": [_SOL]},
+            ],
+        },
+    ),
+    ("GET", f"/v1/watchlists/{_WL}1", _OWNER, None),
+    ("GET", f"/v1/watchlists/{_WL}1", _OTHER, None),
+    ("GET", f"/v1/watchlists/{_WL}9", _OWNER, None),
+    ("POST", f"/v1/watchlists/{_WL}1/items", _OWNER, {"instrument_id": _BTC}),
+    ("POST", f"/v1/watchlists/{_WL}1/items", _OWNER, {"instrument_id": _BTC}),
+    (
+        "POST",
+        f"/v1/watchlists/{_WL}2/items",
+        _OWNER,
+        {"instrument_id": _ETH, "section_id": "alts"},
+    ),
+    (
+        "POST",
+        f"/v1/watchlists/{_WL}2/items",
+        _OWNER,
+        {"instrument_id": _ETH, "section_id": "nope"},
+    ),
+    ("POST", f"/v1/watchlists/{_WL}2/items", _OWNER, {"instrument_id": "BTC"}),
+    ("POST", f"/v1/watchlists/{_WL}9/items", _OWNER, {"instrument_id": _BTC}),
+    ("PUT", f"/v1/watchlists/{_WL}1", _OWNER, {"name": "Core"}),
+    ("PUT", f"/v1/watchlists/{_WL}1", _OWNER, {"name": "X", "revision": 1}),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {
+            "name": "Core",
+            "revision": 3,
+            "sections": [
+                {"section_id": "s2", "instrument_ids": [_ETH]},
+                {"title": "Coins", "instrument_ids": [_BTC]},
+            ],
+        },
+    ),
+    ("PUT", f"/v1/watchlists/{_WL}1", _OWNER, {"name": "   "}),
+    ("PUT", f"/v1/watchlists/{_WL}1", _OWNER, {"name": "L", "sections": []}),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {"name": "L", "sections": [{"section_id": "bad id"}]},
+    ),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {"name": "L", "sections": [{"section_id": "a"}, {"section_id": "a"}]},
+    ),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {"name": "L", "sections": [{"title": "t" * 65}]},
+    ),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {"name": "L", "sections": [{}, {"title": " "}]},
+    ),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {"name": "L", "sections": [{"instrument_ids": [_BTC, "x:y:z"]}]},
+    ),
+    (
+        "PUT",
+        f"/v1/watchlists/{_WL}1",
+        _OWNER,
+        {
+            "name": "L",
+            "sections": [
+                {"instrument_ids": [_BTC]},
+                {"title": "Dup", "instrument_ids": [_BTC]},
+            ],
+        },
+    ),
+    (
+        "DELETE",
+        f"/v1/watchlists/{_WL}1/items?instrument_id={_BTC}",
+        _OWNER,
+        None,
+    ),
+    (
+        "DELETE",
+        f"/v1/watchlists/{_WL}1/items?instrument_id={_BTC}",
+        _OWNER,
+        None,
+    ),
+    ("GET", "/v1/watchlists", _OWNER, None),
+    ("GET", "/v1/watchlists", _OTHER, None),
+    ("DELETE", f"/v1/watchlists/{_WL}2", _OTHER, None),
+    ("DELETE", f"/v1/watchlists/{_WL}2", _OWNER, None),
+    ("DELETE", f"/v1/watchlists/{_WL}2", _OWNER, None),
+    ("GET", "/v1/watchlists", _OWNER, None),
+]
+"""Watchlist requests in order: method, path, token and JSON body."""
+
+
+def build_watchlists() -> dict[str, object]:
+    """Records the watchlist API with pinned ids and a fixed clock.
+
+    Returns:
+        ``{"now_ms", "tokens", "cases"}``.
+    """
+    tokens = f"{_OWNER}:tenant-a:user-a,{_OTHER}:tenant-b:user-b"
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": "mock",
+            "JOSEPH_DEMO_ONLY": "true",
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+            "JOSEPH_STRATEGY_ACTIVATIONS_ENABLED": "false",
+            "JOSEPH_SCRIPT_RUNTIME": "disabled",
+            "JOSEPH_SCRIPT_PLUGIN_PACKAGES": "none",
+            "JOSEPH_DEV_TOKENS": tokens,
+        }
+    )
+    now_ms = DEMO_CLOCKS["in_session"]
+    numbers = itertools.count(1)
+    cases = []
+    with mock.patch.object(
+        watchlist_service,
+        "new_watchlist_id",
+        lambda: f"{_WL}{next(numbers)}",
+    ):
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(now_ms)
+        )
+        app = bootstrap.create_application(container)
+        with testclient.TestClient(app) as client:
+            for method, path, token, body in WATCHLIST_CASES:
+                headers = {} if token is None else {"Authorization": f"Bearer {token}"}
+                response = client.request(
+                    method, path, headers=headers, json=body
+                )
+                recorded: dict[str, object] = {"status": response.status_code}
+                if response.content:
+                    recorded["body"] = _strip(response.json())
+                cases.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "token": token,
+                        "request": body,
+                        **recorded,
+                    }
+                )
+    return {"now_ms": now_ms, "tokens": tokens, "cases": cases}
+
+
 def build_scripts() -> dict[str, object]:
     """Records the scripts API on the DEMO venue in the XNYS session.
 
@@ -1382,6 +1586,9 @@ def build() -> dict[str, object]:
                 "snapshot-cases.json": _cases(
                     client, "/v1/market/snapshot", SNAPSHOT_CASES
                 ),
+                "snapshots-cases.json": _cases(
+                    client, "/v1/market/snapshots", SNAPSHOTS_CASES
+                ),
                 "candles-error-cases.json": _cases(
                     client, "/v1/candles", CANDLE_CASES
                 ),
@@ -1392,6 +1599,7 @@ def build() -> dict[str, object]:
     documents["candle-batch-split.json"] = _batch_roundtrip()
     documents["demo-venue.json"] = build_demo()
     documents["scripts-cases.json"] = build_scripts()
+    documents["watchlists-cases.json"] = build_watchlists()
     documents["script-replies.json"] = build_script_replies()
     documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {
