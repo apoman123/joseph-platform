@@ -176,9 +176,7 @@ const LINE: ToolPlugin = {
       y: transform.priceToY(Number(anchor.price)) ?? 0,
     }));
     if (!a || !b) return null;
-    return distanceToSegment(point, a, b) <= tolerance
-      ? {part: 'body'}
-      : null;
+    return distanceToSegment(point, a, b) <= tolerance ? {part: 'body'} : null;
   },
 };
 

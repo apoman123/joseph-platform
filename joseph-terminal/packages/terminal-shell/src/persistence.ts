@@ -271,6 +271,21 @@ function readWorkspaceValue(
 }
 
 /**
+ * Validates one stored workspace document of any schema version, migrating
+ * older ones, without the share link size limit (browser and server storage
+ * have their own quotas).
+ * @param value Parsed JSON.
+ * @param nowMs Current time (UTC epoch ms) for migrations.
+ * @return Parse result with an actionable error.
+ */
+export function readWorkspaceDocument(
+  value: unknown,
+  nowMs: number
+): WorkspaceParseResult {
+  return readWorkspaceValue(value, nowMs, Number.POSITIVE_INFINITY);
+}
+
+/**
  * Parses size-bounded workspace JSON for share links and legacy callers,
  * migrating legacy versions. Export files with drawings go through
  * `parseWorkspaceFile`.

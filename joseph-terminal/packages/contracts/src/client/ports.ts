@@ -67,6 +67,8 @@ import type {
   Timeframe,
   Venue,
   VenueStatusList,
+  WorkspaceSet,
+  WorkspaceSetRecord,
 } from '../generated/contracts';
 import type {ExchangeCalendarId} from '../sessions';
 
@@ -606,4 +608,23 @@ export interface BackendClients {
   studies: StudyClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
+}
+
+/**
+ * Per-user storage of the Terminal's workspace set on the Market engine
+ * (`/v1/terminal/workspaces`). The engine keeps the set as sent; the
+ * Terminal validates and migrates what it reads back.
+ */
+export interface WorkspaceSetClient {
+  /**
+   * Reads the caller's saved set.
+   * @return The record; `workspace_set` is null before the first save.
+   */
+  load(): Promise<WorkspaceSetRecord>;
+  /**
+   * Saves the caller's set, replacing the stored one.
+   * @param set Workspace set.
+   * @return The stored record with its new revision.
+   */
+  save(set: WorkspaceSet): Promise<WorkspaceSetRecord>;
 }

@@ -91,6 +91,13 @@ kbd {
   overflow: clip;
 }
 
+/* The main window has the workspace row above the top bar. */
+.terminal--workspaces {
+  grid-template-rows:
+    var(--workspace-bar-height) var(--header-height) minmax(0, 1fr)
+    var(--statusbar-height);
+}
+
 /* The side panel spans both rows; the bottom panel sits under the toolbar
    and the charts. */
 .terminal__body {
@@ -294,7 +301,9 @@ kbd {
   left: 0;
   position: absolute;
   top: calc(100% + 6px);
-  z-index: 50;
+  /* Above the chart library's pane separators (z-index 50), which share
+     the root stacking context with the top bar's menus. */
+  z-index: 60;
 }
 
 .popover__panel--right {
@@ -2293,4 +2302,153 @@ kbd {
 
 .drawbar__favorite-row > .drawbar__option {
   flex: 1;
+}
+
+/* Workspace row above the top bar: tabs in a sideways-scrolling grid whose
+   close buttons and rename field share the tabs' cells. */
+.workspace-bar {
+  align-items: stretch;
+  background: var(--abyss);
+  border-bottom: 1px solid var(--fathom);
+  display: flex;
+  min-width: 0;
+}
+
+.workspace-bar__scroll {
+  display: grid;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace-bar__list {
+  display: contents;
+}
+
+.workspace-bar__tab {
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--fathom-soft);
+  color: var(--haze);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  height: calc(var(--workspace-bar-height) - 1px);
+  max-width: 220px;
+  overflow: hidden;
+  padding: 0 30px 0 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-bar__tab:hover {
+  background: var(--swell);
+  color: var(--chalk);
+}
+
+.workspace-bar__tab--active {
+  background: var(--hull);
+  box-shadow: inset 0 2px var(--info);
+  color: var(--chalk);
+}
+
+.workspace-bar__tab--drop {
+  box-shadow: inset 2px 0 var(--info);
+}
+
+.workspace-bar__close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--haze);
+  cursor: pointer;
+  display: flex;
+  height: 22px;
+  justify-content: center;
+  margin-right: 4px;
+  place-self: center end;
+  width: 22px;
+}
+
+.workspace-bar__close:hover {
+  background: var(--swell-strong);
+  color: var(--chalk);
+}
+
+.workspace-bar__close:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.workspace-bar__rename {
+  align-self: center;
+  margin: 0 4px;
+  min-width: 120px;
+  z-index: 1;
+}
+
+.workspace-bar__add {
+  align-self: center;
+  flex-shrink: 0;
+  margin: 0 4px;
+}
+
+.workspace-bar__menu {
+  position: fixed;
+  z-index: 130;
+}
+
+/* Interval prompt: typing a number on the chart. */
+.interval-prompt__backdrop {
+  align-items: flex-start;
+  background: rgb(0 0 0 / 35%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding-top: 18vh;
+  position: fixed;
+  z-index: 120;
+}
+
+.interval-prompt {
+  background: var(--hull);
+  border: 1px solid var(--fathom);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-float);
+  display: grid;
+  max-width: 92vw;
+  padding: var(--space-4);
+  width: 300px;
+}
+
+.interval-prompt form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.interval-prompt__hint {
+  color: var(--haze);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
+/* Quick measure read-out, under the pane header while a measure shows. */
+.pane__measure {
+  background: var(--hull);
+  border: 1px solid var(--info);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  font-size: var(--text-sm);
+  grid-row: 3;
+  margin: 6px 0 0;
+  padding: 2px 8px;
+  place-self: start center;
+  pointer-events: none;
+  position: relative;
+  z-index: 3;
+}
+
+.pane__measure[data-direction='down'] {
+  border-color: var(--ask);
 }

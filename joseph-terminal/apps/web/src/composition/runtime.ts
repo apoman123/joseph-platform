@@ -57,25 +57,33 @@ import {
   EMPTY_DETACH_STATE,
   TemplateRepository,
   WorkspaceRepository,
+  WorkspaceSetRepository,
   activeChart,
+  activeWorkspace,
   createAutosaver,
   createDefaultWorkspace,
+  createWorkspaceSet,
   keymapCommandBindings,
   resolveKeymap,
   sanitizeKeymapOverrides,
   workspaceReducer,
+  workspaceSetReducer,
   type DetachState,
   type DetachedPaneRef,
+  type KeymapEnvironment,
   type KeymapOverrides,
   type PaletteState,
   type ReplayState,
   type WorkspaceAction,
+  type WorkspaceSetAction,
+  type WorkspaceSetState,
 } from '@joseph/terminal-shell';
 import type {WebFeature, WebView} from '../shell/react-bindings';
 import {buildClients} from './clients';
 import {detectDesktopBridge, type DesktopBridge} from './desktop-bridge';
 import {readConfig, type TerminalConfig} from './env';
 import {createSessionTokens, type SessionTokens} from './session-tokens';
+import {createWorkspaceSync, type WorkspaceSync} from './workspace-sync';
 
 /** Contract major version shipped by this build. */
 export const CONTRACT_VERSION = 1;
@@ -85,6 +93,14 @@ export const KEYMAP_SETTINGS_ID = 'shell.keyboard';
 
 /** Settings version of the keyboard shortcut overrides. */
 export const KEYMAP_SETTINGS_VERSION = 1;
+
+/**
+ * Namespace of the drawings repository. Drawings belong to the instrument,
+ * not to a workspace: every workspace charting it shows them. It is the id
+ * of the single workspace saved before workspace sets, so drawings made
+ * then stay in place.
+ */
+export const DRAWING_NAMESPACE = 'default';
 
 /** Toast message. */
 export interface Toast {
@@ -258,7 +274,7 @@ export interface TerminalRuntime {
   capabilities: WritableStore<CapabilitySet>;
   /** Browser storage (safe when blocked). */
   storage: KeyValueStorage;
-  /** Workspace document. */
+  /** Workspace document: the shown workspace of `workspaces`. */
   workspace: ReadableStore<WorkspaceDocument>;
   /**
    * Applies a workspace action (a pop-out also forwards it to the main
@@ -266,6 +282,30 @@ export interface TerminalRuntime {
    * @param action Action to apply.
    */
   dispatch(action: WorkspaceAction): void;
+  /**
+   * The workspace tabs above the top bar (in a pop-out, only its own
+   * workspace). Only the shown one has charts on screen.
+   */
+  workspaces: ReadableStore<WorkspaceSetState>;
+  /**
+   * Changes the workspace tabs (main window only). Before another
+   * workspace shows, pop-outs come back to this window, replays end, the
+   * armed tool and the maximized chart are dropped.
+   * @param action Set action.
+   */
+  dispatchWorkspaces(action: WorkspaceSetAction): void;
+  /** Saves the workspace set in the browser and on the Market engine. */
+  workspaceSync: WorkspaceSync;
+  /** Namespace of the drawings repository (`DRAWING_NAMESPACE`). */
+  drawingNamespace: string;
+  /** Chart shown alone in the grid (Alt+Enter), or null for the layout. */
+  maximized: WritableStore<string | null>;
+  /** Text of the open interval prompt (type a number), or null. */
+  intervalPrompt: WritableStore<string | null>;
+  /** Whether the indicator library is open (`/`). */
+  indicatorLibrary: WritableStore<boolean>;
+  /** How keymap defaults resolve in this window (desktop or browser). */
+  keymapEnv: KeymapEnvironment;
   /** Selected trading account id, or null before one is chosen. */
   account: WritableStore<string | null>;
   /** Selected order mode. LIVE is never the default. */
@@ -425,23 +465,41 @@ export function createRuntime(
     market.getSessions?.bind(market) ?? null
   );
   const repository = new WorkspaceRepository(storage);
-  // Workspace writes are debounced by 400 ms.
+  // Workspace writes are debounced by 400 ms. The shown workspace is also
+  // saved on its own, where a pop-out reads it.
   const autosaver = createAutosaver(repository, 400);
+  const setRepository = new WorkspaceSetRepository(
+    storage,
+    repository,
+    workspaceId
+  );
   const defaultInstrument: InstrumentId = config.demo
     ? 'mock:perp:BTCUSD'
     : 'binance:perp:BTCUSDT';
   const now = Date.now();
-  const workspace = createStore<WorkspaceDocument>(
-    pin(
-      repository.load(workspaceId, now) ??
-        createDefaultWorkspace({
-          workspaceId,
-          instrumentId: defaultInstrument,
-          timeframe: '5m',
-          nowMs: now,
-        })
-    )
-  );
+  // The main window shows the saved set (adopting the single workspace
+  // saved before sets); a pop-out reads its own workspace.
+  const stored = role === 'main' ? setRepository.load(now) : null;
+  const initial =
+    (stored ? activeWorkspace(stored.set) : null) ??
+    repository.load(workspaceId, now) ??
+    createDefaultWorkspace({
+      workspaceId,
+      instrumentId: defaultInstrument,
+      timeframe: '5m',
+      nowMs: now,
+    });
+  const workspace = createStore<WorkspaceDocument>(pin(initial));
+  const workspaceSet = createStore<WorkspaceSetState>({
+    set: stored?.set ?? createWorkspaceSet(initial, now),
+    closed: [],
+  });
+  // The shown workspace's changes go into the set.
+  workspace.subscribe(doc => {
+    workspaceSet.update(state =>
+      workspaceSetReducer(state, {type: 'update', workspace: doc}, Date.now())
+    );
+  });
   const account = createStore<string | null>(null);
   const orderMode = createStore<OrderMode>('PAPER');
   const replay = createStore<Readonly<Record<string, ReplayState>>>({});
@@ -482,6 +540,60 @@ export function createRuntime(
     workspace.set(pin(next));
     if (next !== before) options.onAction?.(action);
   };
+  const maximized = createStore<string | null>(null);
+  const intervalPrompt = createStore<string | null>(null);
+  const indicatorLibrary = createStore(false);
+  /**
+   * Leaves the shown workspace: its pop-outs come back (their chart ids
+   * mean nothing in another workspace), replays end, and the armed tool,
+   * maximized chart and prompts go.
+   */
+  const leaveWorkspace = () => {
+    const windows = runtime.windows.get();
+    for (const pane of runtime.detached.get().panes) {
+      windows?.redock(pane.key);
+    }
+    replay.set({});
+    runtime.drawing.activeTool.set(null);
+    for (const controller of runtime.drawing.controllers.values()) {
+      controller.setTool(null);
+    }
+    maximized.set(null);
+    intervalPrompt.set(null);
+    indicatorLibrary.set(false);
+    autosaver.flush();
+  };
+  const dispatchWorkspaces = (action: WorkspaceSetAction) => {
+    if (role !== 'main') return;
+    const nowMs = Date.now();
+    const before = workspaceSet.get();
+    let next = workspaceSetReducer(before, action, nowMs);
+    if (next === before) return;
+    if (
+      activeWorkspace(next.set).workspace_id !== workspace.get().workspace_id
+    ) {
+      // Docking pop-outs changes the workspace being left: apply the
+      // action to the set as it is afterwards.
+      leaveWorkspace();
+      next = workspaceSetReducer(workspaceSet.get(), action, nowMs);
+    }
+    const shown = activeWorkspace(next.set);
+    workspaceSet.set(next);
+    workspace.set(shown);
+    // A pop-out opened right away reads the shown workspace from storage.
+    autosaver.flush();
+  };
+  const workspaceSync = createWorkspaceSync({
+    client: role === 'main' ? bundle.workspaces : null,
+    repository: setRepository,
+    initial: stored ?? {revision: 0, dirty: true},
+    current: () => workspaceSet.get().set,
+    adopt: set => void dispatchWorkspaces({type: 'replace', set}),
+    onError: message => void notifier.notify(message, 'warning'),
+  });
+  if (role === 'main') {
+    workspaceSet.subscribe(() => void workspaceSync.changed());
+  }
   const commands = createCommandRegistry();
   const hotkeys = createHotkeyRegistry(commands);
   const keymapSettings = createSettingsStore(
@@ -492,8 +604,14 @@ export function createRuntime(
   const keymap = createStore<KeymapOverrides>(
     sanitizeKeymapOverrides(keymapSettings.read<unknown>({}))
   );
+  const keymapEnv: KeymapEnvironment = {
+    keepsBrowserReservedKeys:
+      desktop?.info.keeps_browser_reserved_keys === true,
+  };
   const applyKeymap = (overrides: KeymapOverrides) =>
-    void hotkeys.setKeymap(keymapCommandBindings(resolveKeymap(overrides)));
+    void hotkeys.setKeymap(
+      keymapCommandBindings(resolveKeymap(overrides, undefined, keymapEnv))
+    );
   applyKeymap(keymap.get());
   keymap.subscribe(overrides => {
     applyKeymap(overrides);
@@ -519,6 +637,14 @@ export function createRuntime(
     storage,
     workspace,
     dispatch,
+    workspaces: workspaceSet,
+    dispatchWorkspaces,
+    workspaceSync,
+    drawingNamespace: DRAWING_NAMESPACE,
+    maximized,
+    intervalPrompt,
+    indicatorLibrary,
+    keymapEnv,
     account,
     orderMode,
     selection,
@@ -559,7 +685,9 @@ export function createRuntime(
     windows: createStore<WindowActions | null>(null),
     adoptWorkspace: doc => void workspace.set(pin(doc)),
     flush: () => {
-      if (role === 'main') autosaver.flush();
+      if (role !== 'main') return;
+      autosaver.flush();
+      void workspaceSync.flush();
     },
   };
   runtime.dataWindow.subscribe(

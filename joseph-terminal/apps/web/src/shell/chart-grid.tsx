@@ -168,17 +168,19 @@ function ChartSlot({
 export function ChartGrid(): ReactElement {
   const runtime = useRuntime();
   const workspace = useStore(runtime.workspace);
-  const charts = visibleCharts(workspace);
+  const maximizedId = useStore(runtime.maximized);
+  const layoutCharts = visibleCharts(workspace);
+  // Alt+Enter shows the active chart alone; the other panes unmount.
+  const maximized = layoutCharts.find(c => c.chart_id === maximizedId);
+  const charts = maximized ? [maximized] : layoutCharts;
+  const layout = maximized ? '1' : workspace.layout;
   const gridRef = useRef<HTMLDivElement>(null);
   // Saved sizes are untrusted; `gridSizesFor` validates them and falls back
   // to equal tracks.
   const savedSizes = (
     workspace.panels as Record<string, unknown> | undefined
   )?.[GRID_PANEL_KEY] as Record<string, unknown> | undefined;
-  const committed = gridSizesFor(
-    workspace.layout,
-    savedSizes?.[workspace.layout]
-  );
+  const committed = gridSizesFor(layout, savedSizes?.[layout]);
   // Sizes while a splitter moves; the workspace is written once on commit.
   const [dragging, setDragging] = useState<GridSizes | null>(null);
   const draggingRef = useRef<GridSizes | null>(null);
@@ -187,7 +189,7 @@ export function ChartGrid(): ReactElement {
     runtime.dispatch({
       type: 'setPanel',
       featureId: GRID_PANEL_KEY,
-      state: {...(savedSizes ?? {}), [workspace.layout]: next},
+      state: {...(savedSizes ?? {}), [layout]: next},
     });
     setDragging(null);
   };
@@ -237,12 +239,13 @@ export function ChartGrid(): ReactElement {
   return (
     <div
       ref={gridRef}
-      className={`chart-grid chart-grid--${workspace.layout}`}
+      className={`chart-grid chart-grid--${layout}`}
       id="chart-tab-panel"
       role="tabpanel"
       aria-labelledby={`chart-tab-${workspace.active_chart_id}`}
       data-testid="chart-grid"
       data-layout={workspace.layout}
+      data-maximized={maximized ? maximized.chart_id : undefined}
       style={{
         gridTemplateColumns: tracksToTemplate(sizes.cols),
         gridTemplateRows: tracksToTemplate(sizes.rows),

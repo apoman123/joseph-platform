@@ -772,6 +772,79 @@
           }
         }
       }
+    },
+    "WorkspaceSet": {
+      "title": "WorkspaceSet",
+      "description": "A user's workspaces: the tabs above the Terminal's top bar, in display order, each its own WorkspaceDocument (charts, grid layout, sync, panel state). Saved per user by the Market engine (`PUT /v1/terminal/workspaces`) and per browser.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "active_workspace_id",
+        "workspaces",
+        "updated_at_ms"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "active_workspace_id": {
+          "type": "string",
+          "description": "Workspace shown; the only one whose charts load."
+        },
+        "workspaces": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/WorkspaceDocument"
+          },
+          "description": "Workspaces in tab order; ids are unique."
+        },
+        "updated_at_ms": {
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        }
+      }
+    },
+    "WorkspaceSetRecord": {
+      "title": "WorkspaceSetRecord",
+      "description": "The caller's saved workspace set as the Market engine returns it (`GET`/`PUT /v1/terminal/workspaces`). The engine stores the set without reading the workspace documents; the Terminal validates and migrates them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspace_set",
+        "revision",
+        "updated_at_ms"
+      ],
+      "properties": {
+        "workspace_set": {
+          "description": "Saved set (normally a WorkspaceSet), or null before the first save.",
+          "oneOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of saves; 0 before the first."
+        },
+        "updated_at_ms": {
+          "description": "Server time of the last save (UTC epoch ms), or null.",
+          "oneOf": [
+            {
+              "$ref": "common.schema.json#/$defs/TimestampMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   }
 }

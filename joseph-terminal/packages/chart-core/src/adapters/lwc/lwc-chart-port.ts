@@ -1609,7 +1609,10 @@ export class LwcChartPort implements ChartPort {
     const scale = this.chart?.timeScale();
     const range = scale?.getVisibleLogicalRange();
     if (!scale || !range || !Number.isFinite(bars) || bars === 0) return;
-    scale.setVisibleLogicalRange({from: range.from + bars, to: range.to + bars});
+    scale.setVisibleLogicalRange({
+      from: range.from + bars,
+      to: range.to + bars,
+    });
   }
 
   /**

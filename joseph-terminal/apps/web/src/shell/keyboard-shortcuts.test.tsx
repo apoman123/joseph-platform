@@ -94,29 +94,27 @@ afterEach(() => {
 });
 
 describe('keyboard shortcut settings', () => {
-  it('lists all 73 actions by category, marking those not available', async () => {
+  it('lists all 76 actions by category, every one available', async () => {
     const runtime = await startRuntime();
     runtime.keyboardSettings.set(true);
     const dialog = openSettings(runtime);
     const listed = [...dialog.querySelectorAll('[data-action-id]')].map(
       element => element.getAttribute('data-action-id')
     );
-    expect(listed).toHaveLength(73);
+    expect(listed).toHaveLength(76);
     expect(listed).toEqual(DEFAULT_KEYMAP.actions.map(a => a.id));
     for (const category of DEFAULT_KEYMAP.categories) {
       expect(
         within(dialog).getByRole('heading', {name: category.title})
       ).toBeInTheDocument();
     }
-    expect(within(row('alert.create')).getByText('Unavailable')).toBeVisible();
-    expect(within(row('chart.scale.log')).queryByText('Unavailable')).toBe(
-      null
-    );
+    expect(within(dialog).queryByText('Unavailable')).toBe(null);
     expect(
       within(row('alert.create')).getByRole('button', {
         name: /^Change shortcut/,
       })
-    ).toBeDisabled();
+    ).toBeEnabled();
+    expect(within(row('drawing.tool.xabcd')).getByText('None')).toBeVisible();
     expect(
       within(row('drawing.tool.trendline')).getByText('Alt+T')
     ).toBeVisible();
@@ -249,7 +247,9 @@ describe('saved shortcut overrides', () => {
       'future.action': 'Alt F9',
       'drawing.tool.ray': 'Alt F3',
     });
-    expect(first.hotkeys.bindings().get('alt+f3')).toBe('drawing.tool.ray');
+    expect(first.hotkeys.bindings().get('alt+f3')).toBe(
+      'drawing.tool.reference.ray'
+    );
     first.keymap.update(current => ({...current, 'chart.scale.log': 'Alt X'}));
     first.registry.deactivateAll();
     const second = await startRuntime();
@@ -266,7 +266,7 @@ describe('saved shortcut overrides', () => {
     const runtime = await startRuntime();
     expect(runtime.keymap.get()).toEqual({});
     expect(runtime.hotkeys.bindings().get('alt+t')).toBe(
-      'drawing.tool.trendline'
+      'drawing.tool.reference.trend-line'
     );
   });
 });

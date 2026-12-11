@@ -4804,3 +4804,44 @@ export interface WorkspaceExport {
    */
   drawings: WorkspaceExportDrawings[];
 }
+/**
+ * A user's workspaces: the tabs above the Terminal's top bar, in display order, each its own WorkspaceDocument (charts, grid layout, sync, panel state). Saved per user by the Market engine (`PUT /v1/terminal/workspaces`) and per browser.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WorkspaceSet".
+ */
+export interface WorkspaceSet {
+  schema_version: 1;
+  /**
+   * Workspace shown; the only one whose charts load.
+   */
+  active_workspace_id: string;
+  /**
+   * Workspaces in tab order; ids are unique.
+   *
+   * @minItems 1
+   * @maxItems 50
+   */
+  workspaces: [WorkspaceDocument, ...WorkspaceDocument[]];
+  updated_at_ms: TimestampMs;
+}
+/**
+ * The caller's saved workspace set as the Market engine returns it (`GET`/`PUT /v1/terminal/workspaces`). The engine stores the set without reading the workspace documents; the Terminal validates and migrates them.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "WorkspaceSetRecord".
+ */
+export interface WorkspaceSetRecord {
+  /**
+   * Saved set (normally a WorkspaceSet), or null before the first save.
+   */
+  workspace_set: {} | null;
+  /**
+   * Number of saves; 0 before the first.
+   */
+  revision: number;
+  /**
+   * Server time of the last save (UTC epoch ms), or null.
+   */
+  updated_at_ms: TimestampMs | null;
+}

@@ -91,7 +91,10 @@ describe('keymap contract', () => {
       'drawing.tool.elliott-correction',
       'drawing.tool.elliott-triangle',
     ]) {
-      expect(action(id)).toMatchObject({category: 'drawing-tools', chord: null});
+      expect(action(id)).toMatchObject({
+        category: 'drawing-tools',
+        chord: null,
+      });
     }
     expect(action('drawing.tool.trendline')).toMatchObject({
       title: 'Trend line',

@@ -10,7 +10,12 @@
  * toolbar, chart grid, docks and status bar.
  *
  * Keyboard: one window-level `keydown` listener hands every key to the
- * hotkey registry; keys it handles do not reach the browser's defaults.
+ * hotkey registry, then to the chart's contextual keys (arrows, `/`,
+ * digits); keys they handle do not reach the browser's defaults.
+ *
+ * Workspaces: the row above the top bar lists them; only the shown one's
+ * charts mount (the chart area is keyed by its id), and pop-outs link to
+ * it.
  */
 
 'use client';
@@ -39,17 +44,20 @@ import {
 import {installDesktopImporter} from '../features/shell/workspace-files';
 import {ChartGrid} from './chart-grid';
 import {ChartTabs} from './chart-tabs';
+import {chartKeyCommand} from './chart-keys';
 import {CommandPalette, StatusBar, Toasts} from './chrome';
 import {DetachedBanner} from './detached';
 import {DrawingToolbar} from './drawing-toolbar';
 import {Heatmap} from './heatmap/heatmap-view';
 import {IndicatorSettingsDialog} from './indicator-settings-dialog';
+import {IntervalPrompt} from './interval-prompt';
 import {KeyboardShortcutsDialog} from './keyboard-shortcuts';
 import {ids} from './ids';
 import {useStore} from './react-bindings';
 import {RuntimeProvider} from './runtime-context';
 import {SlotBoundary, SlotTabs} from './slot-host';
 import {TopBar} from './top-bar';
+import {WorkspaceTabs} from './workspace-tabs';
 
 /**
  * Applies a shared workspace from `#ws=` in the URL, if present. The hash
@@ -90,6 +98,7 @@ export function TerminalApp(): ReactElement {
   const [runtime] = useState(() => createRuntime(composeFeatures));
   const theme = useStore(runtime.theme);
   const workspace = useStore(runtime.workspace);
+  const workspaceId = workspace.workspace_id;
   const statuses = useStore(runtime.registry.status);
   // A saved open overview stays hidden while its feature is turned off.
   const overview =
@@ -132,17 +141,32 @@ export function TerminalApp(): ReactElement {
     const onKey = (event: KeyboardEvent) => {
       if (runtime.hotkeys.handle(event)) {
         event.preventDefault();
+        return;
+      }
+      if (event.defaultPrevented) return;
+      const chartKey = chartKeyCommand(event);
+      if (
+        chartKey &&
+        runtime.commands.list().some(c => c.id === chartKey.command)
+      ) {
+        event.preventDefault();
+        void runtime.commands
+          .execute(chartKey.command, chartKey.args)
+          .catch(() => undefined);
       }
     };
     // Save pending (debounced) workspace changes before the page goes away.
     const onUnload = () => void runtime.flush();
     window.addEventListener('keydown', onKey);
     window.addEventListener('beforeunload', onUnload);
+    // The workspaces saved for this user on the Market engine.
+    void runtime.workspaceSync.start();
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onUnload);
       removeImporter?.();
       runtime.flush();
+      runtime.workspaceSync.dispose();
     };
   }, [runtime]);
 
@@ -152,6 +176,8 @@ export function TerminalApp(): ReactElement {
 
   // Detachable panes: pop-out windows linked over BroadcastChannel. They
   // keep running across a reload of this window and reconnect by themselves.
+  // Each workspace has its own channel; switching workspaces docks the
+  // pop-outs first (`dispatchWorkspaces`) and relinks.
   useEffect(() => {
     const controller = startMainDetach(runtime, {
       port: broadcastChannelPort(POPOUT_CHANNEL),
@@ -169,21 +195,24 @@ export function TerminalApp(): ReactElement {
       runtime.windows.set(null);
       controller.dispose();
     };
-  }, [runtime]);
+  }, [runtime, workspaceId]);
 
   return (
     <RuntimeProvider runtime={runtime}>
       <div
-        className="terminal"
+        className="terminal terminal--workspaces"
         data-demo={runtime.clients.demo}
         data-ready={ready}
       >
+        <WorkspaceTabs />
         <TopBar />
         <div className="terminal__body" data-market-overview={overview}>
           <DrawingToolbar />
           <main
+            key={workspaceId}
             className="terminal__charts"
             aria-label="Charts"
+            data-workspace={workspaceId}
             inert={overview}
           >
             <ChartTabs />
@@ -217,6 +246,7 @@ export function TerminalApp(): ReactElement {
         <StatusBar />
         <CommandPalette />
         <IndicatorSettingsDialog />
+        <IntervalPrompt />
         <KeyboardShortcutsDialog />
         <Toasts />
       </div>

@@ -274,8 +274,13 @@ export function paintMeasure(
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  lines.forEach((line, i) =>
-    ctx.fillText(line, boxLeft + boxWidth / 2, boxTop + 5 + i * lineHeight)
+  lines.forEach(
+    (line, i) =>
+      void ctx.fillText(
+        line,
+        boxLeft + boxWidth / 2,
+        boxTop + 5 + i * lineHeight
+      )
   );
   ctx.restore();
 }
