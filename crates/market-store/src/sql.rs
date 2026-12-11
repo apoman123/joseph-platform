@@ -250,7 +250,6 @@ mod tests {
     /// and that migrating twice applies every migration once.
     #[tokio::test]
     async fn migrates_an_in_memory_database_twice() {
-        let latest = migrations::CATALOG.latest();
         let store = SqlStore::connect("sqlite://").await.unwrap();
         let latest = crate::MIGRATIONS.latest();
         let first = store.migrate().await.unwrap();
