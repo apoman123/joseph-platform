@@ -119,6 +119,23 @@ performance checks, and a cutover and rollback rehearsal.
 | Rust chart and three-market overview | The standalone fixture page uses Rust/Wasm for candles and treemap geometry. The real Terminal uses Rust/Wasm treemap geometry through an opt-in build flag. Market serves the existing S&P 500 board and the new tenant-entitled Binance and NIFTY 500 datasets. Live NIFTY and S&P 500 entitlement evidence, shared chart and watchlist prices, and same-data visual parity against Opentern remain open. [Terminal browser tests](../../joseph-terminal/apps/web/e2e/heatmap.spec.ts) · [Market tests](../../joseph-market-engine/tests/integration/api/test_heatmap_api.py) |
 | Docker system test and exit path | The isolated Compose rehearsal verified healthy services, Terminal's Wasm assets and live candles through the Rust helper. Stopping the helper and recreating Market from the base Compose file restored the native Python feed. Builds of both Terminal profiles verified that only the enabled profile packages the generated Wasm. The full production cutover and rollback rehearsal remains open. [Run and verify](RUST_WORKSPACE.md) |
 
+## Verification on 2026-12-12
+
+The overnight merge round brought the four WIP branches (chart-settings,
+sdk-strategies, drawing-editing and chart-alerts) into `main` in order,
+each merged with a fresh `main` and re-verified before the next began.
+The table records the merged `main` at `7bbdaee`. The round also raised
+the batch-studies timing bound to three seconds (`003e4ca`) and recorded
+the orjson advisory ignores (`5b8a64a`).
+
+| Check | Result |
+| --- | --- |
+| Rust | `cargo fmt`, and `cargo clippy --workspace --all-targets -D warnings` on 1.94.1 and stable, clean. The workspace suite on 1.94.1 passes 1,930 tests, 0 failed, 85 ignored across 172 targets. |
+| Python | The Market and Execution suites pass (exit 0). The OpenAPI, contract, golden and MCP catalog checks are current, with 92 MCP tools. |
+| Cross-service | 77 of 77 system tests for each Market × Execution mix (rust/rust, python/python, rust/python, python/rust) on PostgreSQL. |
+| Terminal | `pnpm typecheck`, `pnpm lint` with `--max-warnings=0`, `pnpm arch:check` and `pnpm format:check` are clean. The Playwright e2e passes 104 tests. The Vitest suite passes 1,640 tests: 1,634 under the parallel load and the 6 timing-sensitive ones on an isolated rerun. |
+| Leaks | gitleaks reports no leaks in the history. |
+
 ## Verification on 2026-12-07
 
 | Check | Result |
