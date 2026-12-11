@@ -520,10 +520,12 @@ export function useStudyRuns(
         ...all,
         [studyKey(chartId, row.study_id)]: result,
       }));
-      issues.update(all => {
-        const {[studyKey(chartId, row.study_id)]: _fixed, ...rest} = all;
-        return rest;
-      });
+      if (issues.get()[studyKey(chartId, row.study_id)]) {
+        issues.update(all => {
+          const {[studyKey(chartId, row.study_id)]: _fixed, ...rest} = all;
+          return rest;
+        });
+      }
       const study = latest.current.get(row.study_id);
       if (!study) return;
       // The new drawing replaces the old one in place before the next
