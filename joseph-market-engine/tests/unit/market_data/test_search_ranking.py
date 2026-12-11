@@ -85,9 +85,9 @@ def test_goldens_match_the_ranking() -> None:
             prefer=case.get("prefer", []),
             limit=case.get("limit", 500),
         )
-        assert [rows[i].instrument_id for i in result.indices] == case[
-            "ids"
-        ], case["q"]
+        assert [rows[i].instrument_id for i in result.indices] == case["ids"], (
+            case["q"]
+        )
         assert result.highlights == case["highlights"], case["q"]
 
 
@@ -196,9 +196,7 @@ def test_highlights_map_back_to_the_original_text() -> None:
             asset_class="EQUITY",
         ),
     ]
-    assert search.highlight(rows[0], "btcusdt") == {
-        "display_symbol": [[0, 8]]
-    }
+    assert search.highlight(rows[0], "btcusdt") == {"display_symbol": [[0, 8]]}
     assert search.highlight(rows[0], "usdt btc") == {
         "display_symbol": [[0, 3], [4, 8]]
     }
@@ -225,7 +223,9 @@ def test_folding_and_edits() -> None:
     assert search.parse_query("Binance : perp : btc") == search.Query(
         "binance", "perp", "btc"
     )
-    assert search.parse_query("xyz:tsla") == search.Query(None, None, "xyz:tsla")
+    assert search.parse_query("xyz:tsla") == search.Query(
+        None, None, "xyz:tsla"
+    )
 
 
 def test_coin_table_is_bundled() -> None:

@@ -67,7 +67,12 @@ def test_lifecycle_is_contract_valid(
     assert created["name"] == "Majors"
     assert created["revision"] == 1
     assert created["sections"] == [
-        {"section_id": "s1", "title": "", "collapsed": False, "instrument_ids": []}
+        {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": False,
+            "instrument_ids": [],
+        }
     ]
     wid = created["watchlist_id"]
     added = demo_client.post(
@@ -89,14 +94,22 @@ def test_lifecycle_is_contract_valid(
             "revision": 2,
             "sections": [
                 {"instrument_ids": [_ETH]},
-                {"title": " Alts ", "collapsed": True, "instrument_ids": [_BTC]},
+                {
+                    "title": " Alts ",
+                    "collapsed": True,
+                    "instrument_ids": [_BTC],
+                },
                 {"section_id": "s1x", "title": "Later"},
             ],
         },
         headers=_auth(token),
     ).json()
     contract_validate("watchlist.schema.json", "Watchlist", replaced)
-    assert [s["section_id"] for s in replaced["sections"]] == ["s1", "s2", "s1x"]
+    assert [s["section_id"] for s in replaced["sections"]] == [
+        "s1",
+        "s2",
+        "s1x",
+    ]
     assert replaced["sections"][1]["title"] == "Alts"
     assert replaced["revision"] == 3
     into = demo_client.post(
@@ -173,7 +186,10 @@ def test_lists_belong_to_their_tenant_and_user(
         (
             {
                 "name": "L",
-                "sections": [{"section_id": "a"}, {"section_id": "a", "title": "B"}],
+                "sections": [
+                    {"section_id": "a"},
+                    {"section_id": "a", "title": "B"},
+                ],
             },
             "section id a is used twice",
         ),
@@ -183,7 +199,8 @@ def test_lists_belong_to_their_tenant_and_user(
         ),
         (
             {"name": "L", "sections": [{}, {"title": "  "}]},
-            "sections[1].title is empty; only the first section may be untitled",
+            "sections[1].title is empty; only the first section may be "
+            "untitled",
         ),
         (
             {"name": "L", "sections": [{"instrument_ids": [_BTC, "BTCUSDT"]}]},
