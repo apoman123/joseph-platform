@@ -12,6 +12,7 @@
  */
 
 export type * from './chart-port';
+export * from './appearance';
 export type * from './overlay-model';
 export * from './overlay-painter';
 export * from './price-tags';

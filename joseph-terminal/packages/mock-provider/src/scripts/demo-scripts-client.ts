@@ -27,6 +27,7 @@ import type {
   ScanInput,
   ScanJob,
   ScriptsClient,
+  ScriptVersion,
   Signal,
 } from '@joseph/contracts';
 import {demoInstrument} from '../market';
@@ -65,6 +66,11 @@ export interface DemoScriptsOptions {
   market: DemoScriptsMarket;
   /** Injectable clock (UTC ms). */
   now?: () => number;
+  /**
+   * Saved DEMO versions `list` returns (such as the DEMO Pine study of
+   * the screener); none by default.
+   */
+  owned?: readonly ScriptVersion[];
 }
 
 /** Message for owned scripts, which only the engine can run. */
@@ -138,7 +144,7 @@ export class DemoScriptsClient implements ScriptsClient {
    * Creates the client.
    * @param options DEMO market source and clock.
    */
-  constructor(options: DemoScriptsOptions) {
+  constructor(private readonly options: DemoScriptsOptions) {
     this.market = options.market;
     this.now = options.now ?? (() => Date.now());
   }
@@ -156,11 +162,15 @@ export class DemoScriptsClient implements ScriptsClient {
   }
 
   /**
-   * Lists owned scripts: none in DEMO.
-   * @return Empty catalog with the runtime disabled.
+   * Lists owned scripts: only the DEMO versions it was given.
+   * @return Those versions, with the Python runtime disabled.
    */
   async list(): Promise<PythonCatalog> {
-    return {scripts: [], runtime_enabled: false, next_offset: null};
+    return {
+      scripts: [...(this.options.owned ?? [])],
+      runtime_enabled: false,
+      next_offset: null,
+    };
   }
 
   /**

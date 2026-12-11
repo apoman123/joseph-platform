@@ -15,6 +15,7 @@
 import {
   NUMBERED_WORKSPACES,
   activeChart,
+  resolveChartSettings,
   activeWorkspace,
   visibleCharts,
 } from '@joseph/terminal-shell';
@@ -166,10 +167,17 @@ export function chartKeysFeature(runtime: TerminalRuntime): WebFeature {
           id: 'chart.scale.auto',
           title: 'Toggle automatic price scale',
           run: () => {
-            const chart = port();
-            if (!chart) return;
-            const on = !chart.autoScale();
-            chart.setAutoScale(on);
+            // Saved in the chart's settings, so the price-scale toggles and
+            // the next visit agree.
+            const chart = activeChart(runtime.workspace.get());
+            const on = !resolveChartSettings(chart.settings).scales.auto;
+            runtime.dispatch({
+              type: 'patchChartSettings',
+              chartId: chart.chart_id,
+              patch: {
+                scales: on ? {auto: true, lock_ratio: false} : {auto: false},
+              },
+            });
             ctx.notifier.notify(
               on ? 'Auto scale on' : 'Auto scale off',
               'info'

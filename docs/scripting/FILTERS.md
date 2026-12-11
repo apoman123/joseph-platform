@@ -12,6 +12,7 @@ stock) and lists the matches. Read the [overview](README.md) first.
 - [Using history](#using-history)
 - [Missing data](#missing-data)
 - [Running a scan](#running-a-scan)
+- [Filters in the screener](#filters-in-the-screener)
 - [Checklist](#checklist)
 
 ## Minimal filter
@@ -109,14 +110,20 @@ rest of the scan continues.
 
 In the terminal, open **Screener**:
 
-1. Choose the venue, market type, bar timeframe (for filters that use
-   history) and the maximum number of symbols.
-2. Add conditions: built-in filters with their inputs, or your own Filter
-   scripts. All conditions must match (AND).
-3. **Scan**. Progress is shown and the scan can be cancelled; partial results
-   stay. Results list real snapshot columns; clicking a row opens the chart.
-   Unavailable instruments are listed separately with their reasons.
-4. Save the setup as a preset.
+1. Choose the universe (a watchlist, a preset list or a venue) and the
+   maximum number of symbols.
+2. **Add column** and search for a filter (built-in or your own): its
+   column is 1 where it matches, with its inputs and the timeframe of the
+   bars it reads.
+3. Add a filter on that column, such as *equal 1*. Filters on other
+   columns (price, performance, indicators) combine with AND.
+4. **Scan**. Progress is shown and the scan can be cancelled; partial
+   results stay. Clicking a row opens the chart. Unavailable instruments
+   are listed separately with their reasons, and *Retry failed* evaluates
+   them again.
+5. Save the setup.
+
+See [Filters in the screener](#filters-in-the-screener).
 
 Built-in filters:
 
@@ -153,6 +160,24 @@ matters when `max_symbols` is smaller than the market.
 Scans run as background work, so they never delay chart loading. Built-in
 and plugin filters run in the market engine; your own filters need the
 isolated runtime.
+
+## Filters in the screener
+
+The [Screener](../SCREENER.md) (`POST /v1/screens`) goes further than a
+scan: it lists price, change, volume and 1W to 1Y performance for every
+instrument of a watchlist, a preset list or a venue, adds up to 15 value
+columns (any built-in indicator, your studies, a Pine study's plots and
+alert conditions) and filters on any column: above, below, between,
+against another column, or crossed above or below within the last bars,
+optionally on closed bars only.
+
+A Filter script is a column there too: its value is `1` when `matches`
+returns `True`, `0` when it returns `False`, and missing when it raises
+`joseph_script.Unavailable`. It reads the snapshot (with the order book
+when it declares `METRICS = ("order_book",)`) and the closed bars of the
+column's timeframe, so a filter such as *Liquidity qualification* can
+sit next to indicator columns and be filtered with `equal 1`. Any other
+exception is that instrument's error in the screen.
 
 ## Checklist
 

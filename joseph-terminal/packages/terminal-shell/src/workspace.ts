@@ -15,6 +15,7 @@
  */
 
 import type {
+  ChartSettings,
   ChartState,
   ChartType,
   FeedMode,
@@ -25,6 +26,11 @@ import type {
   Timeframe,
   WorkspaceDocument,
 } from '@joseph/contracts';
+import {
+  patchChartSettings,
+  sanitizeChartSettings,
+  type ChartSettingsPatch,
+} from './chart-settings';
 import {LAYOUT_TRACKS} from './layout-sizes';
 import {defaultStudyStyle} from './study-style';
 
@@ -211,6 +217,8 @@ export type WorkspaceAction =
       instrumentId?: InstrumentId;
       /** Tab content; existing callers create candlestick charts. */
       viewType?: 'candles' | 'heatmap';
+      /** Settings of the new chart (the user's defaults); none by default. */
+      settings?: ChartSettings;
     }
   | {
       /** Removes a chart tab while preserving at least one chart. */
@@ -247,11 +255,33 @@ export type WorkspaceAction =
       studyId: string;
     }
   | {
+      /** Moves a study up (-1) or down (1) the legend order. */
+      type: 'moveStudy';
+      chartId: string;
+      studyId: string;
+      offset: -1 | 1;
+    }
+  | {
       type: 'setCompare';
       chartId: string;
       instrumentIds: readonly InstrumentId[];
     }
   | {type: 'toggleSessionSeparators'; chartId: string}
+  | {
+      /** Changes some chart settings (toggles, colours of one theme). */
+      type: 'patchChartSettings';
+      chartId: string;
+      patch: ChartSettingsPatch;
+    }
+  | {
+      /**
+       * Replaces a chart's settings (the settings dialog's OK); null returns
+       * them to the defaults.
+       */
+      type: 'setChartSettings';
+      chartId: string;
+      settings: ChartSettings | null;
+    }
   | {
       type: 'applyChartPresentation';
       chartId: string;
@@ -270,11 +300,31 @@ export type WorkspaceAction =
   | {type: 'setPanel'; featureId: string; state: unknown}
   | {type: 'replace'; workspace: WorkspaceDocument};
 
-/** Chart presentation captured by templates (never instrument-specific). */
+/**
+ * Chart presentation captured by templates (never instrument-specific).
+ * Templates saved before chart settings existed have no `settings`; applying
+ * them keeps the chart's settings.
+ */
 export type ChartPresentation = Pick<
   ChartState,
   'chart_type' | 'price_scale' | 'show_volume' | 'studies'
-> & {session_separators?: boolean};
+> & {session_separators?: boolean; settings?: ChartSettings};
+
+/**
+ * Returns a chart with other settings; empty settings are removed, so a
+ * chart at its defaults stores none.
+ * @param chart Chart.
+ * @param settings New settings (cleaned here), or undefined.
+ * @return Chart with the settings.
+ */
+export function withChartSettings(
+  chart: ChartState,
+  settings: ChartSettings | undefined | null
+): ChartState {
+  const {settings: _previous, ...rest} = chart;
+  const clean = sanitizeChartSettings(settings);
+  return clean ? {...rest, settings: clean} : rest;
+}
 
 /**
  * Returns the charts that follow a change made on `chartId`. Only charts
@@ -385,6 +435,8 @@ function reduce(
         source.timeframe
       );
       if (action.viewType) chart.view_type = action.viewType;
+      const settings = sanitizeChartSettings(action.settings);
+      if (settings) chart.settings = settings;
       return {
         ...doc,
         charts: asCharts([...doc.charts, chart]),
@@ -563,6 +615,21 @@ function reduce(
           ),
         })),
       };
+    case 'moveStudy':
+      return {
+        ...doc,
+        charts: mapCharts(doc, new Set([action.chartId]), chart => {
+          const studies = [...chart.studies];
+          const from = studies.findIndex(
+            study => study.study_id === action.studyId
+          );
+          const to = from + action.offset;
+          if (from < 0 || to < 0 || to >= studies.length) return chart;
+          const [moved] = studies.splice(from, 1);
+          if (moved) studies.splice(to, 0, moved);
+          return {...chart, studies};
+        }),
+      };
     case 'setCompare': {
       const ids = [...new Set(action.instrumentIds)].slice(0, MAX_COMPARE);
       return {
@@ -586,17 +653,39 @@ function reduce(
           session_separators: !chart.session_separators,
         })),
       };
+    case 'patchChartSettings':
+      return {
+        ...doc,
+        charts: mapCharts(doc, new Set([action.chartId]), chart =>
+          withChartSettings(
+            chart,
+            patchChartSettings(chart.settings, action.patch)
+          )
+        ),
+      };
+    case 'setChartSettings':
+      return {
+        ...doc,
+        charts: mapCharts(doc, new Set([action.chartId]), chart =>
+          withChartSettings(chart, action.settings)
+        ),
+      };
     case 'applyChartPresentation':
       return {
         ...doc,
-        charts: mapCharts(doc, new Set([action.chartId]), chart => ({
-          ...chart,
-          chart_type: action.presentation.chart_type,
-          price_scale: action.presentation.price_scale,
-          show_volume: action.presentation.show_volume,
-          studies: structuredClone(action.presentation.studies),
-          session_separators: action.presentation.session_separators === true,
-        })),
+        charts: mapCharts(doc, new Set([action.chartId]), chart => {
+          const next: ChartState = {
+            ...chart,
+            chart_type: action.presentation.chart_type,
+            price_scale: action.presentation.price_scale,
+            show_volume: action.presentation.show_volume,
+            studies: structuredClone(action.presentation.studies),
+            session_separators: action.presentation.session_separators === true,
+          };
+          return 'settings' in action.presentation
+            ? withChartSettings(next, action.presentation.settings)
+            : next;
+        }),
       };
     case 'setLinkGroup':
       return {

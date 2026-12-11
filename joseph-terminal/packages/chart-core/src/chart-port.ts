@@ -85,6 +85,105 @@ export interface SeriesConfig {
   calendar?: BarCalendar;
   /** Unit appended to axis prices, e.g. `%` for yields (none by default). */
   priceUnit?: string;
+  /**
+   * IANA time zone of the time-axis and crosshair labels, chosen by the
+   * user. Undefined keeps the default (exchange time for exchange
+   * calendars, else UTC); daily and longer bars always keep the default, so
+   * a bar's date never moves.
+   */
+  timeZone?: string;
+}
+
+/** Colours of a chart, resolved for the theme shown. */
+export interface ChartAppearanceColors {
+  /** Body of rising bars. */
+  up: string;
+  /** Body of falling bars. */
+  down: string;
+  /** Border of rising candles. */
+  borderUp: string;
+  /** Border of falling candles. */
+  borderDown: string;
+  /** Wick of rising candles. */
+  wickUp: string;
+  /** Wick of falling candles. */
+  wickDown: string;
+  /** Line and area charts. */
+  line: string;
+  /** Background, or the top of a gradient. */
+  background: string;
+  /** Bottom of a gradient background; null paints a solid background. */
+  backgroundBottom: string | null;
+  /** Vertical grid lines. */
+  gridVert: string;
+  /** Horizontal grid lines. */
+  gridHorz: string;
+  /** Crosshair lines. */
+  crosshair: string;
+  /** Scale text. */
+  text: string;
+  /** Scale borders and pane separators. */
+  border: string;
+  /** Watermark text. */
+  watermark: string;
+}
+
+/**
+ * Look and price-scale behaviour of a chart: the chart settings with every
+ * value resolved (colours for the theme shown).
+ */
+export interface ChartAppearance {
+  /** Colours. */
+  colors: ChartAppearanceColors;
+  /** Paint candle bodies. */
+  bodyVisible: boolean;
+  /** Paint candle borders. */
+  bordersVisible: boolean;
+  /** Paint candle wicks. */
+  wicksVisible: boolean;
+  /** Colour bars against the previous close instead of their own open. */
+  colorOnPreviousClose: boolean;
+  /** Width of line and area charts (1..4 px). */
+  lineWidth: number;
+  /** Price decimals on the scale; null derives them from the tick size. */
+  precision: number | null;
+  /** Show vertical grid lines. */
+  gridVert: boolean;
+  /** Show horizontal grid lines. */
+  gridHorz: boolean;
+  /** Crosshair dash style. */
+  crosshairStyle: OverlayLineStyle;
+  /** Scale text size in pixels. */
+  textSize: number;
+  /** Watermark text, or null for none. */
+  watermark: string | null;
+  /** Space above the highest price, as a share of the pane (0..0.4). */
+  marginTop: number;
+  /** Space below the lowest price, as a share of the pane (0..0.4). */
+  marginBottom: number;
+  /** Empty bars right of the last bar. */
+  rightOffset: number;
+  /** Fit the price scale to the bars in view. */
+  autoScale: boolean;
+  /** High prices at the bottom. */
+  invertScale: boolean;
+  /** Keep the price-to-bar ratio while the time scale zooms. */
+  lockRatio: boolean;
+  /**
+   * Autoscale fits the price series only; when false it also fits the
+   * canvas layers that report an `extent` (studies on the price pane).
+   */
+  priceOnly: boolean;
+  /** Side of the main price scale. */
+  scalePlacement: 'right' | 'left';
+  /** Compared symbols share the main scale (in percent). */
+  mergeCompare: boolean;
+  /** Label the last price on the scale. */
+  lastPriceLabel: boolean;
+  /** Draw the last price line. */
+  lastPriceLine: boolean;
+  /** Label study values on their scales. */
+  indicatorLabels: boolean;
 }
 
 /** Theme colors resolved from CSS design tokens. */
@@ -215,6 +314,16 @@ export interface ChartEventMap {
   overlayAction: OverlayActionEvent;
   /** Container size changed (CSS pixels). */
   resize: {width: number; height: number};
+  /**
+   * The user changed automatic price scaling on the chart itself (dragging
+   * the price scale turns it off, double-clicking it turns it back on).
+   */
+  autoScaleChange: {autoScale: boolean};
+  /**
+   * The user resized the panes below the price pane by dragging their
+   * separators: each pane's share of the height, price pane first.
+   */
+  paneResize: {shares: readonly number[]};
 }
 
 /** Event names. */
@@ -284,6 +393,14 @@ export interface CanvasLayer {
    * @param transform Coordinate transforms for this frame.
    */
   draw(ctx: CanvasRenderingContext2D, transform: CoordinateTransform): void;
+  /**
+   * Returns the range of prices the layer paints between two times, so
+   * autoscale can fit it (studies on the price pane); optional.
+   * @param fromMs First time in view (UTC ms).
+   * @param toMs Last time in view (UTC ms).
+   * @return Lowest and highest price, or null when nothing is painted.
+   */
+  extent?(fromMs: number, toMs: number): {min: number; max: number} | null;
 }
 
 /** One value of a study plotted in its own pane (display number only). */
@@ -451,6 +568,25 @@ export interface ChartPort {
    * @param enabled Whether the price axis follows the visible bars.
    */
   setAutoScale(enabled: boolean): void;
+  /**
+   * Applies the chart's look and price-scale behaviour. Until it is called
+   * the chart uses `defaultAppearance` of its mount theme.
+   * @param appearance Resolved appearance.
+   */
+  setAppearance(appearance: ChartAppearance): void;
+  /**
+   * Shows text under the last price label, such as the time left until the
+   * bar closes.
+   * @param text Text, or null to hide it.
+   */
+  setCountdown(text: string | null): void;
+  /**
+   * Sets the shares of the chart height of the panes, price pane first, as
+   * saved after a `paneResize`.
+   * @param shares Shares per pane; ignored when the count differs from the
+   *     panes shown.
+   */
+  setPaneShares(shares: readonly number[]): void;
   /**
    * Adds or replaces a study pane below the price (and volume) pane.
    * @param spec Study values and presentation.

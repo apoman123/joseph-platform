@@ -31,6 +31,7 @@ import {
   parseGeometry,
   parsePopoutQuery,
   type PopoutTarget,
+  resolveChartSettings,
 } from '@joseph/terminal-shell';
 import {History, Moon, PanelTopClose, Sun} from 'lucide-react';
 import {
@@ -49,11 +50,13 @@ import {readConfig} from '../composition/env';
 import {composeFeatures} from '../composition/features';
 import {createRuntime, type TerminalRuntime} from '../composition/runtime';
 import {ChartContextMenu, chartTitle} from './chart-grid';
+import {ScaleContextMenu} from './price-scale-menu';
 import {ChartPane, type PaneMenu} from './chart-pane';
 import {CommandPalette, StatusBar, Toasts} from './chrome';
 import {DrawingToolbar} from './drawing-toolbar';
 import {ids} from './ids';
 import {IndicatorSettingsDialog} from './indicator-settings-dialog';
+import {ChartSettingsDialog} from './chart-settings-dialog';
 import {KeyboardShortcutsDialog} from './keyboard-shortcuts';
 import {InstrumentSelector} from './instrument-selector';
 import {ProvenanceBadge} from './provenance';
@@ -253,6 +256,7 @@ function PopoutWindow({target}: {target: PopoutTarget}): ReactElement {
         <StatusBar />
         <CommandPalette />
         <IndicatorSettingsDialog />
+        <ChartSettingsDialog />
         <KeyboardShortcutsDialog />
         <Toasts />
       </div>
@@ -310,13 +314,23 @@ function PopoutChart({chartId}: {chartId: string}): ReactElement | null {
   return (
     <div className="popout__chart">
       <ChartPane chart={chart} active runtime={runtime} onMenu={onMenu} />
-      {menu && (
-        <ChartContextMenu
-          menu={menu}
-          runtime={runtime}
-          onClose={() => void setMenu(null)}
-        />
-      )}
+      {menu &&
+        (menu.kind === 'scale' ? (
+          <ScaleContextMenu
+            menu={menu}
+            chart={chart}
+            settings={resolveChartSettings(chart.settings)}
+            runtime={runtime}
+            onClose={() => void setMenu(null)}
+          />
+        ) : (
+          <ChartContextMenu
+            menu={menu}
+            chart={chart}
+            runtime={runtime}
+            onClose={() => void setMenu(null)}
+          />
+        ))}
     </div>
   );
 }

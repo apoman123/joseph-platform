@@ -245,6 +245,38 @@ fn plot_names(meta: &Meta) -> Vec<String> {
         .collect()
 }
 
+/// Returns the result series names of a compiled script's value plots
+/// (every style but `bgcolor` and `barcolor`) with its default inputs,
+/// each with whether its `display` includes `display.pine_screener`.
+fn value_plots(meta: &Meta) -> Vec<(String, bool)> {
+    let names = plot_names(meta);
+    meta.plots
+        .iter()
+        .zip(names)
+        .filter(|(plot, _)| !matches!(plot.style, PlotStyle::Background | PlotStyle::BarColor))
+        .map(|(plot, name)| (name, plot.display().contains(Display::PINE_SCREENER)))
+        .collect()
+}
+
+/// Returns the result series names of a compiled script's value plots
+/// with its default inputs, in declaration order.
+pub fn series_plots(meta: &Meta) -> Vec<String> {
+    value_plots(meta)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Returns the names of the plots a compiled script shows in the Pine
+/// Screener with its default inputs: the value plots whose `display`
+/// includes `display.pine_screener`.
+pub fn screener_plots(meta: &Meta) -> Vec<String> {
+    value_plots(meta)
+        .into_iter()
+        .filter_map(|(name, screened)| screened.then_some(name))
+        .collect()
+}
+
 /// Returns the time of drawing coordinate `x` in `xloc`: a bar index past
 /// the last bar steps on by the nominal bar length.
 fn x_time(x: i64, xloc: XLoc, ctx: &Context<'_>) -> Value {

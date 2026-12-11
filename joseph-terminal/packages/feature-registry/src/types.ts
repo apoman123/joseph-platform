@@ -34,6 +34,7 @@ export type UiSlot =
   | 'bottom-panel'
   | 'chart-overlay'
   | 'chart-context-menu'
+  | 'chart-settings'
   | 'status-bar'
   | 'workspace';
 

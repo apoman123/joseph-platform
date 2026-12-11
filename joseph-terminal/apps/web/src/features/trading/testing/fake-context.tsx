@@ -18,8 +18,10 @@ import type {OverlayLayer} from '@joseph/chart-core';
 import {
   DEMO_BROKER_INSTRUMENTS,
   DEMO_MARKS,
+  DEMO_PINE_SCREENER_SCRIPT,
   DemoExecutionClient,
   DemoMarketDataClient,
+  DemoScreenerClient,
   DemoScriptsClient,
   DemoStrategyClient,
   DemoStudyClient,
@@ -208,15 +210,21 @@ export function createFakeContext(
     });
   const strategy = new DemoStrategyClient();
   const market = fakeMarketClient();
+  const studies = new DemoStudyClient(market);
+  const watchlists = new DemoWatchlistsClient();
   const clients: BackendClients = {
     market,
     marketStream: silentStream(),
     strategy,
     execution: broker,
     userStream: new DemoUserStream(broker, strategy),
-    scripts: new DemoScriptsClient({market: new DemoMarketDataClient()}),
-    studies: new DemoStudyClient(market),
-    watchlists: new DemoWatchlistsClient(),
+    scripts: new DemoScriptsClient({
+      market: new DemoMarketDataClient(),
+      owned: [DEMO_PINE_SCREENER_SCRIPT],
+    }),
+    studies,
+    watchlists,
+    screener: new DemoScreenerClient({market, studies, watchlists}),
     demo: true,
     ...options.clients,
   };

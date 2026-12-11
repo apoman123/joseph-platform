@@ -44,6 +44,7 @@ from joseph import bootstrap
 from joseph.api.routers import scripts as script_routes
 from joseph.market_data.app import heatmap_models
 from joseph.platform import config
+from joseph.screening import models as screening
 from joseph.scripts import activations
 from joseph.scripts import builtin
 from joseph.scripts import catalog
@@ -69,6 +70,7 @@ _MINUTE_MS = 60_000
 _DAY_MS = 86_400_000
 _SCRIPTS = _DIR.parent / "schemas" / "python-scripts.schema.json"
 _SCRIPT_CATALOG = _DIR / "builtin-script-catalog.json"
+_SCREENER = _DIR.parent / "schemas" / "screener.schema.json"
 _PYTHON_BUILTINS = catalog.CatalogConfig(
     packages=catalog.NO_PACKAGES, rust_builtins=False
 )
@@ -105,6 +107,26 @@ def _script_contracts() -> str:
         heatmap_models.HeatmapSnapshot,
         heatmap_models.HeatmapCatalog,
     ]
+    return _contracts(models, "python-scripts")
+
+
+def _contracts(
+    models: list[type[pydantic.BaseModel]],
+    name: str,
+    elsewhere: dict[str, str] | None = None,
+) -> str:
+    """Exports models as one contract file using canonical common refs.
+
+    Args:
+        models: Pydantic models; each becomes a ``$defs`` entry, with the
+            models they use.
+        name: Contract file stem, such as ``screener``.
+        elsewhere: Definitions another contract file already holds, by
+            name to that file; they are referenced there, not repeated.
+
+    Returns:
+        JSON Schema text whose names are unique across the shared contract set.
+    """
     definitions = {}
     for model in models:
         schema = model.model_json_schema()
@@ -117,22 +139,48 @@ def _script_contracts() -> str:
         "ScriptDiagnostic",
         "ScriptConsole",
     }
-    for name in common:
-        definitions.pop(name, None)
+    for common_name in common:
+        definitions.pop(common_name, None)
+    for shared in elsewhere or {}:
+        definitions.pop(shared, None)
     text = json.dumps(
         {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "https://schemas.joseph.local/v1/python-scripts.schema.json",
+            "$id": f"https://schemas.joseph.local/v1/{name}.schema.json",
             "$defs": definitions,
         },
         indent=2,
         sort_keys=True,
     )
-    for name in common:
+    for common_name in common:
         text = text.replace(
-            f'"#/$defs/{name}"', f'"common.schema.json#/$defs/{name}"'
+            f'"#/$defs/{common_name}"',
+            f'"common.schema.json#/$defs/{common_name}"',
         )
+    for shared, file in (elsewhere or {}).items():
+        text = text.replace(f'"#/$defs/{shared}"', f'"{file}#/$defs/{shared}"')
     return text + "\n"
+
+
+def _screener_contracts() -> str:
+    """Exports the screener models.
+
+    Returns:
+        JSON Schema text of ``screener.schema.json``.
+    """
+    return _contracts(
+        [
+            screening.ScreenInput,
+            screening.ScreenJob,
+            screening.ScreenPresetList,
+            screening.ScreenSourceOutputs,
+            screening.ScreenerSetupInput,
+            screening.ScreenerSetup,
+            screening.ScreenerSetupList,
+        ],
+        "screener",
+        {"JsonValue": "python-scripts.schema.json"},
+    )
 
 
 def _openapi() -> str:
@@ -378,6 +426,7 @@ def main() -> int:
         (_BUILTINS, _builtins()),
         (_OUTPUTS, _outputs()),
         (_SCRIPTS, _script_contracts()),
+        (_SCREENER, _screener_contracts()),
         (_SCRIPT_CATALOG, _script_catalog()),
     )
     if "--check" in sys.argv:

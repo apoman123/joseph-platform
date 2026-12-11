@@ -145,7 +145,10 @@ def test_volume_delta_labels_its_method(
 def test_batched_default_studies_are_fast(
     client: testclient.TestClient,
 ) -> None:
-    """The default chart studies compute in one batch well under a second.
+    """The default chart studies compute in one batch, quickly.
+
+    The bound carries headroom for slow or loaded runners; a gross
+    regression (an order of magnitude slower) still trips it.
 
     Args:
         client: Application client.
@@ -170,7 +173,9 @@ def test_batched_default_studies_are_fast(
     assert [row["script_id"] for row in results] == list(DEFAULT_STUDIES)
     assert all(row["error"] is None for row in results), results
     assert results[0]["result"]["bars_count"] == 2000
-    assert elapsed < 1.0
+    # Idle this batch measures near 0.4 s; the bound keeps room for the
+    # slower GitHub runners and loaded machines.
+    assert elapsed < 3.0
 
 
 def test_batch_isolates_failing_studies(client: testclient.TestClient) -> None:

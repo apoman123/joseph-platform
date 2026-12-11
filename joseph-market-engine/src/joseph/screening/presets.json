@@ -1,0 +1,130 @@
+[
+  {
+    "preset_id": "demo-perpetuals",
+    "venue": "mock",
+    "title": "Demo perpetuals",
+    "instrument_ids": ["mock:perp:BTCUSD", "mock:perp:ETHUSD", "mock:perp:SOLUSD"]
+  },
+  {
+    "preset_id": "demo-all",
+    "venue": "mock",
+    "title": "Demo instruments",
+    "instrument_ids": [
+      "mock:perp:BTCUSD",
+      "mock:perp:ETHUSD",
+      "mock:perp:SOLUSD",
+      "mock:stock:ACME"
+    ]
+  },
+  {
+    "preset_id": "binance-crypto-majors",
+    "venue": "binance",
+    "title": "Crypto majors (spot)",
+    "instrument_ids": [
+      "binance:spot:BTCUSDT",
+      "binance:spot:ETHUSDT",
+      "binance:spot:SOLUSDT",
+      "binance:spot:BNBUSDT",
+      "binance:spot:XRPUSDT",
+      "binance:spot:ADAUSDT",
+      "binance:spot:DOGEUSDT",
+      "binance:spot:AVAXUSDT",
+      "binance:spot:LINKUSDT",
+      "binance:spot:DOTUSDT",
+      "binance:spot:TRXUSDT",
+      "binance:spot:LTCUSDT",
+      "binance:spot:BCHUSDT",
+      "binance:spot:NEARUSDT",
+      "binance:spot:ATOMUSDT",
+      "binance:spot:UNIUSDT",
+      "binance:spot:ETCUSDT",
+      "binance:spot:APTUSDT",
+      "binance:spot:ARBUSDT",
+      "binance:spot:OPUSDT",
+      "binance:spot:SUIUSDT",
+      "binance:spot:FILUSDT",
+      "binance:spot:INJUSDT",
+      "binance:spot:AAVEUSDT"
+    ]
+  },
+  {
+    "preset_id": "binance-perp-majors",
+    "venue": "binance",
+    "title": "Crypto majors (perpetuals)",
+    "instrument_ids": [
+      "binance:perp:BTCUSDT",
+      "binance:perp:ETHUSDT",
+      "binance:perp:SOLUSDT",
+      "binance:perp:BNBUSDT",
+      "binance:perp:XRPUSDT",
+      "binance:perp:ADAUSDT",
+      "binance:perp:DOGEUSDT",
+      "binance:perp:AVAXUSDT",
+      "binance:perp:LINKUSDT",
+      "binance:perp:DOTUSDT",
+      "binance:perp:TRXUSDT",
+      "binance:perp:LTCUSDT",
+      "binance:perp:BCHUSDT",
+      "binance:perp:NEARUSDT",
+      "binance:perp:ATOMUSDT",
+      "binance:perp:UNIUSDT"
+    ]
+  },
+  {
+    "preset_id": "nasdaq-large-caps",
+    "venue": "nasdaq",
+    "title": "Nasdaq large caps",
+    "instrument_ids": [
+      "nasdaq:stock:AAPL",
+      "nasdaq:stock:MSFT",
+      "nasdaq:stock:NVDA",
+      "nasdaq:stock:AMZN",
+      "nasdaq:stock:GOOGL",
+      "nasdaq:stock:META",
+      "nasdaq:stock:TSLA",
+      "nasdaq:stock:AVGO",
+      "nasdaq:stock:NFLX",
+      "nasdaq:stock:AMD",
+      "nasdaq:stock:COST",
+      "nasdaq:stock:PEP"
+    ]
+  },
+  {
+    "preset_id": "nyse-large-caps",
+    "venue": "nyse",
+    "title": "NYSE large caps",
+    "instrument_ids": [
+      "nyse:stock:JPM",
+      "nyse:stock:V",
+      "nyse:stock:UNH",
+      "nyse:stock:XOM",
+      "nyse:stock:LLY",
+      "nyse:stock:MA",
+      "nyse:stock:HD",
+      "nyse:stock:PG",
+      "nyse:stock:WMT",
+      "nyse:stock:JNJ",
+      "nyse:stock:KO",
+      "nyse:stock:BAC"
+    ]
+  },
+  {
+    "preset_id": "twse-large-caps",
+    "venue": "twse",
+    "title": "Taiwan large caps",
+    "instrument_ids": [
+      "twse:stock:2330",
+      "twse:stock:2317",
+      "twse:stock:2454",
+      "twse:stock:2308",
+      "twse:stock:2382",
+      "twse:stock:2412",
+      "twse:stock:2881",
+      "twse:stock:2882",
+      "twse:stock:2891",
+      "twse:stock:2303",
+      "twse:stock:1301",
+      "twse:stock:2002"
+    ]
+  }
+]

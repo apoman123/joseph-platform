@@ -2673,6 +2673,765 @@
         "title": "ScanJob",
         "type": "object"
       },
+      "ScreenColumn": {
+        "additionalProperties": false,
+        "description": "An indicator or script value column.\n\nAttributes:\n    column_id: Id filters and sorting use: 1 to 32 lowercase letters,\n        digits or ``_``, starting with a letter, not a fixed column id.\n    script_id: Built-in (``builtin:<id>``), plugin or own script.\n    version: Own script version, latest when None.\n    inputs: Input overrides of this column.\n    tf: Timeframe of the bars the script runs on.\n    plot: The plot to read, by its result series name; the first plot\n        when None and no alertcondition is named.\n    alertcondition: An alert condition (Pine ``alertcondition()`` or\n        an alert event name) to read as 1 on bars where it fired and\n        0 elsewhere.\n    title: Column title; the script's name when empty.",
+        "properties": {
+          "alertcondition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alertcondition"
+          },
+          "column_id": {
+            "title": "Column Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "plot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plot"
+          },
+          "script_id": {
+            "title": "Script Id",
+            "type": "string"
+          },
+          "tf": {
+            "$ref": "#/components/schemas/Timeframe",
+            "default": "1d"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "column_id",
+          "script_id"
+        ],
+        "title": "ScreenColumn",
+        "type": "object"
+      },
+      "ScreenColumnPin": {
+        "additionalProperties": false,
+        "description": "A value column resolved and pinned when its screen started.\n\nAttributes:\n    column_id: Column id.\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    source_hash: Exact source identity evaluated.\n    title: Column title.\n    kind: The script's role.\n    language: ``python`` or ``pine``.\n    tf: Timeframe of its bars.\n    plot: The plot read, or None.\n    alertcondition: The alert condition read, or None.\n    inputs: Effective inputs (defaults plus overrides).\n    plots: The plot names the script gave on its first successful\n        evaluation; empty until then.",
+        "properties": {
+          "alertcondition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alertcondition"
+          },
+          "column_id": {
+            "title": "Column Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "python",
+              "pine"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "plot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plot"
+          },
+          "plots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plots",
+            "type": "array"
+          },
+          "script_id": {
+            "title": "Script Id",
+            "type": "string"
+          },
+          "source_hash": {
+            "title": "Source Hash",
+            "type": "string"
+          },
+          "tf": {
+            "title": "Tf",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "column_id",
+          "script_id",
+          "version",
+          "source_hash",
+          "title",
+          "kind",
+          "language",
+          "tf"
+        ],
+        "title": "ScreenColumnPin",
+        "type": "object"
+      },
+      "ScreenFailure": {
+        "additionalProperties": false,
+        "description": "An instrument the screen could not evaluate, and why.\n\nAttributes:\n    instrument_id: Instrument.\n    error: Reason.",
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "error"
+        ],
+        "title": "ScreenFailure",
+        "type": "object"
+      },
+      "ScreenFilter": {
+        "additionalProperties": false,
+        "description": "A condition on a column; a row must pass every filter.\n\nAttributes:\n    column: A fixed column id or a value column's id.\n    op: ``above``, ``below``, ``at_least``, ``at_most``, ``equal`` and\n        ``not_equal`` compare the latest value; ``between`` and\n        ``outside`` compare it with ``value`` and ``value2``;\n        ``crossed_above`` and ``crossed_below`` look for a cross on one\n        of the last ``within`` bars.\n    value: The number to compare with.\n    value2: The upper bound of ``between`` and ``outside``.\n    against: Another column to compare with instead of ``value``; its\n        values are aligned with this column's from the latest bar back.\n    within: For a cross, the bars it may be found on (1 to 20).\n    closed: Leaves out a column's bar that is still forming.",
+        "properties": {
+          "against": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against"
+          },
+          "closed": {
+            "default": false,
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "above",
+              "below",
+              "at_least",
+              "at_most",
+              "equal",
+              "not_equal",
+              "between",
+              "outside",
+              "crossed_above",
+              "crossed_below"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "value2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value2"
+          },
+          "within": {
+            "default": 1,
+            "title": "Within",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "column",
+          "op"
+        ],
+        "title": "ScreenFilter",
+        "type": "object"
+      },
+      "ScreenInput": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /v1/screens``.\n\nAttributes:\n    universe: The instruments to evaluate.\n    columns: Up to 15 indicator or script value columns.\n    filters: Up to 20 filters, combined with AND.\n    max_symbols: Most instruments evaluated (1 to 10,000).\n    order_by: For a venue universe, ``symbol`` evaluates by id and\n        ``turnover`` the highest 24h turnover first.\n    history_bars: Bars each value column's script reads (50 to 1000).",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenFilter"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
+          "history_bars": {
+            "default": 300,
+            "title": "History Bars",
+            "type": "integer"
+          },
+          "max_symbols": {
+            "default": 500,
+            "title": "Max Symbols",
+            "type": "integer"
+          },
+          "order_by": {
+            "default": "symbol",
+            "enum": [
+              "symbol",
+              "turnover"
+            ],
+            "title": "Order By",
+            "type": "string"
+          },
+          "universe": {
+            "$ref": "#/components/schemas/ScreenUniverse"
+          }
+        },
+        "required": [
+          "universe"
+        ],
+        "title": "ScreenInput",
+        "type": "object"
+      },
+      "ScreenJob": {
+        "additionalProperties": false,
+        "description": "Progress and results of a screen.\n\nAttributes:\n    job_id: Opaque tenant-owned id.\n    status: pending, running, complete, failed or cancelled.\n    created_at_ms: Submission time, UTC epoch milliseconds.\n    request: The screen as submitted.\n    columns: Every value column, pinned.\n    total: Instruments selected (at most ``max_symbols``).\n    scanned: Instruments evaluated so far.\n    universe_count: Instruments of the universe before the bound.\n    excluded: Evaluated instruments a filter left out.\n    rows: Instruments that passed every filter, in evaluation order.\n    unavailable: Instruments without the data the screen needs.\n    errors: Instruments whose evaluation failed (a script error).\n    error: Job-level error, otherwise None.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenColumnPin"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "created_at_ms": {
+            "title": "Created At Ms",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenFailure"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "excluded": {
+            "default": 0,
+            "title": "Excluded",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/ScreenInput"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "scanned": {
+            "default": 0,
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "complete",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenFailure"
+            },
+            "title": "Unavailable",
+            "type": "array"
+          },
+          "universe_count": {
+            "default": 0,
+            "title": "Universe Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "created_at_ms",
+          "request"
+        ],
+        "title": "ScreenJob",
+        "type": "object"
+      },
+      "ScreenPreset": {
+        "additionalProperties": false,
+        "description": "A venue's preset list of instruments.\n\nAttributes:\n    preset_id: Preset id.\n    venue: Venue of its instruments.\n    title: Display name.\n    instrument_ids: Instruments in order.",
+        "properties": {
+          "instrument_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Instrument Ids",
+            "type": "array"
+          },
+          "preset_id": {
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "venue": {
+            "$ref": "#/components/schemas/Venue"
+          }
+        },
+        "required": [
+          "preset_id",
+          "venue",
+          "title",
+          "instrument_ids"
+        ],
+        "title": "ScreenPreset",
+        "type": "object"
+      },
+      "ScreenPresetList": {
+        "additionalProperties": false,
+        "description": "Answer of ``GET /v1/screener/presets``.\n\nAttributes:\n    presets: Presets of the enabled venues.",
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenPreset"
+            },
+            "title": "Presets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "ScreenPresetList",
+        "type": "object"
+      },
+      "ScreenRow": {
+        "additionalProperties": false,
+        "description": "An instrument that passed every filter.\n\nAttributes:\n    instrument_id: Instrument.\n    values: The latest value of every fixed and value column by column\n        id; None where it is missing (warm-up, short history).",
+        "properties": {
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "values"
+        ],
+        "title": "ScreenRow",
+        "type": "object"
+      },
+      "ScreenSourceOutputs": {
+        "additionalProperties": false,
+        "description": "What a script offers a value column (``GET /v1/screener/outputs``).\n\nAttributes:\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    title: Script name.\n    kind: The script's role.\n    language: ``python`` or ``pine``.\n    inputs: Declared inputs (``InputSpec`` objects) by id.\n    defaults: Default input values by id.\n    plots: Plot series names, known before a run for Pine scripts;\n        empty for Python scripts, whose plots a first screen reports.\n    screener_plots: The Pine plots shown in the Pine Screener\n        (``display.pine_screener``).\n    alertconditions: Pine ``alertcondition()`` titles.",
+        "properties": {
+          "alertconditions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alertconditions",
+            "type": "array"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Defaults",
+            "type": "object"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "python",
+              "pine"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "plots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plots",
+            "type": "array"
+          },
+          "screener_plots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Screener Plots",
+            "type": "array"
+          },
+          "script_id": {
+            "title": "Script Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "script_id",
+          "version",
+          "title",
+          "kind",
+          "language",
+          "inputs",
+          "defaults",
+          "plots",
+          "screener_plots",
+          "alertconditions"
+        ],
+        "title": "ScreenSourceOutputs",
+        "type": "object"
+      },
+      "ScreenUniverse": {
+        "additionalProperties": false,
+        "description": "The instruments a screen evaluates.\n\nAttributes:\n    kind: ``watchlist`` (one of the caller's lists, in its order),\n        ``preset`` (a venue's preset list) or ``venue`` (every\n        instrument of a venue, optionally of one market type and\n        matching a search).\n    watchlist_id: The list of a watchlist universe.\n    preset_id: The preset of a preset universe.\n    venue: The venue of a venue universe.\n    market_type: Optional market type of a venue universe.\n    query: Optional symbol or name search of a venue universe.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "watchlist",
+              "preset",
+              "venue"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "market_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarketType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          },
+          "query": {
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Venue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watchlist_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watchlist Id"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ScreenUniverse",
+        "type": "object"
+      },
+      "ScreenView": {
+        "additionalProperties": false,
+        "description": "How the Terminal shows a saved screen.\n\nAttributes:\n    sort_column: Column the rows sort by, or None for evaluation order.\n    sort_descending: Whether the sort is descending.\n    hidden: Column ids not shown.\n    mode: ``standard`` or ``pine`` (the Pine Screener).",
+        "properties": {
+          "hidden": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden",
+            "type": "array"
+          },
+          "mode": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "pine"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "sort_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Column"
+          },
+          "sort_descending": {
+            "default": true,
+            "title": "Sort Descending",
+            "type": "boolean"
+          }
+        },
+        "title": "ScreenView",
+        "type": "object"
+      },
+      "ScreenerSetup": {
+        "additionalProperties": false,
+        "description": "A saved screen of a user.\n\nAttributes:\n    setup_id: ``ss_`` and 16 hexadecimal digits.\n    name: Setup name.\n    screen: The screen.\n    view: Sorting, hidden columns and mode.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
+        "properties": {
+          "created_at_ms": {
+            "title": "Created At Ms",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "screen": {
+            "$ref": "#/components/schemas/ScreenInput"
+          },
+          "setup_id": {
+            "title": "Setup Id",
+            "type": "string"
+          },
+          "updated_at_ms": {
+            "title": "Updated At Ms",
+            "type": "integer"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ScreenView"
+          }
+        },
+        "required": [
+          "setup_id",
+          "name",
+          "screen",
+          "view",
+          "revision",
+          "created_at_ms",
+          "updated_at_ms"
+        ],
+        "title": "ScreenerSetup",
+        "type": "object"
+      },
+      "ScreenerSetupInput": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /v1/screener-setups`` and ``PUT .../{setup_id}``.\n\nAttributes:\n    name: Setup name, 1 to 64 characters.\n    screen: The screen.\n    view: Sorting, hidden columns and mode.\n    revision: On ``PUT``, the revision the change was made from; a\n        newer stored revision answers 409.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "screen": {
+            "$ref": "#/components/schemas/ScreenInput"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ScreenView"
+          }
+        },
+        "required": [
+          "name",
+          "screen"
+        ],
+        "title": "ScreenerSetupInput",
+        "type": "object"
+      },
+      "ScreenerSetupList": {
+        "additionalProperties": false,
+        "description": "Answer of ``GET /v1/screener-setups``.\n\nAttributes:\n    setups: The caller's setups, oldest first.",
+        "properties": {
+          "setups": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenerSetup"
+            },
+            "title": "Setups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "setups"
+        ],
+        "title": "ScreenerSetupList",
+        "type": "object"
+      },
       "ScriptAlertEvent": {
         "additionalProperties": false,
         "description": "One user-authored alert condition matched on a source bar.\n\nAttributes:\n    name: Stable condition name used for per-bar delivery deduplication.\n    message: Plain-text message, at most five hundred characters.\n    time_ms: Source bar start, UTC epoch milliseconds.\n    severity: Notification priority used by delivery filters and quiet\n        hours.\n    freq: A Pine ``alert()`` event's own frequency (``once_per_bar``,\n        ``once_per_bar_close`` or ``all``); absent for other events\n        and for Python, which follow the alert job's frequency.\n    source: ``alert`` for a Pine ``alert()`` call, ``alertcondition``\n        for a triggered ``alertcondition()``, ``order_fill`` for a\n        strategy order fill; left out for Python.",
@@ -6675,6 +7434,450 @@
         "summary": "Revoke Connection",
         "tags": [
           "mcp-connections"
+        ]
+      }
+    },
+    "/v1/screener-setups": {
+      "get": {
+        "description": "Lists the caller's saved screener setups, oldest first.\n\nArgs:\n    principal: Authenticated owner.\n\nReturns:\n    The setups.",
+        "operationId": "list_screener_setups_v1_screener_setups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenerSetupList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Screener Setups",
+        "tags": [
+          "screener"
+        ]
+      },
+      "post": {
+        "description": "Saves a screen with its name and view (at most 50 per user).\n\nArgs:\n    body: Name, screen and view.\n    principal: Authenticated owner.\n\nReturns:\n    The setup at revision 1.",
+        "operationId": "create_screener_setup_v1_screener_setups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenerSetupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenerSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Screener Setup",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screener-setups/{setup_id}": {
+      "delete": {
+        "description": "Deletes a saved setup.\n\nArgs:\n    setup_id: Setup id.\n    principal: Authenticated owner.\n\nReturns:\n    An empty 204 response.",
+        "operationId": "delete_screener_setup_v1_screener_setups__setup_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Screener Setup",
+        "tags": [
+          "screener"
+        ]
+      },
+      "get": {
+        "description": "Reads one saved setup.\n\nArgs:\n    setup_id: Setup id.\n    principal: Authenticated owner.\n\nReturns:\n    The setup.",
+        "operationId": "get_screener_setup_v1_screener_setups__setup_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenerSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Screener Setup",
+        "tags": [
+          "screener"
+        ]
+      },
+      "put": {
+        "description": "Replaces a saved setup; a stale ``revision`` answers 409.\n\nArgs:\n    setup_id: Setup id.\n    body: New name, screen and view, and the revision they were\n        made from.\n    principal: Authenticated owner.\n\nReturns:\n    The setup at the next revision.",
+        "operationId": "replace_screener_setup_v1_screener_setups__setup_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenerSetupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenerSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Screener Setup",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screener/outputs": {
+      "get": {
+        "description": "Describes what a script offers a value column.\n\nPine scripts list their plots, the plots their ``display``\nshows in the Pine Screener and their ``alertcondition()`` titles\nbefore any run; Python scripts report their plots in a screen's\n``columns``.\n\nArgs:\n    principal: Authenticated caller.\n    script_id: Catalog id or own script slug.\n    version: Own script version; latest when omitted.\n\nReturns:\n    Inputs, defaults, plots and alert conditions.",
+        "operationId": "get_screener_outputs_v1_screener_outputs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Script Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenSourceOutputs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Screener Outputs",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screener/presets": {
+      "get": {
+        "description": "Lists the preset instrument lists of the enabled venues.\n\nArgs:\n    principal: Authenticated caller.\n\nReturns:\n    Presets a screen's universe can name.",
+        "operationId": "list_screener_presets_v1_screener_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenPresetList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Screener Presets",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screens": {
+      "post": {
+        "description": "Starts a screen in the background.\n\nThe universe is a watchlist (``{\"kind\": \"watchlist\",\n\"watchlist_id\"}``), a preset list (``{\"kind\": \"preset\",\n\"preset_id\"}``) or a venue (``{\"kind\": \"venue\", \"venue\",\n\"market_type\", \"query\"}``). Every row has the fixed columns\n``price``, ``change``, ``change_pct``, ``volume``, ``perf_1w``,\n``perf_1m``, ``perf_3m``, ``perf_6m``, ``perf_ytd`` and ``perf_1y``\n(from daily bars) and up to 15 value columns, each a script's plot\n(``plot``), alert condition (``alertcondition``) or Filter decision\non bars of its own timeframe. Filters (AND) compare a column with a\nvalue, with ``value`` and ``value2``, or with another column\n(``against``), or look for a cross within the last ``within`` bars;\n``closed`` leaves out forming bars.\n\nArgs:\n    body: The screen.\n    principal: Authenticated author.\n\nReturns:\n    The pending job; poll ``GET /v1/screens/{job_id}``.",
+        "operationId": "run_screen_v1_screens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Screen",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screens/{job_id}": {
+      "get": {
+        "description": "Reads a screen's progress, rows and failed instruments.\n\nArgs:\n    job_id: Screen job id.\n    principal: Authenticated owner.\n\nReturns:\n    The job.",
+        "operationId": "get_screen_v1_screens__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Screen",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screens/{job_id}/cancel": {
+      "post": {
+        "description": "Cancels a screen, keeping the rows found so far.\n\nArgs:\n    job_id: Screen job id.\n    principal: Authenticated author.\n\nReturns:\n    The cancelled or finished job.",
+        "operationId": "cancel_screen_v1_screens__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Screen",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/v1/screens/{job_id}/retry": {
+      "post": {
+        "description": "Evaluates a finished screen's failed instruments again.\n\nArgs:\n    job_id: Screen job id.\n    principal: Authenticated author.\n\nReturns:\n    The running job, or the job unchanged when nothing failed.",
+        "operationId": "retry_screen_v1_screens__job_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Screen",
+        "tags": [
+          "screener"
         ]
       }
     },
