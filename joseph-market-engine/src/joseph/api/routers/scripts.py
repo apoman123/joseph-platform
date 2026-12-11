@@ -93,6 +93,8 @@ class CatalogScript(pydantic.BaseModel):
         enabled: False when disabled by configuration.
         source: Public source text on the single-script route, else None.
         metrics: Market data a filter loads beyond the snapshot.
+        strategy: A strategy's declared ``PROPERTIES`` (Pine
+            ``strategy()`` argument names); left out when it declares none.
     """
 
     script_id: str
@@ -112,6 +114,9 @@ class CatalogScript(pydantic.BaseModel):
     enabled: bool
     source: str | None = None
     metrics: list[str] = pydantic.Field(default_factory=list)
+    strategy: dict[str, pydantic.JsonValue] | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class CatalogAlias(pydantic.BaseModel):
