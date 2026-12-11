@@ -3563,6 +3563,7 @@ dependencies = [
  "joseph-indicators",
  "joseph-pine-host",
  "joseph-script-sdk",
+ "jsonschema",
  "serde",
  "serde_json",
  "sha2 0.10.9",

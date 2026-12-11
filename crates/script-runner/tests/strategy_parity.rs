@@ -231,3 +231,56 @@ fn pine_python_and_rust_strategies_agree() {
         "the periodic close fills"
     );
 }
+
+/// Returns the compiled validator of the Terminal's Strategy Report
+/// contract, `StrategyReportOutput` in
+/// `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`.
+fn report_validator() -> jsonschema::Validator {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../joseph-terminal/packages/contracts/schemas/strategy-report.schema.json"
+    );
+    let text = std::fs::read_to_string(path).expect("the contract schema is readable");
+    let mut schema: Value = serde_json::from_str(&text).expect("the schema is JSON");
+    schema["$ref"] = json!("#/$defs/StrategyReportOutput");
+    jsonschema::draft202012::options()
+        .should_validate_formats(false)
+        .build(&schema)
+        .expect("the contract schema compiles")
+}
+
+/// Checks that a Python and a Rust SDK strategy's Strategy Report (the
+/// result's `strategy`, as both Market services return it) matches the
+/// contract the Terminal's Strategy Report panel reads, as Pine's does.
+#[test]
+fn sdk_strategy_reports_match_the_terminal_contract() {
+    let (bars, python) = python_case();
+    let validator = report_validator();
+    let pine = pine_result(&bars);
+    for (label, output) in [
+        ("python", host_outcome(&bars, python)["strategy"].clone()),
+        (
+            "rust",
+            host_outcome(&bars, rust_record(&bars))["strategy"].clone(),
+        ),
+        ("pine", pine["strategy"].clone()),
+    ] {
+        let errors: Vec<String> = validator
+            .iter_errors(&output)
+            .map(|error| format!("{error} at {}", error.instance_path()))
+            .collect();
+        assert!(errors.is_empty(), "{label}: {errors:#?}");
+        assert!(
+            output["report"]["all"]["total_trades"].as_u64() > Some(0),
+            "{label}"
+        );
+        assert_eq!(
+            output["report"]["properties"]["props"]["qty_type"], "percent_of_equity",
+            "{label}"
+        );
+    }
+    assert_eq!(
+        pine["strategy"], pine["pine"]["strategy"],
+        "Pine keeps both"
+    );
+}

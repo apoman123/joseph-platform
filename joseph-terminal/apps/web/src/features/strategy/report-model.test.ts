@@ -171,6 +171,10 @@ describe('metric tables', () => {
     const output = sample();
     const result = {pine: {version: 6, format: 'price', strategy: output}};
     expect(strategyReportOf(result as unknown as ScriptResult)).toBe(output);
+    const sdk = {strategy: output};
+    expect(strategyReportOf(sdk as unknown as ScriptResult)).toBe(output);
+    const both = {strategy: output, pine: {strategy: {fills: []}}};
+    expect(strategyReportOf(both as unknown as ScriptResult)).toBe(output);
     const broken = {pine: {version: 6, format: 'price', strategy: {fills: []}}};
     expect(strategyReportOf(broken as unknown as ScriptResult)).toBeNull();
     expect(strategyReportOf(null)).toBeNull();

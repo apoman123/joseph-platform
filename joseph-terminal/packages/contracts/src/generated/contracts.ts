@@ -5956,6 +5956,10 @@ export interface BacktestFill {
    * For an exit, the leg of the bracket that filled.
    */
   leg?: 'target' | 'stop' | 'trail';
+  /**
+   * Commission charged on this fill, in the account currency; left out by hosts that predate it.
+   */
+  commission?: number;
 }
 /**
  * An order still waiting to fill at the end of the run.
