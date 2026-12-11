@@ -287,12 +287,10 @@ returns the frequency that judges one event:
 - events without one (every `joseph_script` alert today) use the job's
   frequency.
 
-The live engine already calls it for every script event: the Python engine
-passes the event's `freq` attribute when the event has one, the Rust engine
-passes `None` at the marked line in `live::script_fires`. To wire Pine in,
-add an optional `freq` field to `ScriptAlertEvent` (Python model, Rust
-struct and the JSON schema), set it from `alert()`, and pass
-`event.freq.as_deref()` there. A job whose own frequency is once
+The live engine calls it for every script event with the event's optional
+`freq` (`ScriptAlertEvent.freq`), which a Pine `alert()` call sets
+([Pine scripts](PINE_SCRIPTS.md#alerts-and-alert-jobs)); `alertcondition()`
+events and every `joseph_script` alert leave it out. A job whose own frequency is once
 per bar close is evaluated on closed bars only, so a script's
 `alert.freq_all` fires at most once per closed bar there; save the job with
 Every time or Once per bar to let the script's frequency act on the forming

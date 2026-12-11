@@ -54,7 +54,7 @@ POST /v1/scripts
   `periods`. `libraries` pins import paths (see [Libraries](#libraries)).
 - Versions are immutable and edits use `expected_version`, as for Python. The
   `language` column of `python_script_versions` records each version's
-  language (migration `0002_script_language`).
+  language (migration `0004_script_language`).
 - Python versions leave `language` out of their JSON; it defaults to `python`.
 - `POST /v1/scripts/import` takes `.pine` files next to `.py` ones. Each
   `.pine` file becomes a Pine script whose role comes from its declaration
@@ -90,7 +90,10 @@ answers `ScriptValidation`:
 
 An invalid one is HTTP 422 `VALIDATION_FAILED` with `diagnostics`, the same
 shape the editor reads for Python: `severity`, `message`, 1-based `line` and
-`column`, and `code` (`PineCompileError`, `PineDeclaration`). Runtime errors
+`column`, and `code` (TradingView's code such as `CE10101` when the type
+checker has one, else `PineCompileError` or `PineDeclaration`). Every type
+checker error is listed, then the compiler's warnings; a valid script's
+warnings come back in `ScriptValidation.diagnostics`. Runtime errors
 come back the same way from a run, with `code` `PineRuntimeError` and the
 run's `log.*` lines as the error's `console`.
 
@@ -230,8 +233,11 @@ signal through the notification outbox, exactly as for Python:
 - a strategy's order fill is an event named `order fill` with its
   `alert_message`.
 
-Events on the forming bar are not delivered (Joseph alerts on closed bars),
-and one event per name and bar is kept.
+Live alert jobs judge an `alert()` event by its own `freq` (see
+[Alerts](ALERTS.md#a-scripts-own-frequency-pine-alert)), and keep Pine
+events of the forming bar as they keep a Python alert script's; there
+`runtime.calculation.mode` reads `"alert"`. Other runs deliver events of
+closed bars only. One event per name and bar is kept.
 
 ## Filters and screeners
 
