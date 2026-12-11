@@ -1,0 +1,20 @@
+[project]
+name = "joseph-pine"
+version = "0.1.0"
+description = "Python bindings of Joseph's Rust Pine Script engine."
+requires-python = ">=3.12"
+license = { text = "MIT AND MPL-2.0" }
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+# Builds `joseph_pine`, a stable-ABI (abi3, Python 3.12+) extension;
+# joseph_pine.pyi next to this file ships as its type stub.
+module-name = "joseph_pine"
+features = ["extension-module"]

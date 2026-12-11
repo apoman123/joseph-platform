@@ -189,7 +189,7 @@ impl Instance {
     }
 
     /// As [`Instance::recompute`], giving up when `stop` is set (checked
-    /// every 64 bars). Returns whether it finished.
+    /// before every bar). Returns whether it finished.
     pub fn recompute_until(
         &mut self,
         bars: &[Bar],
@@ -239,7 +239,7 @@ impl Instance {
         let links = std::mem::take(&mut self.links);
         while self.done < n - 1 {
             let i = self.done;
-            if i.is_multiple_of(64) && stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+            if stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
                 self.links = links;
                 return false;
             }

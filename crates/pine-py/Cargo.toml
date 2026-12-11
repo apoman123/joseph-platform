@@ -1,0 +1,27 @@
+[package]
+name = "joseph-pine-py"
+version = "0.1.0"
+description = "Python bindings that run Joseph's Pine Script engine in the Python Market service."
+edition.workspace = true
+rust-version.workspace = true
+# The engine's bundled TradingView libraries are MPL-2.0 (see crates/pine).
+license = "MIT AND MPL-2.0"
+
+[lib]
+# The Python module is `joseph_pine`; the Rust library keeps another name so
+# it can depend on the `joseph-pine` crate.
+name = "joseph_pine_py"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The PyO3 glue. Off by default, so `cargo test --workspace` builds and tests
+# the crate without a Python interpreter or libpython.
+python = ["dep:pyo3"]
+# Enabled only by maturin (pyproject.toml): links the extension module
+# against the importing interpreter instead of libpython.
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+joseph-pine-host = { path = "../pine-host" }
+pyo3 = { workspace = true, optional = true }
+serde_json.workspace = true
