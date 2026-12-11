@@ -222,7 +222,7 @@ function cleanColors(value: unknown): ChartColors | undefined {
     const color = value[key];
     if (typeof color === 'string' && COLOR.test(color)) out[key] = color;
   }
-  return Object.keys(out).length > 0 ? (out as ChartColors) : undefined;
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
@@ -297,7 +297,7 @@ export function sanitizeChartSettings(
     }
     if (Object.keys(colors).length > 0) out.colors = colors;
   }
-  return Object.keys(out).length > 0 ? (out as ChartSettings) : undefined;
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
@@ -305,11 +305,14 @@ export function sanitizeChartSettings(
  * @param settings Stored settings (untrusted), or undefined.
  * @return Every non-colour value; invalid stored values give their default.
  */
-export function resolveChartSettings(
-  settings: unknown
-): ResolvedChartSettings {
+export function resolveChartSettings(settings: unknown): ResolvedChartSettings {
   const clean = sanitizeChartSettings(settings) ?? {};
   const d = DEFAULT_CHART_SETTINGS;
+  // Sanitizing keeps only booleans, strings and numbers.
+  const trading: TradingSettings = {...d.trading};
+  for (const [key, value] of Object.entries(clean.trading ?? {})) {
+    if (value !== undefined) trading[key] = value;
+  }
   return {
     symbol: {...d.symbol, ...clean.symbol},
     status_line: {...d.status_line, ...clean.status_line},
@@ -320,8 +323,7 @@ export function resolveChartSettings(
     },
     lines: {...d.lines, ...clean.lines},
     canvas: {...d.canvas, ...clean.canvas},
-    // Sanitizing keeps only booleans, strings and numbers.
-    trading: {...d.trading, ...clean.trading} as TradingSettings,
+    trading,
     events: {...d.events, ...clean.events},
   };
 }

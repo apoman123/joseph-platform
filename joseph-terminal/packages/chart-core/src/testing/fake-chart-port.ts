@@ -14,6 +14,7 @@
 
 import type {
   CanvasLayer,
+  ChartAppearance,
   ChartBar,
   ChartEventMap,
   ChartEventName,
@@ -76,6 +77,12 @@ export class FakeChartPort implements ChartPort {
   scrolledBars = 0;
   /** Last value passed to `setAutoScale` (on at first). */
   autoScaled = true;
+  /** Last appearance set (null before `setAppearance`). */
+  appearance: ChartAppearance | null = null;
+  /** Last countdown text. */
+  countdown: string | null = null;
+  /** Last pane shares set. */
+  paneShares: readonly number[] | null = null;
   private readonly handlers = new Map<string, Set<(payload: never) => void>>();
 
   /**
@@ -276,6 +283,30 @@ export class FakeChartPort implements ChartPort {
    */
   setAutoScale(enabled: boolean): void {
     this.autoScaled = enabled;
+  }
+
+  /**
+   * Records the appearance.
+   * @param appearance Appearance.
+   */
+  setAppearance(appearance: ChartAppearance): void {
+    this.appearance = appearance;
+  }
+
+  /**
+   * Records the countdown text.
+   * @param text Text or null.
+   */
+  setCountdown(text: string | null): void {
+    this.countdown = text;
+  }
+
+  /**
+   * Records pane shares.
+   * @param shares Shares, price pane first.
+   */
+  setPaneShares(shares: readonly number[]): void {
+    this.paneShares = shares;
   }
 
   /**

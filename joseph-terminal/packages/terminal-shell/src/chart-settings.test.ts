@@ -38,7 +38,16 @@ import {
   activeWorkspace,
   createWorkspaceSet,
   workspaceSetReducer,
+  type WorkspaceSetState,
 } from './workspace-set';
+
+/**
+ * Fails the test (a value the test needs is missing).
+ * @throws `Error` always.
+ */
+function fail(): never {
+  throw new Error('missing value');
+}
 
 /** In-memory storage. */
 class MapStorage {
@@ -226,7 +235,10 @@ describe('chart settings actions', () => {
       {type: 'setLayout', layout: '2h'},
       2
     );
-    let state = {set: createWorkspaceSet(first, 1), closed: []};
+    let state: WorkspaceSetState = {
+      set: createWorkspaceSet(first, 1),
+      closed: [],
+    };
     state = workspaceSetReducer(
       state,
       {type: 'new', workspaceId: 'b', instrumentId: 'mock:perp:ETHUSD'},
@@ -254,7 +266,11 @@ describe('user defaults', () => {
     const storage = new MapStorage();
     const repo = new ChartDefaultsRepository(storage);
     expect(repo.load()).toBeUndefined();
-    repo.save({scales: {labels: {high_low: true}}, bogus: 1} as never);
+    const stored: Record<string, unknown> = {
+      scales: {labels: {high_low: true}},
+      bogus: 1,
+    };
+    repo.save(stored);
     expect(repo.load()).toEqual({scales: {labels: {high_low: true}}});
     repo.save(undefined);
     expect(repo.load()).toBeUndefined();
@@ -379,7 +395,7 @@ describe('template format v3', () => {
       {
         type: 'applyChartPresentation',
         chartId: 'chart-1',
-        presentation: templates[2]!.presentation,
+        presentation: templates[2]?.presentation ?? fail(),
       },
       3
     );
