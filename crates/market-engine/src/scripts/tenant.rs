@@ -267,8 +267,70 @@ pub async fn validate(
     body: &[u8],
 ) -> Result<Value, V1Error> {
     let checked = check(host, body).await?;
+    if super::pine::is_pine_body(&checked.script) {
+        let declared = declare_pine(host, &principal.tenant_id, checked).await?;
+        return Ok(json!({
+            "valid": true, "kind": declared.script["kind"], "executed": false,
+            "language": "pine", "declaration": declared.script["pine"],
+            "inputs": declared.script["inputs"],
+        }));
+    }
     validate_checked(host, &principal.tenant_id, &checked).await?;
     Ok(json!({"valid": true, "kind": checked.script["kind"], "executed": false}))
+}
+
+/// Compiles a Pine version and takes its settings from its declarations
+/// (Python `pine.declaration_of` and `pine.apply_declaration`).
+async fn declare_pine(
+    host: &ScriptsHost,
+    tenant_id: &str,
+    checked: Checked,
+) -> Result<Checked, V1Error> {
+    if let Some(message) = &checked.source_error {
+        return Err(match &checked.source_diagnostics {
+            Some(diagnostics) => V1Error::script(message.clone(), diagnostics.clone(), Value::Null),
+            None => V1Error::validation(message.clone()),
+        });
+    }
+    let declaration = super::pine::declaration(host, tenant_id, &checked.script).await?;
+    let declared = host
+        .driver(
+            "pine_declare",
+            json!({"script_json": checked.script_json, "declaration": declaration}),
+        )
+        .await?;
+    reparse(declared)
+}
+
+/// Compiles and saves one imported `.pine` file (Python
+/// `_save_pine_imported`).
+async fn save_pine_imported(
+    host: &ScriptsHost,
+    tenant_id: &str,
+    base: ImportedScript,
+    checked: Checked,
+) -> ImportedScript {
+    let outcome = ImportedScript {
+        script_id: checked.script["script_id"].as_str().map(str::to_owned),
+        error: None,
+        ..base
+    };
+    let declared = async {
+        let declaration = super::pine::declaration(host, tenant_id, &checked.script).await?;
+        host.driver(
+            "pine_declare",
+            json!({"script_json": checked.script_json, "declaration": declaration}),
+        )
+        .await
+    }
+    .await;
+    match declared {
+        Ok(reply) => store_imported(host, tenant_id, outcome, reply).await,
+        Err(err) => ImportedScript {
+            error: Some(err.message().to_owned()),
+            ..outcome
+        },
+    }
 }
 
 /// Reads the class declarations of `scripts` (each `script_id`, `kind`,
@@ -443,6 +505,18 @@ pub async fn save(
         return Err(V1Error::validation("script_id does not match the path"));
     }
     require_write(principal)?;
+    if super::pine::is_pine_body(&checked.script) {
+        let expected = checked.script["expected_version"].as_i64();
+        let declared = declare_pine(host, &principal.tenant_id, checked).await?;
+        return persist(
+            host,
+            &principal.tenant_id,
+            &declared,
+            path_id.is_none(),
+            expected,
+        )
+        .await;
+    }
     validate_checked(host, &principal.tenant_id, &checked).await?;
     let expected = checked.script["expected_version"].as_i64();
     let declared = if checked.script["declared"] == true {
@@ -526,7 +600,13 @@ pub async fn import(
                     source_error: None,
                     source_diagnostics: None,
                 };
-                ready.push((failed, checked));
+                if super::pine::is_pine_body(&checked.script) {
+                    let outcome =
+                        save_pine_imported(host, &principal.tenant_id, failed, checked).await;
+                    outcomes.insert(path, outcome);
+                } else {
+                    ready.push((failed, checked));
+                }
             }
             _ => {
                 outcomes.insert(path, failed);
@@ -594,6 +674,18 @@ async fn save_imported(
             return outcome;
         }
     };
+    store_imported(host, tenant_id, outcome, declared).await
+}
+
+/// Saves an imported script from a driver reply carrying its declared
+/// `script_json` and `source_hash`, unless its latest version is the same
+/// (Python `_store_imported`).
+async fn store_imported(
+    host: &ScriptsHost,
+    tenant_id: &str,
+    mut outcome: ImportedScript,
+    declared: Value,
+) -> ImportedScript {
     let source_hash = declared["source_hash"].as_str().map(str::to_owned);
     let declared = match reparse(declared) {
         Ok(declared) => declared,

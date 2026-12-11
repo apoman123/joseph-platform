@@ -1147,6 +1147,7 @@ dependencies = [
 [package.optional-dependencies]
 rust = [
     { name = "joseph-indicators" },
+    { name = "joseph-pine" },
 ]
 
 [package.dev-dependencies]
@@ -1175,6 +1176,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "joseph-indicators", marker = "extra == 'rust'", directory = "../crates/indicators-py" },
+    { name = "joseph-pine", marker = "extra == 'rust'", directory = "../crates/pine-py" },
     { name = "mcp", specifier = ">=2,<3" },
     { name = "protobuf", specifier = ">=6.31.1,<8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
@@ -1208,6 +1210,11 @@ dev = [
     { name = "types-protobuf", specifier = ">=6.30" },
     { name = "types-requests", specifier = ">=2.32,<3" },
 ]
+
+[[package]]
+name = "joseph-pine"
+version = "0.1.0"
+source = { directory = "../crates/pine-py" }
 
 [[package]]
 name = "jsonschema"

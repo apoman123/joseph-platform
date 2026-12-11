@@ -17,6 +17,12 @@ their parent packages (whose ``__init__`` runs, as in Python). Imports
 guarded by ``if TYPE_CHECKING:`` are ignored. Anything else it imports must
 be in the standard library or ``joseph_script``: those are all a script can
 import in the runner.
+
+A ``.pine`` file is a Pine script. Its role comes from its declaration
+statement (``indicator()``, ``strategy()`` or ``library()``; ``study()`` is
+an indicator), and its script id from the file's stem, or for a library
+from its ``library()`` title, so ``import me/<title>/<version>`` resolves to
+it. The Pine compiler checks it when it is saved.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import posixpath
+import re
 import sys
 from collections.abc import Iterable
 from collections.abc import Mapping
@@ -40,16 +47,19 @@ AVAILABLE = frozenset({"joseph_script", "__future__"})
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Candidate:
-    """A selected file that defines one script class.
+    """A selected file that defines one script class, or one Pine script.
 
     Attributes:
         path: Normalized file path.
-        kind: indicator, strategy, filter or alert.
-        class_name: Name of the class.
+        kind: indicator, strategy, filter or alert (library for Pine).
+        class_name: Name of the class, or a Pine file's stem.
         source: File source.
         module: Dotted module name, or None outside an importable name.
         modules: Helper modules by name, with their source.
         error: Why the file cannot be imported, otherwise None.
+        language: ``python`` or ``pine``.
+        script_id: A Pine script's id; None for Python, whose id comes from
+            its class ``ID``.
     """
 
     path: str
@@ -59,6 +69,8 @@ class Candidate:
     module: str | None
     modules: dict[str, str]
     error: str | None = None
+    language: Literal["python", "pine"] = "python"
+    script_id: str | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -415,25 +427,107 @@ class _Graph:
         return needed
 
 
+_PINE_DECLARATION = re.compile(
+    r"^(indicator|strategy|library|study)\s*\(", re.MULTILINE
+)
+"""The first Pine declaration statement of a source."""
+
+_PINE_ROLES: dict[str, Kind] = {
+    "indicator": "indicator",
+    "study": "indicator",
+    "strategy": "strategy",
+    "library": "library",
+}
+"""The role of each Pine declaration statement."""
+
+_PINE_TITLE = re.compile(
+    r"^library\s*\(\s*(?:title\s*=\s*)?[\"']([^\"']*)[\"']", re.MULTILINE
+)
+"""A Pine library's title."""
+
+
+def pine_slug(text: str) -> str | None:
+    """Makes a script id from a Pine file stem or library title.
+
+    Args:
+        text: The stem or title.
+
+    Returns:
+        Lowercase, with ``_``, spaces and other separators as ``-``; None
+        when no valid script id results.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower().replace("_", "-"))
+    slug = slug.strip("-")[:63].rstrip("-")
+    if not slug or not slug[0].isalpha():
+        return None
+    return slug
+
+
+def _pine_candidate(path: str, source: str) -> Candidate:
+    """Reads a ``.pine`` file's role and script id.
+
+    Args:
+        path: Normalized file path.
+        source: File source.
+
+    Returns:
+        The candidate, with an error when it declares nothing or its name
+        makes no script id.
+    """
+    stem = posixpath.splitext(posixpath.basename(path))[0]
+    found = _PINE_DECLARATION.search(source)
+    kind = _PINE_ROLES[found.group(1) if found else "indicator"]
+    name = stem
+    if kind == "library":
+        title = _PINE_TITLE.search(source)
+        name = title.group(1) if title else stem
+    script_id = pine_slug(name)
+    error = None
+    if found is None:
+        error = "no indicator(), strategy() or library() declaration"
+    elif script_id is None:
+        error = f"{name!r} makes no script id; rename the file or library"
+    return Candidate(
+        path=path,
+        kind=kind,
+        class_name=stem,
+        source=source,
+        module=None,
+        modules={},
+        error=error,
+        language="pine",
+        script_id=script_id,
+    )
+
+
 def _read(
     files: Sequence[tuple[str, str]],
-) -> tuple[dict[str, str], dict[str, ast.Module], list[tuple[str, str]]]:
+) -> tuple[
+    dict[str, str],
+    dict[str, ast.Module],
+    list[tuple[str, str]],
+    dict[str, str],
+]:
     """Normalizes and parses the selected files.
 
     Args:
         files: ``(path, source)`` pairs as selected.
 
     Returns:
-        Source and parsed module by normalized path, and skipped files.
+        Source and parsed module by normalized Python path, skipped files,
+        and Pine sources by normalized path.
     """
     sources: dict[str, str] = {}
+    pine: dict[str, str] = {}
     skipped: list[tuple[str, str]] = []
     for raw, source in files:
         path = normalize(raw)
-        if path is None or not path.endswith(".py"):
-            skipped.append((raw, "not a relative .py file path"))
-        elif path in sources:
+        if path is None or not path.endswith((".py", ".pine")):
+            skipped.append((raw, "not a relative .py or .pine file path"))
+        elif path in sources or path in pine:
             skipped.append((raw, "selected twice"))
+        elif path.endswith(".pine"):
+            pine[path] = source
         else:
             sources[path] = source
     trees: dict[str, ast.Module] = {}
@@ -443,7 +537,7 @@ def _read(
         except (SyntaxError, ValueError, RecursionError) as exc:
             line = getattr(exc, "lineno", None) or 1
             skipped.append((path, f"invalid Python at line {line}"))
-    return sources, trees, skipped
+    return sources, trees, skipped, pine
 
 
 def analyze(files: Sequence[tuple[str, str]]) -> Analysis:
@@ -454,12 +548,18 @@ def analyze(files: Sequence[tuple[str, str]]) -> Analysis:
 
     Returns:
         Scripts with their helper modules or the reason they cannot be
-        imported, and unreadable files.
+        imported, and unreadable files. Pine files come first, libraries
+        before the scripts that may import them, each group by path.
     """
-    sources, trees, skipped = _read(files)
+    sources, trees, skipped, pine = _read(files)
     names = module_names(sources)
     graph = _Graph(sources, names, trees)
-    scripts: list[Candidate] = []
+    pine_candidates = [
+        _pine_candidate(path, pine[path]) for path in sorted(pine)
+    ]
+    scripts: list[Candidate] = sorted(
+        pine_candidates, key=lambda candidate: candidate.kind != "library"
+    )
     for path in sorted(trees):
         found = _script_classes(trees[path])
         if not found:

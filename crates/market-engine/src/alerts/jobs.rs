@@ -429,6 +429,7 @@ async fn run(
         initial_equity: 10_000.0,
         commission_bps: 0.0,
         slippage_bps: 0.0,
+        strategy_properties: None,
     };
     let result = host
         .run(v1, tenant_id, &job.script_id, &request, tf, None)

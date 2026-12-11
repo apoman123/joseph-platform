@@ -14,6 +14,7 @@ import keyword
 import re
 import sys
 from typing import Annotated
+from typing import Any
 from typing import Literal
 from typing import TypeAlias
 
@@ -39,6 +40,75 @@ ScriptKind: TypeAlias = Literal[
     "indicator", "strategy", "library", "filter", "alert"
 ]
 """Visual studies, simulations, reusable libraries, market filters or alerts."""
+
+ScriptLanguage: TypeAlias = Literal["python", "pine"]
+"""The language of a tenant script version's source."""
+
+InputType: TypeAlias = Literal[
+    "int",
+    "float",
+    "bool",
+    "string",
+    "color",
+    "source",
+    "symbol",
+    "timeframe",
+    "session",
+    "time",
+    "price",
+    "text_area",
+    "enum",
+]
+"""The control an input needs: one per Pine ``input.*`` function."""
+
+
+def _is_none(value: object) -> bool:
+    """Tells whether an optional field holds None, so it is left out.
+
+    Args:
+        value: Field value.
+
+    Returns:
+        True for None.
+    """
+    return value is None
+
+
+def _is_python(value: object) -> bool:
+    """Tells whether a language field holds the default, Python.
+
+    Args:
+        value: Field value.
+
+    Returns:
+        True for ``"python"``.
+    """
+    return value == "python"
+
+
+def _sparse() -> Any:
+    """Declares an optional field that is left out of output when None.
+
+    Fields added after a model shipped use it, so results and stored
+    versions that never set them serialize exactly as before.
+
+    Returns:
+        A field defaulting to None and excluded when None.
+    """
+    return pydantic.Field(default=None, exclude_if=_is_none)
+
+
+def _absent() -> Any:
+    """Declares an open-model field that is left out of output when unset.
+
+    Unlike ``_sparse`` an explicit null stays, so loosely typed objects such
+    as visual data keep exactly the keys their producer wrote.
+
+    Returns:
+        A field defaulting to pydantic's ``MISSING`` sentinel.
+    """
+    return pydantic.Field(default=pydantic.MISSING)
+
 
 ScriptId: TypeAlias = Annotated[
     str, pydantic.Field(pattern=r"^[a-z][a-z0-9-]{0,62}$")
@@ -183,6 +253,14 @@ class InputSpec(pydantic.BaseModel):
         step: Optional numeric step.
         group: Optional settings section.
         tooltip: Optional help text.
+        type: The control the input needs (Pine scripts; Python inputs
+            infer it from the default and leave it out).
+        inline: Inputs sharing this id share a row.
+        confirm: Whether the value is asked for when the study is added.
+        display: Where the value shows next to the title (``status_line``,
+            ``data_window``); left out for the default rule.
+        active_rule: Whether an ``active=`` rule the server evaluates may
+            disable the input.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -197,6 +275,102 @@ class InputSpec(pydantic.BaseModel):
     step: float | None = None
     group: Annotated[str, pydantic.Field(max_length=60)] = ""
     tooltip: Annotated[str, pydantic.Field(max_length=500)] = ""
+    type: InputType | None = _sparse()
+    inline: Annotated[str, pydantic.Field(max_length=60)] | None = _sparse()
+    confirm: bool | None = _sparse()
+    display: (
+        Annotated[
+            list[Literal["status_line", "data_window"]],
+            pydantic.Field(max_length=2),
+        ]
+        | None
+    ) = _sparse()
+    active_rule: bool | None = _sparse()
+
+
+class PineInterval(pydantic.BaseModel):
+    """A Pine interval as a count of units.
+
+    Attributes:
+        count: Units per bar, at least one.
+        unit: Second, Minute, Hour, Day, Week or Month.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    count: Annotated[int, pydantic.Field(ge=1)]
+    unit: Literal["Second", "Minute", "Hour", "Day", "Week", "Month"]
+
+
+class PineRequest(pydantic.BaseModel):
+    """A series a Pine script reads through ``request.*``, and its source.
+
+    Attributes:
+        symbol: The symbol as the script wrote it.
+        timeframe: The Pine interval.
+        interval: The interval as Pine text (``60``, ``1D``).
+        instrument_id: The Joseph instrument the symbol resolves to, or None.
+        tf: Joseph's timeframe of the interval, or None when unsupported.
+        loaded: In run results, whether the series was available.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    symbol: Annotated[str, pydantic.Field(max_length=200)]
+    timeframe: PineInterval
+    interval: Annotated[str, pydantic.Field(max_length=16)]
+    instrument_id: str | None = None
+    tf: str | None = None
+    loaded: bool | None = _sparse()
+
+
+class PineAlertCondition(pydantic.BaseModel):
+    """An ``alertcondition()`` a Pine script declares.
+
+    Attributes:
+        title: Its title, the name of the alert events it fires.
+        message: Its message template, placeholders unrendered.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    title: str
+    message: str
+
+
+class PineDeclaration(pydantic.BaseModel):
+    """What the compiler reads from a Pine script without running it.
+
+    Attributes:
+        kind: The declaration statement: indicator, strategy or library.
+        version: The Pine language version (``//@version=``).
+        title: The declaration's title.
+        short_title: The declaration's short title.
+        overlay: Whether it draws on the price chart.
+        format: Value format: price, percent or volume.
+        precision: Decimals, when declared.
+        requests: The ``request.*`` series read with constant arguments.
+        imports: Imported library paths (``publisher/name/version``).
+        alertconditions: The declared ``alertcondition()`` calls.
+        plots: Plot titles, in order.
+        max_counts: Most labels, lines, boxes, tables, linefills and
+            polylines kept.
+        strategy: The ``strategy()`` arguments, for strategies.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    kind: Literal["indicator", "strategy", "library"]
+    version: int
+    title: str
+    short_title: str
+    overlay: bool
+    format: Literal["price", "percent", "volume"]
+    precision: int | None = _sparse()
+    requests: list[PineRequest] = pydantic.Field(default_factory=list)
+    imports: list[str] = pydantic.Field(default_factory=list)
+    alertconditions: list[PineAlertCondition] = pydantic.Field(
+        default_factory=list
+    )
+    plots: list[str] = pydantic.Field(default_factory=list)
+    max_counts: dict[str, int] = pydantic.Field(default_factory=dict)
+    strategy: dict[str, pydantic.JsonValue] | None = _sparse()
 
 
 class ScriptInput(pydantic.BaseModel):
@@ -226,6 +400,12 @@ class ScriptInput(pydantic.BaseModel):
         category: Catalog section.
         periods: Calendar periods read with ``ctx.period``.
         metrics: Market data a filter loads beyond the snapshot.
+        language: ``python`` (the default, left out of output) or
+            ``pine``. A Pine script's name, overlay, inputs and defaults
+            come from its declarations on every save; it has no requests,
+            modules or periods, and its ``libraries`` pin import paths.
+        pine: What the compiler read from a Pine script, set by the server
+            on save; None for Python.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -258,6 +438,10 @@ class ScriptInput(pydantic.BaseModel):
         list[Literal["order_book", "open_interest", "funding"]],
         pydantic.Field(max_length=3),
     ] = pydantic.Field(default_factory=list)
+    language: ScriptLanguage = pydantic.Field(
+        default="python", exclude_if=_is_python
+    )
+    pine: PineDeclaration | None = _sparse()
 
 
 class ImportFile(pydantic.BaseModel):
@@ -279,8 +463,9 @@ class ScriptImport(pydantic.BaseModel):
     """Imports the scripts among selected files as the caller's own.
 
     Attributes:
-        files: Selected ``.py`` files: scripts and the helper modules and
-            packages they import, at most five hundred.
+        files: Selected ``.py`` files (scripts and the helper modules and
+            packages they import) and ``.pine`` files (Pine scripts and
+            libraries), at most five hundred.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -331,6 +516,31 @@ class ScriptImportResult(pydantic.BaseModel):
     files: int
 
 
+class ScriptValidation(pydantic.BaseModel):
+    """The outcome of validating a script without running it.
+
+    Attributes:
+        valid: Always true; an invalid script is an error response with
+            diagnostics.
+        kind: The script's role.
+        executed: Always false: validation never runs user code.
+        language: ``pine`` for a Pine script; left out for Python.
+        declaration: What the Pine compiler read: role, version, title,
+            inputs, requests, imports and alert conditions; left out for
+            Python.
+        inputs: A Pine script's typed inputs in declaration order, as the
+            settings dialog renders them; left out for Python.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    valid: bool
+    kind: ScriptKind
+    executed: bool
+    language: ScriptLanguage | None = _sparse()
+    declaration: PineDeclaration | None = _sparse()
+    inputs: dict[str, InputSpec] | None = _sparse()
+
+
 class ScriptVersion(ScriptInput):
     """A tenant-visible immutable, content-addressed script version.
 
@@ -363,6 +573,13 @@ class ScriptRun(pydantic.BaseModel):
         initial_equity: Positive initial simulated cash in quote units.
         commission_bps: Commission in basis points per simulated fill.
         slippage_bps: Adverse simulated slippage in basis points per fill.
+        strategy_properties: A Pine strategy's ``strategy()`` properties to
+            replace for this run, as the Strategy Tester's Properties
+            (``initial_capital``, ``commission_type``, ``commission_value``,
+            ``slippage``, ``default_qty_type``, ``default_qty_value``,
+            ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,
+            ``process_orders_on_close``, ``use_bar_magnifier`` and the
+            other ``strategy()`` arguments); ignored for other scripts.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -384,6 +601,7 @@ class ScriptRun(pydantic.BaseModel):
     slippage_bps: Annotated[
         float, pydantic.Field(ge=0, le=1000, allow_inf_nan=False)
     ] = 0.0
+    strategy_properties: JsonInputs | None = _sparse()
 
 
 class ScriptBatchItem(pydantic.BaseModel):
@@ -428,6 +646,8 @@ class PlotPoint(pydantic.BaseModel):
         time_ms: Bar start in UTC epoch milliseconds.
         value: Finite numeric output, or None during warm-up.
         color: Optional literal per-bar hex color for conditional plot coloring.
+        hidden: True where the point's color is ``na`` (Pine): the value
+            stays readable but is not drawn; left out otherwise.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -442,6 +662,7 @@ class PlotPoint(pydantic.BaseModel):
         ]
         | None
     ) = None
+    hidden: bool | None = _sparse()
 
 
 class PlotSeries(pydantic.BaseModel):
@@ -544,6 +765,12 @@ class ScriptAlertEvent(pydantic.BaseModel):
         time_ms: Source bar start, UTC epoch milliseconds.
         severity: Notification priority used by delivery filters and quiet
             hours.
+        freq: A Pine ``alert()`` event's own frequency (``once_per_bar``,
+            ``once_per_bar_close`` or ``all``); absent for other events
+            and for Python, which follow the alert job's frequency.
+        source: ``alert`` for a Pine ``alert()`` call, ``alertcondition``
+            for a triggered ``alertcondition()``, ``order_fill`` for a
+            strategy order fill; left out for Python.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid")
@@ -551,6 +778,399 @@ class ScriptAlertEvent(pydantic.BaseModel):
     message: Annotated[str, pydantic.Field(min_length=1, max_length=500)]
     time_ms: int
     severity: Literal["INFO", "WARNING", "ENTRY", "CRITICAL"] = "INFO"
+    freq: Literal["once_per_bar", "once_per_bar_close", "all"] | None = (
+        _sparse()
+    )
+    source: Literal["alert", "alertcondition", "order_fill"] | None = _sparse()
+
+
+Number: TypeAlias = int | float
+"""A JSON number, kept as written (an integer stays an integer)."""
+
+
+class TableCellData(pydantic.BaseModel):
+    """One non-empty cell of a Pine table.
+
+    Attributes:
+        row: Row, from zero.
+        column: Column, from zero.
+        text: Cell text.
+        width: Width in percent of the pane, zero for automatic.
+        height: Height in percent of the pane, zero for automatic.
+        text_color: Text color, or None.
+        text_halign: left, center or right.
+        text_valign: top, center or bottom.
+        text_size: Pine size name or points.
+        bgcolor: Background color, or None.
+        tooltip: Hover text.
+        text_font_family: default or monospace.
+        text_formatting: none, bold, italic or both.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    row: int
+    column: int
+    text: str
+    width: Number
+    height: Number
+    text_color: str | None
+    text_halign: str
+    text_valign: str
+    text_size: str
+    bgcolor: str | None
+    tooltip: str
+    text_font_family: str
+    text_formatting: str
+
+
+class BarColor(pydantic.BaseModel):
+    """A color on one bar (per-bar fill colors).
+
+    Attributes:
+        time_ms: Bar start.
+        color: Color, or None where nothing is drawn.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    time_ms: int
+    color: str | None
+
+
+class FillGradient(pydantic.BaseModel):
+    """The series of a gradient fill, whose point colors are its colors.
+
+    Attributes:
+        top: Series holding the top value and top color.
+        bottom: Series holding the bottom value and bottom color.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    top: str
+    bottom: str
+
+
+class VisualData(pydantic.BaseModel):
+    """Coordinates, text and presentation of one drawing.
+
+    Every known key is typed; keys a kind does not use are absent, and a
+    script's own extra keys are kept as written. Times are UTC epoch
+    milliseconds and colors ``#rrggbb`` or ``#rrggbbaa``. The Python SDK
+    writes the keys from ``from_ms`` through ``shape``; Pine scripts write
+    those and the rest, named as in Pine.
+
+    Attributes:
+        from_ms: line/box start time.
+        from_price: line start price.
+        to_ms: line/box end time.
+        to_price: line end price.
+        color: Main color (line stroke, label and box background).
+        width: Line width in pixels.
+        style: line style (solid, dashed, dotted, arrow_left, arrow_right,
+            arrow_both) or label style (label_down, circle, and so on).
+        extend: none, left, right or both.
+        points: polyline anchors as [time, price] pairs.
+        closed: Whether a polyline closes.
+        fill: Polyline fill color, or None.
+        lower: Box bottom price.
+        upper: Box top price.
+        opacity: Fill opacity from 0 to 1.
+        text: Label, box or shape text.
+        time_ms: Anchor or bar time.
+        price: Anchor price.
+        position: Label or shape position (above, below, at, top, bottom)
+            or table position (top_right and so on).
+        rows: Table text, row by row.
+        background: Table background color.
+        name: hline title, or a candle series name.
+        first: Fill or linefill first plot, hline or line id.
+        second: Fill or linefill second plot, hline or line id.
+        open: Candle or bar open.
+        high: Candle or bar high, or the chart bar's high for a shape.
+        low: Candle or bar low, or the chart bar's low for a shape.
+        close: Candle or bar close.
+        shape: Shape name (circle, square, diamond, cross, xcross,
+            arrow_up, arrow_down, triangle_up, triangle_down, label_up,
+            label_down, flag, character).
+        textcolor: Label or shape text color.
+        size: Label size name, or a shape's size in pixels.
+        textalign: Label text alignment.
+        tooltip: Hover text.
+        text_font_family: default or monospace.
+        text_formatting: none, bold, italic or both.
+        yloc: price, abovebar or belowbar.
+        xloc: bar_index or bar_time.
+        bar_index: The bar index a drawing was placed at.
+        force_overlay: Drawn on the price pane whatever the script's pane.
+        border_color: Box border color.
+        border_width: Box border width.
+        border_style: Box border style.
+        text_size: Box text size.
+        text_color: Box text color.
+        text_halign: Box text horizontal alignment.
+        text_valign: Box text vertical alignment.
+        text_wrap: Box text wrapping (auto or none).
+        columns: Table columns.
+        row_count: Table rows.
+        cells: Table cells with their styling.
+        merges: Merged table cells as [start column, start row, end column,
+            end row].
+        frame_color: Table frame color.
+        frame_width: Table frame width.
+        curved: Whether a polyline is curved.
+        line_style: Polyline line style.
+        line_width: Polyline line width.
+        first_line: A linefill's first line, as line data.
+        second_line: A linefill's second line, as line data.
+        hidden: Hidden by default (hline, fill).
+        editable: Changeable in the style settings.
+        title: Title of a fill, bgcolor or barcolor.
+        fill_gaps: Whether a fill bridges ``na`` values.
+        show_last: Bars a fill shows, from the last.
+        colors: A fill's color on each bar, when it changes.
+        gradient: A gradient fill's top and bottom series.
+        pine_shape: The Pine shape name.
+        location: The Pine shape location.
+        value: The shape series value on the bar.
+        plot: The series a shape belongs to.
+        offset: Bars the drawing is shifted by.
+        char: A ``plotchar`` character.
+        arrow_min_height: Smallest ``plotarrow`` arrow, in pixels.
+        arrow_max_height: Largest ``plotarrow`` arrow, in pixels.
+        wickcolor: Candle wick color.
+        bordercolor: Candle border color.
+    """
+
+    model_config = pydantic.ConfigDict(extra="allow", allow_inf_nan=False)
+    from_ms: int | None = _absent()
+    from_price: Number | None = _absent()
+    to_ms: int | None = _absent()
+    to_price: Number | None = _absent()
+    color: str | None = _absent()
+    width: Number = _absent()
+    style: str = _absent()
+    extend: str = _absent()
+    points: list[list[Number | None]] = _absent()
+    closed: bool = _absent()
+    fill: str | None = _absent()
+    lower: Number | None = _absent()
+    upper: Number | None = _absent()
+    opacity: Number = _absent()
+    text: str = _absent()
+    time_ms: int | None = _absent()
+    price: Number | None = _absent()
+    position: str = _absent()
+    rows: list[list[str]] = _absent()
+    background: str | None = _absent()
+    name: str = _absent()
+    first: str = _absent()
+    second: str = _absent()
+    open: Number | None = _absent()
+    high: Number | None = _absent()
+    low: Number | None = _absent()
+    close: Number | None = _absent()
+    shape: str = _absent()
+    textcolor: str | None = _absent()
+    size: str | Number = _absent()
+    textalign: str = _absent()
+    tooltip: str = _absent()
+    text_font_family: str = _absent()
+    text_formatting: str = _absent()
+    yloc: str = _absent()
+    xloc: Literal["bar_index", "bar_time"] = _absent()
+    bar_index: int = _absent()
+    force_overlay: bool = _absent()
+    border_color: str | None = _absent()
+    border_width: Number = _absent()
+    border_style: str = _absent()
+    text_size: str = _absent()
+    text_color: str | None = _absent()
+    text_halign: str = _absent()
+    text_valign: str = _absent()
+    text_wrap: str = _absent()
+    columns: int = _absent()
+    row_count: int = _absent()
+    cells: list[TableCellData] = _absent()
+    merges: list[
+        Annotated[list[int], pydantic.Field(min_length=4, max_length=4)]
+    ] = _absent()
+    frame_color: str | None = _absent()
+    frame_width: Number = _absent()
+    curved: bool = _absent()
+    line_style: str = _absent()
+    line_width: Number = _absent()
+    first_line: dict[str, pydantic.JsonValue] = _absent()
+    second_line: dict[str, pydantic.JsonValue] = _absent()
+    hidden: bool = _absent()
+    editable: bool = _absent()
+    title: str = _absent()
+    fill_gaps: bool = _absent()
+    show_last: int = _absent()
+    colors: list[BarColor] = _absent()
+    gradient: FillGradient = _absent()
+    pine_shape: str = _absent()
+    location: str = _absent()
+    value: Number | None = _absent()
+    plot: str = _absent()
+    offset: int = _absent()
+    char: str = _absent()
+    arrow_min_height: Number = _absent()
+    arrow_max_height: Number = _absent()
+    wickcolor: str | None = _absent()
+    bordercolor: str | None = _absent()
+
+
+class PlotShape(pydantic.BaseModel):
+    """The marker of a ``plotshape``, ``plotchar`` or ``plotarrow`` series.
+
+    Attributes:
+        shape: Shape name as in ``VisualData.shape``.
+        pine_shape: The Pine shape name.
+        location: abovebar, belowbar, top, bottom or absolute.
+        text: Text drawn with the shape.
+        size: Size in pixels.
+        char: The ``plotchar`` character, or an empty string.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    shape: str
+    pine_shape: str
+    location: str
+    text: str
+    size: Number
+    char: str
+
+
+class PlotArrow(pydantic.BaseModel):
+    """The arrows of a ``plotarrow`` series.
+
+    Attributes:
+        min_height: Smallest arrow in pixels.
+        max_height: Largest arrow in pixels.
+        direction: up or down.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    min_height: Number
+    max_height: Number
+    direction: Literal["up", "down"]
+
+
+class PlotStyleSpec(pydantic.BaseModel):
+    """How one plot series is drawn and where its values show.
+
+    The Python SDK writes ``color``, ``style``, ``width``, ``offset`` and
+    ``display``; Pine scripts write those and the rest. Keys a series does
+    not use are absent.
+
+    Attributes:
+        color: Main hex color.
+        style: line, step, area, histogram, columns, circles or crosses.
+        width: Line width in pixels.
+        offset: Bars the series is shifted by.
+        display: ``data_window`` when the series is listed but not drawn.
+        hidden: True when it is neither drawn nor listed.
+        line_style: dashed or dotted.
+        title: The Pine title, before names were made unique.
+        pine_style: The exact Pine style (line, linebr, stepline,
+            stepline_diamond, steplinebr, histogram, columns, area, areabr,
+            circles, cross, shape, candle, bar, hidden).
+        display_flags: Where values show: pane, status_line, data_window,
+            price_scale (the status line and Data Window read the series'
+            values on the hovered bar).
+        palette: The colors a script picks from.
+        editable: Changeable in the style settings.
+        format: price, percent or volume.
+        precision: Decimals.
+        trackprice: Draw a line at the last value.
+        histbase: Base of histograms and columns.
+        join: Join circles and crosses.
+        show_last: Bars shown, from the last.
+        force_overlay: Drawn on the price pane whatever the script's pane.
+        shape: The marker of a shape series.
+        arrow: The arrows of a plotarrow series.
+        role: open, high, low or close of a candle or bar series.
+        series_of: The candle or bar series a part belongs to.
+    """
+
+    model_config = pydantic.ConfigDict(extra="allow", allow_inf_nan=False)
+    color: str | None = _absent()
+    style: str = _absent()
+    width: Number = _absent()
+    offset: int = _absent()
+    display: str = _absent()
+    hidden: bool = _absent()
+    line_style: str = _absent()
+    title: str = _absent()
+    pine_style: str = _absent()
+    display_flags: list[
+        Literal["pane", "status_line", "data_window", "price_scale"]
+    ] = _absent()
+    palette: list[str | None] = _absent()
+    editable: bool = _absent()
+    format: Literal["price", "percent", "volume"] = _absent()
+    precision: int = _absent()
+    trackprice: bool = _absent()
+    histbase: Number | None = _absent()
+    join: bool = _absent()
+    show_last: int = _absent()
+    force_overlay: bool = _absent()
+    shape: PlotShape = _absent()
+    arrow: PlotArrow = _absent()
+    role: str = _absent()
+    series_of: str = _absent()
+
+
+class PineLog(pydantic.BaseModel):
+    """One ``log.*`` entry of a Pine run.
+
+    Attributes:
+        time_ms: Bar start.
+        bar_index: Bar index.
+        level: info, warning, error or note.
+        line: Source line of the call.
+        message: The message.
+        provisional: Whether it was logged on the forming bar.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    time_ms: int
+    bar_index: int
+    level: Literal["info", "warning", "error", "note"]
+    line: int
+    message: Annotated[str, pydantic.Field(max_length=2000)]
+    provisional: bool
+
+
+class PineResult(pydantic.BaseModel):
+    """What a Pine run produces besides the shared result fields.
+
+    Attributes:
+        version: Pine language version.
+        format: Study value format: price, percent or volume.
+        precision: Study decimals, when declared.
+        alertconditions: The declared ``alertcondition()`` calls, which
+            alert jobs and screeners select by title.
+        logs: ``log.*`` entries, oldest first.
+        requests: The series read with constant arguments and whether
+            each was available.
+        notes: Outputs left out at a result limit.
+        strategy: The strategy report of a Pine strategy, when the engine
+            produces one.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    version: int
+    format: Literal["price", "percent", "volume"]
+    precision: int | None = _sparse()
+    alertconditions: list[PineAlertCondition] = pydantic.Field(
+        default_factory=list
+    )
+    logs: Annotated[list[PineLog], pydantic.Field(max_length=5000)] = (
+        pydantic.Field(default_factory=list)
+    )
+    requests: list[PineRequest] = pydantic.Field(default_factory=list)
+    notes: list[str] = pydantic.Field(default_factory=list)
+    strategy: dict[str, pydantic.JsonValue] | None = _sparse()
 
 
 class ScriptVisual(pydantic.BaseModel):
@@ -580,7 +1200,7 @@ class ScriptVisual(pydantic.BaseModel):
         "candle",
         "bar",
     ]
-    data: dict[str, pydantic.JsonValue]
+    data: VisualData
 
 
 MAX_DIAGNOSTICS = 20
@@ -703,6 +1323,8 @@ class ScriptResult(pydantic.BaseModel):
             bounded from persistent drawing objects.
         console: What a tenant script printed while this run evaluated its
             bars, bounded by the runner; None for catalog scripts.
+        pine: Pine-only output (logs, declared alert conditions, requests,
+            the strategy report); left out for Python scripts.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -735,14 +1357,13 @@ class ScriptResult(pydantic.BaseModel):
     visuals: Annotated[list[ScriptVisual], pydantic.Field(max_length=500)] = (
         pydantic.Field(default_factory=list)
     )
-    plot_styles: dict[str, dict[str, pydantic.JsonValue]] = pydantic.Field(
-        default_factory=dict
-    )
+    plot_styles: dict[str, PlotStyleSpec] = pydantic.Field(default_factory=dict)
     bar_closes: dict[str, int] = pydantic.Field(default_factory=dict)
     bar_visuals: Annotated[
         list[ScriptVisual], pydantic.Field(max_length=16000)
     ] = pydantic.Field(default_factory=list)
     console: ScriptConsole | None = None
+    pine: PineResult | None = _sparse()
 
 
 FilterMetric: TypeAlias = Literal["order_book", "open_interest", "funding"]
@@ -1061,6 +1682,37 @@ def _syntax_error(exc: SyntaxError) -> errors.ScriptError:
     )
 
 
+def validate_pine_structure(script: ScriptInput) -> None:
+    """Checks the fields a Pine version may not use.
+
+    The Pine compiler checks the source itself (``joseph.scripts.pine``).
+
+    Args:
+        script: A Pine version.
+
+    Raises:
+        errors.ValidationFailedError: If it bundles Python modules, declares
+            Python requests or periods, or pins libraries under keys that
+            are not import paths.
+    """
+    if script.modules or script.module is not None:
+        raise errors.ValidationFailedError(
+            "Pine scripts cannot bundle Python modules"
+        )
+    if script.requests or script.periods:
+        raise errors.ValidationFailedError(
+            "Pine scripts read other series with request.security; "
+            "remove requests and periods"
+        )
+    for key in script.libraries:
+        parts = key.split("/")
+        if len(parts) != 3 or not all(parts) or not parts[2].isdigit():
+            raise errors.ValidationFailedError(
+                "Pine library pins are keyed by import path "
+                f"(publisher/name/version), not {key!r}"
+            )
+
+
 def validate_source(script: ScriptInput) -> None:
     """Checks script declarations and exports without executing user code.
 
@@ -1083,6 +1735,9 @@ def validate_source(script: ScriptInput) -> None:
         raise _script_error(
             "script source or dependency limit exceeded", "ScriptLimit"
         )
+    if script.language == "pine":
+        validate_pine_structure(script)
+        return
     try:
         tree = ast.parse(script.source, filename=f"{script.script_id}.py")
     except SyntaxError as exc:

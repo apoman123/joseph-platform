@@ -168,6 +168,10 @@ pub struct ScriptRun {
     /// Slippage per fill in basis points.
     #[serde(default)]
     pub slippage_bps: f64,
+    /// A Pine strategy's `strategy()` properties to override (Python
+    /// `strategy_properties`); left out when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy_properties: Option<Map<String, Value>>,
 }
 
 impl ScriptRun {
@@ -201,6 +205,9 @@ impl ScriptRun {
             return Err(V1Error::validation("The request is invalid.").with_field(*field, *message));
         }
         check_inputs_size(&self.inputs)?;
+        if let Some(properties) = &self.strategy_properties {
+            check_inputs_size(properties)?;
+        }
         parse_tf(&self.tf, "body.tf")
     }
 }
@@ -260,6 +267,10 @@ pub struct ScriptBatchRun {
     /// Slippage per fill in basis points.
     #[serde(default)]
     pub slippage_bps: f64,
+    /// A Pine strategy's `strategy()` properties to override (Python
+    /// `strategy_properties`); left out when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy_properties: Option<Map<String, Value>>,
     /// One to sixteen studies.
     pub runs: Vec<ScriptBatchItem>,
 }
@@ -283,6 +294,7 @@ impl ScriptBatchRun {
             initial_equity: self.initial_equity,
             commission_bps: self.commission_bps,
             slippage_bps: self.slippage_bps,
+            strategy_properties: self.strategy_properties.clone(),
         }
     }
 
@@ -366,6 +378,9 @@ pub struct PlotPoint {
     /// Optional hex color.
     #[serde(default)]
     pub color: Option<String>,
+    /// True where a Pine point's color is `na`; left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
 }
 
 /// One plot series (Python `PlotSeries`).
@@ -477,6 +492,14 @@ pub struct ScriptAlertEvent {
     /// Severity.
     #[serde(default = "info")]
     pub severity: String,
+    /// A Pine `alert()` call's own frequency; absent for other events,
+    /// which follow the alert job's frequency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freq: Option<String>,
+    /// `alert`, `alertcondition` or `order_fill` for Pine; left out for
+    /// Python.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 /// One drawing (Python `ScriptVisual`).
@@ -556,6 +579,166 @@ pub struct ScriptResult {
     /// What a tenant script printed; None for catalog scripts.
     #[serde(default)]
     pub console: Option<ScriptConsole>,
+    /// Pine-only output (Python `PineResult`); left out for Python scripts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pine: Option<Value>,
+}
+
+/// A JSON type a known key of an open object must have (Python
+/// `VisualData` and `PlotStyleSpec`).
+#[derive(Clone, Copy)]
+enum Json {
+    /// A string.
+    Text,
+    /// A string or null.
+    TextOrNull,
+    /// An integer.
+    Int,
+    /// An integer or null.
+    IntOrNull,
+    /// A number.
+    Number,
+    /// A number or null.
+    NumberOrNull,
+    /// A boolean.
+    Bool,
+    /// A string or a number.
+    TextOrNumber,
+    /// An array.
+    Array,
+    /// An object.
+    Object,
+}
+
+impl Json {
+    /// Returns whether `value` has this type.
+    fn admits(self, value: &Value) -> bool {
+        let integer = |value: &Value| value.is_i64() || value.is_u64();
+        match self {
+            Self::Text => value.is_string(),
+            Self::TextOrNull => value.is_string() || value.is_null(),
+            Self::Int => integer(value),
+            Self::IntOrNull => integer(value) || value.is_null(),
+            Self::Number => value.is_number(),
+            Self::NumberOrNull => value.is_number() || value.is_null(),
+            Self::Bool => value.is_boolean(),
+            Self::TextOrNumber => value.is_string() || value.is_number(),
+            Self::Array => value.is_array(),
+            Self::Object => value.is_object(),
+        }
+    }
+}
+
+/// The typed keys of `VisualData`; other keys are kept as written.
+const VISUAL_DATA_TYPES: &[(&str, Json)] = &[
+    ("from_ms", Json::IntOrNull),
+    ("from_price", Json::NumberOrNull),
+    ("to_ms", Json::IntOrNull),
+    ("to_price", Json::NumberOrNull),
+    ("color", Json::TextOrNull),
+    ("width", Json::Number),
+    ("style", Json::Text),
+    ("extend", Json::Text),
+    ("points", Json::Array),
+    ("closed", Json::Bool),
+    ("fill", Json::TextOrNull),
+    ("lower", Json::NumberOrNull),
+    ("upper", Json::NumberOrNull),
+    ("opacity", Json::Number),
+    ("text", Json::Text),
+    ("time_ms", Json::IntOrNull),
+    ("price", Json::NumberOrNull),
+    ("position", Json::Text),
+    ("rows", Json::Array),
+    ("background", Json::TextOrNull),
+    ("name", Json::Text),
+    ("first", Json::Text),
+    ("second", Json::Text),
+    ("open", Json::NumberOrNull),
+    ("high", Json::NumberOrNull),
+    ("low", Json::NumberOrNull),
+    ("close", Json::NumberOrNull),
+    ("shape", Json::Text),
+    ("textcolor", Json::TextOrNull),
+    ("size", Json::TextOrNumber),
+    ("textalign", Json::Text),
+    ("tooltip", Json::Text),
+    ("text_font_family", Json::Text),
+    ("text_formatting", Json::Text),
+    ("yloc", Json::Text),
+    ("xloc", Json::Text),
+    ("bar_index", Json::Int),
+    ("force_overlay", Json::Bool),
+    ("border_color", Json::TextOrNull),
+    ("border_width", Json::Number),
+    ("border_style", Json::Text),
+    ("text_size", Json::Text),
+    ("text_color", Json::TextOrNull),
+    ("text_halign", Json::Text),
+    ("text_valign", Json::Text),
+    ("text_wrap", Json::Text),
+    ("columns", Json::Int),
+    ("row_count", Json::Int),
+    ("cells", Json::Array),
+    ("merges", Json::Array),
+    ("frame_color", Json::TextOrNull),
+    ("frame_width", Json::Number),
+    ("curved", Json::Bool),
+    ("line_style", Json::Text),
+    ("line_width", Json::Number),
+    ("first_line", Json::Object),
+    ("second_line", Json::Object),
+    ("hidden", Json::Bool),
+    ("editable", Json::Bool),
+    ("title", Json::Text),
+    ("fill_gaps", Json::Bool),
+    ("show_last", Json::Int),
+    ("colors", Json::Array),
+    ("gradient", Json::Object),
+    ("pine_shape", Json::Text),
+    ("location", Json::Text),
+    ("value", Json::NumberOrNull),
+    ("plot", Json::Text),
+    ("offset", Json::Int),
+    ("char", Json::Text),
+    ("arrow_min_height", Json::Number),
+    ("arrow_max_height", Json::Number),
+    ("wickcolor", Json::TextOrNull),
+    ("bordercolor", Json::TextOrNull),
+];
+
+/// The typed keys of `PlotStyleSpec`; other keys are kept as written.
+const PLOT_STYLE_TYPES: &[(&str, Json)] = &[
+    ("color", Json::TextOrNull),
+    ("style", Json::Text),
+    ("width", Json::Number),
+    ("offset", Json::Int),
+    ("display", Json::Text),
+    ("hidden", Json::Bool),
+    ("line_style", Json::Text),
+    ("title", Json::Text),
+    ("pine_style", Json::Text),
+    ("display_flags", Json::Array),
+    ("palette", Json::Array),
+    ("editable", Json::Bool),
+    ("format", Json::Text),
+    ("precision", Json::Int),
+    ("trackprice", Json::Bool),
+    ("histbase", Json::NumberOrNull),
+    ("join", Json::Bool),
+    ("show_last", Json::Int),
+    ("force_overlay", Json::Bool),
+    ("shape", Json::Object),
+    ("arrow", Json::Object),
+    ("role", Json::Text),
+    ("series_of", Json::Text),
+];
+
+/// Returns whether every known key of `object` has its type.
+fn typed(object: &Map<String, Value>, types: &[(&str, Json)]) -> bool {
+    types
+        .iter()
+        .all(|(key, json)| object.get(*key).is_none_or(|value| json.admits(value)))
 }
 
 /// Visual kinds the Python model accepts.
@@ -626,13 +809,24 @@ impl ScriptResult {
                         alert.severity.as_str(),
                         "INFO" | "WARNING" | "ENTRY" | "CRITICAL"
                     )
+                    && alert.freq.as_deref().is_none_or(|frequency| {
+                        matches!(frequency, "once_per_bar" | "once_per_bar_close" | "all")
+                    })
+                    && alert.source.as_deref().is_none_or(|source| {
+                        matches!(source, "alert" | "alertcondition" | "order_fill")
+                    })
             })
             && self.visuals.len() <= 500
             && self.bar_visuals.len() <= 16_000
             && self.visuals.iter().chain(&self.bar_visuals).all(|visual| {
                 (1..=100).contains(&chars(&visual.id))
                     && VISUAL_KINDS.contains(&visual.kind.as_str())
+                    && typed(&visual.data, VISUAL_DATA_TYPES)
             })
+            && self
+                .plot_styles
+                .values()
+                .all(|style| typed(style, PLOT_STYLE_TYPES))
             && self.console.as_ref().is_none_or(ScriptConsole::check)
     }
 }

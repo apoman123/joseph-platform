@@ -33,6 +33,7 @@ from joseph.scripts import delta
 from joseph.scripts import execution_cache
 from joseph.scripts import importer
 from joseph.scripts import models
+from joseph.scripts import pine
 from joseph.scripts import processes as process_pool
 from joseph.scripts import repository
 from joseph.scripts import runner
@@ -345,6 +346,44 @@ def apply_declarations(
         ) from None
 
 
+def candidate_script(candidate: importer.Candidate) -> models.ScriptInput:
+    """Builds the script an analyzed import file becomes.
+
+    Args:
+        candidate: The analyzed file.
+
+    Returns:
+        A declared Python script (renamed to its class ``ID`` later) or a
+        Pine script under its file's script id.
+
+    Raises:
+        pydantic.ValidationError: If the file breaks the script contract.
+    """
+    if candidate.language == "pine":
+        return models.ScriptInput.model_validate(
+            {
+                "script_id": candidate.script_id,
+                "kind": candidate.kind,
+                "name": candidate.class_name[:120] or str(candidate.script_id),
+                "source": candidate.source,
+                "language": "pine",
+            },
+            strict=False,
+        )
+    return models.ScriptInput.model_validate(
+        {
+            "script_id": "imported",
+            "kind": candidate.kind,
+            "name": candidate.class_name[:120],
+            "source": candidate.source,
+            "declared": True,
+            "module": candidate.module,
+            "modules": candidate.modules,
+        },
+        strict=False,
+    )
+
+
 def imported_script(
     script: models.ScriptInput, described: Mapping[str, Any]
 ) -> models.ScriptInput:
@@ -377,6 +416,53 @@ def imported_script(
         raise errors.ValidationFailedError(
             f"class ID {slug} is not a valid script id"
         ) from None
+
+
+def _strategy_overrides(
+    script: ResolvedScript, request: models.ScriptRun
+) -> dict[str, Any]:
+    """Returns the bundle fields of a run's Pine strategy properties.
+
+    Args:
+        script: The resolved script.
+        request: The run request.
+
+    Returns:
+        ``{"strategy_properties": ...}`` for a Pine version run with
+        properties, otherwise nothing.
+    """
+    pine_version = (
+        script.tenant is not None and script.tenant.language == "pine"
+    )
+    if not pine_version or request.strategy_properties is None:
+        return {}
+    return {"strategy_properties": request.strategy_properties}
+
+
+def _accounted(
+    script: ResolvedScript,
+    output: models.ScriptResult,
+    bars: list[dict[str, Any]],
+    request: models.ScriptRun,
+) -> models.ScriptResult:
+    """Recomputes a strategy's performance from its fills.
+
+    A Pine strategy's broker emulator is trusted host code, so its Strategy
+    Report stands as computed; other results go through
+    ``accounting.reconcile``.
+
+    Args:
+        script: The resolved script.
+        output: Its validated result.
+        bars: Source bars of the run.
+        request: The run request.
+
+    Returns:
+        The result to return.
+    """
+    if script.tenant is not None and script.tenant.language == "pine":
+        return output
+    return accounting.reconcile(output, bars, request)
 
 
 class ScriptService:
@@ -523,9 +609,12 @@ class ScriptService:
             script: Resolved script.
 
         Returns:
-            True for catalog scripts, and for tenant source when the isolated
-            runtime is enabled.
+            True for catalog scripts, for Pine versions when the engine
+            extension is installed, and for Python tenant source when the
+            isolated runtime is enabled.
         """
+        if script.tenant is not None and script.tenant.language == "pine":
+            return pine.available()
         return script.entry is not None or self.runner.enabled
 
     async def execute(
@@ -566,6 +655,8 @@ class ScriptService:
         if script.entry is None:
             if script.tenant is None:
                 raise errors.NotFoundError("script source is unavailable")
+            if script.tenant.language == "pine":
+                return await self._execute_pine(tenant_id, script, data)
             if not self.runner.enabled:
                 raise errors.UnsupportedError(
                     "enable JOSEPH_SCRIPT_RUNTIME=docker and build the "
@@ -756,7 +847,7 @@ class ScriptService:
 
     def validate(
         self, principal: identity.Principal, script: models.ScriptInput
-    ) -> dict[str, object]:
+    ) -> models.ScriptValidation:
         """Checks Python structure and owned pinned dependencies.
 
         Checks Python structure and owned pinned dependencies without execution.
@@ -774,8 +865,253 @@ class ScriptService:
             errors.NotFoundError: If a pinned tenant-owned library is absent.
         """
         models.validate_source(script)
+        if script.language == "pine":
+            declaration = pine.declaration_of(
+                script, self.pine_libraries(principal.tenant_id, script)
+            )
+            declared = pine.apply_declaration(script, declaration)
+            return models.ScriptValidation(
+                valid=True,
+                kind=script.kind,
+                executed=False,
+                language="pine",
+                declaration=declared.pine,
+                inputs=declared.inputs,
+            )
         self.bundle(principal.tenant_id, script)
-        return {"valid": True, "kind": script.kind, "executed": False}
+        return models.ScriptValidation(
+            valid=True, kind=script.kind, executed=False
+        )
+
+    def pine_libraries(
+        self, tenant_id: str, script: models.ScriptInput
+    ) -> dict[str, str]:
+        """Resolves the libraries a Pine version imports, transitively.
+
+        An import path resolves to the version a pin keyed by that path
+        names, else to the tenant's Pine library whose id is the path's
+        name as a slug at the path's version; the engine's bundled
+        TradingView libraries need nothing. A path that resolves to no
+        saved Pine library is left out, so the compiler reports it at its
+        import line.
+
+        Args:
+            tenant_id: Owner of every library.
+            script: The importing version.
+
+        Returns:
+            Library sources by import path.
+
+        Raises:
+            errors.ValidationFailedError: If the graph exceeds sixty-four
+                versions, one MB or sixteen levels, or a path names a
+                script that is not a Pine library.
+        """
+        sources: dict[str, str] = {}
+        pending: list[tuple[models.ScriptInput, int]] = [(script, 0)]
+        size = 0
+        while pending:
+            importer_script, depth = pending.pop()
+            for path in pine.imports(importer_script.source):
+                if path in sources:
+                    continue
+                pinned = importer_script.libraries.get(path)
+                if pinned is not None:
+                    script_id, version = pinned.script_id, pinned.version
+                else:
+                    slug = pine.library_script_id(path)
+                    if slug is None:
+                        continue
+                    script_id, version = slug, pine.library_version(path)
+                if depth + 1 > pine.GRAPH_DEPTH:
+                    raise errors.ValidationFailedError(
+                        "library import depth exceeds sixteen"
+                    )
+                try:
+                    library = self.repository.get(tenant_id, script_id, version)
+                except errors.NotFoundError:
+                    continue
+                if library.kind != "library" or library.language != "pine":
+                    raise errors.ValidationFailedError(
+                        f"{path} names {script_id} version {version}, which "
+                        "is not a Pine library"
+                    )
+                size += len(library.source.encode())
+                sources[path] = library.source
+                if len(sources) >= pine.GRAPH_NODES or size > pine.GRAPH_BYTES:
+                    raise errors.ValidationFailedError(
+                        "resolved library graph exceeds its source budget"
+                    )
+                pending.append((library, depth + 1))
+        return sources
+
+    async def _pine_series(
+        self, fetch: Mapping[str, Any], bars: list[dict[str, Any]]
+    ) -> dict[str, Any] | None:
+        """Loads one series a Pine script reads through ``request.*``.
+
+        Args:
+            fetch: The engine's description of the series.
+            bars: The chart bars of the run.
+
+        Returns:
+            The series (symbol, timeframe and closed bars up to the chart's
+            last bar) and the instrument, or None when Joseph cannot serve
+            it.
+        """
+        instrument_id, tf = fetch.get("instrument_id"), fetch.get("tf")
+        if not instrument_id or not tf:
+            return None
+        try:
+            parsed = instruments.InstrumentId.parse(str(instrument_id))
+            timeframe = timeframes.Timeframe(str(tf))
+            instrument = await self.market_data.registry.get(parsed)
+            with http.background():
+                batch = await self.market_data.get_batch(
+                    str(instrument_id),
+                    timeframe,
+                    to_ms=int(bars[-1]["end_ms"]),
+                    limit=5000,
+                )
+        except (errors.JosephError, ValueError):
+            return None
+        return {
+            "series": {
+                "symbol": fetch["symbol"],
+                "timeframe": fetch["timeframe"],
+                "bars": [
+                    bar_record(bar) for bar in batch.candles if bar.is_final
+                ],
+            },
+            "instrument": instrument.to_contract(),
+        }
+
+    async def _load_pine_series(
+        self,
+        bundle: dict[str, Any],
+        fetches: list[Mapping[str, Any]],
+    ) -> None:
+        """Adds the series a Pine run needs to its bundle.
+
+        Args:
+            bundle: The run bundle; its ``series`` and ``symbols`` grow.
+            fetches: Series the engine described.
+        """
+        loaded = {
+            (row["symbol"], json.dumps(row["timeframe"], sort_keys=True))
+            for row in bundle["series"]
+        }
+        for fetch in fetches:
+            key = (
+                fetch["symbol"],
+                json.dumps(fetch["timeframe"], sort_keys=True),
+            )
+            if key in loaded:
+                continue
+            loaded.add(key)
+            found = await self._pine_series(fetch, bundle["bars"])
+            if found is None:
+                continue
+            bundle["series"].append(found["series"])
+            bundle["symbols"][fetch["symbol"]] = found["instrument"]
+
+    async def _execute_pine(
+        self,
+        tenant_id: str,
+        script: ResolvedScript,
+        data: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Runs a Pine version in process on a worker thread.
+
+        The series its declaration reads are loaded first; series it asked
+        for at run time (dynamic symbols or timeframes) are loaded for one
+        more pass. A scan bundle (``symbols``) runs once per symbol.
+
+        Args:
+            tenant_id: Owner of the version and its libraries.
+            script: The resolved Pine version.
+            data: Run bundle fields: bars, instrument, timeframe, inputs
+                and kind, or ``symbols`` for a scan.
+
+        Returns:
+            The worker-shaped result, or ``{"results": [...]}`` for a scan.
+
+        Raises:
+            errors.NotFoundError: If the version's source is unavailable.
+            errors.ScriptError: If the script fails to compile or run.
+        """
+        version = script.tenant
+        if version is None:
+            raise errors.NotFoundError("script source is unavailable")
+        libraries = self.pine_libraries(tenant_id, version)
+        if "symbols" in data:
+            results = []
+            for row in data["symbols"]:
+                if not row.get("bars"):
+                    results.append(
+                        {
+                            "instrument_id": row["instrument_id"],
+                            "matched": False,
+                            "error": "Pine filters need history bars",
+                            "unavailable": True,
+                        }
+                    )
+                    continue
+                try:
+                    single = await self._execute_pine(
+                        tenant_id,
+                        script,
+                        {
+                            "kind": script.kind,
+                            "inputs": data.get("inputs", {}),
+                            "timeframe": data["timeframe"],
+                            "bars": row["bars"],
+                            "instrument": row["instrument"],
+                        },
+                    )
+                    results.append(
+                        {
+                            "instrument_id": row["instrument_id"],
+                            "matched": bool(single.get("matched")),
+                            "error": None,
+                        }
+                    )
+                except errors.JosephError as exc:
+                    results.append(
+                        {
+                            "instrument_id": row["instrument_id"],
+                            "matched": False,
+                            "error": exc.message[:300],
+                        }
+                    )
+            return {"results": results}
+        bundle: dict[str, Any] = {
+            "source": version.source,
+            "script_id": version.script_id,
+            "kind": script.kind,
+            "libraries": libraries,
+            "instrument": data["instrument"],
+            "timeframe": data["timeframe"],
+            "bars": data["bars"],
+            "inputs": dict(data.get("inputs", {})),
+            "series": [],
+            "symbols": {},
+        }
+        if "strategy_properties" in data:
+            bundle["strategy_properties"] = data["strategy_properties"]
+        # Compiled for this chart, so syminfo.tickerid names its symbol.
+        declaration = pine.declaration_of(
+            version, libraries, data["instrument"]
+        )
+        await self._load_pine_series(bundle, list(declaration["requests"]))
+        outcome = await pine.run(bundle)
+        wanted = outcome.get("wanted") or []
+        if outcome.get("error") is None and wanted:
+            await self._load_pine_series(bundle, wanted)
+            outcome = await pine.run(bundle)
+        if outcome.get("error") is not None:
+            raise pine.failure(outcome)
+        return dict(outcome["result"])
 
     async def save(
         self,
@@ -806,6 +1142,15 @@ class ScriptService:
                 exists.
         """
         require_write(principal)
+        if script.language == "pine":
+            models.validate_source(script)
+            declaration = pine.declaration_of(
+                script, self.pine_libraries(principal.tenant_id, script)
+            )
+            script = pine.apply_declaration(script, declaration)
+            return self.repository.save(
+                principal.tenant_id, script, create=create
+            )
         self.validate(principal, script)
         if script.declared:
             script = await self.declare(script)
@@ -924,18 +1269,7 @@ class ScriptService:
                 outcomes[candidate.path] = failed
                 continue
             try:
-                script = models.ScriptInput.model_validate(
-                    {
-                        "script_id": "imported",
-                        "kind": candidate.kind,
-                        "name": candidate.class_name[:120],
-                        "source": candidate.source,
-                        "declared": True,
-                        "module": candidate.module,
-                        "modules": candidate.modules,
-                    },
-                    strict=False,
-                )
+                script = candidate_script(candidate)
                 models.validate_source(script)
             except pydantic.ValidationError as exc:
                 outcomes[candidate.path] = failed.model_copy(
@@ -945,6 +1279,11 @@ class ScriptService:
             except errors.ValidationFailedError as exc:
                 outcomes[candidate.path] = failed.model_copy(
                     update={"error": exc.message}
+                )
+                continue
+            if script.language == "pine":
+                outcomes[candidate.path] = self._save_pine_imported(
+                    principal, failed, script
                 )
                 continue
             ready.append((candidate, script))
@@ -1004,9 +1343,58 @@ class ScriptService:
         )
         try:
             declared = imported_script(script, described)
-            outcome = outcome.model_copy(
-                update={"script_id": declared.script_id, "name": declared.name}
+        except errors.JosephError as exc:
+            return outcome.model_copy(update={"error": exc.message})
+        return self._store_imported(principal, outcome, declared)
+
+    def _save_pine_imported(
+        self,
+        principal: identity.Principal,
+        outcome: models.ImportedScript,
+        script: models.ScriptInput,
+    ) -> models.ImportedScript:
+        """Compiles and saves one imported ``.pine`` file.
+
+        Args:
+            principal: Authenticated author.
+            outcome: Its failed outcome, to fill in.
+            script: Its Pine script.
+
+        Returns:
+            Its outcome.
+        """
+        outcome = outcome.model_copy(
+            update={"script_id": script.script_id, "error": None}
+        )
+        try:
+            declaration = pine.declaration_of(
+                script, self.pine_libraries(principal.tenant_id, script)
             )
+            declared = pine.apply_declaration(script, declaration)
+        except errors.JosephError as exc:
+            return outcome.model_copy(update={"error": exc.message})
+        return self._store_imported(principal, outcome, declared)
+
+    def _store_imported(
+        self,
+        principal: identity.Principal,
+        outcome: models.ImportedScript,
+        declared: models.ScriptInput,
+    ) -> models.ImportedScript:
+        """Saves an imported script unless its latest version is the same.
+
+        Args:
+            principal: Authenticated author.
+            outcome: Its failed outcome, to fill in.
+            declared: The script with its declarations applied.
+
+        Returns:
+            Its outcome: created, updated, unchanged or failed.
+        """
+        outcome = outcome.model_copy(
+            update={"script_id": declared.script_id, "name": declared.name}
+        )
+        try:
             try:
                 prior = self.repository.get(
                     principal.tenant_id, declared.script_id
@@ -1409,6 +1797,7 @@ class ScriptService:
                 "overlay": script.overlay,
             }
         )
+        data.update(_strategy_overrides(script, request))
         result = await self.execute(principal.tenant_id, script, data)
         if script.kind != "strategy" and (
             result.get("fills") or result.get("orders")
@@ -1443,7 +1832,7 @@ class ScriptService:
         }
         try:
             output = models.ScriptResult.model_validate({**result, **metadata})
-            return accounting.reconcile(output, bars, request)
+            return _accounted(script, output, bars, request)
         except pydantic.ValidationError:
             raise errors.ValidationFailedError(
                 "script output does not match the plot/simulation contract"

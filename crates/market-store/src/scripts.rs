@@ -111,14 +111,21 @@ async fn write_version(
             ScriptSave::Exists
         });
     }
+    // The body's language (Python versions leave it out), kept as a column
+    // too.
+    let language = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| value["language"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| "python".to_owned());
     let stored = sqlx::query(
-        "INSERT INTO python_script_versions (tenant_id, script_id, version, body_json) \
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        "INSERT INTO python_script_versions (tenant_id, script_id, version, body_json, language) \
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
     )
     .bind(tenant_id)
     .bind(script_id)
     .bind(version)
     .bind(body)
+    .bind(language)
     .execute(&mut *conn)
     .await?
     .rows_affected();

@@ -25,8 +25,15 @@ VERSIONS = sa.Table(
     sa.Column("script_id", sa.String(64), primary_key=True),
     sa.Column("version", sa.Integer, primary_key=True),
     sa.Column("body_json", sa.Text, nullable=False),
+    sa.Column(
+        "language", sa.String(16), nullable=False, server_default="python"
+    ),
 )
-"""Immutable script versions; all lookups include the authenticated tenant."""
+"""Immutable script versions; all lookups include the authenticated tenant.
+
+``language`` repeats the body's language (python or pine), so an operator
+can find a tenant's Pine versions without parsing every body.
+"""
 
 HEADS = sa.Table(
     "python_script_heads",
@@ -229,6 +236,7 @@ class ScriptRepository:
                         script_id=script.script_id,
                         version=version,
                         body_json=row.model_dump_json(),
+                        language=row.language,
                     )
                 )
         except sa.exc.IntegrityError:

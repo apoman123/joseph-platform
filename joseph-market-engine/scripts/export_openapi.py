@@ -84,6 +84,7 @@ def _script_contracts() -> str:
     """
     models: list[type[pydantic.BaseModel]] = [
         scripts.ScriptInput,
+        scripts.ScriptValidation,
         scripts.ScriptVersion,
         scripts.ScriptRun,
         scripts.ScriptResult,

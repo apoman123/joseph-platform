@@ -98,6 +98,7 @@ pub fn reconcile(
             time_ms: time(bar),
             value: Some(equity),
             color: None,
+            hidden: None,
         });
     }
     let initial = request.initial_equity;

@@ -455,6 +455,105 @@ _FILTER = (
 )
 """Source of a tenant filter."""
 
+_PINE_LIBRARY = """//@version=6
+library("pine_utils")
+// Returns the midpoint of two values.
+export mid(float a, float b) => (a + b) / 2
+"""
+"""Source of a tenant Pine library."""
+
+_PINE_BANDS = """//@version=6
+indicator("Pine Bands", "PB", overlay=true, precision=2)
+import me/pine_utils/1 as utils
+length = input.int(20, "Length", minval=1, maxval=200, group="Bands")
+mult = input.float(2.0, "Multiplier", step=0.5, group="Bands", inline="m")
+src = input.source(close, "Source")
+show = input.bool(true, "Show crosses", confirm=false)
+basis = ta.sma(src, length)
+dev = mult * ta.stdev(src, length)
+upper = plot(basis + dev, "Upper", color=color.teal)
+plot(basis, "Basis", color=close > basis ? color.green : color.red, linewidth=2)
+lower = plot(basis - dev, "Lower", color=color.teal)
+fill(upper, lower, color=color.new(color.teal, 90), title="Band")
+plot(utils.mid(high, low), "Mid", display=display.data_window)
+higher = request.security(syminfo.tickerid, "15", close)
+plot(higher, "Close 15m", color=color.gray, style=plot.style_stepline)
+other = request.security("mock:perp:ETHUSD", "5", close)
+plot(other, "ETH", display=display.data_window)
+plotshape(show and ta.crossover(close, basis), "Cross", shape.triangleup, location.belowbar, color.green)
+plotchar(close > basis + dev ? 1 : na, "Above", "*", location.abovebar, color.red)
+bgcolor(close > basis + dev ? color.new(color.red, 85) : na)
+alertcondition(ta.crossover(close, basis), "Cross up", "{{ticker}} crossed the basis")
+if ta.crossunder(close, basis)
+    alert("crossed down at " + str.tostring(close, "#.##"), alert.freq_once_per_bar_close)
+if barstate.islast
+    label.new(bar_index, high, str.tostring(close, "#.##"), style=label.style_label_down)
+    line.new(bar_index - 10, basis[10], bar_index, basis, color=color.orange, extend=extend.right)
+    box.new(bar_index - 5, basis + dev, bar_index, basis - dev, bgcolor=color.new(color.blue, 90))
+    t = table.new(position.top_right, 2, 1)
+    table.cell(t, 0, 0, "Basis")
+    table.cell(t, 1, 0, str.tostring(basis, "#.##"))
+    log.info("basis {0}", basis)
+"""
+"""Source of a tenant Pine indicator using every kind of output."""
+
+_PINE_STRATEGY = """//@version=6
+strategy("Pine Cross", overlay=true, initial_capital=10000)
+fast = ta.ema(close, 5)
+slow = ta.ema(close, 13)
+if ta.crossover(fast, slow)
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(fast, slow)
+    strategy.close("Long")
+plot(fast, "Fast")
+plot(slow, "Slow")
+"""
+"""Source of a tenant Pine strategy."""
+
+_PINE_FAILS = """//@version=6
+indicator("Pine Fails")
+log.warning("about to fail")
+if bar_index == 30
+    runtime.error("stopped on purpose")
+plot(close)
+"""
+"""Source of a Pine indicator that stops with a runtime error."""
+
+
+_PINE_IMPORT = {
+    "files": [
+        {
+            "path": "pine/import_utils.pine",
+            "source": '//@version=6\nlibrary("import_utils")\n'
+            "export twice(float x) => 2 * x\n",
+        },
+        {
+            "path": "pine/Doubled_Close.pine",
+            "source": '//@version=6\nindicator("Doubled close")\n'
+            "import me/import_utils/1 as u\nplot(u.twice(close))\n",
+        },
+        {"path": "pine/empty.pine", "source": "// nothing declared\n"},
+        {"path": "pine/readme.txt", "source": "notes"},
+    ]
+}
+"""An import of Pine files: a library, a script using it and failures."""
+
+
+def _pine(script_id: str, kind: str, source: str, **extra: Any) -> Any:
+    """Builds a Pine ``ScriptInput`` request body.
+
+    Args:
+        script_id: Tenant slug.
+        kind: Script role.
+        source: Pine source.
+        **extra: Further fields.
+
+    Returns:
+        The body.
+    """
+    return _script(script_id, kind, source, language="pine", **extra)
+
+
 _OWNER = "golden-a"
 """Token of the tenant that authors the scripts."""
 
@@ -685,6 +784,104 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
     ("DELETE", "/v1/scripts/my-ema", _OWNER, None),
     ("GET", "/v1/scripts/my-ema/versions/2", _OWNER, None),
     ("POST", "/v1/scripts", _OWNER, _script("my-ema", "indicator", _INDICATOR)),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _pine(
+            "x", "indicator", '//@version=6\nindicator("x")\nplot(close +)\n'
+        ),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _pine("x", "indicator", _PINE_STRATEGY),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _pine("x", "indicator", _PINE_BANDS),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _pine("x", "indicator", _PINE_FAILS, modules={"helper": "x = 1"}),
+    ),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _pine("pine-utils", "library", _PINE_LIBRARY),
+    ),
+    (
+        "POST",
+        "/v1/scripts/validate",
+        _OWNER,
+        _pine("x", "indicator", _PINE_BANDS),
+    ),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _pine("pine-bands", "indicator", _PINE_BANDS),
+    ),
+    ("GET", "/v1/scripts/pine-bands", _OWNER, None),
+    ("POST", "/v1/scripts/pine-bands/run", _OWNER, _RUN),
+    (
+        "POST",
+        "/v1/scripts/pine-bands/run",
+        _OWNER,
+        {**_RUN, "include_open": True, "inputs": {"length": 10, "src": "hl2"}},
+    ),
+    ("POST", "/v1/scripts/pine-utils/run", _OWNER, _RUN),
+    ("POST", "/v1/scripts/pine-bands/run", _OTHER, _RUN),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _pine("pine-cross", "strategy", _PINE_STRATEGY),
+    ),
+    ("POST", "/v1/scripts/pine-cross/run", _OWNER, _RUN),
+    (
+        "POST",
+        "/v1/scripts/pine-cross/run",
+        _OWNER,
+        {
+            **_RUN,
+            "strategy_properties": {
+                "initial_capital": 5000,
+                "commission_type": "percent",
+                "commission_value": 0.1,
+            },
+        },
+    ),
+    ("POST", "/v1/scripts/import", _OWNER, _PINE_IMPORT),
+    ("POST", "/v1/scripts/import", _OWNER, _PINE_IMPORT),
+    ("POST", "/v1/scripts/doubled-close/run", _OWNER, _RUN),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _pine("pine-fails", "indicator", _PINE_FAILS),
+    ),
+    ("POST", "/v1/scripts/pine-fails/run", _OWNER, _RUN),
+    (
+        "POST",
+        "/v1/scripts/run-batch",
+        _OWNER,
+        {
+            **_RUN,
+            "include_open": True,
+            "runs": [
+                {"script_id": "pine-bands"},
+                {"script_id": "pine-fails"},
+                {"script_id": "builtin:ema"},
+            ],
+        },
+    ),
 ]
 """Script API requests in order: method, path, token and JSON body."""
 
