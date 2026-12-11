@@ -1736,17 +1736,19 @@
       "path": "/v1/script-alerts",
       "tenant": "t1",
       "body": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "history_bars": 20,
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "operator": "crossing_up",
           "value": "64000.50"
         },
@@ -1757,12 +1759,14 @@
       },
       "status": 201,
       "response": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "subscription_ids": [],
         "enabled": false,
@@ -1773,8 +1777,8 @@
         "last_error": null,
         "last_checked_ms": null,
         "emitted": 0,
-        "source_hash": "edee675676e723085afcc33ac192b4e14a33e1c1f1c36f7c4cad0579c76a6cb5",
-        "title": "Moving Average Simple: SMA crossing up 64000.5",
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel: Upper crossing up 64000.5",
         "condition": "script",
         "price": null,
         "frequency": "once_per_bar_close",
@@ -1785,7 +1789,7 @@
         "fired_bar_ms": null,
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "operator": "crossing_up",
           "value": "64000.50"
         },
@@ -1800,29 +1804,33 @@
       "path": "/v1/script-alerts",
       "tenant": "t1",
       "body": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "history_bars": 20,
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "operator": "crossing",
-          "other_plot": "SMA"
+          "other_plot": "Lower"
         }
       },
       "status": 201,
       "response": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "subscription_ids": [],
         "enabled": false,
@@ -1833,8 +1841,8 @@
         "last_error": null,
         "last_checked_ms": null,
         "emitted": 0,
-        "source_hash": "edee675676e723085afcc33ac192b4e14a33e1c1f1c36f7c4cad0579c76a6cb5",
-        "title": "Moving Average Simple: SMA crossing SMA",
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel: Upper crossing Lower",
         "condition": "script",
         "price": null,
         "frequency": "once_per_bar_close",
@@ -1845,9 +1853,9 @@
         "fired_bar_ms": null,
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "operator": "crossing",
-          "other_plot": "SMA"
+          "other_plot": "Lower"
         }
       }
     },
@@ -2112,17 +2120,19 @@
       "path": "/v1/script-alerts",
       "tenant": "t1",
       "body": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "history_bars": 20,
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "value": "1"
         }
       },
@@ -2140,20 +2150,22 @@
       "path": "/v1/script-alerts",
       "tenant": "t1",
       "body": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "history_bars": 20,
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "operator": "crossing",
           "value": "1",
-          "other_plot": "SMA"
+          "other_plot": "Lower"
         }
       },
       "status": 422,
@@ -2210,7 +2222,7 @@
         },
         "study": {
           "kind": "alert",
-          "plot": "SMA"
+          "plot": "Upper"
         }
       },
       "status": 422,
@@ -2294,17 +2306,19 @@
       "path": "/v1/script-alerts",
       "tenant": "t1",
       "body": {
-        "script_id": "builtin:sma",
+        "script_id": "builtin:channel",
         "version": 0,
         "instrument_id": "mock:perp:BTCUSD",
         "tf": "1m",
         "history_bars": 20,
         "inputs": {
-          "length": 2
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
         },
         "study": {
           "kind": "plot",
-          "plot": "SMA",
+          "plot": "Upper",
           "operator": "crossing",
           "value": "1e3"
         }
@@ -2536,12 +2550,14 @@
           }
         },
         {
-          "script_id": "builtin:sma",
+          "script_id": "builtin:channel",
           "version": 0,
           "instrument_id": "mock:perp:BTCUSD",
           "tf": "1m",
           "inputs": {
-            "length": 2
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
           },
           "subscription_ids": [],
           "enabled": false,
@@ -2552,8 +2568,8 @@
           "last_error": null,
           "last_checked_ms": null,
           "emitted": 0,
-          "source_hash": "edee675676e723085afcc33ac192b4e14a33e1c1f1c36f7c4cad0579c76a6cb5",
-          "title": "Moving Average Simple: SMA crossing up 64000.5",
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel: Upper crossing up 64000.5",
           "condition": "script",
           "price": null,
           "frequency": "once_per_bar_close",
@@ -2564,7 +2580,7 @@
           "fired_bar_ms": null,
           "study": {
             "kind": "plot",
-            "plot": "SMA",
+            "plot": "Upper",
             "operator": "crossing_up",
             "value": "64000.50"
           },

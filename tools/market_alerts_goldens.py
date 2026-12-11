@@ -77,15 +77,6 @@ _PRICE = {
     "message": "{{ticker}} crossed {{close}}",
 }
 """A valid quick price alert body (disabled)."""
-_SMA = {
-    "script_id": "builtin:sma",
-    "version": 0,
-    "instrument_id": "mock:perp:BTCUSD",
-    "tf": "1m",
-    "history_bars": 20,
-    "inputs": {"length": 2},
-}
-"""A script alert body on the built-in SMA indicator (disabled)."""
 _ENDPOINT = "https://fcm.googleapis.com/fcm/send/goldens"
 _DEVICE = "device-" + "0" * 32
 _QUIET = {"start": "22:00", "end": "07:30", "tz": "Asia/Taipei"}
@@ -342,10 +333,10 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         "/v1/script-alerts",
         "t1",
         {
-            **_SMA,
+            **_ALERT,
             "study": {
                 "kind": "plot",
-                "plot": "SMA",
+                "plot": "Upper",
                 "operator": "crossing_up",
                 "value": "64000.50",
             },
@@ -357,12 +348,12 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         "/v1/script-alerts",
         "t1",
         {
-            **_SMA,
+            **_ALERT,
             "study": {
                 "kind": "plot",
-                "plot": "SMA",
+                "plot": "Upper",
                 "operator": "crossing",
-                "other_plot": "SMA",
+                "other_plot": "Lower",
             },
         },
     ),
@@ -400,20 +391,20 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         "POST",
         "/v1/script-alerts",
         "t1",
-        {**_SMA, "study": {"kind": "plot", "plot": "SMA", "value": "1"}},
+        {**_ALERT, "study": {"kind": "plot", "plot": "Upper", "value": "1"}},
     ),
     (
         "POST",
         "/v1/script-alerts",
         "t1",
         {
-            **_SMA,
+            **_ALERT,
             "study": {
                 "kind": "plot",
-                "plot": "SMA",
+                "plot": "Upper",
                 "operator": "crossing",
                 "value": "1",
-                "other_plot": "SMA",
+                "other_plot": "Lower",
             },
         },
     ),
@@ -427,7 +418,7 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         "POST",
         "/v1/script-alerts",
         "t1",
-        {**_ALERT, "study": {"kind": "alert", "plot": "SMA"}},
+        {**_ALERT, "study": {"kind": "alert", "plot": "Upper"}},
     ),
     ("POST", "/v1/script-alerts", "t1", {**_ALERT, "study": {"kind": "x"}}),
     (
@@ -441,10 +432,10 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         "/v1/script-alerts",
         "t1",
         {
-            **_SMA,
+            **_ALERT,
             "study": {
                 "kind": "plot",
-                "plot": "SMA",
+                "plot": "Upper",
                 "operator": "crossing",
                 "value": "1e3",
             },
