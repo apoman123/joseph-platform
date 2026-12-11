@@ -249,8 +249,9 @@ export interface AlertsRuntime {
 /**
  * Creates the alerts runtime.
  * @param ctx Feature context.
- * @param options `stored` settings, `audio` output factory (null: none) and
- *     `onSettings` to persist settings changes.
+ * @param options `stored` settings, `audio` output factory (null: none),
+ *     `announce` (false in pop-out windows: only the main window shows
+ *     pop-ups and rings) and `onSettings` to persist settings changes.
  * @return Runtime; call `dispose` to stop it.
  */
 export function createAlertsRuntime(
@@ -258,6 +259,7 @@ export function createAlertsRuntime(
   options: {
     stored?: unknown;
     audio?: () => AudioOut | null;
+    announce?: boolean;
     onSettings?: (settings: AlertAppSettings) => void;
   } = {}
 ): AlertsRuntime {
@@ -451,7 +453,7 @@ export function createAlertsRuntime(
         fresh.push(signal);
       }
       if (!live) primed = true;
-      if (fresh.length === 0) return;
+      if (fresh.length === 0 || options.announce === false) return;
       const current = settings.get();
       const known = jobs.get() ?? [];
       const shownMs = Date.now();

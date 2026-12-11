@@ -143,7 +143,14 @@ export const ALERTS_FEATURE: WebFeature = {
       Array.isArray(settings.acked) ? settings.acked : []
     );
     const triage = createStore<SignalTriage>(triageFromSettings(settings));
-    const runtime = createAlertsRuntime(ctx, {stored: settings.app});
+    const runtime = createAlertsRuntime(ctx, {
+      stored: settings.app,
+      // Pop-out windows (`/popout`) leave pop-ups and sounds to the main
+      // window, so a fired alert rings once.
+      announce:
+        typeof window === 'undefined' ||
+        !window.location.pathname.startsWith('/popout'),
+    });
     const persist = () =>
       void ctx.settings.write<AlertSettings>({
         acked: [...acked.get()],
