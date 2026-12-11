@@ -16,3 +16,8 @@ MIT text is preserved in licenses/MIT-joseph-original.txt.
 
 Drawing geometry: lightweight-charts-drawing 0.6.2, MIT, copyright its contributors;
 license text in licenses/MIT-lightweight-charts-drawing.txt.
+
+Alert sounds (apps/web/src/features/alerts/sound.ts): ported from OpenTern
+(github.com/ahaan-shah/opentern, crates/app/src/sound.rs) at commit
+3b1e4d7c026f587837fbf769f6d52d188d778bd6, Copyright (c) 2026 Ahaan Shah, MIT;
+license text in licenses/MIT-opentern.txt.

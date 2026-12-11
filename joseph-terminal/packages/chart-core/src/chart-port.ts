@@ -151,6 +151,31 @@ export interface ChartPointerEvent extends ChartPoint {
    * is released, so a tool can own the gesture.
    */
   preventDefault(): void;
+  /**
+   * The price line (draggable, or with a tag) under the pointer; set on
+   * `contextMenu` only, so a feature can offer that line's own menu.
+   */
+  overlay?: OverlayTarget | null;
+}
+
+/** A model of an overlay layer. */
+export interface OverlayTarget {
+  /** Layer that owns the model. */
+  layerId: string;
+  /** Model id. */
+  modelId: string;
+}
+
+/** A press on a draggable price line or a tag, released without moving. */
+export interface OverlayClickEvent extends OverlayTarget {
+  /** Whether the press was on the price scale (the line's axis label). */
+  onScale: boolean;
+}
+
+/** A tag button pressed (see `PriceLineOverlay.actions`). */
+export interface OverlayActionEvent extends OverlayTarget {
+  /** The button's action id. */
+  actionId: string;
 }
 
 /** Overlay drag completion. */
@@ -182,8 +207,12 @@ export interface ChartEventMap {
   pointerUp: ChartPointerEvent;
   /** Visible range changed (pan, zoom or code); null when there are no bars. */
   visibleRangeChange: TimeRange | null;
-  /** Draggable overlay released. */
+  /** Draggable overlay released after moving. */
   overlayDragEnd: OverlayDragEvent;
+  /** Draggable price line or tag pressed and released without moving. */
+  overlayClick: OverlayClickEvent;
+  /** Tag button pressed. */
+  overlayAction: OverlayActionEvent;
   /** Container size changed (CSS pixels). */
   resize: {width: number; height: number};
 }
@@ -222,6 +251,11 @@ export interface CoordinateTransform {
   yToPrice(y: number): number | null;
   /** Plot width in CSS pixels (price axes excluded). */
   readonly width: number;
+  /**
+   * Left edge of the plot inside the chart container in CSS pixels (the
+   * left comparison axis width); 0 when unset.
+   */
+  readonly left?: number;
   /** Price pane height in CSS pixels (volume and study panes excluded). */
   readonly height: number;
 }

@@ -91,6 +91,7 @@ import {
   type ReactNode,
 } from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
+import {CancelPanel, ClosePanel} from './chart-trade-panels';
 import {ArmLivePanel, LiveConfirmDialog} from './live-trading';
 import styles from './trading.module.css';
 import type {TradingRuntime} from './trading-runtime';
@@ -653,6 +654,8 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
           </Notice>
         )}
         {amend && !replay && <AmendPanel ctx={ctx} runtime={runtime} />}
+        {!replay && <CancelPanel ctx={ctx} runtime={runtime} />}
+        {!replay && <ClosePanel ctx={ctx} runtime={runtime} />}
         {meta.error && <Notice tone="warning">{meta.error}</Notice>}
         {accounts.error && (
           <Notice tone="danger">

@@ -12,6 +12,10 @@
  */
 
 import {
+  CANCEL_ACTION,
+  CLOSE_ACTION,
+  ORDERS_LAYER_ID,
+  POSITIONS_LAYER_ID,
   buildDraftLayer,
   buildOrderLayer,
   buildPositionLayer,
@@ -127,16 +131,22 @@ export const TRADING_FEATURE: WebFeature = {
             runtime.orders.get(),
             chart.instrumentId,
             labelPrecision(runtime, chart.instrumentId),
-            /* amendable= */ true
+            /* amendable= */ true,
+            // A replayed chart (`atMs`) shows history: no × there.
+            {cancelable: chart.atMs == null}
           )
         )
       ),
       ctx.chartLayers.register(chart =>
-        derived<OverlayLayer | null>([runtime.positions], () =>
+        derived<OverlayLayer | null>([runtime.positions, runtime.marks], () =>
           buildPositionLayer(
             runtime.positions.get(),
             chart.instrumentId,
-            labelPrecision(runtime, chart.instrumentId)
+            labelPrecision(runtime, chart.instrumentId),
+            {
+              mark: runtime.marks.get()[chart.instrumentId] ?? null,
+              closable: chart.atMs == null,
+            }
           )
         )
       ),
@@ -177,6 +187,39 @@ export const TRADING_FEATURE: WebFeature = {
                 : inputs.triggerPrice,
           },
         });
+      }),
+      ctx.events.on('chart.overlayAction', event => {
+        if (ctx.selection.get().replay) return;
+        const reveal = () =>
+          void ctx.commands
+            .execute('shell.showPanel', {
+              slot: 'side-panel',
+              id: 'trading.ticket',
+            })
+            .catch(() => undefined);
+        if (
+          event.layerId === ORDERS_LAYER_ID &&
+          event.actionId === CANCEL_ACTION
+        ) {
+          const order = runtime.orders
+            .get()
+            .find(o => o.order_id === event.modelId);
+          if (order) {
+            runtime.cancel.set(order);
+            reveal();
+          }
+        } else if (
+          event.layerId === POSITIONS_LAYER_ID &&
+          event.actionId === CLOSE_ACTION
+        ) {
+          const position = runtime.positions
+            .get()
+            .find(p => event.modelId === `${p.position_id}:entry`);
+          if (position) {
+            runtime.close.set(position);
+            reveal();
+          }
+        }
       }),
       ctx.events.on('chart.overlayDragEnd', event => {
         if (ctx.selection.get().replay) return;

@@ -73,6 +73,7 @@ import type {
   PriceLineOverlay,
 } from '../../overlay-model';
 import {paintOverlays} from '../../overlay-painter';
+import {PriceTagLayer, hasTag, tagHit, tagSpecs} from '../../price-tags';
 import {DEFAULT_CHART_THEME, toneColor, withAlpha} from '../../theme';
 import {TimeIndex} from '../../time-index';
 import {
@@ -314,6 +315,10 @@ interface DragState {
   line: IPriceLine;
   /** Latest display price under the pointer. */
   price: number;
+  /** Whether the pointer moved beyond CLICK_SLOP_PX since the press. */
+  moved: boolean;
+  /** Whether the press was on the price scale (the axis label). */
+  onScale: boolean;
 }
 
 /**
@@ -350,6 +355,8 @@ export class LwcChartPort implements ChartPort {
   /** Undo actions for every DOM and LWC subscription made in `mount`. */
   private readonly cleanups: Disposer[] = [];
   private drag: DragState | null = null;
+  /** DOM tags of price lines with `tag` or `actions`. */
+  private tags: PriceTagLayer | null = null;
   /** Primary press in progress, to tell a click from a pan. */
   private press: {x: number; y: number; moved: boolean} | null = null;
   /** Pan/zoom state requested through `setInteractive`. */
@@ -464,7 +471,18 @@ export class LwcChartPort implements ChartPort {
       event.preventDefault();
       // `contextmenu` is a PointerEvent in current browsers; `pointerEvent`
       // reads only fields that every MouseEvent has.
-      this.emit('contextMenu', this.pointerEvent(event as PointerEvent, 2));
+      const payload = this.pointerEvent(event as PointerEvent, 2);
+      payload.overlay = this.overlayAt(event.target, payload.y);
+      this.emit('contextMenu', payload);
+    });
+    this.tags = new PriceTagLayer(
+      container,
+      (layerId, modelId, actionId) =>
+        void this.emit('overlayAction', {layerId, modelId, actionId})
+    );
+    this.cleanups.push(() => {
+      this.tags?.destroy();
+      this.tags = null;
     });
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(entries => {
@@ -1195,12 +1213,17 @@ export class LwcChartPort implements ChartPort {
       // Display only: the decimal string stays the source of truth.
       price: Number(model.price),
       color: model.color ?? toneColor(this.theme, model.tone),
-      lineWidth: 1 as const,
+      lineWidth: model.lineWidth ?? 1,
       lineStyle: model.pending
         ? LineStyle.Dashed
         : lineStyleOf(model.lineStyle),
       axisLabelVisible: true,
-      title: model.pending ? `${model.label} · pending` : model.label,
+      // A tagged line shows its label in its DOM tag instead.
+      title: hasTag(model)
+        ? ''
+        : model.pending
+          ? `${model.label} · pending`
+          : model.label,
     };
   }
 
@@ -1253,6 +1276,7 @@ export class LwcChartPort implements ChartPort {
     if (!transform) return;
     if (!behind) {
       paintOverlays(ctx, [...this.layers.values()], transform, this.theme);
+      this.syncTags(transform);
     }
     const layers = [...this.canvasLayers.values()]
       .filter(layer => (layer.behind === true) === behind)
@@ -1266,6 +1290,37 @@ export class LwcChartPort implements ChartPort {
       }
       ctx.restore();
     }
+  }
+
+  /**
+   * Moves the DOM tags to their lines (a dragged line's tag follows it).
+   * @param transform Transform of this frame.
+   */
+  private syncTags(transform: CoordinateTransform): void {
+    if (!this.tags) return;
+    const drag = this.drag;
+    const specs = tagSpecs(
+      this.layers.values(),
+      price => transform.priceToY(price),
+      (layer, index) => {
+        const model = layer.models[index];
+        return model?.kind === 'price-line'
+          ? (model.color ?? toneColor(this.theme, model.tone))
+          : this.theme.text;
+      },
+      drag
+        ? {key: `${drag.layerId}\u0000${drag.modelId}`, price: drag.price}
+        : null
+    );
+    this.tags.sync(
+      specs,
+      {
+        left: transform.left ?? 0,
+        width: transform.width,
+        height: transform.height,
+      },
+      this.theme.fontFamily
+    );
   }
 
   /**
@@ -1290,6 +1345,7 @@ export class LwcChartPort implements ChartPort {
     return {
       width,
       height,
+      left: this.leftScaleWidth(),
       isLog: () =>
         series.priceScale().options().mode === PriceScaleMode.Logarithmic,
       timeToX: timeMs => {
@@ -1443,10 +1499,23 @@ export class LwcChartPort implements ChartPort {
     const event = raw as PointerEvent;
     const payload = this.pointerEvent(event);
     if (kind === 'pointerDown') {
-      this.press = {x: payload.x, y: payload.y, moved: false};
-      if (event.button === 0 && this.startLineDrag(payload.y)) {
-        event.preventDefault();
+      const hit = tagHit(event.target);
+      // A tag button handles its own click; it is not a chart press.
+      if (hit?.actionId) {
+        this.press = null;
         return;
+      }
+      this.press = {x: payload.x, y: payload.y, moved: false};
+      if (event.button === 0) {
+        const width = this.transform()?.width ?? Infinity;
+        const started = hit
+          ? this.startTagPress(hit.key)
+          : this.startLineDrag(payload.y, payload.x > width);
+        // A press on a tag never pans the chart.
+        if (started || hit) {
+          event.preventDefault();
+          return;
+        }
       }
     }
     if (kind === 'pointerMove') {
@@ -1456,8 +1525,11 @@ export class LwcChartPort implements ChartPort {
         if (dx > CLICK_SLOP_PX || dy > CLICK_SLOP_PX) this.press.moved = true;
       }
       if (this.drag && payload.price !== null) {
-        this.drag.price = payload.price;
-        this.drag.line.applyOptions({price: payload.price});
+        if (this.press?.moved) this.drag.moved = true;
+        if (this.drag.moved) {
+          this.drag.price = payload.price;
+          this.drag.line.applyOptions({price: payload.price});
+        }
         return;
       }
     }
@@ -1466,12 +1538,21 @@ export class LwcChartPort implements ChartPort {
       if (drag) {
         this.drag = null;
         this.applyInteractive(this.interactive);
-        this.emit('overlayDragEnd', {
-          layerId: drag.layerId,
-          modelId: drag.modelId,
-          price: drag.price,
-        });
         this.press = null;
+        if (drag.moved) {
+          this.emit('overlayDragEnd', {
+            layerId: drag.layerId,
+            modelId: drag.modelId,
+            price: drag.price,
+          });
+        } else {
+          this.emit('overlayClick', {
+            layerId: drag.layerId,
+            modelId: drag.modelId,
+            onScale: drag.onScale,
+          });
+        }
+        this.invalidate();
         return;
       }
       const clicked = this.press && !this.press.moved && event.button === 0;
@@ -1496,36 +1577,101 @@ export class LwcChartPort implements ChartPort {
   }
 
   /**
-   * Starts dragging the first draggable price line within DRAG_TOLERANCE_PX
-   * of `y`, if any, and locks pan/zoom for the drag.
+   * Starts a press on the first draggable price line within
+   * DRAG_TOLERANCE_PX of `y`, if any, and locks pan/zoom for it. The press
+   * becomes a drag once the pointer moves, else a click.
    * @param y Pointer y in CSS pixels.
-   * @return True when a drag started.
+   * @param onScale Whether the press is on the price scale.
+   * @return True when a press started.
    */
-  private startLineDrag(y: number): boolean {
-    if (!this.series) return false;
+  private startLineDrag(y: number, onScale = false): boolean {
+    const target = this.lineAt(y, true);
+    return target
+      ? this.beginDrag(target.layerId, target.modelId, onScale)
+      : false;
+  }
+
+  /**
+   * Starts a press on a tag: a drag of its line when the line is draggable.
+   * @param key Tag key, `${layerId}\u0000${modelId}`.
+   * @return True when a press of a draggable line started.
+   */
+  private startTagPress(key: string): boolean {
+    const [layerId = '', modelId = ''] = key.split('\u0000');
+    const model = this.layers.get(layerId)?.models.find(m => m.id === modelId);
+    if (model?.kind !== 'price-line' || !model.draggable) return false;
+    return this.beginDrag(layerId, modelId, false);
+  }
+
+  /**
+   * Begins a press on a draggable line and locks pan/zoom.
+   * @param layerId Layer id.
+   * @param modelId Model id.
+   * @param onScale Whether the press is on the price scale.
+   * @return True when the line exists.
+   */
+  private beginDrag(
+    layerId: string,
+    modelId: string,
+    onScale: boolean
+  ): boolean {
+    const line = this.nativeLines.get(`${layerId}\u0000${modelId}`);
+    const model = this.layers.get(layerId)?.models.find(m => m.id === modelId);
+    if (!line || model?.kind !== 'price-line') return false;
+    const price = Number(model.price);
+    this.drag = {layerId, modelId, line, price, moved: false, onScale};
+    this.applyInteractive(false);
+    return true;
+  }
+
+  /**
+   * Returns the full-width price line within DRAG_TOLERANCE_PX of `y`.
+   * @param y Pointer y in CSS pixels.
+   * @param draggableOnly Whether only draggable lines count; otherwise
+   *     draggable or tagged lines do.
+   * @return The line's layer and model, or null.
+   */
+  private lineAt(
+    y: number,
+    draggableOnly: boolean
+  ): {layerId: string; modelId: string} | null {
+    if (!this.series) return null;
     for (const layer of this.layers.values()) {
       if (!layer.visible) continue;
       for (const model of layer.models) {
-        if (model.kind !== 'price-line' || !model.draggable) continue;
-        const line = this.nativeLines.get(`${layer.layerId}\u0000${model.id}`);
+        if (model.kind !== 'price-line' || model.fromMs !== undefined) {
+          continue;
+        }
+        if (!model.draggable && (draggableOnly || !hasTag(model))) continue;
+        if (!this.nativeLines.has(`${layer.layerId}\u0000${model.id}`)) {
+          continue;
+        }
         const lineY = this.series.priceToCoordinate(Number(model.price));
-        if (
-          line &&
-          lineY !== null &&
-          Math.abs(lineY - y) <= DRAG_TOLERANCE_PX
-        ) {
-          this.drag = {
-            layerId: layer.layerId,
-            modelId: model.id,
-            line,
-            price: Number(model.price),
-          };
-          this.applyInteractive(false);
-          return true;
+        if (lineY !== null && Math.abs(lineY - y) <= DRAG_TOLERANCE_PX) {
+          return {layerId: layer.layerId, modelId: model.id};
         }
       }
     }
-    return false;
+    return null;
+  }
+
+  /**
+   * Returns the line a right-click is on: its tag, else a draggable or
+   * tagged line near the pointer.
+   * @param target DOM target of the event.
+   * @param y Pointer y in CSS pixels.
+   * @return The line's layer and model, or null.
+   */
+  private overlayAt(
+    target: EventTarget | null,
+    y: number
+  ): {layerId: string; modelId: string} | null {
+    const hit = tagHit(target);
+    if (hit) {
+      const [layerId = '', modelId = ''] = hit.key.split('\u0000');
+      return {layerId, modelId};
+    }
+    return this.lineAt(y, false);
   }
 
   /**

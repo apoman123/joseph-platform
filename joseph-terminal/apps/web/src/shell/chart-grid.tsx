@@ -67,6 +67,10 @@ export function ChartContextMenu({
       // 40px pane header inside the positioned grid cell.
       style={{left: menu.x, top: menu.y + 40}}
       onPointerDown={event => void event.stopPropagation()}
+      // Feature items (trading, alerts) close the menu when chosen too.
+      onClick={event => {
+        if ((event.target as Element).closest('[role="menuitem"]')) onClose();
+      }}
     >
       <p className="chart-menu__price j-tabular">
         {menu.price === null

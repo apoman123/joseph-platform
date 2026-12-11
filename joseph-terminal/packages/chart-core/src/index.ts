@@ -14,6 +14,7 @@
 export type * from './chart-port';
 export type * from './overlay-model';
 export * from './overlay-painter';
+export * from './price-tags';
 export * from './script-canvas';
 export * from './session-separators';
 export * from './theme';

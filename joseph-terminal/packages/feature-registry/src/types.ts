@@ -200,6 +200,11 @@ export interface TerminalEventMap {
     instrumentId: InstrumentId;
     price: number;
     timeMs: number | null;
+    /**
+     * The overlay line or tag that was right-clicked (additive; absent or
+     * null on the bare chart), so a feature can offer its own menu.
+     */
+    overlay?: {layerId: string; modelId: string} | null;
   };
   /** Draggable overlay released on a chart. */
   'chart.overlayDragEnd': {
@@ -208,6 +213,36 @@ export interface TerminalEventMap {
     modelId: string;
     price: number;
   };
+  /**
+   * Draggable overlay line, its axis label (`onScale`) or its tag clicked
+   * without moving.
+   */
+  'chart.overlayClick': {
+    chartId: string;
+    layerId: string;
+    modelId: string;
+    onScale: boolean;
+  };
+  /** A button on an overlay tag pressed, e.g. × to cancel an order. */
+  'chart.overlayAction': {
+    chartId: string;
+    instrumentId: InstrumentId;
+    layerId: string;
+    modelId: string;
+    actionId: string;
+  };
+  /**
+   * The pointer moved over a chart: the price under it, or null when it
+   * left the price pane (Alt+A creates an alert there).
+   */
+  'chart.pointer': {
+    chartId: string;
+    instrumentId: InstrumentId;
+    timeframe: Timeframe;
+    price: number | null;
+  };
+  /** Request to create an alert on a study shown on a chart. */
+  'study.addAlert': StudyAlertRequest;
   /** Request to focus an exact signal's instrument and bar on the chart. */
   'signal.focus': {
     instrumentId: InstrumentId;
@@ -227,6 +262,33 @@ export interface TerminalEventMap {
     orderType?: 'market' | 'limit' | 'stop_market';
     price?: string;
   };
+}
+
+/**
+ * A study on a chart offered as an alert condition: its script pinned with
+ * the inputs it runs with, and what it can alert on.
+ */
+export interface StudyAlertRequest {
+  /** Chart showing the study. */
+  chartId: string;
+  /** Chart instrument. */
+  instrumentId: InstrumentId;
+  /** Chart timeframe. */
+  timeframe: Timeframe;
+  /** Display name, e.g. `RSI`. */
+  name: string;
+  /** Script id (catalog id or owned slug). */
+  scriptId: string;
+  /** 0 for catalog scripts, else the pinned owned version. */
+  version: number;
+  /** Inputs the study runs with (the alert job's inputs snapshot). */
+  inputs: Readonly<Record<string, unknown>>;
+  /** Plot names of its latest run, in order. */
+  plots: readonly string[];
+  /** Declared Pine `alertcondition()` titles. */
+  alertconditions: readonly string[];
+  /** Whether the script is Pine (it may call `alert()`). */
+  pine: boolean;
 }
 
 /** The open watchlist, as the shell's symbol search sees it. */

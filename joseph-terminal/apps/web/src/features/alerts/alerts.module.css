@@ -179,3 +179,103 @@
   color: var(--ask);
   font-size: var(--text-xs);
 }
+
+/* Fired-alert pop-ups at the top right of the window. */
+.popups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+  position: fixed;
+  right: var(--space-4);
+  top: calc(var(--header-height) + var(--space-2));
+  z-index: 95;
+}
+
+.popup {
+  align-items: flex-start;
+  background: var(--hull);
+  border: 1px solid var(--fathom);
+  border-left: 3px solid var(--sodium);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  pointer-events: auto;
+}
+
+.popup[data-ringing='true'] {
+  border-left-color: var(--ask);
+}
+
+.popupBody {
+  background: none;
+  border: 0;
+  color: var(--chalk);
+  cursor: pointer;
+  display: grid;
+  flex: 1;
+  font: inherit;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.popupTitle {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popupMessage {
+  color: var(--haze);
+  font-size: var(--text-xs);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.popupMeta {
+  color: var(--haze-dim);
+  display: flex;
+  font-size: var(--text-xs);
+  gap: var(--space-2);
+}
+
+.popupActions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* The status bar's mute button. */
+.mute {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 0 var(--space-1);
+}
+
+.mute[aria-pressed='true'] {
+  color: var(--ask);
+}
+
+/* Settings → Notifications: sound, pop-ups and alert lines. */
+.soundSettings {
+  border-bottom: 1px solid var(--fathom);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.soundRow {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

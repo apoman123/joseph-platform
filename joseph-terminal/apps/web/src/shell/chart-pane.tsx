@@ -59,6 +59,7 @@ import {
   type MeasureStats,
 } from '@joseph/drawing-core';
 import {ids} from './ids';
+import {PriceScalePlus} from './price-scale-plus';
 import {StudyLegend, useStudyRuns} from './python-studies';
 import {ScriptTooltip} from './script-tooltip';
 import {
@@ -890,6 +891,12 @@ export function ChartPane({
       } else {
         setHover(null);
       }
+      runtime.events.emit('chart.pointer', {
+        chartId,
+        instrumentId,
+        timeframe,
+        price: point?.price ?? null,
+      });
       runtime.crosshair.emit({
         sourceChartId: chartId,
         instrumentId,
@@ -921,12 +928,25 @@ export function ChartPane({
         instrumentId,
         price: event.price ?? 0,
         timeMs: event.timeMs,
+        overlay: event.overlay ?? null,
       });
     });
     const offDrag = port.on('overlayDragEnd', event => {
       // Orders are never changed from a replayed chart.
       if (replayRef.current) return;
       runtime.events.emit('chart.overlayDragEnd', {chartId, ...event});
+    });
+    const offOverlayClick = port.on('overlayClick', event => {
+      if (replayRef.current) return;
+      runtime.events.emit('chart.overlayClick', {chartId, ...event});
+    });
+    const offOverlayAction = port.on('overlayAction', event => {
+      if (replayRef.current) return;
+      runtime.events.emit('chart.overlayAction', {
+        chartId,
+        instrumentId,
+        ...event,
+      });
     });
     const offClick = port.on('click', event => {
       const state = replayRef.current;
@@ -974,11 +994,13 @@ export function ChartPane({
       offSync();
       offMenu();
       offDrag();
+      offOverlayClick();
+      offOverlayAction();
       offClick();
       offRange();
       if (rangeTimer) clearTimeout(rangeTimer);
     };
-  }, [port, chartId, instrumentId, runtime, onMenu]);
+  }, [port, chartId, instrumentId, timeframe, runtime, onMenu]);
 
   // Viewport sync from other charts.
   const range = chart.visible_range;
@@ -1304,6 +1326,15 @@ export function ChartPane({
         barMs={hover?.timeMs ?? null}
       />
       <ScriptTooltip port={port} host={hostRef} />
+      <PriceScalePlus
+        port={port}
+        host={hostRef}
+        runtime={runtime}
+        chartId={chartId}
+        instrumentId={instrumentId}
+        timeframe={timeframe}
+        replay={Boolean(replay)}
+      />
       {dataWindow && status.phase === 'ready' && (
         <ChartDataWindow
           runtime={runtime}

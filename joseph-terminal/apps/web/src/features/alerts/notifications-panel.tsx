@@ -18,7 +18,13 @@ import type {
   Severity,
   SignalKind,
 } from '@joseph/contracts';
-import {useCallback, useEffect, useState, type ReactElement} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import type {WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
 import styles from './alerts.module.css';
@@ -105,15 +111,18 @@ function blankDraft(): AlertSubscription {
 }
 
 /**
- * Renders the notification subscriptions panel: the saved subscriptions
+ * Renders the notification settings: the in-app part (pop-ups, sound,
+ * alert lines) when given, this device's push, the saved subscriptions
  * (click one to edit it) and a form that adds or updates one.
- * @param props Feature context.
+ * @param props Feature context and the in-app settings section.
  * @return Panel.
  */
 export function NotificationsPanel({
   ctx,
+  settingsSection = null,
 }: {
   ctx: WebFeatureContext;
+  settingsSection?: ReactNode;
 }): ReactElement {
   const [list, setList] = useState<AlertSubscriptionList | null>(null);
   const [draft, setDraft] = useState<AlertSubscription>(blankDraft);
@@ -245,6 +254,7 @@ export function NotificationsPanel({
         </div>
       )}
       <div className={styles.scroll}>
+        {settingsSection}
         <section
           className={styles.deviceCard}
           aria-label="Browser and mobile push"

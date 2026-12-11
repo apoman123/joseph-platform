@@ -24,8 +24,17 @@ import type {
   ScriptDiagnostic,
   ScriptResult,
 } from '@joseph/contracts';
+import type {StudyAlertRequest} from '@joseph/feature-registry';
 import {shownOnInterval, type StudyState} from '@joseph/terminal-shell';
-import {Braces, CircleAlert, Eye, EyeOff, Settings2, X} from 'lucide-react';
+import {
+  Bell,
+  Braces,
+  CircleAlert,
+  Eye,
+  EyeOff,
+  Settings2,
+  X,
+} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import type {TerminalRuntime} from '../composition/runtime';
 import {
@@ -723,6 +732,36 @@ export function inputsSummary(
 }
 
 /**
+ * Describes a study on a chart as an alert condition: its script pinned
+ * with the inputs it runs with, the plots of its latest run and its
+ * declared Pine `alertcondition()` titles.
+ * @param chart Chart showing the study.
+ * @param study Study.
+ * @param name Display name.
+ * @param result Latest run, if any.
+ * @return Request for the alerts feature.
+ */
+export function studyAlertRequest(
+  chart: ChartState,
+  study: StudyState,
+  name: string,
+  result: ScriptResult | undefined
+): StudyAlertRequest {
+  return {
+    chartId: chart.chart_id,
+    instrumentId: chart.instrument_id,
+    timeframe: chart.timeframe,
+    name,
+    scriptId: study.script_id,
+    version: study.version,
+    inputs: {...(study.inputs as Record<string, unknown>)},
+    plots: (result?.plots ?? []).map(plot => plot.name),
+    alertconditions: (result?.pine?.alertconditions ?? []).map(a => a.title),
+    pine: result?.pine != null,
+  };
+}
+
+/**
  * Displays the chart's studies at its top left with settings, source,
  * visibility and remove controls.
  * Each row shows the study's inputs and plot values (the status line) as
@@ -750,6 +789,10 @@ export function StudyLegend({
     null
   );
   const chartId = chart.chart_id;
+  // The alerts feature listens for `study.addAlert` and offers Create alert.
+  const alertsOffered = runtime.commands
+    .list()
+    .some(c => c.id === 'alert.create');
   const readSource = (study: StudyState, name: string) => {
     if (catalogEntry(catalog, study) || study.version === 0) {
       setSource({name, text: 'Loading source…'});
@@ -830,6 +873,28 @@ export function StudyLegend({
                     </span>
                   ))}
                 </span>
+                {alertsOffered && (
+                  <button
+                    type="button"
+                    className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                    aria-label={`Add alert on ${name}`}
+                    title="Add alert on this indicator"
+                    data-testid={`indicator-alert-${study.study_id}`}
+                    onClick={() =>
+                      void runtime.events.emit(
+                        'study.addAlert',
+                        studyAlertRequest(
+                          chart,
+                          study,
+                          name,
+                          results[studyKey(chartId, study.study_id)]
+                        )
+                      )
+                    }
+                  >
+                    <Bell size={13} aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="j-btn j-btn--ghost j-btn--icon j-btn--sm"

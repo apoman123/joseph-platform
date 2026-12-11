@@ -21,7 +21,7 @@ import {
   type OrderState,
   type Position,
 } from '@joseph/contracts';
-import {formatStep} from './format';
+import {formatStep, groupThousands} from './format';
 import {
   needsLimitPrice,
   needsTriggerPrice,
@@ -89,12 +89,26 @@ export interface LabelPrecision {
   lotSize: string;
 }
 
+/** Action id of the × on an order's tag. */
+export const CANCEL_ACTION = 'cancel';
+/** Action id of the × on a position's tag. */
+export const CLOSE_ACTION = 'close';
+
+/** Order states whose cancel can be requested from the chart. */
+const CANCELABLE_STATES: ReadonlySet<OrderState> = new Set<OrderState>([
+  'ACKNOWLEDGED',
+  'PARTIALLY_FILLED',
+]);
+
 /**
  * Builds the order-lines layer for one instrument.
  * @param orders Orders of the account (any instrument).
  * @param instrumentId Instrument shown on the chart.
  * @param precision Tick and lot sizes for labels.
  * @param amendable Whether the venue supports amending (enables dragging).
+ * @param options Chart trading options: `cancelable` puts a × on the tag
+ *     of every working order (acknowledged or partially filled), which
+ *     requests its cancel (`CANCEL_ACTION`).
  * @return Overlay layer with one line per open order of the instrument at
  *     its limit price, or its trigger price when it has no limit.
  */
@@ -102,7 +116,8 @@ export function buildOrderLayer(
   orders: readonly Order[],
   instrumentId: string,
   precision: LabelPrecision,
-  amendable: boolean
+  amendable: boolean,
+  options: {cancelable?: boolean} = {}
 ): OverlayLayer {
   const models: PriceLineOverlay[] = [];
   for (const order of orders) {
@@ -150,9 +165,59 @@ export function buildOrderLayer(
         amendable &&
         (order.state === 'ACKNOWLEDGED' || order.state === 'PARTIALLY_FILLED'),
       pending,
+      ...(options.cancelable && CANCELABLE_STATES.has(order.state)
+        ? {
+            actions: [
+              {
+                id: CANCEL_ACTION,
+                glyph: '×',
+                title: `Cancel ${role.toLowerCase()} order ${qty}`,
+              },
+            ],
+          }
+        : {}),
     });
   }
   return {layerId: ORDERS_LAYER_ID, zIndex: 40, visible: true, models};
+}
+
+/**
+ * Returns a position's unrealized profit or loss at a price.
+ * @param position Position with an entry price.
+ * @param mark Current price; without one the position's own
+ *     `unrealized_pnl` is used.
+ * @return Profit (negative for a loss) in the quote currency, or null when
+ *     neither is known.
+ */
+export function positionPnl(
+  position: Position,
+  mark: Decimal | null
+): Decimal | null {
+  const entry = position.entry_price;
+  if (
+    mark &&
+    entry &&
+    Decimal.isValid(entry) &&
+    Decimal.isValid(position.quantity_base) &&
+    position.side !== 'flat'
+  ) {
+    const move = mark.sub(Decimal.parse(entry));
+    const pnl = move.mul(Decimal.parse(position.quantity_base));
+    return position.side === 'long' ? pnl : Decimal.zero().sub(pnl);
+  }
+  const own = position.unrealized_pnl;
+  return own && Decimal.isValid(own) ? Decimal.parse(own) : null;
+}
+
+/**
+ * Formats a profit or loss with its sign and two decimals.
+ * @param pnl Amount.
+ * @return Text such as `+1,234.50` or `-12.00`.
+ */
+export function formatPnl(pnl: Decimal): string {
+  const text = groupThousands(pnl.toFixed(2));
+  if (/^-?0\.00$/.test(text)) return '0.00';
+  return text.startsWith('-') ? text : `+${text}`;
 }
 
 /**
@@ -160,13 +225,18 @@ export function buildOrderLayer(
  * @param positions Positions of the account.
  * @param instrumentId Instrument shown on the chart.
  * @param precision Tick and lot sizes for labels.
+ * @param options Chart trading options: `mark` (the instrument's current
+ *     price) adds the live profit or loss to the entry line's label, else
+ *     the position's own `unrealized_pnl` when known; `closable` puts a ×
+ *     on the entry line's tag, which requests a close (`CLOSE_ACTION`).
  * @return Overlay layer with entry and estimated liquidation lines of the
  *     instrument's non-flat positions.
  */
 export function buildPositionLayer(
   positions: readonly Position[],
   instrumentId: string,
-  precision: LabelPrecision
+  precision: LabelPrecision,
+  options: {mark?: Decimal | null; closable?: boolean} = {}
 ): OverlayLayer {
   const models: PriceLineOverlay[] = [];
   for (const position of positions) {
@@ -176,13 +246,27 @@ export function buildPositionLayer(
     const side = position.side === 'long' ? 'Long' : 'Short';
     const qty = formatStep(position.quantity_base, precision.lotSize);
     if (position.entry_price) {
+      const tagged = 'mark' in options || options.closable === true;
+      const pnl = tagged ? positionPnl(position, options.mark ?? null) : null;
       models.push({
         kind: 'price-line',
         id: `${position.position_id}:entry`,
         price: position.entry_price,
         tone: position.side === 'long' ? 'bid' : 'ask',
         lineStyle: 'solid',
-        label: `${side} ${qty}${position.stale ? ' · stale' : ''}`,
+        label: `${side} ${qty}${pnl ? ` · P&L ${formatPnl(pnl)}` : ''}${position.stale ? ' · stale' : ''}`,
+        ...(tagged ? {tag: true} : {}),
+        ...(options.closable
+          ? {
+              actions: [
+                {
+                  id: CLOSE_ACTION,
+                  glyph: '×',
+                  title: `Close ${side.toLowerCase()} position ${qty}`,
+                },
+              ],
+            }
+          : {}),
       });
     }
     if (position.liquidation_price) {

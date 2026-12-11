@@ -18,6 +18,23 @@ import type {DecimalString, TimestampMs} from '@joseph/contracts';
 /** Line dash style. */
 export type OverlayLineStyle = 'solid' | 'dashed' | 'dotted';
 
+/** Width of a price line in CSS pixels. */
+export type OverlayLineWidth = 1 | 2 | 3 | 4;
+
+/**
+ * A button on a price line's tag, such as the × that cancels an order.
+ * Pressing it emits `overlayAction` with the button's id; it never starts
+ * a drag.
+ */
+export interface OverlayAction {
+  /** Id emitted in `overlayAction`, e.g. `cancel`. */
+  id: string;
+  /** Short text drawn on the button, e.g. `×`. */
+  glyph: string;
+  /** Accessible name and tooltip, e.g. `Cancel order`. */
+  title: string;
+}
+
 /** Visual emphasis hints mapped to design tokens by the renderer. */
 export type OverlayTone =
   'bid' | 'ask' | 'user' | 'neutral' | 'warning' | 'danger' | 'muted';
@@ -39,13 +56,25 @@ export interface PriceLineOverlay {
   color?: string;
   /** Dash style. */
   lineStyle: OverlayLineStyle;
+  /** Line width in CSS pixels (1 by default). */
+  lineWidth?: OverlayLineWidth;
   /** Axis/label text. */
   label: string;
   /**
    * Whether the user may drag the line (full-width lines only); a drag
-   * emits `overlayDragEnd`.
+   * emits `overlayDragEnd`, and a press released without moving emits
+   * `overlayClick`.
    */
   draggable?: boolean;
+  /**
+   * Shows the label in a tag on the line, at the right edge of the plot,
+   * instead of the chart library's own title (full-width lines only). A
+   * tag can be pressed like the line: dragged (when `draggable`), clicked
+   * or right-clicked.
+   */
+  tag?: boolean;
+  /** Buttons on the tag (implies `tag`), e.g. × to cancel an order. */
+  actions?: readonly OverlayAction[];
   /** Optional time from which the line starts (ray); full width if unset. */
   fromMs?: TimestampMs;
   /**

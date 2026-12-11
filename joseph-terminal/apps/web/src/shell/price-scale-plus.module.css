@@ -1,0 +1,26 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* The "+" at the crosshair's price, on the right edge of the plot. */
+.plus {
+  align-items: center;
+  background: var(--hull);
+  border: 1px solid var(--fathom);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  z-index: 5;
+}
+
+.plus:hover,
+.plus:focus-visible {
+  background: var(--course);
+  border-color: var(--course);
+  color: var(--abyss);
+}

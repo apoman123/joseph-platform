@@ -42,6 +42,8 @@ changed. Ported so far:
     src/hunt.rs) and the parts of crates/series (study model, ta
     primitives, drawings, colours) and crates/core (bars, timeframes,
     bar times) it needs.
+  - joseph-terminal/apps/web/src/features/alerts/sound.ts: the six alert
+    tones and their player from crates/app/src/sound.rs.
 "TradingView" and "Pine Script" are trademarks of TradingView, Inc.; Joseph
 is not affiliated with TradingView.
 

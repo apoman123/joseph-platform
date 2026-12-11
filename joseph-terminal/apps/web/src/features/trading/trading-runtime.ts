@@ -20,6 +20,7 @@ import {
   TicketController,
   buildContextMenu,
   defaultTicketInputs,
+  groupThousands,
   isCashEquityId,
   isRateInstrumentId,
   referenceClose,
@@ -32,6 +33,7 @@ import {
   instrumentCalendarId,
   parseInstrumentId,
   type FeedState,
+  type Fill,
   type Order,
   type Position,
 } from '@joseph/contracts';
@@ -112,6 +114,15 @@ export interface TradingRuntime {
   menu: WritableStore<ContextMenuState | null>;
   /** Amendment waiting for confirmation, or null. */
   amend: WritableStore<AmendDraft | null>;
+  /** Order whose cancel (the × on its chart tag) awaits confirmation. */
+  cancel: WritableStore<Order | null>;
+  /** Position whose close (the × on its chart tag) awaits confirmation. */
+  close: WritableStore<Position | null>;
+  /**
+   * Current price (mark, else last trade) of each instrument with an open
+   * position, refreshed with the positions, for the live P&L on its line.
+   */
+  marks: WritableStore<Readonly<Record<string, Decimal>>>;
   /**
    * Latest server answers on LIVE arming per account id (from granting or
    * revoking). The execution engine owns the arming; these answers only
@@ -153,6 +164,18 @@ export interface TradingRuntime {
 }
 
 /**
+ * Describes a fill for its notification.
+ * @param fill Fill.
+ * @return Text such as `Bought 0.01 BTCUSD at 65,000.5 (paper)`.
+ */
+export function fillMessage(fill: Fill): string {
+  const symbol = parseInstrumentId(fill.instrument_id).venueMarketId;
+  const verb = fill.side === 'buy' ? 'Bought' : 'Sold';
+  const mode = fill.mode === 'LIVE' ? '' : ` (${fill.mode.toLowerCase()})`;
+  return `${verb} ${fill.quantity_base} ${symbol} at ${groupThousands(fill.price)}${mode}`;
+}
+
+/**
  * Creates the trading runtime: follows the selected instrument and account,
  * refreshes orders and positions on user-stream events, and polls orders,
  * positions and metadata.
@@ -180,6 +203,9 @@ export function createTradingRuntime(
   const positions = createStore<readonly Position[]>([]);
   const menu = createStore<ContextMenuState | null>(null);
   const amend = createStore<AmendDraft | null>(null);
+  const cancel = createStore<Order | null>(null);
+  const close = createStore<Position | null>(null);
+  const marks = createStore<Readonly<Record<string, Decimal>>>({});
   const liveArm = createStore<Readonly<Record<string, LiveArmAnswer>>>({});
   const precisionCache = new Map<string, InstrumentPrecision>();
   const disposers: Disposer[] = [];
@@ -236,6 +262,36 @@ export function createTradingRuntime(
     return found;
   };
 
+  /**
+   * Loads the current price of every instrument with an open position.
+   * @param open Positions of every account.
+   * @return Promise resolving when done; failed lookups keep the last price.
+   */
+  const refreshMarks = async (open: readonly Position[]): Promise<void> => {
+    const ids = [
+      ...new Set(open.filter(p => p.side !== 'flat').map(p => p.instrument_id)),
+    ];
+    const found = await Promise.all(
+      ids.map(async id => {
+        try {
+          const snapshot = await ctx.clients.market.getSnapshot(id);
+          const text = snapshot.mark ?? snapshot.last ?? null;
+          return text && Decimal.isValid(text)
+            ? ([id, Decimal.parse(text)] as const)
+            : null;
+        } catch {
+          const last = marks.get()[id];
+          return last ? ([id, last] as const) : null;
+        }
+      })
+    );
+    marks.set(
+      Object.fromEntries(
+        found.filter((e): e is readonly [string, Decimal] => e !== null)
+      )
+    );
+  };
+
   const runtime: TradingRuntime = {
     controller,
     meta,
@@ -243,6 +299,9 @@ export function createTradingRuntime(
     positions,
     menu,
     amend,
+    cancel,
+    close,
+    marks,
     liveArm,
     async refreshOrders() {
       const seq = (orderSeq += 1);
@@ -256,6 +315,7 @@ export function createTradingRuntime(
         if (seq !== orderSeq) return;
         orders.set(orderList.orders);
         positions.set(positionList.positions);
+        await refreshMarks(positionList.positions);
       } catch {
         // Overlays keep the last known state; the portfolio panel shows errors.
       }
@@ -409,7 +469,13 @@ export function createTradingRuntime(
   disposers.push(
     ctx.clients.userStream.subscribe(
       [{channel: 'orders'}, {channel: 'positions'}, {channel: 'fills'}],
-      () => void runtime.refreshOrders()
+      envelope => {
+        if (envelope.type === 'fill.created') {
+          // Fill events carry a contract `Fill` as their payload.
+          ctx.notifier.notify(fillMessage(envelope.payload as Fill), 'success');
+        }
+        void runtime.refreshOrders();
+      }
     )
   );
   const timer = setInterval(() => {

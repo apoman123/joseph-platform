@@ -147,6 +147,14 @@ export interface ScriptsClient {
    * @return Alert signals.
    */
   alertLog(limit?: number): Promise<Signal[]>;
+  /**
+   * DEMO only: fires an alert job now, as if its condition held on the
+   * latest bar, so the in-app pop-up and sound can be tried. Engines leave
+   * it out.
+   * @param id Job id.
+   * @return The recorded alert signal.
+   */
+  fireDemoAlert?(id: string): Promise<Signal>;
 }
 
 /** Query for the instrument registry. */

@@ -45,6 +45,13 @@ import {
   type DemoBar,
 } from './demo-filters';
 import {DEMO_SCRIPT_CATALOG} from './demo-script-catalog';
+import {studyEvents, studyProblem, studySummary} from './demo-study-alerts';
+import builtinCatalog from '@joseph/contracts/builtin-scripts.json';
+import {
+  DEMO_STUDY_IDS,
+  evaluateBuiltin,
+  studyPeriods,
+} from '../market/demo-scripts';
 
 /** DEMO market reads a scan or alert job needs. */
 export type DemoScriptsMarket = Pick<
@@ -71,6 +78,24 @@ const ENGINE_ONLY =
  */
 function entryOf(scriptId: string): CatalogScript | undefined {
   return DEMO_SCRIPT_CATALOG.find(s => s.script_id === scriptId);
+}
+
+/**
+ * Looks up a built-in indicator DEMO can run for a study alert: one with
+ * no calendar periods or extra series.
+ * @param scriptId Catalog id.
+ * @return Entry or undefined.
+ */
+function indicatorOf(scriptId: string): CatalogScript | undefined {
+  if (!DEMO_STUDY_IDS.includes(scriptId) || studyPeriods(scriptId).length) {
+    return undefined;
+  }
+  const entry = (builtinCatalog as unknown as CatalogList).scripts.find(
+    s => s.script_id === scriptId && s.kind === 'indicator'
+  );
+  return entry && Object.keys(entry.requests ?? {}).length === 0
+    ? entry
+    : undefined;
 }
 
 /**
@@ -107,6 +132,7 @@ export class DemoScriptsClient implements ScriptsClient {
   private readonly jobs = new Map<string, AlertJob>();
   private readonly log = new Map<string, Signal>();
   private sequence = 0;
+  private fires = 0;
 
   /**
    * Creates the client.
@@ -356,26 +382,35 @@ export class DemoScriptsClient implements ScriptsClient {
       ) {
         throw new Error('a price alert takes no script, version or inputs');
       }
+      if (body.study) throw new Error('a price alert takes no study condition');
     } else if (body.script_id == null || body.price != null) {
       throw new Error(
         'a script alert needs a script_id and no price condition'
       );
     }
+    const problem = body.study ? studyProblem(body.study) : null;
+    if (problem) throw new Error(problem);
     if (body.enabled && body.expires_ms != null && now >= body.expires_ms) {
       throw new Error('expires_ms must be in the future');
     }
     let sourceHash = 'demo-price-alert';
     let title = body.price ? priceSummary(body.price) : '';
     if (condition === 'script') {
-      const entry = entryOf(body.script_id ?? '');
-      if (!entry || !hasDemoAlert(entry.script_id) || body.version !== 0) {
+      const entry =
+        entryOf(body.script_id ?? '') ??
+        (body.study ? indicatorOf(body.script_id ?? '') : undefined);
+      const runnable =
+        entry && (hasDemoAlert(entry.script_id) || entry.kind === 'indicator');
+      if (!entry || !runnable || body.version !== 0) {
         throw new Error(
           entry ? `${entry.title} cannot publish alerts` : ENGINE_ONLY
         );
       }
       effectiveInputs(entry, body.inputs);
       sourceHash = entry.source_hash;
-      title = entry.title;
+      title = body.study
+        ? `${entry.title}: ${studySummary(body.study)}`
+        : entry.title;
     }
     if (id && !this.jobs.has(id)) throw new Error('alert job not found');
     const job: AlertJob = {
@@ -428,6 +463,35 @@ export class DemoScriptsClient implements ScriptsClient {
   }
 
   /**
+   * Fires a DEMO alert job now, as if its condition held on the latest
+   * bar, so the in-app pop-up and sound can be tried.
+   * @param id Job id.
+   * @return The recorded signal.
+   * @throws `Error` when the job is unknown or there are no bars.
+   */
+  async fireDemoAlert(id: string): Promise<Signal> {
+    const job = this.jobs.get(id);
+    if (!job) throw new Error('alert job not found');
+    const now = this.now();
+    const batch = await this.market.getCandles({
+      instrumentId: job.instrument_id,
+      timeframe: job.tf,
+      limit: 2,
+    });
+    const candle = batch.candles.at(-1);
+    if (!candle) throw new Error('No candles for this symbol');
+    this.fires += 1;
+    const name = `test-${this.fires}`;
+    const symbol = job.instrument_id.split(':')[2] ?? job.instrument_id;
+    this.record(job, candle, name, `DEMO: ${symbol}: ${job.title ?? ''}`, now);
+    const signal = [...this.log.values()].find(
+      s => s.condition === name && s.dedupe_key.includes(`|${job.job_id}|`)
+    );
+    if (!signal) throw new Error('the alert did not fire');
+    return signal;
+  }
+
+  /**
    * Evaluates enabled, active jobs on bars closed since their checkpoint.
    * DEMO has no live stream, so every frequency is judged on closed bars:
    * only once stops (Triggered) after the first fire and a job past its
@@ -443,7 +507,10 @@ export class DemoScriptsClient implements ScriptsClient {
         continue;
       }
       const entry =
-        job.condition === 'price' ? undefined : entryOf(job.script_id ?? '');
+        job.condition === 'price'
+          ? undefined
+          : (entryOf(job.script_id ?? '') ??
+            (job.study ? indicatorOf(job.script_id ?? '') : undefined));
       if (job.condition !== 'price' && !entry) continue;
       job.last_checked_ms = now;
       try {
@@ -456,22 +523,7 @@ export class DemoScriptsClient implements ScriptsClient {
           c => c.is_final && c.end_ms <= now
         );
         const hits = entry
-          ? demoAlertEvents(
-              entry.script_id,
-              candles.map(c => ({
-                open: Number(c.open),
-                high: Number(c.high),
-                low: Number(c.low),
-                close: Number(c.close),
-                volume: Number(c.base_volume),
-              })),
-              effectiveInputs(entry, job.inputs),
-              job.instrument_id
-            ).map(event => ({
-              candle: candles[event.index],
-              name: event.name,
-              message: `DEMO: ${event.message}`,
-            }))
+          ? scriptHits(entry, job, candles)
           : priceHits(job, candles);
         for (const hit of hits) {
           const candle = hit.candle;
@@ -545,6 +597,71 @@ export class DemoScriptsClient implements ScriptsClient {
     job.last_fired_ms = now;
     job.fired_bar_ms = candle.start_ms;
   }
+}
+
+/**
+ * Runs a script alert's condition (a built-in alert, or a built-in
+ * indicator's study condition) on closed bars.
+ * @param entry Catalog script.
+ * @param job Alert job.
+ * @param candles Closed bars, oldest first.
+ * @return Bars where the condition holds.
+ * @throws `Error` for invalid inputs or a missing plot.
+ */
+function scriptHits(
+  entry: CatalogScript,
+  job: AlertJob,
+  candles: readonly Candle[]
+): DemoHit[] {
+  const inputs = effectiveInputs(entry, job.inputs);
+  if (entry.kind === 'indicator') {
+    const output = evaluateBuiltin(entry.script_id, {
+      bars: candles.map(c => ({
+        time_ms: c.start_ms,
+        end_ms: c.end_ms,
+        is_final: c.is_final,
+        open: Number(c.open),
+        high: Number(c.high),
+        low: Number(c.low),
+        close: Number(c.close),
+        volume: Number(c.base_volume),
+      })),
+      inputs,
+      timeframe: job.tf,
+      extra: {},
+      periods: {},
+    });
+    const byStart = new Map(candles.map(c => [c.start_ms, c]));
+    const symbol = job.instrument_id.split(':')[2] ?? job.instrument_id;
+    return studyEvents(job.study, output.plots, output.alerts).map(event => ({
+      candle: byStart.get(event.time_ms),
+      name: event.name,
+      message: `DEMO: ${symbol}: ${event.message}`,
+    }));
+  }
+  const events = demoAlertEvents(
+    entry.script_id,
+    candles.map(c => ({
+      open: Number(c.open),
+      high: Number(c.high),
+      low: Number(c.low),
+      close: Number(c.close),
+      volume: Number(c.base_volume),
+    })),
+    inputs,
+    job.instrument_id
+  ).map(event => ({
+    name: event.name,
+    message: event.message,
+    time_ms: candles[event.index]?.start_ms ?? -1,
+    severity: 'INFO' as const,
+  }));
+  const byStart = new Map(candles.map(c => [c.start_ms, c]));
+  return studyEvents(job.study, [], events).map(event => ({
+    candle: byStart.get(event.time_ms),
+    name: event.name,
+    message: `DEMO: ${event.message}`,
+  }));
 }
 
 /** A condition that held on one closed bar. */
