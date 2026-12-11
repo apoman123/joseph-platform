@@ -1199,7 +1199,7 @@ export function PythonEditor({
             </button>
           </div>
           {alerts
-            .filter(job => !job.script_id.includes(':'))
+            .filter(job => job.script_id && !job.script_id.includes(':'))
             .map(job => (
               <div key={job.job_id} className={styles.row}>
                 <span>
@@ -1221,10 +1221,16 @@ export function PythonEditor({
                         emitted,
                         source_hash,
                         title,
+                        state: jobState,
+                        last_fired_ms,
+                        fired_bar_ms,
                         ...body
                       } = job;
                       void source_hash;
                       void title;
+                      void jobState;
+                      void last_fired_ms;
+                      void fired_bar_ms;
                       void created_at_ms;
                       void last_processed_ms;
                       void last_error;

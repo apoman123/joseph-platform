@@ -845,31 +845,31 @@ Context: Joseph's alerts run on the server. `ScriptJobs._loop` polls every 10 s 
 
 | # | Feature | OpenTern evidence | Joseph | Joseph evidence | What is missing |
 |---|---|---|---|---|---|
-| F-50 | Price Crossing | `crates/engine/src/alerts.rs:10-15` | PARTIAL | `ME/scripts/builtin/alerts/price_cross.py:66-110` | Closed-bar close only; OpenTern also fires on live prices |
-| F-51 | Price Crossing up / Crossing down | `alerts.rs:12-13` | PARTIAL | `price_cross.py:33` options | Same closed-bar limit as F-50 |
-| F-52 | Price Greater than / Less than (state) | `alerts.rs:14-15` | PARTIAL | only `channel.py:33` "inside/outside" two-level and `percent_change` | No single-level above or below condition |
+| F-50 | Price Crossing | `crates/engine/src/alerts.rs:10-15` | HAVE | Quick price alert `condition: price` (`ME/scripts/alert_triggers.py`, `live_alerts.py`; Rust `crates/market-engine/src/alerts/{triggers,live}.rs`); live or bar-close by frequency | — (WP-F13 done) |
+| F-51 | Price Crossing up / Crossing down | `alerts.rs:12-13` | HAVE | price operators `crossing_up`/`crossing_down`; a touch that turns back is not a crossing (OpenTern defect fixed) | — (WP-F13 done) |
+| F-52 | Price Greater than / Less than (state) | `alerts.rs:14-15` | HAVE | price operators `greater_than`/`less_than` on the last price or a bar source | — (WP-F13 done) |
 | F-53 | Drawn-line alert (trend line or ray, follows its slope) | `alerts.rs:115-125,223-242` | MISSING | searched: alert in `joseph-terminal/packages/drawing-*`, `chart-core/overlay-model.ts` | No drawing-bound alerts |
 | F-54 | Indicator plot vs price or vs a value, any indicator on the chart (built-in or script), two-level Watch picker | `alerts.rs:127-136`; `dialogs/alert.rs:362-445`; CHANGELOG 0.3.10 | PARTIAL | owned indicator and strategy scripts' `alertcondition`s plus built-in RSI and MA-cross alerts (`JT/features/alerts/alert-manager.tsx:376-390`) | Cannot pick an arbitrary built-in indicator plot (102 IDs) with an operator against price or a value |
 | F-55 | Script `alert()` / `alertcondition` ("any alert() call") | `alerts.rs:137-142`; `dialogs/alert.rs:134` | HAVE | owned alert, indicator and strategy scripts as conditions `alert-manager.tsx:386-389`; events `ME/scripts/jobs.py:883-916` | Pine scripts wait on the Pine engine (other area) |
 | F-56 | Change in %: up, down or either by X % within N bars of a chosen interval (1 bar of 1D = today's change) | `alerts.rs:144,186-220`; `dialogs/alert.rs:96,445-500`; CHANGELOG 0.3.17 | PARTIAL | `ME/scripts/builtin/alerts/percent_change.py:44-95` | Closed bars only, so today's change fires after the daily close; it fires on every bar above the threshold, not on the crossing |
 | F-57 | Alert on every symbol of a watchlist (≤ 100), follows list edits, names the symbol | `alerts.rs:308-313,360-366`; `dialogs/alert.rs:33,326-342`; CHANGELOG 0.3.17 | MISSING | `AlertJobInput.instrument_id` is a single instrument (`ME/scripts/models.py:786-815`); TRADINGVIEW_GAPS:12 | Watchlist expansion, per-symbol state and dedupe |
 | F-58 | Alerts on any symbol or study off the active chart | `crates/app/src/watcher.rs`; CHANGELOG 0.2.5 | HAVE | per-job symbol field `alert-manager.tsx:148,122-132` | — |
-| F-59 | Custom message with `{{ticker}} {{exchange}} {{interval}} {{close}} {{time}}` placeholders | `alerts.rs:421-430`; `dialogs/alert.rs:532-535` | MISSING | message comes only from the script (`ME/scripts/jobs.py:829-831`) | User message and placeholders |
+| F-59 | Custom message with `{{ticker}} {{exchange}} {{interval}} {{close}} {{time}}` placeholders | `alerts.rs:421-430`; `dialogs/alert.rs:532-535` | HAVE | `AlertJob.message` with `{{ticker}} {{exchange}} {{interval}} {{open}} {{high}} {{low}} {{close}} {{volume}} {{time}} {{timenow}}` (`alert_triggers.render_message`) | `{{plot_N}}` and `{{strategy.*}}` wait on the Pine wiring |
 | F-60 | Built-in extra conditions | — | N/A | Joseph extras (channel, volume spike, breakout) | Not a gap |
 
 #### Alert trigger, lifecycle and management
 
 | # | Feature | OpenTern evidence | Joseph | Joseph evidence | What is missing |
 |---|---|---|---|---|---|
-| F-61 | Trigger "Only once" | `alerts.rs:65-68` | MISSING | `models.py:786-841` has no frequency field | Auto-deactivate after the first fire |
-| F-62 | Trigger "Once per bar" (first touch, intrabar) | `alerts.rs:69`; CHANGELOG 0.3.17 fix | MISSING | closed-bar evaluation only `ME/scripts/jobs.py:949-958` | Live and forming-bar evaluation |
+| F-61 | Trigger "Only once" | `alerts.rs:65-68` | HAVE | `frequency: only_once` → state Triggered | — (WP-F12 done) |
+| F-62 | Trigger "Once per bar" (first touch, intrabar) | `alerts.rs:69`; CHANGELOG 0.3.17 fix | HAVE | `frequency: once_per_bar` on the live stream, forming bar included; `fired_bar_ms` survives restarts | — (WP-F12 done) |
 | F-63 | Trigger "Once per bar close" | `alerts.rs:71` | HAVE | the effective behaviour of all jobs (`jobs.py:835-926`) | — |
-| F-64 | Trigger "Every time", throttled to 1/s (CHANGELOG 0.3.17 fix) | `alerts.rs:73`; docs/notes/alerts.md "Fixed then" | MISSING | as F-62 | Tick evaluation plus throttling |
-| F-65 | Expiry (after N days, 1–365) | `alerts.rs:262,355`; `dialogs/alert.rs:521-527` | MISSING | no expiry in `AlertJobInput` | — |
-| F-66 | Alert states: Active, Triggered, Stopped, Expired; fired count | `crates/app/src/alerts.rs:1271-1306` | PARTIAL | Active, Paused, Error and a Fired count `alert-manager.tsx:480-497,347` | No Triggered (once) or Expired states; no last-fired time (only last check) |
+| F-64 | Trigger "Every time", throttled to 1/s (CHANGELOG 0.3.17 fix) | `alerts.rs:73`; docs/notes/alerts.md "Fixed then" | HAVE | `frequency: every_time`, at most 1/s (`EVERY_TIME_INTERVAL_MS`) | — (WP-F12 done) |
+| F-65 | Expiry (after N days, 1–365) | `alerts.rs:262,355`; `dialogs/alert.rs:521-527` | HAVE | `expires_ms`; Terminal: never, 1, 7, 30, 90 or 365 days | — (WP-F12 done) |
+| F-66 | Alert states: Active, Triggered, Stopped, Expired; fired count | `crates/app/src/alerts.rs:1271-1306` | HAVE | `state` active/triggered/expired, `enabled` for pause, `emitted` and `last_fired_ms` (`JT/features/alerts/alert-manager.tsx`) | — (WP-F12 done) |
 | F-67 | Pause and restart, edit, delete per alert | `crates/app/src/alerts.rs` (widget); docs/notes/alerts.md | HAVE | `alert-manager.tsx:405-426,512-521` | — |
 | F-68 | Delete all alerts (two-click confirm) | `crates/app/src/alerts.rs:972-989`; CHANGELOG 0.3.9 | MISSING | searched: "Delete all" in `JT/features/alerts` | — |
-| F-69 | Alerts listed by message's first line with "TICKER price crossing X" under it | `crates/app/src/alerts.rs:732-782`; CHANGELOG 0.3.13 | PARTIAL | row shows condition title, instrument and TF `alert-manager.tsx:475-479` | No user message, so no title; no summary of the condition and level |
+| F-69 | Alerts listed by message's first line with "TICKER price crossing X" under it | `crates/app/src/alerts.rs:732-782`; CHANGELOG 0.3.13 | HAVE | list titled by the message's first line with the condition summary (`Price crossing up 100`) under it | — (WP-F13 done) |
 | F-70 | Alert history (what fired) in the Alerts panel, with a clear bin | `crates/app/src/alerts.rs:1207-1235,1393`; CHANGELOG 0.3.10 | HAVE | Alerts panel "Alert log" filter `JT/features/alerts/alerts-panel.tsx:68-71`; acknowledge, snooze, dismiss | No "clear all history" (dismiss is per item, local) |
 | F-71 | Create alert: Alt+A, top-bar button, widget + | docs/notes/alerts.md UI; README shortcuts | PARTIAL | "Create alert" button in Alert manager `alert-manager.tsx:438-442`; `alert.create` shortcut shown "Unavailable" (`JT/shell/keyboard-shortcuts.test.tsx:111`) | Alt+A and top-bar entry |
 | F-72 | Add an alert from the chart right-click menu at the pointer's price | CHANGELOG 0.3.9; `chart/ui.rs:45` | MISSING | `trading-context-menu.tsx` offers only orders | — |

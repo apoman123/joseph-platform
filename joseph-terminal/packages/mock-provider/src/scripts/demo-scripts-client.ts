@@ -15,6 +15,7 @@
 import type {
   AlertJob,
   AlertJobInput,
+  Candle,
   CatalogList,
   CatalogScript,
   Instrument,
@@ -31,6 +32,12 @@ import type {
 import {demoInstrument} from '../market';
 import {DEMO_INSTRUMENT_SPECS} from '../market/prices';
 import {demoAlertEvents, hasDemoAlert} from './demo-alerts';
+import {
+  PriceWatch,
+  priceSummary,
+  renderMessage,
+  sourceValue,
+} from './demo-price-alerts';
 import {
   DemoUnavailable,
   demoFilter,
@@ -327,27 +334,62 @@ export class DemoScriptsClient implements ScriptsClient {
   }
 
   /**
-   * Creates or replaces a DEMO alert job on a built-in condition.
-   * @param body Condition, symbol, inputs and destinations.
+   * Creates or replaces a DEMO alert job on a built-in condition or a
+   * quick price condition, with the engine's validation messages.
+   * @param body Condition, symbol, frequency, expiry, message, inputs and
+   *     destinations.
    * @param id Job to replace.
-   * @return Saved job; only bars closing after now are evaluated.
-   * @throws `Error` for owned scripts, unknown jobs or invalid inputs.
+   * @return Saved job, active again; only bars closing after now are
+   *     evaluated.
+   * @throws `Error` for owned scripts, a condition without its fields, a
+   *     past expiry, unknown jobs or invalid inputs.
    */
   async saveAlert(body: AlertJobInput, id?: string): Promise<AlertJob> {
-    const entry = entryOf(body.script_id);
-    if (!entry || !hasDemoAlert(entry.script_id) || body.version !== 0) {
+    const now = this.now();
+    const condition = body.condition ?? 'script';
+    if (condition === 'price') {
+      if (!body.price) throw new Error('a price alert needs a price condition');
+      if (
+        body.script_id != null ||
+        body.version ||
+        Object.keys(body.inputs ?? {}).length
+      ) {
+        throw new Error('a price alert takes no script, version or inputs');
+      }
+    } else if (body.script_id == null || body.price != null) {
       throw new Error(
-        entry ? `${entry.title} cannot publish alerts` : ENGINE_ONLY
+        'a script alert needs a script_id and no price condition'
       );
     }
+    if (body.enabled && body.expires_ms != null && now >= body.expires_ms) {
+      throw new Error('expires_ms must be in the future');
+    }
+    let sourceHash = 'demo-price-alert';
+    let title = body.price ? priceSummary(body.price) : '';
+    if (condition === 'script') {
+      const entry = entryOf(body.script_id ?? '');
+      if (!entry || !hasDemoAlert(entry.script_id) || body.version !== 0) {
+        throw new Error(
+          entry ? `${entry.title} cannot publish alerts` : ENGINE_ONLY
+        );
+      }
+      effectiveInputs(entry, body.inputs);
+      sourceHash = entry.source_hash;
+      title = entry.title;
+    }
     if (id && !this.jobs.has(id)) throw new Error('alert job not found');
-    effectiveInputs(entry, body.inputs);
-    const now = this.now();
     const job: AlertJob = {
       enabled: false,
       history_bars: 500,
       subscription_ids: [],
+      version: 0,
+      script_id: null,
       ...body,
+      condition,
+      price: body.price ? {source: 'close', ...body.price} : null,
+      frequency: body.frequency ?? 'once_per_bar_close',
+      expires_ms: body.expires_ms ?? null,
+      message: body.message ?? '',
       inputs: {...(body.inputs ?? {})},
       job_id: id ?? `demo-alert-${++this.sequence}`,
       created_at_ms: (id && this.jobs.get(id)?.created_at_ms) || now,
@@ -355,8 +397,11 @@ export class DemoScriptsClient implements ScriptsClient {
       last_error: null,
       last_checked_ms: null,
       emitted: 0,
-      source_hash: entry.source_hash,
-      title: entry.title,
+      source_hash: sourceHash,
+      title,
+      state: 'active',
+      last_fired_ms: null,
+      fired_bar_ms: null,
     };
     this.jobs.set(job.job_id, job);
     return {...job};
@@ -382,65 +427,63 @@ export class DemoScriptsClient implements ScriptsClient {
       .slice(0, limit);
   }
 
-  /** Evaluates enabled jobs on bars closed since their checkpoint. */
+  /**
+   * Evaluates enabled, active jobs on bars closed since their checkpoint.
+   * DEMO has no live stream, so every frequency is judged on closed bars:
+   * only once stops (Triggered) after the first fire and a job past its
+   * expiry becomes Expired.
+   */
   private async evaluate(): Promise<void> {
     const now = this.now();
     for (const job of this.jobs.values()) {
-      if (!job.enabled) continue;
-      const entry = entryOf(job.script_id);
-      if (!entry) continue;
+      if (!job.enabled || (job.state ?? 'active') !== 'active') continue;
+      if (job.expires_ms != null && now >= job.expires_ms) {
+        job.state = 'expired';
+        job.last_checked_ms = now;
+        continue;
+      }
+      const entry =
+        job.condition === 'price' ? undefined : entryOf(job.script_id ?? '');
+      if (job.condition !== 'price' && !entry) continue;
       job.last_checked_ms = now;
       try {
         const batch = await this.market.getCandles({
           instrumentId: job.instrument_id,
           timeframe: job.tf,
-          limit: job.history_bars ?? 500,
+          limit: entry ? (job.history_bars ?? 500) : 50,
         });
         const candles = batch.candles.filter(
           c => c.is_final && c.end_ms <= now
         );
-        const events = demoAlertEvents(
-          job.script_id,
-          candles.map(c => ({
-            open: Number(c.open),
-            high: Number(c.high),
-            low: Number(c.low),
-            close: Number(c.close),
-            volume: Number(c.base_volume),
-          })),
-          effectiveInputs(entry, job.inputs),
-          job.instrument_id
-        );
-        for (const event of events) {
-          const candle = candles[event.index];
+        const hits = entry
+          ? demoAlertEvents(
+              entry.script_id,
+              candles.map(c => ({
+                open: Number(c.open),
+                high: Number(c.high),
+                low: Number(c.low),
+                close: Number(c.close),
+                volume: Number(c.base_volume),
+              })),
+              effectiveInputs(entry, job.inputs),
+              job.instrument_id
+            ).map(event => ({
+              candle: candles[event.index],
+              name: event.name,
+              message: `DEMO: ${event.message}`,
+            }))
+          : priceHits(job, candles);
+        for (const hit of hits) {
+          const candle = hit.candle;
           if (!candle || candle.end_ms <= job.last_processed_ms) continue;
-          const key = `demo|${job.job_id}|0:${entry.source_hash}|${event.name}|${candle.start_ms}`;
-          if (this.log.has(key)) continue;
-          this.log.set(key, {
-            signal_id: key,
-            dedupe_key: key,
-            tenant_id: 'demo-tenant',
-            strategy_id: job.script_id,
-            strategy_version_id: `${job.script_id}:v0`,
-            source_hash: entry.source_hash,
-            instrument_id: job.instrument_id,
-            direction: 'NONE',
-            timeframe: job.tf,
-            kind: 'CUSTOM_ALERT',
-            severity: 'INFO',
-            mode: 'ALERT_ONLY',
-            bar_start_ms: candle.start_ms,
-            bar_close_ms: candle.end_ms,
-            evaluated_at_ms: now,
-            data_source: 'DEMO',
-            entry_price: null,
-            stop_price: null,
-            target_price: null,
-            rr: null,
-            condition: event.name,
-            message: `DEMO: ${event.message}`,
-          });
-          job.emitted = (job.emitted ?? 0) + 1;
+          if (job.expires_ms != null && candle.end_ms > job.expires_ms) {
+            continue;
+          }
+          this.record(job, candle, hit.name, hit.message, now);
+          if (job.frequency === 'only_once') {
+            job.state = 'triggered';
+            break;
+          }
         }
         job.last_processed_ms = Math.max(
           job.last_processed_ms,
@@ -452,4 +495,88 @@ export class DemoScriptsClient implements ScriptsClient {
       }
     }
   }
+
+  /**
+   * Logs one fire of a job, once per job, condition and bar.
+   * @param job Job that fired.
+   * @param candle Bar the condition held on.
+   * @param name Condition name.
+   * @param message Script message, or the price summary.
+   * @param now Evaluation time.
+   */
+  private record(
+    job: AlertJob,
+    candle: Candle,
+    name: string,
+    message: string,
+    now: number
+  ): void {
+    const key = `demo|${job.job_id}|${job.source_hash ?? ''}|${name}|${candle.start_ms}`;
+    if (this.log.has(key)) return;
+    const strategyId =
+      job.condition === 'price' ? 'price-alert' : (job.script_id ?? '');
+    this.log.set(key, {
+      signal_id: key,
+      dedupe_key: key,
+      tenant_id: 'demo-tenant',
+      strategy_id: strategyId,
+      strategy_version_id: `${strategyId}:v${job.condition === 'price' ? 1 : 0}`,
+      source_hash: job.source_hash ?? '',
+      instrument_id: job.instrument_id,
+      direction: 'NONE',
+      timeframe: job.tf,
+      kind: 'CUSTOM_ALERT',
+      severity: 'INFO',
+      mode: 'ALERT_ONLY',
+      bar_start_ms: candle.start_ms,
+      bar_close_ms: candle.end_ms,
+      evaluated_at_ms: now,
+      data_source: 'DEMO',
+      entry_price: null,
+      stop_price: null,
+      target_price: null,
+      rr: null,
+      condition: name,
+      message: job.message
+        ? renderMessage(job.message, job.instrument_id, job.tf, candle, now)
+        : message,
+    });
+    job.emitted = (job.emitted ?? 0) + 1;
+    job.last_fired_ms = now;
+    job.fired_bar_ms = candle.start_ms;
+  }
+}
+
+/** A condition that held on one closed bar. */
+interface DemoHit {
+  /** The bar. */
+  candle: Candle | undefined;
+  /** Condition name. */
+  name: string;
+  /** Default message. */
+  message: string;
+}
+
+/**
+ * Judges a price alert on closed bars; earlier bars tell a crossing which
+ * side the price came from.
+ * @param job Price alert job.
+ * @param candles Closed bars, oldest first.
+ * @return Bars where the condition holds.
+ */
+function priceHits(job: AlertJob, candles: readonly Candle[]): DemoHit[] {
+  const price = job.price;
+  if (!price) return [];
+  const watch = new PriceWatch();
+  const level = Number(price.value);
+  const symbol = job.instrument_id.split(':')[2] ?? job.instrument_id;
+  return candles
+    .filter(candle =>
+      watch.observe(price.operator, sourceValue(price.source, candle), level)
+    )
+    .map(candle => ({
+      candle,
+      name: price.operator,
+      message: `DEMO: ${symbol}: ${job.title ?? ''}`,
+    }));
 }

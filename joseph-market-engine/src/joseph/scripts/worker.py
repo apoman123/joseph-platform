@@ -94,6 +94,8 @@ class Context:
         total_bars: Number of source bars in the current isolated run.
         periods: Host-computed [start, next start] calendar period bounds
             per source bar, by period resolution.
+        provisional_alerts: Whether ``alert`` keeps events on the
+            provisional bar (live alert jobs).
     """
 
     def __init__(self, bundle: dict[str, Any]) -> None:
@@ -137,6 +139,7 @@ class Context:
         self.periods: dict[str, list[list[int]]] = dict(
             bundle.get("periods", {})
         )
+        self.provisional_alerts = bool(bundle.get("provisional_alerts"))
         self._cursors: dict[str, int] = {}
         self._closed: dict[str, int] = {}
 
@@ -487,8 +490,10 @@ class Context:
             severity: INFO, WARNING, ENTRY or CRITICAL notification priority.
 
         Returns:
-            None after recording at most one named event for this closed bar;
-            beyond ALERT_LIMIT events the oldest are dropped.
+            None after recording at most one named event for this bar
+            (closed bars only, unless a live alert job asked for the
+            provisional bar too); beyond ALERT_LIMIT events the oldest are
+            dropped.
 
         Raises:
             ValueError: For unsupported roles or invalid text/priority.
@@ -500,7 +505,7 @@ class Context:
             or severity not in {"INFO", "WARNING", "ENTRY", "CRITICAL"}
         ):
             raise ValueError("invalid alert role, name, message or severity")
-        if not self.bar.get("is_final", True):
+        if not self.bar.get("is_final", True) and not self.provisional_alerts:
             return
         event = {
             "name": name,
@@ -1796,6 +1801,7 @@ def _restore(
     old_context.total_bars = len(bundle["bars"])
     old_context.extra_series = dict(bundle.get("extra_series", {}))
     old_context.periods = dict(bundle.get("periods", {}))
+    old_context.provisional_alerts = bool(bundle.get("provisional_alerts"))
     return old_instance, old_context, old_peak, old_drawdown, token
 
 
