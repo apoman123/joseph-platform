@@ -1,0 +1,19 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-orders and strategy_orders.py: a moving-average
+// cross with a limit entry, a stop entry and exit brackets.
+strategy("Orders strategy (Pine)", overlay = true, initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 20, pyramiding = 2, commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2)
+fastLength = input.int(5, "Fast length", minval = 1)
+slowLength = input.int(20, "Slow length", minval = 2)
+fast = ta.sma(close, fastLength)
+slow = ta.sma(close, slowLength)
+plot(fast, "Fast", color = #26a69a)
+plot(slow, "Slow", color = #ef5350)
+if ta.crossover(fast, slow)
+    strategy.entry("Long", strategy.long, limit = close - 0.5, comment = "fast above slow")
+if ta.crossunder(fast, slow)
+    strategy.entry("Short", strategy.short, stop = low - 0.25, comment = "fast below slow")
+strategy.exit("XL", "Long", profit = 400, loss = 300, trail_points = 200, trail_offset = 100)
+strategy.exit("XS", "Short", profit = 400, loss = 300)
+if bar_index > 0 and bar_index % 60 == 0
+    strategy.close_all(comment = "periodic")

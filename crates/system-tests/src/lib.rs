@@ -57,6 +57,19 @@ pub const PAPER: &str = "acct-paper-tenant-a";
 pub const TWD_PAPER: &str = "acct-twd-paper-tenant-a";
 /// Catalog id of the system-test plugin strategy.
 pub const PROBE_ID: &str = "plugin:system-probe:probe-long";
+/// Catalog id of the system-test plugin strategy that uses the order API.
+pub const ORDERS_PROBE_ID: &str = "plugin:system-probe-orders:python_orders_strategy";
+/// Catalog id of the Rust (Wasm) twin of [`ORDERS_PROBE_ID`], which the Rust
+/// Market service loads from `JOSEPH_SCRIPT_WASM_DIR`.
+pub const ORDERS_WASM_ID: &str = "plugin:wasm:rust_orders_strategy";
+/// Module source of the order-API probe plugin: the Python twin
+/// `crates/script-runner/tests/parity/strategy_orders.py` of the Rust guest
+/// `guest-strategy-orders` and the Pine twin `strategy_orders.pine`.
+pub const ORDERS_PROBE_SOURCE: &str =
+    include_str!("../../script-runner/tests/parity/strategy_orders.py");
+/// Pine source of the order-API strategy's Pine twin.
+pub const ORDERS_PINE_SOURCE: &str =
+    include_str!("../../script-runner/tests/parity/strategy_orders.pine");
 /// Module source of the probe plugin, run in process by the market engine.
 ///
 /// Identical to `PROBE_SOURCE` in `system-tests/tests/conftest.py`.
