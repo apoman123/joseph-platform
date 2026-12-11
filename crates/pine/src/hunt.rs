@@ -1453,9 +1453,9 @@ fn forming_bar_matches_history() {
     let out = whole.run(&b, H1);
     let mut inst = s.instance(&Inputs::default());
     inst.recompute(&b, H1, true);
-    for k in 0..2 {
-        assert!(eq(inst.output().plots[k][46], out.plots[k][46]));
-        assert!(eq(inst.output().plots[k][47], out.plots[k][47]));
+    for (a, b) in inst.output().plots.iter().zip(&out.plots).take(2) {
+        assert!(eq(a[46], b[46]));
+        assert!(eq(a[47], b[47]));
     }
 }
 
