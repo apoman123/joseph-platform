@@ -51,6 +51,7 @@ from joseph.platform import streaming
 from joseph.scripts import alert_triggers
 from joseph.scripts import catalog
 from joseph.scripts import models
+from joseph.scripts import study_alerts
 
 _LOG = logging.getLogger(__name__)
 
@@ -637,7 +638,12 @@ class LiveAlerts:
         now = self.host.now_ms()
         for job in jobs:
             self.stats["script_checks"] += 1
-            fires = self._script_fires(job, run, now)
+            try:
+                fires = self._script_fires(job, run, now)
+            except errors.JosephError as exc:
+                # A plot condition naming a plot the script lacks.
+                await self._set_error(job, exc.message[:400])
+                continue
             if fires:
                 await self._commit(series, job, fires)
             else:
@@ -653,6 +659,10 @@ class LiveAlerts:
 
         Returns:
             Fires in event order.
+
+        Raises:
+            errors.ValidationFailedError: When the job's plot condition
+                names a plot the script does not have.
         """
         if not run.bars:
             return []
@@ -666,7 +676,7 @@ class LiveAlerts:
             else str(stored.version)
         )
         fires = []
-        for event in run.result.alerts:
+        for event in study_alerts.study_events(stored.study, run.result):
             bar = run.bars.get(event.time_ms)
             if (
                 bar is None

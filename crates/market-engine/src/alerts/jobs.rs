@@ -107,6 +107,138 @@ impl PriceCondition {
     }
 }
 
+/// Which outputs of a script alert's study fire it (Python
+/// `StudyCondition`); every field but `kind` is left out when None.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct StudyCondition {
+    /// `plot`, `alertcondition` or `alert`.
+    pub kind: String,
+    /// The plot watched, for plot conditions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plot: Option<String>,
+    /// A price operator, for plot conditions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    /// The level a plot is compared with, a decimal string.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// The plot a plot is compared with instead of a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_plot: Option<String>,
+    /// The alert condition's title, for alertcondition conditions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl StudyCondition {
+    /// Checks that the condition has exactly its kind's fields (Python
+    /// `study_alerts.validate`).
+    fn check(&self) -> Result<(), V1Error> {
+        let plot_fields = self.plot.is_some()
+            || self.operator.is_some()
+            || self.value.is_some()
+            || self.other_plot.is_some();
+        let (refused, message) = match self.kind.as_str() {
+            "plot" => (
+                self.plot.is_none()
+                    || self.operator.is_none()
+                    || self.value.is_none() == self.other_plot.is_none()
+                    || self.name.is_some(),
+                "a plot condition needs a plot, an operator and either a value or another plot",
+            ),
+            "alertcondition" => (
+                self.name.is_none() || plot_fields,
+                "an alertcondition condition needs only the condition's name",
+            ),
+            _ => (
+                self.name.is_some() || plot_fields,
+                "an alert() condition takes no plot, operator, value or name",
+            ),
+        };
+        if refused {
+            return Err(V1Error::validation(message));
+        }
+        Ok(())
+    }
+
+    /// Applies the pydantic model's field constraints.
+    fn validate(&self) -> Result<(), V1Error> {
+        let invalid = |field: &str, message: &str| {
+            Err(V1Error::validation("The request is invalid.").with_field(field, message))
+        };
+        if !["plot", "alertcondition", "alert"].contains(&self.kind.as_str()) {
+            return invalid(
+                "body.study.kind",
+                "Input should be 'plot', 'alertcondition' or 'alert'",
+            );
+        }
+        for (field, value) in [
+            ("body.study.plot", &self.plot),
+            ("body.study.other_plot", &self.other_plot),
+            ("body.study.name", &self.name),
+        ] {
+            if value
+                .as_deref()
+                .is_some_and(|text| !(1..=64).contains(&text.chars().count()))
+            {
+                return invalid(field, "String should have 1 to 64 characters");
+            }
+        }
+        if self
+            .operator
+            .as_deref()
+            .is_some_and(|operator| !triggers::OPERATORS.contains(&operator))
+        {
+            return invalid("body.study.operator", "Input should be an operator");
+        }
+        if self
+            .value
+            .as_deref()
+            .is_some_and(|value| !valid_decimal(value))
+        {
+            return invalid("body.study.value", "String should match pattern");
+        }
+        Ok(())
+    }
+
+    /// Describes the condition, for example `RSI crossing up 70` (Python
+    /// `study_alerts.summary`).
+    pub fn summary(&self) -> String {
+        match self.kind.as_str() {
+            "alertcondition" => self.name.clone().unwrap_or_default(),
+            "alert" => "Any alert() call".into(),
+            _ => {
+                let target = match &self.value {
+                    Some(value) => triggers::plain(Decimal::from_str(value).unwrap_or_default()),
+                    None => self.other_plot.clone().unwrap_or_default(),
+                };
+                format!(
+                    "{} {} {target}",
+                    self.plot.as_deref().unwrap_or_default(),
+                    triggers::operator_words(self.operator.as_deref().unwrap_or_default())
+                )
+            }
+        }
+    }
+}
+
+/// The Terminal's sound for one alert (Python `AlertSound`); the server
+/// only stores it.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AlertSound {
+    /// chime, marimba, harp, ping, beep or alarm; None for the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<String>,
+    /// Plays, 0 until the user stops it; None for the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<i64>,
+}
+
+/// Tones an [`AlertSound`] may name.
+const TONES: [&str; 6] = ["chime", "marimba", "harp", "ping", "beep", "alarm"];
+
 /// Returns whether `text` matches the contract `DecimalString`.
 fn valid_decimal(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
@@ -163,6 +295,12 @@ pub struct AlertJobInput {
     /// Message template with placeholders.
     #[serde(default)]
     pub message: String,
+    /// Which outputs of a script alert's study fire it.
+    #[serde(default)]
+    pub study: Option<StudyCondition>,
+    /// The Terminal's sound for this alert.
+    #[serde(default)]
+    pub sound: Option<AlertSound>,
 }
 
 impl AlertJobInput {
@@ -214,6 +352,24 @@ impl AlertJobInput {
             }
             if !triggers::SOURCES.contains(&price.source.as_str()) {
                 return invalid("body.price.source", "Input should be a source");
+            }
+        }
+        if let Some(study) = &self.study {
+            study.validate()?;
+        }
+        if let Some(sound) = &self.sound {
+            if sound
+                .tone
+                .as_deref()
+                .is_some_and(|tone| !TONES.contains(&tone))
+            {
+                return invalid("body.sound.tone", "Input should be a tone");
+            }
+            if sound
+                .repeat
+                .is_some_and(|repeat| !(0..=100).contains(&repeat))
+            {
+                return invalid("body.sound.repeat", "Input should be between 0 and 100");
             }
         }
         check_inputs_size(&self.inputs)?;
@@ -294,6 +450,13 @@ pub struct AlertJob {
     /// Start of the bar of the last fire.
     #[serde(default)]
     pub fired_bar_ms: Option<i64>,
+    /// Which outputs of a script alert's study fire it; left out when
+    /// None, so jobs saved without it keep their stored JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study: Option<StudyCondition>,
+    /// The Terminal's sound for this alert; left out when None.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<AlertSound>,
 }
 
 impl AlertJob {
@@ -483,13 +646,24 @@ pub async fn save(
             "a script alert needs a script_id and no price condition",
         ));
     }
+    if let Some(study) = &request.study {
+        if request.condition == "price" {
+            return Err(V1Error::validation(
+                "a price alert takes no study condition",
+            ));
+        }
+        study.check()?;
+    }
     if request.enabled && triggers::expired(request.expires_ms, now) {
         return Err(V1Error::validation("expires_ms must be in the future"));
     }
-    let (source_hash, title) = match &request.price {
+    let (source_hash, mut title) = match &request.price {
         Some(price) => price_identity(price),
         None => script_identity(host, principal, &mut request).await?,
     };
+    if let Some(study) = &request.study {
+        title = format!("{title}: {}", study.summary());
+    }
     let store = store(host)?;
     let owned: BTreeSet<String> = store
         .subscriptions(&principal.tenant_id)
@@ -534,6 +708,8 @@ pub async fn save(
         state: default_state(),
         last_fired_ms: None,
         fired_bar_ms: None,
+        study: request.study,
+        sound: request.sound,
     };
     let row = job.row(&principal.tenant_id);
     let saved = match &previous {
@@ -772,7 +948,7 @@ async fn run(
     };
     let now = job.last_checked_ms.unwrap_or_default();
     let mut created = 0;
-    for event in &result.alerts {
+    for event in &triggers::study_events(job.study.as_ref(), &result)? {
         let Some(&(_, close_ms)) = closes.iter().find(|(start, _)| *start == event.time_ms) else {
             continue;
         };
@@ -1164,6 +1340,45 @@ mod tests {
             &old[..old.len() - 1]
         );
         assert_eq!(serde_json::to_string(&job).unwrap(), migrated);
+    }
+
+    /// Checks that the study and sound come last and leave out unset
+    /// fields, as pydantic's sparse fields do, and that each kind takes
+    /// exactly its own fields.
+    #[test]
+    fn study_and_sound_are_sparse_and_checked() {
+        let text = r#"{"instrument_id":"mock:perp:BTCUSD","tf":"1m","job_id":"j1","created_at_ms":1,"last_processed_ms":2,"sound":{"repeat":0},"study":{"value":"70","kind":"plot","plot":"RSI","operator":"crossing_up"}}"#;
+        let job: AlertJob = serde_json::from_str(text).unwrap();
+        let json = serde_json::to_string(&job).unwrap();
+        assert!(
+            json.ends_with(
+                r#""fired_bar_ms":null,"study":{"kind":"plot","plot":"RSI","operator":"crossing_up","value":"70"},"sound":{"repeat":0}}"#
+            ),
+            "{json}"
+        );
+        let study = job.study.unwrap();
+        assert_eq!(study.summary(), "RSI crossing up 70");
+        assert!(study.check().is_ok());
+        let refused = [
+            r#"{"kind":"plot","plot":"RSI","operator":"crossing"}"#,
+            r#"{"kind":"plot","plot":"RSI","operator":"crossing","value":"1","other_plot":"MA"}"#,
+            r#"{"kind":"plot","operator":"crossing","value":"1"}"#,
+            r#"{"kind":"plot","plot":"RSI","operator":"crossing","value":"1","name":"x"}"#,
+            r#"{"kind":"alertcondition"}"#,
+            r#"{"kind":"alertcondition","name":"Long","plot":"RSI"}"#,
+            r#"{"kind":"alert","name":"Long"}"#,
+            r#"{"kind":"alert","operator":"crossing"}"#,
+        ];
+        for body in refused {
+            let study: StudyCondition = serde_json::from_str(body).unwrap();
+            assert!(study.check().is_err(), "{body}");
+        }
+        let named: StudyCondition =
+            serde_json::from_str(r#"{"kind":"alertcondition","name":"Long entry"}"#).unwrap();
+        assert_eq!(named.summary(), "Long entry");
+        let any: StudyCondition = serde_json::from_str(r#"{"kind":"alert"}"#).unwrap();
+        assert_eq!(any.summary(), "Any alert() call");
+        assert_eq!(serde_json::to_string(&any).unwrap(), r#"{"kind":"alert"}"#);
     }
 
     /// Checks the price identity against the Python service's.

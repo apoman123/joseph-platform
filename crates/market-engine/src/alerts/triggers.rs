@@ -22,7 +22,16 @@
 //! and the behaviour of every job before frequencies existed);
 //! `every_time` fires on every trigger on live prices, at most once a
 //! second.
+//!
+//! [`study_events`] selects the outputs of a script alert's study that fire
+//! it: a plot compared with a value or another plot, one alert condition,
+//! or any `alert()` call (Python `scripts/study_alerts.py`).
 
+use super::jobs::StudyCondition;
+use crate::{
+    api::error::V1Error,
+    scripts::models::{PlotSeries, ScriptAlertEvent, ScriptResult},
+};
 use rust_decimal::Decimal;
 use std::collections::BTreeMap;
 
@@ -202,14 +211,125 @@ pub fn price_summary(operator: &str, value: Decimal, source: &str) -> String {
         "ohlc4" => "OHLC4",
         other => other,
     };
-    let operator = match operator {
+    format!("{source} {} {}", operator_words(operator), plain(value))
+}
+
+/// Returns the wording of price `operator`, for example `crossing up`.
+pub fn operator_words(operator: &str) -> &str {
+    match operator {
         "crossing_up" => "crossing up",
         "crossing_down" => "crossing down",
         "greater_than" => "greater than",
         "less_than" => "less than",
         other => other,
+    }
+}
+
+/// Finds plot `name` of `result`; a missing plot is a job error.
+fn study_plot<'a>(result: &'a ScriptResult, name: &str) -> Result<&'a PlotSeries, V1Error> {
+    result
+        .plots
+        .iter()
+        .find(|series| series.name == name)
+        .ok_or_else(|| V1Error::validation(format!("the script has no plot named \"{name}\"")))
+}
+
+/// Returns the events of `result` that a job's `study` condition selects
+/// (Python `study_alerts.study_events`): every alert event without one;
+/// `alert()` events (and events without a source) for `alert`; the named
+/// condition's events (with source `alertcondition` or none) for
+/// `alertcondition`; for `plot`, one event per point where the plot
+/// compared with the value or the other plot holds, with
+/// [`PriceWatch`]'s crossing rules. Points where either value is missing
+/// are skipped without changing the side.
+pub fn study_events(
+    study: Option<&StudyCondition>,
+    result: &ScriptResult,
+) -> Result<Vec<ScriptAlertEvent>, V1Error> {
+    let Some(study) = study else {
+        return Ok(result.alerts.clone());
     };
-    format!("{source} {operator} {}", plain(value))
+    let source_is = |event: &ScriptAlertEvent, wanted: &str| {
+        event
+            .source
+            .as_deref()
+            .is_none_or(|source| source == wanted)
+    };
+    match study.kind.as_str() {
+        "alert" => Ok(result
+            .alerts
+            .iter()
+            .filter(|event| source_is(event, "alert"))
+            .cloned()
+            .collect()),
+        "alertcondition" => Ok(result
+            .alerts
+            .iter()
+            .filter(|event| {
+                Some(event.name.as_str()) == study.name.as_deref()
+                    && source_is(event, "alertcondition")
+            })
+            .cloned()
+            .collect()),
+        _ => {
+            let series = study_plot(result, study.plot.as_deref().unwrap_or_default())?;
+            let others: Option<BTreeMap<i64, Option<f64>>> = match &study.other_plot {
+                Some(other) => Some(
+                    study_plot(result, other)?
+                        .points
+                        .iter()
+                        .map(|point| (point.time_ms, point.value))
+                        .collect(),
+                ),
+                None => None,
+            };
+            let level = study
+                .value
+                .as_deref()
+                .and_then(|value| value.parse::<f64>().ok());
+            let operator = study.operator.as_deref().unwrap_or("crossing");
+            let message = study.summary();
+            let mut points: Vec<_> = series.points.iter().collect();
+            points.sort_by_key(|point| point.time_ms);
+            let mut side = 0i8;
+            let mut events = Vec::new();
+            for point in points {
+                let target = match &others {
+                    None => level,
+                    Some(others) => others.get(&point.time_ms).copied().flatten(),
+                };
+                let (Some(value), Some(target)) = (point.value, target) else {
+                    continue;
+                };
+                let previous = side;
+                if value > target {
+                    side = 1;
+                } else if value < target {
+                    side = -1;
+                }
+                let up = previous == -1 && side == 1;
+                let down = previous == 1 && side == -1;
+                let hit = match operator {
+                    "greater_than" => value > target,
+                    "less_than" => value < target,
+                    "crossing_up" => up,
+                    "crossing_down" => down,
+                    _ => up || down,
+                };
+                if hit {
+                    events.push(ScriptAlertEvent {
+                        name: operator.to_owned(),
+                        message: message.clone(),
+                        time_ms: point.time_ms,
+                        severity: "INFO".into(),
+                        freq: None,
+                        source: None,
+                    });
+                }
+            }
+            Ok(events)
+        }
+    }
 }
 
 /// Formats `time_ms` as TradingView's `{{time}}` does:
@@ -490,5 +610,123 @@ mod tests {
         );
         assert_eq!(price_summary("less_than", d("7"), "hl2"), "HL2 less than 7");
         assert_eq!(plain(d("-0.000")), "0");
+    }
+
+    /// Builds a run result whose plots have one point per minute from time
+    /// 0, with alert events `alerts`.
+    fn result(plots: &[(&str, &[Option<f64>])], alerts: serde_json::Value) -> ScriptResult {
+        let plots: Vec<_> = plots
+            .iter()
+            .map(|(name, values)| {
+                let points: Vec<_> = values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        serde_json::json!({"time_ms": index as i64 * 60_000, "value": value})
+                    })
+                    .collect();
+                serde_json::json!({"name": name, "points": points})
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "script_id": "study", "version": 1, "kind": "indicator", "source_hash": "h",
+            "instrument_id": "mock:perp:BTCUSD", "tf": "1m", "bars_count": 5,
+            "feed_state": "DEMO", "data_source": "mock", "complete": true, "overlay": true,
+            "plots": plots, "fills": [], "equity_curve": [], "metrics": {}, "alerts": alerts,
+        }))
+        .unwrap()
+    }
+
+    /// Parses study condition `body`.
+    fn study(body: serde_json::Value) -> StudyCondition {
+        serde_json::from_value(body).unwrap()
+    }
+
+    /// Returns the minute of each event.
+    fn minutes(events: &[ScriptAlertEvent]) -> Vec<i64> {
+        events.iter().map(|event| event.time_ms / 60_000).collect()
+    }
+
+    /// Checks each operator on a plot against a value (Python
+    /// `test_plot_against_a_value`).
+    #[test]
+    fn plot_against_a_value() {
+        let rsi = [65.0, 69.0, 70.0, 71.0, 69.0, 72.0].map(Some);
+        let run = result(&[("RSI", &rsi)], serde_json::json!([]));
+        for (operator, expected) in [
+            ("crossing_up", vec![3, 5]),
+            ("crossing_down", vec![4]),
+            ("crossing", vec![3, 4, 5]),
+            ("greater_than", vec![3, 5]),
+            ("less_than", vec![0, 1, 4]),
+        ] {
+            let condition = study(serde_json::json!({"kind": "plot", "plot": "RSI",
+                                                     "operator": operator, "value": "70"}));
+            let events = study_events(Some(&condition), &run).unwrap();
+            assert_eq!(minutes(&events), expected, "{operator}");
+            assert!(events.iter().all(|event| event.name == operator
+                && event.message == format!("RSI {} 70", operator_words(operator))
+                && event.severity == "INFO"
+                && event.source.is_none()
+                && event.freq.is_none()));
+        }
+    }
+
+    /// Checks a plot against another plot, with gaps on either.
+    #[test]
+    fn plot_against_another_plot_and_gaps() {
+        let run = result(
+            &[
+                ("Fast", &[Some(1.0), None, Some(3.0), Some(2.0), Some(5.0)]),
+                ("Slow", &[Some(2.0), Some(2.0), None, Some(2.5), Some(2.5)]),
+            ],
+            serde_json::json!([]),
+        );
+        let condition = study(serde_json::json!({"kind": "plot", "plot": "Fast",
+                                                 "operator": "crossing", "other_plot": "Slow"}));
+        let events = study_events(Some(&condition), &run).unwrap();
+        // Minute 2 has no Slow value; minute 4 crosses up from minute 3's side.
+        assert_eq!(minutes(&events), vec![4]);
+        assert_eq!(events[0].message, "Fast crossing Slow");
+        let formatted = study(serde_json::json!({"kind": "plot", "plot": "ATR",
+                                                  "operator": "greater_than", "value": "1.500"}));
+        assert_eq!(formatted.summary(), "ATR greater than 1.5");
+    }
+
+    /// Checks that a missing plot is an error.
+    #[test]
+    fn missing_plot_is_an_error() {
+        let run = result(&[("RSI", &[Some(1.0)])], serde_json::json!([]));
+        for body in [
+            serde_json::json!({"kind": "plot", "plot": "X", "operator": "crossing", "value": "1"}),
+            serde_json::json!({"kind": "plot", "plot": "RSI", "operator": "crossing",
+                               "other_plot": "X"}),
+        ] {
+            let err = study_events(Some(&study(body)), &run).unwrap_err();
+            assert_eq!(err.message(), "the script has no plot named \"X\"");
+        }
+    }
+
+    /// Checks the alert and alertcondition filters.
+    #[test]
+    fn event_filters() {
+        let run = result(
+            &[],
+            serde_json::json!([
+                {"name": "Long", "message": "a", "time_ms": 0, "source": "alertcondition"},
+                {"name": "Short", "message": "b", "time_ms": 0, "source": "alertcondition"},
+                {"name": "alert", "message": "c", "time_ms": 0, "source": "alert"},
+                {"name": "Long", "message": "d", "time_ms": 0},
+                {"name": "fill", "message": "e", "time_ms": 0, "source": "order_fill"},
+            ]),
+        );
+        let messages = |events: Vec<ScriptAlertEvent>| -> String {
+            events.into_iter().map(|event| event.message).collect()
+        };
+        assert_eq!(messages(study_events(None, &run).unwrap()), "abcde");
+        let alert = study(serde_json::json!({"kind": "alert"}));
+        assert_eq!(messages(study_events(Some(&alert), &run).unwrap()), "cd");
+        let long = study(serde_json::json!({"kind": "alertcondition", "name": "Long"}));
+        assert_eq!(messages(study_events(Some(&long), &run).unwrap()), "ad");
     }
 }

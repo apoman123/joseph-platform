@@ -1527,6 +1527,58 @@ class PriceCondition(pydantic.BaseModel):
     source: alert_triggers.PriceSource = "close"
 
 
+StudyConditionKind: TypeAlias = Literal["plot", "alertcondition", "alert"]
+"""Which outputs of a script alert's study fire it."""
+
+AlertTone: TypeAlias = Literal[
+    "chime", "marimba", "harp", "ping", "beep", "alarm"
+]
+"""Alert sounds the Terminal plays."""
+
+PlotName: TypeAlias = Annotated[
+    str, pydantic.Field(min_length=1, max_length=64)
+]
+"""A plot (``PlotSeries.name``) or alert condition name."""
+
+
+class StudyCondition(pydantic.BaseModel):
+    """Selects the outputs of a script alert's study that fire it.
+
+    Attributes:
+        kind: plot (a plot compared with a value or another plot),
+            alertcondition (one alert condition by its title) or alert
+            (any ``alert()`` call).
+        plot: The plot watched, for plot conditions.
+        operator: crossing, crossing_up, crossing_down, greater_than or
+            less_than, for plot conditions.
+        value: The level a plot is compared with, a decimal string.
+        other_plot: The plot a plot is compared with instead of a value.
+        name: The alert condition's title, for alertcondition conditions.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    kind: StudyConditionKind
+    plot: PlotName | None = _sparse()
+    operator: alert_triggers.PriceOperator | None = _sparse()
+    value: DecimalText | None = _sparse()
+    other_plot: PlotName | None = _sparse()
+    name: PlotName | None = _sparse()
+
+
+class AlertSound(pydantic.BaseModel):
+    """The Terminal's sound for one alert; the server only stores it.
+
+    Attributes:
+        tone: The tone, or None for the Terminal's default tone.
+        repeat: Plays, 0 meaning until the user stops it, or None for the
+            Terminal's default.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    tone: AlertTone | None = _sparse()
+    repeat: Annotated[int, pydantic.Field(ge=0, le=100)] | None = _sparse()
+
+
 class _AlertJobBase(pydantic.BaseModel):
     """Alert job fields of the first release, in their stored order.
 
@@ -1582,6 +1634,10 @@ class AlertJobInput(_AlertJobBase):
             ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``
             placeholders; empty uses the script's message or the price
             condition's summary. Its first line titles the alert.
+        study: Which outputs of a script alert's study fire it (a plot
+            condition, one alert condition or any ``alert()`` call); None
+            fires on every alert event of the script.
+        sound: The Terminal's tone and repeat for this alert; stored only.
     """
 
     condition: AlertConditionType = "script"
@@ -1589,6 +1645,8 @@ class AlertJobInput(_AlertJobBase):
     frequency: alert_triggers.Frequency = "once_per_bar_close"
     expires_ms: Annotated[int, pydantic.Field(ge=0)] | None = None
     message: Annotated[str, pydantic.Field(max_length=1000)] = ""
+    study: StudyCondition | None = _sparse()
+    sound: AlertSound | None = _sparse()
 
 
 class AlertJob(_AlertJobBase):
@@ -1622,6 +1680,10 @@ class AlertJob(_AlertJobBase):
         last_fired_ms: When the job last fired, UTC epoch milliseconds.
         fired_bar_ms: Start of the bar of the last fire, so a once-per-bar
             job fires once per bar across restarts.
+        study: The study condition, as in ``AlertJobInput``; left out when
+            None, so jobs saved without it keep their stored JSON.
+        sound: The Terminal's sound, as in ``AlertJobInput``; left out when
+            None.
     """
 
     job_id: str
@@ -1640,6 +1702,8 @@ class AlertJob(_AlertJobBase):
     state: AlertState = "active"
     last_fired_ms: int | None = None
     fired_bar_ms: int | None = None
+    study: StudyCondition | None = _sparse()
+    sound: AlertSound | None = _sparse()
 
 
 def _base_name(base: ast.expr) -> str:

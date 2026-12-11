@@ -295,6 +295,18 @@ class PriceWatch:
         return up or down
 
 
+def operator_words(operator: str) -> str:
+    """Returns an operator's wording, for example ``crossing up``.
+
+    Args:
+        operator: A ``PriceOperator``.
+
+    Returns:
+        Its words in condition summaries.
+    """
+    return _OPERATOR_WORDS.get(operator, operator)
+
+
 def price_summary(operator: str, value: str, source: str = "close") -> str:
     """Describes a price condition, for example ``Price crossing up 100``.
 

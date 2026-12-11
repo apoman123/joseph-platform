@@ -508,6 +508,139 @@ def test_script_rounds_coalesce_updates_and_share_runs(app: App) -> None:
     client.portal.call(service.stop)
 
 
+_SMA: dict[str, Any] = {
+    "script_id": "builtin:sma",
+    "version": 0,
+    "history_bars": 20,
+    "inputs": {"length": 2},
+}
+"""A script alert on the built-in SMA indicator (plot ``SMA``)."""
+
+
+def test_plot_condition_fires_on_closed_bars(app: App) -> None:
+    """A study plot compared with a value fires once per closed bar."""
+    client, _, now = app
+    job = _save(
+        client,
+        **_SMA,
+        study={
+            "kind": "plot",
+            "plot": "SMA",
+            "operator": "greater_than",
+            "value": "0",
+        },
+        sound={"tone": "harp", "repeat": 2},
+    )
+    assert job["title"] == "Moving Average Simple: SMA greater than 0"
+    assert job["study"] == {
+        "kind": "plot",
+        "plot": "SMA",
+        "operator": "greater_than",
+        "value": "0",
+    }
+    assert job["sound"] == {"tone": "harp", "repeat": 2}
+    never = _save(
+        client,
+        **_SMA,
+        study={
+            "kind": "plot",
+            "plot": "SMA",
+            "operator": "less_than",
+            "other_plot": "SMA",
+        },
+    )
+    service = _live(client, _Feed())
+    now.advance(180_000)
+    assert client.portal is not None
+    client.portal.call(service.run_once)
+    fired = _signals(client)
+    assert len(fired) == 3
+    assert {signal["condition"] for signal in fired} == {"greater_than"}
+    assert {signal["message"] for signal in fired} == {"SMA greater than 0"}
+    assert _job(client, job["job_id"])["emitted"] == 3
+    assert _job(client, never["job_id"])["emitted"] == 0
+    assert _job(client, job["job_id"])["sound"] == {"tone": "harp", "repeat": 2}
+
+
+def test_missing_plot_is_the_jobs_error(app: App) -> None:
+    """A plot the study does not draw shows as the job's error."""
+    client, _, now = app
+    job = _save(
+        client,
+        **_SMA,
+        study={
+            "kind": "plot",
+            "plot": "EMA",
+            "operator": "crossing",
+            "value": "1",
+        },
+    )
+    service = _live(client, _Feed())
+    now.advance(120_000)
+    assert client.portal is not None
+    client.portal.call(service.run_once)
+    stored = _job(client, job["job_id"])
+    assert stored["last_error"] == 'the script has no plot named "EMA"'
+    assert stored["emitted"] == 0
+    live = _save(
+        client,
+        **_SMA,
+        study={
+            "kind": "plot",
+            "plot": "EMA",
+            "operator": "crossing",
+            "value": "1",
+        },
+        frequency="every_time",
+    )
+    feed = _Feed()
+    live_service = _live(client, feed)
+    client.portal.call(_engine(live_service).refresh)
+    _push(client, feed, _candle("123.5", now.now_ms() // 60_000 * 60_000))
+    assert _job(client, live["job_id"])["last_error"] == (
+        'the script has no plot named "EMA"'
+    )
+    client.portal.call(live_service.stop)
+
+
+def test_plot_condition_fires_on_the_forming_bar(app: App) -> None:
+    """Live, an indicator's plot point on the forming bar counts."""
+    client, _, now = app
+    _save(
+        client,
+        **_SMA,
+        study={
+            "kind": "plot",
+            "plot": "SMA",
+            "operator": "greater_than",
+            "value": "0",
+        },
+        frequency="once_per_bar",
+    )
+    feed = _Feed()
+    service = _live(client, feed)
+    assert client.portal is not None
+    client.portal.call(_engine(service).refresh)
+    _push(client, feed, _candle("123.5"))
+    fired = _signals(client)
+    assert len(fired) == 1
+    assert fired[0]["bar_start_ms"] == START_MS
+    assert fired[0]["message"] == "SMA greater than 0"
+    now.advance(1_000)
+    _push(client, feed, _candle("124"))
+    assert len(_signals(client)) == 1
+    client.portal.call(service.stop)
+
+
+def test_jobs_without_study_or_sound_keep_their_json(app: App) -> None:
+    """The new fields are left out of jobs that do not set them."""
+    client, _, _ = app
+    job = _save(client, **_price("crossing", "1"))
+    assert "study" not in job and "sound" not in job
+    stored = models.AlertJob.model_validate(job)
+    assert '"study"' not in stored.model_dump_json()
+
+
 @pytest.mark.parametrize(
     ("body", "fragment"),
     [
@@ -527,6 +660,25 @@ def test_script_rounds_coalesce_updates_and_share_runs(app: App) -> None:
         ({**_price("crossing", "1.5e3")}, "The request is invalid"),
         ({**_price("above", "1")}, "The request is invalid"),
         ({**_price("crossing", "1"), "frequency": "hourly"}, "invalid"),
+        (
+            {**_price("crossing", "1"), "study": {"kind": "alert"}},
+            "a price alert takes no study condition",
+        ),
+        (
+            {**_SMA, "study": {"kind": "plot", "plot": "SMA"}},
+            "a plot condition needs a plot, an operator and either",
+        ),
+        (
+            {**_SMA, "study": {"kind": "alertcondition", "plot": "SMA"}},
+            "an alertcondition condition needs only the condition's name",
+        ),
+        (
+            {**_SMA, "study": {"kind": "alert", "name": "Long"}},
+            "an alert() condition takes no plot, operator, value or name",
+        ),
+        ({**_SMA, "study": {"kind": "line"}}, "The request is invalid"),
+        ({**_SMA, "sound": {"tone": "bell"}}, "The request is invalid"),
+        ({**_SMA, "sound": {"repeat": 101}}, "The request is invalid"),
     ],
 )
 def test_new_fields_are_validated(

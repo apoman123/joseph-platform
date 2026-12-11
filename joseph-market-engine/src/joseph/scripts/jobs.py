@@ -45,6 +45,7 @@ from joseph.scripts import catalog
 from joseph.scripts import live_alerts
 from joseph.scripts import models
 from joseph.scripts import service
+from joseph.scripts import study_alerts
 from joseph.signals.app import service as signal_service
 from joseph.signals.domain import signal as signals
 
@@ -758,23 +759,7 @@ class ScriptJobs:
         """
         service.require_write(principal)
         now = self.scripts.market_data.now_ms()
-        if request.condition == "price":
-            if request.price is None:
-                raise errors.ValidationFailedError(
-                    "a price alert needs a price condition"
-                )
-            if (
-                request.script_id is not None
-                or request.version
-                or (request.inputs)
-            ):
-                raise errors.ValidationFailedError(
-                    "a price alert takes no script, version or inputs"
-                )
-        elif request.script_id is None or request.price is not None:
-            raise errors.ValidationFailedError(
-                "a script alert needs a script_id and no price condition"
-            )
+        _check_condition(request)
         if request.enabled and alert_triggers.expired(request.expires_ms, now):
             raise errors.ValidationFailedError(
                 "expires_ms must be in the future"
@@ -785,6 +770,8 @@ class ScriptJobs:
             request, source_hash, title = self._script_identity(
                 principal, request
             )
+            if request.study is not None:
+                title = f"{title}: {study_alerts.summary(request.study)}"
         owned = {
             sub.subscription_id
             for sub in self.subscriptions.list_for_tenant(principal.tenant_id)
@@ -1033,7 +1020,7 @@ class ScriptJobs:
                 for candle in batch.candles
             }
             pin = f"0:{result.source_hash}" if catalog_script else job.version
-            for event in result.alerts:
+            for event in study_alerts.study_events(job.study, result):
                 close_ms = closes.get(event.time_ms)
                 bar = bars.get(event.time_ms)
                 if (
@@ -1424,6 +1411,39 @@ class ScriptJobs:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._loop_task = None
+
+
+def _check_condition(request: models.AlertJobInput) -> None:
+    """Checks that an alert request has exactly its condition's fields.
+
+    Args:
+        request: Alert job request.
+
+    Raises:
+        errors.ValidationFailedError: When a price alert lacks its price
+            condition or has a script, inputs or a study condition, when a
+            script alert lacks its script or has a price condition, or when
+            a study condition does not fit its kind.
+    """
+    if request.condition == "price":
+        if request.price is None:
+            raise errors.ValidationFailedError(
+                "a price alert needs a price condition"
+            )
+        if request.script_id is not None or request.version or request.inputs:
+            raise errors.ValidationFailedError(
+                "a price alert takes no script, version or inputs"
+            )
+    elif request.script_id is None or request.price is not None:
+        raise errors.ValidationFailedError(
+            "a script alert needs a script_id and no price condition"
+        )
+    if request.study is not None:
+        if request.condition == "price":
+            raise errors.ValidationFailedError(
+                "a price alert takes no study condition"
+            )
+        study_alerts.validate(request.study)
 
 
 def _price_identity(price: models.PriceCondition) -> tuple[str, str]:
