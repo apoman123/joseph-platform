@@ -5,8 +5,9 @@
  */
 
 /**
- * @fileoverview Screener feature: market scans of built-in and owned
- * filter scripts combined with AND, run on the market engine.
+ * @fileoverview Screener feature: screens of a watchlist, a preset list
+ * or a venue with fixed metric columns, indicator and script value
+ * columns, a Pine Screener and column filters, run on the market engine.
  */
 
 import {createElement} from 'react';
@@ -30,7 +31,7 @@ export const SCREENER_FEATURE: WebFeature = {
     owner: 'terminal-trading',
     displayName: 'Screener',
     description:
-      'Market screener: built-in and owned filter scripts combined with AND, scanned on real snapshots and closed bars.',
+      'Market screener: watchlist, preset or venue universes, price and performance columns, up to 15 indicator or script columns, a Pine Screener and column filters, run on the market engine.',
     uiSlots: ['side-panel'],
     requiredCapabilities: ['market'],
     permissions: ['market:read'],
@@ -38,7 +39,7 @@ export const SCREENER_FEATURE: WebFeature = {
     contractVersion: 1,
     removal: {
       notes:
-        'Scans run on the market engine; removal deletes only saved screener presets.',
+        'Screens and saved screener setups live on the market engine; removal deletes only local settings.',
     },
   },
   activate(ctx) {

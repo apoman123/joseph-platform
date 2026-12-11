@@ -1905,6 +1905,89 @@ export type Version16 = number | null;
 export type Activations = StrategyActivation[];
 export type ForwardingEnabled = boolean;
 export type RuntimeEnabled = boolean;
+export type Alertcondition = string | null;
+export type ColumnId = string;
+export type Plot1 = string | null;
+export type ScriptId16 = string;
+export type Title9 = string;
+export type Version17 = number | null;
+export type Alertcondition1 = string | null;
+export type ColumnId1 = string;
+export type Kind8 = string;
+export type Language3 = 'python' | 'pine';
+export type Plot2 = string | null;
+export type Plots3 = string[];
+export type ScriptId17 = string;
+export type SourceHash7 = string;
+export type Tf3 = string;
+export type Title10 = string;
+export type Version18 = number;
+export type Error4 = string;
+export type InstrumentId9 = string;
+export type Against = string | null;
+export type Closed1 = boolean;
+export type Column1 = string;
+export type Op =
+  | 'above'
+  | 'below'
+  | 'at_least'
+  | 'at_most'
+  | 'equal'
+  | 'not_equal'
+  | 'between'
+  | 'outside'
+  | 'crossed_above'
+  | 'crossed_below';
+export type Value3 = number | null;
+export type Value21 = number | null;
+export type Within = number;
+export type Columns1 = ScreenColumn[];
+export type Filters = ScreenFilter[];
+export type HistoryBars5 = number;
+export type MaxSymbols1 = number;
+export type OrderBy1 = 'symbol' | 'turnover';
+export type Kind9 = 'watchlist' | 'preset' | 'venue';
+export type PresetId = string | null;
+export type Query1 = string;
+export type WatchlistId = string | null;
+export type Columns2 = ScreenColumnPin[];
+export type CreatedAtMs4 = number;
+export type Error5 = string | null;
+export type Errors1 = ScreenFailure[];
+export type Excluded = number;
+export type JobId2 = string;
+export type InstrumentId10 = string;
+export type Rows1 = ScreenRow[];
+export type Scanned1 = number;
+export type Status3 =
+  'pending' | 'running' | 'complete' | 'failed' | 'cancelled';
+export type Total1 = number;
+export type Unavailable1 = ScreenFailure[];
+export type UniverseCount2 = number;
+export type InstrumentIds2 = string[];
+export type PresetId1 = string;
+export type Title11 = string;
+export type Presets = ScreenPreset[];
+export type Alertconditions2 = string[];
+export type Kind10 = string;
+export type Language4 = 'python' | 'pine';
+export type Plots4 = string[];
+export type ScreenerPlots = string[];
+export type ScriptId18 = string;
+export type Title12 = string;
+export type Version19 = number;
+export type Hidden3 = string[];
+export type Mode2 = 'standard' | 'pine';
+export type SortColumn = string | null;
+export type SortDescending = boolean;
+export type CreatedAtMs5 = number;
+export type Name8 = string;
+export type Revision = number;
+export type SetupId = string;
+export type UpdatedAtMs1 = number;
+export type Name9 = string;
+export type Revision1 = number | null;
+export type Setups = ScreenerSetup[];
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "Severity".
@@ -1955,7 +2038,7 @@ export type ChannelName =
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "WatchlistId".
  */
-export type WatchlistId = string;
+export type WatchlistId1 = string;
 /**
  * Section id, unique within its list. The service assigns `s1`, `s2`, ... (the smallest unused number) to a section saved without one.
  *
@@ -5125,6 +5208,367 @@ export interface StrategyActivationList {
   runtime_enabled: RuntimeEnabled;
 }
 /**
+ * An indicator or script value column.
+ *
+ * Attributes:
+ *     column_id: Id filters and sorting use: 1 to 32 lowercase letters,
+ *         digits or ``_``, starting with a letter, not a fixed column id.
+ *     script_id: Built-in (``builtin:<id>``), plugin or own script.
+ *     version: Own script version, latest when None.
+ *     inputs: Input overrides of this column.
+ *     tf: Timeframe of the bars the script runs on.
+ *     plot: The plot to read, by its result series name; the first plot
+ *         when None and no alertcondition is named.
+ *     alertcondition: An alert condition (Pine ``alertcondition()`` or
+ *         an alert event name) to read as 1 on bars where it fired and
+ *         0 elsewhere.
+ *     title: Column title; the script's name when empty.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenColumn".
+ */
+export interface ScreenColumn {
+  alertcondition?: Alertcondition;
+  column_id: ColumnId;
+  inputs?: Inputs15;
+  plot?: Plot1;
+  script_id: ScriptId16;
+  tf?: Timeframe;
+  title?: Title9;
+  version?: Version17;
+}
+export interface Inputs15 {
+  [k: string]: JsonValue | undefined;
+}
+/**
+ * A value column resolved and pinned when its screen started.
+ *
+ * Attributes:
+ *     column_id: Column id.
+ *     script_id: Script id.
+ *     version: Own script version, or 0 for a catalog script.
+ *     source_hash: Exact source identity evaluated.
+ *     title: Column title.
+ *     kind: The script's role.
+ *     language: ``python`` or ``pine``.
+ *     tf: Timeframe of its bars.
+ *     plot: The plot read, or None.
+ *     alertcondition: The alert condition read, or None.
+ *     inputs: Effective inputs (defaults plus overrides).
+ *     plots: The plot names the script gave on its first successful
+ *         evaluation; empty until then.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenColumnPin".
+ */
+export interface ScreenColumnPin {
+  alertcondition?: Alertcondition1;
+  column_id: ColumnId1;
+  inputs?: Inputs16;
+  kind: Kind8;
+  language: Language3;
+  plot?: Plot2;
+  plots?: Plots3;
+  script_id: ScriptId17;
+  source_hash: SourceHash7;
+  tf: Tf3;
+  title: Title10;
+  version: Version18;
+}
+export interface Inputs16 {
+  [k: string]: JsonValue | undefined;
+}
+/**
+ * An instrument the screen could not evaluate, and why.
+ *
+ * Attributes:
+ *     instrument_id: Instrument.
+ *     error: Reason.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenFailure".
+ */
+export interface ScreenFailure {
+  error: Error4;
+  instrument_id: InstrumentId9;
+}
+/**
+ * A condition on a column; a row must pass every filter.
+ *
+ * Attributes:
+ *     column: A fixed column id or a value column's id.
+ *     op: ``above``, ``below``, ``at_least``, ``at_most``, ``equal`` and
+ *         ``not_equal`` compare the latest value; ``between`` and
+ *         ``outside`` compare it with ``value`` and ``value2``;
+ *         ``crossed_above`` and ``crossed_below`` look for a cross on one
+ *         of the last ``within`` bars.
+ *     value: The number to compare with.
+ *     value2: The upper bound of ``between`` and ``outside``.
+ *     against: Another column to compare with instead of ``value``; its
+ *         values are aligned with this column's from the latest bar back.
+ *     within: For a cross, the bars it may be found on (1 to 20).
+ *     closed: Leaves out a column's bar that is still forming.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenFilter".
+ */
+export interface ScreenFilter {
+  against?: Against;
+  closed?: Closed1;
+  column: Column1;
+  op: Op;
+  value?: Value3;
+  value2?: Value21;
+  within?: Within;
+}
+/**
+ * Body of ``POST /v1/screens``.
+ *
+ * Attributes:
+ *     universe: The instruments to evaluate.
+ *     columns: Up to 15 indicator or script value columns.
+ *     filters: Up to 20 filters, combined with AND.
+ *     max_symbols: Most instruments evaluated (1 to 10,000).
+ *     order_by: For a venue universe, ``symbol`` evaluates by id and
+ *         ``turnover`` the highest 24h turnover first.
+ *     history_bars: Bars each value column's script reads (50 to 1000).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenInput".
+ */
+export interface ScreenInput {
+  columns?: Columns1;
+  filters?: Filters;
+  history_bars?: HistoryBars5;
+  max_symbols?: MaxSymbols1;
+  order_by?: OrderBy1;
+  universe: ScreenUniverse;
+}
+/**
+ * The instruments a screen evaluates.
+ *
+ * Attributes:
+ *     kind: ``watchlist`` (one of the caller's lists, in its order),
+ *         ``preset`` (a venue's preset list) or ``venue`` (every
+ *         instrument of a venue, optionally of one market type and
+ *         matching a search).
+ *     watchlist_id: The list of a watchlist universe.
+ *     preset_id: The preset of a preset universe.
+ *     venue: The venue of a venue universe.
+ *     market_type: Optional market type of a venue universe.
+ *     query: Optional symbol or name search of a venue universe.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenUniverse".
+ */
+export interface ScreenUniverse {
+  kind: Kind9;
+  market_type?: MarketType | null;
+  preset_id?: PresetId;
+  query?: Query1;
+  venue?: Venue | null;
+  watchlist_id?: WatchlistId;
+}
+/**
+ * Progress and results of a screen.
+ *
+ * Attributes:
+ *     job_id: Opaque tenant-owned id.
+ *     status: pending, running, complete, failed or cancelled.
+ *     created_at_ms: Submission time, UTC epoch milliseconds.
+ *     request: The screen as submitted.
+ *     columns: Every value column, pinned.
+ *     total: Instruments selected (at most ``max_symbols``).
+ *     scanned: Instruments evaluated so far.
+ *     universe_count: Instruments of the universe before the bound.
+ *     excluded: Evaluated instruments a filter left out.
+ *     rows: Instruments that passed every filter, in evaluation order.
+ *     unavailable: Instruments without the data the screen needs.
+ *     errors: Instruments whose evaluation failed (a script error).
+ *     error: Job-level error, otherwise None.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenJob".
+ */
+export interface ScreenJob {
+  columns?: Columns2;
+  created_at_ms: CreatedAtMs4;
+  error?: Error5;
+  errors?: Errors1;
+  excluded?: Excluded;
+  job_id: JobId2;
+  request: ScreenInput;
+  rows?: Rows1;
+  scanned?: Scanned1;
+  status: Status3;
+  total?: Total1;
+  unavailable?: Unavailable1;
+  universe_count?: UniverseCount2;
+}
+/**
+ * An instrument that passed every filter.
+ *
+ * Attributes:
+ *     instrument_id: Instrument.
+ *     values: The latest value of every fixed and value column by column
+ *         id; None where it is missing (warm-up, short history).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenRow".
+ */
+export interface ScreenRow {
+  instrument_id: InstrumentId10;
+  values: Values1;
+}
+export interface Values1 {
+  [k: string]: number | null | undefined;
+}
+/**
+ * A venue's preset list of instruments.
+ *
+ * Attributes:
+ *     preset_id: Preset id.
+ *     venue: Venue of its instruments.
+ *     title: Display name.
+ *     instrument_ids: Instruments in order.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenPreset".
+ */
+export interface ScreenPreset {
+  instrument_ids: InstrumentIds2;
+  preset_id: PresetId1;
+  title: Title11;
+  venue: Venue;
+}
+/**
+ * Answer of ``GET /v1/screener/presets``.
+ *
+ * Attributes:
+ *     presets: Presets of the enabled venues.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenPresetList".
+ */
+export interface ScreenPresetList {
+  presets: Presets;
+}
+/**
+ * What a script offers a value column (``GET /v1/screener/outputs``).
+ *
+ * Attributes:
+ *     script_id: Script id.
+ *     version: Own script version, or 0 for a catalog script.
+ *     title: Script name.
+ *     kind: The script's role.
+ *     language: ``python`` or ``pine``.
+ *     inputs: Declared inputs (``InputSpec`` objects) by id.
+ *     defaults: Default input values by id.
+ *     plots: Plot series names, known before a run for Pine scripts;
+ *         empty for Python scripts, whose plots a first screen reports.
+ *     screener_plots: The Pine plots shown in the Pine Screener
+ *         (``display.pine_screener``).
+ *     alertconditions: Pine ``alertcondition()`` titles.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenSourceOutputs".
+ */
+export interface ScreenSourceOutputs {
+  alertconditions: Alertconditions2;
+  defaults: Defaults3;
+  inputs: Inputs17;
+  kind: Kind10;
+  language: Language4;
+  plots: Plots4;
+  screener_plots: ScreenerPlots;
+  script_id: ScriptId18;
+  title: Title12;
+  version: Version19;
+}
+export interface Defaults3 {
+  [k: string]: JsonValue | undefined;
+}
+export interface Inputs17 {
+  [k: string]:
+    | {
+        [k: string]: JsonValue | undefined;
+      }
+    | undefined;
+}
+/**
+ * How the Terminal shows a saved screen.
+ *
+ * Attributes:
+ *     sort_column: Column the rows sort by, or None for evaluation order.
+ *     sort_descending: Whether the sort is descending.
+ *     hidden: Column ids not shown.
+ *     mode: ``standard`` or ``pine`` (the Pine Screener).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenView".
+ */
+export interface ScreenView {
+  hidden?: Hidden3;
+  mode?: Mode2;
+  sort_column?: SortColumn;
+  sort_descending?: SortDescending;
+}
+/**
+ * A saved screen of a user.
+ *
+ * Attributes:
+ *     setup_id: ``ss_`` and 16 hexadecimal digits.
+ *     name: Setup name.
+ *     screen: The screen.
+ *     view: Sorting, hidden columns and mode.
+ *     revision: Grows by one on every change.
+ *     created_at_ms: Creation time.
+ *     updated_at_ms: Time of the last change.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenerSetup".
+ */
+export interface ScreenerSetup {
+  created_at_ms: CreatedAtMs5;
+  name: Name8;
+  revision: Revision;
+  screen: ScreenInput;
+  setup_id: SetupId;
+  updated_at_ms: UpdatedAtMs1;
+  view: ScreenView;
+}
+/**
+ * Body of ``POST /v1/screener-setups`` and ``PUT .../{setup_id}``.
+ *
+ * Attributes:
+ *     name: Setup name, 1 to 64 characters.
+ *     screen: The screen.
+ *     view: Sorting, hidden columns and mode.
+ *     revision: On ``PUT``, the revision the change was made from; a
+ *         newer stored revision answers 409.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenerSetupInput".
+ */
+export interface ScreenerSetupInput {
+  name: Name9;
+  revision?: Revision1;
+  screen: ScreenInput;
+  view?: ScreenView;
+}
+/**
+ * Answer of ``GET /v1/screener-setups``.
+ *
+ * Attributes:
+ *     setups: The caller's setups, oldest first.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScreenerSetupList".
+ */
+export interface ScreenerSetupList {
+  setups: Setups;
+}
+/**
  * One notification of a Python strategy or alert on one exact venue instrument and closed bar. Mode is ALERT_ONLY for alerts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -6105,7 +6549,7 @@ export interface WatchlistSection {
  * via the `definition` "Watchlist".
  */
 export interface Watchlist {
-  watchlist_id: WatchlistId;
+  watchlist_id: WatchlistId1;
   name: string;
   /**
    * @minItems 1

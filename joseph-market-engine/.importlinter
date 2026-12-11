@@ -96,6 +96,7 @@ source_modules =
     joseph.alerts
     joseph.watchlists
     joseph.workspaces
+    joseph.screening
 forbidden_modules =
     joseph.api
     joseph.bootstrap
@@ -120,6 +121,20 @@ source_modules =
 forbidden_modules =
     joseph.platform
     joseph.workspaces.sql
+    fastapi
+    pydantic
+    sqlalchemy
+
+[importlinter:contract:screening-measure-pure]
+name = Screener arithmetic depends only on the standard library
+type = forbidden
+source_modules =
+    joseph.screening.measure
+forbidden_modules =
+    joseph.platform
+    joseph.market_data
+    joseph.scripts
+    joseph.watchlists
     fastapi
     pydantic
     sqlalchemy

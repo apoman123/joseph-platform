@@ -88,6 +88,7 @@ _SCHEMA_MODULES = (
     "joseph.alerts.adapters.sql",
     "joseph.watchlists.service",
     "joseph.workspaces.sql",
+    "joseph.screening.setups",
 )
 
 

@@ -11,6 +11,7 @@ pub mod candles;
 pub mod error;
 pub mod ids;
 pub mod instruments;
+pub mod screening;
 pub mod scripts;
 pub mod snapshot;
 pub mod stream;
@@ -62,6 +63,9 @@ pub struct V1Options {
     pub stream_origins: Vec<String>,
     /// Terminal workspace sets, when a database is configured.
     pub workspaces: Option<Arc<dyn joseph_market_store::WorkspaceStore>>,
+    /// The screener (screens and saved setups), when a database is
+    /// configured.
+    pub screener: Option<Arc<crate::screening::Screener>>,
 }
 
 impl Default for V1Options {
@@ -83,6 +87,7 @@ impl Default for V1Options {
             watchlists: None,
             stream_origins: Vec::new(),
             workspaces: None,
+            screener: None,
         }
     }
 }
@@ -135,6 +140,8 @@ pub struct V1 {
     pub stream_origins: Vec<String>,
     /// Terminal workspace sets, when configured.
     pub workspaces: Option<Arc<dyn joseph_market_store::WorkspaceStore>>,
+    /// The screener, when configured.
+    pub screener: Option<Arc<crate::screening::Screener>>,
 }
 
 impl V1 {
@@ -174,6 +181,7 @@ impl V1 {
             watchlists: options.watchlists,
             stream_origins: options.stream_origins,
             workspaces: options.workspaces,
+            screener: options.screener,
         })
     }
 
