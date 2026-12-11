@@ -255,6 +255,13 @@ export type WorkspaceAction =
       studyId: string;
     }
   | {
+      /** Moves a study up (-1) or down (1) the legend order. */
+      type: 'moveStudy';
+      chartId: string;
+      studyId: string;
+      offset: -1 | 1;
+    }
+  | {
       type: 'setCompare';
       chartId: string;
       instrumentIds: readonly InstrumentId[];
@@ -607,6 +614,21 @@ function reduce(
             study => study.study_id !== action.studyId
           ),
         })),
+      };
+    case 'moveStudy':
+      return {
+        ...doc,
+        charts: mapCharts(doc, new Set([action.chartId]), chart => {
+          const studies = [...chart.studies];
+          const from = studies.findIndex(
+            study => study.study_id === action.studyId
+          );
+          const to = from + action.offset;
+          if (from < 0 || to < 0 || to >= studies.length) return chart;
+          const [moved] = studies.splice(from, 1);
+          if (moved) studies.splice(to, 0, moved);
+          return {...chart, studies};
+        }),
       };
     case 'setCompare': {
       const ids = [...new Set(action.instrumentIds)].slice(0, MAX_COMPARE);

@@ -283,3 +283,21 @@
   margin: 0;
   white-space: pre-wrap;
 }
+
+.legendFold {
+  background: var(--chart-bg);
+  gap: 2px;
+  pointer-events: auto;
+}
+
+.legendCount {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.legendMenu {
+  margin-left: var(--space-4);
+  pointer-events: auto;
+  position: relative;
+  z-index: 6;
+}

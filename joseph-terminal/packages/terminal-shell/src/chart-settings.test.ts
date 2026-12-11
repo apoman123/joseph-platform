@@ -261,6 +261,38 @@ describe('chart settings actions', () => {
   });
 });
 
+describe('study order', () => {
+  it('moves a study up and down the legend, stopping at the ends', () => {
+    let doc = workspace();
+    const order = () => activeChart(doc).studies.map(study => study.study_id);
+    const first = order();
+    doc = workspaceReducer(
+      doc,
+      {
+        type: 'moveStudy',
+        chartId: 'chart-1',
+        studyId: first[0] ?? '',
+        offset: 1,
+      },
+      2
+    );
+    expect(order()).toEqual([first[1], first[0], first[2]]);
+    const before = doc;
+    doc = workspaceReducer(
+      doc,
+      {
+        type: 'moveStudy',
+        chartId: 'chart-1',
+        studyId: first[1] ?? '',
+        offset: -1,
+      },
+      3
+    );
+    expect(order()).toEqual([first[1], first[0], first[2]]);
+    expect(doc.charts[0]).toBe(before.charts[0]);
+  });
+});
+
 describe('user defaults', () => {
   it('saves, loads and clears the defaults of new charts', () => {
     const storage = new MapStorage();

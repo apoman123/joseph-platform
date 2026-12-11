@@ -2528,3 +2528,93 @@ kbd {
 .pane__measure[data-direction='down'] {
   border-color: var(--ask);
 }
+
+/* Price-scale toggles (auto, log, %), at the bottom of the price scale
+   just above the time axis. Their grid row is the canvas's row. */
+.scale-buttons {
+  display: flex;
+  gap: 2px;
+  grid-row: 3;
+  margin: 0 4px 30px;
+  place-self: end end;
+  position: relative;
+  z-index: 4;
+}
+
+.scale-buttons--left {
+  place-self: end start;
+}
+
+.scale-buttons__btn {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  color: var(--haze);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1;
+  padding: 3px 5px;
+}
+
+.scale-buttons__btn[aria-pressed='true'] {
+  border-color: var(--course);
+  color: var(--chalk);
+}
+
+/* Price-scale menu: a check column before each item. */
+.scale-menu {
+  max-height: calc(100% - 48px);
+  overflow-y: auto;
+}
+
+.scale-menu__item {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.scale-menu__check {
+  display: inline-block;
+  text-align: center;
+  width: 12px;
+}
+
+.chart-settings-dialog {
+  width: min(600px, calc(100vw - 32px));
+}
+
+.chart-settings-dialog__foot {
+  flex-wrap: wrap;
+}
+
+.chart-settings-dialog__foot > .j-select {
+  width: auto;
+}
+
+/* The clock opens its time zone list upwards from the status bar. */
+.statusbar__clock {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.statusbar .popover__panel {
+  bottom: calc(100% + 6px);
+  top: auto;
+}
+
+.clock-menu {
+  display: grid;
+  max-height: 360px;
+  min-width: 200px;
+  overflow-y: auto;
+}
+
+.object-tree {
+  display: grid;
+  gap: var(--space-2);
+}

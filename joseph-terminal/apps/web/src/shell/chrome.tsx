@@ -14,28 +14,110 @@
  */
 
 'use client';
-import {comboLabel, filterPalette} from '@joseph/terminal-shell';
+import {zoneAbbreviation} from '@joseph/chart-core';
+import {
+  EXCHANGE_HOURS,
+  isExchangeCalendar,
+  zonedParts,
+} from '@joseph/contracts';
+import {
+  activeChart,
+  comboLabel,
+  filterPalette,
+  resolveChartSettings,
+} from '@joseph/terminal-shell';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
-import {formatUtcTime} from './format';
+import {localTimeZone, timeZoneChoices} from './chart-appearance';
+import {Popover} from './popover';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {isMacPlatform} from './shortcuts';
 import {SlotInline} from './slot-host';
 
 /**
- * Renders a UTC clock that updates every second.
- * @return Clock element.
+ * Formats a clock time in a zone.
+ * @param nowMs Instant (UTC ms).
+ * @param timeZone IANA zone.
+ * @return `HH:MM:SS ZONE`, e.g. `14:03:05 UTC` or `19:33:05 Kolkata`.
  */
-function UtcClock() {
+export function formatClock(nowMs: number, timeZone: string): string {
+  const p = zonedParts(nowMs, timeZone);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)} ${zoneAbbreviation(timeZone)}`;
+}
+
+/**
+ * Renders the clock: the time in the active chart's time zone, updated
+ * every second. Pressing it picks the chart's time zone (exchange, UTC,
+ * the browser's or a city), as Chart settings → Symbol does.
+ * @return Clock with its time zone picker.
+ */
+function ChartClock(): ReactElement {
+  const runtime = useRuntime();
+  const workspace = useStore(runtime.workspace);
+  const calendars = useStore(runtime.chartCalendars);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => void setNow(Date.now()), 1000);
     return () => void clearInterval(timer);
   }, []);
+  const chart = activeChart(workspace);
+  const setting = resolveChartSettings(chart.settings).symbol.time_zone;
+  const calendarId = calendars[chart.chart_id];
+  const exchangeZone =
+    calendarId && isExchangeCalendar(calendarId)
+      ? EXCHANGE_HOURS[calendarId].timeZone
+      : null;
+  const zone =
+    setting === 'exchange'
+      ? (exchangeZone ?? 'UTC')
+      : setting === 'local'
+        ? localTimeZone()
+        : setting;
+  const choices = timeZoneChoices(
+    exchangeZone
+      ? `Exchange (${zoneAbbreviation(exchangeZone)})`
+      : 'Exchange (UTC)'
+  );
   return (
-    <span className="statusbar__item j-tabular" aria-label="UTC time">
-      {formatUtcTime(now, true)}
-    </span>
+    <Popover
+      ariaLabel="Time zone"
+      triggerLabel={`Time zone: ${formatClock(now, zone)}`}
+      testId="clock"
+      className="statusbar__item statusbar__clock j-tabular"
+      alignRight
+      label={formatClock(now, zone)}
+    >
+      {close => (
+        <div
+          className="clock-menu"
+          role="listbox"
+          aria-label="Chart time zone"
+          data-testid="time-zone-menu"
+        >
+          {choices.map(choice => (
+            <button
+              key={choice.value}
+              type="button"
+              role="option"
+              aria-selected={choice.value === setting}
+              className="j-menu__item"
+              data-testid={`time-zone-${choice.value}`}
+              onClick={() => {
+                runtime.dispatch({
+                  type: 'patchChartSettings',
+                  chartId: chart.chart_id,
+                  patch: {symbol: {time_zone: choice.value}},
+                });
+                close();
+              }}
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </Popover>
   );
 }
 
@@ -55,7 +137,7 @@ export function StatusBar(): ReactElement {
         </span>
       )}
       <span className="statusbar__grow" />
-      <UtcClock />
+      <ChartClock />
       <a
         className="statusbar__item"
         href="https://www.tradingview.com/lightweight-charts/"

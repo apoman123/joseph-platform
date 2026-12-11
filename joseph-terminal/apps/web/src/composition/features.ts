@@ -39,6 +39,8 @@ import type {TerminalRuntime} from './runtime';
 import {pythonFeature} from '../shell/python-editor';
 import {pineLogsFeature} from '../shell/pine-logs';
 import {mcpFeature} from '../shell/mcp-control';
+import {objectTreeFeature} from '../shell/object-tree';
+import {chartSettingsFeature} from '../shell/chart-settings-dialog';
 
 /**
  * Returns the shell-owned features: workspace, theme, palette, chart tools,
@@ -62,6 +64,8 @@ export function shellFeatures(runtime: TerminalRuntime): WebFeature[] {
     dataHealthFeature(),
     pythonFeature(runtime),
     pineLogsFeature(runtime),
+    objectTreeFeature(runtime),
+    chartSettingsFeature(runtime),
     mcpFeature(runtime),
   ];
 }

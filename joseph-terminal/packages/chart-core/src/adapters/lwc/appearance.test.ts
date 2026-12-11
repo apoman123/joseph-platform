@@ -12,14 +12,10 @@
 import type {BarCalendar} from '@joseph/contracts';
 import {ColorType, LineStyle, PriceScaleMode} from 'lightweight-charts';
 import {describe, expect, it} from 'vitest';
-import {
-  chartOptionsFor,
-  scaleModeFor,
-  seriesStyleFor,
-} from './adapters/lwc/lwc-chart-port';
-import {barRises, defaultAppearance, labelTimeZone} from './appearance';
-import type {ChartAppearance, ChartBar} from './chart-port';
-import {DEFAULT_CHART_THEME} from './theme';
+import {barRises, defaultAppearance, labelTimeZone} from '../../appearance';
+import type {ChartAppearance, ChartBar} from '../../chart-port';
+import {DEFAULT_CHART_THEME} from '../../theme';
+import {chartOptionsFor, scaleModeFor, seriesStyleFor} from './lwc-chart-port';
 
 /**
  * Returns the default appearance with some values changed.

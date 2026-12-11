@@ -394,18 +394,54 @@ export function lotSizeForVolume(
  * base units.
  * @param volume Base volume (shares or base asset).
  * @param instrument Instrument, or null while loading.
+ * @param style Digit grouping: `western` (12,345,678) or `indian`
+ *     (1,23,45,678, lakhs and crores).
  * @return Text such as `1,234 張`, `52,300 sh` or `12.50`.
  */
 export function formatVolume(
   volume: number | null | undefined,
-  instrument: DisplayInstrument | null
+  instrument: DisplayInstrument | null,
+  style: 'western' | 'indian' = 'western'
 ): string {
   if (volume == null || !Number.isFinite(volume)) return '—';
   const lot = lotSizeForVolume(instrument);
   if (lot) return `${formatNumber(volume / lot, 0)} 張`;
   const type = instrument?.key?.market_type;
+  if (style === 'indian') {
+    // Lakh and crore grouping: 1,23,45,678.
+    const text = volume
+      .toLocaleString('en-IN', {
+        minimumFractionDigits: type === 'stock' || type === 'etf' ? 0 : 2,
+        maximumFractionDigits: type === 'stock' || type === 'etf' ? 0 : 2,
+      })
+      .replace('-', '−');
+    return type === 'stock' || type === 'etf' ? `${text} sh` : text;
+  }
   if (type === 'stock' || type === 'etf') {
     return `${formatNumber(volume, 0)} sh`;
   }
   return formatNumber(volume, 2);
+}
+
+/**
+ * Formats a bar's change against the previous close, as the status line
+ * shows it: the price change and the percent.
+ * @param bar Bar, or null.
+ * @param previousClose Previous bar's close, or null.
+ * @param instrument Instrument for the price format, or null.
+ * @return Text such as `+12.50 (+0.42%)`, or an em dash.
+ */
+export function barChangeText(
+  bar: {close: number} | null,
+  previousClose: number | null,
+  instrument: DisplayInstrument | null
+): string {
+  if (!bar || previousClose === null || previousClose === 0) return '—';
+  const delta = bar.close - previousClose;
+  const pct = (delta / previousClose) * 100;
+  const sign = delta >= 0 ? '+' : '−';
+  const magnitude = instrument
+    ? formatInstrumentPrice(Math.abs(delta).toFixed(10), instrument)
+    : formatNumber(Math.abs(delta), 2);
+  return `${sign}${magnitude} (${sign}${Math.abs(pct).toFixed(2)}%)`;
 }

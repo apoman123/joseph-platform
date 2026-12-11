@@ -36,6 +36,7 @@ import {
   LayoutGrid,
   Moon,
   Rows2,
+  Settings,
   Square,
   Sun,
 } from 'lucide-react';
@@ -47,6 +48,7 @@ import {
 } from '../features/shell/market-overview';
 import {KEYBOARD_SETTINGS_COMMAND} from '../features/shell/shell-features';
 import {CompareMenu} from './compare-menu';
+import {openChartSettings} from './chart-settings-dialog';
 import {ids} from './ids';
 import {InstrumentSelector} from './instrument-selector';
 import {IndicatorsButton} from './indicator-library';
@@ -74,6 +76,7 @@ const SCALES: ReadonlyArray<[PriceScaleMode, string]> = [
   ['linear', 'Linear'],
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
+  ['indexed', 'Indexed to 100'],
 ];
 
 /** Layouts with their accessible names and icons. */
@@ -321,6 +324,16 @@ export function TopBar(): ReactElement {
             onClick={() => void run('chart.replay.toggle')}
           >
             <History size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="j-btn j-btn--ghost j-btn--icon"
+            aria-label="Chart settings"
+            title="Chart settings"
+            data-testid="chart-settings-open"
+            onClick={() => void openChartSettings(runtime)}
+          >
+            <Settings size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
