@@ -37,7 +37,7 @@ source ─► lexer::lines ─► parser::Parser ─► check ─► compile ─
 | `run` | The tree-walking interpreter (`X::eval`, `X::stmt`), frames with per-slot history rings, `G` (the running state), `PineStudy`. |
 | `instance` | `Instance`: Pine's execution model over history, the forming bar and its ticks (commit, rollback, `varip` carry). |
 | `heap` | Arrays, maps, matrices, user types and drawings behind handles, with mark-and-sweep collection between bars and per-kind drawing limits. |
-| `natives` | Built-ins: `mod.rs` (core, `math`, `str`, `color`, `input`, time, `syminfo`, `barstate`, `ticker`, `log`, `alert`, …), `ta.rs`, `collections.rs` (`array`, `map`, `matrix`), `draw.rs` (drawings and `chart.point`), `security.rs` (`request.security*`), `strategy.rs` (`strategy.*` on the broker, order-fill alerts, the bar magnifier and currency rates). |
+| `natives` | Built-ins: `mod.rs` (core, `math`, `str`, `color`, `input`, time, `syminfo`, `barstate`, `ticker`, `log`, `alert`, …), `ta.rs`, `collections.rs` (`array`, `map`, `matrix`), `draw.rs` (drawings and `chart.point`), `security.rs` (`request.security*`, currency conversion), `chart_bars.rs` (Renko, Line Break, Kagi and Point & Figure bars), `strategy.rs` (`strategy.*` on the broker, order-fill alerts, the bar magnifier and currency rates). |
 | `strategy` | `StrategyReport`: the Strategy Report, fills and waiting orders a strategy run returns. |
 | `ta` | Pine-exact `ta` primitives (see below). |
 | `study`, `drawings`, `color`, `bar` | The Joseph-owned, serde-serializable output model. |
@@ -131,12 +131,17 @@ let (out, drawings, alerts, logs) = (run.output(), run.drawings(), run.alerts(),
 | Need | How it reaches the engine |
 |---|---|
 | Bars, the forming bar and ticks | `Instance::recompute` (whole series) and `Instance::update` (new bars, or the forming bar again with a new tick). `PineStudy::run` runs a closed series at once. Bars are `Bar { time (open, epoch ms), open, high, low, close, volume }`; daily bars may be stamped at the session open (Joseph) or at 00:00 UTC (OpenTern). |
-| `syminfo.*` | `Env`'s symbol fields (`SymbolInfo`: tickerid, description, mintick, currency, basecurrency, kind, min_qty, pointvalue, timezone, country, sector, industry). Other symbols' details come from `Host::symbol`. |
+| `syminfo.*` | `Env`'s symbol fields (`SymbolInfo`: tickerid, description, mintick, currency, basecurrency, kind, min_qty, pointvalue, timezone, country, sector, industry, and the flattened `SymbolDetails`: session, volumetype, root, isin, current_contract, expiration_date, employees, shareholders, shares outstanding, recommendations and target prices). Every field has a serde default; missing numbers read as `na`. `syminfo.root` is derived from futures tickers (`ES1!`, `ESZ2025` → `ES`) when the host leaves it empty. Other symbols' details come from `Host::symbol`. |
+| `chart.*` | `Env::with_chart(ChartInfo)`: background and foreground colours, `ChartType` (standard, heikinashi, renko, kagi, linebreak, pnf, range) and the visible range as optional bar open times; by default a dark standard chart whose visible range is the first to the last bar. |
+| `runtime.calculation.mode` | `Env::with_calculation_mode(CalculationMode::Chart \| Alert)`, chart by default. |
+| Ticker ids with modifiers | `ticker.new`, `ticker.modify` and `ticker.inherit` write `TickerId`s: a plain symbol, or `=` and JSON with `session`, `adjustment`, `backadjustment`, `settlement_as_close`, `currency` and a non-standard `chart`. `Host::bars` receives `TickerId::data_symbol()` (the symbol with its session and adjustment modifiers; the engine builds chart types and converts currencies itself) and reads it back with `TickerId::parse`; a host that has no modified series gets asked for the plain symbol. |
 | Exchange calendar | `Env::calendar`, a `SessionCalendar` (`session(day)`, `local_date(ts)`, `extended_phase(ts)`). With the default `market-core` feature, `ExchangeCalendarAdapter` wraps `joseph-market-core`'s XNYS, XTAI, XNSE and USBOND calendars; `None` trades around the clock. Other symbols' calendars come from `Host::calendar`. |
-| `request.security`, `request.security_lower_tf` | `Host::bars(symbol, timeframe)`, called synchronously while the script runs. `Script::requests()` lists the requests whose symbol and timeframe are constants, for prefetching; `Instance::wanted()` lists the series the host could not serve, for a second pass. The chart's own symbol at the same or a higher timeframe is built from the chart's bars. |
+| `request.security`, `request.security_lower_tf` | `Host::bars(symbol, timeframe)`, called synchronously while the script runs. `Script::requests()` lists the requests whose symbol and timeframe are constants, for prefetching; `Instance::wanted()` lists the series the host could not serve, for a second pass. The chart's own symbol at the same or a higher timeframe is built from the chart's bars. Heikin Ashi, Renko, Line Break, Kagi and Point & Figure bars are built from the standard ones (`natives/chart_bars.rs` documents the algorithms and their differences from TradingView). With `currency =`, open, high, low and close are converted at `Host::currency_rate` per bar (volume is not). |
 | Libraries | `Host::library(&LibraryPath)` by `publisher/name/version`. The bundled TradingView libraries resolve first. |
 | Limits | `Env::limits` (`Limits`): loop iterations per bar (5,000,000), a per-bar time budget (500 ms, as TradingView; `None` on targets without a clock), log and alert caps, and the default `max_bars_back` (5,000). |
-| Currency rates | `Host::currency_rate(from, to, time)`: units of `to` per unit of `from` for the bar that opens at `time`, as TradingView takes it (the previous daily close of the pair). Strategies whose `currency` differs from `syminfo.currency` need it on every bar; `request.currency_rate` reads it too. `MemoryHost::set_currency_rates` keeps step series (the inverse pair is derived). |
+| Currency rates | `Host::currency_rate(from, to, time)`: units of `to` per unit of `from` for the bar that opens at `time`, as TradingView takes it (the previous daily close of the pair). Strategies whose `currency` differs from `syminfo.currency` need it on every bar; `request.currency_rate` and `request.security*(currency = …)` read it too (the engine asks for the inverse pair when one is missing). `MemoryHost::set_currency_rates` keeps step series and `set_currency_rate` one fixed rate. |
+| Declaration | `Meta::declaration` (`Declaration`): `scale`, `explicit_plot_zorder`, `behind_chart`, `calc_bars_count`, `max_bars_back` and `dynamic_requests`. |
+| Alerts | `alert()` frequencies apply on realtime bars: `alert.freq_all` on every run, `alert.freq_once_per_bar` on the first run that calls it (remembered across the bar's ticks), `alert.freq_once_per_bar_close` on the closing run. Historical bars report every call; a host delivers the realtime ones. |
 | Bar-magnifier bars | `Host::bars(tickerid, lower)`, the same `request` feed `request.security_lower_tf` reads, at the lower timeframe `Script::magnifier_request(chart_tf)` names (10 minutes for 1h, 30 for 4h, 60 for 1D, 1D for 1W, …). Prefetch it for strategies with `use_bar_magnifier`. |
 | Strategy properties | `Script::strategy_props()` holds the `strategy(...)` arguments (presentation ones such as `scale`, `explicit_plot_zorder`, `behind_chart` and `calc_bars_count` included, for the host); `Script::with_props` applies a Properties dialog's overrides. |
 
@@ -318,6 +323,7 @@ changes it as follows:
 | OpenTern (study) | 683 | 181 | 37 | 901 |
 | joseph-pine, wave 1 | 633 | 149 | 119 | 901 |
 | joseph-pine, wave 2 (strategies) | 773 | 91 | 37 | 901 |
+| joseph-pine, wave 2 (built-ins, checker) | 851 | 20 | 30 | 901 |
 
 The `strategy` namespace by kind:
 
@@ -330,7 +336,49 @@ The `strategy` namespace by kind:
 | joseph-pine, wave 2: constants | 14 | 0 | 0 | 14 |
 | joseph-pine, wave 2 | 96 | 0 | 0 | 96 |
 
-Wave 2 changes wave 1's counts as follows:
+Wave 2's built-ins and the type checker change the strategies row as
+follows:
+
+- **Types** (3, partial → implemented): `const`, `simple` and `series` are
+  checked as qualifiers (see the checker above).
+- **Language** (56 of 56 implemented): the `once` keyword and the eight
+  documentation annotations (`@description`, `@enum`, `@function`,
+  `@param`, `@returns`, `@variable`, `@type`, `@field`, kept by `docs.rs`
+  for hovers and library documentation) complete it.
+
+- **Missing → implemented** (7): `ticker.renko`, `ticker.linebreak`,
+  `ticker.kagi`, `ticker.pointfigure` (bars built in the engine);
+  `runtime.calculation.mode`, `runtime.calculation.mode.chart`,
+  `runtime.calculation.mode.alert`.
+- **Partial → implemented** (68): `str.match` (Java-style look-around and
+  back-references through `fancy-regex`); `array.sort`,
+  `array.sort_indices`, `array.binary_search`,
+  `array.binary_search_leftmost`, `array.binary_search_rightmost`,
+  `matrix.sort` (`sort_field`); 23 `syminfo.*` variables
+  (`current_contract`, `employees`, `expiration_date`, `isin`, the seven
+  `recommendations_*`, `root`, `session`, `shareholders`,
+  `shares_outstanding_float`, `shares_outstanding_total`, the six
+  `target_price_*`, `volumetype`); `session.isfirstbar_regular`,
+  `session.islastbar_regular`, `session.regular`, `session.extended`; the
+  11 `chart.*` variables; `ticker.new`, `ticker.modify`, `ticker.inherit`;
+  `time`, `time_close` (`timeframe_bars_back`, negative `bars_back`, the
+  form without a time zone); `alert` and the three `alert.freq_*`
+  constants; `indicator` (every parameter is kept); `display.pine_screener`
+  (a mask bit); `scale.left`, `scale.right`, `scale.none`; the three
+  `adjustment.*`, three `backadjustment.*` and three
+  `settlement_as_close.*` constants (carried in ticker ids).
+- **Still partial**: `request.security` and `request.security_lower_tf`
+  (`ignore_invalid_symbol`, `ignore_invalid_timeframe` and
+  `calc_bars_count` are accepted but an unknown symbol simply stays `na`);
+  `timeframe.isticks` (always false: `Timeframe` has no tick unit and
+  Joseph has no tick charts); `bid`, `ask` and the `dividends.future_*`
+  and `earnings.future_*` variables (they need data Joseph doesn't serve).
+- **`ta.pivothigh`/`ta.pivotlow` ties**: TradingView's reference and
+  manual don't state the tie rule; the engine keeps OpenTern's (strict on
+  the left, ties allowed on the right, so the first of two equal highs is
+  the pivot), and `tests/builtins_wave2.rs` pins it.
+
+Wave 2's strategies changed wave 1's counts as follows:
 
 - **Strategies** (82 items, missing → implemented): the 47 `strategy.*`
   functions (`entry`, `order`, `exit`, `close`, `close_all`, `cancel`,
@@ -395,14 +443,15 @@ Wave 1 changed the study's counts as follows:
   does. TradingView's rule for skipping the separate closing calculation
   after a fill on the last path point is not known yet (see the backtest
   oracles' README). Neither changes a trade.
-- **Missing built-ins (wave 2):** the `request.*` data functions, `ticker`
-  chart types, `runtime.calculation.mode`, footprints, `once`, and the
-  partial items above (`chart.*`, `syminfo` fundamentals,
-  `request.security(currency = …)`, `sort_field`, `timeframe_bars_back`).
+- **Missing built-ins:** the `request.*` data functions
+  (`request.financial`, `request.economic`, `request.dividends`,
+  `request.splits`, `request.earnings`, `request.quandl`, `request.seed`,
+  `request.footprint`), footprints (`footprint.*`, `volume_row.*`,
+  `aggressor*`), and the partial items above.
 - **Bindings and contracts:** the PyO3 binding, a compile API with
   `language: pine` in both Market services, the output contracts and the
-  Terminal painter, alert delivery honouring `alert()` frequencies, library
-  storage by owner, name and version.
+  Terminal painter, alert delivery of the realtime alerts the engine
+  reports, library storage by owner, name and version.
 
 ## Tests
 
@@ -410,6 +459,12 @@ Wave 1 changed the study's counts as follows:
 cargo +1.94.1 test -p joseph-pine
 ```
 
+- `tests/builtins_wave2.rs`: `chart.*`, `runtime.calculation.mode`,
+  currency rates and conversion, `sort_field`, `time()` offsets, the
+  `syminfo` details, regular-session bars, ticker ids with modifiers,
+  non-standard chart bars, the declaration and `display.pine_screener`,
+  `alert()` frequencies on ticks, Java-style `str.match` and the pivot tie
+  rule.
 - `tests/checker.rs`: valid v6 and v5 scripts covering every language
   feature, invalid scripts asserting each error's line, column and
   message, the warnings, and an ignored survey of a folder of scripts
