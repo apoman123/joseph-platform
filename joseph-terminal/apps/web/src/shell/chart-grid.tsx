@@ -199,7 +199,12 @@ export function ChartContextMenu({
         className="j-menu__item"
         data-testid="chart-menu-remove-indicators"
         disabled={studies === 0}
-        onClick={() => {
+        onClick={event => {
+          // The menu closes itself when a feature item (trade, alerts,
+          // drawings) is picked, but this item confirms in two steps and
+          // the first press must keep the menu open, so the click never
+          // reaches the menu's catch-all handler.
+          event.stopPropagation();
           // Asks once: the first press turns the item into a confirmation.
           if (!confirmStudies) {
             setConfirmStudies(true);
