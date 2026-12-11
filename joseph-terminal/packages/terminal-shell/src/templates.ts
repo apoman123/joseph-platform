@@ -6,13 +6,16 @@
 
 /**
  * @fileoverview Chart templates: named chart presentations (style, scale,
- * volume, studies with their inputs and colors, separators) that can be
- * applied to any chart. Templates never carry an instrument, so applying
- * one cannot move a chart to another venue. Schema v1 templates, which
- * held indicator layers, are migrated when loaded.
+ * volume, studies with their inputs and colors, separators and the chart
+ * settings with their per-theme colours) that can be applied to any chart.
+ * Templates never carry an instrument, so applying one cannot move a chart
+ * to another venue. Older templates are migrated when loaded: schema v1
+ * held indicator layers, schema v2 had no chart settings (applying one
+ * keeps the chart's settings).
  */
 
 import type {ChartState} from '@joseph/contracts';
+import {sanitizeChartSettings} from './chart-settings';
 import type {WorkspaceStorage} from './persistence';
 import {studiesFromLayers} from './study-migration';
 import {migrateStudyV2} from './study-style';
@@ -26,8 +29,8 @@ export const MAX_TEMPLATES = 50;
 
 /** Saved chart template. */
 export interface ChartTemplate {
-  /** Document version: 2 since templates hold studies. */
-  schema_version: 2;
+  /** Document version: 3 since templates hold chart settings. */
+  schema_version: 3;
   /** Unique id. */
   template_id: string;
   /** User-visible name, unique ignoring case. */
@@ -45,12 +48,16 @@ export interface ChartTemplate {
  *     comparisons, feed mode, link group or viewport.
  */
 export function presentationOf(chart: ChartState): ChartPresentation {
+  const settings = sanitizeChartSettings(chart.settings);
   return {
     chart_type: chart.chart_type,
     price_scale: chart.price_scale,
     show_volume: chart.show_volume,
     studies: structuredClone(chart.studies),
     session_separators: chart.session_separators === true,
+    // A chart at its defaults saves empty settings, so applying the
+    // template also returns the other chart to its defaults.
+    settings: settings ? structuredClone(settings) : {},
   };
 }
 
@@ -73,7 +80,7 @@ export function createTemplate(
   const trimmed = name.trim().slice(0, 60);
   if (!trimmed) throw new Error('Give the template a name');
   return {
-    schema_version: 2,
+    schema_version: 3,
     template_id: id,
     name: trimmed,
     created_at_ms: nowMs,
@@ -82,26 +89,38 @@ export function createTemplate(
 }
 
 /**
- * Migrates a schema v1 template (indicator layers) to schema v2 (studies)
- * and completes the style of studies saved before workspace schema v3
- * (`migrateStudyV2`); other values are returned unchanged.
+ * Migrates a template to schema v3: v1 indicator layers become studies,
+ * studies saved before workspace schema v3 get their style
+ * (`migrateStudyV2`), and stored chart settings are cleaned (invalid values
+ * dropped). v1 and v2 templates hold no settings, so applying them keeps
+ * the chart's settings. Other values are returned unchanged.
  * @param value Candidate, usually from storage.
- * @return The v2 candidate.
+ * @return The v3 candidate.
  */
 export function migrateTemplate(value: unknown): unknown {
   if (!value || typeof value !== 'object') return value;
   const t = value as {schema_version?: unknown; presentation?: unknown};
-  if (t.schema_version !== 1 && t.schema_version !== 2) return value;
+  if (
+    t.schema_version !== 1 &&
+    t.schema_version !== 2 &&
+    t.schema_version !== 3
+  ) {
+    return value;
+  }
   const presentation = (t.presentation ?? {}) as Record<string, unknown>;
-  const {indicator_layers: layers, ...rest} = presentation;
+  const {indicator_layers: layers, settings, ...rest} = presentation;
   const studies =
     t.schema_version === 1 ? studiesFromLayers(layers) : presentation.studies;
+  const kept = t.schema_version === 1 ? rest : {...rest};
   return {
     ...t,
-    schema_version: 2,
+    schema_version: 3,
     presentation: {
-      ...(t.schema_version === 1 ? rest : presentation),
+      ...kept,
       studies: Array.isArray(studies) ? studies.map(migrateStudyV2) : studies,
+      ...(t.schema_version === 3 && settings !== undefined
+        ? {settings: sanitizeChartSettings(settings) ?? {}}
+        : {}),
     },
   };
 }
@@ -117,7 +136,7 @@ export function isChartTemplate(value: unknown): value is ChartTemplate {
   const t = value as Partial<ChartTemplate>;
   const p = t.presentation as Partial<ChartPresentation> | undefined;
   return (
-    t.schema_version === 2 &&
+    t.schema_version === 3 &&
     typeof t.template_id === 'string' &&
     typeof t.name === 'string' &&
     typeof t.created_at_ms === 'number' &&

@@ -45,8 +45,10 @@ export function useExecutionMarks(
   const panelMarks = useStore(strategyView(runtime).panelMarks);
   const {chart_id: chartId, instrument_id: instrumentId, timeframe} = chart;
   const studies = chart.studies;
+  // Chart settings → Events → Strategy executions.
+  const shownMarks = chart.settings?.events?.executions !== false;
   useEffect(() => {
-    if (!port) return;
+    if (!port || !shownMarks) return;
     const disposers: Array<() => void> = [];
     const matches = (result: {instrument_id: string; tf: string}) =>
       result.instrument_id === instrumentId && result.tf === timeframe;
@@ -89,6 +91,7 @@ export function useExecutionMarks(
     };
   }, [
     port,
+    shownMarks,
     chartId,
     instrumentId,
     timeframe,

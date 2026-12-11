@@ -50,6 +50,7 @@ import {DetachedBanner} from './detached';
 import {DrawingToolbar} from './drawing-toolbar';
 import {Heatmap} from './heatmap/heatmap-view';
 import {IndicatorSettingsDialog} from './indicator-settings-dialog';
+import {ChartSettingsDialog} from './chart-settings-dialog';
 import {IntervalPrompt} from './interval-prompt';
 import {KeyboardShortcutsDialog} from './keyboard-shortcuts';
 import {ids} from './ids';
@@ -246,6 +247,7 @@ export function TerminalApp(): ReactElement {
         <StatusBar />
         <CommandPalette />
         <IndicatorSettingsDialog />
+        <ChartSettingsDialog />
         <IntervalPrompt />
         <KeyboardShortcutsDialog />
         <Toasts />

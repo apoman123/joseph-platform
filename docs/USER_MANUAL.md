@@ -109,10 +109,45 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 ## Charts
 
 - **Instrument:** click the symbol. Tabs: *All*, *Crypto*, *FX, commodities & RWA*, *Taiwan stocks*, *US stocks*, *India stocks* (NSE, served by the Rust Market with Yahoo's delayed data), *Bonds & rates*. Search by symbol (`BTC`, `2330`) or name (`台積電`). Each result is one venue's contract: `binance:perp:BTCUSDT` and `hyperliquid:perp:BTC` differ. *Delayed 15 min*: the deployment gets delayed data. *No API key*: the data source (Alpaca for US stocks) is not configured, so charts stay empty.
-- **Style and scale:** candles, bars, line, area, Heikin Ashi (display only, never used for signals); linear, logarithmic, percent. Hover over the right price scale and scroll to zoom prices vertically.
-- **Compare** up to 3 instruments on a left percentage axis.
+- **Style and scale:** candles, bars, line, area, Heikin Ashi (display only, never used for signals); linear, logarithmic, percent, indexed to 100. Hover over the price scale and scroll to zoom prices vertically. See [Price scale](#price-scale).
+- **Compare** up to 3 instruments on their own percentage axis, or merge them into the main scale.
 - **Bar replay:** click *Bar replay*, then a bar (or *Start 100 bars back*); step or play at 1–10 bars/s. Later bars are hidden, studies show values up to the cursor bar and trading from that chart is off. *Back to live* ends it.
 - **Screenshot:** PNG with instrument, venue, timeframe, data badge and UTC time.
+
+### Price scale
+
+- **Toggles** at the bottom of the price scale: *auto* (fit the bars in view; dragging the scale turns it off, double-clicking turns it on), *log* and *%*. Percent and indexed-to-100 scales always fit the data.
+- **Right-click the price scale** for its menu: *Auto*, *Lock price to bar ratio* (zooming time keeps the price span per bar), *Scale price chart only* (autoscale ignores indicators on the price pane), *Invert scale*, the modes (*Regular*, *Percent*, *Indexed to 100*, *Logarithmic*), *Move scale to left/right*, *Merge all scales into one* (compared symbols share the main scale in percent) and the labels: last price label and line, previous close, high and low in view, bid and ask (where the venue reports them; hidden in replay), countdown to bar close (under the last price label) and indicator values. *Scale settings…* opens [Chart settings](#chart-settings) on *Scales and lines*.
+- Every toggle is saved with the chart and survives a reload. **Alt U** toggles auto; *Invert the price scale*, *Lock the price to bar ratio* and *Toggle the indexed-to-100 price scale* are in the command palette.
+
+### Chart settings
+
+Open with the gear in the top bar, *Settings…* in the chart's right-click menu, or ⌘K → *Chart settings*. Changes show at once; **OK** keeps them, **Cancel** (or Esc) restores what you opened with.
+
+| Tab | Settings |
+|---|---|
+| Symbol | Candle body, border and wick (on/off, rising and falling colours); colour bars on the previous close; line and area colour and width; precision (default from the tick size, or 0–10 decimals); time zone; large numbers for the chart's market |
+| Status line | Title, OHLC, bar change, volume, indicator titles, inputs and values |
+| Scales and lines | Price scale behaviour and placement, the price-scale labels, vertical and horizontal grid, crosshair colour and style, symbol watermark, scale text and line colours and text size |
+| Canvas | Solid or gradient background, top and bottom margins (% of the pane), right margin (bars) |
+| Trading | Position and order lines on the chart; trading features add their own options here |
+| Events | Session breaks, strategy execution marks |
+
+- **Colours are kept per theme:** a colour set in the night theme leaves the daylight theme's colours alone, and switching back restores them. The ↺ next to a colour returns it to the theme's.
+- **Template…** in the footer: *Save as my defaults* (new chart tabs open with them, per browser), *Apply my defaults*, *Reset to factory defaults*. **Apply to all charts** gives every chart of every workspace the same settings.
+- **Chart templates** (top bar) save these settings with the style, scale, volume and indicators. Templates saved before chart settings existed still load and leave a chart's settings as they are.
+
+### Time zone and large numbers
+
+- **Time zone:** click the clock at the right of the status bar, or *Chart settings → Symbol → Time zone*: *Exchange* (exchange time for stocks and yields, UTC for crypto), *UTC*, *Local* (this browser's) or a city. The clock shows the active chart's zone; intraday time axes and the crosshair label follow it, while daily and longer bars keep their exchange date.
+- **Large numbers** per market: thousands and millions, or lakhs and crores (India stocks default to lakhs and crores, grouped `1,23,45,678`). Set it in *Chart settings → Symbol*; it applies to the status line and data window volumes of every chart of that market.
+
+### Chart menus and legend
+
+- **Right-click the chart:** *Reset chart view* (fit the bars, auto scale on), *Copy price*, *Draw a horizontal line*, feature items (trade at price…), *Remove drawings* (unlocked drawings of the symbol, one undo step), *Remove indicators* (press twice to confirm), *Settings…*, *Open in new window*.
+- **Legend** (indicators at the top left): ⌃ folds the rows, remembered per chart. Beyond six indicators the rest fold into *N more* (names on hover; click opens the object tree). Each row's ⋯ menu moves the indicator up or down or opens the object tree.
+- **Object tree** (side panel, ⌘K → *Open the object tree*): the active chart's indicators (order, show or hide, settings, remove) above its drawings.
+- **Pane heights:** drag the separators between the price, volume and indicator panes; the heights are saved per chart while the same panes show.
 
 ### Timeframes
 
