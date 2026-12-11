@@ -94,7 +94,7 @@ fn test_sdk_strategies_share_the_broker_and_report() {
     assert!(report["all"].is_object(), "{python}");
     assert_eq!(report["properties"]["props"]["pyramiding"], 2, "{report}");
     assert_eq!(
-        report["properties"]["props"]["default_qty_type"], "percent_of_equity",
+        report["properties"]["props"]["qty_type"], "percent_of_equity",
         "{report}"
     );
     assert_eq!(
