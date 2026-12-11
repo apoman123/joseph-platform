@@ -94,7 +94,14 @@ export const MAX_STUDIES = 40;
 export type StudyPatch = Partial<
   Pick<
     StudyState,
-    'visible' | 'inputs' | 'colors' | 'style' | 'version' | 'name' | 'script_id'
+    | 'visible'
+    | 'inputs'
+    | 'colors'
+    | 'style'
+    | 'version'
+    | 'name'
+    | 'script_id'
+    | 'strategy'
   >
 >;
 
@@ -225,8 +232,8 @@ export type WorkspaceAction =
     }
   | {
       /**
-       * Changes a study's visibility, inputs, colors, style, version, name
-       * or script (alias rewrites keep the study id).
+       * Changes a study's visibility, inputs, colors, style, version, name,
+       * script (alias rewrites keep the study id) or strategy settings.
        */
       type: 'updateStudy';
       chartId: string;

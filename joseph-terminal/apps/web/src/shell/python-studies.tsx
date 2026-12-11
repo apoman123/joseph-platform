@@ -16,20 +16,34 @@
  */
 
 'use client';
-import type {ChartPort, StudyPoint} from '@joseph/chart-core';
+import type {CanvasLayer, ChartPort, StudyPoint} from '@joseph/chart-core';
 import type {
   CatalogScript,
   ChartState,
   ScriptBatchRun,
+  ScriptDiagnostic,
   ScriptResult,
 } from '@joseph/contracts';
 import {shownOnInterval, type StudyState} from '@joseph/terminal-shell';
-import {Braces, Eye, EyeOff, Settings2, X} from 'lucide-react';
+import {Braces, CircleAlert, Eye, EyeOff, Settings2, X} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import type {TerminalRuntime} from '../composition/runtime';
-import {pythonCanvas} from './python-painter';
+import {
+  hasBackground,
+  hasForcedOutputs,
+  pythonCanvas,
+  type ScriptHit,
+} from './python-painter';
+import {drawsPlot} from './script-plots';
+import {scriptHits} from './script-tooltip';
+import {PINE_LOGS_PANEL} from './pine-logs';
+import {isRuntimeError, studyIssues, type StudyIssue} from './study-issues';
 import {editPython, pythonState} from './python-state';
 import {useStore} from './react-bindings';
+import {
+  runFieldsOf,
+  type StrategyRunFields,
+} from '../features/strategy/strategy-properties';
 import {ScriptDialog} from './script-dialog';
 import {useRuntime} from './runtime-context';
 import styles from './script-ui.module.css';
@@ -78,7 +92,10 @@ const PRICE_FIELDS = [
 type RunRow = Pick<
   StudyState,
   'study_id' | 'script_id' | 'version' | 'kind' | 'name' | 'inputs'
->;
+> & {
+  /** A strategy study's Strategy Properties and backtest range. */
+  run?: StrategyRunFields;
+};
 
 /**
  * Returns the results-store key of a study.
@@ -121,26 +138,43 @@ export function resultAsOf(
 }
 
 /**
- * Finds the plot a study pane draws natively: the first drawn histogram.
+ * Finds the plot a study pane draws natively: the first drawn histogram of
+ * a Python study (Pine plots keep their own colors, so the canvas paints
+ * them all).
  * @param result Script result.
  * @return Plot name, or null when every plot is painted on the canvas.
  */
 function nativePlot(result: ScriptResult): string | null {
-  const plot = result.plots.find(item => {
-    const style = result.plot_styles?.[item.name] ?? {};
-    return style.display !== 'data_window' && style.hidden !== true;
-  });
+  const plot = result.plots.find(item =>
+    drawsPlot(result.plot_styles?.[item.name] ?? {})
+  );
   if (!plot) return null;
-  const style = result.plot_styles?.[plot.name]?.style;
-  return style === 'histogram' || style === 'columns' ? plot.name : null;
+  const style = result.plot_styles?.[plot.name] ?? {};
+  if (typeof style.pine_style === 'string') return null;
+  return style.style === 'histogram' || style.style === 'columns'
+    ? plot.name
+    : null;
 }
 
+/** Visual kinds whose prices bound a study pane's value range. */
+const RANGE_KINDS = new Set([
+  'hline',
+  'line',
+  'box',
+  'label',
+  'polyline',
+  'candle',
+  'bar',
+]);
+
 /**
- * Computes the value range of a study pane from its drawn plots and levels.
+ * Computes the value range of a study pane from its drawn plots, levels,
+ * candles and drawings (not from outputs it puts on the price pane, nor
+ * from shapes, which sit at the chart's bar prices).
  * @param result Script result.
  * @return Finite bounds, widened when flat.
  */
-function paneRange(result: ScriptResult): {min: number; max: number} {
+export function paneRange(result: ScriptResult): {min: number; max: number} {
   let min = Infinity;
   let max = -Infinity;
   const add = (value: unknown) => {
@@ -150,8 +184,8 @@ function paneRange(result: ScriptResult): {min: number; max: number} {
     }
   };
   for (const plot of result.plots) {
-    const style = result.plot_styles?.[plot.name];
-    if (style?.display === 'data_window' || style?.hidden === true) continue;
+    const style = result.plot_styles?.[plot.name] ?? {};
+    if (!drawsPlot(style) || style.force_overlay === true) continue;
     for (const point of plot.points) {
       add(point.value);
     }
@@ -160,12 +194,54 @@ function paneRange(result: ScriptResult): {min: number; max: number} {
     ...(result.visuals ?? []),
     ...(result.bar_visuals ?? []),
   ]) {
+    if (!RANGE_KINDS.has(visual.kind) || visual.data.force_overlay === true) {
+      continue;
+    }
+    if (visual.kind === 'hline' && visual.data.hidden === true) continue;
     for (const field of PRICE_FIELDS) {
       add(visual.data[field]);
+    }
+    if (visual.kind === 'polyline' && Array.isArray(visual.data.points)) {
+      for (const point of visual.data.points as unknown[]) {
+        if (Array.isArray(point)) add(point[1]);
+      }
     }
   }
   if (min === Infinity) return {min: 0, max: 1};
   return min === max ? {min: min - 1, max: max + 1} : {min, max};
+}
+
+/** What one study put on a chart. */
+export interface StudyDrawing {
+  /** Canvas layers by id, with their disposers. */
+  layers: Map<string, () => void>;
+  /** Study pane id, or null for a study on the price pane. */
+  pane: string | null;
+}
+
+/**
+ * Removes what a study put on a chart and its next drawing does not
+ * replace. Layers and panes keep their ids, so a repaint replaces them in
+ * place: no flicker, and the pane keeps its size.
+ * @param port Chart.
+ * @param previous The study's earlier drawing.
+ * @param next Its new drawing, or null to remove everything.
+ */
+export function retire(
+  port: ChartPort,
+  previous: StudyDrawing | undefined,
+  next: StudyDrawing | null
+): void {
+  if (!previous) return;
+  for (const [layerId, dispose] of previous.layers) {
+    if (!next?.layers.has(layerId)) {
+      dispose();
+      scriptHits(port).delete(layerId);
+    }
+  }
+  if (previous.pane && previous.pane !== next?.pane) {
+    port.removeStudyPane(previous.pane);
+  }
 }
 
 /**
@@ -175,30 +251,50 @@ function paneRange(result: ScriptResult): {min: number; max: number} {
  * @param title Pane title.
  * @param raw Result as of the replay cursor.
  * @param study The study, whose colors and style apply.
- * @return Disposer removing what was added.
+ * @return What was added; layers keep their ids between repaints.
  */
-function renderStudy(
+export function renderStudy(
   port: ChartPort,
   id: string,
   title: string,
   raw: ScriptResult,
   study: Pick<StudyState, 'colors' | 'style'>
-): () => void {
+): StudyDrawing {
   const result = styledResult(raw, study);
   const colors = study.colors as Record<string, string>;
   const labels = {
     show: study.style.scale_labels,
     precision: study.style.precision,
   };
+  const hits = scriptHits(port);
+  const layers = new Map<string, () => void>();
+  const add = (layer: CanvasLayer) =>
+    void layers.set(layer.id, port.addCanvasLayer(layer));
+  const report = (layerId: string) => (found: readonly ScriptHit[]) =>
+    void hits.set(layerId, found);
+  const background = hasBackground(result);
   if (result.overlay) {
-    return port.addCanvasLayer(pythonCanvas(id, result, colors, null, labels));
+    add(
+      pythonCanvas(id, result, colors, null, labels, {
+        background: false,
+        onHits: report(id),
+      })
+    );
+    if (background) {
+      add(
+        pythonCanvas(`${id}:bg`, result, colors, null, labels, {
+          background: true,
+        })
+      );
+    }
+    return {layers, pane: null};
   }
   const native = nativePlot(result);
   const first =
     result.plots.find(plot => plot.name === native) ??
     result.plots.find(plot => {
-      const style = result.plot_styles?.[plot.name];
-      return style?.display !== 'data_window' && style?.hidden !== true;
+      const style = result.plot_styles?.[plot.name] ?? {};
+      return drawsPlot(style) && style.force_overlay !== true;
     });
   const points: StudyPoint[] = (first?.points ?? []).flatMap(point =>
     point.value === null
@@ -216,6 +312,7 @@ function renderStudy(
           },
         ]
   );
+  const precision = study.style.precision ?? result.pine?.precision ?? null;
   port.setStudyPane({
     id,
     title,
@@ -223,24 +320,47 @@ function renderStudy(
     points,
     caption: result.data_source,
     range: paneRange(result),
-    ...(study.style.precision !== null
-      ? {precision: study.style.precision}
+    ...(precision !== null ? {precision} : {}),
+    canvas: pythonCanvas(id, result, colors, native, labels, {
+      part: 'pane',
+      background: false,
+    }),
+    ...(background
+      ? {
+          background: pythonCanvas(`${id}:bg`, result, colors, null, labels, {
+            part: 'pane',
+            background: true,
+          }),
+        }
       : {}),
-    canvas: pythonCanvas(id, result, colors, native, labels),
   });
-  const extra = result.fills.length
-    ? port.addCanvasLayer(
-        pythonCanvas(
-          `${id}:fills`,
-          {...result, overlay: true, plots: [], visuals: [], bar_visuals: []},
-          colors
-        )
+  if (hasForcedOutputs(result)) {
+    add(
+      pythonCanvas(`${id}:forced`, result, colors, null, labels, {
+        part: 'forced',
+        background: false,
+        onHits: report(`${id}:forced`),
+      })
+    );
+    if (background) {
+      add(
+        pythonCanvas(`${id}:forced:bg`, result, colors, null, labels, {
+          part: 'forced',
+          background: true,
+        })
+      );
+    }
+  }
+  if (result.fills.length) {
+    add(
+      pythonCanvas(
+        `${id}:fills`,
+        {...result, overlay: true, plots: [], visuals: [], bar_visuals: []},
+        colors
       )
-    : () => undefined;
-  return () => {
-    extra();
-    port.removeStudyPane(id);
-  };
+    );
+  }
+  return {layers, pane: id};
 }
 
 /**
@@ -269,7 +389,7 @@ export function useStudyRuns(
   const state = pythonState(runtime);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [liveTick, setLiveTick] = useState(0);
-  const drawn = useRef(new Map<string, () => void>());
+  const drawn = useRef(new Map<string, StudyDrawing>());
   const pending = useRef<Promise<void[]> | null>(null);
   const {chart_id: chartId, instrument_id: instrumentId, timeframe} = chart;
   // Studies hidden on this interval are neither run nor drawn.
@@ -282,6 +402,7 @@ export function useStudyRuns(
       kind: study.kind,
       name: study.name,
       inputs: study.inputs,
+      ...(study.kind === 'strategy' ? {run: runFieldsOf(study.strategy)} : {}),
     }));
   // Runs depend on what is computed; styles only repaint the last result.
   const fingerprint = JSON.stringify(rows);
@@ -323,21 +444,19 @@ export function useStudyRuns(
   useEffect(() => {
     if (!port) return;
     const results = state.results.get();
-    for (const [studyId, dispose] of drawn.current) {
+    for (const [studyId, previous] of drawn.current) {
       const study = latest.current.get(studyId);
       const result = results[studyKey(chartId, studyId)];
       if (!study || !result) continue;
-      dispose();
-      drawn.current.set(
-        studyId,
-        renderStudy(
-          port,
-          `study:${chartId}:${studyId}`,
-          study.name,
-          resultAsOf(result, atMs),
-          study
-        )
+      const next = renderStudy(
+        port,
+        `study:${chartId}:${studyId}`,
+        study.name,
+        resultAsOf(result, atMs),
+        study
       );
+      retire(port, previous, next);
+      drawn.current.set(studyId, next);
     }
     port.invalidate();
   }, [look, port, chartId, state, atMs]);
@@ -346,9 +465,9 @@ export function useStudyRuns(
     const wanted = new Set(
       (JSON.parse(fingerprint) as RunRow[]).map(row => row.study_id)
     );
-    for (const [id, dispose] of drawn.current) {
+    for (const [id, previous] of drawn.current) {
       if (!wanted.has(id)) {
-        dispose();
+        if (port) retire(port, previous, null);
         drawn.current.delete(id);
       }
     }
@@ -356,8 +475,8 @@ export function useStudyRuns(
   }, [port, fingerprint]);
   useEffect(
     () => () => {
-      for (const dispose of drawn.current.values()) {
-        dispose();
+      for (const previous of drawn.current.values()) {
+        if (port) retire(port, previous, null);
       }
       drawn.current.clear();
     },
@@ -384,28 +503,56 @@ export function useStudyRuns(
       const group = studies.filter(
         row => (row.kind === 'indicator') === includeOpen
       );
-      for (let start = 0; start < group.length; start += BATCH_SIZE) {
-        groups.push(group.slice(start, start + BATCH_SIZE));
+      // A batch shares its strategy properties and range, so strategies
+      // with different ones run in separate batches.
+      const keys = new Set(group.map(row => JSON.stringify(row.run ?? {})));
+      for (const key of keys) {
+        const same = group.filter(row => JSON.stringify(row.run ?? {}) === key);
+        for (let start = 0; start < same.length; start += BATCH_SIZE) {
+          groups.push(same.slice(start, start + BATCH_SIZE));
+        }
       }
     }
+    const issues = studyIssues(runtime);
+    const fail = (
+      row: RunRow,
+      message: string,
+      diagnostics: readonly ScriptDiagnostic[]
+    ) =>
+      void issues.update(all => ({
+        ...all,
+        [studyKey(chartId, row.study_id)]: {
+          chartId,
+          studyId: row.study_id,
+          message,
+          diagnostics,
+          atMs: Date.now(),
+        },
+      }));
     const apply = (row: RunRow, result: ScriptResult) => {
       state.results.update(all => ({
         ...all,
         [studyKey(chartId, row.study_id)]: result,
       }));
+      if (issues.get()[studyKey(chartId, row.study_id)]) {
+        issues.update(all => {
+          const {[studyKey(chartId, row.study_id)]: _fixed, ...rest} = all;
+          return rest;
+        });
+      }
       const study = latest.current.get(row.study_id);
       if (!study) return;
-      drawn.current.get(row.study_id)?.();
-      drawn.current.set(
-        row.study_id,
-        renderStudy(
-          port,
-          `study:${chartId}:${row.study_id}`,
-          study.name,
-          resultAsOf(result, atMs),
-          study
-        )
+      // The new drawing replaces the old one in place before the next
+      // frame, so a streamed forming bar repaints without flicker.
+      const next = renderStudy(
+        port,
+        `study:${chartId}:${row.study_id}`,
+        study.name,
+        resultAsOf(result, atMs),
+        study
       );
+      retire(port, drawn.current.get(row.study_id), next);
+      drawn.current.set(row.study_id, next);
     };
     const run = async (group: RunRow[]) => {
       const body: ScriptBatchRun = {
@@ -414,6 +561,7 @@ export function useStudyRuns(
         limit,
         include_open: group[0]?.kind === 'indicator',
         ...(windowFrom !== undefined ? {window_from_ms: windowFrom} : {}),
+        ...(group[0]?.run ?? {}),
         // Groups hold at most BATCH_SIZE studies, the contract's bound.
         runs: group.map(row => ({
           script_id: row.script_id,
@@ -431,7 +579,11 @@ export function useStudyRuns(
         completed.add(index);
         try {
           if (entry.result) apply(row, entry.result);
-          else failures[row.study_id] = entry.error ?? 'Study failed';
+          else {
+            const message = entry.error ?? 'Study failed';
+            failures[row.study_id] = message;
+            fail(row, message, entry.diagnostics ?? []);
+          }
         } catch (failure) {
           failures[row.study_id] =
             failure instanceof Error ? failure.message : 'Study failed';
@@ -492,6 +644,55 @@ export function useStudyRuns(
 }
 
 /**
+ * Shows why a study failed under its legend row. A script runtime error
+ * (Pine `runtime.error()` or a failed built-in) is marked as such, with
+ * its source line and a button opening the Pine Logs panel.
+ * @param props Study name, error text, the recorded failure, a test id and
+ *     the action opening the logs.
+ * @return Alert row.
+ */
+function LegendError({
+  name,
+  error,
+  issue,
+  testId,
+  onLogs,
+}: {
+  name: string;
+  error: string;
+  issue: StudyIssue | undefined;
+  testId: string;
+  onLogs: () => void;
+}): ReactElement {
+  const runtimeError = issue !== undefined && isRuntimeError(issue);
+  const where = issue?.diagnostics.find(item => item.line > 0);
+  return (
+    <div
+      className={`${styles.legendRow} ${styles.legendError}`}
+      role="alert"
+      data-testid={testId}
+      data-runtime-error={runtimeError}
+    >
+      <span>
+        <CircleAlert size={13} aria-hidden="true" />{' '}
+        {runtimeError
+          ? `${name}: runtime error${where ? ` at line ${where.line}` : ''}: ${where?.message ?? error}`
+          : `${name}: ${error}`}
+      </span>
+      {runtimeError && (
+        <button
+          type="button"
+          className="j-btn j-btn--ghost j-btn--sm"
+          onClick={onLogs}
+        >
+          Logs
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
  * Summarizes a study's non-style inputs like TradingView's legend.
  * @param study Chart study.
  * @param entry Catalog entry, when the study runs a catalog script.
@@ -543,6 +744,7 @@ export function StudyLegend({
   const runtime = useRuntime();
   const catalog = useStudyCatalog();
   const results = useStore(pythonState(runtime).results);
+  const issues = useStore(studyIssues(runtime));
   const drawingTool = useStore(runtime.drawing.activeTool);
   const [source, setSource] = useState<{name: string; text: string} | null>(
     null
@@ -695,9 +897,18 @@ export function StudyLegend({
                 </button>
               </div>
               {error && study.visible && (
-                <div className={styles.legendRow} role="alert">
-                  {name}: {error}
-                </div>
+                <LegendError
+                  name={name}
+                  error={error}
+                  issue={issues[studyKey(chartId, study.study_id)]}
+                  testId={`legend-error-${study.study_id}`}
+                  onLogs={() =>
+                    void runtime.commands.execute('shell.showPanel', {
+                      slot: 'bottom-panel',
+                      id: PINE_LOGS_PANEL,
+                    })
+                  }
+                />
               )}
             </div>
           );

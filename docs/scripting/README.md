@@ -98,9 +98,11 @@ Scripts developed elsewhere, such as in your own repository, can be imported
 without writing them into the editor or installing a plugin package:
 
 1. Open **Indicators** on the chart toolbar and choose **Import**.
-2. Choose **Choose files…** to pick `.py` files, or **Choose folder…** to pick
-   a whole folder (a repository, or the part of it holding the scripts and
-   the packages they import).
+2. Choose **Choose files…** to pick `.py` and `.pine` files, or **Choose
+   folder…** to pick a whole folder (a repository, or the part of it holding
+   the scripts and the packages they import). Dropping files on the dialog
+   works too, and the script editor's **Import .pine** button and drop zone
+   take `.pine` files.
 3. The dialog lists each script it found: **created**, **updated** (a new
    version), **unchanged** or **failed**, with the reason. Imported scripts
    appear under **My scripts** with an *Imported* tag. Indicators,
@@ -137,7 +139,13 @@ What the import does:
   Its name, pane, default inputs and requests are read-only there: they are
   read from the class again on every save, so edit `TITLE`, `INPUTS` and the
   other declarations in the source.
-- The import needs the isolated runtime (`JOSEPH_SCRIPT_RUNTIME=docker`).
+- **Pine files** (`.pine`) become Pine scripts: the role comes from the
+  declaration and the id from the file name (a library's from its title).
+  Libraries are saved first. The terminal leaves out a second file for the
+  same id and asks before a file adds a version to one of your scripts
+  ([Pine scripts](PINE_SCRIPTS.md#in-the-terminal)).
+- Python files need the isolated runtime (`JOSEPH_SCRIPT_RUNTIME=docker`);
+  without it the terminal leaves them out and imports the Pine files.
   The terminal leaves out hidden folders, virtual environments,
   `__pycache__`, `node_modules`, `build`, `dist` and test folders and files.
 

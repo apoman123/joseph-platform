@@ -9,8 +9,11 @@
  * indicator scripts and the user's own scripts, with search, catalog
  * categories and a starred collection. Adding a script appends a study to
  * the chart; the chart's studies are listed under Chart options. Import
- * saves the script files of a chosen folder or file selection as the user's
- * own scripts.
+ * saves the script files of a chosen folder or file selection, or of files
+ * dropped on the dialog, as the user's own scripts: `.py` scripts with the
+ * helper packages they import, and `.pine` scripts and libraries
+ * (libraries first; files that would add a version to an existing script
+ * only when the user agrees).
  */
 
 'use client';
@@ -38,7 +41,13 @@ import {LayersMenu} from './layers-menu';
 import {attachPython, editPython, pythonState} from './python-state';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
-import {readImportSelection, type SkippedFile} from './script-import';
+import {
+  confirmCollisions,
+  prepareImport,
+  pythonImportRefusal,
+  readImportSelection,
+  type SkippedFile,
+} from './script-import';
 import {
   catalogStudy,
   groupByCategory,
@@ -146,12 +155,10 @@ function IndicatorLibrary({
   const python = pythonState(runtime);
   const owned = useStore(python.catalog);
   useEffect(() => {
-    if (!runtime.config.demo) {
-      void python.client.list().then(
-        value => void python.catalog.set(value),
-        failure => void runtime.notifier.notify(String(failure), 'error')
-      );
-    }
+    void python.client.list().then(
+      value => void python.catalog.set(value),
+      failure => void runtime.notifier.notify(String(failure), 'error')
+    );
   }, [runtime, python]);
   const chart =
     workspace.charts.find(item => item.chart_id === requestedChart.chart_id) ??
@@ -243,24 +250,38 @@ function IndicatorLibrary({
     setSection('');
     setQuery('');
   };
-  const importBlocked = runtime.config.demo
-    ? 'Import needs the market engine; DEMO mode cannot save scripts'
-    : owned?.runtime_enabled === false
-      ? 'Import needs the isolated Python runtime enabled on the market engine'
-      : null;
+  // Pine files need no runtime; Python files are left out without it.
+  const pythonRefused =
+    owned?.runtime_enabled === true
+      ? null
+      : pythonImportRefusal(runtime.config.demo);
   const importSelection = async (list: FileList | null) => {
     setImportMenu(false);
     if (!list || list.length === 0) return;
     setImporting(true);
     try {
       const selection = await readImportSelection(list);
+      const existing = owned?.scripts ?? (await python.client.list()).scripts;
+      const prepared = prepareImport(
+        selection,
+        existing,
+        pythonRefused,
+        confirmCollisions
+      );
+      const [first, ...rest] = prepared.files;
+      if (!first) {
+        setReport({scripts: [], skipped: prepared.skipped});
+        selectCategory('scripts');
+        runtime.notifier.notify('Nothing to import', 'warning');
+        return;
+      }
       const result = await python.client.importScripts({
-        files: selection.files,
+        files: [first, ...rest],
       });
       setReport({
         scripts: result.scripts,
         skipped: [
-          ...selection.skipped,
+          ...prepared.skipped,
           ...(result.skipped ?? []).map(row => ({
             path: row.path ?? '',
             reason: row.reason ?? '',
@@ -380,6 +401,16 @@ function IndicatorLibrary({
         role="dialog"
         aria-modal="true"
         aria-label="Indicators"
+        onDragOver={event => {
+          if (event.dataTransfer.types.includes('Files')) {
+            event.preventDefault();
+          }
+        }}
+        onDrop={event => {
+          if (event.dataTransfer.files.length === 0 || importing) return;
+          event.preventDefault();
+          void importSelection(event.dataTransfer.files);
+        }}
         onPointerDown={event => {
           if (
             importMenu &&
@@ -431,10 +462,11 @@ function IndicatorLibrary({
                 data-testid="import-scripts"
                 aria-haspopup="menu"
                 aria-expanded={importMenu}
-                disabled={importBlocked !== null || importing}
+                disabled={importing}
                 title={
-                  importBlocked ??
-                  'Import indicator, strategy, filter and alert script files'
+                  pythonRefused === null
+                    ? 'Import Python (.py) and Pine (.pine) script files'
+                    : `Import Pine (.pine) script files; ${pythonRefused}`
                 }
                 onClick={() => void setImportMenu(value => !value)}
               >
@@ -470,6 +502,7 @@ function IndicatorLibrary({
                     className="indicator-library__import-help"
                   >
                     A folder also brings the helper packages its scripts import.
+                    You can also drop .py and .pine files here.
                   </p>
                 </div>
               )}
@@ -477,7 +510,7 @@ function IndicatorLibrary({
                 ref={filesInput}
                 type="file"
                 multiple
-                accept=".py"
+                accept=".py,.pine"
                 hidden
                 tabIndex={-1}
                 aria-label="Script files"

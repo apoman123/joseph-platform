@@ -59,6 +59,7 @@ describe('DemoStrategyClient', () => {
       'builtin:ema-trend-long',
       'builtin:rsi-reversion-short',
       'builtin:pivot-bounce-long',
+      'builtin:sma-cross-sample',
     ]);
     expect(scripts[0]?.inputs.ema_length?.default).toBe(20);
     expect(await client.getStrategySource('builtin:ema-trend-long')).toMatch(

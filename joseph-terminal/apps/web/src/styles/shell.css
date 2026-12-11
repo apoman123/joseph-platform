@@ -1282,6 +1282,21 @@ kbd {
   z-index: 4;
 }
 
+/* Tooltip of a script label or table cell under the crosshair. */
+.script-tooltip {
+  background: var(--hull);
+  border: 1px solid var(--fathom);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  font-size: var(--text-xs);
+  max-width: 320px;
+  padding: 4px 8px;
+  pointer-events: none;
+  position: absolute;
+  white-space: pre-wrap;
+  z-index: 6;
+}
+
 .data-window__time {
   color: var(--haze);
   margin: 0 0 4px;
@@ -1630,6 +1645,34 @@ kbd {
   gap: 3px;
 }
 
+.indicator-dialog__inline {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.indicator-dialog__inline > .indicator-dialog__field {
+  flex: 1 1 120px;
+}
+
+.indicator-dialog__label {
+  align-items: center;
+  display: flex;
+}
+
+.indicator-dialog__tip {
+  color: var(--haze-dim);
+  cursor: help;
+  margin-left: 4px;
+}
+
+.indicator-dialog__color {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
 .indicator-dialog__help,
 .indicator-dialog__error {
   font-size: var(--text-xs);
@@ -1841,11 +1884,44 @@ kbd {
 
 .instrument-search__results .instrument-option {
   column-gap: var(--space-2);
+  cursor: pointer;
   grid-template-areas:
-    'symbol badges meta'
-    'name name name'
-    'id id id';
-  grid-template-columns: auto 1fr auto;
+    'symbol badges quote star'
+    'name name meta star'
+    'id id id star';
+  grid-template-columns: auto 1fr auto auto;
+}
+
+.instrument-search__results .instrument-option[data-active] {
+  background: var(--swell-strong);
+}
+
+.instrument-option mark {
+  background: none;
+  color: var(--course);
+  font-weight: 700;
+}
+
+.instrument-option__quote {
+  display: inline-flex;
+  font-size: var(--text-xs);
+  gap: 6px;
+  grid-area: quote;
+  justify-self: end;
+}
+
+.instrument-option__star {
+  align-self: center;
+  cursor: pointer;
+  grid-area: star;
+}
+
+.instrument-option__star[data-starred='true'] {
+  color: var(--sodium);
+}
+
+.instrument-search__keys {
+  margin-top: var(--space-2);
 }
 
 .instrument-option__badges {

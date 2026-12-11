@@ -15,7 +15,7 @@ use axum::{
     Json,
     extract::{Query, State},
 };
-use futures_util::future::BoxFuture;
+use futures_util::future::{BoxFuture, join_all};
 use joseph_contracts::{Instrument, Timeframe};
 pub use joseph_market_core::snapshot::{
     Funding, FundingKind, MarketSnapshot, OpenInterest, SNAPSHOT_TTL_MS, SnapshotPort,
@@ -23,7 +23,7 @@ pub use joseph_market_core::snapshot::{
 };
 use joseph_market_core::{Clock, HistoryQuery, Market, MarketError, Series};
 use rust_decimal::{Decimal, RoundingStrategy};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -146,18 +146,72 @@ pub async fn snapshot(
     let mut params = Params::new(pairs);
     let raw = params.required("instrument_id");
     params.finish()?;
-    let instrument = parse_instrument(&raw.unwrap_or_default())?;
-    v1.check_venue(instrument.venue())?;
-    // Like the Python adapters, answer an instrument the venue's refreshed
-    // catalog does not list with NOT_FOUND, without asking the venue.
-    let listed = v1.instruments.listings(Some(instrument.venue())).await?;
-    if !listed.is_empty() && !listed.iter().any(|row| row.instrument == instrument) {
-        return Err(MarketError::NotFound("instrument is not listed by the venue").into());
-    }
-    let snapshot = v1.snapshots.snapshot(&instrument).await?;
+    let snapshot = one(&v1, &raw.unwrap_or_default()).await?;
     Ok(Json(
         snapshot.to_contract(v1.clock.now_ms(), v1.stale_after_ms),
     ))
+}
+
+/// Returns the snapshot of the instrument ID `raw`, failing as
+/// `GET /v1/market/snapshot` does.
+async fn one(v1: &V1, raw: &str) -> Result<MarketSnapshot, V1Error> {
+    let instrument = parse_instrument(raw)?;
+    v1.check_venue(instrument.venue())?;
+    // Like the Python adapters, answer an instrument the venue's refreshed
+    // catalog does not list with NOT_FOUND and their message, without
+    // asking the venue.
+    let listed = v1.instruments.listings(Some(instrument.venue())).await?;
+    if !listed.is_empty() && !listed.iter().any(|row| row.instrument == instrument) {
+        return Err(V1Error::not_found(format!(
+            "unknown instrument {instrument}"
+        )));
+    }
+    Ok(v1.snapshots.snapshot(&instrument).await?)
+}
+
+/// Most instruments of one `/v1/market/snapshots` request.
+pub const MAX_SNAPSHOTS: usize = 50;
+
+/// Returns the contract `MarketSnapshotList` of the comma-separated
+/// `instrument_ids` query parameter (at most 50, repeats dropped) in
+/// request order; each instrument without a snapshot is listed under
+/// `failures` with the error `GET /v1/market/snapshot` answers for it.
+pub async fn snapshots(
+    State(v1): State<Arc<V1>>,
+    Query(pairs): Query<Vec<(String, String)>>,
+) -> Result<Json<Value>, V1Error> {
+    let mut params = Params::new(pairs);
+    let raw = params.required("instrument_ids");
+    params.finish()?;
+    let wanted = super::instruments::split_ids(raw.as_deref());
+    if wanted.is_empty() {
+        return Err(V1Error::validation("instrument_ids names no instrument"));
+    }
+    if wanted.len() > MAX_SNAPSHOTS {
+        return Err(V1Error::validation(format!(
+            "instrument_ids names more than {MAX_SNAPSHOTS} instruments"
+        )));
+    }
+    let results = join_all(wanted.iter().map(|raw| one(&v1, raw))).await;
+    let now = v1.clock.now_ms();
+    let mut found = Vec::new();
+    let mut failures = Vec::new();
+    for (raw, result) in wanted.iter().zip(results) {
+        match result {
+            Ok(snapshot) => found.push(snapshot.to_contract(now, v1.stale_after_ms)),
+            Err(err) => failures.push(json!({
+                "instrument_id": raw,
+                "status": err.status().as_u16(),
+                "code": err.code(),
+                "message": err.message(),
+            })),
+        }
+    }
+    Ok(Json(json!({
+        "snapshots": found,
+        "failures": failures,
+        "as_of_ms": now,
+    })))
 }
 
 #[cfg(test)]

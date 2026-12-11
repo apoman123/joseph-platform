@@ -3531,6 +3531,7 @@ dependencies = [
  "joseph-backtest",
  "joseph-market-core",
  "joseph-pine",
+ "jsonschema",
  "serde",
  "serde_json",
 ]

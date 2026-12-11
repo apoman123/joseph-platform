@@ -22,7 +22,7 @@ DEMO instruments: `mock:perp:BTCUSD`, `ETHUSD`, `SOLUSD`; `mock:stock:ACME` (NYS
 | Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, lock all, hide all |
 | Centre | 1, 2, 4 or 8 charts |
 | Side panel | Market, Watchlist, Screener, Strategy, Objects, Order ticket |
-| Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Audit, Risk controls, Accounts, Data health |
+| Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Strategy Report, Audit, Risk controls, Accounts, Data health |
 | Status bar | Venue feed health, UTC clock, chart attribution, licences |
 
 Pane headers show instrument, timeframe, bar-close countdown, market status, link group (*Link A–D*: linked charts follow each other), feed menu (*Auto feed*, *WebSocket*, *REST polling*), OHLC and data badge. Panels collapse; drag edges and chart gaps to resize.
@@ -39,6 +39,22 @@ There is no fixed saved-tab count. Tabs scroll horizontally and restore after
 reload, subject to browser storage and memory capacity. Single-chart mode mounts
 only the selected tab. Split layouts show a page of up to eight saved charts
 containing the active tab, so inactive pages do not keep chart subscriptions open.
+
+### Symbol search
+
+The top-bar instrument picker searches every connected venue. Type a ticker
+(`btc`), a coin's name (`bitcoin`), a company (`apple`) or words in any order
+(`usdt eth`, `apple nasdaq`); spaces, punctuation, accents and a typo or two
+do not matter. `BINANCE:` alone lists that exchange's biggest coins first,
+and `binance:eth` searches only Binance. Your recent picks and the symbols of
+the open watchlist come first, and the matched text is highlighted. Each row
+shows its last price and today's change.
+
+↑ and ↓ move through the results, Enter opens the highlighted one and Esc
+closes the search. The star (or Shift+Enter) adds a result to the open
+watchlist, or removes it, without leaving the search. With an empty box the
+search lists your recent picks. Typing a letter anywhere on the chart opens
+the search with that letter.
 
 ### Heatmaps
 
@@ -58,7 +74,9 @@ Click **Indicators** to open the searchable picker:
 
 - **Built-ins** lists the engine's built-in indicators.
 - **Plugins** lists indicators from plugin packages the operator installed.
-- **My scripts** lists your own Python indicator, strategy and alert scripts.
+- **My scripts** lists your own Python and Pine indicator, strategy and alert
+  scripts. *Import* (or dropping files on the picker) saves `.py` and `.pine`
+  files as your own scripts; see [Script editor](#script-editor).
 - **My collection** lists indicators saved with the star button. The collection
   is saved with the workspace and shared by its chart tabs.
 
@@ -165,10 +183,27 @@ DEMO mode, which has no engine, offers the nine indicators below.
 | Volume Delta | The [*Delta %* pane](#delta) |
 | Pivot points | Floor pivots P, R1–R3 and S1–S3 of the previous day, week or month (*auto* picks the next period above the chart), drawn as labelled dashed lines for each period; the first touch of a level raises an alert on that bar |
 
+DEMO also lists two **Pine samples** (category *Pine samples*): *Pine MA Ribbon* (two EMAs with a two-colour ribbon fill, a stepped trend line, cross shapes, a red background in down trends, a label, a line, a box and a table on the price pane) and *Pine Oscillator* (RSI with columns, dashed levels and a level fill in its own pane, and overbought marks on the price pane). DEMO computes their outputs in the browser to show how Pine scripts look on the chart; with a market engine you run your own Pine scripts (see [Pine scripts](scripting/PINE_SCRIPTS.md)).
+
+### Pine studies on the chart
+
+A Pine study draws as it does on TradingView:
+
+- **Plots** in every style: line (bridging `na` gaps), line with breaks, step line (with diamonds at changes, or with breaks), histogram and columns from their base, area (with or without breaks), circles and cross (optionally joined). Each bar keeps the colour the script gave it; an `na` colour leaves that bar out. `offset` shifts a plot, `show_last` keeps only the newest bars, `trackprice` draws a dotted line at the last value, and a plot's `display` decides whether it is drawn, shown in the legend, in the data window and on the price scale.
+- **Fills** between plots or levels, with per-bar colours and gradients; **levels** (`hline`) across the pane; **backgrounds** (`bgcolor`) behind the candles; **bar colours** (`barcolor`) over the chart's candles; **shapes, characters and arrows** (`plotshape`, `plotchar`, `plotarrow`) above or below the bars, at the top or bottom of the pane or at a price; **candles and bars** (`plotcandle`, `plotbar`).
+- **Drawings**: lines (dotted, dashed, arrows, extended), labels (every bubble and shape style, text size, alignment, colours), boxes (border, extension, text inside), tables (anchored to a corner of the pane, merged cells, cell colours, sizes and alignment), polylines (curved, closed, filled) and linefills. Hover a label or a table cell that has a tooltip to read it.
+- A study in its own pane puts outputs marked `force_overlay` on the price pane.
+- The legend and the data window show each value in the script's format (`format.percent`, `format.volume`, `precision`) on the hovered bar, `offset` included; *Precision* in the Style tab overrides it.
+- The Style tab lists the plots, shapes and candles a script lets you edit (`editable=true`): hide one or change its colour.
+- While the market is open the study re-runs on the forming bar every few seconds and repaints in place.
+- A runtime error (from `runtime.error()` or a failing built-in) shows in red under the study's legend row with its line; **Logs** opens the Pine Logs panel.
+
+The **Pine Logs** panel (bottom panel) lists the `log.info`, `log.warning` and `log.error` messages of the active chart's Pine studies, newest first, with the bar time, the bar index, the source line and the study, and each study's runtime error. Filter by level, by study or by text. An entry of the forming bar is marked *forming bar*: the next run replaces it.
+
 The **legend** at the chart's top left lists each study with its inputs and its plot values (the status line, e.g. *EMA 20 close 0 101,234.50*): the values of the bar under the crosshair, else of the latest bar, in each plot's colour.
 
 - ⚙ opens its settings in three tabs. Every change shows on the chart at once; **Save** keeps it, **Cancel** (or Escape, ✕ or a click outside) puts back the settings the dialog opened with, and *Reset to defaults* restores the script's defaults. Settings apply to this chart only.
-  - *Inputs*: the inputs the script declares, by group.
+  - *Inputs*: the inputs the script declares, by group; inputs a Pine script puts on one `inline` row share a row, and ⓘ shows an input's tooltip. Each Pine input type has its control: numbers step by the script's `step` within `minval`/`maxval` (also with ↑/↓), `options` and enums are lists, a source lists the bar sources, a timeframe lists the intervals (*Chart* is the chart's own), colours have a picker and an opacity, a time is a date and time in UTC, a session is `HHMM-HHMM` (with optional `:days`), a text area is several lines, and a symbol is typed as `EXCHANGE:SYMBOL`. A script whose inputs ask for confirmation (`confirm = true`) opens this tab as soon as it is added to a chart. The study runs again with every change.
   - *Style*: the script's style inputs; each plot (show or hide, colour, width, plot type — line, step line, area, histogram, columns, circles or cross — and line style); each level (show or hide, value, colour, line style); each fill (show or hide, colour, opacity); and the outputs: *Precision* (default or 0–8 decimals of the legend, data window and scale values), *Labels on price scale* (each plot's last value at the right edge), *Values in status line* and *Inputs in status line*.
   - *Visibility*: the chart intervals the study shows on — seconds, minutes, hours, days, weeks and months, each on or off with a from–to range. On an interval it is hidden on, the study is neither run nor drawn and its legend row is dimmed.
 - `{}` shows the public Python source of a built-in (plugin source stays protected) or opens your own script in the editor.
@@ -192,9 +227,22 @@ The *Delta %* pane shows each bar's buy minus sell volume as a share of its volu
 
 Unrecorded time shows as a gap, never as invented bars.
 
+### Script editor
+
+The *Python editor* panel edits your own scripts in Python or Pine Script® v6.
+
+- **New scripts.** Pick the *Language* (Python or Pine Script v6), then *New indicator*, *New strategy*, *New library*, *New filter* or *New alert*; each starts from a generic template of that role. A Pine script's name, overlay and inputs come from its `indicator()`, `strategy()` or `library()` declaration and its `input.*` calls, so those fields are read-only in a Pine tab.
+- **Writing Pine.** The code view highlights keywords, types and qualifiers, built-in namespaces, functions, variables and constants, your own types and the `//@` annotations, and indents the bodies of `if`, `for`, `while`, `switch`, `type`, `enum` and functions. Completion offers every built-in of the v6 reference with its parameters, a namespace's members after its dot (`ta.`, `input.`, `chart.point.`), your functions, variables, types, enum members and the fields of a value of your type, the methods of a value's type (`levels.push`), the named arguments of the call you are in (`title = `) and the annotations after `//@`. Inside a call, signature help shows the parameters with the current one underlined and its type; hovering a name shows its signatures or type and links the reference manual (your functions show their `//@function` and `//@param` notes).
+- **Problems as you type.** A short pause after typing checks the Pine script with the market engine's compiler. Errors and warnings are underlined in the code and marked in the gutter, listed under *Problems* with their line, column and code (TradingView's code such as `CE10101` where there is one), and counted in the status bar; click one to jump to it.
+- **Saving and running.** ⌘S saves a new immutable version; *Version* and *Load version* open an earlier one. ⌘Enter saves if needed, runs the script on the chart's closed bars and puts or updates it on the chart. Pine needs no isolated Python runtime; a Pine strategy's properties are its own.
+- **Importing `.pine` files.** *Import .pine* in the editor, or dropping `.pine` files on the editor, saves them as your scripts; so does *Import* in the indicator picker, which also takes `.py` files. Each file's role comes from its declaration and its id from its file name (a library's from its `library()` title, so `import me/<title>/1` finds it). Libraries are saved first; a second file for the same id is left out; a file whose id is already one of your scripts adds a new version only after you confirm, otherwise it is skipped. The report lists each file as *created*, *updated*, *unchanged*, *failed* or skipped with the reason.
+- **DEMO mode** keeps Pine scripts for the session. It checks them for unknown functions and arguments and reads their declarations and inputs, and can put them on the chart, but it cannot compile them fully or run them: connect a market engine for that, and for Python scripts.
+
+See [Pine scripts](scripting/PINE_SCRIPTS.md) for what Joseph runs.
+
 ## Watchlist and screener
 
-- **Watchlist:** *My list* or *Qualified perpetuals* (read-only: the perpetuals that pass the built-in *Liquidity qualification* filter, rescanned every five minutes). Columns *Last*, *Mark*, *24h*, *Turnover*, *Spread*, *Fund 8h*, *OI*, *Data*; pick them with the column button, click a header to sort.
+- **Watchlist:** named lists, saved by the market engine for your user, so they follow you to other browsers and the desktop app (in DEMO mode they stay in this browser). The strip of list names switches lists; the list menu creates, renames, clears and deletes a list and adds a section. Sections fold with a click on their heading; double-click renames one. Drag a row to reorder it or to move it into another section (Alt ↑/↓ also moves the focused row). Each row's **⋯** menu opens the chart, adds an alert, moves the row to a section or removes it. Up to 50 lists of up to 1,000 instruments each. *Qualified perpetuals* instead lists, read-only, the perpetuals that pass the built-in *Liquidity qualification* filter, rescanned every five minutes. Columns *Last*, *Chg*, *Chg %*, *Vol*, *Mark*, *24h*, *Turnover*, *Spread*, *Fund 8h*, *OI*, *Data*; pick them with the column button, click a header to sort. Agents reach the same lists through the `market_*_watchlists*` MCP tools.
 - **Screener:** choose the *Venue*, *Market* type, *Bars* resolution and *Max symbols* (the most active by 24h turnover are scanned first), then combine filters, all of which must match: the built-in *Liquidity qualification* (every gate passes strictly, equal fails: perpetuals need 24h turnover, open interest, turnover/OI, spread, slippage for a USD 50,000 order and no high-risk funding from |0.30%| per 8h; stocks and ETFs session turnover, spread and slippage), *Price*, *Change %*, *Volume*, *Turnover*, *Relative volume*, *Gap %*, *Price vs moving average*, *RSI* and *New high or low*, each with its inputs, or one of your Filter scripts. *Scan* shows progress and can be cancelled; results list last price, 24h change, volume, turnover, spread, funding and open interest, and a click opens the chart. Instruments without the data a filter needs are listed as *unavailable*, never as matches. *Save screen as…* keeps a preset (earlier presets open as a Liquidity qualification screen).
 
 ## Strategies and alerts
@@ -215,7 +263,28 @@ An activation evaluates bars that close after it was created or resumed, never h
 
 ## Backtests
 
-*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars, with the tab's *Properties*: initial capital, commission and slippage in basis points per fill (10,000, 0 and 0 unless you change them). Orders fill on the TradingView-style broker emulator every strategy (Python, Rust or Pine) runs on: market orders at the next bar's open, limits, stops and brackets along the bar's price path, with commission on every fill (basis points become percent commission and slippage whole ticks); the built-ins exit at the next open after a bar trades through their stop or target. The result also carries the full Strategy Report ([Strategies](scripting/STRATEGIES.md#backtesting-and-the-strategy-report)). It reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade, and marks entries and exits on the chart. Live activations use the same simulator. DEMO results are labelled sample data.
+*Strategy* → *Backtest* runs the selected script with the edited inputs on the active instrument and timeframe over the latest closed bars. Every strategy, Python, Rust or Pine, runs on the same TradingView-style broker emulator: market orders fill at the next bar's open, limits, stops and brackets along the bar's price path, with commission on every fill; the built-ins exit at the next open after a bar trades through their stop or target. The *Strategy properties* set the capital, order size, commission, slippage and the rest ([Strategies](scripting/STRATEGIES.md#properties)). The tab reports return, drawdown, fees, the number of trades and win rate, the equity curve and every trade; *Show on chart* marks entries and exits on charts of that instrument and timeframe, and *Open report* opens the backtest in the [Strategy Report](#strategy-report). *Add to chart* puts the strategy on the active chart with the edited inputs, where it reruns with the chart and drives the report. Live activations use the same simulator. DEMO results are labelled sample data; DEMO mode adds a generic *SMA Cross (sample)* strategy that returns a full Strategy Report.
+
+### Strategy Report
+
+*Strategy Report* (bottom panel) shows the report of a strategy on the active chart, or of the Strategy panel's backtest; pick one in *Strategy*. Every strategy returns the full report.
+
+| Tab | Contents |
+|---|---|
+| *Overview* | Total P&L, max equity drawdown, total trades, profitable trades and profit factor, and the equity chart |
+| *Performance* | Net profit, gross profit and loss, commission, buy & hold return, max equity run-up and drawdown, max contracts held, open P&L and trades, strategy outperformance, in *All*, *Long* and *Short* columns |
+| *Trades analysis* | Winning, losing and even trades, percent profitable, average, largest and bars-in-trade figures per side |
+| *Risk/performance ratios* | Sharpe, Sortino, profit factor, CAGR, return on initial capital and on the account size required, close-to-close and intrabar run-up and drawdown with their averages, return of max drawdown, margin used and efficiency, margin calls and liquidations |
+| *List of trades* | Each trade's exit and entry: type, signal, date, price, contracts, profit, cumulative profit, run-up and drawdown. Click a column title to sort; click a trade number to show its bar on the chart |
+| *Properties* | Trading and backtesting range, symbol, inputs and the strategy properties the run used |
+
+The currency and *%* buttons show money metrics as amounts, percentages or both. *Export trades CSV* saves the List of trades with TradingView's columns; *Export metrics CSV* saves every metric with its All, Long and Short values. Cells that look like spreadsheet formulas are neutralised.
+
+**Equity chart.** The legend turns *Equity*, *Buy & hold* and *Drawdown* on and off; *Absolute* or *Percent* switches money and percent of initial capital, and *Log scale* applies when every value is above zero. Drag across the chart to zoom in: a row shows that range's P&L, max drawdown and trades closed. The mouse wheel zooms too; double-click or *Reset zoom* goes back. Hovering shows the bar's equity, buy & hold, drawdown and the trades closed on it; a click shows that bar on the price chart. The worst drawdown is shaded in the drawdown strip.
+
+**Strategy properties.** *Strategy properties* opens the strategy's properties, each starting at the value the strategy runs with (its `strategy()` declaration unless you changed it): initial capital, base currency, order size (contracts, cash or % of equity), pyramiding, commission (%, per contract or per order), slippage in ticks, margin for long and short positions, recalculation (*After order is filled*, *On every tick*), fills (*Use bar magnifier*, *On bar close*; runs always use standard OHLC bars) and a backtest range in UTC, which runs the strategy on the bars inside it only. *Style* sets the execution marks: *Trades on chart*, *Signal labels*, *Quantity* and the long, short and exit colours. *OK* reruns the strategy; *Reset to script values* drops every change. Python and Rust strategies refuse *After order is filled*, *On every tick*, *Use bar magnifier* and another base currency, which only Pine strategies support yet. A strategy on a chart saves its properties with the chart in the workspace; the Strategy panel's backtest keeps them per strategy in this browser.
+
+**Execution marks.** A strategy on the chart marks each fill with an arrow at its price: buys below pointing up in the long colour, sells above pointing down in the short colour, exits in the exit colour. Labels give the signal name and the signed quantity; a reversal is one arrow with the total quantity and both signals. Marks follow bar replay.
 
 ## Trading
 
@@ -323,6 +392,8 @@ In the script editor's code (fixed keys, from the keymap's editor contexts; glob
 | Keys | Action |
 |---|---|
 | ⌘S | Save a new version of the script |
+| Ctrl+Space | Show completions |
+| Escape | Close completions |
 | ⌘Enter | Save if changed, run on the chart's closed bars and update the script's study on the chart |
 | ⌘/ | Comment or uncomment the selected lines |
 | Tab / ⇧Tab | Indent / outdent |

@@ -33,6 +33,7 @@ import {
   TickMarkType,
   createChart,
   createSeriesMarkers,
+  type AutoscaleInfo,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
@@ -224,17 +225,20 @@ class PaintView implements IPrimitivePaneView {
   /**
    * Creates the view.
    * @param paint Paint callback in CSS pixels.
+   * @param order Whether the view paints above or below the series.
    */
   constructor(
-    private readonly paint: (ctx: CanvasRenderingContext2D) => void
+    private readonly paint: (ctx: CanvasRenderingContext2D) => void,
+    private readonly order: 'top' | 'bottom' = 'top'
   ) {}
 
   /**
-   * Returns the z-order: above every series in the pane.
+   * Returns the z-order: above every series in the pane, or below them for
+   * background layers.
    * @return Z order.
    */
-  zOrder(): 'top' {
-    return 'top';
+  zOrder(): 'top' | 'bottom' {
+    return this.order;
   }
 
   /**
@@ -262,9 +266,15 @@ class HostPrimitive implements ISeriesPrimitive<Time> {
   /**
    * Creates the primitive.
    * @param paint Paint callback.
+   * @param paintBehind Optional paint callback below the pane's series.
    */
-  constructor(paint: (ctx: CanvasRenderingContext2D) => void) {
-    this.views = [new PaintView(paint)];
+  constructor(
+    paint: (ctx: CanvasRenderingContext2D) => void,
+    paintBehind?: (ctx: CanvasRenderingContext2D) => void
+  ) {
+    this.views = paintBehind
+      ? [new PaintView(paintBehind, 'bottom'), new PaintView(paint)]
+      : [new PaintView(paint)];
   }
 
   /**
@@ -578,7 +588,10 @@ export class LwcChartPort implements ChartPort {
         });
     }
     this.markers = createSeriesMarkers(this.series, []);
-    this.primitive = new HostPrimitive(ctx => void this.paint(ctx));
+    this.primitive = new HostPrimitive(
+      ctx => void this.paint(ctx, false),
+      ctx => void this.paint(ctx, true)
+    );
     this.series.attachPrimitive(this.primitive);
     this.applySeriesOptions();
     this.buildAuxSeries();
@@ -671,18 +684,15 @@ export class LwcChartPort implements ChartPort {
     const chart = this.chart;
     if (!chart) return;
     const precision = study.spec.precision ?? 2;
-    const range = study.spec.range;
     const common = {
-      ...(range
-        ? {
-            autoscaleInfoProvider: () => ({
-              priceRange: {
-                minValue: range.min,
-                maxValue: range.max,
-              },
-            }),
-          }
-        : {}),
+      // The range is read on every autoscale, so a new range (a forming
+      // bar's new value) needs no rebuild of the pane.
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const range = study.spec.range;
+        return range
+          ? {priceRange: {minValue: range.min, maxValue: range.max}}
+          : original();
+      },
       priceFormat: {
         type: 'price' as const,
         precision,
@@ -717,23 +727,33 @@ export class LwcChartPort implements ChartPort {
         title: level.label,
       });
     }
-    const primitive = new HostPrimitive(ctx => {
+    const paneLayer = (
+      ctx: CanvasRenderingContext2D,
+      layer: CanvasLayer | undefined
+    ) => {
       const transform = this.transform();
-      if (transform && study.spec.canvas) {
-        ctx.save();
-        try {
-          study.spec.canvas.draw(ctx, {
-            ...transform,
-            height: chart.paneSize(pane).height,
-            priceToY: value => series.priceToCoordinate(value),
-            yToPrice: y => series.coordinateToPrice(y),
-          });
-        } finally {
-          ctx.restore();
-        }
+      if (!transform || !layer) return;
+      ctx.save();
+      try {
+        layer.draw(ctx, {
+          ...transform,
+          height: chart.paneSize(pane).height,
+          priceToY: value => series.priceToCoordinate(value),
+          yToPrice: y => series.coordinateToPrice(y),
+        });
+      } catch {
+        // A faulty study layer must not break chart rendering.
+      } finally {
+        ctx.restore();
       }
-      this.paintPaneTitle(ctx, study.spec.title, study.spec.caption);
-    });
+    };
+    const primitive = new HostPrimitive(
+      ctx => {
+        paneLayer(ctx, study.spec.canvas);
+        this.paintPaneTitle(ctx, study.spec.title, study.spec.caption);
+      },
+      ctx => void paneLayer(ctx, study.spec.background)
+    );
     series.attachPrimitive(primitive);
     study.series = series;
     study.primitive = primitive;
@@ -839,7 +859,7 @@ export class LwcChartPort implements ChartPort {
       existing &&
       existing.series &&
       existing.style === spec.style &&
-      JSON.stringify(existing.spec.range) === JSON.stringify(spec.range) &&
+      existing.spec.precision === spec.precision &&
       JSON.stringify(existing.spec.levels ?? []) ===
         JSON.stringify(spec.levels ?? [])
     ) {
@@ -1223,16 +1243,20 @@ export class LwcChartPort implements ChartPort {
   }
 
   /**
-   * Paints overlay boxes and rays, then the canvas layers in `zIndex` order.
+   * Paints overlay boxes and rays, then the canvas layers in `zIndex` order;
+   * or, below the series, the background canvas layers.
    * @param ctx Context in CSS pixels.
+   * @param behind Whether this is the pass below the price series.
    */
-  private paint(ctx: CanvasRenderingContext2D): void {
+  private paint(ctx: CanvasRenderingContext2D, behind: boolean): void {
     const transform = this.transform();
     if (!transform) return;
-    paintOverlays(ctx, [...this.layers.values()], transform, this.theme);
-    const layers = [...this.canvasLayers.values()].sort(
-      (a, b) => a.zIndex - b.zIndex
-    );
+    if (!behind) {
+      paintOverlays(ctx, [...this.layers.values()], transform, this.theme);
+    }
+    const layers = [...this.canvasLayers.values()]
+      .filter(layer => (layer.behind === true) === behind)
+      .sort((a, b) => a.zIndex - b.zIndex);
     for (const layer of layers) {
       ctx.save();
       try {

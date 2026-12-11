@@ -4,14 +4,23 @@
  * SPDX-License-Identifier: MIT
  */
 
-/** @fileoverview Selection rules of the script import. */
+/**
+ * @fileoverview Selection rules of the script import, and the preview of
+ * what `.pine` files become: role, script id, libraries first, files that
+ * share an id and files that would add a version to an existing script.
+ */
 
 import {describe, expect, it} from 'vitest';
+import type {ScriptVersion} from '@joseph/contracts';
 import {
   IMPORT_MAX_FILE_BYTES,
   ImportSelectionError,
   importPath,
   importable,
+  pineSlug,
+  pineTarget,
+  planImport,
+  prepareImport,
   readImportSelection,
   type SelectedFile,
 } from './script-import';
@@ -80,7 +89,7 @@ describe('script import selection', () => {
       {path: 'big.py', reason: 'larger than 64 KiB'},
     ]);
     await expect(readImportSelection([selected('notes.txt')])).rejects.toThrow(
-      'No Python script files'
+      'No Python (.py) or Pine (.pine) script files'
     );
     const many = Array.from({length: 501}, (_, index) =>
       selected(`m${index}.py`)
@@ -92,5 +101,93 @@ describe('script import selection', () => {
     await expect(readImportSelection(heavy)).rejects.toBeInstanceOf(
       ImportSelectionError
     );
+  });
+
+  it('accepts .pine files next to .py files', async () => {
+    expect(importable('band.pine', false)).toBe(true);
+    expect(importable('repo/tests/band.pine', true)).toBe(false);
+    const result = await readImportSelection([
+      selected('repo/a.pine', 'indicator("A")'),
+      selected('repo/b.py', 'x = 1'),
+    ]);
+    expect(result.files.map(file => file.path)).toEqual([
+      'repo/a.pine',
+      'repo/b.py',
+    ]);
+  });
+});
+
+describe('Pine import preview', () => {
+  it('names scripts as the Market service does', () => {
+    expect(pineSlug('My_RSI')).toBe('my-rsi');
+    expect(pineSlug('  Band  Width ')).toBe('band-width');
+    expect(pineSlug('2fast')).toBeNull();
+    expect(pineTarget('x/My_RSI.pine', 'indicator("RSI")\n')).toEqual({
+      path: 'x/My_RSI.pine',
+      kind: 'indicator',
+      scriptId: 'my-rsi',
+      error: null,
+    });
+    expect(pineTarget('old.pine', 'study("Old")').kind).toBe('indicator');
+    expect(
+      pineTarget('lib.pine', '//@version=6\nlibrary(title = "BandMath")\n')
+    ).toMatchObject({kind: 'library', scriptId: 'bandmath'});
+    expect(pineTarget('none.pine', 'plot(close)').error).toBe(
+      'no indicator(), strategy() or library() declaration'
+    );
+  });
+
+  it('orders libraries first and finds duplicates and collisions', () => {
+    const existing = {
+      script_id: 'band',
+      kind: 'indicator',
+      name: 'Band',
+      source: '',
+      source_hash: 'h',
+      version: 3,
+      created_at_ms: 0,
+    } satisfies ScriptVersion;
+    const plan = planImport(
+      [
+        {path: 'a.py', source: 'x = 1'},
+        {path: 'band.pine', source: 'indicator("Band")'},
+        {path: 'Band.pine', source: 'indicator("Twin")'},
+        {path: 'z.pine', source: 'library("Tools")'},
+      ],
+      [existing]
+    );
+    expect(plan.files.map(file => file.path)).toEqual([
+      'z.pine',
+      'Band.pine',
+      'a.py',
+    ]);
+    expect(plan.duplicates).toEqual([
+      {path: 'band.pine', reason: 'saves to script id band, as Band.pine does'},
+    ]);
+    expect(plan.collisions).toEqual([
+      {path: 'Band.pine', scriptId: 'band', existing},
+    ]);
+    const selection = {
+      files: [
+        {path: 'Band.pine', source: 'indicator("Band")'},
+        {path: 'b.py', source: 'x = 1'},
+      ] as [{path: string; source: string}, {path: string; source: string}],
+      skipped: [],
+      ignored: 0,
+    };
+    expect(
+      prepareImport(selection, [existing], 'no runtime', () => false)
+    ).toEqual({
+      files: [],
+      skipped: [
+        {path: 'b.py', reason: 'no runtime'},
+        {path: 'Band.pine', reason: 'kept your script band'},
+      ],
+    });
+    expect(
+      prepareImport(selection, [existing], null, () => true).files.map(
+        file => file.path
+      )
+    ).toEqual(['Band.pine', 'b.py']);
   });
 });

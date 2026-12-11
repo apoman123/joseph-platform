@@ -1,0 +1,299 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Strategy Report panel, equity chart and Strategy Properties dialog. */
+.panel {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.toolbar {
+  align-items: end;
+  border-bottom: 1px solid var(--fathom);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.grow {
+  flex: 1;
+}
+
+.body {
+  align-content: start;
+  display: grid;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+}
+
+.status {
+  color: var(--haze);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
+.status:empty {
+  display: none;
+}
+
+.headline {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.tile {
+  background: var(--swell);
+  border-radius: var(--radius-control);
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+}
+
+.sub {
+  color: var(--haze);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.metrics th[scope='row'] {
+  color: var(--haze);
+  font-weight: 400;
+  text-align: left;
+}
+
+.line {
+  display: block;
+}
+
+.line + .line {
+  color: var(--haze);
+  font-size: var(--text-xs);
+}
+
+.trades td,
+.trades th {
+  white-space: nowrap;
+}
+
+.tradeRow {
+  cursor: pointer;
+}
+
+.tradeFirst td {
+  border-top: 1px solid var(--fathom-soft);
+}
+
+.jump {
+  background: none;
+  border: 0;
+  color: var(--info);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.sort {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.properties {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.sectionTitle {
+  color: var(--chalk);
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}
+
+.definitions {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.definitions > div {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.definitions dt {
+  color: var(--haze);
+}
+
+.definitions dd {
+  margin: 0;
+  text-align: right;
+}
+
+.equity {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.equityToolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.swatch {
+  border-radius: 2px;
+  display: inline-block;
+  height: 8px;
+  margin-right: var(--space-1);
+  width: 12px;
+}
+
+.swatchEquity {
+  background: var(--info);
+}
+
+.swatchHold {
+  background: var(--sodium);
+}
+
+.swatchDrawdown {
+  background: var(--ask);
+}
+
+.plot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.svg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  cursor: crosshair;
+  display: block;
+  height: 220px;
+  touch-action: none;
+  user-select: none;
+  width: 100%;
+}
+
+.equityLine {
+  fill: none;
+  stroke: var(--info);
+  stroke-width: 2;
+}
+
+.holdLine {
+  fill: none;
+  stroke: var(--sodium);
+  stroke-width: 1.5;
+}
+
+.drawdown {
+  fill: var(--ask);
+  fill-opacity: 0.45;
+  stroke: none;
+}
+
+.worst {
+  fill: var(--sodium-soft);
+}
+
+.selection {
+  fill: var(--course-soft);
+}
+
+.cursor {
+  stroke: var(--chart-crosshair);
+  stroke-dasharray: 3 3;
+}
+
+.axis {
+  color: var(--chart-text);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-xs);
+  justify-content: space-between;
+  padding: 0 var(--space-1);
+  text-align: right;
+}
+
+.dates {
+  color: var(--chart-text);
+  display: flex;
+  font-size: var(--text-xs);
+  justify-content: space-between;
+}
+
+.tooltip,
+.rangeStats {
+  color: var(--haze);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  gap: var(--space-3);
+}
+
+.rangeStats {
+  color: var(--chalk);
+}
+
+.dialogBody {
+  display: grid;
+  gap: var(--space-3);
+  max-height: 70vh;
+  overflow: auto;
+  padding: var(--space-3);
+}
+
+.fieldset {
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.pair {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.color {
+  height: 28px;
+  padding: 0;
+  width: 48px;
+}
+
+.problems {
+  color: var(--ask);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.dialogActions {
+  display: flex;
+  gap: var(--space-2);
+}

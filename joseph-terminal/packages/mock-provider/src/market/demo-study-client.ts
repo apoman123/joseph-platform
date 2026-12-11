@@ -27,10 +27,32 @@ import type {
   Timeframe,
 } from '@joseph/contracts';
 import {demoSpec, demoSpecCalendar} from './demo-market-client';
+import {
+  DEMO_PINE_SCRIPTS,
+  DemoPineError,
+  evaluateDemoPine,
+  isDemoPine,
+} from './demo-pine';
 import {evaluateBuiltin, studyPeriods, type StudyBar} from './demo-scripts';
+import {
+  DEMO_SAMPLE_CATALOG_SCRIPT,
+  DEMO_SAMPLE_STRATEGY_ID,
+  demoMintick,
+  runDemoSample,
+} from '../strategy/demo-sample-strategy';
 
-/** The built-in catalog as the engine lists it. */
-const CATALOG = builtinCatalog as unknown as CatalogList;
+/**
+ * The built-in catalog as the engine lists it, plus the DEMO Pine samples
+ * and the DEMO sample strategy (its broker and report run in TypeScript).
+ */
+const CATALOG: CatalogList = {
+  ...(builtinCatalog as unknown as CatalogList),
+  scripts: [
+    ...(builtinCatalog as unknown as CatalogList).scripts,
+    ...DEMO_PINE_SCRIPTS,
+    DEMO_SAMPLE_CATALOG_SCRIPT,
+  ],
+};
 
 /** Lower timeframe of `auto` intrabar requests by chart timeframe class. */
 const AUTO_INTRABARS: ReadonlyArray<readonly [number, Timeframe]> = [
@@ -130,7 +152,11 @@ export class DemoStudyClient implements StudyClient {
     if (!script) {
       return Promise.reject(new Error(`script ${scriptId} is not installed`));
     }
-    return Promise.resolve({...script, source: null});
+    // Only the Pine samples have source in DEMO; it is public sample text.
+    return Promise.resolve({
+      ...script,
+      source: isDemoPine(scriptId) ? (script.source ?? null) : null,
+    });
   }
 
   /**
@@ -139,12 +165,28 @@ export class DemoStudyClient implements StudyClient {
    * @return One result or error per study.
    */
   async runBatch(body: ScriptBatchRun): Promise<ScriptBatchResult> {
-    const bars = (await this.candles(body))
+    const candles = await this.candles(body);
+    const bars = candles
       .filter(candle => candle.is_final || body.include_open)
       .map(studyBar);
     const results: ScriptBatchEntry[] = [];
     for (const run of body.runs) {
       try {
+        if (run.script_id === DEMO_SAMPLE_STRATEGY_ID) {
+          results.push({
+            script_id: run.script_id,
+            result: runDemoSample({
+              instrumentId: body.instrument_id,
+              tf: body.tf,
+              candles: candles.filter(candle => candle.is_final),
+              inputs: {...(body.inputs ?? {}), ...(run.inputs ?? {})},
+              properties: body.strategy_properties,
+              mintick: demoMintick(body.instrument_id),
+            }),
+            error: null,
+          });
+          continue;
+        }
         results.push({
           script_id: run.script_id,
           result: await this.runOne(
@@ -160,6 +202,24 @@ export class DemoStudyClient implements StudyClient {
           script_id: run.script_id,
           result: null,
           error: failure instanceof Error ? failure.message : 'Study failed',
+          ...(failure instanceof DemoPineError
+            ? {
+                diagnostics: [
+                  {
+                    severity: 'error' as const,
+                    message: failure.message.replace(
+                      /^.*?: Line \d+, column \d+: /,
+                      ''
+                    ),
+                    line: failure.line,
+                    column: failure.column,
+                    end_line: null,
+                    end_column: null,
+                    code: 'PineRuntimeError',
+                  },
+                ],
+              }
+            : {}),
         });
       }
     }
@@ -246,13 +306,15 @@ export class DemoStudyClient implements StudyClient {
     for (const [alias, request] of Object.entries(script.requests)) {
       extra[alias] = await this.request(body, request ?? {}, inputs, bars);
     }
-    const output = evaluateBuiltin(scriptId, {
-      bars,
-      inputs,
-      timeframe: body.tf,
-      extra,
-      periods,
-    });
+    const output = isDemoPine(scriptId)
+      ? evaluateDemoPine(scriptId, bars, inputs, duration(body.tf))
+      : evaluateBuiltin(scriptId, {
+          bars,
+          inputs,
+          timeframe: body.tf,
+          extra,
+          periods,
+        });
     return {
       script_id: scriptId,
       version: 0,

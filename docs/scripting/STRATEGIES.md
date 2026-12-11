@@ -224,12 +224,18 @@ TradingView's rules:
 ## Backtesting and the Strategy Report
 
 In the terminal, open **Strategy**, pick a built-in, plugin or own strategy,
-adjust the inputs and the properties, and press **Backtest**. The same run
-is `POST /v1/scripts/{script_id}/run` (see [Properties](#properties)).
+adjust the inputs and the properties, and press **Run backtest**. The panel
+shows the metrics, the equity curve and the trade list; **Show on chart**
+draws fill arrows and exit labels. **Add to chart** puts the strategy on the
+active chart instead, where it reruns with the chart like an indicator. The
+same run is `POST /v1/scripts/{script_id}/run` (see
+[Properties](#properties)).
 
 Every strategy result, whatever the language, carries:
 
-- `strategy`: the **Strategy Report** contract, `{report, fills, pending}`.
+- `strategy`: the **Strategy Report** contract, `{report, fills, pending}`
+  (`StrategyReportOutput` in
+  `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`).
   `report` has every tab of TradingView's Strategy Tester: Overview with
   the equity, drawdown and buy-and-hold series, Performance and Trades
   analysis for all, long and short trades, the risk and performance ratios,
@@ -247,6 +253,62 @@ Every strategy result, whatever the language, carries:
   `max_drawdown`, `max_drawdown_pct`, `profit_factor`, `sharpe`, …) plus
   `initial_equity`, `final_equity`, `return_pct`, `fill_count`, `fees`,
   `trade_count`, `win_rate_pct` and `unfilled_intents`.
+
+### The Strategy Report panel
+
+The **Strategy Report** (bottom panel) is TradingView's Strategy Tester for
+every strategy, in any language: the strategies on the active chart and the
+Strategy panel's backtest. It reads the result's `strategy` (Pine results
+still carry the same value in `pine.strategy` too).
+
+
+| Tab | Contents |
+| --- | --- |
+| Overview | Total P&L, max equity drawdown, total trades, percent profitable, profit factor and the equity chart |
+| Performance | Net, gross profit and loss, commission, buy & hold, max run-up and drawdown, max contracts, open P&L and trades, outperformance; All, Long and Short |
+| Trades analysis | Counts, percent profitable, average and largest trades, bars in trades; All, Long and Short |
+| Risk/performance ratios | Sharpe, Sortino, profit factor, CAGR, account size required, run-ups and drawdowns, margin used, margin calls and liquidations |
+| List of trades | Entry and exit rows with signal, date, price, contracts, profit, cumulative profit, run-up and drawdown; sortable, and a click shows the bar on the chart |
+| Properties | Trading and backtesting range, symbol, inputs and the properties the run used |
+
+The metrics show in the account currency, as percentages or both, and the
+List of trades and the metrics export as CSV (the trades with TradingView's
+columns, as `joseph_backtest::trades_csv` writes them). The equity chart
+draws equity, buy and hold and drawdown in money or percent, on a linear or
+log scale; dragging zooms to a range and shows its P&L, drawdown and trades,
+and a click shows that bar on the price chart. The formulas are in the
+[`joseph-backtest` README](../../crates/backtest/README.md#strategy-report).
+
+**Strategy Properties.** *Strategy properties* edits what a run passes as
+`strategy_properties`: initial capital, base currency, order size and type,
+pyramiding, commission type and value, slippage in ticks, margin for long
+and short positions, *After order is filled* (`calc_on_order_fills`), *On
+every tick* (`calc_on_every_tick`), *Use bar magnifier*, *On bar close*
+(`process_orders_on_close`) and a backtest date range, which becomes the
+run's `from_ms` and `to_ms` (the strategy runs on the bars inside it only).
+Runs always fill on the symbol's standard OHLC bars. Every field starts at
+the value the strategy runs with, its `strategy()` declaration unless
+changed, and only the changed fields are sent. A strategy on a chart saves
+them in the workspace with its study (`StudyState.strategy`), so they
+survive reloads and travel with exported workspaces; studies with different
+properties run in separate batches. The Strategy panel's backtest keeps
+them per strategy in the browser. Python and Rust strategies refuse the
+Pine-only fields (*After order is filled*, *On every tick*, *Use bar
+magnifier* and a base currency other than the symbol's; see [What is not
+supported yet](#what-is-not-supported-yet)).
+
+**Execution marks.** Each strategy on a chart draws its fills as their own
+chart layer: buys below their price pointing up, sells above pointing down,
+labelled with the signal (the order's comment, else its id) and the signed
+quantity. Entries take the long or short colour and exits the exit colour; a
+reversal is one arrow with the total quantity and both signals. The
+dialog's *Style* turns the marks, signal labels and quantities on and off
+and sets the colours.
+
+In DEMO mode a generic *SMA Cross (sample)* strategy runs in the browser on
+DEMO candles through a small TypeScript stand-in for the broker and returns
+the same report, so the report, the properties and the marks can be tried
+without a server. Its numbers are DEMO data.
 
 ## How the host checks a run
 

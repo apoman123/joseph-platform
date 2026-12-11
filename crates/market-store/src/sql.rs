@@ -286,7 +286,8 @@ mod tests {
                 "terminal_workspace_sets",
                 "trade_coverage",
                 "trade_minutes",
-                "trade_seconds"
+                "trade_seconds",
+                "watchlists"
             ]
         );
     }

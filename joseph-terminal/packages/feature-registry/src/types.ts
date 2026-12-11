@@ -214,6 +214,12 @@ export interface TerminalEventMap {
     timeframe: Timeframe;
     timeMs: number;
   };
+  /**
+   * The watchlist that the star in symbol search adds to, published by the
+   * watchlist feature whenever it or its instruments change; `watchlistId`
+   * is null when no list is open.
+   */
+  'watchlist.active': ActiveWatchlist;
   /** Request to open the order ticket prefilled. */
   'ticket.open': {
     instrumentId: InstrumentId;
@@ -221,6 +227,16 @@ export interface TerminalEventMap {
     orderType?: 'market' | 'limit' | 'stop_market';
     price?: string;
   };
+}
+
+/** The open watchlist, as the shell's symbol search sees it. */
+export interface ActiveWatchlist {
+  /** List id, or null when no list is open. */
+  watchlistId: string | null;
+  /** List name (empty without a list). */
+  name: string;
+  /** Instruments of every section, in order. */
+  instrumentIds: readonly string[];
 }
 
 /** Typed event bus. */

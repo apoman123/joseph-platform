@@ -1,0 +1,158 @@
+[
+  {
+    "query": {
+      "instrument_ids": "binance:perp:BTCUSDT,binance:perp:ETHUSDT,binance:perp:BTCUSDT"
+    },
+    "status": 200,
+    "body": {
+      "snapshots": [
+        {
+          "instrument_id": "binance:perp:BTCUSDT",
+          "last": "59783.1",
+          "mark": "59793.17086207",
+          "index": "59821.19043478",
+          "best_bid": "59786",
+          "best_ask": "59786.1",
+          "spread_pct": "0.000167",
+          "turnover_24h_quote": "28547019435.87",
+          "volume_24h_base": "490380.968",
+          "change_24h_pct": "0.575",
+          "funding": {
+            "instrument_id": "binance:perp:BTCUSDT",
+            "rate": "0.00000983",
+            "interval_hours": 8.0,
+            "normalized_8h_pct": "0.000983",
+            "kind": "PREDICTED",
+            "effective_time_ms": 1795305600000,
+            "next_funding_ms": 1795305600000,
+            "source": "binance.rest",
+            "as_of_ms": 1795277529000
+          },
+          "open_interest": {
+            "instrument_id": "binance:perp:BTCUSDT",
+            "base_quantity": "92807.97",
+            "notional_usd": "5549282807.5718666979",
+            "mark_price": "59793.17086207",
+            "source": "binance.rest",
+            "as_of_ms": 1795277527755
+          },
+          "feed_state": "LIVE",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "data_age_ms": 0,
+          "stale": false
+        },
+        {
+          "instrument_id": "binance:perp:ETHUSDT",
+          "last": "59783.1",
+          "mark": "59793.17086207",
+          "index": "59821.19043478",
+          "best_bid": "59786",
+          "best_ask": "59786.1",
+          "spread_pct": "0.000167",
+          "turnover_24h_quote": "28547019435.87",
+          "volume_24h_base": "490380.968",
+          "change_24h_pct": "0.575",
+          "funding": {
+            "instrument_id": "binance:perp:ETHUSDT",
+            "rate": "0.00000983",
+            "interval_hours": 8.0,
+            "normalized_8h_pct": "0.000983",
+            "kind": "PREDICTED",
+            "effective_time_ms": 1795305600000,
+            "next_funding_ms": 1795305600000,
+            "source": "binance.rest",
+            "as_of_ms": 1795277529000
+          },
+          "open_interest": {
+            "instrument_id": "binance:perp:ETHUSDT",
+            "base_quantity": "92807.97",
+            "notional_usd": "5549282807.5718666979",
+            "mark_price": "59793.17086207",
+            "source": "binance.rest",
+            "as_of_ms": 1795277527755
+          },
+          "feed_state": "LIVE",
+          "source": "binance.rest",
+          "as_of_ms": 1795277530000,
+          "data_age_ms": 0,
+          "stale": false
+        }
+      ],
+      "failures": [],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {
+      "instrument_ids": "BTCUSDT, okx:spot:BTC-USDT,binance:perp:NOPEUSDT"
+    },
+    "status": 200,
+    "body": {
+      "snapshots": [],
+      "failures": [
+        {
+          "instrument_id": "BTCUSDT",
+          "status": 422,
+          "code": "VALIDATION_FAILED",
+          "message": "invalid instrument id: 'BTCUSDT'"
+        },
+        {
+          "instrument_id": "okx:spot:BTC-USDT",
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message": "venue okx is not enabled"
+        },
+        {
+          "instrument_id": "binance:perp:NOPEUSDT",
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message": "unknown instrument binance:perp:NOPEUSDT"
+        }
+      ],
+      "as_of_ms": 1795277530000
+    }
+  },
+  {
+    "query": {},
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "The request is invalid.",
+      "retryable": false,
+      "field_errors": [
+        {
+          "field": "query.instrument_ids",
+          "message": "Field required"
+        }
+      ],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_ids": " , "
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "instrument_ids names no instrument",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  },
+  {
+    "query": {
+      "instrument_ids": "binance:perp:C0USDT,binance:perp:C1USDT,binance:perp:C2USDT,binance:perp:C3USDT,binance:perp:C4USDT,binance:perp:C5USDT,binance:perp:C6USDT,binance:perp:C7USDT,binance:perp:C8USDT,binance:perp:C9USDT,binance:perp:C10USDT,binance:perp:C11USDT,binance:perp:C12USDT,binance:perp:C13USDT,binance:perp:C14USDT,binance:perp:C15USDT,binance:perp:C16USDT,binance:perp:C17USDT,binance:perp:C18USDT,binance:perp:C19USDT,binance:perp:C20USDT,binance:perp:C21USDT,binance:perp:C22USDT,binance:perp:C23USDT,binance:perp:C24USDT,binance:perp:C25USDT,binance:perp:C26USDT,binance:perp:C27USDT,binance:perp:C28USDT,binance:perp:C29USDT,binance:perp:C30USDT,binance:perp:C31USDT,binance:perp:C32USDT,binance:perp:C33USDT,binance:perp:C34USDT,binance:perp:C35USDT,binance:perp:C36USDT,binance:perp:C37USDT,binance:perp:C38USDT,binance:perp:C39USDT,binance:perp:C40USDT,binance:perp:C41USDT,binance:perp:C42USDT,binance:perp:C43USDT,binance:perp:C44USDT,binance:perp:C45USDT,binance:perp:C46USDT,binance:perp:C47USDT,binance:perp:C48USDT,binance:perp:C49USDT,binance:perp:C50USDT"
+    },
+    "status": 422,
+    "body": {
+      "code": "VALIDATION_FAILED",
+      "message": "instrument_ids names more than 50 instruments",
+      "retryable": false,
+      "field_errors": [],
+      "source_status": null
+    }
+  }
+]

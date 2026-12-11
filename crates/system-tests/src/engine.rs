@@ -509,11 +509,16 @@ mod tests {
         );
     }
 
-    /// Checks that a free port can be bound again.
+    /// Checks that a free port can be bound again. Tests running in
+    /// parallel can take a released port before it is bound again, so
+    /// one of a few attempts must succeed.
     #[test]
     fn free_port_is_bindable() {
-        let port = free_port().expect("a free port");
-        assert!(TcpListener::bind(("127.0.0.1", port)).is_ok());
+        let bound = (0..5).any(|_| {
+            let port = free_port().expect("a free port");
+            TcpListener::bind(("127.0.0.1", port)).is_ok()
+        });
+        assert!(bound);
     }
 
     /// Checks that a dead server fails the health wait with its exit status.

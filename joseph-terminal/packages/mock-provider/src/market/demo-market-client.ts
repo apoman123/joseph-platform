@@ -24,10 +24,12 @@ import {
   type CandleQuery,
   type ChannelSpec,
   type Instrument,
+  type InstrumentHighlight,
   type InstrumentList,
   type InstrumentQuery,
   type MarketDataClient,
   type MarketSnapshot,
+  type MarketSnapshotList,
   type OrderBook,
   type SessionList,
   type SessionQuery,
@@ -166,6 +168,48 @@ export function demoSpecMatches(
     .some(value => value.includes(q));
 }
 
+/**
+ * Returns the span of a field that contains the search text, the way the
+ * engine reports highlights (code points, case-insensitive).
+ * @param value Field text.
+ * @param text Search text.
+ * @return One `[start, end)` span, or none.
+ */
+function demoSpans(value: string, text: string): Array<[number, number]> {
+  const chars = [...value.toUpperCase()];
+  const needle = [...text.trim().toUpperCase()];
+  if (needle.length === 0) return [];
+  for (let start = 0; start + needle.length <= chars.length; start += 1) {
+    if (needle.every((char, i) => chars[start + i] === char)) {
+      return [[start, start + needle.length]];
+    }
+  }
+  return [];
+}
+
+/**
+ * Returns the highlights of a DEMO instrument for search text.
+ * @param spec DEMO instrument.
+ * @param text Search text.
+ * @return Spans per field; empty when nothing displayed matched.
+ */
+function demoHighlight(
+  spec: DemoInstrumentSpec,
+  text: string
+): InstrumentHighlight {
+  const highlight: InstrumentHighlight = {};
+  const symbol = demoSpans(spec.displaySymbol, text);
+  const name = demoSpans(spec.name ?? '', text);
+  const local = demoSpans(spec.localName ?? '', text);
+  if (symbol.length) highlight.display_symbol = symbol;
+  if (name.length) highlight.name = name;
+  if (local.length) highlight.local_name = local;
+  return highlight;
+}
+
+/** The engine's venue prefix for the DEMO venue (`mock:`). */
+const MOCK_PREFIX = /^\s*mock\s*:/i;
+
 /** Options for the DEMO client. */
 export interface DemoMarketOptions {
   /** Clock in epoch ms (injectable for tests; defaults to `Date.now`). */
@@ -254,18 +298,73 @@ export class DemoMarketDataClient implements MarketDataClient {
    */
   async listInstruments(query: InstrumentQuery): Promise<InstrumentList> {
     const now = this.now();
+    const text = (query.q ?? '').replace(MOCK_PREFIX, '');
     const venueOk = !query.venue || query.venue === 'mock';
-    const instruments = venueOk
+    const preferred = new Set(query.prefer ?? []);
+    const matching = venueOk
       ? DEMO_INSTRUMENT_SPECS.filter(
           spec =>
             (!query.marketType ||
               (spec.marketType ?? 'perp') === query.marketType) &&
-            demoSpecMatches(spec, query.q ?? '')
+            demoSpecMatches(spec, text)
         )
-          .slice(0, query.limit ?? 500)
-          .map(spec => demoInstrument(spec, now))
       : [];
-    return {instruments, as_of_ms: now};
+    // The user's own symbols first, as the engine ranks them.
+    const ordered = [
+      ...matching.filter(spec => preferred.has(spec.instrumentId)),
+      ...matching.filter(spec => !preferred.has(spec.instrumentId)),
+    ].slice(0, query.limit ?? 500);
+    const list: InstrumentList = {
+      instruments: ordered.map(spec => demoInstrument(spec, now)),
+      as_of_ms: now,
+    };
+    if (text.trim()) {
+      const highlights: Record<string, InstrumentHighlight> = {};
+      for (const spec of ordered) {
+        const highlight = demoHighlight(spec, text);
+        if (Object.keys(highlight).length > 0) {
+          highlights[spec.instrumentId] = highlight;
+        }
+      }
+      list.highlights = highlights;
+    }
+    return list;
+  }
+
+  /**
+   * Builds the snapshots of several DEMO instruments.
+   * @param instrumentIds Instrument ids (repeats dropped).
+   * @return Snapshots in request order; unknown instruments as 404
+   *     failures.
+   */
+  async getSnapshots(
+    instrumentIds: readonly string[]
+  ): Promise<MarketSnapshotList> {
+    const wanted = [...new Set(instrumentIds)];
+    const settled = await Promise.allSettled(
+      wanted.map(id => this.getSnapshot(id))
+    );
+    const list: MarketSnapshotList = {
+      snapshots: [],
+      failures: [],
+      as_of_ms: this.now(),
+    };
+    settled.forEach((result, i) => {
+      if (result.status === 'fulfilled') {
+        list.snapshots.push(result.value);
+        return;
+      }
+      list.failures.push({
+        instrument_id: wanted[i] ?? '',
+        status: 404,
+        code: 'NOT_FOUND',
+        message:
+          result.reason instanceof Error
+            ? result.reason.message
+            : 'Unknown instrument',
+      });
+    });
+    return list;
   }
 
   /**

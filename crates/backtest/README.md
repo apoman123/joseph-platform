@@ -456,9 +456,16 @@ Every consumer is wired (C-WP16):
    instrument's tick size and minimum quantity, `strategy_properties`, and
    the older `initial_equity`, `commission_bps` (percent commission of
    `bps / 100`) and `slippage_bps` (whole ticks at the first bar's open).
-5. **Contracts and Terminal.** `ScriptResult.strategy` is the Report
-   contract for every strategy; the Terminal's Strategy Report and
-   Properties UI (C-WP18, C-WP20) read it.
+5. **Contracts and Terminal.** `StrategyReportOutput` in
+   `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`
+   describes the report, its fills and waiting orders as this crate
+   serializes them. `ScriptResult.strategy` carries it for every strategy
+   (Pine results also keep it in `pine.strategy`);
+   `crates/pine-host/tests/report_contract.rs` validates a Pine run and
+   Python and Rust SDK runs against it. The Terminal's Strategy Report
+   panel, equity chart, Strategy Properties dialog and execution marks read
+   it (C-WP18 to C-WP20; `strategyReportOf` in
+   `joseph-terminal/apps/web/src/features/strategy`).
 
 Still open: SDK strategies can't use `calc_on_order_fills`,
 `calc_on_every_tick` (C-WP17), `use_bar_magnifier` or `currency`; the

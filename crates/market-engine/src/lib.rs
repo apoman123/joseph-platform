@@ -12,6 +12,7 @@ pub mod metrics;
 mod orderbook;
 pub mod scripts;
 pub mod venue_status;
+pub mod watchlists;
 
 use api::{V1, V1Options};
 use axum::{
@@ -207,8 +208,10 @@ pub fn app_with(
         .route("/v1/market/orderbook", get(orderbook::orderbook))
         .route("/v1/instruments", get(api::instruments::list))
         .route("/v1/market/snapshot", get(api::snapshot::snapshot))
+        .route("/v1/market/snapshots", get(api::snapshot::snapshots))
         .route("/v1/stream/market", get(api::stream::upgrade))
         .merge(api::alerts::routes())
+        .merge(api::watchlists::routes())
         .merge(api::workspaces::routes())
         .fallback(api::error::not_found)
         .method_not_allowed_fallback(api::error::method_not_allowed)

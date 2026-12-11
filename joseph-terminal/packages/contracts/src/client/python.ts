@@ -14,6 +14,7 @@ import type {
   ScriptImport,
   ScriptImportResult,
   ScriptInput,
+  ScriptValidation,
   ScriptVersion,
   ScriptRun,
   ScriptResult,
@@ -89,11 +90,14 @@ export class PythonClient implements ScriptsClient, StudyClient {
   }
 
   /**
-   * Validates declarations and pinned imports without executing Python.
+   * Validates declarations and pinned imports without executing user code;
+   * a Pine script is compiled.
    * @param body Source and configuration to check.
-   * @return Validation result; rejects with an actionable source error.
+   * @return Validation result with a Pine script's declaration, typed
+   *     inputs and warnings; rejects with an actionable source error whose
+   *     body lists the diagnostics.
    */
-  validate(body: ScriptInput): Promise<{valid: boolean; executed: boolean}> {
+  validate(body: ScriptInput): Promise<ScriptValidation> {
     return this.http.request('POST', '/v1/scripts/validate', undefined, body);
   }
 
