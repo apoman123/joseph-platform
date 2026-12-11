@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Market persistence for candles, coverage, the instrument catalog and the
-//! alert and signal outboxes.
+//! Market persistence for candles, coverage, the instrument catalog, the
+//! alert and signal outboxes and the Terminal's workspace sets.
 //!
 //! [`SqlStore`] implements every port over one SQLx `Any` pool, so SQLite and
 //! PostgreSQL share a code path. Tables that the Python Market service also
 //! owns (`sparse_bars`, `sparse_bar_coverage`, `alert_outbox`,
-//! `alert_subscriptions` and `signals`) use the same names, columns and
+//! `alert_subscriptions`, `signals` and `terminal_workspace_sets`) use the
+//! same names, columns and
 //! constraints that SQLAlchemy creates, so either service can read a database
 //! the other wrote. The candle cache and the instrument catalog are new
 //! tables owned by the Rust service.
@@ -27,6 +28,7 @@ mod sparse;
 mod sql;
 mod subscriptions;
 mod url;
+mod workspaces;
 
 pub use bodies::{BodyRow, BodyStore, BodyTable, RowAfter, SignalCommit};
 pub use catalog::CatalogEntry;
@@ -40,6 +42,7 @@ pub use spans::{clip_spans, merge_spans, subtract_spans};
 pub use sparse::SparseBar;
 pub use sql::{Backend, SqlStore};
 pub use subscriptions::{SubscriptionRow, SubscriptionStore, subscription_key};
+pub use workspaces::{WorkspaceSetRow, WorkspaceStore};
 
 use futures_util::future::BoxFuture;
 use std::hash::{Hash, Hasher};

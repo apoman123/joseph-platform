@@ -54,7 +54,9 @@ import {
   DrawingController,
   DrawingRepository,
   DrawingSeriesSync,
+  measureLines,
   seriesAsOf,
+  type MeasureStats,
 } from '@joseph/drawing-core';
 import {ids} from './ids';
 import {StudyLegend, useStudyRuns} from './python-studies';
@@ -196,6 +198,8 @@ export function ChartPane({
   const [priceAdjustment, setPriceAdjustment] =
     useState<PriceAdjustment | null>(null);
   const [hover, setHover] = useState<ChartBar | null>(null);
+  // The quick measure, read out under the canvas while it shows.
+  const [measure, setMeasure] = useState<MeasureStats | null>(null);
   const [lastBar, setLastBar] = useState<ChartBar | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Refs carry the latest values into chart and stream callbacks without
@@ -721,9 +725,10 @@ export function ChartPane({
   // Drawings for this exact instrument.
   useEffect(() => {
     if (!port) return;
+    // Drawings belong to the instrument: every workspace shares them.
     const repository = new DrawingRepository(
       runtime.storage,
-      workspace.workspace_id,
+      runtime.drawingNamespace,
       runtime.tools
     );
     // Every chart of this instrument edits one live store.
@@ -769,6 +774,9 @@ export function ChartPane({
           runtime.drawing.activeTool.set(tool);
         }
       },
+      // The zoom pointer mode shows the range dragged.
+      onZoom: range => void port.setVisibleRange(range),
+      onMeasure: setMeasure,
       onSelectionChange: drawingId => {
         const current = runtime.drawing.selection.get();
         if (drawingId) runtime.drawing.selection.set({chartId, drawingId});
@@ -794,6 +802,7 @@ export function ChartPane({
         runtime.drawing.selection.set(null);
       }
       controller.dispose();
+      setMeasure(null);
       series.dispose();
       if (runtime.drawing.series.get(chartId) === series) {
         runtime.drawing.series.delete(chartId);
@@ -806,7 +815,7 @@ export function ChartPane({
       }
       lease.release();
     };
-  }, [port, instrumentId, timeframe, workspace.workspace_id, chartId, runtime]);
+  }, [port, instrumentId, timeframe, chartId, runtime]);
 
   // Feature overlay layers, shown when their provider marks them visible.
   const layerVisibility = useMemo(() => new Map<string, boolean>(), []);
@@ -1276,6 +1285,16 @@ export function ChartPane({
         data-testid="chart-canvas"
         data-replay={replay?.phase ?? 'off'}
       />
+      {measure && (
+        <p
+          className="pane__measure j-tabular"
+          role="status"
+          data-testid="measure-readout"
+          data-direction={measure.up ? 'up' : 'down'}
+        >
+          {measureLines(measure, tickSize).join(' · ')}
+        </p>
+      )}
       <StudyLegend
         chart={chart}
         errors={studyErrors}

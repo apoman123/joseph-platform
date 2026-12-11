@@ -233,7 +233,7 @@ fn key_combos(keep: impl Fn(Key) -> bool) -> Vec<Json> {
 /// It holds the format version, the categories in sheet order, the key
 /// table (stored name, combo spelling and label), the keys that can never
 /// be assigned, the keys assignable without a modifier, the combos browsers
-/// keep, and the 73 actions in [`ActionId::ALL`] order, each with its ID,
+/// keep, and the 76 actions in [`ActionId::ALL`] order, each with its ID,
 /// title, category, default chord and combo (`null` when unbound), whether
 /// browsers keep that default and the Web alternative chord, then the 14
 /// focus contexts in [`FocusContext::ALL`] order with their parent, whether
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(reserved.len(), 12);
         assert!(json.contains("\"mod+t\""));
         assert!(json.contains("\"shift+mod+tab\""));
-        assert_eq!(json.matches("\"id\": ").count(), 73 + 5 + 14);
+        assert_eq!(json.matches("\"id\": ").count(), 76 + 5 + 14);
         assert!(json.contains("\"command\": \"editor.comment.toggle\""));
         assert!(json.ends_with("}\n"));
     }

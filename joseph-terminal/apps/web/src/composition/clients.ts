@@ -13,11 +13,13 @@ import {
   HttpExecutionClient,
   HttpMarketDataClient,
   HttpStrategyClient,
+  HttpWorkspaceSetClient,
   PythonClient,
   WebSocketStreamClient,
   type BackendClients,
   type ExecutionClient,
   type StreamClient,
+  type WorkspaceSetClient,
 } from '@joseph/contracts';
 import {
   DEMO_INSTRUMENT_SPECS,
@@ -28,6 +30,7 @@ import {
   DemoStrategyClient,
   DemoStudyClient,
   DemoUserStream,
+  DemoWorkspaceSetClient,
   demoLastPrice,
 } from '@joseph/mock-provider';
 import type {TerminalConfig} from './env';
@@ -43,6 +46,11 @@ export interface ClientBundle {
    * `user-stream`, `venue:mock`) that feature manifests may require.
    */
   capabilities: string[];
+  /**
+   * Per-user workspace set storage (the Market engine; in DEMO an
+   * in-memory stand-in). Shell only: features never see it.
+   */
+  workspaces: WorkspaceSetClient;
 }
 
 /**
@@ -150,6 +158,7 @@ export function buildClients(
         'user-stream',
         'venue:mock',
       ],
+      workspaces: new DemoWorkspaceSetClient(),
     };
   }
   const token = tokens.provider('market');
@@ -192,5 +201,9 @@ export function buildClients(
       demo: false,
     },
     capabilities,
+    workspaces: new HttpWorkspaceSetClient({
+      baseUrl: marketBase,
+      getToken: token,
+    }),
   };
 }

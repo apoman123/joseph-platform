@@ -918,6 +918,15 @@
       "webAlternative": null
     },
     {
+      "id": "drawing.tool.xabcd",
+      "title": "XABCD pattern",
+      "category": "drawing-tools",
+      "chord": null,
+      "combo": null,
+      "browserReserved": false,
+      "webAlternative": null
+    },
+    {
       "id": "drawing.tool.head-shoulders",
       "title": "Head and shoulders",
       "category": "drawing-tools",
@@ -929,6 +938,24 @@
     {
       "id": "drawing.tool.elliott-impulse",
       "title": "Elliott impulse wave",
+      "category": "drawing-tools",
+      "chord": null,
+      "combo": null,
+      "browserReserved": false,
+      "webAlternative": null
+    },
+    {
+      "id": "drawing.tool.elliott-correction",
+      "title": "Elliott correction wave",
+      "category": "drawing-tools",
+      "chord": null,
+      "combo": null,
+      "browserReserved": false,
+      "webAlternative": null
+    },
+    {
+      "id": "drawing.tool.elliott-triangle",
+      "title": "Elliott triangle wave",
       "category": "drawing-tools",
       "chord": null,
       "combo": null,

@@ -3647,6 +3647,71 @@
     "title": "TerminalAction",
     "type": "object"
    },
+   "TerminalWorkspaceSet": {
+    "additionalProperties": true,
+    "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+    "properties": {
+     "schema_version": {
+      "minimum": 1.0,
+      "title": "Schema Version",
+      "type": "integer"
+     },
+     "workspaces": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Workspaces",
+      "type": "array"
+     }
+    },
+    "required": [
+     "schema_version",
+     "workspaces"
+    ],
+    "title": "TerminalWorkspaceSet",
+    "type": "object"
+   },
+   "TerminalWorkspaceSetEnvelope": {
+    "description": "The caller's stored set with its revision and save time.\n\nAttributes:\n    workspace_set: The set as last saved, or null before the first save.\n    revision: Number of saves so far; 0 before the first.\n    updated_at_ms: Server time of the last save, UTC epoch\n        milliseconds, or null before the first save.",
+    "properties": {
+     "revision": {
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "updated_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At Ms"
+     },
+     "workspace_set": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TerminalWorkspaceSet"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "workspace_set",
+     "revision",
+     "updated_at_ms"
+    ],
+    "title": "TerminalWorkspaceSetEnvelope",
+    "type": "object"
+   },
    "Timeframe": {
     "description": "Supported candle resolutions (contract ``Timeframe``).",
     "enum": [
@@ -6065,6 +6130,66 @@
     "summary": "Action",
     "tags": [
      "terminal-control"
+    ]
+   }
+  },
+  "/v1/terminal/workspaces": {
+   "get": {
+    "description": "Returns the caller's Terminal workspace set.\n\nArgs:\n    principal: Caller; only their own set is read.\n\nReturns:\n    ``TerminalWorkspaceSetEnvelope``; before the first save\n    ``workspace_set`` and ``updated_at_ms`` are null and\n    ``revision`` is 0.",
+    "operationId": "get_workspaces_v1_terminal_workspaces_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalWorkspaceSetEnvelope"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Workspaces",
+    "tags": [
+     "terminal-workspaces"
+    ]
+   },
+   "put": {
+    "description": "Replaces the caller's Terminal workspace set.\n\nThe body is ``{\"workspace_set\": {...}}`` of at most 4 MiB; the set\nneeds an integer ``schema_version`` of at least 1 and 1 to 50\n``workspaces`` objects and is otherwise stored as sent.\n\nArgs:\n    principal: Caller; the set is theirs alone.\n    body: Raw request body.\n\nReturns:\n    ``TerminalWorkspaceSetEnvelope`` of the stored set, its\n    revision one more than before and ``updated_at_ms`` the\n    server's clock.\n\nRaises:\n    service.InvalidWorkspaceSetError: If the body is refused (422).",
+    "operationId": "put_workspaces_v1_terminal_workspaces_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "workspace_set": {
+          "$ref": "#/components/schemas/TerminalWorkspaceSet"
+         }
+        },
+        "required": [
+         "workspace_set"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalWorkspaceSetEnvelope"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Put Workspaces",
+    "tags": [
+     "terminal-workspaces"
     ]
    }
   },

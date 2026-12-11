@@ -13,6 +13,7 @@ import {
   comboLabel,
   effectiveHotkeys,
   resolveKeymap,
+  type KeymapEnvironment,
   type KeymapOverrides,
 } from '@joseph/terminal-shell';
 import {useMemo} from 'react';
@@ -35,14 +36,18 @@ export function isMacPlatform(): boolean {
  * Returns the shortcut label of every command a key runs.
  * @param overrides Saved keymap overrides.
  * @param mac Whether to use macOS modifier names.
+ * @param env Window facts (the desktop app keeps browser-reserved keys).
  * @return Map from command id to a label such as `Alt+Shift+R`.
  */
 export function commandShortcutLabels(
   overrides: KeymapOverrides,
-  mac: boolean
+  mac: boolean,
+  env: KeymapEnvironment = {}
 ): Map<string, string> {
   const labels = new Map<string, string>();
-  for (const [combo, id] of effectiveHotkeys(resolveKeymap(overrides))) {
+  for (const [combo, id] of effectiveHotkeys(
+    resolveKeymap(overrides, undefined, env)
+  )) {
     if (!labels.has(id)) labels.set(id, comboLabel(combo, mac));
   }
   return labels;
@@ -57,8 +62,8 @@ export function useShortcutLabels(): (commandId: string) => string | undefined {
   const runtime = useRuntime();
   const overrides = useStore(runtime.keymap);
   const labels = useMemo(
-    () => commandShortcutLabels(overrides, isMacPlatform()),
-    [overrides]
+    () => commandShortcutLabels(overrides, isMacPlatform(), runtime.keymapEnv),
+    [overrides, runtime]
   );
   return (commandId: string) => labels.get(commandId);
 }

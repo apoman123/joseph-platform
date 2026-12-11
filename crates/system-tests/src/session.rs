@@ -148,6 +148,11 @@ impl Session {
         self.api(self.stack.market_url(), Some(TOKEN_A), MARKET_TIMEOUT)
     }
 
+    /// Returns a market engine client authenticated as tenant B.
+    pub fn market_b(&self) -> Api {
+        self.api(self.stack.market_url(), Some(TOKEN_B), MARKET_TIMEOUT)
+    }
+
     /// Returns an execution engine client authenticated as tenant A.
     pub fn execution(&self) -> Api {
         self.api(self.stack.execution_url(), Some(TOKEN_A), EXECUTION_TIMEOUT)

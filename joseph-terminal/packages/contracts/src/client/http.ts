@@ -51,6 +51,8 @@ import type {
   StrategyActivationList,
   SubmitIntentResponse,
   VenueStatusList,
+  WorkspaceSet,
+  WorkspaceSetRecord,
 } from '../generated/contracts';
 import type {
   CandleQuery,
@@ -62,6 +64,7 @@ import type {
   StrategyClient,
   StrategyScript,
   StrategyScriptList,
+  WorkspaceSetClient,
 } from './ports';
 
 /** Error raised for non-2xx responses, carrying the contract error body. */
@@ -975,5 +978,37 @@ export class HttpExecutionClient implements ExecutionClient {
       undefined,
       {}
     );
+  }
+}
+
+/** HTTP client of the Market engine's per-user workspace set storage. */
+export class HttpWorkspaceSetClient implements WorkspaceSetClient {
+  private readonly http: HttpTransport;
+
+  /**
+   * Creates the client.
+   * @param options Transport options for the market engine.
+   */
+  constructor(options: HttpClientOptions) {
+    this.http = new HttpTransport(options);
+  }
+
+  /**
+   * Reads the caller's set (`GET /v1/terminal/workspaces`).
+   * @return Record; `workspace_set` is null before the first save.
+   */
+  load(): Promise<WorkspaceSetRecord> {
+    return this.http.request('GET', '/v1/terminal/workspaces');
+  }
+
+  /**
+   * Replaces the caller's set (`PUT /v1/terminal/workspaces`).
+   * @param set Workspace set.
+   * @return Stored record with its new revision.
+   */
+  save(set: WorkspaceSet): Promise<WorkspaceSetRecord> {
+    return this.http.request('PUT', '/v1/terminal/workspaces', undefined, {
+      workspace_set: set,
+    });
   }
 }

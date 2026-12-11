@@ -40,31 +40,51 @@ describe('drawing tool hotkeys', () => {
         true
       );
     }
-    // Every tool action the Terminal can run arms a registered tool.
+    // Every tool action arms a registered tool, except the three pointer
+    // modes (eraser, measure, zoom), which create no drawing.
     const tools = new Set(
       runtime.tools.list().map(tool => `drawing.tool.${tool.manifest.id}`)
     );
+    const modes = [
+      'drawing.tool.eraser',
+      'drawing.tool.measure',
+      'drawing.tool.zoom',
+    ];
     for (const action of DEFAULT_KEYMAP.actions) {
       const command = ACTION_COMMANDS[action.id];
-      if (action.category === 'drawing-tools' && command) {
-        expect(tools.has(command), action.id).toBe(true);
-      }
+      if (action.category !== 'drawing-tools' || !command) continue;
+      expect(tools.has(command) || modes.includes(command), action.id).toBe(
+        true
+      );
     }
+    expect(DEFAULT_KEYMAP.actions.filter(a => !ACTION_COMMANDS[a.id])).toEqual(
+      []
+    );
     runtime.registry.deactivateAll();
   });
 
   it('keeps upstream parity: Alt+M overview, Alt+Shift+Q price range', () => {
     expect(DEFAULT_HOTKEYS['alt+m']).toBe('market.overview.toggle');
-    expect(DEFAULT_HOTKEYS['shift+alt+q']).toBe('drawing.tool.price-range');
+    expect(DEFAULT_HOTKEYS['shift+alt+q']).toBe(
+      'drawing.tool.reference.price-range'
+    );
     const labels = commandShortcutLabels({}, false);
-    expect(labels.get('drawing.tool.trendline')).toBe('Alt+T');
-    expect(labels.get('drawing.tool.rectangle')).toBe('Alt+Shift+R');
-    expect(labels.get('drawing.tool.price-range')).toBe('Alt+Shift+Q');
+    expect(labels.get('drawing.tool.reference.trend-line')).toBe('Alt+T');
+    expect(labels.get('drawing.tool.reference.rectangle')).toBe('Alt+Shift+R');
+    expect(labels.get('drawing.tool.reference.price-range')).toBe(
+      'Alt+Shift+Q'
+    );
     // A user override moves the hint with the key.
     const moved = commandShortcutLabels(
       {'drawing.tool.trendline': 'Alt F2'},
       true
     );
-    expect(moved.get('drawing.tool.trendline')).toBe('Option+F2');
+    expect(moved.get('drawing.tool.reference.trend-line')).toBe('Option+F2');
+    // The desktop app keeps the browser-reserved defaults.
+    const desktop = commandShortcutLabels({}, false, {
+      keepsBrowserReservedKeys: true,
+    });
+    expect(desktop.get('workspace.new')).toBe('Ctrl+T');
+    expect(labels.get('workspace.new')).toBe('Ctrl+Alt+N');
   });
 });

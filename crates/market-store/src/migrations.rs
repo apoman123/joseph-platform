@@ -34,6 +34,16 @@ const MIGRATIONS: &[Migration] = &[
             "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0002_alert_job_frequencies.sql"
         ),
     },
+    Migration {
+        version: 3,
+        name: "terminal_workspaces",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0003_terminal_workspaces.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0003_terminal_workspaces.sql"
+        ),
+    },
 ];
 
 /// The Market database's migration catalog.

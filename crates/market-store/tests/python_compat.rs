@@ -14,7 +14,7 @@ use joseph_contracts::BuyVolumeMethod;
 use joseph_market_store::{
     AlertOutbox, Basis, CandleRepository, DeliveryRecord, DeliveryStatus, Instrument, ScriptSave,
     ScriptStore, SeriesKey, SignalFilter, SignalRow, SignalStore, Span, SparseBar,
-    SparseBarArchive, SqlStore, Timeframe,
+    SparseBarArchive, SqlStore, Timeframe, WorkspaceStore,
 };
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -250,6 +250,55 @@ async fn write_dataset(store: &SqlStore) {
             store.archive_script(tenant, script_id).await.unwrap();
         }
     }
+}
+
+/// Saves the dataset's Terminal workspace sets through the Rust port, each
+/// once per entry of its `saves`.
+async fn write_workspaces(store: &SqlStore) {
+    for row in dataset()["workspace_sets"].as_array().unwrap() {
+        let (tenant, user) = (
+            row["tenant_id"].as_str().unwrap(),
+            row["user_id"].as_str().unwrap(),
+        );
+        for body in row["saves"].as_array().unwrap() {
+            store
+                .save_workspace_set(
+                    tenant,
+                    user,
+                    &body.to_string(),
+                    row["updated_at_ms"].as_i64().unwrap(),
+                )
+                .await
+                .unwrap();
+        }
+    }
+}
+
+/// Checks the Terminal workspace sets of `store`, however written: the
+/// last save of each user, counted, and no set for another user.
+async fn assert_workspaces(store: &SqlStore) {
+    for row in dataset()["workspace_sets"].as_array().unwrap() {
+        let saves = row["saves"].as_array().unwrap();
+        let stored = store
+            .workspace_set(
+                row["tenant_id"].as_str().unwrap(),
+                row["user_id"].as_str().unwrap(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.revision, saves.len() as i64);
+        assert_eq!(stored.updated_at_ms, row["updated_at_ms"].as_i64().unwrap());
+        let body: Value = serde_json::from_str(&stored.body).unwrap();
+        assert!(same_json(&body, saves.last().unwrap()), "{}", stored.body);
+    }
+    assert!(
+        store
+            .workspace_set("tenant-01", "user-02")
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// Returns the dataset's tenant script versions: tenant, body and whether
@@ -525,6 +574,7 @@ async fn reads_a_fresh_python_database() {
     let store = SqlStore::connect(&sqlite_url(&path)).await.unwrap();
     store.migrate().await.unwrap();
     assert_dataset(&store).await;
+    assert_workspaces(&store).await;
     store.close().await;
 }
 
@@ -537,7 +587,9 @@ async fn python_reads_a_rust_database() {
     let store = SqlStore::connect(&sqlite_url(&path)).await.unwrap();
     store.migrate().await.unwrap();
     write_dataset(&store).await;
+    write_workspaces(&store).await;
     assert_dataset(&store).await;
+    assert_workspaces(&store).await;
     store.close().await;
     if let Some(python) = python() {
         run_python(python, "verify", &path);
@@ -569,7 +621,9 @@ async fn round_trips_on_postgres_when_configured() {
         store.migrate().await.unwrap();
         store.migrate().await.unwrap();
         write_dataset(&store).await;
+        write_workspaces(&store).await;
         assert_dataset(&store).await;
+        assert_workspaces(&store).await;
         assert_rust_writes(&store).await;
         store.close().await;
     })

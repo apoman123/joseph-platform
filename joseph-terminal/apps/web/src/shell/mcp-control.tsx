@@ -287,7 +287,7 @@ export async function applyTerminalAction(
   } else if (action.operation === 'export') {
     const repository = new DrawingRepository(
       runtime.storage,
-      workspace.workspace_id,
+      runtime.drawingNamespace,
       runtime.tools
     );
     runtime.drawing.shared.flush();

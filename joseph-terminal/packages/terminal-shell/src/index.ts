@@ -20,3 +20,4 @@ export * from './study-style';
 export * from './templates';
 export * from './timeframes';
 export * from './workspace';
+export * from './workspace-set';

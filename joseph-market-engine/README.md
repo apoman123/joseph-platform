@@ -24,6 +24,7 @@ Script plugin packages (`joseph.scripts` entry points) install into this environ
 | `market_data/` | Venue adapters, seconds bars, trade recorder and archives, aggregated timeframes, feed router (AUTO / NATIVE_WS / REST_POLL / REPLAY), candle store, order books |
 | `signals/`, `alerts/` | Deduplicated signals; durable outbox to the UI, Telegram, LINE, e-mail, webhooks and the execution engine |
 | `scripts/` | Python script roles: immutable tenant versions, isolated runner, built-in and plugin catalog (`builtin/` with the nine built-in indicators and the default strategies, filters and alerts; entry points `joseph.scripts`), batched study runs and backtests (`/v1/scripts/run-batch`, `/v1/scripts/{id}/run`), scans composing filters with AND (`/v1/script-scans`), alert jobs and strategy activations (closed bars → signals, no history replay; [ADR 0010](../docs/adr/0010-python-strategy-scripts.md), [ADR 0011](../docs/adr/0011-indicators-are-joseph-script-classes.md)) |
+| `workspaces/` | Each user's Terminal workspace set (`GET`, `PUT /v1/terminal/workspaces`), stored as sent after an outline check ([routes and errors](../docs/migration/RUST_WORKSPACE.md#terminal-workspaces)) |
 | `api/`, `bootstrap.py` | FastAPI routers; composition root |
 
 ## Venues

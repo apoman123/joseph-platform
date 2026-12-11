@@ -30,6 +30,7 @@ import type {
   ScriptVersion,
   Timeframe,
 } from '@joseph/contracts';
+import type {WritableStore} from '@joseph/feature-registry';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
@@ -628,6 +629,11 @@ function AlertDialog({
 export interface AlertManagerProps {
   /** Feature context. */
   ctx: WebFeatureContext;
+  /**
+   * Set by the Create alert command (Alt+A); the manager opens a new
+   * alert's dialog once conditions have loaded, then clears it.
+   */
+  createRequest?: WritableStore<boolean>;
 }
 
 /**
@@ -635,7 +641,10 @@ export interface AlertManagerProps {
  * @param props Feature context.
  * @return Panel element.
  */
-export function AlertManager({ctx}: AlertManagerProps): ReactNode {
+export function AlertManager({
+  ctx,
+  createRequest,
+}: AlertManagerProps): ReactNode {
   const selection = useStore(ctx.selection);
   const scripts = ctx.clients.scripts;
   const [jobs, setJobs] = useState<AlertJob[] | null>(null);
@@ -679,6 +688,17 @@ export function AlertManager({ctx}: AlertManagerProps): ReactNode {
       clearInterval(timer);
     };
   }, [ctx, scripts, reload]);
+  useEffect(() => {
+    if (!createRequest) return;
+    const open = () => {
+      if (createRequest.get() && conditions.length > 0) {
+        createRequest.set(false);
+        setDialog('new');
+      }
+    };
+    open();
+    return createRequest.subscribe(open);
+  }, [createRequest, conditions]);
   const save = async (body: AlertJobInput, id?: string) => {
     await scripts.saveAlert(body, id);
     await reload();

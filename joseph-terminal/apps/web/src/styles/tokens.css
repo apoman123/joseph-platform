@@ -79,6 +79,7 @@
   /* Sizing */
   --row-height: 28px;
   --header-height: 44px;
+  --workspace-bar-height: 32px;
   --toolbar-width: 44px;
   --side-panel-width: 340px;
   --bottom-panel-height: 220px;

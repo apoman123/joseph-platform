@@ -5,7 +5,7 @@
  */
 
 /**
- * @fileoverview Keyboard shortcut settings: the 73 actions of the keymap
+ * @fileoverview Keyboard shortcut settings: the 76 actions of the keymap
  * contract by category, with recording, clearing, reset, conflict warnings,
  * browser-reserved alternatives and the actions the Terminal cannot run yet.
  *
@@ -261,7 +261,10 @@ export function KeyboardShortcutsDialog(): ReactElement | null {
 function ShortcutsDialog(): ReactElement {
   const runtime = useRuntime();
   const overrides = useStore(runtime.keymap);
-  const keymap = useMemo(() => resolveKeymap(overrides), [overrides]);
+  const keymap = useMemo(
+    () => resolveKeymap(overrides, undefined, runtime.keymapEnv),
+    [overrides, runtime]
+  );
   const [recording, setRecording] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const search = useRef<HTMLInputElement>(null);

@@ -7895,6 +7895,117 @@
     "openWorldHint": true,
     "readOnlyHint": true
    },
+   "description": "Returns the caller's Terminal workspace set.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "method": "GET",
+   "name": "market_get_terminal_workspaces",
+   "outputSchema": {
+    "$defs": {
+     "TerminalWorkspaceSet": {
+      "additionalProperties": true,
+      "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+      "properties": {
+       "schema_version": {
+        "minimum": 1.0,
+        "title": "Schema Version",
+        "type": "integer"
+       },
+       "workspaces": {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Workspaces",
+        "type": "array"
+       }
+      },
+      "required": [
+       "schema_version",
+       "workspaces"
+      ],
+      "title": "TerminalWorkspaceSet",
+      "type": "object"
+     },
+     "TerminalWorkspaceSetEnvelope": {
+      "description": "The caller's stored set with its revision and save time.\n\nAttributes:\n    workspace_set: The set as last saved, or null before the first save.\n    revision: Number of saves so far; 0 before the first.\n    updated_at_ms: Server time of the last save, UTC epoch\n        milliseconds, or null before the first save.",
+      "properties": {
+       "revision": {
+        "minimum": 0.0,
+        "title": "Revision",
+        "type": "integer"
+       },
+       "updated_at_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Updated At Ms"
+       },
+       "workspace_set": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/TerminalWorkspaceSet"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "workspace_set",
+       "revision",
+       "updated_at_ms"
+      ],
+      "title": "TerminalWorkspaceSetEnvelope",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TerminalWorkspaceSetEnvelope"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/terminal/workspaces",
+   "read_only": true,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
    "description": "Lists venues with capabilities and live feed health.",
    "inputSchema": {
     "additionalProperties": false,
@@ -15385,6 +15496,160 @@
     "type": "object"
    },
    "path": "/v1/script-alerts/{job_id}",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Replaces the caller's Terminal workspace set. Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "$defs": {
+     "TerminalWorkspaceSet": {
+      "additionalProperties": true,
+      "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+      "properties": {
+       "schema_version": {
+        "minimum": 1.0,
+        "title": "Schema Version",
+        "type": "integer"
+       },
+       "workspaces": {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Workspaces",
+        "type": "array"
+       }
+      },
+      "required": [
+       "schema_version",
+       "workspaces"
+      ],
+      "title": "TerminalWorkspaceSet",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "properties": {
+       "workspace_set": {
+        "$ref": "#/$defs/TerminalWorkspaceSet"
+       }
+      },
+      "required": [
+       "workspace_set"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "type": "object"
+   },
+   "method": "PUT",
+   "name": "market_put_terminal_workspaces",
+   "outputSchema": {
+    "$defs": {
+     "TerminalWorkspaceSet": {
+      "additionalProperties": true,
+      "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+      "properties": {
+       "schema_version": {
+        "minimum": 1.0,
+        "title": "Schema Version",
+        "type": "integer"
+       },
+       "workspaces": {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Workspaces",
+        "type": "array"
+       }
+      },
+      "required": [
+       "schema_version",
+       "workspaces"
+      ],
+      "title": "TerminalWorkspaceSet",
+      "type": "object"
+     },
+     "TerminalWorkspaceSetEnvelope": {
+      "description": "The caller's stored set with its revision and save time.\n\nAttributes:\n    workspace_set: The set as last saved, or null before the first save.\n    revision: Number of saves so far; 0 before the first.\n    updated_at_ms: Server time of the last save, UTC epoch\n        milliseconds, or null before the first save.",
+      "properties": {
+       "revision": {
+        "minimum": 0.0,
+        "title": "Revision",
+        "type": "integer"
+       },
+       "updated_at_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Updated At Ms"
+       },
+       "workspace_set": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/TerminalWorkspaceSet"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "workspace_set",
+       "revision",
+       "updated_at_ms"
+      ],
+      "title": "TerminalWorkspaceSetEnvelope",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TerminalWorkspaceSetEnvelope"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/terminal/workspaces",
    "read_only": false,
    "service": "market",
    "trading": false

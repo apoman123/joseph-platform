@@ -327,3 +327,44 @@ fn test_signals_are_tenant_scoped() {
         "{body}"
     );
 }
+
+/// Checks that a Terminal workspace set saves, reads back with its revision
+/// and stays with its user: tenant B and anonymous callers never see it.
+#[test]
+#[ignore = "system test: needs JOSEPH_SYSTEM_TESTS=1 and the engines"]
+fn test_terminal_workspace_sets_are_per_user() {
+    let Some(s) = session() else { return };
+    let market = s.market();
+    let path = "/v1/terminal/workspaces";
+    let before = market.get(path, &[]).expect_json(&[200]);
+    let revision = before["revision"].as_i64().expect("revision");
+    let set = json!({
+        "schema_version": 1,
+        "workspaces": [{"name": "System test", "panes": [MOCK_BTC]}],
+        "active": 0,
+    });
+    let saved = market
+        .put_with(path, &json!({"workspace_set": set}), &[])
+        .expect_json(&[200]);
+    assert_eq!(saved["workspace_set"], set, "{saved}");
+    assert_eq!(saved["revision"], revision + 1, "{saved}");
+    assert!(saved["updated_at_ms"].as_i64().is_some_and(|ms| ms > 0));
+    assert_eq!(market.get(path, &[]).expect_json(&[200]), saved);
+    let other = s.market_b().get(path, &[]).expect_json(&[200]);
+    assert_ne!(other["workspace_set"], set, "{other}");
+    assert_eq!(s.anonymous_market().get(path, &[]).status, 401);
+    let refused = market.put_with(
+        path,
+        &json!({"workspace_set": {"schema_version": 1, "workspaces": []}}),
+        &[],
+    );
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    assert_eq!(
+        refused.json()["field_errors"],
+        json!([{
+            "field": "body.workspace_set.workspaces",
+            "message": "must be an array of 1 to 50 objects",
+        }])
+    );
+    assert_eq!(market.get(path, &[]).expect_json(&[200]), saved);
+}

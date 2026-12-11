@@ -9,7 +9,12 @@
  * removable feature per drawing tool.
  */
 
-import type {ToolPlugin} from '@joseph/drawing-core';
+import {
+  ERASER_MODE,
+  MEASURE_MODE,
+  ZOOM_MODE,
+  type ToolPlugin,
+} from '@joseph/drawing-core';
 import {FIRST_PARTY_TOOLS, REFERENCE_TOOLS} from '@joseph/drawing-tools';
 import {createElement} from 'react';
 import type {TerminalRuntime} from '../../composition/runtime';
@@ -27,10 +32,18 @@ function activeController(runtime: TerminalRuntime) {
   return runtime.drawing.controllers.get(runtime.selection.get().chartId);
 }
 
+/** Pointer modes with their commands' titles. */
+const POINTER_MODE_COMMANDS: ReadonlyArray<[string, string]> = [
+  [ERASER_MODE, 'Eraser: click drawings to delete them'],
+  [MEASURE_MODE, 'Measure: drag or click twice'],
+  [ZOOM_MODE, 'Zoom in: drag a time range'],
+];
+
 /**
  * Creates the core drawing feature: undo/redo, cancel, delete, hide-all,
- * magnet and pointer commands with their fixed hotkeys (configurable ones
- * come from the keymap), and the Objects side panel.
+ * magnet, pointer and pointer mode (eraser, measure, zoom) commands with
+ * their fixed hotkeys (configurable ones come from the keymap), and the
+ * Objects side panel.
  * @param runtime Runtime.
  * @return Feature.
  */
@@ -123,6 +136,18 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
             runtime.drawing.activeTool.set(null);
           },
         },
+        ...POINTER_MODE_COMMANDS.map(([mode, title]) => ({
+          id: `drawing.tool.${mode}`,
+          title,
+          run: () => {
+            // Pressing the key of the armed mode again returns to the
+            // pointer, like the toolbar button.
+            const next =
+              runtime.drawing.activeTool.get() === mode ? null : mode;
+            runtime.drawing.activeTool.set(next);
+            activeController(runtime)?.setTool(next);
+          },
+        })),
       ];
       for (const command of commands) {
         ctx.commands.register(command);

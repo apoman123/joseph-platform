@@ -41,10 +41,13 @@ The object tree shows one status per object (`Compat` in `drawing.rs`):
 | `newer-schema` | Written by a newer drawing schema | no (delete only) | byte for byte |
 | `invalid` | Malformed, outside contract limits, wrong instrument, repeated id | no (delete only) | byte for byte |
 
-New Rust drawings are stored under the id the current Terminal renders for
-that tool, which is the command in `ACTION_COMMANDS` in `terminal-shell/src/keymap.ts`. That id is
-first-party where one exists and `reference.*` otherwise. Today's Terminal
-can therefore open them.
+New Rust drawings are stored under an id the current Terminal renders for
+that tool: the first-party id where one exists and `reference.*` otherwise,
+so today's Terminal can open them. The Web Terminal's shortcuts arm the tool
+its toolbar shows (`ACTION_COMMANDS` in `terminal-shell/src/keymap.ts`,
+mostly `reference.*`); a test checks that every such id is in the table and
+reads back as the shortcut's Rust tool, or stays opaque (XABCD, the Elliott
+correction and triangle, the reference positions and ellipse).
 
 ## Mapping table
 

@@ -17,8 +17,9 @@ DEMO instruments: `mock:perp:BTCUSD`, `ETHUSD`, `SOLUSD`; `mock:stock:ACME` (NYS
 
 | Area | Contents |
 |---|---|
+| Workspace row | One tab per workspace, *+* for a new one (see [Workspaces](#workspaces)) |
 | Top bar | Instrument, timeframes, style, scale, *Indicators*, *Layout*, compare, templates, replay, screenshot, data badge, order mode, theme, ⌘K |
-| Left toolbar | Drawing tools, undo/redo, magnet, lock all, hide all |
+| Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, lock all, hide all |
 | Centre | 1, 2, 4 or 8 charts |
 | Side panel | Market, Watchlist, Screener, Strategy, Objects, Order ticket |
 | Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Audit, Risk controls, Accounts, Data health |
@@ -129,13 +130,19 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 | Shapes | Rectangle, zone box, polyline, ellipse, circle, triangle, rotated rectangle, arc, curve |
 | Fibonacci, Gann | Fib retracement, extension, time zones, circles; Gann fan, Gann box |
 | Patterns | XABCD, ABCD, head and shoulders, Elliott impulse and correction, triangle pattern |
-| Positions, Measure | Long and short position (never places orders); measure |
+| Positions, Measure | Long and short position (never places orders); price, date and date-and-price ranges |
 | Engine studies | Anchored VWAP, regression channel |
 | Annotations | Text note, arrow, brush |
 
 - Click each point in order (drag for the brush); a polyline ends with a double-click or Esc. The **Objects** tab lists drawings and pattern ratios.
+- A tool's shortcut arms the tool the toolbar shows, and its button lights up.
+- **Pointer modes** (buttons under the pointer and above undo) draw nothing; press a button or its key again to return to the pointer:
+  - *Eraser* (Alt ⇧ E): click drawings to delete them, one per click; it stays on until you press Esc. Locked drawings stay; *Undo* brings one back.
+  - *Measure* (Alt ⇧ M): drag, or click twice, to see the change, its percent and ticks, the bars and time between the points and the volume traded. The next click clears it and returns to the pointer. Measures are never saved.
+  - **Shift+drag** on an empty spot measures the same way with the pointer. Shift on a drawing still keeps its angle while you move it.
+  - *Zoom in* (Alt ⇧ Z): drag a time range of two bars or more to show it, then the pointer returns.
 - The **style bar** sets colour, width, line style, fill, extend, text, inputs, z-order, lock, hide and delete. *Magnet* snaps to OHLC (hold Ctrl to invert).
-- Drawings are saved per instrument by time and price, in this browser and per workspace; drawings of a removed tool are kept as unsupported. Every chart of an instrument shows the same drawings live, also in pop-out windows and other tabs, and an edit made on one chart never overwrites another's.
+- Drawings are saved per instrument by time and price, in this browser, and every workspace that charts the instrument shows them; drawings of a removed tool are kept as unsupported. Every chart of an instrument shows the same drawings live, also in pop-out windows and other tabs, and an edit made on one chart never overwrites another's.
 - **Engine studies** are computed by the engine, never the browser. *Anchored VWAP*: click one bar; *Band 1–3* add 0.5σ–3σ bands. *Regression channel*: click the first and last bar; *Deviations* 1σ–3σ, *Pearson's R*. They run the built-in *VWAP* and *Linear Regression Channel* scripts from the anchor bar, update on anchor moves and bar closes, follow replay and accept anchors up to 5,000 bars back; a farther anchor shows a notice instead of values drawn from the wrong bar.
 
 ## Indicators
@@ -247,8 +254,24 @@ Nothing in the browser enables live trading. The engine checks every order again
 
 ## Workspaces and pop-outs
 
+### Workspaces
+
+The row above the top bar has one tab per workspace. Each workspace keeps its own charts (symbol, timeframe, style, indicators), grid layout, sync options and panels. Only the shown workspace's charts load and stream; the others wait until you show them. Drawings belong to the instrument, so every workspace that charts it shows them.
+
+- **New:** *+*, or Ctrl Alt N (Ctrl T in the desktop app). It goes at the end of the row with one chart of the shown symbol and timeframe.
+- **Show:** click a tab; Alt 1–9 for the first nine; Alt ⇧ PgDn / PgUp (Ctrl Tab / Ctrl ⇧ Tab in the desktop app) for the next and previous, round the row.
+- **Rename:** double-click the tab, press F2 on it, or *Rename* in its menu (right-click). Enter keeps the name (up to 40 characters), Esc cancels.
+- **Reorder:** drag a tab to its new place.
+- **Duplicate:** *Duplicate* in the tab's menu puts a copy right after it.
+- **Close:** the tab's ×, a middle click, Delete on the focused tab, or Ctrl Alt X (Ctrl W in the desktop app). The last workspace stays. *Close others* in the menu keeps one.
+- **Reopen:** Ctrl Alt ⇧ T (Ctrl ⇧ T in the desktop app) or *Reopen closed workspace* in the menu brings the last closed one back where it was, up to ten.
+- Pop-out windows belong to the shown workspace: showing another one brings them back first.
+- Workspaces are saved in this browser and, with a market engine, for your account, so they follow you to other browsers and the desktop app. A set saved on another device since you last opened the Terminal replaces this browser's. Without a market engine (DEMO) they stay in this browser.
+
+### Layout and files
+
 - **Layout:** one chart, two side by side or stacked, four or eight; *Sync* crosshair, instrument, timeframe and viewport. A synced crosshair shows the price line only on charts of the same instrument; other charts show the time.
-- The workspace autosaves in the browser. ⌘K → *Export workspace as JSON* saves layout, chart settings and every instrument's drawings; *Import a workspace from a JSON file* (≤2 MB) replaces the layout and the drawings of instruments in the file. *Copy workspace share link* carries no drawings or account data.
+- The workspace autosaves (see [Workspaces](#workspaces)). ⌘K → *Export workspace as JSON* saves layout, chart settings and every instrument's drawings; *Import a workspace from a JSON file* (≤2 MB) replaces the layout and the drawings of instruments in the file. *Copy workspace share link* carries no drawings or account data.
 - **Chart templates** save style, scale, volume, studies and session breaks, never the instrument.
 - **Pop-outs:** the window button opens a chart or the Market, Watchlist, Screener or Alerts panel in another window, which stays in sync with the main one. Closing it or *Bring back* docks it, as does a window that stops responding. Pop-outs survive a reload; after a browser restart, *Restore pop-outs* reopens them (one per click unless pop-ups are allowed) or *Keep here* docks them. Every window keeps the trading guards (Paper by default, no orders from replay).
 
@@ -256,7 +279,7 @@ Nothing in the browser enables live trading. The engine checks every order again
 
 ⌘ is Ctrl on Windows and Linux.
 
-**Settings:** the keyboard button in the top bar (or ⌘K → *Keyboard shortcuts*) lists every configurable action by category with its key. *Change*, then press the new keys: Esc cancels, Delete leaves the action without a key. A warning names any other action on the same keys (the one you set runs). *Reset* restores one default, *Reset all* every one. Changes save at once in this browser and survive updates. Actions marked *Unavailable* have no Terminal feature yet. Browsers keep some keys (⌘T, ⌘W, ⌘Tab, …); the Terminal then uses the alternative shown in the list. Shortcuts never fire while you type in a field, an input method is composing, or a dialog has focus.
+**Settings:** the keyboard button in the top bar (or ⌘K → *Keyboard shortcuts*) lists all 76 configurable actions by category with their keys. *Change*, then press the new keys: Esc cancels, Delete leaves the action without a key. A warning names any other action on the same keys (the one you set runs). *Reset* restores one default, *Reset all* every one. Changes save at once in this browser and survive updates. Browsers keep some keys (⌘T, ⌘W, ⌘Tab, …); in a browser the Terminal uses the alternative shown in the list, and the desktop app keeps the original keys. Shortcuts never fire while you type in a field, an input method is composing, or a dialog has focus.
 
 Default keys (the settings list all of them):
 
@@ -267,7 +290,14 @@ Default keys (the settings list all of them):
 | Delete, Backspace | Delete the selected drawing |
 | Esc | Cancel a drawing or clear the selection |
 | Alt T / H / F, Alt ⇧ R | Trendline / horizontal line / Fib / rectangle |
-| Alt ⇧ Q | Measure (price range) |
+| Alt ⇧ Q | Price range |
+| Alt ⇧ E / M / Z | Eraser / measure / zoom in |
+| Alt A | Create an alert (the alert manager's new alert dialog) |
+| ⇧ F | Full screen |
+| Alt U | Automatic price scale on or off |
+| Alt Enter | Maximize the active chart, or show all charts again |
+| Ctrl Alt N / Ctrl Alt X / Ctrl Alt ⇧ T | New / close / reopen workspace (Ctrl T / Ctrl W / Ctrl ⇧ T in the desktop app) |
+| Alt 1–9; Alt ⇧ PgDn / PgUp | Show workspace 1–9; next / previous workspace |
 | Alt M | Market overview (Esc zooms out, then closes it) |
 | Alt R / Alt S | Fit all bars / screenshot |
 | Alt L / Alt P | Log / percent price scale |
@@ -275,9 +305,18 @@ Default keys (the settings list all of them):
 | Alt ← → ↑ ↓ | Focus the chart in that direction |
 | ⌘ Alt H | Hide or show all drawings |
 | Alt W | Add the chart's symbol to the watchlist |
-| Alt ⇧ 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed; Alt 1–9 are kept for workspaces, as in TradingView) |
+| Alt ⇧ 1 / 2 / 4 / 8 | One / two side by side / four / eight charts (fixed; Alt 1–9 are the workspaces, as in TradingView) |
 | Alt B / Alt N | Buy / sell ticket (fixed) |
 | Alt 0 / Alt K | Fit all bars / replay (fixed) |
+
+On the chart (fixed keys, when no field, menu or dialog has focus):
+
+| Keys | Action |
+|---|---|
+| A number (`1`, `15`, `4` then `h`, `1` then `D`) | Opens *Change interval* with it; keep typing (`15`, `4h`, `D`, `W`, `1M`) and press Enter |
+| `/` | Indicators |
+| ← → | Step one bar back or forward |
+| ⇧ drag | Measure |
 
 In the script editor's code (fixed keys, from the keymap's editor contexts; global shortcuts do not fire there):
 
