@@ -289,7 +289,7 @@ export function toDateInput(ms: number | null): string {
  * @return UTC epoch ms, or null when empty or invalid.
  */
 export function fromDateInput(text: string): number | null {
-  if (!text) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return null;
   const ms = Date.parse(`${text}:00Z`);
   return Number.isFinite(ms) ? ms : null;
 }

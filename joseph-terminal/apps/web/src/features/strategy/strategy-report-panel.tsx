@@ -334,7 +334,12 @@ export function StrategyReportPanel({
         ))}
       </div>
       <div className={styles.body} role="tabpanel" aria-label={tab}>
-        <p className={styles.status} role="status" aria-live="polite">
+        <p
+          className={styles.status}
+          role="status"
+          aria-live="polite"
+          data-testid="report-status"
+        >
           {waiting ? 'Recalculating…' : status}
         </p>
         <SourceNotice source={source} />
@@ -739,7 +744,7 @@ function PropertiesTab({
   const props = p.props;
   const size =
     props.qty_type === 'percent_of_equity'
-      ? `${formatPlain(props.qty_value, 2)}% of equity`
+      ? `${formatQty(props.qty_value)}% of equity`
       : props.qty_type === 'cash'
         ? formatMoney(props.qty_value, currency)
         : `${formatQty(props.qty_value)} contracts`;
