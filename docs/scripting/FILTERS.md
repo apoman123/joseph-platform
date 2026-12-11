@@ -12,6 +12,7 @@ stock) and lists the matches. Read the [overview](README.md) first.
 - [Using history](#using-history)
 - [Missing data](#missing-data)
 - [Running a scan](#running-a-scan)
+- [Filters in the screener](#filters-in-the-screener)
 - [Checklist](#checklist)
 
 ## Minimal filter
@@ -153,6 +154,24 @@ matters when `max_symbols` is smaller than the market.
 Scans run as background work, so they never delay chart loading. Built-in
 and plugin filters run in the market engine; your own filters need the
 isolated runtime.
+
+## Filters in the screener
+
+The [Screener](../SCREENER.md) (`POST /v1/screens`) goes further than a
+scan: it lists price, change, volume and 1W to 1Y performance for every
+instrument of a watchlist, a preset list or a venue, adds up to 15 value
+columns (any built-in indicator, your studies, a Pine study's plots and
+alert conditions) and filters on any column: above, below, between,
+against another column, or crossed above or below within the last bars,
+optionally on closed bars only.
+
+A Filter script is a column there too: its value is `1` when `matches`
+returns `True`, `0` when it returns `False`, and missing when it raises
+`joseph_script.Unavailable`. It reads the snapshot (with the order book
+when it declares `METRICS = ("order_book",)`) and the closed bars of the
+column's timeframe, so a filter such as *Liquidity qualification* can
+sit next to indicator columns and be filtered with `equal 1`. Any other
+exception is that instrument's error in the screen.
 
 ## Checklist
 

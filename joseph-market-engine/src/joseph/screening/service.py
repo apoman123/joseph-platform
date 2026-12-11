@@ -110,7 +110,14 @@ class _Outcome:
 
 
 class Screens:
-    """Runs screens and answers the screener's catalog questions."""
+    """Runs screens and answers the screener's catalog questions.
+
+    Attributes:
+        scripts: Script resolution and runs.
+        universe: Instrument universe and quotes.
+        watchlists: The callers' watchlists.
+        engine: Application SQL engine.
+    """
 
     def __init__(
         self,
@@ -202,6 +209,7 @@ class Screens:
         Raises:
             errors.ValidationFailedError: For a library or a Pine source
                 that does not compile.
+            errors.NotFoundError: If an own script has no source.
         """
         script = self.scripts.resolve(principal.tenant_id, script_id, version)
         if script.kind == "library":

@@ -494,6 +494,15 @@ options that free sources cannot supply are described in
 [Heatmaps](HEATMAPS.md). MCP clients read them with `market_get_heatmap` and
 `market_get_heatmap_catalog`.
 
+## Screener
+
+Screens measure a watchlist, a preset list or a venue with fixed price,
+change, volume and performance columns, up to 15 indicator or script value
+columns and filters on any of them; see [Screener](SCREENER.md). MCP
+clients describe a script with `market_get_screener_outputs`, start a
+screen with `market_post_screens`, poll `market_get_screens_job_id`, and
+cancel or retry it; `market_*_screener_setups*` keep named setups.
+
 ## MCP connection and capability coverage
 
 Open **MCP**, create a named connection, and configure the client with the shown

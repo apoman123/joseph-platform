@@ -249,6 +249,29 @@ first `plot()` is neither `na` nor zero on the last bar**. A symbol without
 history is reported unavailable; a script error on one symbol is that
 symbol's error.
 
+**Pine Screener.** A screen (`POST /v1/screens`, see the
+[Screener](../SCREENER.md)) reads any saved Pine indicator as value
+columns, each with its own inputs and timeframe. Its Pine Screener
+outputs are the plots whose `display` includes `display.pine_screener`
+(the default `display.all` does; `display.all - display.pine_screener`
+leaves a plot out) and its `alertcondition()`s.
+`GET /v1/screener/outputs?script_id=<id>` lists them (`screener_plots`,
+`alertconditions`, and every value plot under `plots`); a column reads a
+plot by name (`plot`) or an alert condition as 1 on bars where it fired
+(`alertcondition`), and filters compare or cross them:
+
+```pine
+//@version=6
+indicator("RSI screen")
+r = ta.rsi(close, input.int(14, "Length", minval=1))
+plot(r, "RSI")
+plot(ta.sma(r, 5), "RSI MA", display = display.data_window + display.pine_screener)
+alertcondition(ta.crossover(r, 50), "RSI up", "RSI crossed above 50")
+```
+
+A screen runs the study on the forming bar too, and its alert conditions
+there count; a filter's `closed: true` leaves that bar out.
+
 ## Strategies
 
 Pine strategies run through the same compile and run path. The engine's
