@@ -423,8 +423,9 @@ pub async fn cancel(
     job_id: &str,
 ) -> Result<ScreenJob, V1Error> {
     require_write(principal)?;
-    let task = screener.tasks.lock().remove(job_id);
     read(screener, &principal.tenant_id, job_id).await?;
+    // Stop the task first, so it cannot write progress over the cancellation.
+    let task = screener.tasks.lock().remove(job_id);
     if let Some(Some(task)) = task {
         task.abort();
     }
