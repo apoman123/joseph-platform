@@ -87,7 +87,9 @@ for (const [license, packages] of Object.entries(byLicense)) {
     count += 1;
     if (pkg.name === 'pinets' || pkg.name === '@luxalgo/vela-pinets') {
       problems.push(
-        `${pkg.name}: Joseph uses Python scripts; Pine runtimes must not ship`
+        `${pkg.name}: Joseph runs Pine Script on its own Rust engine ` +
+          '(crates/pine) in the Market services; JavaScript Pine runtimes ' +
+          'must not ship'
       );
     }
     const exception = EXCEPTIONS.find(e => pkg.name.startsWith(e.prefix));

@@ -674,9 +674,9 @@ class LiveAlerts:
                 or bar.end_ms <= stored.last_processed_ms
             ):
                 continue
-            # Pine hook: a script event's own alert() frequency.
+            # A Pine alert() event's own frequency judges it.
             frequency = alert_triggers.effective_frequency(
-                stored.frequency, getattr(event, "freq", None)
+                stored.frequency, event.freq
             )
             if (frequency == "once_per_bar_close" and not bar.is_final) or (
                 frequency == "every_time" and event.time_ms != newest

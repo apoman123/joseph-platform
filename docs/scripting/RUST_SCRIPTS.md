@@ -9,8 +9,9 @@ the [overview](README.md) first. Rust and Python scripts can run side by side.
 
 > **Status.** The SDK, the runner and the build helper exist as crates
 > (migration stage 4). The Rust Market service installs built modules as
-> catalog scripts (see [Installing a module](#installing-a-module)); the
-> script editor and tenant `/v1/scripts` versions accept Python source only.
+> catalog scripts (see [Installing a module](#installing-a-module)); tenant
+> `/v1/scripts` versions accept Python source and, with `language: "pine"`,
+> [Pine Script](PINE_SCRIPTS.md), not Rust modules.
 
 ## Contents
 

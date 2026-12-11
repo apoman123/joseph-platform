@@ -342,6 +342,33 @@
     "title": "AlertJobInput",
     "type": "object"
    },
+   "BarColor": {
+    "additionalProperties": false,
+    "description": "A color on one bar (per-bar fill colors).\n\nAttributes:\n    time_ms: Bar start.\n    color: Color, or None where nothing is drawn.",
+    "properties": {
+     "color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Color"
+     },
+     "time_ms": {
+      "title": "Time Ms",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "time_ms",
+     "color"
+    ],
+    "title": "BarColor",
+    "type": "object"
+   },
    "CatalogAlias": {
     "description": "A retired catalog id, or retired inputs of an id, that still resolve.\n\nThe engine runs the retired id as ``script_id`` with translated inputs;\nthe terminal rewrites saved studies the same way and moves retired\nstyle inputs into the study's plot colors and level values.\n\nAttributes:\n    script_id: Catalog id the alias runs.\n    inputs: Retired input name to the target's input name.\n    values: Retired input name to a map from retired text values to the\n        target's values, applied before the rename.\n    colors: Retired color input to the target plot it colors.\n    levels: Retired level input to the target level whose value it sets.\n    plots: Retired plot name to the target's plot name.\n    dropped: Retired inputs the target has no use for.",
     "properties": {
@@ -742,6 +769,26 @@
      "name"
     ],
     "title": "ConnectionInput",
+    "type": "object"
+   },
+   "FillGradient": {
+    "additionalProperties": false,
+    "description": "The series of a gradient fill, whose point colors are its colors.\n\nAttributes:\n    top: Series holding the top value and top color.\n    bottom: Series holding the bottom value and bottom color.",
+    "properties": {
+     "bottom": {
+      "title": "Bottom",
+      "type": "string"
+     },
+     "top": {
+      "title": "Top",
+      "type": "string"
+     }
+    },
+    "required": [
+     "top",
+     "bottom"
+    ],
+    "title": "FillGradient",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -1371,16 +1418,69 @@
    },
    "InputSpec": {
     "additionalProperties": false,
-    "description": "A declared input of a script class, as its settings dialog shows it.\n\nAttributes:\n    default: JSON default value.\n    title: Settings label; the input name when empty.\n    minimum: Optional inclusive numeric lower bound.\n    maximum: Optional inclusive numeric upper bound.\n    options: Optional accepted values.\n    step: Optional numeric step.\n    group: Optional settings section.\n    tooltip: Optional help text.",
+    "description": "A declared input of a script class, as its settings dialog shows it.\n\nAttributes:\n    default: JSON default value.\n    title: Settings label; the input name when empty.\n    minimum: Optional inclusive numeric lower bound.\n    maximum: Optional inclusive numeric upper bound.\n    options: Optional accepted values.\n    step: Optional numeric step.\n    group: Optional settings section.\n    tooltip: Optional help text.\n    type: The control the input needs (Pine scripts; Python inputs\n        infer it from the default and leave it out).\n    inline: Inputs sharing this id share a row.\n    confirm: Whether the value is asked for when the study is added.\n    display: Where the value shows next to the title (``status_line``,\n        ``data_window``); left out for the default rule.\n    active_rule: Whether an ``active=`` rule the server evaluates may\n        disable the input.",
     "properties": {
+     "active_rule": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Rule"
+     },
+     "confirm": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirm"
+     },
      "default": {
       "$ref": "#/components/schemas/JsonValue"
+     },
+     "display": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "status_line",
+          "data_window"
+         ],
+         "type": "string"
+        },
+        "maxItems": 2,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display"
      },
      "group": {
       "default": "",
       "maxLength": 60,
       "title": "Group",
       "type": "string"
+     },
+     "inline": {
+      "anyOf": [
+       {
+        "maxLength": 60,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Inline"
      },
      "maximum": {
       "anyOf": [
@@ -1441,6 +1541,32 @@
       "maxLength": 500,
       "title": "Tooltip",
       "type": "string"
+     },
+     "type": {
+      "anyOf": [
+       {
+        "enum": [
+         "int",
+         "float",
+         "bool",
+         "string",
+         "color",
+         "source",
+         "symbol",
+         "timeframe",
+         "session",
+         "time",
+         "price",
+         "text_area",
+         "enum"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Type"
      }
     },
     "required": [
@@ -1485,9 +1611,396 @@
     "title": "MarketType",
     "type": "string"
    },
+   "PineAlertCondition": {
+    "additionalProperties": false,
+    "description": "An ``alertcondition()`` a Pine script declares.\n\nAttributes:\n    title: Its title, the name of the alert events it fires.\n    message: Its message template, placeholders unrendered.",
+    "properties": {
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "message"
+    ],
+    "title": "PineAlertCondition",
+    "type": "object"
+   },
+   "PineDeclaration": {
+    "additionalProperties": false,
+    "description": "What the compiler reads from a Pine script without running it.\n\nAttributes:\n    kind: The declaration statement: indicator, strategy or library.\n    version: The Pine language version (``//@version=``).\n    title: The declaration's title.\n    short_title: The declaration's short title.\n    overlay: Whether it draws on the price chart.\n    format: Value format: price, percent or volume.\n    precision: Decimals, when declared.\n    requests: The ``request.*`` series read with constant arguments.\n    imports: Imported library paths (``publisher/name/version``).\n    alertconditions: The declared ``alertcondition()`` calls.\n    plots: Plot titles, in order.\n    max_counts: Most labels, lines, boxes, tables, linefills and\n        polylines kept.\n    strategy: The ``strategy()`` arguments, for strategies.",
+    "properties": {
+     "alertconditions": {
+      "items": {
+       "$ref": "#/components/schemas/PineAlertCondition"
+      },
+      "title": "Alertconditions",
+      "type": "array"
+     },
+     "format": {
+      "enum": [
+       "price",
+       "percent",
+       "volume"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "imports": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Imports",
+      "type": "array"
+     },
+     "kind": {
+      "enum": [
+       "indicator",
+       "strategy",
+       "library"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "max_counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Max Counts",
+      "type": "object"
+     },
+     "overlay": {
+      "title": "Overlay",
+      "type": "boolean"
+     },
+     "plots": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Plots",
+      "type": "array"
+     },
+     "precision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Precision"
+     },
+     "requests": {
+      "items": {
+       "$ref": "#/components/schemas/PineRequest"
+      },
+      "title": "Requests",
+      "type": "array"
+     },
+     "short_title": {
+      "title": "Short Title",
+      "type": "string"
+     },
+     "strategy": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "version",
+     "title",
+     "short_title",
+     "overlay",
+     "format"
+    ],
+    "title": "PineDeclaration",
+    "type": "object"
+   },
+   "PineInterval": {
+    "additionalProperties": false,
+    "description": "A Pine interval as a count of units.\n\nAttributes:\n    count: Units per bar, at least one.\n    unit: Second, Minute, Hour, Day, Week or Month.",
+    "properties": {
+     "count": {
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "unit": {
+      "enum": [
+       "Second",
+       "Minute",
+       "Hour",
+       "Day",
+       "Week",
+       "Month"
+      ],
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "count",
+     "unit"
+    ],
+    "title": "PineInterval",
+    "type": "object"
+   },
+   "PineLog": {
+    "additionalProperties": false,
+    "description": "One ``log.*`` entry of a Pine run.\n\nAttributes:\n    time_ms: Bar start.\n    bar_index: Bar index.\n    level: info, warning, error or note.\n    line: Source line of the call.\n    message: The message.\n    provisional: Whether it was logged on the forming bar.",
+    "properties": {
+     "bar_index": {
+      "title": "Bar Index",
+      "type": "integer"
+     },
+     "level": {
+      "enum": [
+       "info",
+       "warning",
+       "error",
+       "note"
+      ],
+      "title": "Level",
+      "type": "string"
+     },
+     "line": {
+      "title": "Line",
+      "type": "integer"
+     },
+     "message": {
+      "maxLength": 2000,
+      "title": "Message",
+      "type": "string"
+     },
+     "provisional": {
+      "title": "Provisional",
+      "type": "boolean"
+     },
+     "time_ms": {
+      "title": "Time Ms",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "time_ms",
+     "bar_index",
+     "level",
+     "line",
+     "message",
+     "provisional"
+    ],
+    "title": "PineLog",
+    "type": "object"
+   },
+   "PineRequest": {
+    "additionalProperties": false,
+    "description": "A series a Pine script reads through ``request.*``, and its source.\n\nAttributes:\n    symbol: The symbol as the script wrote it.\n    timeframe: The Pine interval.\n    interval: The interval as Pine text (``60``, ``1D``).\n    instrument_id: The Joseph instrument the symbol resolves to, or None.\n    tf: Joseph's timeframe of the interval, or None when unsupported.\n    loaded: In run results, whether the series was available.",
+    "properties": {
+     "instrument_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Instrument Id"
+     },
+     "interval": {
+      "maxLength": 16,
+      "title": "Interval",
+      "type": "string"
+     },
+     "loaded": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loaded"
+     },
+     "symbol": {
+      "maxLength": 200,
+      "title": "Symbol",
+      "type": "string"
+     },
+     "tf": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tf"
+     },
+     "timeframe": {
+      "$ref": "#/components/schemas/PineInterval"
+     }
+    },
+    "required": [
+     "symbol",
+     "timeframe",
+     "interval"
+    ],
+    "title": "PineRequest",
+    "type": "object"
+   },
+   "PineResult": {
+    "additionalProperties": false,
+    "description": "What a Pine run produces besides the shared result fields.\n\nAttributes:\n    version: Pine language version.\n    format: Study value format: price, percent or volume.\n    precision: Study decimals, when declared.\n    alertconditions: The declared ``alertcondition()`` calls, which\n        alert jobs and screeners select by title.\n    logs: ``log.*`` entries, oldest first.\n    requests: The series read with constant arguments and whether\n        each was available.\n    notes: Outputs left out at a result limit.\n    strategy: The strategy report of a Pine strategy, when the engine\n        produces one.",
+    "properties": {
+     "alertconditions": {
+      "items": {
+       "$ref": "#/components/schemas/PineAlertCondition"
+      },
+      "title": "Alertconditions",
+      "type": "array"
+     },
+     "format": {
+      "enum": [
+       "price",
+       "percent",
+       "volume"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "logs": {
+      "items": {
+       "$ref": "#/components/schemas/PineLog"
+      },
+      "maxItems": 5000,
+      "title": "Logs",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "precision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Precision"
+     },
+     "requests": {
+      "items": {
+       "$ref": "#/components/schemas/PineRequest"
+      },
+      "title": "Requests",
+      "type": "array"
+     },
+     "strategy": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "format"
+    ],
+    "title": "PineResult",
+    "type": "object"
+   },
+   "PlotArrow": {
+    "additionalProperties": false,
+    "description": "The arrows of a ``plotarrow`` series.\n\nAttributes:\n    min_height: Smallest arrow in pixels.\n    max_height: Largest arrow in pixels.\n    direction: up or down.",
+    "properties": {
+     "direction": {
+      "enum": [
+       "up",
+       "down"
+      ],
+      "title": "Direction",
+      "type": "string"
+     },
+     "max_height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Max Height"
+     },
+     "min_height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Min Height"
+     }
+    },
+    "required": [
+     "min_height",
+     "max_height",
+     "direction"
+    ],
+    "title": "PlotArrow",
+    "type": "object"
+   },
    "PlotPoint": {
     "additionalProperties": false,
-    "description": "One script-produced scalar at a closed bar.\n\nAttributes:\n    time_ms: Bar start in UTC epoch milliseconds.\n    value: Finite numeric output, or None during warm-up.\n    color: Optional literal per-bar hex color for conditional plot coloring.",
+    "description": "One script-produced scalar at a closed bar.\n\nAttributes:\n    time_ms: Bar start in UTC epoch milliseconds.\n    value: Finite numeric output, or None during warm-up.\n    color: Optional literal per-bar hex color for conditional plot coloring.\n    hidden: True where the point's color is ``na`` (Pine): the value\n        stays readable but is not drawn; left out otherwise.",
     "properties": {
      "color": {
       "anyOf": [
@@ -1500,6 +2013,17 @@
        }
       ],
       "title": "Color"
+     },
+     "hidden": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hidden"
      },
      "time_ms": {
       "title": "Time Ms",
@@ -1548,6 +2072,199 @@
      "points"
     ],
     "title": "PlotSeries",
+    "type": "object"
+   },
+   "PlotShape": {
+    "additionalProperties": false,
+    "description": "The marker of a ``plotshape``, ``plotchar`` or ``plotarrow`` series.\n\nAttributes:\n    shape: Shape name as in ``VisualData.shape``.\n    pine_shape: The Pine shape name.\n    location: abovebar, belowbar, top, bottom or absolute.\n    text: Text drawn with the shape.\n    size: Size in pixels.\n    char: The ``plotchar`` character, or an empty string.",
+    "properties": {
+     "char": {
+      "title": "Char",
+      "type": "string"
+     },
+     "location": {
+      "title": "Location",
+      "type": "string"
+     },
+     "pine_shape": {
+      "title": "Pine Shape",
+      "type": "string"
+     },
+     "shape": {
+      "title": "Shape",
+      "type": "string"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Size"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "shape",
+     "pine_shape",
+     "location",
+     "text",
+     "size",
+     "char"
+    ],
+    "title": "PlotShape",
+    "type": "object"
+   },
+   "PlotStyleSpec": {
+    "additionalProperties": true,
+    "description": "How one plot series is drawn and where its values show.\n\nThe Python SDK writes ``color``, ``style``, ``width``, ``offset`` and\n``display``; Pine scripts write those and the rest. Keys a series does\nnot use are absent.\n\nAttributes:\n    color: Main hex color.\n    style: line, step, area, histogram, columns, circles or crosses.\n    width: Line width in pixels.\n    offset: Bars the series is shifted by.\n    display: ``data_window`` when the series is listed but not drawn.\n    hidden: True when it is neither drawn nor listed.\n    line_style: dashed or dotted.\n    title: The Pine title, before names were made unique.\n    pine_style: The exact Pine style (line, linebr, stepline,\n        stepline_diamond, steplinebr, histogram, columns, area, areabr,\n        circles, cross, shape, candle, bar, hidden).\n    display_flags: Where values show: pane, status_line, data_window,\n        price_scale (the status line and Data Window read the series'\n        values on the hovered bar).\n    palette: The colors a script picks from.\n    editable: Changeable in the style settings.\n    format: price, percent or volume.\n    precision: Decimals.\n    trackprice: Draw a line at the last value.\n    histbase: Base of histograms and columns.\n    join: Join circles and crosses.\n    show_last: Bars shown, from the last.\n    force_overlay: Drawn on the price pane whatever the script's pane.\n    shape: The marker of a shape series.\n    arrow: The arrows of a plotarrow series.\n    role: open, high, low or close of a candle or bar series.\n    series_of: The candle or bar series a part belongs to.",
+    "properties": {
+     "arrow": {
+      "$ref": "#/components/schemas/PlotArrow"
+     },
+     "color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Color"
+     },
+     "display": {
+      "title": "Display",
+      "type": "string"
+     },
+     "display_flags": {
+      "items": {
+       "enum": [
+        "pane",
+        "status_line",
+        "data_window",
+        "price_scale"
+       ],
+       "type": "string"
+      },
+      "title": "Display Flags",
+      "type": "array"
+     },
+     "editable": {
+      "title": "Editable",
+      "type": "boolean"
+     },
+     "force_overlay": {
+      "title": "Force Overlay",
+      "type": "boolean"
+     },
+     "format": {
+      "enum": [
+       "price",
+       "percent",
+       "volume"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "histbase": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Histbase"
+     },
+     "join": {
+      "title": "Join",
+      "type": "boolean"
+     },
+     "line_style": {
+      "title": "Line Style",
+      "type": "string"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "palette": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Palette",
+      "type": "array"
+     },
+     "pine_style": {
+      "title": "Pine Style",
+      "type": "string"
+     },
+     "precision": {
+      "title": "Precision",
+      "type": "integer"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "series_of": {
+      "title": "Series Of",
+      "type": "string"
+     },
+     "shape": {
+      "$ref": "#/components/schemas/PlotShape"
+     },
+     "show_last": {
+      "title": "Show Last",
+      "type": "integer"
+     },
+     "style": {
+      "title": "Style",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "trackprice": {
+      "title": "Trackprice",
+      "type": "boolean"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Width"
+     }
+    },
+    "title": "PlotStyleSpec",
     "type": "object"
    },
    "PriceCondition": {
@@ -1878,8 +2595,24 @@
    },
    "ScriptAlertEvent": {
     "additionalProperties": false,
-    "description": "One user-authored alert condition matched on a source bar.\n\nAttributes:\n    name: Stable condition name used for per-bar delivery deduplication.\n    message: Plain-text message, at most five hundred characters.\n    time_ms: Source bar start, UTC epoch milliseconds.\n    severity: Notification priority used by delivery filters and quiet\n        hours.",
+    "description": "One user-authored alert condition matched on a source bar.\n\nAttributes:\n    name: Stable condition name used for per-bar delivery deduplication.\n    message: Plain-text message, at most five hundred characters.\n    time_ms: Source bar start, UTC epoch milliseconds.\n    severity: Notification priority used by delivery filters and quiet\n        hours.\n    freq: A Pine ``alert()`` event's own frequency (``once_per_bar``,\n        ``once_per_bar_close`` or ``all``); absent for other events\n        and for Python, which follow the alert job's frequency.\n    source: ``alert`` for a Pine ``alert()`` call, ``alertcondition``\n        for a triggered ``alertcondition()``, ``order_fill`` for a\n        strategy order fill; left out for Python.",
     "properties": {
+     "freq": {
+      "anyOf": [
+       {
+        "enum": [
+         "once_per_bar",
+         "once_per_bar_close",
+         "all"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freq"
+     },
      "message": {
       "maxLength": 500,
       "minLength": 1,
@@ -1902,6 +2635,22 @@
       ],
       "title": "Severity",
       "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "enum": [
+         "alert",
+         "alertcondition",
+         "order_fill"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
      },
      "time_ms": {
       "title": "Time Ms",
@@ -2148,6 +2897,20 @@
       "title": "Slippage Bps",
       "type": "number"
      },
+     "strategy_properties": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy Properties"
+     },
      "tf": {
       "$ref": "#/components/schemas/Timeframe"
      },
@@ -2297,7 +3060,7 @@
    },
    "ScriptImport": {
     "additionalProperties": false,
-    "description": "Imports the scripts among selected files as the caller's own.\n\nAttributes:\n    files: Selected ``.py`` files: scripts and the helper modules and\n        packages they import, at most five hundred.",
+    "description": "Imports the scripts among selected files as the caller's own.\n\nAttributes:\n    files: Selected ``.py`` files (scripts and the helper modules and\n        packages they import) and ``.pine`` files (Pine scripts and\n        libraries), at most five hundred.",
     "properties": {
      "files": {
       "items": {
@@ -2350,7 +3113,7 @@
    },
    "ScriptInput": {
     "additionalProperties": false,
-    "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.",
+    "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.\n    language: ``python`` (the default, left out of output) or\n        ``pine``. A Pine script's name, overlay, inputs and defaults\n        come from its declarations on every save; it has no requests,\n        modules or periods, and its ``libraries`` pin import paths.\n    pine: What the compiler read from a Pine script, set by the server\n        on save; None for Python.",
     "properties": {
      "category": {
       "default": "",
@@ -2405,6 +3168,15 @@
        "alert"
       ],
       "title": "Kind",
+      "type": "string"
+     },
+     "language": {
+      "default": "python",
+      "enum": [
+       "python",
+       "pine"
+      ],
+      "title": "Language",
       "type": "string"
      },
      "libraries": {
@@ -2473,6 +3245,16 @@
       "maxItems": 3,
       "title": "Periods",
       "type": "array"
+     },
+     "pine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PineDeclaration"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "requests": {
       "additionalProperties": {
@@ -2544,7 +3326,7 @@
    },
    "ScriptResult": {
     "additionalProperties": false,
-    "description": "Reproducible plots and optional simulated strategy performance.\n\nAttributes:\n    script_id: Tenant-owned script slug.\n    version: Immutable script version evaluated.\n    kind: Indicator, strategy, filter or alert; libraries are import-only.\n    source_hash: Content hash including default inputs and dependency pins.\n    instrument_id: Canonical source instrument identifier.\n    tf: Source bar resolution.\n    bars_count: Number of source bars evaluated, including provisional bars\n        only when explicitly requested for an indicator.\n    feed_state: Source provenance; DEMO data remains explicitly marked.\n    data_source: Upstream provider provenance label.\n    complete: Whether the requested history has no closed-bar gaps.\n    overlay: Whether plots share the main price pane.\n    plots: At most sixty-four scalar output series.\n    fills: Simulated next-bar-open fills; empty for indicators.\n    orders: Queued strategy orders and their simulated outcomes; empty\n        for other roles.\n    trades: Round trips reconstructed by the host from verified fills.\n    position_size: Signed simulated position after the last bar.\n    equity_curve: Marked simulated quote equity; empty for indicators.\n    metrics: Finite numeric simulation statistics, including fees and\n        unfilled final-bar intents; no performance is fabricated.\n    matched: Boolean decision for a filter, otherwise None.\n    alerts: Previewed alert events; delivery requires an enabled alert job.\n    visuals: Bounded declarative drawings, fills, coloring and tables.\n    bar_closes: Confirmed source bar starts mapped to actual evaluated\n        closes;\n        alert checkpoints never consult a later, different market window.\n    plot_styles: Per-series input/style settings used by the renderer.\n    bar_visuals: Per-bar colors, symbols and custom OHLC series, separately\n        bounded from persistent drawing objects.\n    console: What a tenant script printed while this run evaluated its\n        bars, bounded by the runner; None for catalog scripts.",
+    "description": "Reproducible plots and optional simulated strategy performance.\n\nAttributes:\n    script_id: Tenant-owned script slug.\n    version: Immutable script version evaluated.\n    kind: Indicator, strategy, filter or alert; libraries are import-only.\n    source_hash: Content hash including default inputs and dependency pins.\n    instrument_id: Canonical source instrument identifier.\n    tf: Source bar resolution.\n    bars_count: Number of source bars evaluated, including provisional bars\n        only when explicitly requested for an indicator.\n    feed_state: Source provenance; DEMO data remains explicitly marked.\n    data_source: Upstream provider provenance label.\n    complete: Whether the requested history has no closed-bar gaps.\n    overlay: Whether plots share the main price pane.\n    plots: At most sixty-four scalar output series.\n    fills: Simulated next-bar-open fills; empty for indicators.\n    orders: Queued strategy orders and their simulated outcomes; empty\n        for other roles.\n    trades: Round trips reconstructed by the host from verified fills.\n    position_size: Signed simulated position after the last bar.\n    equity_curve: Marked simulated quote equity; empty for indicators.\n    metrics: Finite numeric simulation statistics, including fees and\n        unfilled final-bar intents; no performance is fabricated.\n    matched: Boolean decision for a filter, otherwise None.\n    alerts: Previewed alert events; delivery requires an enabled alert job.\n    visuals: Bounded declarative drawings, fills, coloring and tables.\n    bar_closes: Confirmed source bar starts mapped to actual evaluated\n        closes;\n        alert checkpoints never consult a later, different market window.\n    plot_styles: Per-series input/style settings used by the renderer.\n    bar_visuals: Per-bar colors, symbols and custom OHLC series, separately\n        bounded from persistent drawing objects.\n    console: What a tenant script printed while this run evaluated its\n        bars, bounded by the runner; None for catalog scripts.\n    pine: Pine-only output (logs, declared alert conditions, requests,\n        the strategy report); left out for Python scripts.",
     "properties": {
      "alerts": {
       "items": {
@@ -2655,12 +3437,19 @@
       "title": "Overlay",
       "type": "boolean"
      },
+     "pine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PineResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "plot_styles": {
       "additionalProperties": {
-       "additionalProperties": {
-        "$ref": "#/components/schemas/JsonValue"
-       },
-       "type": "object"
+       "$ref": "#/components/schemas/PlotStyleSpec"
       },
       "title": "Plot Styles",
       "type": "object"
@@ -2733,7 +3522,7 @@
    },
    "ScriptRun": {
     "additionalProperties": false,
-    "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units.\n    commission_bps: Commission in basis points per simulated fill.\n    slippage_bps: Adverse simulated slippage in basis points per fill.",
+    "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units.\n    commission_bps: Commission in basis points per simulated fill.\n    slippage_bps: Adverse simulated slippage in basis points per fill.\n    strategy_properties: A Pine strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments); ignored for other scripts.",
     "properties": {
      "commission_bps": {
       "default": 0.0,
@@ -2792,6 +3581,20 @@
       "title": "Slippage Bps",
       "type": "number"
      },
+     "strategy_properties": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy Properties"
+     },
      "tf": {
       "$ref": "#/components/schemas/Timeframe"
      },
@@ -2837,6 +3640,91 @@
      "tf"
     ],
     "title": "ScriptRun",
+    "type": "object"
+   },
+   "ScriptValidation": {
+    "additionalProperties": false,
+    "description": "The outcome of validating a script without running it.\n\nAttributes:\n    valid: Always true; an invalid script is an error response with\n        diagnostics.\n    kind: The script's role.\n    executed: Always false: validation never runs user code.\n    language: ``pine`` for a Pine script; left out for Python.\n    declaration: What the Pine compiler read: role, version, title,\n        inputs, requests, imports and alert conditions; left out for\n        Python.\n    inputs: A Pine script's typed inputs in declaration order, as the\n        settings dialog renders them; left out for Python.\n    diagnostics: A Pine script's compiler warnings with line and\n        column; left out when there are none.",
+    "properties": {
+     "declaration": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PineDeclaration"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "diagnostics": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ScriptDiagnostic"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Diagnostics"
+     },
+     "executed": {
+      "title": "Executed",
+      "type": "boolean"
+     },
+     "inputs": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/InputSpec"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Inputs"
+     },
+     "kind": {
+      "enum": [
+       "indicator",
+       "strategy",
+       "library",
+       "filter",
+       "alert"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "enum": [
+         "python",
+         "pine"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
+     },
+     "valid": {
+      "title": "Valid",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "valid",
+     "kind",
+     "executed"
+    ],
+    "title": "ScriptValidation",
     "type": "object"
    },
    "ScriptVersion": {
@@ -2900,6 +3788,15 @@
        "alert"
       ],
       "title": "Kind",
+      "type": "string"
+     },
+     "language": {
+      "default": "python",
+      "enum": [
+       "python",
+       "pine"
+      ],
+      "title": "Language",
       "type": "string"
      },
      "libraries": {
@@ -2969,6 +3866,16 @@
       "title": "Periods",
       "type": "array"
      },
+     "pine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PineDeclaration"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "requests": {
       "additionalProperties": {
        "$ref": "#/components/schemas/SeriesRequest"
@@ -3020,11 +3927,7 @@
     "description": "A bounded declarative drawing; never executable browser code.\n\nAttributes:\n    id: Stable visual id unique within this script instance.\n    kind: Plot/drawing category interpreted by the chart renderer.\n    data: JSON coordinates, text and presentation; renderers read only\n        documented fields and never inject HTML, CSS URLs or JavaScript.",
     "properties": {
      "data": {
-      "additionalProperties": {
-       "$ref": "#/components/schemas/JsonValue"
-      },
-      "title": "Data",
-      "type": "object"
+      "$ref": "#/components/schemas/VisualData"
      },
      "id": {
       "maxLength": 100,
@@ -3603,6 +4506,109 @@
     "title": "StrategyTrade",
     "type": "object"
    },
+   "TableCellData": {
+    "additionalProperties": false,
+    "description": "One non-empty cell of a Pine table.\n\nAttributes:\n    row: Row, from zero.\n    column: Column, from zero.\n    text: Cell text.\n    width: Width in percent of the pane, zero for automatic.\n    height: Height in percent of the pane, zero for automatic.\n    text_color: Text color, or None.\n    text_halign: left, center or right.\n    text_valign: top, center or bottom.\n    text_size: Pine size name or points.\n    bgcolor: Background color, or None.\n    tooltip: Hover text.\n    text_font_family: default or monospace.\n    text_formatting: none, bold, italic or both.",
+    "properties": {
+     "bgcolor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bgcolor"
+     },
+     "column": {
+      "title": "Column",
+      "type": "integer"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Height"
+     },
+     "row": {
+      "title": "Row",
+      "type": "integer"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "text_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text Color"
+     },
+     "text_font_family": {
+      "title": "Text Font Family",
+      "type": "string"
+     },
+     "text_formatting": {
+      "title": "Text Formatting",
+      "type": "string"
+     },
+     "text_halign": {
+      "title": "Text Halign",
+      "type": "string"
+     },
+     "text_size": {
+      "title": "Text Size",
+      "type": "string"
+     },
+     "text_valign": {
+      "title": "Text Valign",
+      "type": "string"
+     },
+     "tooltip": {
+      "title": "Tooltip",
+      "type": "string"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Width"
+     }
+    },
+    "required": [
+     "row",
+     "column",
+     "text",
+     "width",
+     "height",
+     "text_color",
+     "text_halign",
+     "text_valign",
+     "text_size",
+     "bgcolor",
+     "tooltip",
+     "text_font_family",
+     "text_formatting"
+    ],
+    "title": "TableCellData",
+    "type": "object"
+   },
    "TerminalAction": {
     "additionalProperties": false,
     "description": "One explicit operation on a connected, user-enabled browser.\n\nAttributes:\n    operation: Registered command, validated workspace replacement, drawing\n        edit, replay, theme, export or screenshot operation.\n    command_id: Exact registered command id, required for command\n        operations.\n    arguments: JSON arguments for the selected operation, never source code.",
@@ -3802,6 +4808,598 @@
     ],
     "title": "Venue",
     "type": "string"
+   },
+   "VisualData": {
+    "additionalProperties": true,
+    "description": "Coordinates, text and presentation of one drawing.\n\nEvery known key is typed; keys a kind does not use are absent, and a\nscript's own extra keys are kept as written. Times are UTC epoch\nmilliseconds and colors ``#rrggbb`` or ``#rrggbbaa``. The Python SDK\nwrites the keys from ``from_ms`` through ``shape``; Pine scripts write\nthose and the rest, named as in Pine.\n\nAttributes:\n    from_ms: line/box start time.\n    from_price: line start price.\n    to_ms: line/box end time.\n    to_price: line end price.\n    color: Main color (line stroke, label and box background).\n    width: Line width in pixels.\n    style: line style (solid, dashed, dotted, arrow_left, arrow_right,\n        arrow_both) or label style (label_down, circle, and so on).\n    extend: none, left, right or both.\n    points: polyline anchors as [time, price] pairs.\n    closed: Whether a polyline closes.\n    fill: Polyline fill color, or None.\n    lower: Box bottom price.\n    upper: Box top price.\n    opacity: Fill opacity from 0 to 1.\n    text: Label, box or shape text.\n    time_ms: Anchor or bar time.\n    price: Anchor price.\n    position: Label or shape position (above, below, at, top, bottom)\n        or table position (top_right and so on).\n    rows: Table text, row by row.\n    background: Table background color.\n    name: hline title, or a candle series name.\n    first: Fill or linefill first plot, hline or line id.\n    second: Fill or linefill second plot, hline or line id.\n    open: Candle or bar open.\n    high: Candle or bar high, or the chart bar's high for a shape.\n    low: Candle or bar low, or the chart bar's low for a shape.\n    close: Candle or bar close.\n    shape: Shape name (circle, square, diamond, cross, xcross,\n        arrow_up, arrow_down, triangle_up, triangle_down, label_up,\n        label_down, flag, character).\n    textcolor: Label or shape text color.\n    size: Label size name, or a shape's size in pixels.\n    textalign: Label text alignment.\n    tooltip: Hover text.\n    text_font_family: default or monospace.\n    text_formatting: none, bold, italic or both.\n    yloc: price, abovebar or belowbar.\n    xloc: bar_index or bar_time.\n    bar_index: The bar index a drawing was placed at.\n    force_overlay: Drawn on the price pane whatever the script's pane.\n    border_color: Box border color.\n    border_width: Box border width.\n    border_style: Box border style.\n    text_size: Box text size.\n    text_color: Box text color.\n    text_halign: Box text horizontal alignment.\n    text_valign: Box text vertical alignment.\n    text_wrap: Box text wrapping (auto or none).\n    columns: Table columns.\n    row_count: Table rows.\n    cells: Table cells with their styling.\n    merges: Merged table cells as [start column, start row, end column,\n        end row].\n    frame_color: Table frame color.\n    frame_width: Table frame width.\n    curved: Whether a polyline is curved.\n    line_style: Polyline line style.\n    line_width: Polyline line width.\n    first_line: A linefill's first line, as line data.\n    second_line: A linefill's second line, as line data.\n    hidden: Hidden by default (hline, fill).\n    editable: Changeable in the style settings.\n    title: Title of a fill, bgcolor or barcolor.\n    fill_gaps: Whether a fill bridges ``na`` values.\n    show_last: Bars a fill shows, from the last.\n    colors: A fill's color on each bar, when it changes.\n    gradient: A gradient fill's top and bottom series.\n    pine_shape: The Pine shape name.\n    location: The Pine shape location.\n    value: The shape series value on the bar.\n    plot: The series a shape belongs to.\n    offset: Bars the drawing is shifted by.\n    char: A ``plotchar`` character.\n    arrow_min_height: Smallest ``plotarrow`` arrow, in pixels.\n    arrow_max_height: Largest ``plotarrow`` arrow, in pixels.\n    wickcolor: Candle wick color.\n    bordercolor: Candle border color.",
+    "properties": {
+     "arrow_max_height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Arrow Max Height"
+     },
+     "arrow_min_height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Arrow Min Height"
+     },
+     "background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Background"
+     },
+     "bar_index": {
+      "title": "Bar Index",
+      "type": "integer"
+     },
+     "border_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Border Color"
+     },
+     "border_style": {
+      "title": "Border Style",
+      "type": "string"
+     },
+     "border_width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Border Width"
+     },
+     "bordercolor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bordercolor"
+     },
+     "cells": {
+      "items": {
+       "$ref": "#/components/schemas/TableCellData"
+      },
+      "title": "Cells",
+      "type": "array"
+     },
+     "char": {
+      "title": "Char",
+      "type": "string"
+     },
+     "close": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Close"
+     },
+     "closed": {
+      "title": "Closed",
+      "type": "boolean"
+     },
+     "color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Color"
+     },
+     "colors": {
+      "items": {
+       "$ref": "#/components/schemas/BarColor"
+      },
+      "title": "Colors",
+      "type": "array"
+     },
+     "columns": {
+      "title": "Columns",
+      "type": "integer"
+     },
+     "curved": {
+      "title": "Curved",
+      "type": "boolean"
+     },
+     "editable": {
+      "title": "Editable",
+      "type": "boolean"
+     },
+     "extend": {
+      "title": "Extend",
+      "type": "string"
+     },
+     "fill": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fill"
+     },
+     "fill_gaps": {
+      "title": "Fill Gaps",
+      "type": "boolean"
+     },
+     "first": {
+      "title": "First",
+      "type": "string"
+     },
+     "first_line": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/JsonValue"
+      },
+      "title": "First Line",
+      "type": "object"
+     },
+     "force_overlay": {
+      "title": "Force Overlay",
+      "type": "boolean"
+     },
+     "frame_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Frame Color"
+     },
+     "frame_width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Frame Width"
+     },
+     "from_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Ms"
+     },
+     "from_price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Price"
+     },
+     "gradient": {
+      "$ref": "#/components/schemas/FillGradient"
+     },
+     "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
+     "line_style": {
+      "title": "Line Style",
+      "type": "string"
+     },
+     "line_width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Line Width"
+     },
+     "location": {
+      "title": "Location",
+      "type": "string"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "lower": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lower"
+     },
+     "merges": {
+      "items": {
+       "items": {
+        "type": "integer"
+       },
+       "maxItems": 4,
+       "minItems": 4,
+       "type": "array"
+      },
+      "title": "Merges",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "opacity": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Opacity"
+     },
+     "open": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open"
+     },
+     "pine_shape": {
+      "title": "Pine Shape",
+      "type": "string"
+     },
+     "plot": {
+      "title": "Plot",
+      "type": "string"
+     },
+     "points": {
+      "items": {
+       "items": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      "title": "Points",
+      "type": "array"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "row_count": {
+      "title": "Row Count",
+      "type": "integer"
+     },
+     "rows": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "second": {
+      "title": "Second",
+      "type": "string"
+     },
+     "second_line": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/JsonValue"
+      },
+      "title": "Second Line",
+      "type": "object"
+     },
+     "shape": {
+      "title": "Shape",
+      "type": "string"
+     },
+     "show_last": {
+      "title": "Show Last",
+      "type": "integer"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Size"
+     },
+     "style": {
+      "title": "Style",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "text_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text Color"
+     },
+     "text_font_family": {
+      "title": "Text Font Family",
+      "type": "string"
+     },
+     "text_formatting": {
+      "title": "Text Formatting",
+      "type": "string"
+     },
+     "text_halign": {
+      "title": "Text Halign",
+      "type": "string"
+     },
+     "text_size": {
+      "title": "Text Size",
+      "type": "string"
+     },
+     "text_valign": {
+      "title": "Text Valign",
+      "type": "string"
+     },
+     "text_wrap": {
+      "title": "Text Wrap",
+      "type": "string"
+     },
+     "textalign": {
+      "title": "Textalign",
+      "type": "string"
+     },
+     "textcolor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Textcolor"
+     },
+     "time_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time Ms"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "to_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To Ms"
+     },
+     "to_price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To Price"
+     },
+     "tooltip": {
+      "title": "Tooltip",
+      "type": "string"
+     },
+     "upper": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upper"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     },
+     "wickcolor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wickcolor"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "title": "Width"
+     },
+     "xloc": {
+      "enum": [
+       "bar_index",
+       "bar_time"
+      ],
+      "title": "Xloc",
+      "type": "string"
+     },
+     "yloc": {
+      "title": "Yloc",
+      "type": "string"
+     }
+    },
+    "title": "VisualData",
+    "type": "object"
    },
    "Watchlist": {
     "description": "A saved watchlist (contract ``Watchlist``).\n\nAttributes:\n    watchlist_id: ``wl_`` and 16 hexadecimal digits.\n    name: List name.\n    sections: Sections in order.\n    revision: Grows by one on every change.\n    created_at_ms: Creation time.\n    updated_at_ms: Time of the last change.",
@@ -5533,9 +7131,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Validate Script V1 Scripts Validate Post",
-         "type": "object"
+         "$ref": "#/components/schemas/ScriptValidation"
         }
        }
       },

@@ -635,9 +635,9 @@ fn script_fires(live: &mut LiveJob, run: &LiveRun, now: i64) -> Vec<Fire> {
         if event.time_ms < floor || bar.end_ms <= job.last_processed_ms {
             continue;
         }
-        // Pine hook: pass the event's own alert() frequency once
-        // `ScriptAlertEvent` carries it.
-        let frequency = triggers::effective_frequency(&job.frequency, None);
+        // A Pine alert() event's own frequency judges it (Python
+        // `effective_frequency(stored.frequency, event.freq)`).
+        let frequency = triggers::effective_frequency(&job.frequency, event.freq.as_deref());
         if (frequency == "once_per_bar_close" && !bar.is_final)
             || (frequency == "every_time" && event.time_ms != newest)
         {
@@ -675,4 +675,76 @@ fn script_fires(live: &mut LiveJob, run: &LiveRun, now: i64) -> Vec<Fire> {
         }
     }
     fires
+}
+
+/// Tests how script events fire on the live edge.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Returns a bar starting at `start_ms`, final or forming.
+    fn bar(start_ms: i64, is_final: bool) -> Bar {
+        Bar {
+            start_ms,
+            end_ms: start_ms + 60_000,
+            open: Decimal::ONE,
+            high: Decimal::ONE,
+            low: Decimal::ONE,
+            close: Decimal::ONE,
+            volume: Decimal::ONE,
+            is_final,
+        }
+    }
+
+    /// Returns a live run whose one alert event, on the forming bar, has
+    /// the Pine frequency `freq`.
+    fn run(freq: Option<&str>) -> LiveRun {
+        let mut event = json!({"name": "alert", "message": "m", "time_ms": 60_000,
+                               "severity": "INFO", "source": "alert"});
+        if let Some(freq) = freq {
+            event["freq"] = json!(freq);
+        }
+        let result = serde_json::from_value(json!({
+            "script_id": "pine-alert", "version": 1, "kind": "alert", "source_hash": "h",
+            "instrument_id": "mock:perp:BTCUSD", "tf": "1m", "bars_count": 2,
+            "feed_state": "DEMO", "data_source": "mock", "complete": true, "overlay": true,
+            "plots": [], "fills": [], "equity_curve": [], "metrics": {}, "alerts": [event],
+        }))
+        .expect("result");
+        LiveRun {
+            result,
+            bars: BTreeMap::from([(0, bar(0, true)), (60_000, bar(60_000, false))]),
+            data_source: "DEMO".into(),
+        }
+    }
+
+    /// Returns a live once-per-bar-close job.
+    fn live_job() -> LiveJob {
+        let job: AlertJob = serde_json::from_value(json!({
+            "script_id": "pine-alert", "version": 1, "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m", "job_id": "job-1", "created_at_ms": 0, "last_processed_ms": 0,
+            "frequency": "once_per_bar_close", "enabled": true,
+        }))
+        .expect("job");
+        LiveJob {
+            tenant_id: "tenant-a".into(),
+            job,
+            fingerprint: String::new(),
+            watch: PriceWatch::default(),
+            floor_ms: None,
+            gone: false,
+        }
+    }
+
+    /// A Pine `alert()` event with its own `freq` of `all` fires on the
+    /// forming bar of a once-per-bar-close job; without one it waits for
+    /// the bar to close.
+    #[test]
+    fn pine_alert_frequency_overrides_the_job() {
+        assert!(script_fires(&mut live_job(), &run(None), 70_000).is_empty());
+        let fires = script_fires(&mut live_job(), &run(Some("all")), 70_000);
+        assert_eq!(fires.len(), 1);
+        assert!(fires[0].key.contains("|tick:70000"), "{}", fires[0].key);
+    }
 }

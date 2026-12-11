@@ -406,6 +406,44 @@ impl Script {
             .collect()
     }
 
+    /// Returns each `alertcondition`'s title and message template, in
+    /// declaration order.
+    pub fn alert_condition_messages(&self) -> Vec<(String, String)> {
+        self.prog
+            .alertconditions
+            .iter()
+            .map(|a| (a.title.clone(), a.message.clone()))
+            .collect()
+    }
+
+    /// Returns the value type of each input, in declaration order: `int`,
+    /// `float`, `bool`, `string`, `source`, `color`, `time` or `enum`
+    /// (`input.int` and `input.float` with `options` give `int` and
+    /// `float`). With [`Meta::inputs`]' control kinds this tells every Pine
+    /// input function apart.
+    pub fn input_value_types(&self) -> Vec<&'static str> {
+        self.prog
+            .inputs
+            .iter()
+            .map(|input| match input.conv {
+                compile::Conv::Int | compile::Conv::IntChoice => "int",
+                compile::Conv::Float | compile::Conv::FloatChoice => "float",
+                compile::Conv::Bool => "bool",
+                compile::Conv::Str => "string",
+                compile::Conv::Source => "source",
+                compile::Conv::Color => "color",
+                compile::Conv::Time => "time",
+                compile::Conv::Enum(_) => "enum",
+            })
+            .collect()
+    }
+
+    /// Returns the most labels, lines, boxes, tables, linefills and
+    /// polylines the script keeps, in that order (`max_*_count`).
+    pub fn drawing_limits(&self) -> [usize; 6] {
+        self.prog.limits
+    }
+
     /// Returns the `request.*` series the script reads with constant symbol
     /// and timeframe arguments, so the host can prefetch them.
     pub fn requests(&self) -> Vec<Request> {

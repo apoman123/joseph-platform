@@ -23,6 +23,7 @@ mod equity_trading_system;
 mod execution_system;
 mod live_arming_system;
 mod market_system;
+mod pine_system;
 mod rates_system;
 mod sessions_system;
 mod support;

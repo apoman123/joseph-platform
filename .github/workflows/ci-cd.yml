@@ -355,10 +355,11 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-          # A market image (Python or Rust) with plugin packages takes the SPDX expression
-          # in MARKET_IMAGE_LICENSES in addition to MIT.
+          # The market image holds the Pine engine, whose bundled TradingView
+          # libraries are MPL-2.0; with plugin packages it also takes the SPDX
+          # expression in MARKET_IMAGE_LICENSES.
           labels: |
-            org.opencontainers.image.licenses=${{ matrix.plugins && vars.MARKET_IMAGE_LICENSES && format('MIT AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT' }}
+            org.opencontainers.image.licenses=${{ matrix.plugins && (vars.MARKET_IMAGE_LICENSES && format('MIT AND MPL-2.0 AND ({0})', vars.MARKET_IMAGE_LICENSES) || 'MIT AND MPL-2.0') || 'MIT' }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

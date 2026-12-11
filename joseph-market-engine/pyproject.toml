@@ -35,12 +35,15 @@ dependencies = [
 
 [project.optional-dependencies]
 # The Rust built-in indicators (joseph_script.ta and the builtin:rust-<id>
-# catalog scripts). uv builds the wheel from ../crates/indicators-py with
-# maturin, which needs a Rust toolchain: `uv sync --extra rust`.
-rust = ["joseph-indicators==0.1.0"]
+# catalog scripts) and the Pine Script engine (joseph_pine, which runs
+# tenant Pine scripts). uv builds the wheels from ../crates/indicators-py
+# and ../crates/pine-py with maturin, which needs a Rust toolchain:
+# `uv sync --extra rust`.
+rust = ["joseph-indicators==0.1.0", "joseph-pine==0.1.0"]
 
 [tool.uv.sources]
 joseph-indicators = { path = "../crates/indicators-py" }
+joseph-pine = { path = "../crates/pine-py" }
 
 [dependency-groups]
 dev = [

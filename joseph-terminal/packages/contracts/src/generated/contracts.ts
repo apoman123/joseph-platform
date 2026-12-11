@@ -429,6 +429,8 @@ export type ScriptId1 = string | null;
  */
 export type SubscriptionIds1 = string[];
 export type Version1 = number;
+export type Color = string | null;
+export type TimeMs = number;
 export type Dropped = string[];
 export type ScriptId2 = string;
 export type Group = string;
@@ -457,6 +459,8 @@ export type SourceAvailable = boolean;
 export type SourceHash1 = string;
 export type Title2 = string;
 export type Scripts = CatalogScript[];
+export type Bottom = string;
+export type Top = string;
 export type Available = boolean;
 export type Currency = string;
 export type DefaultLimit = number;
@@ -521,29 +525,129 @@ export type Path1 = string;
 export type ScriptId4 = string | null;
 export type Status = 'created' | 'updated' | 'unchanged' | 'failed';
 export type Version2 = number | null;
+export type ActiveRule = boolean | null;
+export type Confirm = boolean | null;
+export type Display =
+  | []
+  | ['status_line' | 'data_window']
+  | ['status_line' | 'data_window', 'status_line' | 'data_window']
+  | null;
 export type Group2 = string;
+export type Inline = string | null;
 export type Maximum1 = number | null;
 export type Minimum1 = number | null;
 export type Options1 = JsonValue[] | null;
 export type Step1 = number | null;
 export type Title3 = string;
 export type Tooltip1 = string;
+export type Type2 =
+  | (
+      | 'int'
+      | 'float'
+      | 'bool'
+      | 'string'
+      | 'color'
+      | 'source'
+      | 'symbol'
+      | 'timeframe'
+      | 'session'
+      | 'time'
+      | 'price'
+      | 'text_area'
+      | 'enum'
+    )
+  | null;
 export type ScriptId5 = string;
 export type Version3 = number;
-export type Color = string | null;
-export type TimeMs = number;
+export type Message2 = string;
+export type Title4 = string;
+export type Alertconditions = PineAlertCondition[];
+export type Format1 = 'price' | 'percent' | 'volume';
+export type Imports = string[];
+export type Kind2 = 'indicator' | 'strategy' | 'library';
+export type Overlay1 = boolean;
+export type Plots1 = string[];
+export type Precision = number | null;
+export type InstrumentId4 = string | null;
+export type Interval = string;
+export type Loaded = boolean | null;
+export type Symbol1 = string;
+export type Tf = string | null;
+export type Count = number;
+export type Unit = 'Second' | 'Minute' | 'Hour' | 'Day' | 'Week' | 'Month';
+export type Requests1 = PineRequest[];
+export type ShortTitle1 = string;
+export type Strategy = {
+  [k: string]: JsonValue | undefined;
+} | null;
+export type Title5 = string;
+export type Version4 = number;
+export type BarIndex = number;
+export type Level = 'info' | 'warning' | 'error' | 'note';
+export type Line = number;
+export type Message3 = string;
+export type Provisional = boolean;
+export type TimeMs1 = number;
+export type Alertconditions1 = PineAlertCondition[];
+export type Format2 = 'price' | 'percent' | 'volume';
+/**
+ * @maxItems 5000
+ */
+export type Logs = PineLog[];
+export type Notes = string[];
+export type Precision1 = number | null;
+export type Requests2 = PineRequest[];
+export type Strategy1 = {
+  [k: string]: JsonValue | undefined;
+} | null;
+export type Version5 = number;
+export type Direction1 = 'up' | 'down';
+export type MaxHeight = number;
+export type MinHeight = number;
+export type Color1 = string | null;
+export type Hidden = boolean | null;
+export type TimeMs2 = number;
 export type Value1 = number | null;
 export type Name2 = string;
 /**
  * @maxItems 5000
  */
 export type Points = PlotPoint[];
+export type Char = string;
+export type Location = string;
+export type PineShape = string;
+export type Shape = string;
+export type Size = number;
+export type Text = string;
+export type Color2 = string | null;
+export type Display1 = string;
+export type DisplayFlags = (
+  'pane' | 'status_line' | 'data_window' | 'price_scale'
+)[];
+export type Editable = boolean;
+export type ForceOverlay = boolean;
+export type Format3 = 'price' | 'percent' | 'volume';
+export type Hidden1 = boolean;
+export type Histbase = number | null;
+export type Join = boolean;
+export type LineStyle = string;
+export type Offset = number;
+export type Palette = (string | null)[];
+export type PineStyle = string;
+export type Precision2 = number;
+export type Role = string;
+export type SeriesOf = string;
+export type ShowLast = number;
+export type Style = string;
+export type Title6 = string;
+export type Trackprice = boolean;
+export type Width = number;
 export type ScriptId6 = string;
-export type Version4 = number | null;
+export type Version6 = number | null;
 export type ScriptId7 = string;
 export type SourceHash2 = string;
-export type Title4 = string;
-export type Version5 = number;
+export type Title7 = string;
+export type Version7 = number;
 /**
  * @maxItems 10
  */
@@ -623,7 +727,7 @@ export type Metrics2 =
     ];
 export type OrderBy = 'symbol' | 'turnover';
 export type Query = string;
-export type Version6 = number | null;
+export type Version8 = number | null;
 export type Conditions1 = ScanConditionPin[];
 export type CreatedAtMs1 = number;
 export type Error2 = string | null;
@@ -644,11 +748,13 @@ export type Unavailable = {
   [k: string]: string | undefined;
 }[];
 export type UniverseCount1 = number;
-export type Version7 = number;
-export type Message2 = string;
+export type Version9 = number;
+export type Freq = ('once_per_bar' | 'once_per_bar_close' | 'all') | null;
+export type Message4 = string;
 export type Name3 = string;
 export type Severity = 'INFO' | 'WARNING' | 'ENTRY' | 'CRITICAL';
-export type TimeMs1 = number;
+export type Source4 = ('alert' | 'alertcondition' | 'order_fill') | null;
+export type TimeMs3 = number;
 export type Diagnostics =
   | []
   | [ScriptDiagnostic]
@@ -897,8 +1003,92 @@ export type Patch = {
  * @maxItems 2000
  */
 export type Alerts = ScriptAlertEvent[];
+export type ArrowMaxHeight = number;
+export type ArrowMinHeight = number;
+export type Background = string | null;
+export type BarIndex1 = number;
+export type BorderColor = string | null;
+export type BorderStyle = string;
+export type BorderWidth = number;
+export type Bordercolor = string | null;
+export type Bgcolor = string | null;
+export type Column = number;
+export type Height = number;
+export type Row = number;
+export type Text1 = string;
+export type TextColor = string | null;
+export type TextFontFamily = string;
+export type TextFormatting = string;
+export type TextHalign = string;
+export type TextSize = string;
+export type TextValign = string;
+export type Tooltip2 = string;
+export type Width1 = number;
+export type Cells = TableCellData[];
+export type Char1 = string;
+export type Close = number | null;
+export type Closed = boolean;
+export type Color3 = string | null;
+export type Colors1 = BarColor[];
+export type Columns = number;
+export type Curved = boolean;
+export type Editable1 = boolean;
+export type Extend = string;
+export type Fill1 = string | null;
+export type FillGaps = boolean;
+export type First = string;
+export type ForceOverlay1 = boolean;
+export type FrameColor = string | null;
+export type FrameWidth = number;
+export type FromMs = number | null;
+export type FromPrice = number | null;
+export type Hidden2 = boolean;
+export type High = number | null;
+export type LineStyle1 = string;
+export type LineWidth = number;
+export type Location1 = string;
+export type Low = number | null;
+export type Lower = number | null;
+export type Merges = [number, number, number, number][];
+export type Name4 = string;
+export type Offset1 = number;
+export type Opacity = number;
+export type Open = number | null;
+export type PineShape1 = string;
+export type Plot = string;
+export type Points1 = (number | null)[][];
+export type Position1 = string;
+export type Price1 = number | null;
+export type RowCount = number;
+export type Rows = string[][];
+export type Second = string;
+export type Shape1 = string;
+export type ShowLast1 = number;
+export type Size1 = string | number;
+export type Style1 = string;
+export type Text2 = string;
+export type TextColor1 = string | null;
+export type TextFontFamily1 = string;
+export type TextFormatting1 = string;
+export type TextHalign1 = string;
+export type TextSize1 = string;
+export type TextValign1 = string;
+export type TextWrap = string;
+export type Textalign = string;
+export type Textcolor = string | null;
+export type TimeMs4 = number | null;
+export type Title8 = string;
+export type ToMs = number | null;
+export type ToPrice = number | null;
+export type Tooltip3 = string;
+export type Upper = number | null;
+export type Value2 = number | null;
+export type Wickcolor = string | null;
+export type Width2 = number;
+export type Xloc = 'bar_index' | 'bar_time';
+export type Yloc = string;
 export type Id3 = string;
-export type Kind2 =
+export type Kind3 =
   | 'line'
   | 'polyline'
   | 'box'
@@ -926,16 +1116,16 @@ export type EquityCurve = PlotPoint[];
 export type FeedState1 = string;
 export type Effect = 'entry' | 'exit' | 'reversal';
 export type Fee = number;
-export type Price1 = number;
+export type Price2 = number;
 export type Quantity = number;
 export type Side = 'buy' | 'sell';
-export type TimeMs2 = number;
+export type TimeMs5 = number;
 /**
  * @maxItems 4000
  */
 export type Fills = SimulatedFill[];
-export type InstrumentId4 = string;
-export type Kind3 = 'indicator' | 'strategy' | 'filter' | 'alert';
+export type InstrumentId5 = string;
+export type Kind4 = 'indicator' | 'strategy' | 'filter' | 'alert';
 export type Matched = boolean | null;
 export type Action = 'long' | 'short' | 'close';
 export type Comment = string;
@@ -945,21 +1135,21 @@ export type Reference = number;
 export type Status2 = 'pending' | 'filled' | 'rejected' | 'unchanged';
 export type Stop = number | null;
 export type Target = number | null;
-export type TimeMs3 = number;
+export type TimeMs6 = number;
 /**
  * @maxItems 4000
  */
 export type Orders = StrategyOrder[];
-export type Overlay1 = boolean;
+export type Overlay2 = boolean;
 /**
  * @maxItems 64
  */
-export type Plots1 = PlotSeries[];
+export type Plots2 = PlotSeries[];
 export type PositionSize = number;
 export type ScriptId9 = string;
 export type SourceHash4 = string;
-export type Tf = string;
-export type Direction1 = 'LONG' | 'SHORT';
+export type Tf1 = string;
+export type Direction2 = 'LONG' | 'SHORT';
 export type EntryPrice = number;
 export type EntryTimeMs = number;
 export type ExitPrice = number | null;
@@ -972,7 +1162,7 @@ export type ReturnPct = number | null;
  * @maxItems 4000
  */
 export type Trades = StrategyTrade[];
-export type Version8 = number;
+export type Version10 = number;
 /**
  * @maxItems 500
  */
@@ -981,13 +1171,13 @@ export type ScriptId10 = string;
 export type Index = number;
 export type BaseEtag = string | null;
 export type ScriptId11 = string;
-export type Version9 = number | null;
+export type Version11 = number | null;
 export type Results = ScriptBatchEntry[];
 export type CommissionBps = number;
-export type FromMs = number | null;
+export type FromMs1 = number | null;
 export type IncludeOpen = boolean;
 export type InitialEquity = number;
-export type InstrumentId5 = string;
+export type InstrumentId6 = string;
 export type Limit1 = number;
 /**
  * @minItems 1
@@ -1149,8 +1339,11 @@ export type Runs =
       ScriptBatchItem,
     ];
 export type SlippageBps = number;
-export type ToMs = number | null;
-export type Version10 = number | null;
+export type StrategyProperties = {
+  [k: string]: JsonValue | undefined;
+} | null;
+export type ToMs1 = number | null;
+export type Version12 = number | null;
 export type WindowFromMs = number | null;
 /**
  * @minItems 1
@@ -1166,7 +1359,8 @@ export type Category1 = string;
 export type Declared = boolean;
 export type Description1 = string;
 export type ExpectedVersion = number | null;
-export type Kind4 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind5 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Language = 'python' | 'pine';
 /**
  * @maxItems 3
  */
@@ -1183,8 +1377,8 @@ export type Metrics4 =
       'order_book' | 'open_interest' | 'funding',
     ];
 export type Module = string | null;
-export type Name4 = string;
-export type Overlay2 = boolean;
+export type Name5 = string;
+export type Overlay3 = boolean;
 /**
  * @maxItems 3
  */
@@ -1193,32 +1387,44 @@ export type Periods =
   | ['1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
-export type InstrumentId6 = string | null;
+export type InstrumentId7 = string | null;
 export type Intrabars = boolean;
 export type Limit2 = number;
-export type Tf1 = Timeframe | 'auto';
+export type Tf2 = Timeframe | 'auto';
 export type TfInput = string;
 export type Unless = '' | 'quote_turnover' | 'trade_count' | 'taker_buy_volume';
 export type UnlessInput = string;
 export type ScriptId12 = string;
-export type ShortTitle1 = string;
-export type Source4 = string;
+export type ShortTitle2 = string;
+export type Source5 = string;
 export type CommissionBps1 = number;
-export type FromMs1 = number | null;
+export type FromMs2 = number | null;
 export type IncludeOpen1 = boolean;
 export type InitialEquity1 = number;
-export type InstrumentId7 = string;
+export type InstrumentId8 = string;
 export type Limit3 = number;
 export type SlippageBps1 = number;
-export type ToMs1 = number | null;
-export type Version11 = number | null;
+export type StrategyProperties1 = {
+  [k: string]: JsonValue | undefined;
+} | null;
+export type ToMs2 = number | null;
+export type Version13 = number | null;
 export type WindowFromMs1 = number | null;
+export type Diagnostics1 = ScriptDiagnostic[] | null;
+export type Executed = boolean;
+export type Inputs11 = {
+  [k: string]: InputSpec | undefined;
+} | null;
+export type Kind6 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Language1 = ('python' | 'pine') | null;
+export type Valid = boolean;
 export type Category2 = string;
 export type CreatedAtMs2 = number;
 export type Declared1 = boolean;
 export type Description2 = string;
 export type ExpectedVersion1 = number | null;
-export type Kind5 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind7 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Language2 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
@@ -1235,8 +1441,8 @@ export type Metrics5 =
       'order_book' | 'open_interest' | 'funding',
     ];
 export type Module1 = string | null;
-export type Name5 = string;
-export type Overlay3 = boolean;
+export type Name6 = string;
+export type Overlay4 = boolean;
 /**
  * @maxItems 3
  */
@@ -1246,10 +1452,10 @@ export type Periods1 =
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
 export type ScriptId13 = string;
-export type ShortTitle2 = string;
-export type Source5 = string;
+export type ShortTitle3 = string;
+export type Source6 = string;
 export type SourceHash5 = string;
-export type Version12 = number;
+export type Version14 = number;
 export type ActivationId = string;
 /**
  * @maxItems 8
@@ -1471,13 +1677,13 @@ export type InstrumentIds =
 export type LastCheckedMs1 = number | null;
 export type LastError2 = string | null;
 export type Mode = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
-export type Name6 = string;
+export type Name7 = string;
 export type ScriptId14 = string;
 export type SourceHash6 = string;
 export type State1 = 'ACTIVE' | 'PAUSED';
 export type StrategyVersionId = string;
 export type UpdatedAtMs = number;
-export type Version13 = number;
+export type Version15 = number;
 /**
  * @maxItems 8
  */
@@ -1695,7 +1901,7 @@ export type InstrumentIds1 =
     ];
 export type Mode1 = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
 export type ScriptId15 = string;
-export type Version14 = number | null;
+export type Version16 = number | null;
 export type Activations = StrategyActivation[];
 export type ForwardingEnabled = boolean;
 export type RuntimeEnabled = boolean;
@@ -3155,6 +3361,20 @@ export interface Inputs1 {
   [k: string]: JsonValue | undefined;
 }
 /**
+ * A color on one bar (per-bar fill colors).
+ *
+ * Attributes:
+ *     time_ms: Bar start.
+ *     color: Color, or None where nothing is drawn.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BarColor".
+ */
+export interface BarColor {
+  color: Color;
+  time_ms: TimeMs;
+}
+/**
  * A retired catalog id, or retired inputs of an id, that still resolve.
  *
  * The engine runs the retired id as ``script_id`` with translated inputs;
@@ -3301,6 +3521,20 @@ export interface Requests {
         [k: string]: JsonValue | undefined;
       }
     | undefined;
+}
+/**
+ * The series of a gradient fill, whose point colors are its colors.
+ *
+ * Attributes:
+ *     top: Series holding the top value and top color.
+ *     bottom: Series holding the bottom value and bottom color.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "FillGradient".
+ */
+export interface FillGradient {
+  bottom: Bottom;
+  top: Top;
 }
 /**
  * Every data set and the default per heatmap family.
@@ -3560,19 +3794,32 @@ export interface ImportedScript {
  *     step: Optional numeric step.
  *     group: Optional settings section.
  *     tooltip: Optional help text.
+ *     type: The control the input needs (Pine scripts; Python inputs
+ *         infer it from the default and leave it out).
+ *     inline: Inputs sharing this id share a row.
+ *     confirm: Whether the value is asked for when the study is added.
+ *     display: Where the value shows next to the title (``status_line``,
+ *         ``data_window``); left out for the default rule.
+ *     active_rule: Whether an ``active=`` rule the server evaluates may
+ *         disable the input.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "InputSpec".
  */
 export interface InputSpec {
+  active_rule?: ActiveRule;
+  confirm?: Confirm;
   default: JsonValue;
+  display?: Display;
   group?: Group2;
+  inline?: Inline;
   maximum?: Maximum1;
   minimum?: Minimum1;
   options?: Options1;
   step?: Step1;
   title?: Title3;
   tooltip?: Tooltip1;
+  type?: Type2;
 }
 /**
  * Pins one reusable library to an immutable tenant-owned version.
@@ -3589,19 +3836,179 @@ export interface LibraryRef {
   version: Version3;
 }
 /**
+ * An ``alertcondition()`` a Pine script declares.
+ *
+ * Attributes:
+ *     title: Its title, the name of the alert events it fires.
+ *     message: Its message template, placeholders unrendered.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineAlertCondition".
+ */
+export interface PineAlertCondition {
+  message: Message2;
+  title: Title4;
+}
+/**
+ * What the compiler reads from a Pine script without running it.
+ *
+ * Attributes:
+ *     kind: The declaration statement: indicator, strategy or library.
+ *     version: The Pine language version (``//@version=``).
+ *     title: The declaration's title.
+ *     short_title: The declaration's short title.
+ *     overlay: Whether it draws on the price chart.
+ *     format: Value format: price, percent or volume.
+ *     precision: Decimals, when declared.
+ *     requests: The ``request.*`` series read with constant arguments.
+ *     imports: Imported library paths (``publisher/name/version``).
+ *     alertconditions: The declared ``alertcondition()`` calls.
+ *     plots: Plot titles, in order.
+ *     max_counts: Most labels, lines, boxes, tables, linefills and
+ *         polylines kept.
+ *     strategy: The ``strategy()`` arguments, for strategies.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineDeclaration".
+ */
+export interface PineDeclaration {
+  alertconditions?: Alertconditions;
+  format: Format1;
+  imports?: Imports;
+  kind: Kind2;
+  max_counts?: MaxCounts;
+  overlay: Overlay1;
+  plots?: Plots1;
+  precision?: Precision;
+  requests?: Requests1;
+  short_title: ShortTitle1;
+  strategy?: Strategy;
+  title: Title5;
+  version: Version4;
+}
+export interface MaxCounts {
+  [k: string]: number | undefined;
+}
+/**
+ * A series a Pine script reads through ``request.*``, and its source.
+ *
+ * Attributes:
+ *     symbol: The symbol as the script wrote it.
+ *     timeframe: The Pine interval.
+ *     interval: The interval as Pine text (``60``, ``1D``).
+ *     instrument_id: The Joseph instrument the symbol resolves to, or None.
+ *     tf: Joseph's timeframe of the interval, or None when unsupported.
+ *     loaded: In run results, whether the series was available.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineRequest".
+ */
+export interface PineRequest {
+  instrument_id?: InstrumentId4;
+  interval: Interval;
+  loaded?: Loaded;
+  symbol: Symbol1;
+  tf?: Tf;
+  timeframe: PineInterval;
+}
+/**
+ * A Pine interval as a count of units.
+ *
+ * Attributes:
+ *     count: Units per bar, at least one.
+ *     unit: Second, Minute, Hour, Day, Week or Month.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineInterval".
+ */
+export interface PineInterval {
+  count: Count;
+  unit: Unit;
+}
+/**
+ * One ``log.*`` entry of a Pine run.
+ *
+ * Attributes:
+ *     time_ms: Bar start.
+ *     bar_index: Bar index.
+ *     level: info, warning, error or note.
+ *     line: Source line of the call.
+ *     message: The message.
+ *     provisional: Whether it was logged on the forming bar.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineLog".
+ */
+export interface PineLog {
+  bar_index: BarIndex;
+  level: Level;
+  line: Line;
+  message: Message3;
+  provisional: Provisional;
+  time_ms: TimeMs1;
+}
+/**
+ * What a Pine run produces besides the shared result fields.
+ *
+ * Attributes:
+ *     version: Pine language version.
+ *     format: Study value format: price, percent or volume.
+ *     precision: Study decimals, when declared.
+ *     alertconditions: The declared ``alertcondition()`` calls, which
+ *         alert jobs and screeners select by title.
+ *     logs: ``log.*`` entries, oldest first.
+ *     requests: The series read with constant arguments and whether
+ *         each was available.
+ *     notes: Outputs left out at a result limit.
+ *     strategy: The strategy report of a Pine strategy, when the engine
+ *         produces one.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineResult".
+ */
+export interface PineResult {
+  alertconditions?: Alertconditions1;
+  format: Format2;
+  logs?: Logs;
+  notes?: Notes;
+  precision?: Precision1;
+  requests?: Requests2;
+  strategy?: Strategy1;
+  version: Version5;
+}
+/**
+ * The arrows of a ``plotarrow`` series.
+ *
+ * Attributes:
+ *     min_height: Smallest arrow in pixels.
+ *     max_height: Largest arrow in pixels.
+ *     direction: up or down.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PlotArrow".
+ */
+export interface PlotArrow {
+  direction: Direction1;
+  max_height: MaxHeight;
+  min_height: MinHeight;
+}
+/**
  * One script-produced scalar at a closed bar.
  *
  * Attributes:
  *     time_ms: Bar start in UTC epoch milliseconds.
  *     value: Finite numeric output, or None during warm-up.
  *     color: Optional literal per-bar hex color for conditional plot coloring.
+ *     hidden: True where the point's color is ``na`` (Pine): the value
+ *         stays readable but is not drawn; left out otherwise.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "PlotPoint".
  */
 export interface PlotPoint {
-  color?: Color;
-  time_ms: TimeMs;
+  color?: Color1;
+  hidden?: Hidden;
+  time_ms: TimeMs2;
   value: Value1;
 }
 /**
@@ -3619,6 +4026,93 @@ export interface PlotSeries {
   points: Points;
 }
 /**
+ * The marker of a ``plotshape``, ``plotchar`` or ``plotarrow`` series.
+ *
+ * Attributes:
+ *     shape: Shape name as in ``VisualData.shape``.
+ *     pine_shape: The Pine shape name.
+ *     location: abovebar, belowbar, top, bottom or absolute.
+ *     text: Text drawn with the shape.
+ *     size: Size in pixels.
+ *     char: The ``plotchar`` character, or an empty string.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PlotShape".
+ */
+export interface PlotShape {
+  char: Char;
+  location: Location;
+  pine_shape: PineShape;
+  shape: Shape;
+  size: Size;
+  text: Text;
+}
+/**
+ * How one plot series is drawn and where its values show.
+ *
+ * The Python SDK writes ``color``, ``style``, ``width``, ``offset`` and
+ * ``display``; Pine scripts write those and the rest. Keys a series does
+ * not use are absent.
+ *
+ * Attributes:
+ *     color: Main hex color.
+ *     style: line, step, area, histogram, columns, circles or crosses.
+ *     width: Line width in pixels.
+ *     offset: Bars the series is shifted by.
+ *     display: ``data_window`` when the series is listed but not drawn.
+ *     hidden: True when it is neither drawn nor listed.
+ *     line_style: dashed or dotted.
+ *     title: The Pine title, before names were made unique.
+ *     pine_style: The exact Pine style (line, linebr, stepline,
+ *         stepline_diamond, steplinebr, histogram, columns, area, areabr,
+ *         circles, cross, shape, candle, bar, hidden).
+ *     display_flags: Where values show: pane, status_line, data_window,
+ *         price_scale (the status line and Data Window read the series'
+ *         values on the hovered bar).
+ *     palette: The colors a script picks from.
+ *     editable: Changeable in the style settings.
+ *     format: price, percent or volume.
+ *     precision: Decimals.
+ *     trackprice: Draw a line at the last value.
+ *     histbase: Base of histograms and columns.
+ *     join: Join circles and crosses.
+ *     show_last: Bars shown, from the last.
+ *     force_overlay: Drawn on the price pane whatever the script's pane.
+ *     shape: The marker of a shape series.
+ *     arrow: The arrows of a plotarrow series.
+ *     role: open, high, low or close of a candle or bar series.
+ *     series_of: The candle or bar series a part belongs to.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PlotStyleSpec".
+ */
+export interface PlotStyleSpec {
+  arrow?: PlotArrow;
+  color?: Color2;
+  display?: Display1;
+  display_flags?: DisplayFlags;
+  editable?: Editable;
+  force_overlay?: ForceOverlay;
+  format?: Format3;
+  hidden?: Hidden1;
+  histbase?: Histbase;
+  join?: Join;
+  line_style?: LineStyle;
+  offset?: Offset;
+  palette?: Palette;
+  pine_style?: PineStyle;
+  precision?: Precision2;
+  role?: Role;
+  series_of?: SeriesOf;
+  shape?: PlotShape;
+  show_last?: ShowLast;
+  style?: Style;
+  title?: Title6;
+  trackprice?: Trackprice;
+  width?: Width;
+  [k: string]: unknown | undefined;
+}
+/**
  * One filter of a composed scan; an instrument must match every one.
  *
  * Attributes:
@@ -3633,7 +4127,7 @@ export interface PlotSeries {
 export interface ScanCondition {
   inputs?: Inputs4;
   script_id: ScriptId6;
-  version?: Version4;
+  version?: Version6;
 }
 export interface Inputs4 {
   [k: string]: JsonValue | undefined;
@@ -3655,8 +4149,8 @@ export interface ScanConditionPin {
   inputs?: Inputs5;
   script_id: ScriptId7;
   source_hash: SourceHash2;
-  title: Title4;
-  version: Version5;
+  title: Title7;
+  version: Version7;
 }
 export interface Inputs5 {
   [k: string]: JsonValue | undefined;
@@ -3695,7 +4189,7 @@ export interface ScanInput {
   query?: Query;
   tf?: Timeframe;
   venue?: Venue | null;
-  version?: Version6;
+  version?: Version8;
 }
 export interface Inputs6 {
   [k: string]: JsonValue | undefined;
@@ -3739,7 +4233,7 @@ export interface ScanJob {
   total?: Total;
   unavailable?: Unavailable;
   universe_count?: UniverseCount1;
-  version: Version7;
+  version: Version9;
 }
 /**
  * One user-authored alert condition matched on a source bar.
@@ -3750,15 +4244,23 @@ export interface ScanJob {
  *     time_ms: Source bar start, UTC epoch milliseconds.
  *     severity: Notification priority used by delivery filters and quiet
  *         hours.
+ *     freq: A Pine ``alert()`` event's own frequency (``once_per_bar``,
+ *         ``once_per_bar_close`` or ``all``); absent for other events
+ *         and for Python, which follow the alert job's frequency.
+ *     source: ``alert`` for a Pine ``alert()`` call, ``alertcondition``
+ *         for a triggered ``alertcondition()``, ``order_fill`` for a
+ *         strategy order fill; left out for Python.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptAlertEvent".
  */
 export interface ScriptAlertEvent {
-  message: Message2;
+  freq?: Freq;
+  message: Message4;
   name: Name3;
   severity?: Severity;
-  time_ms: TimeMs1;
+  source?: Source4;
+  time_ms: TimeMs3;
 }
 /**
  * The outcome of one study of a batched run.
@@ -3824,6 +4326,8 @@ export interface ScriptBatchEntry {
  *         bounded from persistent drawing objects.
  *     console: What a tenant script printed while this run evaluated its
  *         bars, bounded by the runner; None for catalog scripts.
+ *     pine: Pine-only output (logs, declared alert conditions, requests,
+ *         the strategy report); left out for Python scripts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptResult".
@@ -3839,20 +4343,21 @@ export interface ScriptResult {
   equity_curve: EquityCurve;
   feed_state: FeedState1;
   fills: Fills;
-  instrument_id: InstrumentId4;
-  kind: Kind3;
+  instrument_id: InstrumentId5;
+  kind: Kind4;
   matched?: Matched;
   metrics: Metrics3;
   orders?: Orders;
-  overlay: Overlay1;
+  overlay: Overlay2;
+  pine?: PineResult | null;
   plot_styles?: PlotStyles;
-  plots: Plots1;
+  plots: Plots2;
   position_size?: PositionSize;
   script_id: ScriptId9;
   source_hash: SourceHash4;
-  tf: Tf;
+  tf: Tf1;
   trades?: Trades;
-  version: Version8;
+  version: Version10;
   visuals?: Visuals;
 }
 export interface BarCloses {
@@ -3871,11 +4376,220 @@ export interface BarCloses {
  * via the `definition` "ScriptVisual".
  */
 export interface ScriptVisual {
-  data: Data;
+  data: VisualData;
   id: Id3;
-  kind: Kind2;
+  kind: Kind3;
 }
-export interface Data {
+/**
+ * Coordinates, text and presentation of one drawing.
+ *
+ * Every known key is typed; keys a kind does not use are absent, and a
+ * script's own extra keys are kept as written. Times are UTC epoch
+ * milliseconds and colors ``#rrggbb`` or ``#rrggbbaa``. The Python SDK
+ * writes the keys from ``from_ms`` through ``shape``; Pine scripts write
+ * those and the rest, named as in Pine.
+ *
+ * Attributes:
+ *     from_ms: line/box start time.
+ *     from_price: line start price.
+ *     to_ms: line/box end time.
+ *     to_price: line end price.
+ *     color: Main color (line stroke, label and box background).
+ *     width: Line width in pixels.
+ *     style: line style (solid, dashed, dotted, arrow_left, arrow_right,
+ *         arrow_both) or label style (label_down, circle, and so on).
+ *     extend: none, left, right or both.
+ *     points: polyline anchors as [time, price] pairs.
+ *     closed: Whether a polyline closes.
+ *     fill: Polyline fill color, or None.
+ *     lower: Box bottom price.
+ *     upper: Box top price.
+ *     opacity: Fill opacity from 0 to 1.
+ *     text: Label, box or shape text.
+ *     time_ms: Anchor or bar time.
+ *     price: Anchor price.
+ *     position: Label or shape position (above, below, at, top, bottom)
+ *         or table position (top_right and so on).
+ *     rows: Table text, row by row.
+ *     background: Table background color.
+ *     name: hline title, or a candle series name.
+ *     first: Fill or linefill first plot, hline or line id.
+ *     second: Fill or linefill second plot, hline or line id.
+ *     open: Candle or bar open.
+ *     high: Candle or bar high, or the chart bar's high for a shape.
+ *     low: Candle or bar low, or the chart bar's low for a shape.
+ *     close: Candle or bar close.
+ *     shape: Shape name (circle, square, diamond, cross, xcross,
+ *         arrow_up, arrow_down, triangle_up, triangle_down, label_up,
+ *         label_down, flag, character).
+ *     textcolor: Label or shape text color.
+ *     size: Label size name, or a shape's size in pixels.
+ *     textalign: Label text alignment.
+ *     tooltip: Hover text.
+ *     text_font_family: default or monospace.
+ *     text_formatting: none, bold, italic or both.
+ *     yloc: price, abovebar or belowbar.
+ *     xloc: bar_index or bar_time.
+ *     bar_index: The bar index a drawing was placed at.
+ *     force_overlay: Drawn on the price pane whatever the script's pane.
+ *     border_color: Box border color.
+ *     border_width: Box border width.
+ *     border_style: Box border style.
+ *     text_size: Box text size.
+ *     text_color: Box text color.
+ *     text_halign: Box text horizontal alignment.
+ *     text_valign: Box text vertical alignment.
+ *     text_wrap: Box text wrapping (auto or none).
+ *     columns: Table columns.
+ *     row_count: Table rows.
+ *     cells: Table cells with their styling.
+ *     merges: Merged table cells as [start column, start row, end column,
+ *         end row].
+ *     frame_color: Table frame color.
+ *     frame_width: Table frame width.
+ *     curved: Whether a polyline is curved.
+ *     line_style: Polyline line style.
+ *     line_width: Polyline line width.
+ *     first_line: A linefill's first line, as line data.
+ *     second_line: A linefill's second line, as line data.
+ *     hidden: Hidden by default (hline, fill).
+ *     editable: Changeable in the style settings.
+ *     title: Title of a fill, bgcolor or barcolor.
+ *     fill_gaps: Whether a fill bridges ``na`` values.
+ *     show_last: Bars a fill shows, from the last.
+ *     colors: A fill's color on each bar, when it changes.
+ *     gradient: A gradient fill's top and bottom series.
+ *     pine_shape: The Pine shape name.
+ *     location: The Pine shape location.
+ *     value: The shape series value on the bar.
+ *     plot: The series a shape belongs to.
+ *     offset: Bars the drawing is shifted by.
+ *     char: A ``plotchar`` character.
+ *     arrow_min_height: Smallest ``plotarrow`` arrow, in pixels.
+ *     arrow_max_height: Largest ``plotarrow`` arrow, in pixels.
+ *     wickcolor: Candle wick color.
+ *     bordercolor: Candle border color.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "VisualData".
+ */
+export interface VisualData {
+  arrow_max_height?: ArrowMaxHeight;
+  arrow_min_height?: ArrowMinHeight;
+  background?: Background;
+  bar_index?: BarIndex1;
+  border_color?: BorderColor;
+  border_style?: BorderStyle;
+  border_width?: BorderWidth;
+  bordercolor?: Bordercolor;
+  cells?: Cells;
+  char?: Char1;
+  close?: Close;
+  closed?: Closed;
+  color?: Color3;
+  colors?: Colors1;
+  columns?: Columns;
+  curved?: Curved;
+  editable?: Editable1;
+  extend?: Extend;
+  fill?: Fill1;
+  fill_gaps?: FillGaps;
+  first?: First;
+  first_line?: FirstLine;
+  force_overlay?: ForceOverlay1;
+  frame_color?: FrameColor;
+  frame_width?: FrameWidth;
+  from_ms?: FromMs;
+  from_price?: FromPrice;
+  gradient?: FillGradient;
+  hidden?: Hidden2;
+  high?: High;
+  line_style?: LineStyle1;
+  line_width?: LineWidth;
+  location?: Location1;
+  low?: Low;
+  lower?: Lower;
+  merges?: Merges;
+  name?: Name4;
+  offset?: Offset1;
+  opacity?: Opacity;
+  open?: Open;
+  pine_shape?: PineShape1;
+  plot?: Plot;
+  points?: Points1;
+  position?: Position1;
+  price?: Price1;
+  row_count?: RowCount;
+  rows?: Rows;
+  second?: Second;
+  second_line?: SecondLine;
+  shape?: Shape1;
+  show_last?: ShowLast1;
+  size?: Size1;
+  style?: Style1;
+  text?: Text2;
+  text_color?: TextColor1;
+  text_font_family?: TextFontFamily1;
+  text_formatting?: TextFormatting1;
+  text_halign?: TextHalign1;
+  text_size?: TextSize1;
+  text_valign?: TextValign1;
+  text_wrap?: TextWrap;
+  textalign?: Textalign;
+  textcolor?: Textcolor;
+  time_ms?: TimeMs4;
+  title?: Title8;
+  to_ms?: ToMs;
+  to_price?: ToPrice;
+  tooltip?: Tooltip3;
+  upper?: Upper;
+  value?: Value2;
+  wickcolor?: Wickcolor;
+  width?: Width2;
+  xloc?: Xloc;
+  yloc?: Yloc;
+  [k: string]: unknown | undefined;
+}
+/**
+ * One non-empty cell of a Pine table.
+ *
+ * Attributes:
+ *     row: Row, from zero.
+ *     column: Column, from zero.
+ *     text: Cell text.
+ *     width: Width in percent of the pane, zero for automatic.
+ *     height: Height in percent of the pane, zero for automatic.
+ *     text_color: Text color, or None.
+ *     text_halign: left, center or right.
+ *     text_valign: top, center or bottom.
+ *     text_size: Pine size name or points.
+ *     bgcolor: Background color, or None.
+ *     tooltip: Hover text.
+ *     text_font_family: default or monospace.
+ *     text_formatting: none, bold, italic or both.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "TableCellData".
+ */
+export interface TableCellData {
+  bgcolor: Bgcolor;
+  column: Column;
+  height: Height;
+  row: Row;
+  text: Text1;
+  text_color: TextColor;
+  text_font_family: TextFontFamily;
+  text_formatting: TextFormatting;
+  text_halign: TextHalign;
+  text_size: TextSize;
+  text_valign: TextValign;
+  tooltip: Tooltip2;
+  width: Width1;
+}
+export interface FirstLine {
+  [k: string]: JsonValue | undefined;
+}
+export interface SecondLine {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -3895,10 +4609,10 @@ export interface Data {
 export interface SimulatedFill {
   effect?: Effect;
   fee: Fee;
-  price: Price1;
+  price: Price2;
   quantity: Quantity;
   side: Side;
-  time_ms: TimeMs2;
+  time_ms: TimeMs5;
 }
 export interface Metrics3 {
   [k: string]: number | undefined;
@@ -3932,14 +4646,10 @@ export interface StrategyOrder {
   status: Status2;
   stop?: Stop;
   target?: Target;
-  time_ms: TimeMs3;
+  time_ms: TimeMs6;
 }
 export interface PlotStyles {
-  [k: string]:
-    | {
-        [k: string]: JsonValue | undefined;
-      }
-    | undefined;
+  [k: string]: PlotStyleSpec | undefined;
 }
 /**
  * A simulated round trip reconstructed from verified fills.
@@ -3959,7 +4669,7 @@ export interface PlotStyles {
  * via the `definition` "StrategyTrade".
  */
 export interface StrategyTrade {
-  direction: Direction1;
+  direction: Direction2;
   entry_price: EntryPrice;
   entry_time_ms: EntryTimeMs;
   exit_price?: ExitPrice;
@@ -4001,7 +4711,7 @@ export interface ScriptBatchItem {
   base_etag?: BaseEtag;
   inputs?: Inputs7;
   script_id: ScriptId11;
-  version?: Version9;
+  version?: Version11;
 }
 export interface Inputs7 {
   [k: string]: JsonValue | undefined;
@@ -4032,17 +4742,18 @@ export interface ScriptBatchResult {
  */
 export interface ScriptBatchRun {
   commission_bps?: CommissionBps;
-  from_ms?: FromMs;
+  from_ms?: FromMs1;
   include_open?: IncludeOpen;
   initial_equity?: InitialEquity;
   inputs?: Inputs8;
-  instrument_id: InstrumentId5;
+  instrument_id: InstrumentId6;
   limit?: Limit1;
   runs: Runs;
   slippage_bps?: SlippageBps;
+  strategy_properties?: StrategyProperties;
   tf: Timeframe;
-  to_ms?: ToMs;
-  version?: Version10;
+  to_ms?: ToMs1;
+  version?: Version12;
   window_from_ms?: WindowFromMs;
 }
 export interface Inputs8 {
@@ -4052,8 +4763,9 @@ export interface Inputs8 {
  * Imports the scripts among selected files as the caller's own.
  *
  * Attributes:
- *     files: Selected ``.py`` files: scripts and the helper modules and
- *         packages they import, at most five hundred.
+ *     files: Selected ``.py`` files (scripts and the helper modules and
+ *         packages they import) and ``.pine`` files (Pine scripts and
+ *         libraries), at most five hundred.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptImport".
@@ -4104,6 +4816,12 @@ export interface ScriptImportResult {
  *     category: Catalog section.
  *     periods: Calendar periods read with ``ctx.period``.
  *     metrics: Market data a filter loads beyond the snapshot.
+ *     language: ``python`` (the default, left out of output) or
+ *         ``pine``. A Pine script's name, overlay, inputs and defaults
+ *         come from its declarations on every save; it has no requests,
+ *         modules or periods, and its ``libraries`` pin import paths.
+ *     pine: What the compiler read from a Pine script, set by the server
+ *         on save; None for Python.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptInput".
@@ -4115,18 +4833,20 @@ export interface ScriptInput {
   description?: Description1;
   expected_version?: ExpectedVersion;
   inputs?: Inputs9;
-  kind: Kind4;
+  kind: Kind5;
+  language?: Language;
   libraries?: Libraries;
   metrics?: Metrics4;
   module?: Module;
   modules?: Modules1;
-  name: Name4;
-  overlay?: Overlay2;
+  name: Name5;
+  overlay?: Overlay3;
   periods?: Periods;
-  requests?: Requests1;
+  pine?: PineDeclaration | null;
+  requests?: Requests3;
   script_id: ScriptId12;
-  short_title?: ShortTitle1;
-  source: Source4;
+  short_title?: ShortTitle2;
+  source: Source5;
 }
 export interface Defaults1 {
   [k: string]: JsonValue | undefined;
@@ -4144,7 +4864,7 @@ export interface Modules1 {
    */
   [k: string]: string | undefined;
 }
-export interface Requests1 {
+export interface Requests3 {
   [k: string]: SeriesRequest | undefined;
 }
 /**
@@ -4166,10 +4886,10 @@ export interface Requests1 {
  * via the `definition` "SeriesRequest".
  */
 export interface SeriesRequest {
-  instrument_id?: InstrumentId6;
+  instrument_id?: InstrumentId7;
   intrabars?: Intrabars;
   limit?: Limit2;
-  tf: Tf1;
+  tf: Tf2;
   tf_input?: TfInput;
   unless?: Unless;
   unless_input?: UnlessInput;
@@ -4192,26 +4912,63 @@ export interface SeriesRequest {
  *     initial_equity: Positive initial simulated cash in quote units.
  *     commission_bps: Commission in basis points per simulated fill.
  *     slippage_bps: Adverse simulated slippage in basis points per fill.
+ *     strategy_properties: A Pine strategy's ``strategy()`` properties to
+ *         replace for this run, as the Strategy Tester's Properties
+ *         (``initial_capital``, ``commission_type``, ``commission_value``,
+ *         ``slippage``, ``default_qty_type``, ``default_qty_value``,
+ *         ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,
+ *         ``process_orders_on_close``, ``use_bar_magnifier`` and the
+ *         other ``strategy()`` arguments); ignored for other scripts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptRun".
  */
 export interface ScriptRun {
   commission_bps?: CommissionBps1;
-  from_ms?: FromMs1;
+  from_ms?: FromMs2;
   include_open?: IncludeOpen1;
   initial_equity?: InitialEquity1;
   inputs?: Inputs10;
-  instrument_id: InstrumentId7;
+  instrument_id: InstrumentId8;
   limit?: Limit3;
   slippage_bps?: SlippageBps1;
+  strategy_properties?: StrategyProperties1;
   tf: Timeframe;
-  to_ms?: ToMs1;
-  version?: Version11;
+  to_ms?: ToMs2;
+  version?: Version13;
   window_from_ms?: WindowFromMs1;
 }
 export interface Inputs10 {
   [k: string]: JsonValue | undefined;
+}
+/**
+ * The outcome of validating a script without running it.
+ *
+ * Attributes:
+ *     valid: Always true; an invalid script is an error response with
+ *         diagnostics.
+ *     kind: The script's role.
+ *     executed: Always false: validation never runs user code.
+ *     language: ``pine`` for a Pine script; left out for Python.
+ *     declaration: What the Pine compiler read: role, version, title,
+ *         inputs, requests, imports and alert conditions; left out for
+ *         Python.
+ *     inputs: A Pine script's typed inputs in declaration order, as the
+ *         settings dialog renders them; left out for Python.
+ *     diagnostics: A Pine script's compiler warnings with line and
+ *         column; left out when there are none.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ScriptValidation".
+ */
+export interface ScriptValidation {
+  declaration?: PineDeclaration | null;
+  diagnostics?: Diagnostics1;
+  executed: Executed;
+  inputs?: Inputs11;
+  kind: Kind6;
+  language?: Language1;
+  valid: Valid;
 }
 /**
  * A tenant-visible immutable, content-addressed script version.
@@ -4231,26 +4988,28 @@ export interface ScriptVersion {
   defaults?: Defaults2;
   description?: Description2;
   expected_version?: ExpectedVersion1;
-  inputs?: Inputs11;
-  kind: Kind5;
+  inputs?: Inputs12;
+  kind: Kind7;
+  language?: Language2;
   libraries?: Libraries1;
   metrics?: Metrics5;
   module?: Module1;
   modules?: Modules2;
-  name: Name5;
-  overlay?: Overlay3;
+  name: Name6;
+  overlay?: Overlay4;
   periods?: Periods1;
-  requests?: Requests2;
+  pine?: PineDeclaration | null;
+  requests?: Requests4;
   script_id: ScriptId13;
-  short_title?: ShortTitle2;
-  source: Source5;
+  short_title?: ShortTitle3;
+  source: Source6;
   source_hash: SourceHash5;
-  version: Version12;
+  version: Version14;
 }
 export interface Defaults2 {
   [k: string]: JsonValue | undefined;
 }
-export interface Inputs11 {
+export interface Inputs12 {
   [k: string]: InputSpec | undefined;
 }
 export interface Libraries1 {
@@ -4263,7 +5022,7 @@ export interface Modules2 {
    */
   [k: string]: string | undefined;
 }
-export interface Requests2 {
+export interface Requests4 {
   [k: string]: SeriesRequest | undefined;
 }
 /**
@@ -4295,22 +5054,22 @@ export interface StrategyActivation {
   created_at_ms: CreatedAtMs3;
   emitted?: Emitted1;
   history_bars?: HistoryBars3;
-  inputs?: Inputs12;
+  inputs?: Inputs13;
   instrument_ids: InstrumentIds;
   instruments?: Instruments;
   last_checked_ms?: LastCheckedMs1;
   last_error?: LastError2;
   mode?: Mode;
-  name: Name6;
+  name: Name7;
   script_id: ScriptId14;
   source_hash: SourceHash6;
   state: State1;
   strategy_version_id: StrategyVersionId;
   tf: Timeframe;
   updated_at_ms: UpdatedAtMs;
-  version?: Version13;
+  version?: Version15;
 }
-export interface Inputs12 {
+export interface Inputs13 {
   [k: string]: JsonValue | undefined;
 }
 export interface Instruments {
@@ -4338,14 +5097,14 @@ export interface Instruments {
 export interface StrategyActivationInput {
   channels?: Channels1;
   history_bars?: HistoryBars4;
-  inputs?: Inputs13;
+  inputs?: Inputs14;
   instrument_ids: InstrumentIds1;
   mode?: Mode1;
   script_id: ScriptId15;
   tf: Timeframe;
-  version?: Version14;
+  version?: Version16;
 }
-export interface Inputs13 {
+export interface Inputs14 {
   [k: string]: JsonValue | undefined;
 }
 /**

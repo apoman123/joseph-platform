@@ -603,6 +603,7 @@ async fn evaluate(
             initial_equity: 10_000.0,
             commission_bps: 0.0,
             slippage_bps: 0.0,
+            strategy_properties: None,
         };
         let script_id = &script_id;
         async move {

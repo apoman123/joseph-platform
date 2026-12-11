@@ -180,7 +180,7 @@ async function delta(
     result.plots.map(plot => [plot.name, plot.points.map(p => p.value)])
   );
   const table = result.visuals?.find(v => v.kind === 'table');
-  const rows = (table?.data.rows ?? []) as string[][];
+  const rows = table?.data.rows ?? [];
   return {plots, method: rows[0]?.[1]};
 }
 

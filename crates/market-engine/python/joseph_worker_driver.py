@@ -40,6 +40,9 @@ each request line with one reply line carrying the request ``id``:
 * ``{"id", "op": "version", "script_json", "version", "created_at_ms"}``
   returns the stored ``ScriptVersion`` body, ``{"body_json",
   "source_hash"}``.
+* ``{"id", "op": "pine_declare", "script_json", "declaration"}`` applies a
+  Pine declaration the Rust host compiled (``pine.apply_declaration``):
+  ``{"script_json"}`` or ``{"error"}``.
 * ``{"id", "op": "analyze_import", "body"}`` validates a ``ScriptImport``
   (``{"errors"}``) and analyzes its files (``importer.analyze``):
   ``{"candidates": [{"path", "kind", "class_name", "modules", "error",
@@ -268,6 +271,33 @@ def _declared(script_json: str, raw: Any, *, imported: bool) -> dict[str, Any]:
     }
 
 
+def _pine_declare(script_json: str, declaration: Any) -> dict[str, Any]:
+    """Takes a Pine version's settings from its compiled declaration.
+
+    Args:
+        script_json: ``ScriptInput`` JSON.
+        declaration: The declaration the Rust host compiled.
+
+    Returns:
+        The declared script JSON, or an error.
+    """
+    from joseph.domain import errors  # noqa: PLC0415 - Imported after the protocol stream is private.
+    from joseph.scripts import models  # noqa: PLC0415 - Same as above.
+    from joseph.scripts import pine  # noqa: PLC0415 - Same as above.
+
+    from joseph.scripts import repository  # noqa: PLC0415 - Same as above.
+
+    script = models.ScriptInput.model_validate_json(script_json)
+    try:
+        declared = pine.apply_declaration(script, declaration)
+    except errors.ValidationFailedError as exc:
+        return {"error": exc.message}
+    return {
+        "script_json": declared.model_dump_json(),
+        "source_hash": repository.content_hash(declared),
+    }
+
+
 def _version(
     script_json: str, version: int, created_at_ms: int
 ) -> dict[str, Any]:
@@ -308,6 +338,7 @@ def _analyze_import(body: Any) -> dict[str, Any]:
     from joseph.domain import errors  # noqa: PLC0415 - Same as above.
     from joseph.scripts import importer  # noqa: PLC0415 - Same as above.
     from joseph.scripts import models  # noqa: PLC0415 - Same as above.
+    from joseph.scripts import service  # noqa: PLC0415 - Same as above.
 
     try:
         request = models.ScriptImport.model_validate(body)
@@ -328,18 +359,7 @@ def _analyze_import(body: Any) -> dict[str, Any]:
         }
         if candidate.error is None:
             try:
-                script = models.ScriptInput.model_validate(
-                    {
-                        "script_id": "imported",
-                        "kind": candidate.kind,
-                        "name": candidate.class_name[:120],
-                        "source": candidate.source,
-                        "declared": True,
-                        "module": candidate.module,
-                        "modules": candidate.modules,
-                    },
-                    strict=False,
-                )
+                script = service.candidate_script(candidate)
                 models.validate_source(script)
                 row["script_json"] = script.model_dump_json()
             except pydantic.ValidationError as exc:
@@ -389,6 +409,10 @@ def _tenant_op(op: object, request: dict[str, Any]) -> dict[str, Any]:
         )
     if op == "analyze_import":
         return _analyze_import(request["body"])
+    if op == "pine_declare":
+        return _pine_declare(
+            str(request["script_json"]), request["declaration"]
+        )
     raise ValueError(f"unknown op {op!r}")
 
 

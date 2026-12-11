@@ -556,7 +556,22 @@ async fn reads_and_extends_the_committed_python_database() {
     );
     let store = SqlStore::connect(&sqlite_url(&path)).await.unwrap();
     store.migrate().await.unwrap();
-    assert_eq!(python_table_sql(&path).await, before);
+    // Migration 2 adds the version language; the rest stays as Python made it.
+    let expected: Vec<(String, String)> = before
+        .into_iter()
+        .map(|(name, sql)| {
+            let sql = if name == "python_script_versions" {
+                sql.replace(
+                    "body_json TEXT NOT NULL, \n",
+                    "body_json TEXT NOT NULL, language VARCHAR(16) NOT NULL DEFAULT 'python', \n",
+                )
+            } else {
+                sql
+            };
+            (name, sql)
+        })
+        .collect();
+    assert_eq!(python_table_sql(&path).await, expected);
     assert_dataset(&store).await;
     assert_rust_writes(&store).await;
     store.close().await;

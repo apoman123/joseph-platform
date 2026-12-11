@@ -309,7 +309,7 @@ def build_router(
     @router.post("/validate")
     def validate_script(
         body: models.ScriptInput, principal: principal_dep
-    ) -> dict[str, object]:
+    ) -> models.ScriptValidation:
         """Validates source structure and imports without running user code.
 
         Args:

@@ -448,10 +448,11 @@ Wave 1 changed the study's counts as follows:
   `request.splits`, `request.earnings`, `request.quandl`, `request.seed`,
   `request.footprint`), footprints (`footprint.*`, `volume_row.*`,
   `aggressor*`), and the partial items above.
-- **Bindings and contracts:** the PyO3 binding, a compile API with
-  `language: pine` in both Market services, the output contracts and the
-  Terminal painter, alert delivery of the realtime alerts the engine
-  reports, library storage by owner, name and version.
+- **Terminal:** the painter for the Pine output keys and a Pine editor mode.
+  Both Market services now run Pine through `crates/pine-host` (the Python
+  one through the `crates/pine-py` binding), with typed output contracts,
+  `alert()` frequencies on alert events and tenant library resolution; see
+  [Pine scripts](../../docs/scripting/PINE_SCRIPTS.md).
 
 ## Tests
 

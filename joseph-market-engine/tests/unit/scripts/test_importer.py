@@ -84,7 +84,9 @@ def test_script_bundles_only_the_helpers_it_imports() -> None:
         "wave",
     )
     assert sorted(script.modules) == ["helpers", "helpers.shapes"]
-    assert analysis.skipped == [("r/README.md", "not a relative .py file path")]
+    assert analysis.skipped == [
+        ("r/README.md", "not a relative .py or .pine file path")
+    ]
 
 
 def test_relative_and_type_checking_imports() -> None:

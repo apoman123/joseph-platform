@@ -712,14 +712,12 @@ async fn scan_batch(
         if pending.is_empty() {
             break;
         }
-        let output = host
-            .execute(
-                scope.tenant_id,
-                entry,
-                json!({"symbols": pending, "inputs": inputs, "timeframe": tf}),
-                false,
-            )
-            .await?;
+        let bundle = json!({"symbols": pending, "inputs": inputs, "timeframe": tf});
+        let output = if super::pine::is_pine(entry) {
+            super::pine::execute(host, v1, scope.tenant_id, entry, bundle).await?
+        } else {
+            host.execute(scope.tenant_id, entry, bundle, false).await?
+        };
         let mut expected: HashSet<String> = pending
             .iter()
             .filter_map(|row| row["instrument_id"].as_str().map(str::to_owned))

@@ -3424,6 +3424,7 @@ dependencies = [
  "joseph-market-core",
  "joseph-market-feeds",
  "joseph-market-store",
+ "joseph-pine-host",
  "joseph-script-runner",
  "joseph-script-sdk",
  "jsonschema",
@@ -3509,6 +3510,26 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
+]
+
+[[package]]
+name = "joseph-pine-host"
+version = "0.1.0"
+dependencies = [
+ "jiff 0.2.46",
+ "joseph-market-core",
+ "joseph-pine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "joseph-pine-py"
+version = "0.1.0"
+dependencies = [
+ "joseph-pine-host",
+ "pyo3",
+ "serde_json",
 ]
 
 [[package]]

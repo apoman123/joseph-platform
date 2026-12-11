@@ -13,7 +13,8 @@
 //! - Wasm catalog scripts are Rust scripts run by `joseph-script-runner`
 //!   ([`wasm`]);
 //! - tenant scripts ([`tenant`]) are Python source run only in single-use
-//!   Docker containers ([`docker`]).
+//!   Docker containers ([`docker`]), or Pine source run in process by the
+//!   shared Pine host ([`pine`]).
 
 pub mod accounting;
 pub mod activations;
@@ -22,6 +23,7 @@ pub mod catalog;
 pub mod delta;
 pub mod docker;
 pub mod models;
+pub mod pine;
 pub mod python;
 pub mod scans;
 pub mod signals;
@@ -340,7 +342,7 @@ impl ScriptsHost {
     /// Returns whether `script` can run here: catalog scripts always, tenant
     /// source with the Docker runtime (Python `runnable`).
     pub fn runnable(&self, script: &Resolved<'_>) -> bool {
-        script.entry().is_some() || self.docker.enabled()
+        pine::is_pine(script) || script.entry().is_some() || self.docker.enabled()
     }
 
     /// Sends a tenant-script operation `op` with `fields` to a Python
@@ -647,10 +649,24 @@ impl ScriptsHost {
         object.insert("commission_bps".into(), json!(request.commission_bps));
         object.insert("slippage_bps".into(), json!(request.slippage_bps));
         object.insert("overlay".into(), json!(entry.overlay));
+        if let Some(properties) = request
+            .strategy_properties
+            .as_ref()
+            .filter(|_| pine::is_pine(&entry))
+        {
+            object.insert(
+                "strategy_properties".into(),
+                Value::Object(properties.clone()),
+            );
+        }
         if provisional_alerts {
             object.insert("provisional_alerts".into(), json!(true));
         }
-        let result = self.execute(tenant_id, &entry, data, true).await?;
+        let result = if pine::is_pine(&entry) {
+            pine::execute(self, v1, tenant_id, &entry, data).await?
+        } else {
+            self.execute(tenant_id, &entry, data, true).await?
+        };
         shape(&entry, result, &prepared, request, batch)
     }
 
@@ -1118,6 +1134,11 @@ fn shape(
     let output: ScriptResult = serde_json::from_value(result).map_err(|_| contract_error())?;
     if !output.check() {
         return Err(contract_error());
+    }
+    if pine::is_pine(entry) {
+        // The engine's broker emulator is trusted host code; its Strategy
+        // Report stands as computed.
+        return Ok(output);
     }
     accounting::reconcile(output, &prepared.bars, request)
 }
