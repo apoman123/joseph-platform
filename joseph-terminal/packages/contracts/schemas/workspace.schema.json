@@ -436,6 +436,94 @@
         }
       }
     },
+    "StrategyMarksStyle": {
+      "title": "StrategyMarksStyle",
+      "description": "How a strategy's execution marks look on the chart, as TradingView's strategy Style tab sets them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trades",
+        "signal_labels",
+        "quantities",
+        "long_color",
+        "short_color",
+        "exit_color"
+      ],
+      "properties": {
+        "trades": {
+          "type": "boolean",
+          "description": "Draw entry and exit arrows (Trades on chart)."
+        },
+        "signal_labels": {
+          "type": "boolean",
+          "description": "Label arrows with their signal names."
+        },
+        "quantities": {
+          "type": "boolean",
+          "description": "Label arrows with their signed quantities."
+        },
+        "long_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Colour of buy entries."
+        },
+        "short_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Colour of sell entries."
+        },
+        "exit_color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Colour of exits."
+        }
+      }
+    },
+    "StudyStrategySettings": {
+      "title": "StudyStrategySettings",
+      "description": "A strategy study's Strategy Properties and mark style. Properties replace the script's strategy() arguments for its runs (ScriptRun.strategy_properties); the date range limits the bars the strategy runs on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "properties",
+        "from_ms",
+        "to_ms",
+        "marks"
+      ],
+      "properties": {
+        "properties": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "strategy() arguments the user changed, by name (initial_capital, default_qty_type, commission_value...); empty keeps the script's values."
+        },
+        "from_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Inclusive backtest start, UTC epoch ms; null starts at the first loaded bar."
+        },
+        "to_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Exclusive backtest end, UTC epoch ms; null runs to the latest closed bar."
+        },
+        "marks": {
+          "$ref": "#/$defs/StrategyMarksStyle"
+        }
+      }
+    },
     "StudyState": {
       "title": "StudyState",
       "description": "One study on a chart: a built-in, plugin or owned script instance with its inputs. Built-in and plugin scripts use version 0; owned scripts pin an immutable version.",
@@ -498,6 +586,10 @@
         },
         "style": {
           "$ref": "#/$defs/StudyStyle"
+        },
+        "strategy": {
+          "$ref": "#/$defs/StudyStrategySettings",
+          "description": "Strategy Properties and execution-mark style of a strategy study; left out keeps the script's values and the default marks."
         }
       }
     },

@@ -5247,6 +5247,724 @@ export interface AlertDelivery {
   last_error: string | null;
 }
 /**
+ * What a strategy run returns beside the shared ScriptResult fields (ScriptResult.pine.strategy for Pine strategies): the Strategy Report, every fill for the chart's execution marks and the orders still waiting.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StrategyReportOutput".
+ */
+export interface StrategyReportOutput {
+  report: BacktestReport;
+  /**
+   * Every fill in order.
+   */
+  fills: BacktestFill[];
+  /**
+   * Orders still waiting to fill.
+   */
+  pending: BacktestOrder[];
+}
+/**
+ * TradingView's Strategy Report as joseph-backtest computes it: the Overview, Performance, Trades analysis and Risk/performance ratios tabs, the equity chart, the List of trades and the Properties tab. Money is in the account currency.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestReport".
+ */
+export interface BacktestReport {
+  /**
+   * Starting equity.
+   */
+  initial_capital: number;
+  all: BacktestSideStats;
+  long: BacktestSideStats;
+  short: BacktestSideStats;
+  /**
+   * Open P&L in percent of initial capital.
+   */
+  open_pnl_pct: number;
+  /**
+   * Buy and hold: the whole capital at the first bar's open, to the last close.
+   */
+  buy_hold_pnl: number;
+  /**
+   * buy_hold_pnl in percent of initial capital.
+   */
+  buy_hold_pct: number;
+  /**
+   * Net profit minus the buy-and-hold profit.
+   */
+  outperformance: number;
+  /**
+   * Sharpe ratio of monthly returns.
+   */
+  sharpe: number | null;
+  /**
+   * Sortino ratio of monthly returns.
+   */
+  sortino: number | null;
+  /**
+   * Compound annual growth rate, percent.
+   */
+  cagr: number | null;
+  /**
+   * Max intrabar drawdown plus max margin used (capped at capital).
+   */
+  account_size_required: number;
+  /**
+   * Net profit in percent of the account size required.
+   */
+  return_on_account_size: number | null;
+  /**
+   * Net profit in percent of |largest loss|.
+   */
+  net_profit_pct_of_largest_loss: number | null;
+  /**
+   * Average margin on bars in the market.
+   */
+  avg_margin_used: number;
+  /**
+   * Largest margin at a bar close.
+   */
+  max_margin_used: number;
+  /**
+   * Net profit in percent of max margin used.
+   */
+  margin_efficiency: number | null;
+  /**
+   * Margin calls.
+   */
+  margin_calls: number;
+  /**
+   * Contracts liquidated by margin calls.
+   */
+  liquidated_volume: number;
+  /**
+   * Largest single margin-call liquidation.
+   */
+  largest_liquidated_volume: number;
+  /**
+   * Max close-to-close equity drawdown.
+   */
+  max_drawdown: number;
+  /**
+   * max_drawdown in percent of its peak.
+   */
+  max_drawdown_pct: number;
+  /**
+   * TradingView's headline max equity drawdown (intrabar).
+   */
+  max_drawdown_intrabar: number;
+  /**
+   * max_drawdown_intrabar in percent of its peak.
+   */
+  max_drawdown_intrabar_pct: number;
+  /**
+   * Average close-to-close drawdown.
+   */
+  avg_drawdown: number | null;
+  /**
+   * Average drawdown length in bars.
+   */
+  avg_drawdown_bars: number | null;
+  /**
+   * Max close-to-close equity run-up.
+   */
+  max_runup: number;
+  /**
+   * max_runup in percent of its trough.
+   */
+  max_runup_pct: number;
+  /**
+   * Max equity run-up (intrabar).
+   */
+  max_runup_intrabar: number;
+  /**
+   * max_runup_intrabar in percent of its trough.
+   */
+  max_runup_intrabar_pct: number;
+  /**
+   * Average close-to-close run-up.
+   */
+  avg_runup: number | null;
+  /**
+   * Average run-up length in bars.
+   */
+  avg_runup_bars: number | null;
+  /**
+   * Net profit / max close-to-close drawdown.
+   */
+  return_of_max_drawdown: number | null;
+  /**
+   * The equity chart, one point per bar.
+   */
+  equity: BacktestEquityPoint[];
+  /**
+   * The List of trades: closed trades, then open ones.
+   */
+  trades: BacktestTradeRow[];
+  properties: BacktestProperties;
+}
+/**
+ * Metrics of one side (all, long or short) of a strategy's closed trades. Money is in the account currency; percentages are of initial capital unless named otherwise. A ratio or average with nothing to divide by is null.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSideStats".
+ */
+export interface BacktestSideStats {
+  /**
+   * Sum of closed trades' profit after commission.
+   */
+  net_profit: number;
+  /**
+   * net_profit in percent of initial capital.
+   */
+  net_profit_pct: number;
+  /**
+   * Sum of winning trades.
+   */
+  gross_profit: number;
+  /**
+   * gross_profit in percent of initial capital.
+   */
+  gross_profit_pct: number;
+  /**
+   * Sum of losing trades, as a positive number.
+   */
+  gross_loss: number;
+  /**
+   * gross_loss in percent of initial capital.
+   */
+  gross_loss_pct: number;
+  /**
+   * gross_profit / gross_loss.
+   */
+  profit_factor: number | null;
+  /**
+   * Commission paid on closed trades.
+   */
+  commission: number;
+  /**
+   * Closed trades.
+   */
+  total_trades: number;
+  /**
+   * Trades with profit above zero.
+   */
+  winners: number;
+  /**
+   * Trades with profit below zero.
+   */
+  losers: number;
+  /**
+   * Trades with zero profit.
+   */
+  even: number;
+  /**
+   * winners in percent of total_trades.
+   */
+  percent_profitable: number | null;
+  /**
+   * Average trade profit.
+   */
+  avg_trade: number | null;
+  /**
+   * Average trade profit in percent of entry value.
+   */
+  avg_trade_pct: number | null;
+  /**
+   * Average winning trade.
+   */
+  avg_win: number | null;
+  /**
+   * Average winning trade in percent of entry value.
+   */
+  avg_win_pct: number | null;
+  /**
+   * Average losing trade (negative).
+   */
+  avg_loss: number | null;
+  /**
+   * Average losing trade in percent of entry value.
+   */
+  avg_loss_pct: number | null;
+  /**
+   * avg_win / |avg_loss|.
+   */
+  win_loss_ratio: number | null;
+  /**
+   * Largest winning trade.
+   */
+  largest_win: number | null;
+  /**
+   * Largest winning trade's percent of entry value.
+   */
+  largest_win_pct: number | null;
+  /**
+   * largest_win in percent of gross_profit.
+   */
+  largest_win_pct_of_gross: number | null;
+  /**
+   * Largest losing trade (negative).
+   */
+  largest_loss: number | null;
+  /**
+   * Largest losing trade's percent of entry value.
+   */
+  largest_loss_pct: number | null;
+  /**
+   * |largest_loss| in percent of gross_loss.
+   */
+  largest_loss_pct_of_gross: number | null;
+  /**
+   * Average bars in trades.
+   */
+  avg_bars: number | null;
+  /**
+   * Average bars in winning trades.
+   */
+  avg_bars_win: number | null;
+  /**
+   * Average bars in losing trades.
+   */
+  avg_bars_loss: number | null;
+  /**
+   * Most contracts held at a bar close.
+   */
+  max_contracts: number;
+  /**
+   * Profit of the trades still open, marked at the last close.
+   */
+  open_pnl: number;
+  /**
+   * Trades still open.
+   */
+  open_trades: number;
+}
+/**
+ * One bar of the Strategy Report's equity chart.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestEquityPoint".
+ */
+export interface BacktestEquityPoint {
+  /**
+   * Bar start, UTC epoch milliseconds.
+   */
+  time_ms: number;
+  /**
+   * Equity at the close.
+   */
+  equity: number;
+  /**
+   * Lowest equity within the bar.
+   */
+  equity_lo: number;
+  /**
+   * Highest equity within the bar.
+   */
+  equity_hi: number;
+  /**
+   * Close equity's fall from its running peak, zero or more.
+   */
+  drawdown: number;
+  /**
+   * drawdown in percent of the peak.
+   */
+  drawdown_pct: number;
+  /**
+   * Equity of buying with the whole capital at the first bar's open.
+   */
+  buy_hold_equity: number;
+  /**
+   * Signed position at the close.
+   */
+  position: number;
+}
+/**
+ * One row of the List of trades: a closed trade, or an open one marked at the last close.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestTradeRow".
+ */
+export interface BacktestTradeRow {
+  /**
+   * Trade number, from 1.
+   */
+  number: number;
+  /**
+   * Whether the trade is long.
+   */
+  long: boolean;
+  /**
+   * Contracts.
+   */
+  qty: number;
+  /**
+   * The entry's id.
+   */
+  entry_id: string;
+  /**
+   * The entry's signal: its comment, else its id.
+   */
+  entry_signal: string;
+  /**
+   * Entry bar index.
+   */
+  entry_bar: number;
+  /**
+   * Entry bar start, UTC epoch milliseconds.
+   */
+  entry_time_ms: number;
+  /**
+   * Entry price.
+   */
+  entry_price: number;
+  /**
+   * The exit's id; null while open.
+   */
+  exit_id: string | null;
+  /**
+   * The exit's signal: its comment, else its id; null while open.
+   */
+  exit_signal: string | null;
+  /**
+   * Exit bar index; null while open.
+   */
+  exit_bar: number | null;
+  /**
+   * Exit bar start; null while open.
+   */
+  exit_time_ms: number | null;
+  /**
+   * Exit price, or the last close while open.
+   */
+  exit_price: number;
+  /**
+   * Profit after commission (open: after entry commission).
+   */
+  profit: number;
+  /**
+   * profit in percent of the entry value.
+   */
+  profit_pct: number;
+  /**
+   * Running sum of profit.
+   */
+  cum_profit: number;
+  /**
+   * cum_profit in percent of initial capital.
+   */
+  cum_profit_pct: number;
+  /**
+   * Largest open profit, zero or more.
+   */
+  runup: number;
+  /**
+   * runup in percent of the entry value.
+   */
+  runup_pct: number;
+  /**
+   * Largest open loss, zero or less.
+   */
+  drawdown: number;
+  /**
+   * drawdown in percent of the entry value.
+   */
+  drawdown_pct: number;
+  /**
+   * Whether the trade is still open.
+   */
+  open: boolean;
+}
+/**
+ * The Strategy Report's Properties tab.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestProperties".
+ */
+export interface BacktestProperties {
+  /**
+   * The symbol.
+   */
+  symbol: string | null;
+  /**
+   * The chart timeframe.
+   */
+  timeframe: string | null;
+  /**
+   * Bars in the run.
+   */
+  bars: number;
+  /**
+   * First bar start, UTC epoch milliseconds.
+   */
+  first_bar_time_ms: number | null;
+  /**
+   * Last bar start.
+   */
+  last_bar_time_ms: number | null;
+  /**
+   * First fill's bar start (the trading range).
+   */
+  first_trade_time_ms: number | null;
+  /**
+   * Last fill's bar start.
+   */
+  last_trade_time_ms: number | null;
+  /**
+   * The script's inputs.
+   */
+  inputs: BacktestInputValue[];
+  props: BacktestProps;
+}
+/**
+ * One script input as the Properties tab lists it.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestInputValue".
+ */
+export interface BacktestInputValue {
+  /**
+   * The input's title.
+   */
+  name: string;
+  /**
+   * Its value as displayed.
+   */
+  value: string;
+}
+/**
+ * The strategy() properties a run used (joseph-backtest Props): the script's declaration with the run's strategy_properties applied.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestProps".
+ */
+export interface BacktestProps {
+  /**
+   * Starting equity in account currency.
+   */
+  initial_capital: number;
+  /**
+   * How orders without a quantity are sized.
+   */
+  qty_type: 'fixed' | 'cash' | 'percent_of_equity';
+  /**
+   * Contracts, cash or percent, per qty_type.
+   */
+  qty_value: number;
+  /**
+   * The most entries in one direction; 0 and 1 both mean one.
+   */
+  pyramiding: number;
+  /**
+   * How commission is charged.
+   */
+  commission_type: 'percent' | 'cash_per_contract' | 'cash_per_order';
+  /**
+   * Percent, or account currency per contract or per order.
+   */
+  commission_value: number;
+  /**
+   * Ticks added against every market and stop fill.
+   */
+  slippage: number;
+  /**
+   * Fills market orders placed at a bar's close on that close.
+   */
+  process_orders_on_close: boolean;
+  /**
+   * Runs the script again after each group of fills on a bar.
+   */
+  calc_on_order_fills: boolean;
+  /**
+   * Runs on every update of a live bar.
+   */
+  calc_on_every_tick: boolean;
+  /**
+   * The symbol's tick size.
+   */
+  mintick: number;
+  /**
+   * Margin for longs, percent of the position's value (0 = never checked).
+   */
+  margin_long: number;
+  /**
+   * Margin for shorts, percent of the position's value.
+   */
+  margin_short: number;
+  /**
+   * The smallest tradable quantity; 0 means fractional.
+   */
+  min_qty: number;
+  /**
+   * Pine v6's exit rule: the level price reaches first wins.
+   */
+  nearest_exit: boolean;
+  /**
+   * Which entries an exit closes first.
+   */
+  close_entries_rule: 'fifo' | 'any';
+  /**
+   * Ticks price must go past a limit for it to fill.
+   */
+  fill_limits_assumption: number;
+  /**
+   * Annual risk-free rate in percent, for Sharpe and Sortino.
+   */
+  risk_free_rate: number;
+  /**
+   * Fills along lower-timeframe bars.
+   */
+  use_bar_magnifier: boolean;
+  /**
+   * The account currency; left out for the symbol's own.
+   */
+  currency?: string;
+}
+/**
+ * One fill of the broker emulator, for the chart's execution marks.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestFill".
+ */
+export interface BacktestFill {
+  /**
+   * Bar index of the fill.
+   */
+  bar: number;
+  /**
+   * Start time of the fill's bar, UTC epoch milliseconds.
+   */
+  time_ms: number;
+  /**
+   * Fill price.
+   */
+  price: number;
+  /**
+   * Signed contracts: positive bought, negative sold.
+   */
+  qty: number;
+  /**
+   * The order's id ("Margin call" and "Risk management" for forced closes).
+   */
+  id: string;
+  /**
+   * The fill's comment.
+   */
+  comment: string;
+  /**
+   * Whether it closed contracts.
+   */
+  exit: boolean;
+  /**
+   * For a reversal's opening leg, the index of its closing fill.
+   */
+  reversal_close?: number;
+  /**
+   * The kind of order that filled; left out for a forced close.
+   */
+  kind?: 'entry' | 'order' | 'exit' | 'close';
+  /**
+   * For an exit, the leg of the bracket that filled.
+   */
+  leg?: 'target' | 'stop' | 'trail';
+}
+/**
+ * An order still waiting to fill at the end of the run.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestOrder".
+ */
+export interface BacktestOrder {
+  /**
+   * The order's id.
+   */
+  id: string;
+  /**
+   * What the order does when it fills.
+   */
+  kind: 'entry' | 'order' | 'exit' | 'close';
+  /**
+   * Whether it buys.
+   */
+  long: boolean;
+  /**
+   * Contracts; null uses the strategy's default size.
+   */
+  qty: number | null;
+  /**
+   * Limit price.
+   */
+  limit: number | null;
+  /**
+   * Stop price.
+   */
+  stop: number | null;
+  /**
+   * Exits: the entry they close (empty for every entry).
+   */
+  from_entry: string;
+  /**
+   * Exits and closes: how much of the position, in percent.
+   */
+  qty_percent: number;
+  /**
+   * Exits: profit target in ticks.
+   */
+  profit_ticks: number | null;
+  /**
+   * Exits: stop loss in ticks.
+   */
+  loss_ticks: number | null;
+  /**
+   * The comment shown on the fill.
+   */
+  comment: string;
+  /**
+   * Fills on the tick it is placed.
+   */
+  immediately: boolean;
+  /**
+   * Exits: ticks into profit at which the trailing stop activates.
+   */
+  trail_points: number | null;
+  /**
+   * Exits: the price at which the trailing stop activates.
+   */
+  trail_price: number | null;
+  /**
+   * Exits: ticks the trailing stop follows the best price by.
+   */
+  trail_offset: number | null;
+  /**
+   * The best price since the trailing stop activated.
+   */
+  trail_best: number | null;
+  /**
+   * Exits: the comment for a target fill.
+   */
+  comment_profit: string;
+  /**
+   * Exits: the comment for a stop fill.
+   */
+  comment_loss: string;
+  /**
+   * Exits: the comment for a trailing-stop fill.
+   */
+  comment_trailing: string;
+  /**
+   * The one-cancels-all group (empty for none).
+   */
+  oca_name: string;
+  /**
+   * What a fill does to the rest of the group.
+   */
+  oca_type: 'none' | 'cancel' | 'reduce';
+  /**
+   * A stop-limit whose stop has traded.
+   */
+  armed: boolean;
+}
+/**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "StreamEnvelope".
  */
@@ -5489,6 +6207,61 @@ export interface StudyStyle {
   intervals: StudyIntervals | null;
 }
 /**
+ * How a strategy's execution marks look on the chart, as TradingView's strategy Style tab sets them.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StrategyMarksStyle".
+ */
+export interface StrategyMarksStyle {
+  /**
+   * Draw entry and exit arrows (Trades on chart).
+   */
+  trades: boolean;
+  /**
+   * Label arrows with their signal names.
+   */
+  signal_labels: boolean;
+  /**
+   * Label arrows with their signed quantities.
+   */
+  quantities: boolean;
+  /**
+   * Colour of buy entries.
+   */
+  long_color: string;
+  /**
+   * Colour of sell entries.
+   */
+  short_color: string;
+  /**
+   * Colour of exits.
+   */
+  exit_color: string;
+}
+/**
+ * A strategy study's Strategy Properties and mark style. Properties replace the script's strategy() arguments for its runs (ScriptRun.strategy_properties); the date range limits the bars the strategy runs on.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyStrategySettings".
+ */
+export interface StudyStrategySettings {
+  /**
+   * strategy() arguments the user changed, by name (initial_capital, default_qty_type, commission_value...); empty keeps the script's values.
+   */
+  properties: {
+    [k: string]: string | number | boolean | undefined;
+  };
+  /**
+   * Inclusive backtest start, UTC epoch ms; null starts at the first loaded bar.
+   */
+  from_ms: number | null;
+  /**
+   * Exclusive backtest end, UTC epoch ms; null runs to the latest closed bar.
+   */
+  to_ms: number | null;
+  marks: StrategyMarksStyle;
+}
+/**
  * One study on a chart: a built-in, plugin or owned script instance with its inputs. Built-in and plugin scripts use version 0; owned scripts pin an immutable version.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -5521,6 +6294,7 @@ export interface StudyState {
     [k: string]: string | undefined;
   };
   style: StudyStyle;
+  strategy?: StudyStrategySettings;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema

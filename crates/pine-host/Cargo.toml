@@ -12,3 +12,6 @@ joseph-market-core = { path = "../market-core" }
 joseph-pine = { path = "../pine" }
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+jsonschema = { workspace = true, features = ["arbitrary-precision"] }
