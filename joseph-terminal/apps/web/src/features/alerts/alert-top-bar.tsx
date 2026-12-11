@@ -18,16 +18,19 @@ import type {ReactNode} from 'react';
  */
 export function AlertTopBarButton({run}: {run: () => void}): ReactNode {
   return (
+    // Icon-only like the other top-bar controls: the bar is already at its
+    // width limit on a 1440px viewport, and a text label here would push
+    // the theme toggle and palette off-screen. The aria-label and tooltip
+    // still name the action.
     <button
       type="button"
-      className="j-btn j-btn--ghost"
+      className="j-btn j-btn--ghost j-btn--icon"
       aria-label="Create alert"
       title="Create alert (Alt+A)"
       data-testid="topbar-alert"
       onClick={run}
     >
       <AlarmClock size={16} aria-hidden="true" />
-      <span>Alert</span>
     </button>
   );
 }
