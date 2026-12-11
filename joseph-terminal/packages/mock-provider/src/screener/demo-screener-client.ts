@@ -272,8 +272,9 @@ export class DemoScreenerClient implements ScreenerClient {
       return copy(DEMO_PINE_SCREENER_OUTPUTS);
     }
     const entry = await this.catalogEntry(scriptId);
-    if (!entry)
+    if (!entry) {
       throw screenerRefusal(404, 'NOT_FOUND', `unknown script ${scriptId}`);
+    }
     if (entry.kind === 'library') {
       throw screenerRefusal(
         422,
@@ -488,8 +489,9 @@ export class DemoScreenerClient implements ScreenerClient {
    */
   private job(jobId: string): ScreenJob {
     const job = this.jobs.get(jobId);
-    if (!job)
+    if (!job) {
       throw screenerRefusal(404, 'NOT_FOUND', `unknown screen ${jobId}`);
+    }
     return job;
   }
 

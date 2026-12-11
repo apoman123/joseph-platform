@@ -218,8 +218,9 @@ function checkFilters(
       if (value === null || value2 === null) {
         throw invalid(`${where} ${rule.op} needs value and value2`);
       }
-      if (value > value2)
+      if (value > value2) {
         throw invalid(`${where} value must not exceed value2`);
+      }
     } else {
       if (value2 !== null) {
         throw invalid(`${where} value2 belongs to between and outside`);
