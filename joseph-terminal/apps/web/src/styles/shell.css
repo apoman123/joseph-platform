@@ -1832,11 +1832,43 @@ kbd {
 
 .instrument-search__results .instrument-option {
   column-gap: var(--space-2);
+  cursor: pointer;
   grid-template-areas:
-    'symbol badges meta'
-    'name name name'
-    'id id id';
-  grid-template-columns: auto 1fr auto;
+    'symbol badges quote star'
+    'name name meta star'
+    'id id id star';
+  grid-template-columns: auto 1fr auto auto;
+}
+
+.instrument-search__results .instrument-option[data-active] {
+  background: var(--swell-strong);
+}
+
+.instrument-option mark {
+  background: none;
+  color: var(--course);
+  font-weight: 700;
+}
+
+.instrument-option__quote {
+  display: inline-flex;
+  font-size: var(--text-xs);
+  gap: 6px;
+  grid-area: quote;
+  justify-self: end;
+}
+
+.instrument-option__star {
+  align-self: center;
+  grid-area: star;
+}
+
+.instrument-option__star[aria-pressed='true'] {
+  color: var(--sodium);
+}
+
+.instrument-search__keys {
+  margin-top: var(--space-2);
 }
 
 .instrument-option__badges {

@@ -15,6 +15,7 @@
 
 'use client';
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -42,6 +43,17 @@ interface PopoverProps {
   alignRight?: boolean;
   /** Test id for the trigger. */
   testId?: string;
+  /**
+   * Whether the panel is open, when the owner controls it (with
+   * `onOpenChange`); omitted, the popover keeps its own state.
+   */
+  open?: boolean;
+  /**
+   * Called when the trigger, Escape or a press outside opens or closes the
+   * popover.
+   * @param open The requested state.
+   */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -57,8 +69,20 @@ export function Popover({
   children,
   alignRight,
   testId,
+  open: controlled,
+  onOpenChange,
 }: PopoverProps): ReactElement {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const changed = useRef(onOpenChange);
+  changed.current = onOpenChange;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (controlled === undefined) setOwn(next);
+      changed.current?.(next);
+    },
+    [controlled]
+  );
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => {
@@ -76,7 +100,7 @@ export function Popover({
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, setOpen]);
   return (
     <div className="popover" ref={root}>
       <button
@@ -87,7 +111,7 @@ export function Popover({
         aria-expanded={open}
         aria-controls={id}
         data-testid={testId}
-        onClick={() => void setOpen(value => !value)}
+        onClick={() => void setOpen(!open)}
       >
         {label}
       </button>

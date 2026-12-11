@@ -303,11 +303,6 @@ export interface TerminalRuntime {
   /** Crosshair sync channel. */
   crosshair: Broadcast<SyncedPoint>;
   /**
-   * Requests to open the top-bar symbol search with initial text (typing a
-   * letter on the chart sends it).
-   */
-  symbolSearch: Broadcast<string>;
-  /**
    * The open watchlist, as last published on `watchlist.active`; the
    * symbol search stars rows against it.
    */
@@ -563,7 +558,6 @@ export function createRuntime(
     theme,
     palette: createStore<PaletteState>({open: false, query: '', index: 0}),
     crosshair: createBroadcast<SyncedPoint>(),
-    symbolSearch: createBroadcast<string>(),
     activeWatchlist,
     feedStates: createStore<Readonly<Record<string, ChartFeedState>>>({}),
     chartCalendars: createStore<Readonly<Record<string, CalendarId>>>({}),
