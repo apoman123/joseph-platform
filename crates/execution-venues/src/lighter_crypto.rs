@@ -609,7 +609,7 @@ const MATRIX_DIAG: [u64; WIDTH] = [
 
 /// Applies the external linear layer (`circ(2·M4, M4, M4)`) to `state`.
 fn external_linear_layer(state: &mut [Gl; WIDTH]) {
-    for block in state.chunks_exact_mut(4) {
+    for block in state.as_chunks_mut::<4>().0 {
         let t0 = block[0].add(block[1]);
         let t1 = block[2].add(block[3]);
         let t2 = t0.add(t1);
