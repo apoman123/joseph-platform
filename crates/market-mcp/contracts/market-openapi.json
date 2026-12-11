@@ -7670,7 +7670,7 @@
   },
   "/v1/screens/{job_id}/retry": {
    "post": {
-    "description": "Evaluates a finished screen's unavailable and failed instruments again.\n\nArgs:\n    job_id: Screen job id.\n    principal: Authenticated author.\n\nReturns:\n    The running job, or the job unchanged when nothing failed.",
+    "description": "Evaluates a finished screen's failed instruments again.\n\nArgs:\n    job_id: Screen job id.\n    principal: Authenticated author.\n\nReturns:\n    The running job, or the job unchanged when nothing failed.",
     "operationId": "retry_screen_v1_screens__job_id__retry_post",
     "parameters": [
      {

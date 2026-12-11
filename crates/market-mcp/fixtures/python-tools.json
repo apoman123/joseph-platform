@@ -14246,7 +14246,7 @@
     "openWorldHint": true,
     "readOnlyHint": false
    },
-   "description": "Evaluates a finished screen's unavailable and failed instruments again. Changes user state; requires an explicitly write-enabled MCP connection.",
+   "description": "Evaluates a finished screen's failed instruments again. Changes user state; requires an explicitly write-enabled MCP connection.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
