@@ -114,6 +114,11 @@
   padding: var(--space-3);
 }
 
+.editor[data-dropping='true'] {
+  outline: 2px dashed var(--info);
+  outline-offset: -4px;
+}
+
 .fields {
   display: grid;
   gap: var(--space-2);

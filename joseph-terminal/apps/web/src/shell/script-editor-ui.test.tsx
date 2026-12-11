@@ -7,8 +7,10 @@
 /**
  * @fileoverview The script editor shell around the code view: tabs and
  * their unsaved marker, problems and console from a failed run, the save
- * and run keys (save if needed, preview, update on chart) and Pine tabs,
- * which edit but do not save or run yet. The code view is a stand-in.
+ * and run keys (save if needed, preview, update on chart), and Pine
+ * scripts: created by language and role, checked as they are typed (with
+ * codes), saved with `language: 'pine'` and run without the Python
+ * runtime's simulation fields. The code view is a stand-in.
  */
 
 import {
@@ -129,7 +131,9 @@ describe('script editor', () => {
     render(<PythonEditor runtime={runtime} />);
     fireEvent.click(await screen.findByRole('button', {name: 'Validate'}));
     const problems = await screen.findByRole('region', {name: 'Problems'});
-    expect(problems).toHaveTextContent('Line 7, Col 9: ValueError: boom');
+    expect(problems).toHaveTextContent(
+      'Error · Line 7, Col 9: ValueError: boom'
+    );
     expect(await screen.findByTestId('marked-lines')).toHaveTextContent('7');
     const console = screen.getByRole('region', {name: 'Console'});
     expect(console).toHaveTextContent('bar 1');
@@ -178,31 +182,174 @@ describe('script editor', () => {
     expect(screen.getByRole('button', {name: 'Update on chart'})).toBeVisible();
   });
 
-  it('opens Pine tabs that edit but do not save or run', async () => {
+  it('creates Pine scripts by language and role, checks them as typed and saves them as Pine', async () => {
     const runtime = connectedRuntime();
     const client = mockClient(runtime);
+    client.validate.mockImplementation(async body => {
+      if (body.source.includes('ta.smaa')) {
+        throw new ApiError(422, {
+          code: 'VALIDATION_FAILED',
+          message: 'Unknown function "ta.smaa".',
+          trace_id: 't',
+          retryable: false,
+          field_errors: [],
+          diagnostics: [
+            {
+              severity: 'error',
+              message: 'Unknown function "ta.smaa".',
+              line: 4,
+              column: 11,
+              code: 'PineCompileError',
+            },
+          ],
+        });
+      }
+      return {
+        valid: true,
+        kind: body.kind,
+        executed: false,
+        language: 'pine',
+        declaration: {
+          kind: 'indicator',
+          version: 6,
+          title: 'Checked title',
+          short_title: '',
+          overlay: true,
+          format: 'price',
+        },
+        inputs: {},
+        diagnostics: [
+          {
+            severity: 'warning',
+            message: 'The inline input title is not shown.',
+            line: 3,
+            column: 1,
+            code: 'CW10026',
+          },
+        ],
+      };
+    });
+    client.save.mockImplementation(async body => ({
+      ...saved(body.source),
+      script_id: body.script_id,
+      kind: body.kind,
+      name: 'Checked title',
+      language: 'pine',
+    }));
     render(<PythonEditor runtime={runtime} />);
-    fireEvent.click(
-      await screen.findByRole('button', {name: 'New Pine script'})
+    fireEvent.change(
+      await screen.findByRole('combobox', {name: 'New script language'}),
+      {target: {value: 'pine'}}
     );
+    fireEvent.click(screen.getByRole('button', {name: 'New library'}));
     expect((await screen.findByLabelText('Pine source')).textContent).toContain(
-      '//@version=6'
+      'library("MyLibrary")'
     );
+    fireEvent.click(screen.getByRole('button', {name: 'New indicator'}));
+    const source = await screen.findByLabelText('Pine source');
+    expect(source.textContent).toContain('indicator("My Pine indicator"');
     expect(screen.getByTestId('pine-note')).toBeVisible();
-    expect(screen.getByRole('button', {name: 'Save version'})).toBeDisabled();
     expect(screen.getByRole('navigation', {name: 'Outline'})).toHaveTextContent(
       'indicator: My Pine indicator'
     );
-    fireEvent.click(screen.getByRole('button', {name: 'Stub save key'}));
+    // The template is checked; its warning shows with its code.
+    await waitFor(() => void expect(client.validate).toHaveBeenCalled());
+    expect(client.validate.mock.calls[0]?.[0]).toMatchObject({
+      language: 'pine',
+      kind: 'indicator',
+      script_id: 'my-pine-indicator',
+    });
+    expect(client.validate.mock.calls[0]?.[0]).not.toHaveProperty('requests');
     expect(
-      await screen.findByText(/Pine scripts cannot be saved yet/)
-    ).toBeVisible();
-    expect(client.save).not.toHaveBeenCalled();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    fireEvent.click(
-      screen.getByRole('button', {name: 'Close My Pine indicator'})
+      await screen.findByRole('region', {name: 'Problems'})
+    ).toHaveTextContent(
+      'Warning · Line 3, Col 1: The inline input title is not shown. (CW10026)'
     );
-    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByTestId('check-state')).toHaveTextContent('1 warning');
+    expect(screen.getByLabelText('Name')).toHaveValue('Checked title');
+    // A typo is marked as typed, and the fix clears it.
+    fireEvent.change(source, {
+      target: {
+        value:
+          '//@version=6\nindicator("X")\nlength = 3\nx = ta.smaa(close, length)\n',
+      },
+    });
+    expect(
+      await screen.findByText(/Line 4, Col 11: Unknown function "ta.smaa"/)
+    ).toBeVisible();
+    expect(screen.getByTestId('marked-lines')).toHaveTextContent('4');
+    expect(screen.getByTestId('check-state')).toHaveTextContent('1 error');
+    fireEvent.change(source, {
+      target: {
+        value:
+          '//@version=6\nindicator("X")\nlength = 3\nx = ta.sma(close, length)\n',
+      },
+    });
+    await waitFor(
+      () =>
+        void expect(screen.getByTestId('check-state')).toHaveTextContent(
+          '1 warning'
+        )
+    );
+    expect(screen.queryByLabelText('Default inputs (JSON)')).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Stub save key'}));
+    await waitFor(() => void expect(client.save).toHaveBeenCalledTimes(1));
+    expect(client.save.mock.calls[0]?.[0]).toMatchObject({
+      language: 'pine',
+      script_id: 'my-pine-indicator',
+    });
+    await waitFor(
+      () =>
+        void expect(screen.getByTestId('save-state')).toHaveTextContent(
+          'Saved v1'
+        )
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', {name: 'Close Checked title'}));
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+  });
+
+  it('runs a Pine study without the Python runtime and without Python simulation fields', async () => {
+    const runtime = connectedRuntime();
+    const client = mockClient(runtime);
+    vi.spyOn(pythonState(runtime).client, 'list').mockResolvedValue({
+      scripts: [],
+      runtime_enabled: false,
+    });
+    client.validate.mockResolvedValue({
+      valid: true,
+      kind: 'strategy',
+      executed: false,
+      language: 'pine',
+    });
+    client.save.mockImplementation(async body => ({
+      ...saved(body.source),
+      script_id: body.script_id,
+      kind: body.kind,
+      language: 'pine',
+    }));
+    client.run.mockResolvedValue({
+      plots: [],
+      metrics: {},
+      fills: [],
+      console: null,
+    } as unknown as ScriptResult);
+    render(<PythonEditor runtime={runtime} />);
+    fireEvent.change(
+      await screen.findByRole('combobox', {name: 'New script language'}),
+      {target: {value: 'pine'}}
+    );
+    fireEvent.click(screen.getByRole('button', {name: 'New strategy'}));
+    expect((await screen.findByLabelText('Pine source')).textContent).toContain(
+      'strategy("My Pine strategy"'
+    );
+    // Strategy properties belong to the strategy's own dialog.
+    expect(screen.queryByLabelText('Initial equity')).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Stub run key'}));
+    await waitFor(() => void expect(client.run).toHaveBeenCalled());
+    const body = client.run.mock.calls[0]?.[1];
+    expect(body).not.toHaveProperty('initial_equity');
+    expect(body).not.toHaveProperty('commission_bps');
   });
 
   it('treats settings that do not parse as unsaved', () => {
@@ -223,6 +370,7 @@ describe('script editor', () => {
         selectedVersion: 1,
         diagnostics: [],
         console: null,
+        check: 'idle',
       })
     ).toBe(false);
     expect(
@@ -241,6 +389,7 @@ describe('script editor', () => {
         selectedVersion: 1,
         diagnostics: [],
         console: null,
+        check: 'idle',
       })
     ).toBe(true);
   });

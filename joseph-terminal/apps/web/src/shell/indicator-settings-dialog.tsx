@@ -8,9 +8,11 @@
  * @fileoverview Settings dialog of one chart study, in three tabs:
  *
  * - Inputs: generated from the script's declared inputs, a section per
- *   input group. Owned scripts whose version declares its inputs
- *   (imported scripts) use those declarations; other owned scripts edit
- *   the inputs their version stores.
+ *   input group, inputs that share an `inline` id on one row, each with
+ *   its tooltip. Owned scripts whose version declares its inputs (Pine
+ *   scripts and imported scripts) use those declarations, with a control
+ *   per Pine input type (`study-inputs.ts`); other owned scripts edit the
+ *   inputs their version stores.
  * - Style: the script's Style inputs, then every plot (visibility, color,
  *   width, plot type, line style), level (visibility, value, color, line
  *   style) and fill (visibility, color, opacity) of its last result, and
@@ -26,7 +28,6 @@
 'use client';
 import type {
   CatalogInput,
-  InputSpec,
   ScriptVersion,
   StudyFillStyle,
   StudyIntervalRange,
@@ -51,17 +52,20 @@ import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {catalogEntry, studyName, useStudyCatalog} from './study-catalog';
 import {LINE_STYLES, PLOT_TYPES, PLOT_TYPE_LABELS} from './study-look';
-
-/** Hex colors the color inputs accept. */
-const HEX = /^#[0-9a-fA-F]{6}$/;
-
-/** One editable input. */
-export interface StudyField {
-  /** Input name. */
-  name: string;
-  /** Declared input, or a generic one for owned scripts. */
-  spec: CatalogInput;
-}
+import {
+  TIMEFRAME_CHOICES,
+  collectInputs,
+  declaredInputs,
+  inputControl,
+  inputGroups,
+  inputRows,
+  joinColor,
+  splitColor,
+  timeText,
+  timeValue,
+  type FieldSpec,
+  type StudyField,
+} from './study-inputs';
 
 /**
  * Builds the form fields of a study.
@@ -70,7 +74,7 @@ export interface StudyField {
  * @return Fields in declaration order.
  */
 export function studyFields(
-  inputs: Readonly<Record<string, CatalogInput | undefined>> | null,
+  inputs: Readonly<Record<string, FieldSpec | CatalogInput | undefined>> | null,
   saved: Readonly<Record<string, unknown>>
 ): StudyField[] {
   if (inputs) {
@@ -91,88 +95,6 @@ export function studyFields(
       tooltip: '',
     },
   }));
-}
-
-/**
- * Completes the declared inputs of an owned script version into the shape
- * catalog scripts declare theirs in.
- * @param inputs Declared inputs of the version, or undefined.
- * @return Inputs in declaration order, or null when the version declares
- *     none (its stored inputs are edited instead).
- */
-export function declaredInputs(
-  inputs: Readonly<Record<string, InputSpec | undefined>> | undefined
-): Record<string, CatalogInput> | null {
-  if (!inputs || Object.keys(inputs).length === 0) return null;
-  return Object.fromEntries(
-    Object.entries(inputs).flatMap(([name, spec]) =>
-      spec
-        ? [
-            [
-              name,
-              {
-                default: spec.default,
-                title: spec.title ?? '',
-                minimum: spec.minimum ?? null,
-                maximum: spec.maximum ?? null,
-                options: spec.options ?? null,
-                step: spec.step ?? null,
-                group: spec.group ?? '',
-                tooltip: spec.tooltip ?? '',
-              },
-            ],
-          ]
-        : []
-    )
-  );
-}
-
-/**
- * Validates edited values against their declarations.
- * @param fields Form fields.
- * @param values Edited values.
- * @return Inputs that differ from the defaults, or per-field errors.
- */
-export function collectInputs(
-  fields: readonly StudyField[],
-  values: Readonly<Record<string, unknown>>
-):
-  | {ok: true; inputs: Record<string, unknown>}
-  | {ok: false; errors: Record<string, string>} {
-  const inputs: Record<string, unknown> = {};
-  const errors: Record<string, string> = {};
-  for (const {name, spec} of fields) {
-    let value = values[name];
-    if (typeof spec.default === 'number') {
-      const number = Number(value);
-      if (String(value ?? '').trim() === '' || !Number.isFinite(number)) {
-        errors[name] = 'Enter a number';
-        continue;
-      }
-      if (spec.minimum !== null && number < spec.minimum) {
-        errors[name] = `At least ${spec.minimum}`;
-        continue;
-      }
-      if (spec.maximum !== null && number > spec.maximum) {
-        errors[name] = `At most ${spec.maximum}`;
-        continue;
-      }
-      value =
-        Number.isInteger(spec.default) && spec.step === 1
-          ? Math.round(number)
-          : number;
-    }
-    if (
-      typeof spec.default === 'string' &&
-      spec.default.startsWith('#') &&
-      !HEX.test(String(value))
-    ) {
-      errors[name] = 'Use a #rrggbb color';
-      continue;
-    }
-    if (value !== spec.default) inputs[name] = value;
-  }
-  return Object.keys(errors).length ? {ok: false, errors} : {ok: true, inputs};
 }
 
 /**
@@ -199,12 +121,13 @@ export function IndicatorSettingsDialog(): ReactElement | null {
 
 /**
  * Finds the owned script version a study pins: from the loaded owned
- * catalog when it lists that version, otherwise read from the engine.
+ * catalog when it lists that version, otherwise read from the engine (or
+ * the DEMO store).
  * @param study Chart study.
  * @param candidate Whether the study may be an owned script (it is not a
  *     catalog script).
- * @return The version, or null for catalog studies, in DEMO mode, while
- *     loading or when it cannot be read (its stored inputs are edited then).
+ * @return The version, or null for catalog studies, while loading or when
+ *     it cannot be read (its stored inputs are edited then).
  */
 function useOwnedVersion(
   study: StudyState,
@@ -219,7 +142,7 @@ function useOwnedVersion(
         script.script_id === study.script_id && script.version === study.version
     ) ?? null;
   const [fetched, setFetched] = useState<ScriptVersion | null>(null);
-  const lookup = candidate && !listed && !runtime.config.demo;
+  const lookup = candidate && !listed;
   useEffect(() => {
     if (!lookup || study.version < 1) return;
     let alive = true;
@@ -479,11 +402,8 @@ function SettingsForm({
           };
         })
     );
-  const groups = new Map<string, StudyField[]>();
-  for (const field of fields) {
-    const group = field.spec.group || 'Inputs';
-    groups.set(group, [...(groups.get(group) ?? []), field]);
-  }
+  const groups = inputGroups(fields);
+  const confirming = fields.some(field => field.spec.confirm === true);
   const styleInputs = groups.get('Style') ?? [];
   groups.delete('Style');
   const intervals = style.intervals ?? allIntervals();
@@ -522,6 +442,7 @@ function SettingsForm({
         </header>
         <form
           className="dialog__body"
+          noValidate
           onSubmit={event => {
             event.preventDefault();
             save();
@@ -564,10 +485,31 @@ function SettingsForm({
                   This script has no inputs.
                 </p>
               )}
+              {confirming && (
+                <p
+                  className="indicator-dialog__help"
+                  data-testid="confirm-inputs"
+                >
+                  This script asks you to confirm its inputs; Save confirms
+                  them.
+                </p>
+              )}
               {[...groups].map(([group, items]) => (
                 <fieldset key={group} className="indicator-dialog__group">
                   <legend>{group}</legend>
-                  {items.map(inputField)}
+                  {inputRows(items).map(row =>
+                    row.length === 1 ? (
+                      inputField(row[0] as StudyField)
+                    ) : (
+                      <div
+                        key={row.map(item => item.name).join(':')}
+                        className="indicator-dialog__inline"
+                        data-testid="input-row"
+                      >
+                        {row.map(inputField)}
+                      </div>
+                    )
+                  )}
                 </fieldset>
               ))}
             </div>
@@ -1046,9 +988,94 @@ function IntervalBound({
 }
 
 /**
- * Renders one input control: checkbox, choice list, color, number or text.
+ * Renders a number field that steps by the input's step within its bounds
+ * (the arrow keys step it too) and keeps what is typed until it is a
+ * number.
+ * @param props Id, declaration, value, error state and change callback.
+ * @return Number field.
+ */
+function NumberInput({
+  id,
+  spec,
+  value,
+  invalid,
+  onChange,
+}: {
+  id: string;
+  spec: FieldSpec;
+  value: unknown;
+  invalid: boolean;
+  onChange: (value: unknown) => void;
+}): ReactElement {
+  return (
+    <input
+      id={id}
+      type="number"
+      className="j-input j-tabular"
+      min={spec.minimum ?? undefined}
+      max={spec.maximum ?? undefined}
+      step={spec.step ?? 'any'}
+      value={String(value ?? '')}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={`${id}-help`}
+      onChange={event => void onChange(event.target.value)}
+    />
+  );
+}
+
+/**
+ * Renders a colour input: a picker for the colour and, for colours with an
+ * alpha part (Pine's `#RRGGBBAA`), an opacity field.
+ * @param props Id, declaration, value and change callback.
+ * @return The controls.
+ */
+function ColorInput({
+  id,
+  spec,
+  value,
+  onChange,
+}: {
+  id: string;
+  spec: FieldSpec;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}): ReactElement {
+  const withAlpha =
+    typeof spec.default === 'string' && spec.default.length === 9;
+  const {rgb, opacity} = splitColor(value, splitColor(spec.default).rgb);
+  return (
+    <span className="indicator-dialog__color">
+      <input
+        id={id}
+        type="color"
+        value={rgb}
+        onChange={event =>
+          void onChange(joinColor(event.target.value, opacity, withAlpha))
+        }
+      />
+      {withAlpha && (
+        <input
+          type="number"
+          className="j-input j-tabular indicator-dialog__number"
+          aria-label={`Opacity of ${spec.title || id} (%)`}
+          min={0}
+          max={100}
+          step={1}
+          value={opacity}
+          onChange={event =>
+            void onChange(joinColor(rgb, Number(event.target.value), withAlpha))
+          }
+        />
+      )}
+    </span>
+  );
+}
+
+/**
+ * Renders one input control for its type: checkbox, choice list, colour,
+ * number, text, text area, date and time, session, symbol or timeframe.
  * @param props Field, current value, error and change callback.
- * @return Field markup with its help text.
+ * @return Field markup with its tooltip and help text.
  */
 function InputField({
   field,
@@ -1064,61 +1091,114 @@ function InputField({
   const {name, spec} = field;
   const id = `input-${name}`;
   const label = spec.title || name.replace(/_/g, ' ');
-  const help =
-    error ??
-    `${spec.tooltip ? `${spec.tooltip} ` : ''}Default ${String(spec.default)}.`;
-  if (typeof spec.default === 'boolean') {
+  const control = inputControl(spec);
+  const shown =
+    control === 'time' ? timeText(spec.default) : String(spec.default);
+  const help = error ?? `Default ${shown || '(chart)'}.`;
+  const tip = spec.tooltip ? (
+    <span
+      className="indicator-dialog__tip"
+      title={spec.tooltip}
+      aria-label={spec.tooltip}
+      role="img"
+    >
+      ⓘ
+    </span>
+  ) : null;
+  if (control === 'bool') {
     return (
-      <div className="indicator-dialog__field">
-        <label className="j-check">
-          <input
-            id={id}
-            type="checkbox"
-            checked={value === true}
-            onChange={event => void onChange(event.target.checked)}
-          />
-          {label}
-        </label>
+      <div className="indicator-dialog__field" key={name}>
+        <span className="indicator-dialog__label">
+          <label className="j-check">
+            <input
+              id={id}
+              type="checkbox"
+              checked={value === true}
+              onChange={event => void onChange(event.target.checked)}
+            />
+            {label}
+          </label>
+          {tip}
+        </span>
         <p className="indicator-dialog__help">{help}</p>
       </div>
     );
   }
-  let control: ReactElement;
-  if (spec.options) {
-    control = (
+  let input: ReactElement;
+  const options =
+    control === 'timeframe' ? TIMEFRAME_CHOICES : (spec.options ?? null);
+  if (control === 'choice' || control === 'timeframe') {
+    input = (
       <select
         id={id}
         className="j-select"
         value={String(value ?? '')}
         onChange={event => {
-          const option = spec.options?.find(
+          const option = options?.find(
             item => String(item) === event.target.value
           );
           onChange(option ?? event.target.value);
         }}
       >
-        {spec.options.map(option => (
+        {(options ?? []).map(option => (
           <option key={String(option)} value={String(option)}>
-            {String(option)}
+            {option === '' ? 'Chart' : String(option)}
           </option>
         ))}
       </select>
     );
-  } else if (typeof spec.default === 'string' && spec.default.startsWith('#')) {
-    control = (
+  } else if (control === 'color') {
+    input = (
+      <ColorInput id={id} spec={spec} value={value} onChange={onChange} />
+    );
+  } else if (control === 'number') {
+    input = (
+      <NumberInput
+        id={id}
+        spec={spec}
+        value={value}
+        invalid={Boolean(error)}
+        onChange={onChange}
+      />
+    );
+  } else if (control === 'time') {
+    input = (
       <input
         id={id}
-        type="color"
-        value={HEX.test(String(value)) ? String(value) : spec.default}
+        type="datetime-local"
+        className="j-input j-tabular"
+        value={timeText(value)}
+        aria-describedby={`${id}-help`}
+        onChange={event => {
+          const ms = timeValue(event.target.value);
+          onChange(Number.isFinite(ms) ? ms : event.target.value);
+        }}
+      />
+    );
+  } else if (control === 'textarea') {
+    input = (
+      <textarea
+        id={id}
+        className="j-input"
+        rows={4}
+        value={String(value ?? '')}
+        aria-describedby={`${id}-help`}
         onChange={event => void onChange(event.target.value)}
       />
     );
   } else {
-    control = (
+    input = (
       <input
         id={id}
         className="j-input j-tabular"
-        inputMode={typeof spec.default === 'number' ? 'decimal' : 'text'}
+        inputMode="text"
+        placeholder={
+          control === 'session'
+            ? '0930-1600'
+            : control === 'symbol'
+              ? 'Symbol, such as BINANCE:BTCUSDT'
+              : undefined
+        }
         value={String(value ?? '')}
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-help`}
@@ -1127,11 +1207,18 @@ function InputField({
     );
   }
   return (
-    <div className="indicator-dialog__field">
-      <label className="j-label" htmlFor={id}>
-        {label}
-      </label>
-      {control}
+    <div
+      className="indicator-dialog__field"
+      key={name}
+      data-input-type={spec.type ?? undefined}
+    >
+      <span className="indicator-dialog__label">
+        <label className="j-label" htmlFor={id}>
+          {label}
+        </label>
+        {tip}
+      </span>
+      {input}
       <p
         id={`${id}-help`}
         className={error ? 'indicator-dialog__error' : 'indicator-dialog__help'}

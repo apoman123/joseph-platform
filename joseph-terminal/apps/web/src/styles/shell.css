@@ -1630,6 +1630,34 @@ kbd {
   gap: 3px;
 }
 
+.indicator-dialog__inline {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.indicator-dialog__inline > .indicator-dialog__field {
+  flex: 1 1 120px;
+}
+
+.indicator-dialog__label {
+  align-items: center;
+  display: flex;
+}
+
+.indicator-dialog__tip {
+  color: var(--haze-dim);
+  cursor: help;
+  margin-left: 4px;
+}
+
+.indicator-dialog__color {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
 .indicator-dialog__help,
 .indicator-dialog__error {
   font-size: var(--text-xs);
