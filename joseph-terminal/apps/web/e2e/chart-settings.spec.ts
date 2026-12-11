@@ -245,3 +245,36 @@ test('chart, legend and object tree menus', async ({page}) => {
   );
   await page.getByTestId('chart-settings-cancel').click();
 });
+
+test('a synced crosshair shows its price only on charts of the same symbol', async ({
+  page,
+}) => {
+  await openTerminal(page);
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-2h').click();
+  await page.keyboard.press('Escape');
+  const second = page.getByTestId('chart-pane-chart-2');
+  await expect(second.locator('canvas').first()).toBeVisible();
+  const hover = async () => {
+    const box = await firstCanvas(page).boundingBox();
+    if (!box) throw new Error('no chart');
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4);
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.45);
+  };
+  // Same symbol: the price line follows.
+  await hover();
+  await expect(second.getByTestId('chart-canvas')).toHaveAttribute(
+    'data-crosshair-price',
+    'shown'
+  );
+  // Another symbol: the time line only (TradingView, OpenTern A-66).
+  await second.click({position: {x: 5, y: 5}});
+  await page.getByTestId('instrument-selector').click();
+  await page.getByRole('option', {name: /ETHUSD/}).click();
+  await expect(page.getByText('Loading candles…')).toHaveCount(0);
+  await hover();
+  await expect(second.getByTestId('chart-canvas')).toHaveAttribute(
+    'data-crosshair-price',
+    'hidden'
+  );
+});

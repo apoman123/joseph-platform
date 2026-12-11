@@ -2099,6 +2099,8 @@ export class LwcChartPort implements ChartPort {
     if (!this.chart || this.hiddenHorzLine) return;
     const {visible, labelVisible} = this.chart.options().crosshair.horzLine;
     this.hiddenHorzLine = {visible, labelVisible};
+    // Browser tests read whether a synced crosshair shows a price.
+    if (this.container) this.container.dataset.crosshairPrice = 'hidden';
     this.chart.applyOptions({
       crosshair: {horzLine: {visible: false, labelVisible: false}},
     });
@@ -2106,6 +2108,7 @@ export class LwcChartPort implements ChartPort {
 
   /** Restores the crosshair's price line hidden by `hideHorzLine`. */
   private showHorzLine(): void {
+    if (this.container) this.container.dataset.crosshairPrice = 'shown';
     if (!this.chart || !this.hiddenHorzLine) return;
     const shown = this.hiddenHorzLine;
     this.hiddenHorzLine = null;
