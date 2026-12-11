@@ -11,13 +11,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+from typing import TypeAlias
 
 import pytest
 from fastapi import testclient
 
 from joseph.watchlists import models
 
-Validate = Callable[[str, str, object], None]
+Validate: TypeAlias = Callable[[str, str, object], None]
 
 _BTC = "mock:perp:BTCUSD"
 _ETH = "mock:perp:ETHUSD"
@@ -60,7 +61,7 @@ def test_lifecycle_is_contract_valid(
     tokens: tuple[str, str],
     contract_validate: Validate,
 ) -> None:
-    """Create, add, move into a section, rename, remove and delete."""
+    """A list is created, filled, sectioned, renamed, emptied and deleted."""
     token, _ = tokens
     created = _create(demo_client, token, {"name": "  Majors "})
     contract_validate("watchlist.schema.json", "Watchlist", created)

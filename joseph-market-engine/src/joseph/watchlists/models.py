@@ -131,9 +131,10 @@ class Watchlist(pydantic.BaseModel):
         Returns:
             Instrument ids.
         """
-        return [
-            item for section in self.sections for item in section.instrument_ids
-        ]
+        found: list[str] = []
+        for section in self.sections:
+            found.extend(section.instrument_ids)
+        return found
 
 
 class WatchlistList(pydantic.BaseModel):

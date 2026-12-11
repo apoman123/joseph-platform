@@ -515,7 +515,7 @@ def test_alert_jobs_gain_their_new_fields(databases: _Databases) -> None:
                 ),
                 {"job_id": job_id, "kind": kind, "body": body},
             )
-    assert _run(engine, db.migrations()).to_version == 2
+    assert _run(engine, db.migrations()).to_version == db.migrations().latest
     with engine.connect() as conn:
         bodies = {
             str(row[0]): str(row[1])
