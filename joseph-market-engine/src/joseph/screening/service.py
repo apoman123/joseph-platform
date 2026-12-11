@@ -24,12 +24,14 @@ import json
 import uuid
 from collections.abc import Callable
 from collections.abc import Sequence
+from typing import Literal
 
 import sqlalchemy as sa
 
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.domain import instruments
+from joseph.domain import timeframes
 from joseph.market_data.adapters import http as venue_http
 from joseph.market_data.app import service as market_service
 from joseph.market_data.app import universe as market_universe
@@ -59,6 +61,9 @@ MAX_RUNNING = 4
 
 RESTARTED = "server restarted before this screen completed; submit it again"
 """Error of a screen a stopped process left unfinished."""
+
+BOOK_DEPTH = 100
+"""Order-book levels per side a Filter column's snapshot carries."""
 
 UNKNOWN_INSTRUMENT = "unknown instrument"
 """Reason of a listed instrument the service does not know."""
@@ -207,7 +212,7 @@ class Screens:
         plots: list[str] = []
         screener: list[str] = []
         conditions: list[str] = []
-        language = "python"
+        language: Literal["python", "pine"] = "python"
         if script.entry is not None:
             inputs = {
                 name: dict(spec) for name, spec in script.entry.inputs.items()
@@ -739,6 +744,7 @@ class Screens:
         series = measure.fixed_series(records)
         batches: dict[str, market_service.CandleBatchResult] = {}
         results: dict[str, script_models.ScriptResult] = {}
+        decisions: dict[str, measure.Series] = {}
         for pin in job.columns:
             try:
                 batch = batches.get(pin.tf)
@@ -751,6 +757,15 @@ class Screens:
                     [pin.script_id, pin.version, pin.inputs, pin.tf],
                     sort_keys=True,
                 )
+                if pin.kind == "filter":
+                    decision = decisions.get(group)
+                    if decision is None:
+                        decision = await self._decide(
+                            principal, pin, row, batch
+                        )
+                        decisions[group] = decision
+                    series[pin.column_id] = decision
+                    continue
                 result = results.get(group)
                 if result is None:
                     result = await self._run_column(principal, pin, key, batch)
@@ -763,6 +778,83 @@ class Screens:
                     f"{pin.title}: {exc.message}", code=exc.code
                 ) from None
         return series
+
+    async def _decide(
+        self,
+        principal: identity.Principal,
+        pin: models.ScreenColumnPin,
+        row: instruments.Instrument,
+        batch: market_service.CandleBatchResult,
+    ) -> measure.Series:
+        """Runs a Filter column as a scan does, on one instrument.
+
+        The filter reads the instrument's snapshot (with the order book
+        when it declares the ``order_book`` metric) and the closed bars of
+        the column's timeframe.
+
+        Args:
+            principal: Owner.
+            pin: The Filter column.
+            row: The instrument.
+            batch: Bars of the column's timeframe.
+
+        Returns:
+            1 when it matches, 0 when not, missing when the filter reports
+            missing data.
+
+        Raises:
+            errors.ValidationFailedError: When the filter fails.
+        """
+        key = str(row.instrument_id)
+        script = self.scripts.resolve(
+            principal.tenant_id, pin.script_id, pin.version or None
+        )
+        script = dataclasses.replace(script, defaults=dict(pin.inputs))
+        quote = await self.market_data.get_snapshot(key)
+        now = self.market_data.now_ms()
+        snapshot = quote.to_contract(now, 60000)
+        snapshot["evaluated_at_ms"] = now
+        if "order_book" in script.metrics:
+            try:
+                book = await self.market_data.get_order_book(key, BOOK_DEPTH)
+                snapshot["order_book"] = book.to_contract()
+            except errors.JosephError:
+                snapshot["order_book"] = None
+        record = {
+            "instrument_id": key,
+            "instrument": row.to_contract(),
+            "snapshot": json.loads(json.dumps(snapshot)),
+            "bars": [
+                scripts_service.bar_record(bar)
+                for bar in batch.candles
+                if bar.is_final
+            ],
+        }
+        output = await self.scripts.execute(
+            principal.tenant_id,
+            script,
+            {
+                "symbols": [record],
+                "inputs": dict(pin.inputs),
+                "timeframe": pin.tf,
+            },
+            cache=False,
+        )
+        found = [
+            decision
+            for decision in output.get("results", [])
+            if decision.get("instrument_id") == key
+        ]
+        if not found or not isinstance(found[0].get("matched"), bool):
+            raise errors.ValidationFailedError(
+                "filter output does not match the requested universe"
+            )
+        decision = found[0]
+        if decision.get("unavailable"):
+            return measure.Series((None,), False)
+        if decision.get("error"):
+            raise errors.ValidationFailedError(str(decision["error"])[:400])
+        return measure.Series((1.0 if decision["matched"] else 0.0,), False)
 
     async def _run_column(
         self,
@@ -789,19 +881,18 @@ class Screens:
         run = script_models.ScriptRun(
             version=pin.version or None,
             instrument_id=instrument_id,
-            tf=pin.tf,
+            tf=timeframes.Timeframe(pin.tf),
             limit=max(2, len(batch.candles)),
             include_open=provisional,
             inputs=pin.inputs,
         )
-        result = await self.scripts.run(
+        return await self.scripts.run(
             principal,
             pin.script_id,
             run,
             source=batch,
             provisional_alerts=provisional,
         )
-        return result
 
 
 def _record(job: models.ScreenJob, outcome: _Outcome) -> None:
@@ -836,9 +927,9 @@ def _column_series(
 ) -> measure.Series:
     """Reads a column's value series from its script's result.
 
-    A Filter column is its decision (1 or 0); an alertcondition column is
-    1 on bars where the condition fired; a plot column is the named plot,
-    or the first one.
+    An alertcondition column is 1 on bars where the condition fired; a
+    plot column is the named plot, or the first one. (Filter columns are
+    decisions; see ``Screens._decide``.)
 
     Args:
         pin: The column.
@@ -858,8 +949,6 @@ def _column_series(
     forming = (
         provisional and bool(batch.candles) and not batch.candles[-1].is_final
     )
-    if pin.kind == "filter":
-        return measure.Series((1.0 if result.matched else 0.0,), False)
     if pin.alertcondition is not None:
         events = [event.model_dump() for event in result.alerts]
         return measure.alert_series(starts, events, pin.alertcondition, forming)

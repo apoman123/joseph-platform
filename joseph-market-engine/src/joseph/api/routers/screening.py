@@ -9,6 +9,11 @@ and performance columns, up to 15 indicator or script value columns and
 filters on any of them. It runs as a background job; the MCP server
 exposes each route as a tool, so an agent can build, run and read a
 screen.
+
+Every route runs on the event loop, like the screen jobs that write the
+same rows: an in-memory SQLite database (tests, DEMO) is one connection
+shared by all threads, and a read on a worker thread could roll back a
+job's write in flight.
 """
 
 from collections.abc import Callable
@@ -70,7 +75,7 @@ def build_router(
         return screens.submit(principal, body)
 
     @router.get("/v1/screens/{job_id}")
-    def get_screen(job_id: str, principal: owner) -> models.ScreenJob:
+    async def get_screen(job_id: str, principal: owner) -> models.ScreenJob:
         """Reads a screen's progress, rows and failed instruments.
 
         Args:
@@ -97,7 +102,7 @@ def build_router(
 
     @router.post("/v1/screens/{job_id}/retry", status_code=202)
     async def retry_screen(job_id: str, principal: owner) -> models.ScreenJob:
-        """Evaluates a finished screen's unavailable and failed instruments again.
+        """Evaluates a finished screen's failed instruments again.
 
         Args:
             job_id: Screen job id.
@@ -109,7 +114,9 @@ def build_router(
         return screens.retry(principal, job_id)
 
     @router.get("/v1/screener/presets")
-    def list_screener_presets(principal: owner) -> models.ScreenPresetList:
+    async def list_screener_presets(
+        principal: owner,
+    ) -> models.ScreenPresetList:
         """Lists the preset instrument lists of the enabled venues.
 
         Args:
@@ -122,7 +129,7 @@ def build_router(
         return screens.presets()
 
     @router.get("/v1/screener/outputs")
-    def get_screener_outputs(
+    async def get_screener_outputs(
         principal: owner,
         script_id: Annotated[str, fastapi.Query(max_length=200)],
         version: Annotated[int | None, fastapi.Query(ge=1)] = None,
@@ -145,7 +152,9 @@ def build_router(
         return screens.outputs(principal, script_id, version)
 
     @router.get("/v1/screener-setups")
-    def list_screener_setups(principal: owner) -> models.ScreenerSetupList:
+    async def list_screener_setups(
+        principal: owner,
+    ) -> models.ScreenerSetupList:
         """Lists the caller's saved screener setups, oldest first.
 
         Args:
@@ -157,7 +166,7 @@ def build_router(
         return saved.list_owned(principal)
 
     @router.post("/v1/screener-setups", status_code=201)
-    def create_screener_setup(
+    async def create_screener_setup(
         body: models.ScreenerSetupInput, principal: owner
     ) -> models.ScreenerSetup:
         """Saves a screen with its name and view (at most 50 per user).
@@ -172,7 +181,7 @@ def build_router(
         return saved.create(principal, body)
 
     @router.get("/v1/screener-setups/{setup_id}")
-    def get_screener_setup(
+    async def get_screener_setup(
         setup_id: str, principal: owner
     ) -> models.ScreenerSetup:
         """Reads one saved setup.
@@ -187,7 +196,7 @@ def build_router(
         return saved.get(principal, setup_id)
 
     @router.put("/v1/screener-setups/{setup_id}")
-    def replace_screener_setup(
+    async def replace_screener_setup(
         setup_id: str, body: models.ScreenerSetupInput, principal: owner
     ) -> models.ScreenerSetup:
         """Replaces a saved setup; a stale ``revision`` answers 409.
@@ -204,7 +213,7 @@ def build_router(
         return saved.replace(principal, setup_id, body)
 
     @router.delete("/v1/screener-setups/{setup_id}", status_code=204)
-    def delete_screener_setup(
+    async def delete_screener_setup(
         setup_id: str, principal: owner
     ) -> fastapi.Response:
         """Deletes a saved setup.

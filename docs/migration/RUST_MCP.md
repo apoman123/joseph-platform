@@ -126,7 +126,7 @@ messages are cut to 400 characters, with any echo of the token replaced by
 
 | Area | Status |
 | --- | --- |
-| Tool names, input schemas, output schemas, annotations, descriptions | Equal for all 81 tools (`tool_parity` test). |
+| Tool names, input schemas, output schemas, annotations, descriptions | Equal for all 92 tools (`tool_parity` test). |
 | Result shape | Equal: `structuredContent` `{status, data}` and the same JSON as text. Browser screenshots return a caption and PNG image content. |
 | Resources and prompts | Same URIs, names and text: `joseph://capabilities`, `joseph://scripts/sdk`, `analyze_market`, `review_script`. |
 | Server name and instructions | Same (`joseph-platform`). |

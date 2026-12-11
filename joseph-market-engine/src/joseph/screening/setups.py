@@ -139,7 +139,9 @@ class SetupService:
                 ).scalars()
             )
         return models.ScreenerSetupList(
-            setups=[models.ScreenerSetup.model_validate_json(row) for row in rows]
+            setups=[
+                models.ScreenerSetup.model_validate_json(row) for row in rows
+            ]
         )
 
     def get(

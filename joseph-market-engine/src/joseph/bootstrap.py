@@ -95,10 +95,10 @@ from joseph.platform import db
 from joseph.platform import metrics as metrics_lib
 from joseph.platform import redaction
 from joseph.platform import streaming
-from joseph.scripts import activations as strategy_activations
-from joseph.scripts import catalog as script_catalog
 from joseph.screening import service as screening_service
 from joseph.screening import setups as screener_setups
+from joseph.scripts import activations as strategy_activations
+from joseph.scripts import catalog as script_catalog
 from joseph.scripts import jobs as script_jobs
 from joseph.scripts import live_alerts
 from joseph.scripts import repository as script_repository
