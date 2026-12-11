@@ -6,6 +6,9 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 # The versioned migrations, shared with the Python service, are embedded.
 COPY joseph-market-engine/src/joseph/platform/migrations/ joseph-market-engine/src/joseph/platform/migrations/
+# The coin-name table, shared with the Python service, is embedded in
+# joseph-market-core's symbol search.
+COPY joseph-market-engine/src/joseph/market_data/domain/coin_names.json joseph-market-engine/src/joseph/market_data/domain/coin_names.json
 RUN cargo build --locked --release -p joseph-market-engine \
     && cargo build --locked --release -p joseph-terminal-web --target wasm32-unknown-unknown \
     && wasm-bindgen --target web --out-dir /terminal-web --out-name terminal_web \
@@ -16,7 +19,7 @@ RUN cargo build --locked --release -p joseph-market-engine \
     && cp crates/terminal-app/web/index.html crates/terminal-app/web/app.css /terminal-app/
 
 FROM debian:bookworm-slim
-LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.licenses="MIT AND MPL-2.0"
 RUN apt-get update \
     && apt-get install --no-install-recommends -y ca-certificates \
     && rm -rf /var/lib/apt/lists/*

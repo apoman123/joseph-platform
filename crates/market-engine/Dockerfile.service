@@ -16,6 +16,9 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 # The versioned migrations, shared with the Python service, are embedded.
 COPY joseph-market-engine/src/joseph/platform/migrations/ joseph-market-engine/src/joseph/platform/migrations/
+# The coin-name table, shared with the Python service, is embedded in
+# joseph-market-core's symbol search.
+COPY joseph-market-engine/src/joseph/market_data/domain/coin_names.json joseph-market-engine/src/joseph/market_data/domain/coin_names.json
 RUN cargo build --locked --release -p joseph-market-engine
 
 # The `rust` extra (joseph_indicators, the Rust built-in indicators) as a

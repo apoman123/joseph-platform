@@ -29,6 +29,9 @@ ARG CARGO_BUILD_JOBS
 WORKDIR /source
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
+# The coin-name table, shared with the Python service, is embedded in
+# joseph-market-core's symbol search.
+COPY joseph-market-engine/src/joseph/market_data/domain/coin_names.json joseph-market-engine/src/joseph/market_data/domain/coin_names.json
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv build --wheel --out-dir /wheels crates/indicators-py \
  && uv build --wheel --out-dir /wheels crates/pine-py
