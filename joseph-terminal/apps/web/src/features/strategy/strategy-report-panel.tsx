@@ -268,7 +268,12 @@ export function StrategyReportPanel({
         <button
           type="button"
           className="j-btn j-btn--sm"
-          disabled={!source?.result}
+          disabled={!source?.output}
+          title={
+            source?.output
+              ? undefined
+              : 'Available for strategies that return a Strategy Report'
+          }
           onClick={() => void setDialog(true)}
         >
           <Settings2 size={13} aria-hidden="true" /> Strategy properties
