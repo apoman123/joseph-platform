@@ -286,6 +286,14 @@ does: `{"initial_capital": 5000, "commission_type": "percent",
 arguments by name. The Python-strategy fields `initial_equity`,
 `commission_bps` and `slippage_bps` do not apply to Pine.
 
+**In the Terminal.** A Pine strategy added to the chart drives the
+Strategy Report panel, its equity chart and its execution marks, and the
+Strategy Properties dialog reruns it with `strategy_properties` saved with
+the study; see [Strategies](STRATEGIES.md#strategy-report). The report's
+JSON is the `StrategyReportOutput` contract
+(`joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`),
+which `crates/pine-host/tests/report_contract.rs` checks the engine against.
+
 **Activations.** Strategy activations (`/v1/strategy-activations`, PAPER,
 SHADOW and ALERT_ONLY) run Pine strategy versions on newly closed bars like
 Python ones. The market orders a Pine strategy leaves waiting after the

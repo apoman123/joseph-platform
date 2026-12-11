@@ -21,12 +21,18 @@ import {
   type Timeframe,
 } from '@joseph/contracts';
 import {createStore} from '@joseph/feature-registry';
+import {
+  activeChart,
+  defaultStudyStyle,
+  nextStudyId,
+} from '@joseph/terminal-shell';
 import {Lock} from 'lucide-react';
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {pythonState} from '../../shell/python-state';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {useOptionalRuntime} from '../../shell/runtime-context';
 import {EmptyState, Notice} from '../trading/ui/primitives';
+import {usePanelMarks} from './strategy-report-panel';
 import type {
   ActivationMode,
   StrategyController,
@@ -76,6 +82,10 @@ export function StrategyPanel({
     void controller.load();
   }, [controller]);
   const script = state.scripts.find(row => row.script_id === state.selectedId);
+  usePanelMarks(
+    useOptionalRuntime(),
+    script ? state.strategySettings[script.script_id] : undefined
+  );
   return (
     <section className={`j-panel ${styles.panel}`} aria-label="Strategy">
       <header className="j-panel__header">
@@ -420,6 +430,36 @@ function BacktestTab({
   const fallback = useMemo(() => createStore<ScriptResult | null>(null), []);
   const shown = useStore(preview ?? fallback);
   const onChart = preview !== null && shown === result && result !== null;
+  const state = useStore(controller.state);
+  const script = state.scripts.find(row => row.script_id === state.selectedId);
+  const addToChart = () => {
+    if (!runtime || !script) return;
+    const chart = activeChart(runtime.workspace.get());
+    runtime.dispatch({
+      type: 'addStudy',
+      chartId: chart.chart_id,
+      study: {
+        study_id: nextStudyId(chart, script.script_id),
+        script_id: script.script_id,
+        version: script.version,
+        kind: 'strategy',
+        name: script.title.slice(0, 120),
+        visible: true,
+        inputs: {...state.inputs},
+        colors: {},
+        style: defaultStudyStyle(),
+        ...(state.strategySettings[script.script_id]
+          ? {strategy: state.strategySettings[script.script_id]}
+          : {}),
+      },
+    });
+    void showReport();
+  };
+  const showReport = () =>
+    runtime?.commands.execute('shell.showPanel', {
+      slot: 'bottom-panel',
+      id: 'strategy.report',
+    });
   const metric = (label: string, value: string) => (
     <div className={styles.metric}>
       <span className="j-label">{label}</span>
@@ -500,6 +540,25 @@ function BacktestTab({
             onClick={() => void preview.set(onChart ? null : result)}
           >
             {onChart ? 'Hide from chart' : 'Show on chart'}
+          </button>
+        )}
+        {runtime && result && (
+          <button
+            type="button"
+            className="j-btn j-btn--sm"
+            onClick={() => void showReport()}
+          >
+            Open report
+          </button>
+        )}
+        {runtime && script && (
+          <button
+            type="button"
+            className="j-btn j-btn--sm"
+            title="Adds the strategy to the active chart; its Strategy Report follows the chart."
+            onClick={addToChart}
+          >
+            Add to chart
           </button>
         )}
       </div>

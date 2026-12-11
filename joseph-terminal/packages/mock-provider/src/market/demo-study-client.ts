@@ -34,13 +34,23 @@ import {
   isDemoPine,
 } from './demo-pine';
 import {evaluateBuiltin, studyPeriods, type StudyBar} from './demo-scripts';
+import {
+  DEMO_SAMPLE_CATALOG_SCRIPT,
+  DEMO_SAMPLE_STRATEGY_ID,
+  demoMintick,
+  runDemoSample,
+} from '../strategy/demo-sample-strategy';
 
-/** The built-in catalog as the engine lists it, plus the DEMO Pine samples. */
+/**
+ * The built-in catalog as the engine lists it, plus the DEMO Pine samples
+ * and the DEMO sample strategy (its broker and report run in TypeScript).
+ */
 const CATALOG: CatalogList = {
   ...(builtinCatalog as unknown as CatalogList),
   scripts: [
     ...(builtinCatalog as unknown as CatalogList).scripts,
     ...DEMO_PINE_SCRIPTS,
+    DEMO_SAMPLE_CATALOG_SCRIPT,
   ],
 };
 
@@ -155,12 +165,28 @@ export class DemoStudyClient implements StudyClient {
    * @return One result or error per study.
    */
   async runBatch(body: ScriptBatchRun): Promise<ScriptBatchResult> {
-    const bars = (await this.candles(body))
+    const candles = await this.candles(body);
+    const bars = candles
       .filter(candle => candle.is_final || body.include_open)
       .map(studyBar);
     const results: ScriptBatchEntry[] = [];
     for (const run of body.runs) {
       try {
+        if (run.script_id === DEMO_SAMPLE_STRATEGY_ID) {
+          results.push({
+            script_id: run.script_id,
+            result: runDemoSample({
+              instrumentId: body.instrument_id,
+              tf: body.tf,
+              candles: candles.filter(candle => candle.is_final),
+              inputs: {...(body.inputs ?? {}), ...(run.inputs ?? {})},
+              properties: body.strategy_properties,
+              mintick: demoMintick(body.instrument_id),
+            }),
+            error: null,
+          });
+          continue;
+        }
         results.push({
           script_id: run.script_id,
           result: await this.runOne(

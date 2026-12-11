@@ -3519,6 +3519,7 @@ dependencies = [
  "jiff 0.2.46",
  "joseph-market-core",
  "joseph-pine",
+ "jsonschema",
  "serde",
  "serde_json",
 ]

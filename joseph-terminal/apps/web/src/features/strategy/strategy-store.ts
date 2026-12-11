@@ -15,11 +15,13 @@ import type {
   StrategyActivation,
   StrategyActivationInput,
   StrategyScript,
+  StudyStrategySettings,
   Timeframe,
 } from '@joseph/contracts';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
 import type {WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
+import {runFieldsOf} from './strategy-properties';
 
 /** Request in flight. */
 export type StrategyBusy =
@@ -85,6 +87,11 @@ export interface StrategyState {
   properties: StrategyProperties;
   /** Last backtest of the selected strategy, or null. */
   backtest: ScriptResult | null;
+  /**
+   * Strategy Properties of the panel's backtests by strategy id (saved in
+   * the feature settings); a strategy without an entry uses its own.
+   */
+  strategySettings: Readonly<Record<string, StudyStrategySettings>>;
   /** The tenant's activations, newest first. */
   activations: StrategyActivation[];
   /** Whether PAPER/SHADOW entries reach the execution engine. */
@@ -132,6 +139,12 @@ export interface StrategyController {
    */
   setProperties(patch: Partial<StrategyProperties>): void;
   /**
+   * Saves the selected strategy's Strategy Properties for the panel's
+   * backtests; null restores the script's values.
+   * @param settings Properties, range and marks, or null.
+   */
+  setStrategySettings(settings: StudyStrategySettings | null): void;
+  /**
    * Backtests the selected strategy on closed bars.
    * @param instrumentId Instrument.
    * @param tf Timeframe.
@@ -172,6 +185,40 @@ export interface StrategyController {
   copy(newId: string): Promise<void>;
 }
 
+/** Most strategies whose panel properties are kept. */
+const MAX_SAVED_SETTINGS = 50;
+
+/** Feature settings file (schema version 1). */
+interface StrategySettingsFile {
+  /** Strategy Properties of panel backtests by strategy id. */
+  strategies: Record<string, StudyStrategySettings>;
+}
+
+/**
+ * Reads the saved panel Strategy Properties defensively.
+ * @param ctx Feature context with the settings store.
+ * @return Settings by strategy id; malformed entries are dropped.
+ */
+function readSettings(
+  ctx: WebFeatureContext
+): Record<string, StudyStrategySettings> {
+  const stored = ctx.settings.read<Partial<StrategySettingsFile>>({});
+  const out: Record<string, StudyStrategySettings> = {};
+  const strategies = stored.strategies;
+  if (!strategies || typeof strategies !== 'object') return out;
+  for (const [id, value] of Object.entries(strategies)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      typeof value.properties === 'object' &&
+      typeof value.marks === 'object'
+    ) {
+      out[id] = value;
+    }
+  }
+  return out;
+}
+
 /**
  * Reads the default input values of a strategy.
  * @param script Strategy, or undefined.
@@ -204,6 +251,7 @@ export function createStrategyController(
     bars: 500,
     properties: DEFAULT_PROPERTIES,
     backtest: null,
+    strategySettings: readSettings(ctx),
     activations: [],
     forwardingEnabled: false,
     signals: [],
@@ -285,6 +333,21 @@ export function createStrategyController(
     setProperties(next) {
       patch({properties: {...state.get().properties, ...next}});
     },
+    setStrategySettings(settings) {
+      const id = state.get().selectedId;
+      if (!id) return;
+      const {[id]: _previous, ...rest} = state.get().strategySettings;
+      // Keep the most recent entries so the stored settings stay bounded.
+      const next = settings
+        ? Object.fromEntries(
+            [...Object.entries(rest), [id, settings] as const].slice(
+              -MAX_SAVED_SETTINGS
+            )
+          )
+        : rest;
+      patch({strategySettings: next});
+      ctx.settings.write<StrategySettingsFile>({strategies: next});
+    },
     async runBacktest(instrumentId, tf) {
       const script = selected();
       if (!script) return;
@@ -300,6 +363,7 @@ export function createStrategyController(
           initial_equity: properties.initialEquity,
           commission_bps: properties.commissionBps,
           slippage_bps: properties.slippageBps,
+          ...runFieldsOf(state.get().strategySettings[script.script_id]),
         });
         patch({backtest: result, busy: null});
       } catch (err) {

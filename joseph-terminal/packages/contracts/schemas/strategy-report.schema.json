@@ -1,0 +1,1127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.joseph.local/v1/strategy-report.schema.json",
+  "title": "JosephStrategyReport",
+  "description": "The Strategy Report of a strategy run as the joseph-backtest crate serializes it: TradingView's tabs, the equity chart, the List of trades, the fills behind the chart's execution marks and the waiting orders. Both Market services return the same JSON from the one engine.",
+  "$defs": {
+    "StrategyReportOutput": {
+      "title": "StrategyReportOutput",
+      "description": "What a strategy run returns beside the shared ScriptResult fields (ScriptResult.pine.strategy for Pine strategies): the Strategy Report, every fill for the chart's execution marks and the orders still waiting.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report",
+        "fills",
+        "pending"
+      ],
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/BacktestReport"
+        },
+        "fills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestFill"
+          },
+          "description": "Every fill in order."
+        },
+        "pending": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestOrder"
+          },
+          "description": "Orders still waiting to fill."
+        }
+      }
+    },
+    "BacktestReport": {
+      "title": "BacktestReport",
+      "description": "TradingView's Strategy Report as joseph-backtest computes it: the Overview, Performance, Trades analysis and Risk/performance ratios tabs, the equity chart, the List of trades and the Properties tab. Money is in the account currency.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "initial_capital",
+        "all",
+        "long",
+        "short",
+        "open_pnl_pct",
+        "buy_hold_pnl",
+        "buy_hold_pct",
+        "outperformance",
+        "sharpe",
+        "sortino",
+        "cagr",
+        "account_size_required",
+        "return_on_account_size",
+        "net_profit_pct_of_largest_loss",
+        "avg_margin_used",
+        "max_margin_used",
+        "margin_efficiency",
+        "margin_calls",
+        "liquidated_volume",
+        "largest_liquidated_volume",
+        "max_drawdown",
+        "max_drawdown_pct",
+        "max_drawdown_intrabar",
+        "max_drawdown_intrabar_pct",
+        "avg_drawdown",
+        "avg_drawdown_bars",
+        "max_runup",
+        "max_runup_pct",
+        "max_runup_intrabar",
+        "max_runup_intrabar_pct",
+        "avg_runup",
+        "avg_runup_bars",
+        "return_of_max_drawdown",
+        "equity",
+        "trades",
+        "properties"
+      ],
+      "properties": {
+        "initial_capital": {
+          "type": "number",
+          "description": "Starting equity."
+        },
+        "all": {
+          "$ref": "#/$defs/BacktestSideStats"
+        },
+        "long": {
+          "$ref": "#/$defs/BacktestSideStats"
+        },
+        "short": {
+          "$ref": "#/$defs/BacktestSideStats"
+        },
+        "open_pnl_pct": {
+          "type": "number",
+          "description": "Open P&L in percent of initial capital."
+        },
+        "buy_hold_pnl": {
+          "type": "number",
+          "description": "Buy and hold: the whole capital at the first bar's open, to the last close."
+        },
+        "buy_hold_pct": {
+          "type": "number",
+          "description": "buy_hold_pnl in percent of initial capital."
+        },
+        "outperformance": {
+          "type": "number",
+          "description": "Net profit minus the buy-and-hold profit."
+        },
+        "sharpe": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Sharpe ratio of monthly returns."
+        },
+        "sortino": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Sortino ratio of monthly returns."
+        },
+        "cagr": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Compound annual growth rate, percent."
+        },
+        "account_size_required": {
+          "type": "number",
+          "description": "Max intrabar drawdown plus max margin used (capped at capital)."
+        },
+        "return_on_account_size": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Net profit in percent of the account size required."
+        },
+        "net_profit_pct_of_largest_loss": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Net profit in percent of |largest loss|."
+        },
+        "avg_margin_used": {
+          "type": "number",
+          "description": "Average margin on bars in the market."
+        },
+        "max_margin_used": {
+          "type": "number",
+          "description": "Largest margin at a bar close."
+        },
+        "margin_efficiency": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Net profit in percent of max margin used."
+        },
+        "margin_calls": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Margin calls."
+        },
+        "liquidated_volume": {
+          "type": "number",
+          "description": "Contracts liquidated by margin calls."
+        },
+        "largest_liquidated_volume": {
+          "type": "number",
+          "description": "Largest single margin-call liquidation."
+        },
+        "max_drawdown": {
+          "type": "number",
+          "description": "Max close-to-close equity drawdown."
+        },
+        "max_drawdown_pct": {
+          "type": "number",
+          "description": "max_drawdown in percent of its peak."
+        },
+        "max_drawdown_intrabar": {
+          "type": "number",
+          "description": "TradingView's headline max equity drawdown (intrabar)."
+        },
+        "max_drawdown_intrabar_pct": {
+          "type": "number",
+          "description": "max_drawdown_intrabar in percent of its peak."
+        },
+        "avg_drawdown": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average close-to-close drawdown."
+        },
+        "avg_drawdown_bars": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average drawdown length in bars."
+        },
+        "max_runup": {
+          "type": "number",
+          "description": "Max close-to-close equity run-up."
+        },
+        "max_runup_pct": {
+          "type": "number",
+          "description": "max_runup in percent of its trough."
+        },
+        "max_runup_intrabar": {
+          "type": "number",
+          "description": "Max equity run-up (intrabar)."
+        },
+        "max_runup_intrabar_pct": {
+          "type": "number",
+          "description": "max_runup_intrabar in percent of its trough."
+        },
+        "avg_runup": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average close-to-close run-up."
+        },
+        "avg_runup_bars": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average run-up length in bars."
+        },
+        "return_of_max_drawdown": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Net profit / max close-to-close drawdown."
+        },
+        "equity": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestEquityPoint"
+          },
+          "description": "The equity chart, one point per bar."
+        },
+        "trades": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestTradeRow"
+          },
+          "description": "The List of trades: closed trades, then open ones."
+        },
+        "properties": {
+          "$ref": "#/$defs/BacktestProperties"
+        }
+      }
+    },
+    "BacktestSideStats": {
+      "title": "BacktestSideStats",
+      "description": "Metrics of one side (all, long or short) of a strategy's closed trades. Money is in the account currency; percentages are of initial capital unless named otherwise. A ratio or average with nothing to divide by is null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "net_profit",
+        "net_profit_pct",
+        "gross_profit",
+        "gross_profit_pct",
+        "gross_loss",
+        "gross_loss_pct",
+        "profit_factor",
+        "commission",
+        "total_trades",
+        "winners",
+        "losers",
+        "even",
+        "percent_profitable",
+        "avg_trade",
+        "avg_trade_pct",
+        "avg_win",
+        "avg_win_pct",
+        "avg_loss",
+        "avg_loss_pct",
+        "win_loss_ratio",
+        "largest_win",
+        "largest_win_pct",
+        "largest_win_pct_of_gross",
+        "largest_loss",
+        "largest_loss_pct",
+        "largest_loss_pct_of_gross",
+        "avg_bars",
+        "avg_bars_win",
+        "avg_bars_loss",
+        "max_contracts",
+        "open_pnl",
+        "open_trades"
+      ],
+      "properties": {
+        "net_profit": {
+          "type": "number",
+          "description": "Sum of closed trades' profit after commission."
+        },
+        "net_profit_pct": {
+          "type": "number",
+          "description": "net_profit in percent of initial capital."
+        },
+        "gross_profit": {
+          "type": "number",
+          "description": "Sum of winning trades."
+        },
+        "gross_profit_pct": {
+          "type": "number",
+          "description": "gross_profit in percent of initial capital."
+        },
+        "gross_loss": {
+          "type": "number",
+          "description": "Sum of losing trades, as a positive number."
+        },
+        "gross_loss_pct": {
+          "type": "number",
+          "description": "gross_loss in percent of initial capital."
+        },
+        "profit_factor": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "gross_profit / gross_loss."
+        },
+        "commission": {
+          "type": "number",
+          "description": "Commission paid on closed trades."
+        },
+        "total_trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Closed trades."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades with profit above zero."
+        },
+        "losers": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades with profit below zero."
+        },
+        "even": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades with zero profit."
+        },
+        "percent_profitable": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "winners in percent of total_trades."
+        },
+        "avg_trade": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average trade profit."
+        },
+        "avg_trade_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average trade profit in percent of entry value."
+        },
+        "avg_win": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average winning trade."
+        },
+        "avg_win_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average winning trade in percent of entry value."
+        },
+        "avg_loss": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average losing trade (negative)."
+        },
+        "avg_loss_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average losing trade in percent of entry value."
+        },
+        "win_loss_ratio": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "avg_win / |avg_loss|."
+        },
+        "largest_win": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Largest winning trade."
+        },
+        "largest_win_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Largest winning trade's percent of entry value."
+        },
+        "largest_win_pct_of_gross": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "largest_win in percent of gross_profit."
+        },
+        "largest_loss": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Largest losing trade (negative)."
+        },
+        "largest_loss_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Largest losing trade's percent of entry value."
+        },
+        "largest_loss_pct_of_gross": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "|largest_loss| in percent of gross_loss."
+        },
+        "avg_bars": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average bars in trades."
+        },
+        "avg_bars_win": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average bars in winning trades."
+        },
+        "avg_bars_loss": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average bars in losing trades."
+        },
+        "max_contracts": {
+          "type": "number",
+          "description": "Most contracts held at a bar close."
+        },
+        "open_pnl": {
+          "type": "number",
+          "description": "Profit of the trades still open, marked at the last close."
+        },
+        "open_trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades still open."
+        }
+      }
+    },
+    "BacktestEquityPoint": {
+      "title": "BacktestEquityPoint",
+      "description": "One bar of the Strategy Report's equity chart.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "time_ms",
+        "equity",
+        "equity_lo",
+        "equity_hi",
+        "drawdown",
+        "drawdown_pct",
+        "buy_hold_equity",
+        "position"
+      ],
+      "properties": {
+        "time_ms": {
+          "type": "integer",
+          "description": "Bar start, UTC epoch milliseconds."
+        },
+        "equity": {
+          "type": "number",
+          "description": "Equity at the close."
+        },
+        "equity_lo": {
+          "type": "number",
+          "description": "Lowest equity within the bar."
+        },
+        "equity_hi": {
+          "type": "number",
+          "description": "Highest equity within the bar."
+        },
+        "drawdown": {
+          "type": "number",
+          "description": "Close equity's fall from its running peak, zero or more."
+        },
+        "drawdown_pct": {
+          "type": "number",
+          "description": "drawdown in percent of the peak."
+        },
+        "buy_hold_equity": {
+          "type": "number",
+          "description": "Equity of buying with the whole capital at the first bar's open."
+        },
+        "position": {
+          "type": "number",
+          "description": "Signed position at the close."
+        }
+      }
+    },
+    "BacktestTradeRow": {
+      "title": "BacktestTradeRow",
+      "description": "One row of the List of trades: a closed trade, or an open one marked at the last close.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "long",
+        "qty",
+        "entry_id",
+        "entry_signal",
+        "entry_bar",
+        "entry_time_ms",
+        "entry_price",
+        "exit_id",
+        "exit_signal",
+        "exit_bar",
+        "exit_time_ms",
+        "exit_price",
+        "profit",
+        "profit_pct",
+        "cum_profit",
+        "cum_profit_pct",
+        "runup",
+        "runup_pct",
+        "drawdown",
+        "drawdown_pct",
+        "open"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Trade number, from 1."
+        },
+        "long": {
+          "type": "boolean",
+          "description": "Whether the trade is long."
+        },
+        "qty": {
+          "type": "number",
+          "description": "Contracts."
+        },
+        "entry_id": {
+          "type": "string",
+          "description": "The entry's id."
+        },
+        "entry_signal": {
+          "type": "string",
+          "description": "The entry's signal: its comment, else its id."
+        },
+        "entry_bar": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Entry bar index."
+        },
+        "entry_time_ms": {
+          "type": "integer",
+          "description": "Entry bar start, UTC epoch milliseconds."
+        },
+        "entry_price": {
+          "type": "number",
+          "description": "Entry price."
+        },
+        "exit_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The exit's id; null while open."
+        },
+        "exit_signal": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The exit's signal: its comment, else its id; null while open."
+        },
+        "exit_bar": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Exit bar index; null while open."
+        },
+        "exit_time_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Exit bar start; null while open."
+        },
+        "exit_price": {
+          "type": "number",
+          "description": "Exit price, or the last close while open."
+        },
+        "profit": {
+          "type": "number",
+          "description": "Profit after commission (open: after entry commission)."
+        },
+        "profit_pct": {
+          "type": "number",
+          "description": "profit in percent of the entry value."
+        },
+        "cum_profit": {
+          "type": "number",
+          "description": "Running sum of profit."
+        },
+        "cum_profit_pct": {
+          "type": "number",
+          "description": "cum_profit in percent of initial capital."
+        },
+        "runup": {
+          "type": "number",
+          "description": "Largest open profit, zero or more."
+        },
+        "runup_pct": {
+          "type": "number",
+          "description": "runup in percent of the entry value."
+        },
+        "drawdown": {
+          "type": "number",
+          "description": "Largest open loss, zero or less."
+        },
+        "drawdown_pct": {
+          "type": "number",
+          "description": "drawdown in percent of the entry value."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Whether the trade is still open."
+        }
+      }
+    },
+    "BacktestInputValue": {
+      "title": "BacktestInputValue",
+      "description": "One script input as the Properties tab lists it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The input's title."
+        },
+        "value": {
+          "type": "string",
+          "description": "Its value as displayed."
+        }
+      }
+    },
+    "BacktestProperties": {
+      "title": "BacktestProperties",
+      "description": "The Strategy Report's Properties tab.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbol",
+        "timeframe",
+        "bars",
+        "first_bar_time_ms",
+        "last_bar_time_ms",
+        "first_trade_time_ms",
+        "last_trade_time_ms",
+        "inputs",
+        "props"
+      ],
+      "properties": {
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The symbol."
+        },
+        "timeframe": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chart timeframe."
+        },
+        "bars": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bars in the run."
+        },
+        "first_bar_time_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "First bar start, UTC epoch milliseconds."
+        },
+        "last_bar_time_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Last bar start."
+        },
+        "first_trade_time_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "First fill's bar start (the trading range)."
+        },
+        "last_trade_time_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Last fill's bar start."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestInputValue"
+          },
+          "description": "The script's inputs."
+        },
+        "props": {
+          "$ref": "#/$defs/BacktestProps"
+        }
+      }
+    },
+    "BacktestProps": {
+      "title": "BacktestProps",
+      "description": "The strategy() properties a run used (joseph-backtest Props): the script's declaration with the run's strategy_properties applied.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "initial_capital",
+        "qty_type",
+        "qty_value",
+        "pyramiding",
+        "commission_type",
+        "commission_value",
+        "slippage",
+        "process_orders_on_close",
+        "calc_on_order_fills",
+        "calc_on_every_tick",
+        "mintick",
+        "margin_long",
+        "margin_short",
+        "min_qty",
+        "nearest_exit",
+        "close_entries_rule",
+        "fill_limits_assumption",
+        "risk_free_rate",
+        "use_bar_magnifier"
+      ],
+      "properties": {
+        "initial_capital": {
+          "type": "number",
+          "description": "Starting equity in account currency."
+        },
+        "qty_type": {
+          "enum": [
+            "fixed",
+            "cash",
+            "percent_of_equity"
+          ],
+          "type": "string",
+          "description": "How orders without a quantity are sized."
+        },
+        "qty_value": {
+          "type": "number",
+          "description": "Contracts, cash or percent, per qty_type."
+        },
+        "pyramiding": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The most entries in one direction; 0 and 1 both mean one."
+        },
+        "commission_type": {
+          "enum": [
+            "percent",
+            "cash_per_contract",
+            "cash_per_order"
+          ],
+          "type": "string",
+          "description": "How commission is charged."
+        },
+        "commission_value": {
+          "type": "number",
+          "description": "Percent, or account currency per contract or per order."
+        },
+        "slippage": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Ticks added against every market and stop fill."
+        },
+        "process_orders_on_close": {
+          "type": "boolean",
+          "description": "Fills market orders placed at a bar's close on that close."
+        },
+        "calc_on_order_fills": {
+          "type": "boolean",
+          "description": "Runs the script again after each group of fills on a bar."
+        },
+        "calc_on_every_tick": {
+          "type": "boolean",
+          "description": "Runs on every update of a live bar."
+        },
+        "mintick": {
+          "type": "number",
+          "description": "The symbol's tick size."
+        },
+        "margin_long": {
+          "type": "number",
+          "description": "Margin for longs, percent of the position's value (0 = never checked)."
+        },
+        "margin_short": {
+          "type": "number",
+          "description": "Margin for shorts, percent of the position's value."
+        },
+        "min_qty": {
+          "type": "number",
+          "description": "The smallest tradable quantity; 0 means fractional."
+        },
+        "nearest_exit": {
+          "type": "boolean",
+          "description": "Pine v6's exit rule: the level price reaches first wins."
+        },
+        "close_entries_rule": {
+          "enum": [
+            "fifo",
+            "any"
+          ],
+          "type": "string",
+          "description": "Which entries an exit closes first."
+        },
+        "fill_limits_assumption": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Ticks price must go past a limit for it to fill."
+        },
+        "risk_free_rate": {
+          "type": "number",
+          "description": "Annual risk-free rate in percent, for Sharpe and Sortino."
+        },
+        "use_bar_magnifier": {
+          "type": "boolean",
+          "description": "Fills along lower-timeframe bars."
+        },
+        "currency": {
+          "type": "string",
+          "description": "The account currency; left out for the symbol's own."
+        }
+      }
+    },
+    "BacktestFill": {
+      "title": "BacktestFill",
+      "description": "One fill of the broker emulator, for the chart's execution marks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bar",
+        "time_ms",
+        "price",
+        "qty",
+        "id",
+        "comment",
+        "exit"
+      ],
+      "properties": {
+        "bar": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bar index of the fill."
+        },
+        "time_ms": {
+          "type": "integer",
+          "description": "Start time of the fill's bar, UTC epoch milliseconds."
+        },
+        "price": {
+          "type": "number",
+          "description": "Fill price."
+        },
+        "qty": {
+          "type": "number",
+          "description": "Signed contracts: positive bought, negative sold."
+        },
+        "id": {
+          "type": "string",
+          "description": "The order's id (\"Margin call\" and \"Risk management\" for forced closes)."
+        },
+        "comment": {
+          "type": "string",
+          "description": "The fill's comment."
+        },
+        "exit": {
+          "type": "boolean",
+          "description": "Whether it closed contracts."
+        },
+        "reversal_close": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For a reversal's opening leg, the index of its closing fill."
+        },
+        "kind": {
+          "enum": [
+            "entry",
+            "order",
+            "exit",
+            "close"
+          ],
+          "type": "string",
+          "description": "The kind of order that filled; left out for a forced close."
+        },
+        "leg": {
+          "enum": [
+            "target",
+            "stop",
+            "trail"
+          ],
+          "type": "string",
+          "description": "For an exit, the leg of the bracket that filled."
+        }
+      }
+    },
+    "BacktestOrder": {
+      "title": "BacktestOrder",
+      "description": "An order still waiting to fill at the end of the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "long",
+        "qty",
+        "limit",
+        "stop",
+        "from_entry",
+        "qty_percent",
+        "profit_ticks",
+        "loss_ticks",
+        "comment",
+        "immediately",
+        "trail_points",
+        "trail_price",
+        "trail_offset",
+        "trail_best",
+        "comment_profit",
+        "comment_loss",
+        "comment_trailing",
+        "oca_name",
+        "oca_type",
+        "armed"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The order's id."
+        },
+        "kind": {
+          "enum": [
+            "entry",
+            "order",
+            "exit",
+            "close"
+          ],
+          "type": "string",
+          "description": "What the order does when it fills."
+        },
+        "long": {
+          "type": "boolean",
+          "description": "Whether it buys."
+        },
+        "qty": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Contracts; null uses the strategy's default size."
+        },
+        "limit": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Limit price."
+        },
+        "stop": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Stop price."
+        },
+        "from_entry": {
+          "type": "string",
+          "description": "Exits: the entry they close (empty for every entry)."
+        },
+        "qty_percent": {
+          "type": "number",
+          "description": "Exits and closes: how much of the position, in percent."
+        },
+        "profit_ticks": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Exits: profit target in ticks."
+        },
+        "loss_ticks": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Exits: stop loss in ticks."
+        },
+        "comment": {
+          "type": "string",
+          "description": "The comment shown on the fill."
+        },
+        "immediately": {
+          "type": "boolean",
+          "description": "Fills on the tick it is placed."
+        },
+        "trail_points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Exits: ticks into profit at which the trailing stop activates."
+        },
+        "trail_price": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Exits: the price at which the trailing stop activates."
+        },
+        "trail_offset": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Exits: ticks the trailing stop follows the best price by."
+        },
+        "trail_best": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The best price since the trailing stop activated."
+        },
+        "comment_profit": {
+          "type": "string",
+          "description": "Exits: the comment for a target fill."
+        },
+        "comment_loss": {
+          "type": "string",
+          "description": "Exits: the comment for a stop fill."
+        },
+        "comment_trailing": {
+          "type": "string",
+          "description": "Exits: the comment for a trailing-stop fill."
+        },
+        "oca_name": {
+          "type": "string",
+          "description": "The one-cancels-all group (empty for none)."
+        },
+        "oca_type": {
+          "enum": [
+            "none",
+            "cancel",
+            "reduce"
+          ],
+          "type": "string",
+          "description": "What a fill does to the rest of the group."
+        },
+        "armed": {
+          "type": "boolean",
+          "description": "A stop-limit whose stop has traded."
+        }
+      }
+    }
+  }
+}

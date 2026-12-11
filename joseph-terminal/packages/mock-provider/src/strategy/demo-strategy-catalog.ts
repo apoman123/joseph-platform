@@ -13,6 +13,7 @@
 
 import {
   TIMEFRAME_MS,
+  type Candle,
   type CatalogScript,
   type PlotPoint,
   type ScriptResult,
@@ -169,6 +170,44 @@ const SPACING = 40;
 const HOLD = 12;
 
 /**
+ * Returns the DEMO candles a strategy run reads: the newest closed bars of
+ * the request's instrument and timeframe (at most 2,000), from `from_ms`
+ * and before `to_ms` when given.
+ * @param request Instrument, timeframe, bar count and range.
+ * @param nowMs Current time in epoch ms.
+ * @return Candles, oldest first; empty for unknown instruments.
+ */
+export function demoStrategyCandles(
+  request: ScriptRun,
+  nowMs: number
+): Candle[] {
+  const spec = DEMO_INSTRUMENT_SPECS.find(
+    s => s.instrumentId === request.instrument_id
+  );
+  if (!spec) return [];
+  const tf = request.tf;
+  const count = Math.min(request.limit ?? 500, 2000);
+  const calendar = demoCalendar(spec.calendar ?? '24x7');
+  const barMs = TIMEFRAME_MS[tf];
+  const end = Math.min(nowMs, request.to_ms ?? nowMs);
+  const current = calendar.continuous
+    ? Math.floor(end / barMs) * barMs
+    : calendar.floor(tf, end);
+  const starts: number[] = [];
+  for (let i = count; i >= 1; i--) {
+    starts.push(
+      calendar.continuous
+        ? current - i * barMs
+        : calendar.shift(tf, current, -i)
+    );
+  }
+  const from = request.from_ms ?? null;
+  return starts
+    .filter(start => from === null || start >= from)
+    .map(start => demoCandle(spec, tf, start, nowMs, calendar));
+}
+
+/**
  * Builds a clearly labelled synthetic DEMO backtest on DEMO candles: one
  * trade every 40 bars, held 12 bars, entered and exited at next-bar opens.
  * @param scriptId Strategy id.
@@ -182,27 +221,8 @@ export function demoBacktest(
   request: ScriptRun,
   nowMs: number
 ): ScriptResult {
-  const spec = DEMO_INSTRUMENT_SPECS.find(
-    s => s.instrumentId === request.instrument_id
-  );
   const tf = request.tf;
-  const count = Math.min(request.limit ?? 500, 2000);
-  const calendar = demoCalendar(spec?.calendar ?? '24x7');
-  const barMs = TIMEFRAME_MS[tf];
-  const current = calendar.continuous
-    ? Math.floor(nowMs / barMs) * barMs
-    : calendar.floor(tf, nowMs);
-  const starts: number[] = [];
-  for (let i = count; i >= 1 && spec; i--) {
-    starts.push(
-      calendar.continuous
-        ? current - i * barMs
-        : calendar.shift(tf, current, -i)
-    );
-  }
-  const bars = spec
-    ? starts.map(start => demoCandle(spec, tf, start, nowMs, calendar))
-    : [];
+  const bars = demoStrategyCandles(request, nowMs);
   const sign = SHORT_STRATEGIES.has(scriptId) ? -1 : 1;
   const initial = request.initial_equity ?? 10_000;
   const fills: SimulatedFill[] = [];

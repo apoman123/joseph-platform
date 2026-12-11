@@ -99,6 +99,7 @@ import {useStore} from './react-bindings';
 import {ReplayBar} from './replay-bar';
 import {seriesCache, seriesKey} from './series-cache';
 import {useStrategyPreview} from './strategy-preview';
+import {useExecutionMarks} from './execution-marks-layer';
 
 /** Bars requested on load. */
 const HISTORY_BARS = 500;
@@ -1048,6 +1049,7 @@ export function ChartPane({
     barCount
   );
   useStrategyPreview(port, chart, runtime);
+  useExecutionMarks(port, chart, runtime, atMs);
   const studyResults = useStore(pythonState(runtime).results);
   const catalog = useStudyCatalog();
   const compare = useCompare(port, chart, runtime, symbolOf);
