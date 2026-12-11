@@ -110,14 +110,20 @@ rest of the scan continues.
 
 In the terminal, open **Screener**:
 
-1. Choose the venue, market type, bar timeframe (for filters that use
-   history) and the maximum number of symbols.
-2. Add conditions: built-in filters with their inputs, or your own Filter
-   scripts. All conditions must match (AND).
-3. **Scan**. Progress is shown and the scan can be cancelled; partial results
-   stay. Results list real snapshot columns; clicking a row opens the chart.
-   Unavailable instruments are listed separately with their reasons.
-4. Save the setup as a preset.
+1. Choose the universe (a watchlist, a preset list or a venue) and the
+   maximum number of symbols.
+2. **Add column** and search for a filter (built-in or your own): its
+   column is 1 where it matches, with its inputs and the timeframe of the
+   bars it reads.
+3. Add a filter on that column, such as *equal 1*. Filters on other
+   columns (price, performance, indicators) combine with AND.
+4. **Scan**. Progress is shown and the scan can be cancelled; partial
+   results stay. Clicking a row opens the chart. Unavailable instruments
+   are listed separately with their reasons, and *Retry failed* evaluates
+   them again.
+5. Save the setup.
+
+See [Filters in the screener](#filters-in-the-screener).
 
 Built-in filters:
 
