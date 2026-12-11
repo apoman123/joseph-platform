@@ -1,6 +1,6 @@
 [package]
 name = "joseph-script-sdk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Rust SDK for the Indicator, Alert, Strategy and Filter script roles."
 edition.workspace = true
 # Script guests build with the script runner's pinned Rust 1.88.0.
@@ -10,6 +10,7 @@ license.workspace = true
 exclude = ["guests/"]
 
 [dependencies]
+joseph-backtest = { path = "../backtest" }
 joseph-indicators = { path = "../indicators" }
 serde.workspace = true
 serde_json.workspace = true

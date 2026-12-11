@@ -298,7 +298,8 @@ pub enum FilterMetric {
 /// Serializes to the object Python's `joseph_script.declarations` returns:
 /// `id`, `title`, `short_title`, `description`, `category`, `overlay`,
 /// `inputs` (keyed by name, in declaration order), `requests`, `periods` and
-/// `metrics`. Rust scripts do not declare requests or periods yet; both stay
+/// `metrics`, plus `strategy` (a strategy's properties) when it declares
+/// any. Rust scripts do not declare requests or periods yet; both stay
 /// empty.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declaration {
@@ -319,6 +320,10 @@ pub struct Declaration {
     pub inputs: Vec<(String, Input)>,
     /// Filters only: data the scanner loads before `matches`.
     pub metrics: Vec<FilterMetric>,
+    /// Strategies only: properties by Pine `strategy()` argument name
+    /// (`initial_capital`, `pyramiding`, `commission_type`, ...), which a
+    /// run's `strategy_properties` may replace.
+    pub properties: Map<String, Value>,
 }
 
 impl Declaration {
@@ -333,6 +338,7 @@ impl Declaration {
             overlay: true,
             inputs: Vec::new(),
             metrics: Vec::new(),
+            properties: Map::new(),
         }
     }
 
@@ -370,6 +376,21 @@ impl Declaration {
     /// Returns this declaration with the input `name` declared as `input`.
     pub fn input(mut self, name: impl Into<String>, input: Input) -> Self {
         self.inputs.push((name.into(), input));
+        self
+    }
+
+    /// Returns this strategy declaration with the property `name` (a Pine
+    /// `strategy()` argument, such as `pyramiding` or `commission_value`)
+    /// set to `value`.
+    pub fn property(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.properties.insert(name.into(), value.into());
+        self
+    }
+
+    /// Returns this strategy declaration with every property of
+    /// `properties` set.
+    pub fn properties(mut self, properties: Map<String, Value>) -> Self {
+        self.properties.extend(properties);
         self
     }
 
@@ -418,6 +439,13 @@ impl Declaration {
                 .check(name, &input.default)
                 .map_err(|error| ScriptError::InvalidDeclaration(format!("default {error}")))?;
         }
+        if let Some(name) = self
+            .properties
+            .keys()
+            .find(|name| !joseph_backtest::script::PROPERTY_NAMES.contains(&name.as_str()))
+        {
+            return invalid(format!("`{name}` is not a strategy property"));
+        }
         Ok(())
     }
 }
@@ -450,6 +478,9 @@ impl Serialize for Declaration {
         map.serialize_entry("requests", &Map::new())?;
         map.serialize_entry("periods", &Vec::<String>::new())?;
         map.serialize_entry("metrics", &self.metrics)?;
+        if !self.properties.is_empty() {
+            map.serialize_entry("strategy", &self.properties)?;
+        }
         map.end()
     }
 }
@@ -509,6 +540,9 @@ struct DeclarationWire {
     /// Filter metrics.
     #[serde(default)]
     metrics: Vec<FilterMetric>,
+    /// Strategy properties.
+    #[serde(default)]
+    strategy: Map<String, Value>,
 }
 
 /// Returns the default overlay flag, true.
@@ -581,6 +615,7 @@ impl<'de> Deserialize<'de> for Declaration {
             overlay: wire.overlay,
             inputs,
             metrics: wire.metrics,
+            properties: wire.strategy,
         })
     }
 }

@@ -11,7 +11,7 @@
 //! | --- | --- | --- | --- |
 //! | Indicator | [`Indicator`] | `on_bar(&mut Context)` | plots |
 //! | Alert | [`Alert`] | `on_bar(&mut Context)` | alert events (and preview plots) |
-//! | Strategy | [`Strategy`] | `on_bar(&mut StrategyContext)` | plots, entry/exit/cancel intents, simulated fills |
+//! | Strategy | [`Strategy`] | `on_bar(&mut StrategyContext)` | plots, orders on the broker emulator ([`backtest`]) |
 //! | Filter | [`Filter`] | `matches(&Context) -> Decision` | match, no match or unavailable |
 //!
 //! `on_bar` runs once per bar, oldest first, after the bar has closed; only a
@@ -60,7 +60,6 @@
 #[cfg(target_arch = "wasm32")]
 #[doc(hidden)]
 pub mod abi;
-mod account;
 mod context;
 mod declare;
 mod error;
@@ -69,12 +68,16 @@ pub mod wire;
 
 pub use context::{
     ALERT_LIMIT, Context, DEFAULT_COLOR, Entry, MAX_ALERT_MESSAGE_CHARS, MAX_COMMENT_CHARS,
-    MAX_PLOT_VALUE, MAX_PLOTS, MAX_SMA_LENGTH, Plot, Side, StrategyContext,
+    MAX_PLOT_VALUE, MAX_PLOTS, MAX_SMA_LENGTH, Orders, Plot, Side, StrategyContext,
 };
 pub use declare::{
     Declaration, FilterMetric, Input, InputValue, Inputs, MAX_INPUTS, MAX_NAME_CHARS,
 };
 pub use error::{ErrorKind, ScriptError};
+pub use joseph_backtest as backtest;
+pub use joseph_backtest::{
+    CloseAllArgs, CloseArgs, Command, Direction, EntryArgs, ExitArgs, LossLimit, OcaType, RiskRule,
+};
 pub use joseph_indicators as indicators;
 pub use joseph_indicators::PriceSource;
 pub use serde_json;
@@ -187,13 +190,14 @@ pub trait Alert: Script {
     fn on_bar(&mut self, ctx: &mut Context) -> Result<(), ScriptError>;
 }
 
-/// A visual study with an isolated simulated account.
+/// A visual study with an isolated simulated account: the TradingView-style
+/// broker emulator of `joseph-backtest`, the one Pine strategies run on.
 ///
-/// Intents fill on following bars; strategies cannot place broker orders.
+/// Orders fill on following bars; strategies cannot place broker orders.
 /// Account, deployment, consent and risk gates stay authoritative.
 pub trait Strategy: Script {
-    /// Calculates plots and queues entry, exit or cancel intents through
-    /// `ctx` after another bar has closed.
+    /// Calculates plots and places orders through `ctx` (see
+    /// [`StrategyContext::strategy`]) after another bar has closed.
     fn on_bar(&mut self, ctx: &mut StrategyContext) -> Result<(), ScriptError>;
 }
 

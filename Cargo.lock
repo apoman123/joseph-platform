@@ -3567,8 +3567,9 @@ dependencies = [
 
 [[package]]
 name = "joseph-script-sdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "joseph-backtest",
  "joseph-indicators",
  "serde",
  "serde_json",

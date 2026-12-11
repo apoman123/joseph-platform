@@ -38,6 +38,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-orders"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -79,6 +86,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-backtest"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "joseph-indicators"
 version = "0.1.0"
 dependencies = [
@@ -87,8 +103,9 @@ dependencies = [
 
 [[package]]
 name = "joseph-script-sdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "joseph-backtest",
  "joseph-indicators",
  "serde",
  "serde_json",
