@@ -407,8 +407,25 @@ export type Source =
   'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4';
 export type Value = string;
 export type ScriptId = string | null;
+export type Repeat = number | null;
+export type Tone =
+  ('chime' | 'marimba' | 'harp' | 'ping' | 'beep' | 'alarm') | null;
 export type SourceHash = string | null;
 export type State = 'active' | 'triggered' | 'expired';
+export type Kind = 'plot' | 'alertcondition' | 'alert';
+export type Name = string | null;
+export type Operator1 =
+  | (
+      | 'crossing'
+      | 'crossing_up'
+      | 'crossing_down'
+      | 'greater_than'
+      | 'less_than'
+    )
+  | null;
+export type OtherPlot = string | null;
+export type Plot = string | null;
+export type Value1 = string | null;
 /**
  * @maxItems 50
  */
@@ -446,7 +463,7 @@ export type Failures = {
 export type Category = string;
 export type Description = string;
 export type Enabled2 = boolean;
-export type Kind = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind1 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Metrics = string[];
 export type Origin = 'builtin' | 'plugin';
 export type Overlay = boolean;
@@ -508,7 +525,7 @@ export type Industry = string | null;
 export type InstrumentId3 = string | null;
 export type Key = string;
 export type LayoutWeight = string | null;
-export type Name = string | null;
+export type Name1 = string | null;
 export type Price = string | null;
 export type Spark = string[] | null;
 export type Symbol = string;
@@ -518,9 +535,9 @@ export type UniverseCount = number;
 export type Path = string;
 export type Source3 = string;
 export type Error1 = string | null;
-export type Kind1 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind2 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Modules = number;
-export type Name1 = string;
+export type Name2 = string;
 export type Path1 = string;
 export type ScriptId4 = string | null;
 export type Status = 'created' | 'updated' | 'unchanged' | 'failed';
@@ -564,7 +581,7 @@ export type Title4 = string;
 export type Alertconditions = PineAlertCondition[];
 export type Format1 = 'price' | 'percent' | 'volume';
 export type Imports = string[];
-export type Kind2 = 'indicator' | 'strategy' | 'library';
+export type Kind3 = 'indicator' | 'strategy' | 'library';
 export type Overlay1 = boolean;
 export type Plots1 = string[];
 export type Precision = number | null;
@@ -607,8 +624,8 @@ export type MinHeight = number;
 export type Color1 = string | null;
 export type Hidden = boolean | null;
 export type TimeMs2 = number;
-export type Value1 = number | null;
-export type Name2 = string;
+export type Value2 = number | null;
+export type Name3 = string;
 /**
  * @maxItems 5000
  */
@@ -751,7 +768,7 @@ export type UniverseCount1 = number;
 export type Version9 = number;
 export type Freq = ('once_per_bar' | 'once_per_bar_close' | 'all') | null;
 export type Message4 = string;
-export type Name3 = string;
+export type Name4 = string;
 export type Severity = 'INFO' | 'WARNING' | 'ENTRY' | 'CRITICAL';
 export type Source4 = ('alert' | 'alertcondition' | 'order_fill') | null;
 export type TimeMs3 = number;
@@ -1050,12 +1067,12 @@ export type Location1 = string;
 export type Low = number | null;
 export type Lower = number | null;
 export type Merges = [number, number, number, number][];
-export type Name4 = string;
+export type Name5 = string;
 export type Offset1 = number;
 export type Opacity = number;
 export type Open = number | null;
 export type PineShape1 = string;
-export type Plot = string;
+export type Plot1 = string;
 export type Points1 = (number | null)[][];
 export type Position1 = string;
 export type Price1 = number | null;
@@ -1082,13 +1099,13 @@ export type ToMs = number | null;
 export type ToPrice = number | null;
 export type Tooltip3 = string;
 export type Upper = number | null;
-export type Value2 = number | null;
+export type Value3 = number | null;
 export type Wickcolor = string | null;
 export type Width2 = number;
 export type Xloc = 'bar_index' | 'bar_time';
 export type Yloc = string;
 export type Id3 = string;
-export type Kind3 =
+export type Kind4 =
   | 'line'
   | 'polyline'
   | 'box'
@@ -1125,7 +1142,7 @@ export type TimeMs5 = number;
  */
 export type Fills = SimulatedFill[];
 export type InstrumentId5 = string;
-export type Kind4 = 'indicator' | 'strategy' | 'filter' | 'alert';
+export type Kind5 = 'indicator' | 'strategy' | 'filter' | 'alert';
 export type Matched = boolean | null;
 export type Action = 'long' | 'short' | 'close';
 export type Comment = string;
@@ -1359,7 +1376,7 @@ export type Category1 = string;
 export type Declared = boolean;
 export type Description1 = string;
 export type ExpectedVersion = number | null;
-export type Kind5 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind6 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language = 'python' | 'pine';
 /**
  * @maxItems 3
@@ -1377,7 +1394,7 @@ export type Metrics4 =
       'order_book' | 'open_interest' | 'funding',
     ];
 export type Module = string | null;
-export type Name5 = string;
+export type Name6 = string;
 export type Overlay3 = boolean;
 /**
  * @maxItems 3
@@ -1415,7 +1432,7 @@ export type Executed = boolean;
 export type Inputs11 = {
   [k: string]: InputSpec | undefined;
 } | null;
-export type Kind6 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind7 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language1 = ('python' | 'pine') | null;
 export type Valid = boolean;
 export type Category2 = string;
@@ -1423,7 +1440,7 @@ export type CreatedAtMs2 = number;
 export type Declared1 = boolean;
 export type Description2 = string;
 export type ExpectedVersion1 = number | null;
-export type Kind7 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Kind8 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language2 = 'python' | 'pine';
 /**
  * @maxItems 3
@@ -1441,7 +1458,7 @@ export type Metrics5 =
       'order_book' | 'open_interest' | 'funding',
     ];
 export type Module1 = string | null;
-export type Name6 = string;
+export type Name7 = string;
 export type Overlay4 = boolean;
 /**
  * @maxItems 3
@@ -1677,7 +1694,7 @@ export type InstrumentIds =
 export type LastCheckedMs1 = number | null;
 export type LastError2 = string | null;
 export type Mode = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
-export type Name7 = string;
+export type Name8 = string;
 export type ScriptId14 = string;
 export type SourceHash6 = string;
 export type State1 = 'ACTIVE' | 'PAUSED';
@@ -3264,6 +3281,10 @@ export interface ActivationInstrumentStatus {
  *     last_fired_ms: When the job last fired, UTC epoch milliseconds.
  *     fired_bar_ms: Start of the bar of the last fire, so a once-per-bar
  *         job fires once per bar across restarts.
+ *     study: The study condition, as in ``AlertJobInput``; left out when
+ *         None, so jobs saved without it keep their stored JSON.
+ *     sound: The Terminal's sound, as in ``AlertJobInput``; left out when
+ *         None.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "AlertJob".
@@ -3287,8 +3308,10 @@ export interface AlertJob {
   message?: Message;
   price?: PriceCondition | null;
   script_id?: ScriptId;
+  sound?: AlertSound | null;
   source_hash?: SourceHash;
   state?: State;
+  study?: StudyCondition | null;
   subscription_ids?: SubscriptionIds;
   tf: Timeframe;
   title?: Title;
@@ -3317,6 +3340,46 @@ export interface PriceCondition {
   value: Value;
 }
 /**
+ * The Terminal's sound for one alert; the server only stores it.
+ *
+ * Attributes:
+ *     tone: The tone, or None for the Terminal's default tone.
+ *     repeat: Plays, 0 meaning until the user stops it, or None for the
+ *         Terminal's default.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "AlertSound".
+ */
+export interface AlertSound {
+  repeat?: Repeat;
+  tone?: Tone;
+}
+/**
+ * Selects the outputs of a script alert's study that fire it.
+ *
+ * Attributes:
+ *     kind: plot (a plot compared with a value or another plot),
+ *         alertcondition (one alert condition by its title) or alert
+ *         (any ``alert()`` call).
+ *     plot: The plot watched, for plot conditions.
+ *     operator: crossing, crossing_up, crossing_down, greater_than or
+ *         less_than, for plot conditions.
+ *     value: The level a plot is compared with, a decimal string.
+ *     other_plot: The plot a plot is compared with instead of a value.
+ *     name: The alert condition's title, for alertcondition conditions.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyCondition".
+ */
+export interface StudyCondition {
+  kind: Kind;
+  name?: Name;
+  operator?: Operator1;
+  other_plot?: OtherPlot;
+  plot?: Plot;
+  value?: Value1;
+}
+/**
  * Explicitly enables a script or price condition on one instrument.
  *
  * Fields added after the first release have defaults, so older clients
@@ -3338,6 +3401,10 @@ export interface PriceCondition {
  *         ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``
  *         placeholders; empty uses the script's message or the price
  *         condition's summary. Its first line titles the alert.
+ *     study: Which outputs of a script alert's study fire it (a plot
+ *         condition, one alert condition or any ``alert()`` call); None
+ *         fires on every alert event of the script.
+ *     sound: The Terminal's tone and repeat for this alert; stored only.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "AlertJobInput".
@@ -3353,6 +3420,8 @@ export interface AlertJobInput {
   message?: Message1;
   price?: PriceCondition | null;
   script_id?: ScriptId1;
+  sound?: AlertSound | null;
+  study?: StudyCondition | null;
   subscription_ids?: SubscriptionIds1;
   tf: Timeframe;
   version?: Version1;
@@ -3498,7 +3567,7 @@ export interface CatalogScript {
   description: Description;
   enabled: Enabled2;
   inputs: Inputs3;
-  kind: Kind;
+  kind: Kind1;
   metrics?: Metrics;
   origin: Origin;
   overlay: Overlay;
@@ -3730,7 +3799,7 @@ export interface HeatmapTile {
   key: Key;
   layout_weight?: LayoutWeight;
   metrics?: Metrics1;
-  name?: Name;
+  name?: Name1;
   price?: Price;
   spark?: Spark;
   symbol: Symbol;
@@ -3774,9 +3843,9 @@ export interface ImportFile {
  */
 export interface ImportedScript {
   error?: Error1;
-  kind: Kind1;
+  kind: Kind2;
   modules?: Modules;
-  name: Name1;
+  name: Name2;
   path: Path1;
   script_id?: ScriptId4;
   status: Status;
@@ -3875,7 +3944,7 @@ export interface PineDeclaration {
   alertconditions?: Alertconditions;
   format: Format1;
   imports?: Imports;
-  kind: Kind2;
+  kind: Kind3;
   max_counts?: MaxCounts;
   overlay: Overlay1;
   plots?: Plots1;
@@ -4009,7 +4078,7 @@ export interface PlotPoint {
   color?: Color1;
   hidden?: Hidden;
   time_ms: TimeMs2;
-  value: Value1;
+  value: Value2;
 }
 /**
  * Named output series displayed by the terminal.
@@ -4022,7 +4091,7 @@ export interface PlotPoint {
  * via the `definition` "PlotSeries".
  */
 export interface PlotSeries {
-  name: Name2;
+  name: Name3;
   points: Points;
 }
 /**
@@ -4257,7 +4326,7 @@ export interface ScanJob {
 export interface ScriptAlertEvent {
   freq?: Freq;
   message: Message4;
-  name: Name3;
+  name: Name4;
   severity?: Severity;
   source?: Source4;
   time_ms: TimeMs3;
@@ -4344,7 +4413,7 @@ export interface ScriptResult {
   feed_state: FeedState1;
   fills: Fills;
   instrument_id: InstrumentId5;
-  kind: Kind4;
+  kind: Kind5;
   matched?: Matched;
   metrics: Metrics3;
   orders?: Orders;
@@ -4378,7 +4447,7 @@ export interface BarCloses {
 export interface ScriptVisual {
   data: VisualData;
   id: Id3;
-  kind: Kind3;
+  kind: Kind4;
 }
 /**
  * Coordinates, text and presentation of one drawing.
@@ -4510,12 +4579,12 @@ export interface VisualData {
   low?: Low;
   lower?: Lower;
   merges?: Merges;
-  name?: Name4;
+  name?: Name5;
   offset?: Offset1;
   opacity?: Opacity;
   open?: Open;
   pine_shape?: PineShape1;
-  plot?: Plot;
+  plot?: Plot1;
   points?: Points1;
   position?: Position1;
   price?: Price1;
@@ -4543,7 +4612,7 @@ export interface VisualData {
   to_price?: ToPrice;
   tooltip?: Tooltip3;
   upper?: Upper;
-  value?: Value2;
+  value?: Value3;
   wickcolor?: Wickcolor;
   width?: Width2;
   xloc?: Xloc;
@@ -4833,13 +4902,13 @@ export interface ScriptInput {
   description?: Description1;
   expected_version?: ExpectedVersion;
   inputs?: Inputs9;
-  kind: Kind5;
+  kind: Kind6;
   language?: Language;
   libraries?: Libraries;
   metrics?: Metrics4;
   module?: Module;
   modules?: Modules1;
-  name: Name5;
+  name: Name6;
   overlay?: Overlay3;
   periods?: Periods;
   pine?: PineDeclaration | null;
@@ -4966,7 +5035,7 @@ export interface ScriptValidation {
   diagnostics?: Diagnostics1;
   executed: Executed;
   inputs?: Inputs11;
-  kind: Kind6;
+  kind: Kind7;
   language?: Language1;
   valid: Valid;
 }
@@ -4989,13 +5058,13 @@ export interface ScriptVersion {
   description?: Description2;
   expected_version?: ExpectedVersion1;
   inputs?: Inputs12;
-  kind: Kind7;
+  kind: Kind8;
   language?: Language2;
   libraries?: Libraries1;
   metrics?: Metrics5;
   module?: Module1;
   modules?: Modules2;
-  name: Name6;
+  name: Name7;
   overlay?: Overlay4;
   periods?: Periods1;
   pine?: PineDeclaration | null;
@@ -5060,7 +5129,7 @@ export interface StrategyActivation {
   last_checked_ms?: LastCheckedMs1;
   last_error?: LastError2;
   mode?: Mode;
-  name: Name7;
+  name: Name8;
   script_id: ScriptId14;
   source_hash: SourceHash6;
   state: State1;

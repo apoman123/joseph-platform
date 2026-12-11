@@ -1730,6 +1730,942 @@
           "fired_bar_ms": null
         }
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "length": 2
+        },
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "operator": "crossing_up",
+          "value": "64000.50"
+        },
+        "sound": {
+          "tone": "harp",
+          "repeat": 3
+        }
+      },
+      "status": 201,
+      "response": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "length": 2
+        },
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:4}",
+        "created_at_ms": 1795538900250,
+        "last_processed_ms": 1795538900250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "edee675676e723085afcc33ac192b4e14a33e1c1f1c36f7c4cad0579c76a6cb5",
+        "title": "Moving Average Simple: SMA crossing up 64000.5",
+        "condition": "script",
+        "price": null,
+        "frequency": "once_per_bar_close",
+        "expires_ms": null,
+        "message": "",
+        "state": "active",
+        "last_fired_ms": null,
+        "fired_bar_ms": null,
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "operator": "crossing_up",
+          "value": "64000.50"
+        },
+        "sound": {
+          "tone": "harp",
+          "repeat": 3
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "length": 2
+        },
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "operator": "crossing",
+          "other_plot": "SMA"
+        }
+      },
+      "status": 201,
+      "response": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "length": 2
+        },
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:5}",
+        "created_at_ms": 1795538901250,
+        "last_processed_ms": 1795538901250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "edee675676e723085afcc33ac192b4e14a33e1c1f1c36f7c4cad0579c76a6cb5",
+        "title": "Moving Average Simple: SMA crossing SMA",
+        "condition": "script",
+        "price": null,
+        "frequency": "once_per_bar_close",
+        "expires_ms": null,
+        "message": "",
+        "state": "active",
+        "last_fired_ms": null,
+        "fired_bar_ms": null,
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "operator": "crossing",
+          "other_plot": "SMA"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "alertcondition",
+          "name": "Inside"
+        }
+      },
+      "status": 201,
+      "response": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:6}",
+        "created_at_ms": 1795538902250,
+        "last_processed_ms": 1795538902250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel: Inside",
+        "condition": "script",
+        "price": null,
+        "frequency": "once_per_bar_close",
+        "expires_ms": null,
+        "message": "",
+        "state": "active",
+        "last_fired_ms": null,
+        "fired_bar_ms": null,
+        "study": {
+          "kind": "alertcondition",
+          "name": "Inside"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "alert"
+        },
+        "sound": {
+          "repeat": 0
+        }
+      },
+      "status": 201,
+      "response": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:7}",
+        "created_at_ms": 1795538903250,
+        "last_processed_ms": 1795538903250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel: Any alert() call",
+        "condition": "script",
+        "price": null,
+        "frequency": "once_per_bar_close",
+        "expires_ms": null,
+        "message": "",
+        "state": "active",
+        "last_fired_ms": null,
+        "fired_bar_ms": null,
+        "study": {
+          "kind": "alert"
+        },
+        "sound": {
+          "repeat": 0
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/script-alerts/{job:5}",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "alert"
+        },
+        "sound": {
+          "tone": "alarm"
+        }
+      },
+      "status": 200,
+      "response": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 20,
+        "job_id": "{job:5}",
+        "created_at_ms": 1795538901250,
+        "last_processed_ms": 1795538904250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+        "title": "Price channel: Any alert() call",
+        "condition": "script",
+        "price": null,
+        "frequency": "once_per_bar_close",
+        "expires_ms": null,
+        "message": "",
+        "state": "active",
+        "last_fired_ms": null,
+        "fired_bar_ms": null,
+        "study": {
+          "kind": "alert"
+        },
+        "sound": {
+          "tone": "alarm"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "condition": "price",
+        "price": {
+          "operator": "crossing_up",
+          "value": "100.50"
+        },
+        "frequency": "only_once",
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "5m",
+        "message": "{{ticker}} crossed {{close}}",
+        "sound": {
+          "tone": "ping"
+        }
+      },
+      "status": 201,
+      "response": {
+        "script_id": null,
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "5m",
+        "inputs": {},
+        "subscription_ids": [],
+        "enabled": false,
+        "history_bars": 500,
+        "job_id": "{job:8}",
+        "created_at_ms": 1795538905250,
+        "last_processed_ms": 1795538905250,
+        "last_error": null,
+        "last_checked_ms": null,
+        "emitted": 0,
+        "source_hash": "3d316de7bb872a92c349ed9b96eb2c916616dfd1106154b38bdc671724220f98",
+        "title": "Price crossing up 100.5",
+        "condition": "price",
+        "price": {
+          "operator": "crossing_up",
+          "value": "100.50",
+          "source": "close"
+        },
+        "frequency": "only_once",
+        "expires_ms": null,
+        "message": "{{ticker}} crossed {{close}}",
+        "state": "active",
+        "last_fired_ms": null,
+        "fired_bar_ms": null,
+        "sound": {
+          "tone": "ping"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "condition": "price",
+        "price": {
+          "operator": "crossing_up",
+          "value": "100.50"
+        },
+        "frequency": "only_once",
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "5m",
+        "message": "{{ticker}} crossed {{close}}",
+        "study": {
+          "kind": "alert"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "a price alert takes no study condition",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "length": 2
+        },
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "value": "1"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "a plot condition needs a plot, an operator and either a value or another plot",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "length": 2
+        },
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "operator": "crossing",
+          "value": "1",
+          "other_plot": "SMA"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "a plot condition needs a plot, an operator and either a value or another plot",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "alertcondition"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "an alertcondition condition needs only the condition's name",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "alert",
+          "plot": "SMA"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "an alert() condition takes no plot, operator, value or name",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "x"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.study.kind",
+            "message": "Input should be 'plot', 'alertcondition' or 'alert'"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "study": {
+          "kind": "alert",
+          "extra": 1
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.study.extra",
+            "message": "Extra inputs are not permitted"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:sma",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "length": 2
+        },
+        "study": {
+          "kind": "plot",
+          "plot": "SMA",
+          "operator": "crossing",
+          "value": "1e3"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.study.value",
+            "message": "String should match pattern '^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$'"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "sound": {
+          "tone": "bell"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.sound.tone",
+            "message": "Input should be 'chime', 'marimba', 'harp', 'ping', 'beep' or 'alarm'"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": {
+        "script_id": "builtin:channel",
+        "version": 0,
+        "instrument_id": "mock:perp:BTCUSD",
+        "tf": "1m",
+        "history_bars": 20,
+        "inputs": {
+          "lower": 0,
+          "upper": 1000000000000.0,
+          "condition": "inside"
+        },
+        "sound": {
+          "repeat": 101
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.sound.repeat",
+            "message": "Input should be less than or equal to 100"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/script-alerts",
+      "tenant": "t1",
+      "body": null,
+      "status": 200,
+      "response": [
+        {
+          "script_id": null,
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "5m",
+          "inputs": {},
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 500,
+          "job_id": "{job:8}",
+          "created_at_ms": 1795538905250,
+          "last_processed_ms": 1795538905250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "3d316de7bb872a92c349ed9b96eb2c916616dfd1106154b38bdc671724220f98",
+          "title": "Price crossing up 100.5",
+          "condition": "price",
+          "price": {
+            "operator": "crossing_up",
+            "value": "100.50",
+            "source": "close"
+          },
+          "frequency": "only_once",
+          "expires_ms": null,
+          "message": "{{ticker}} crossed {{close}}",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null,
+          "sound": {
+            "tone": "ping"
+          }
+        },
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 20,
+          "job_id": "{job:7}",
+          "created_at_ms": 1795538903250,
+          "last_processed_ms": 1795538903250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel: Any alert() call",
+          "condition": "script",
+          "price": null,
+          "frequency": "once_per_bar_close",
+          "expires_ms": null,
+          "message": "",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null,
+          "study": {
+            "kind": "alert"
+          },
+          "sound": {
+            "repeat": 0
+          }
+        },
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 20,
+          "job_id": "{job:6}",
+          "created_at_ms": 1795538902250,
+          "last_processed_ms": 1795538902250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel: Inside",
+          "condition": "script",
+          "price": null,
+          "frequency": "once_per_bar_close",
+          "expires_ms": null,
+          "message": "",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null,
+          "study": {
+            "kind": "alertcondition",
+            "name": "Inside"
+          }
+        },
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 20,
+          "job_id": "{job:5}",
+          "created_at_ms": 1795538901250,
+          "last_processed_ms": 1795538904250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel: Any alert() call",
+          "condition": "script",
+          "price": null,
+          "frequency": "once_per_bar_close",
+          "expires_ms": null,
+          "message": "",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null,
+          "study": {
+            "kind": "alert"
+          },
+          "sound": {
+            "tone": "alarm"
+          }
+        },
+        {
+          "script_id": "builtin:sma",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "length": 2
+          },
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 20,
+          "job_id": "{job:4}",
+          "created_at_ms": 1795538900250,
+          "last_processed_ms": 1795538900250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "edee675676e723085afcc33ac192b4e14a33e1c1f1c36f7c4cad0579c76a6cb5",
+          "title": "Moving Average Simple: SMA crossing up 64000.5",
+          "condition": "script",
+          "price": null,
+          "frequency": "once_per_bar_close",
+          "expires_ms": null,
+          "message": "",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null,
+          "study": {
+            "kind": "plot",
+            "plot": "SMA",
+            "operator": "crossing_up",
+            "value": "64000.50"
+          },
+          "sound": {
+            "tone": "harp",
+            "repeat": 3
+          }
+        },
+        {
+          "script_id": null,
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "5m",
+          "inputs": {},
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 500,
+          "job_id": "{job:3}",
+          "created_at_ms": 1795538897250,
+          "last_processed_ms": 1795538898250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "bdde28c2739abad78b0df0275720bbdd09f1c94512ba07d51f2cd6c2168fa3ca",
+          "title": "HL2 less than 7",
+          "condition": "price",
+          "price": {
+            "operator": "less_than",
+            "value": "7",
+            "source": "hl2"
+          },
+          "frequency": "every_time",
+          "expires_ms": null,
+          "message": "{{ticker}} crossed {{close}}",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null
+        },
+        {
+          "script_id": null,
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "5m",
+          "inputs": {},
+          "subscription_ids": [],
+          "enabled": false,
+          "history_bars": 500,
+          "job_id": "{job:2}",
+          "created_at_ms": 1795538885250,
+          "last_processed_ms": 1795538885250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "3d316de7bb872a92c349ed9b96eb2c916616dfd1106154b38bdc671724220f98",
+          "title": "Price crossing up 100.5",
+          "condition": "price",
+          "price": {
+            "operator": "crossing_up",
+            "value": "100.50",
+            "source": "close"
+          },
+          "frequency": "only_once",
+          "expires_ms": null,
+          "message": "{{ticker}} crossed {{close}}",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null
+        },
+        {
+          "script_id": "builtin:channel",
+          "version": 0,
+          "instrument_id": "mock:perp:BTCUSD",
+          "tf": "1m",
+          "inputs": {
+            "lower": 0,
+            "upper": 1000000000000.0,
+            "condition": "inside"
+          },
+          "subscription_ids": [
+            "hook-1"
+          ],
+          "enabled": false,
+          "history_bars": 30,
+          "job_id": "{job:0}",
+          "created_at_ms": 1795538867250,
+          "last_processed_ms": 1795538876250,
+          "last_error": null,
+          "last_checked_ms": null,
+          "emitted": 0,
+          "source_hash": "34d8259ecc657e76fa8b36d06f7b8f902f54352ea3ec846541c24777da74df38",
+          "title": "Price channel",
+          "condition": "script",
+          "price": null,
+          "frequency": "once_per_bar_close",
+          "expires_ms": null,
+          "message": "",
+          "state": "active",
+          "last_fired_ms": null,
+          "fired_bar_ms": null
+        }
+      ]
     }
   ]
 }

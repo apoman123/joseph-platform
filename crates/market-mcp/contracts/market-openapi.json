@@ -28,7 +28,7 @@
    },
    "AlertJob": {
     "additionalProperties": false,
-    "description": "Persistent alert evaluation state and visible diagnostics.\n\nThe fields after ``title`` were added after the first release; they\ncome last so a stored job of the first release gains them by appending\n(migration 0002) and stays exactly this model's JSON.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close of a\n        bar-close job; the save time (when the job was armed) of a live\n        job.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of times the job fired (signals recorded).\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n        Price alerts hash their condition.\n    title: Display name of the condition script, or the price\n        condition's summary, at save.\n    condition: script or price, as in ``AlertJobInput``.\n    price: The price condition of a price alert.\n    frequency: How often the job fires, as in ``AlertJobInput``.\n    expires_ms: Expiry, UTC epoch milliseconds, or None.\n    message: Notification template, as in ``AlertJobInput``.\n    state: active, triggered (an only-once job that fired) or expired.\n        Saving the job makes it active again.\n    last_fired_ms: When the job last fired, UTC epoch milliseconds.\n    fired_bar_ms: Start of the bar of the last fire, so a once-per-bar\n        job fires once per bar across restarts.",
+    "description": "Persistent alert evaluation state and visible diagnostics.\n\nThe fields after ``title`` were added after the first release; they\ncome last so a stored job of the first release gains them by appending\n(migration 0002) and stays exactly this model's JSON.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close of a\n        bar-close job; the save time (when the job was armed) of a live\n        job.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of times the job fired (signals recorded).\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n        Price alerts hash their condition.\n    title: Display name of the condition script, or the price\n        condition's summary, at save.\n    condition: script or price, as in ``AlertJobInput``.\n    price: The price condition of a price alert.\n    frequency: How often the job fires, as in ``AlertJobInput``.\n    expires_ms: Expiry, UTC epoch milliseconds, or None.\n    message: Notification template, as in ``AlertJobInput``.\n    state: active, triggered (an only-once job that fired) or expired.\n        Saving the job makes it active again.\n    last_fired_ms: When the job last fired, UTC epoch milliseconds.\n    fired_bar_ms: Start of the bar of the last fire, so a once-per-bar\n        job fires once per bar across restarts.\n    study: The study condition, as in ``AlertJobInput``; left out when\n        None, so jobs saved without it keep their stored JSON.\n    sound: The Terminal's sound, as in ``AlertJobInput``; left out when\n        None.",
     "properties": {
      "condition": {
       "default": "script",
@@ -175,6 +175,16 @@
       ],
       "title": "Script Id"
      },
+     "sound": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AlertSound"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "source_hash": {
       "anyOf": [
        {
@@ -195,6 +205,16 @@
       ],
       "title": "State",
       "type": "string"
+     },
+     "study": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StudyCondition"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "subscription_ids": {
       "items": {
@@ -231,7 +251,7 @@
    },
    "AlertJobInput": {
     "additionalProperties": false,
-    "description": "Explicitly enables a script or price condition on one instrument.\n\nFields added after the first release have defaults, so older clients\nkeep working: their jobs are script alerts that fire once per bar\nclose, never expire and use the script's message.\n\nAttributes:\n    condition: script (the script's alert events) or price (a quick\n        price alert described by ``price``).\n    price: The price condition; required for price alerts, absent for\n        script alerts.\n    frequency: only_once, once_per_bar, once_per_bar_close (closed\n        bars, the default) or every_time (at most once a second). Only\n        once, once per bar and every time evaluate live prices.\n    expires_ms: When the job stops and becomes Expired, UTC epoch\n        milliseconds; None never expires.\n    message: Notification text with ``{{ticker}}``, ``{{exchange}}``,\n        ``{{interval}}``, ``{{open}}``, ``{{high}}``, ``{{low}}``,\n        ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``\n        placeholders; empty uses the script's message or the price\n        condition's summary. Its first line titles the alert.",
+    "description": "Explicitly enables a script or price condition on one instrument.\n\nFields added after the first release have defaults, so older clients\nkeep working: their jobs are script alerts that fire once per bar\nclose, never expire and use the script's message.\n\nAttributes:\n    condition: script (the script's alert events) or price (a quick\n        price alert described by ``price``).\n    price: The price condition; required for price alerts, absent for\n        script alerts.\n    frequency: only_once, once_per_bar, once_per_bar_close (closed\n        bars, the default) or every_time (at most once a second). Only\n        once, once per bar and every time evaluate live prices.\n    expires_ms: When the job stops and becomes Expired, UTC epoch\n        milliseconds; None never expires.\n    message: Notification text with ``{{ticker}}``, ``{{exchange}}``,\n        ``{{interval}}``, ``{{open}}``, ``{{high}}``, ``{{low}}``,\n        ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``\n        placeholders; empty uses the script's message or the price\n        condition's summary. Its first line titles the alert.\n    study: Which outputs of a script alert's study fire it (a plot\n        condition, one alert condition or any ``alert()`` call); None\n        fires on every alert event of the script.\n    sound: The Terminal's tone and repeat for this alert; stored only.",
     "properties": {
      "condition": {
       "default": "script",
@@ -317,6 +337,26 @@
       ],
       "title": "Script Id"
      },
+     "sound": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AlertSound"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "study": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StudyCondition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "subscription_ids": {
       "items": {
        "type": "string"
@@ -340,6 +380,46 @@
      "tf"
     ],
     "title": "AlertJobInput",
+    "type": "object"
+   },
+   "AlertSound": {
+    "additionalProperties": false,
+    "description": "The Terminal's sound for one alert; the server only stores it.\n\nAttributes:\n    tone: The tone, or None for the Terminal's default tone.\n    repeat: Plays, 0 meaning until the user stops it, or None for the\n        Terminal's default.",
+    "properties": {
+     "repeat": {
+      "anyOf": [
+       {
+        "maximum": 100.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Repeat"
+     },
+     "tone": {
+      "anyOf": [
+       {
+        "enum": [
+         "chime",
+         "marimba",
+         "harp",
+         "ping",
+         "beep",
+         "alarm"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tone"
+     }
+    },
+    "title": "AlertSound",
     "type": "object"
    },
    "BarColor": {
@@ -4504,6 +4584,96 @@
      "entry_price"
     ],
     "title": "StrategyTrade",
+    "type": "object"
+   },
+   "StudyCondition": {
+    "additionalProperties": false,
+    "description": "Selects the outputs of a script alert's study that fire it.\n\nAttributes:\n    kind: plot (a plot compared with a value or another plot),\n        alertcondition (one alert condition by its title) or alert\n        (any ``alert()`` call).\n    plot: The plot watched, for plot conditions.\n    operator: crossing, crossing_up, crossing_down, greater_than or\n        less_than, for plot conditions.\n    value: The level a plot is compared with, a decimal string.\n    other_plot: The plot a plot is compared with instead of a value.\n    name: The alert condition's title, for alertcondition conditions.",
+    "properties": {
+     "kind": {
+      "enum": [
+       "plot",
+       "alertcondition",
+       "alert"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "operator": {
+      "anyOf": [
+       {
+        "enum": [
+         "crossing",
+         "crossing_up",
+         "crossing_down",
+         "greater_than",
+         "less_than"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Operator"
+     },
+     "other_plot": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Other Plot"
+     },
+     "plot": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plot"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "StudyCondition",
     "type": "object"
    },
    "TableCellData": {

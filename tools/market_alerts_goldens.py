@@ -77,6 +77,15 @@ _PRICE = {
     "message": "{{ticker}} crossed {{close}}",
 }
 """A valid quick price alert body (disabled)."""
+_SMA = {
+    "script_id": "builtin:sma",
+    "version": 0,
+    "instrument_id": "mock:perp:BTCUSD",
+    "tf": "1m",
+    "history_bars": 20,
+    "inputs": {"length": 2},
+}
+"""A script alert body on the built-in SMA indicator (disabled)."""
 _ENDPOINT = "https://fcm.googleapis.com/fcm/send/goldens"
 _DEVICE = "device-" + "0" * 32
 _QUIET = {"start": "22:00", "end": "07:30", "tz": "Asia/Taipei"}
@@ -326,6 +335,132 @@ CASES: list[tuple[str, str, str | None, Any]] = [
             "price": {"operator": "less_than", "value": "7", "source": "hl2"},
             "frequency": "every_time",
         },
+    ),
+    ("GET", "/v1/script-alerts", "t1", None),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_SMA,
+            "study": {
+                "kind": "plot",
+                "plot": "SMA",
+                "operator": "crossing_up",
+                "value": "64000.50",
+            },
+            "sound": {"tone": "harp", "repeat": 3},
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_SMA,
+            "study": {
+                "kind": "plot",
+                "plot": "SMA",
+                "operator": "crossing",
+                "other_plot": "SMA",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alertcondition", "name": "Inside"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert"}, "sound": {"repeat": 0}},
+    ),
+    (
+        "PUT",
+        "/v1/script-alerts/{job:5}",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert"}, "sound": {"tone": "alarm"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "sound": {"tone": "ping"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "study": {"kind": "alert"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_SMA, "study": {"kind": "plot", "plot": "SMA", "value": "1"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_SMA,
+            "study": {
+                "kind": "plot",
+                "plot": "SMA",
+                "operator": "crossing",
+                "value": "1",
+                "other_plot": "SMA",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alertcondition"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert", "plot": "SMA"}},
+    ),
+    ("POST", "/v1/script-alerts", "t1", {**_ALERT, "study": {"kind": "x"}}),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert", "extra": 1}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_SMA,
+            "study": {
+                "kind": "plot",
+                "plot": "SMA",
+                "operator": "crossing",
+                "value": "1e3",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "sound": {"tone": "bell"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "sound": {"repeat": 101}},
     ),
     ("GET", "/v1/script-alerts", "t1", None),
 ]
