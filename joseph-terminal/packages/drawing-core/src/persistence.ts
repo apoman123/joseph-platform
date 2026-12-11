@@ -31,6 +31,7 @@ import {
   type WorkspaceExportDrawings,
 } from '@joseph/contracts';
 import {DRAWING_SCHEMA_VERSION} from './document';
+import {isDrawingIntervals} from './intervals';
 import {MigrationRegistry} from './migrations';
 import type {DrawingState, DrawingStore} from './store';
 import {MAX_ANCHORS, type ToolRegistry} from './tool';
@@ -190,6 +191,9 @@ export function isImportableDrawing(
     (timeframe === undefined ||
       timeframe === null ||
       TIMEFRAME_SET.has(timeframe)) &&
+    (doc.intervals === undefined ||
+      doc.intervals === null ||
+      isDrawingIntervals(doc.intervals)) &&
     (doc.text === undefined ||
       doc.text === null ||
       (typeof doc.text === 'string' && doc.text.length <= MAX_TEXT)) &&

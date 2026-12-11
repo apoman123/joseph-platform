@@ -1406,6 +1406,7 @@ export class LwcChartPort implements ChartPort {
       button: button ?? event.button,
       shiftKey: event.shiftKey,
       modKey: event.ctrlKey || event.metaKey,
+      altKey: event.altKey,
       preventDefault: () => {
         event.preventDefault();
         if (this.interactive) this.applyInteractive(false);

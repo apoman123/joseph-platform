@@ -76,8 +76,13 @@ export interface SurfacePointerEvent {
   button: number;
   /** Shift pressed (constrains angles). */
   shiftKey: boolean;
-  /** Ctrl or Meta pressed (inverts magnet snapping for the gesture). */
+  /**
+   * Ctrl or Meta pressed (adds a drawing to the selection, or drags a
+   * selection box from an empty spot).
+   */
   modKey: boolean;
+  /** Alt (Option) pressed: inverts magnet snapping for the gesture. */
+  altKey?: boolean;
   /** Prevents chart panning for this gesture. */
   preventDefault(): void;
 }

@@ -146,6 +146,8 @@ export interface ChartPointerEvent extends ChartPoint {
   shiftKey: boolean;
   /** Ctrl/Meta key pressed. */
   modKey: boolean;
+  /** Alt/Option key pressed. */
+  altKey?: boolean;
   /**
    * Prevents the browser default and locks chart pan/zoom until the pointer
    * is released, so a tool can own the gesture.

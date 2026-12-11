@@ -10,7 +10,11 @@
  * locking. Each operation is one history entry.
  */
 
-import type {DrawingDocument, DrawingStyle} from '@joseph/contracts';
+import type {
+  DrawingDocument,
+  DrawingStyle,
+  StudyIntervals,
+} from '@joseph/contracts';
 import type {DrawingStore} from './store';
 
 /** Z-order moves offered by the object list. */
@@ -190,4 +194,167 @@ export function setDrawingFlags(
         ? 'Show drawing'
         : 'Hide drawing'
   );
+}
+
+/**
+ * Applies a style patch to several drawings as one undo entry (the group
+ * bar's colour). Locked drawings are skipped.
+ * @param store Drawing store.
+ * @param ids Drawing ids.
+ * @param patch Style fields to change.
+ * @param nowMs Update time in epoch ms.
+ * @return Ids of the drawings changed.
+ */
+export function restyleDrawings(
+  store: DrawingStore,
+  ids: readonly string[],
+  patch: Partial<DrawingStyle>,
+  nowMs: number
+): string[] {
+  return store.updateMany(
+    ids,
+    doc => ({...doc, style: {...doc.style, ...patch}, updated_at_ms: nowMs}),
+    'Change drawings style'
+  );
+}
+
+/**
+ * Shows/hides or locks/unlocks several drawings as one undo entry (allowed
+ * on locked drawings).
+ * @param store Drawing store.
+ * @param ids Drawing ids.
+ * @param flags Flags to set.
+ * @param nowMs Update time in epoch ms.
+ * @return Ids of the drawings changed.
+ */
+export function setDrawingsFlags(
+  store: DrawingStore,
+  ids: readonly string[],
+  flags: {visible?: boolean; locked?: boolean},
+  nowMs: number
+): string[] {
+  return store.updateMany(
+    ids,
+    doc => ({...doc, ...flags, updated_at_ms: nowMs}),
+    flags.locked !== undefined
+      ? flags.locked
+        ? 'Lock drawings'
+        : 'Unlock drawings'
+      : flags.visible
+        ? 'Show drawings'
+        : 'Hide drawings'
+  );
+}
+
+/**
+ * Sets the chart intervals drawings show on, as one undo entry. Locked
+ * drawings are not changed (as in the Rust core).
+ * @param store Drawing store.
+ * @param ids Drawing ids.
+ * @param intervals Visibility, or null for every interval.
+ * @param nowMs Update time in epoch ms.
+ * @return Ids of the drawings changed.
+ */
+export function setDrawingIntervals(
+  store: DrawingStore,
+  ids: readonly string[],
+  intervals: StudyIntervals | null,
+  nowMs: number
+): string[] {
+  return store.updateMany(
+    ids,
+    doc => ({...doc, intervals, timeframe: null, updated_at_ms: nowMs}),
+    'Change drawing visibility on intervals'
+  );
+}
+
+/**
+ * Replaces tool props of a drawing with any JSON values (levels, sizing,
+ * placement). Locked drawings are not changed.
+ * @param store Drawing store.
+ * @param id Drawing id.
+ * @param patch Props to set (undefined removes a key); other props are kept.
+ * @param nowMs Update time in epoch ms.
+ * @param mergeKey Optional key merging a continuous edit.
+ * @return True when applied.
+ */
+export function patchDrawingProps(
+  store: DrawingStore,
+  id: string,
+  patch: Readonly<Record<string, unknown>>,
+  nowMs: number,
+  mergeKey: string | null = null
+): boolean {
+  return store.update(
+    id,
+    doc => {
+      const props: Record<string, unknown> = {
+        // The generated contract types `props` as `{}`; it is a JSON object.
+        ...(doc.props as Record<string, unknown> | undefined),
+      };
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) delete props[key];
+        else props[key] = value;
+      }
+      return {...doc, props, updated_at_ms: nowMs};
+    },
+    'Change drawing settings',
+    mergeKey
+  );
+}
+
+/** A drawing look: what a template or a default carries. */
+export interface DrawingLook {
+  /** Style fields. */
+  style: Partial<DrawingStyle>;
+  /** Tool props. */
+  props: Record<string, unknown>;
+  /** Text, when the look keeps text. */
+  text?: string | null;
+}
+
+/**
+ * Applies a look (a template or the tool default) to drawings as one undo
+ * entry: style and props are replaced field by field, text only when the
+ * look carries it. Locked drawings are skipped.
+ * @param store Drawing store.
+ * @param ids Drawing ids.
+ * @param look Look to apply.
+ * @param nowMs Update time in epoch ms.
+ * @return Ids of the drawings changed.
+ */
+export function applyDrawingLook(
+  store: DrawingStore,
+  ids: readonly string[],
+  look: DrawingLook,
+  nowMs: number
+): string[] {
+  return store.updateMany(
+    ids,
+    doc => ({
+      ...doc,
+      style: {...doc.style, ...look.style},
+      props: {
+        ...(doc.props as Record<string, unknown> | undefined),
+        ...look.props,
+      },
+      ...(look.text !== undefined ? {text: look.text} : {}),
+      updated_at_ms: nowMs,
+    }),
+    'Apply drawing template'
+  );
+}
+
+/**
+ * Removes every unlocked drawing of a store as one undo entry ("Remove
+ * drawings"); locked drawings stay.
+ * @param store Drawing store.
+ * @param ids Drawing ids to remove (default: every drawing).
+ * @return Ids removed.
+ */
+export function removeAllDrawings(
+  store: DrawingStore,
+  ids: readonly string[] = store.get().drawings.map(d => d.drawing_id)
+): string[] {
+  return store.removeMany(ids, 'Remove drawings');
 }

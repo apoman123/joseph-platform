@@ -6197,7 +6197,10 @@ export interface DrawingStyle {
  * via the `definition` "DrawingDocument".
  */
 export interface DrawingDocument {
-  schema_version: 1;
+  /**
+   * 2 since interval visibility (`intervals`). Readers migrate 1 to 2: a non-null `timeframe` becomes `intervals` showing only that timeframe. Writers write 2.
+   */
+  schema_version: 1 | 2;
   drawing_id: string;
   /**
    * Plugin id, e.g. `trendline`, `fib-retracement`.
@@ -6206,9 +6209,13 @@ export interface DrawingDocument {
   tool_version: number;
   instrument_id: InstrumentId;
   /**
-   * null = visible on every timeframe.
+   * Legacy single-timeframe scope (schema 1); null = every timeframe. Schema 2 writers keep it null and use `intervals`.
    */
   timeframe?: Timeframe | null;
+  /**
+   * Chart intervals the drawing shows on (off-interval drawings are not drawn, hit or selected); null or absent = every interval.
+   */
+  intervals?: StudyIntervals | null;
   /**
    * @maxItems 64
    */
@@ -6224,6 +6231,31 @@ export interface DrawingDocument {
   z_index: number;
   created_at_ms: TimestampMs;
   updated_at_ms: TimestampMs;
+}
+/**
+ * Chart intervals a study shows on, per unit (1s..30s are seconds, 1m..45m minutes, 1h..12h hours, 1d days, 1w weeks, 1M months).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyIntervals".
+ */
+export interface StudyIntervals {
+  seconds: StudyIntervalRange;
+  minutes: StudyIntervalRange;
+  hours: StudyIntervalRange;
+  days: StudyIntervalRange;
+  weeks: StudyIntervalRange;
+  months: StudyIntervalRange;
+}
+/**
+ * Whether a study shows on the intervals of one unit, and from which to which count (both inclusive).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "StudyIntervalRange".
+ */
+export interface StudyIntervalRange {
+  enabled: boolean;
+  from: number;
+  to: number;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -6283,31 +6315,6 @@ export interface StudyFillStyle {
   visible?: boolean;
   color?: string;
   opacity?: number;
-}
-/**
- * Whether a study shows on the intervals of one unit, and from which to which count (both inclusive).
- *
- * This interface was referenced by `JosephContracts`'s JSON-Schema
- * via the `definition` "StudyIntervalRange".
- */
-export interface StudyIntervalRange {
-  enabled: boolean;
-  from: number;
-  to: number;
-}
-/**
- * Chart intervals a study shows on, per unit (1s..30s are seconds, 1m..45m minutes, 1h..12h hours, 1d days, 1w weeks, 1M months).
- *
- * This interface was referenced by `JosephContracts`'s JSON-Schema
- * via the `definition` "StudyIntervals".
- */
-export interface StudyIntervals {
-  seconds: StudyIntervalRange;
-  minutes: StudyIntervalRange;
-  hours: StudyIntervalRange;
-  days: StudyIntervalRange;
-  weeks: StudyIntervalRange;
-  months: StudyIntervalRange;
 }
 /**
  * Presentation of a study beyond its inputs: plot, level and fill overrides by name, value precision, price-scale labels, status-line contents and the intervals it shows on.
