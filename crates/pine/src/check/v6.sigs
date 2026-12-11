@@ -1,0 +1,1347 @@
+# Pine Script v6 built-in signatures: names, parameters and types
+# only, generated from TradingView's reference by
+# tools/pine_reference_signatures.py.
+f	indicator	void	title=string@c;shorttitle?=string@c;overlay?=bool@c;format?=string@c;precision?=int@c;scale?=scale_type@c;max_bars_back?=int@c;timeframe?=string@c;timeframe_gaps?=bool@c;explicit_plot_zorder?=bool@c;max_lines_count?=int@c;max_labels_count?=int@c;max_boxes_count?=int@c;calc_bars_count?=int@c;max_polylines_count?=int@c;dynamic_requests?=bool@c;behind_chart?=bool@c
+f	plot	plot	series=int@S,float@S;title?=string@c;color?=color@S;linewidth?=int@i;style?=plot_style@i;trackprice?=bool@i;histbase?=int@i,float@i;offset?=int@s;join?=bool@i;editable?=bool@i;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c;linestyle?=plot_line_style@i
+f	plotshape	void	series=int@S,float@S,bool@S;title?=string@c;style?=string@i;location?=string@i;color?=color@S;offset?=int@s;text?=string@c;textcolor?=color@S;editable?=bool@i;size?=string@c;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c
+f	plotchar	void	series=int@S,float@S,bool@S;title?=string@c;char?=string@i;location?=string@i;color?=color@S;offset?=int@s;text?=string@c;textcolor?=color@S;editable?=bool@i;size?=string@c;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c
+f	plotarrow	void	series=int@S,float@S;title?=string@c;colorup?=color@S;colordown?=color@S;offset?=int@s;minheight?=int@i;maxheight?=int@i;editable?=bool@i;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c
+f	plotbar	void	open=int@S,float@S;high=int@S,float@S;low=int@S,float@S;close=int@S,float@S;title?=string@c;color?=color@S;editable?=bool@i;show_last?=int@i;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c
+f	plotcandle	void	open=int@S,float@S;high=int@S,float@S;low=int@S,float@S;close=int@S,float@S;title?=string@c;color?=color@S;wickcolor?=color@S;editable?=bool@i;show_last?=int@i;bordercolor?=color@S;display?=plot_display@i,plot_simple_display@i;format?=string@i;precision?=int@i;force_overlay?=bool@c
+f	barcolor	void	color=color@S;offset?=int@s;editable?=bool@i;show_last?=int@i;title?=string@c;display?=plot_simple_display@i
+f	bgcolor	void	color=color@S;offset?=int@s;editable?=bool@i;show_last?=int@i;title?=string@c;display?=plot_simple_display@i;force_overlay?=bool@c
+f	color.new	const@color	color=color@c;transp=int@c,float@c
+f	color.new	series@color	color=color@S;transp=int@S,float@S
+f	color.new	input@color	color=color@i;transp=int@i,float@i
+f	color.new	simple@color	color=color@s;transp=int@s,float@s
+f	color.rgb	series@color	red=int@S,float@S;green=int@S,float@S;blue=int@S,float@S;transp?=int@S,float@S
+f	color.rgb	const@color	red=int@c,float@c;green=int@c,float@c;blue=int@c,float@c;transp?=int@c,float@c
+f	color.rgb	input@color	red=int@i,float@i;green=int@i,float@i;blue=int@i,float@i;transp?=int@i,float@i
+f	color.rgb	simple@color	red=int@s,float@s;green=int@s,float@s;blue=int@s,float@s;transp?=int@s,float@s
+f	color.r	series@float	color=color@S
+f	color.r	const@float	color=color@c
+f	color.r	input@float	color=color@i
+f	color.r	simple@float	color=color@s
+f	color.g	series@float	color=color@S
+f	color.g	const@float	color=color@c
+f	color.g	input@float	color=color@i
+f	color.g	simple@float	color=color@s
+f	color.b	series@float	color=color@S
+f	color.b	const@float	color=color@c
+f	color.b	input@float	color=color@i
+f	color.b	simple@float	color=color@s
+f	color.t	series@float	color=color@S
+f	color.t	const@float	color=color@c
+f	color.t	input@float	color=color@i
+f	color.t	simple@float	color=color@s
+f	color.from_gradient	series@color	value=int@S,float@S;bottom_value=int@S,float@S;top_value=int@S,float@S;bottom_color=color@S;top_color=color@S
+f	alertcondition	void	condition=bool@S;title?=string@c;message?=string@c
+f	input	input@bool	defval=bool@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input	input@color	defval=color@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input	input@int	defval=int@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input	input@float	defval=int@c,float@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input	input@string	defval=string@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input	series@float	defval=int@S,float@S;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.bool	input@bool	defval=bool@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.int	input@int	defval=int@c;title?=string@c;minval?=int@c;maxval?=int@c;step?=int@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.int	input@int	defval=int@c;title?=string@c;options?=[constint...]@-;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.float	input@float	defval=int@c,float@c;title?=string@c;minval?=int@c,float@c;maxval?=int@c,float@c;step?=int@c,float@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.float	input@float	defval=int@c,float@c;title?=string@c;options?=[constfloat...]@-;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.string	input@string	defval=string@c;title?=string@c;options?=[conststring...]@-;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.text_area	input@string	defval=string@c;title?=string@c;tooltip?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.symbol	input@string	defval=string@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.timeframe	input@string	defval=string@c;title?=string@c;options?=[conststring...]@-;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.session	input@string	defval=string@c;title?=string@c;options?=[conststring...]@-;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.source	series@float	defval=int@S,float@S;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i;confirm?=bool@c
+f	input.color	input@color	defval=color@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.time	input@int	defval=int@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.price	input@float	defval=int@c,float@c;title?=string@c;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	input.enum	input@enum	defval=enum@c;title?=string@c;options?=[constenum...]@-;tooltip?=string@c;inline?=string@c;group?=string@c;confirm?=bool@c;display?=plot_display@c,plot_simple_display@c;active?=bool@i
+f	hline	hline	price=int@i,float@i;title?=string@c;color?=color@i;linestyle?=hline_style@i;linewidth?=int@i;editable?=bool@i;display?=plot_simple_display@i
+f	fill	void	plot1=plot@-;plot2=plot@-;top_value?=int@S,float@S;bottom_value?=int@S,float@S;top_color?=color@S;bottom_color?=color@S;title?=string@c;display?=plot_simple_display@i;fillgaps?=bool@c;editable?=bool@i
+f	fill	void	hline1=hline@-;hline2=hline@-;color?=color@S;title?=string@c;editable?=bool@i;fillgaps?=bool@c;display?=plot_simple_display@i
+f	fill	void	plot1=plot@-;plot2=plot@-;color?=color@S;title?=string@c;editable?=bool@i;show_last?=int@i;fillgaps?=bool@c;display?=plot_simple_display@i
+f	nz	simple@int	source=int@s;replacement=int@s
+f	nz	simple@float	source=int@s,float@s;replacement=int@s,float@s
+f	nz	simple@color	source=color@s;replacement=color@s
+f	nz	series@int	source=int@S;replacement=int@S
+f	nz	series@float	source=int@S,float@S;replacement=int@S,float@S
+f	nz	series@color	source=color@S;replacement=color@S
+f	na	simple@bool	x=int@s,float@s
+f	na	series@bool	x=int@S,float@S,color@S,string@S,label@S,line@S,box@S,table@S,linefill@S,polyline@S,array<>@-,matrix<>@-
+f	ta.tr	series@float	handle_na=bool@s
+f	math.pow	simple@float	base=int@s,float@s;exponent=int@s,float@s
+f	math.pow	input@float	base=int@i,float@i;exponent=int@i,float@i
+f	math.pow	const@float	base=int@c,float@c;exponent=int@c,float@c
+f	math.pow	series@float	base=int@S,float@S;exponent=int@S,float@S
+f	math.min	const@int	number0,number1,...=int@c
+f	math.min	const@float	number0,number1,...=int@c,float@c
+f	math.min	simple@int	number0,number1,...=int@s
+f	math.min	simple@float	number0,number1,...=int@s,float@s
+f	math.min	input@int	number0,number1,...=int@i
+f	math.min	input@float	number0,number1,...=int@i,float@i
+f	math.min	series@int	number0,number1,...=int@S
+f	math.min	series@float	number0,number1,...=int@S,float@S
+f	math.max	const@int	number0,number1,...=int@c
+f	math.max	const@float	number0,number1,...=int@c,float@c
+f	math.max	simple@int	number0,number1,...=int@s
+f	math.max	simple@float	number0,number1,...=int@s,float@s
+f	math.max	input@int	number0,number1,...=int@i
+f	math.max	input@float	number0,number1,...=int@i,float@i
+f	math.max	series@int	number0,number1,...=int@S
+f	math.max	series@float	number0,number1,...=int@S,float@S
+f	str.format	simple@string	formatString=string@s;arg0,arg1,...=int@s,float@s,bool@s,string@s
+f	str.format	series@string	formatString=string@S;arg0,arg1,...=int@S,float@S,bool@S,string@S,array<int>@-,array<float>@-,array<bool>@-,array<string>@-
+f	str.format_time	series@string	time=int@S;format?=string@S;timezone?=string@S
+f	math.abs	simple@int	number=int@s
+f	math.abs	input@int	number=int@i
+f	math.abs	const@int	number=int@c
+f	math.abs	series@int	number=int@S
+f	math.abs	simple@float	number=int@s,float@s
+f	math.abs	input@float	number=int@i,float@i
+f	math.abs	const@float	number=int@c,float@c
+f	math.abs	series@float	number=int@S,float@S
+f	math.log	simple@float	number=int@s,float@s
+f	math.log	input@float	number=int@i,float@i
+f	math.log	const@float	number=int@c,float@c
+f	math.log	series@float	number=int@S,float@S
+f	math.log10	simple@float	number=int@s,float@s
+f	math.log10	input@float	number=int@i,float@i
+f	math.log10	const@float	number=int@c,float@c
+f	math.log10	series@float	number=int@S,float@S
+f	math.sqrt	simple@float	number=int@s,float@s
+f	math.sqrt	input@float	number=int@i,float@i
+f	math.sqrt	const@float	number=int@c,float@c
+f	math.sqrt	series@float	number=int@S,float@S
+f	math.sign	simple@float	number=int@s,float@s
+f	math.sign	input@float	number=int@i,float@i
+f	math.sign	const@float	number=int@c,float@c
+f	math.sign	series@float	number=int@S,float@S
+f	math.exp	simple@float	number=int@s,float@s
+f	math.exp	input@float	number=int@i,float@i
+f	math.exp	const@float	number=int@c,float@c
+f	math.exp	series@float	number=int@S,float@S
+f	math.sin	simple@float	angle=int@s,float@s
+f	math.sin	input@float	angle=int@i,float@i
+f	math.sin	const@float	angle=int@c,float@c
+f	math.sin	series@float	angle=int@S,float@S
+f	math.cos	simple@float	angle=int@s,float@s
+f	math.cos	input@float	angle=int@i,float@i
+f	math.cos	const@float	angle=int@c,float@c
+f	math.cos	series@float	angle=int@S,float@S
+f	math.tan	simple@float	angle=int@s,float@s
+f	math.tan	input@float	angle=int@i,float@i
+f	math.tan	const@float	angle=int@c,float@c
+f	math.tan	series@float	angle=int@S,float@S
+f	math.asin	simple@float	angle=int@s,float@s
+f	math.asin	input@float	angle=int@i,float@i
+f	math.asin	const@float	angle=int@c,float@c
+f	math.asin	series@float	angle=int@S,float@S
+f	math.acos	simple@float	angle=int@s,float@s
+f	math.acos	input@float	angle=int@i,float@i
+f	math.acos	const@float	angle=int@c,float@c
+f	math.acos	series@float	angle=int@S,float@S
+f	math.atan	simple@float	angle=int@s,float@s
+f	math.atan	input@float	angle=int@i,float@i
+f	math.atan	const@float	angle=int@c,float@c
+f	math.atan	series@float	angle=int@S,float@S
+f	math.ceil	simple@int	number=int@s,float@s
+f	math.ceil	input@int	number=int@i,float@i
+f	math.ceil	const@int	number=int@c,float@c
+f	math.ceil	series@int	number=int@S,float@S
+f	math.floor	simple@int	number=int@s,float@s
+f	math.floor	input@int	number=int@i,float@i
+f	math.floor	const@int	number=int@c,float@c
+f	math.floor	series@int	number=int@S,float@S
+f	math.round	simple@int	number=int@s,float@s
+f	math.round	input@int	number=int@i,float@i
+f	math.round	const@int	number=int@c,float@c
+f	math.round	series@int	number=int@S,float@S
+f	math.round	simple@float	number=int@s,float@s;precision=int@s
+f	math.round	input@float	number=int@i,float@i;precision=int@s
+f	math.round	const@float	number=int@c,float@c;precision=int@s
+f	math.round	series@float	number=int@S,float@S;precision=int@S
+f	math.round_to_mintick	simple@float	number=int@s,float@s
+f	math.round_to_mintick	series@float	number=int@S,float@S
+f	ta.median	series@float	source=int@S,float@S;length=int@S
+f	ta.median	series@int	source=int@S;length=int@S
+f	ta.max	series@float	source=int@S,float@S
+f	ta.min	series@float	source=int@S,float@S
+f	ta.mode	series@float	source=int@S,float@S;length=int@S
+f	ta.mode	series@int	source=int@S;length=int@S
+f	ta.range	series@float	source=int@S,float@S;length=int@S
+f	ta.range	series@int	source=int@S;length=int@S
+f	math.todegrees	series@float	radians=int@S,float@S
+f	math.toradians	series@float	degrees=int@S,float@S
+f	math.random	series@float	min?=int@S,float@S;max?=int@S,float@S;seed?=int@S
+f	math.sum	series@float	source=int@S,float@S;length=int@S
+f	ta.sma	series@float	source=int@S,float@S;length=int@S
+f	ta.hma	series@float	source=int@S,float@S;length=int@s
+f	ta.ema	series@float	source=int@S,float@S;length=int@s
+f	ta.wma	series@float	source=int@S,float@S;length=int@S
+f	ta.vwma	series@float	source=int@S,float@S;length=int@S
+f	ta.supertrend	[series@float,series@float]	factor=int@S,float@S;atrPeriod=int@s
+f	ta.macd	[series@float,series@float,series@float]	source=int@S,float@S;fastlen=int@s;slowlen=int@s;siglen=int@s
+f	ta.lowest	series@float	source=int@S,float@S;length=int@S
+f	ta.highest	series@float	source=int@S,float@S;length=int@S
+f	ta.lowestbars	series@int	source=int@S,float@S;length=int@S
+f	ta.highestbars	series@int	source=int@S,float@S;length=int@S
+f	ta.barssince	series@int	condition=bool@S
+f	ta.valuewhen	series@float	condition=bool@S;source=int@S,float@S;occurrence=int@s
+f	ta.valuewhen	series@int	condition=bool@S;source=int@S;occurrence=int@s
+f	ta.valuewhen	series@bool	condition=bool@S;source=bool@S;occurrence=int@s
+f	ta.valuewhen	series@color	condition=bool@S;source=color@S;occurrence=int@s
+f	ta.falling	series@bool	source=int@S,float@S;length=int@S
+f	ta.rising	series@bool	source=int@S,float@S;length=int@S
+f	ta.roc	series@float	source=int@S,float@S;length=int@S
+f	ta.cci	series@float	source=int@S,float@S;length=int@S
+f	ta.variance	series@float	source=int@S,float@S;length=int@S;biased?=bool@S
+f	ta.dev	series@float	source=int@S,float@S;length=int@S
+f	ta.stdev	series@float	source=int@S,float@S;length=int@S;biased?=bool@S
+f	ta.percentrank	series@float	source=int@S,float@S;length=int@S
+f	ta.rma	series@float	source=int@S,float@S;length=int@s
+f	ta.rsi	series@float	source=int@S,float@S;length=int@s
+f	ta.rci	series@float	source=int@S,float@S;length=int@s
+f	timeframe.in_seconds	simple@int	timeframe?=string@s
+f	timeframe.in_seconds	series@int	timeframe?=string@S
+f	timeframe.from_seconds	simple@string	seconds=int@s
+f	timeframe.from_seconds	series@string	seconds=int@S
+f	ta.dmi	[series@float,series@float,series@float]	diLength=int@s;adxSmoothing=int@s
+f	ta.correlation	series@float	source1=int@S,float@S;source2=int@S,float@S;length=int@S
+f	ta.tsi	series@float	source=int@S,float@S;short_length=int@s;long_length=int@s
+f	ta.linreg	series@float	source=int@S,float@S;length=int@S;offset=int@s
+f	ta.stoch	series@float	source=int@S,float@S;high=int@S,float@S;low=int@S,float@S;length=int@S
+f	ta.atr	series@float	length=int@s
+f	fixnan	series@float	source=int@S,float@S
+f	fixnan	series@int	source=int@S
+f	fixnan	series@color	source=color@S
+f	ta.cum	series@float	source=int@S,float@S
+f	ta.change	series@float	source=int@S,float@S;length=int@S
+f	ta.change	series@bool	source=bool@S;length=int@S
+f	ta.change	series@int	source=int@S;length=int@S
+f	ta.mom	series@float	source=int@S,float@S;length=int@S
+f	ta.pivot_point_levels	array<float>	type=string@S;anchor=bool@S;developing?=bool@S
+f	ta.vwap	series@float	source=int@S,float@S;anchor=bool@S
+f	ta.vwap	[series@float,series@float,series@float]	source=int@S,float@S;anchor=bool@S;stdev_mult=int@S,float@S
+f	ta.swma	series@float	source=int@S,float@S
+f	ta.sar	series@float	start=int@s,float@s;inc=int@s,float@s;max=int@s,float@s
+f	timeframe.change	series@bool	timeframe?=string@S
+f	math.avg	simple@float	number0,number1,...=int@s,float@s
+f	math.avg	series@float	number0,number1,...=int@S,float@S
+f	request.currency_rate	series@float	from=string@S;to=string@S;ignore_invalid_currency?=bool@S
+f	request.security	series@<elem>	symbol=string@S;timeframe=string@S;expression=int@S,float@S,bool@S,color@S,string@S;gaps?=barmerge_gaps@s;lookahead?=barmerge_lookahead@s;ignore_invalid_symbol?=bool@i;currency?=string@S;calc_bars_count?=int@s
+f	request.security_lower_tf	array<elem>	symbol=string@S;timeframe=string@S;expression=int@S,float@S,bool@S,color@S;ignore_invalid_symbol?=bool@S;currency?=string@S;ignore_invalid_timeframe?=bool@S;calc_bars_count?=int@s
+f	request.financial	series@float	symbol=string@S;financial_id=string@S;period=string@S;gaps?=barmerge_gaps@s;ignore_invalid_symbol?=bool@i;currency?=string@S
+f	request.quandl	series@float	ticker=string@S;gaps?=barmerge_gaps@s;index?=int@S;ignore_invalid_symbol?=bool@i
+f	ticker.new	simple@string	prefix=string@s;ticker=string@s;session?=string@s;adjustment?=string@s;backadjustment?=backadjustment@s;settlement_as_close?=settlement@s
+f	ticker.new	series@string	prefix=string@S;ticker=string@S;session?=string@S;adjustment?=string@S;backadjustment?=backadjustment@s;settlement_as_close?=settlement@s
+f	ticker.standard	simple@string	symbol?=string@s
+f	ticker.standard	series@string	symbol?=string@S
+f	syminfo.prefix	simple@string	symbol=string@s
+f	syminfo.prefix	series@string	symbol=string@S
+f	syminfo.ticker	simple@string	symbol=string@s
+f	syminfo.ticker	series@string	symbol=string@S
+f	ticker.modify	simple@string	tickerid=string@s;session?=string@s;adjustment?=string@s;backadjustment?=backadjustment@s;settlement_as_close?=settlement@s
+f	ticker.modify	series@string	tickerid=string@S;session?=string@S;adjustment?=string@S;backadjustment?=backadjustment@s;settlement_as_close?=settlement@s
+f	ticker.inherit	simple@string	from_tickerid=string@s;symbol=string@s
+f	ticker.inherit	series@string	from_tickerid=string@S;symbol=string@S
+f	ticker.heikinashi	simple@string	symbol=string@s
+f	ticker.heikinashi	series@string	symbol=string@S
+f	ticker.renko	simple@string	symbol=string@s;style=string@s;param=int@s,float@s;request_wicks?=bool@s;source?=string@s
+f	ticker.renko	series@string	symbol=string@S;style=string@S;param=int@S,float@S;request_wicks?=bool@S;source?=string@S
+f	ticker.linebreak	simple@string	symbol=string@s;number_of_lines=int@s
+f	ticker.linebreak	series@string	symbol=string@S;number_of_lines=int@S
+f	ticker.kagi	simple@string	symbol=string@s;reversal=int@s,float@s
+f	ticker.kagi	series@string	symbol=string@S;reversal=int@S,float@S
+f	ticker.kagi	simple@string	symbol=string@s;param=int@s,float@s;style=string@S
+f	ticker.kagi	series@string	symbol=string@S;param=int@S,float@S;style=string@S
+f	ticker.pointfigure	simple@string	symbol=string@s;source=string@s;style=string@s;param=int@s,float@s;reversal=int@s
+f	ticker.pointfigure	series@string	symbol=string@S;source=string@S;style=string@S;param=int@S,float@S;reversal=int@S
+f	time	series@int	timeframe=string@S;session=string@S;bars_back?=int@S;timeframe_bars_back?=int@S
+f	time	series@int	timeframe=string@S;session=string@S;timezone=string@S;bars_back?=int@S;timeframe_bars_back?=int@S
+f	time_close	series@int	timeframe=string@S;session=string@S;bars_back?=int@S;timeframe_bars_back?=int@S
+f	time_close	series@int	timeframe=string@S;session=string@S;timezone=string@S;bars_back?=int@S;timeframe_bars_back?=int@S
+f	timestamp	const@int	dateString=string@c
+f	timestamp	series@int	dateString=string@S
+f	timestamp	simple@int	year=int@s;month=int@s;day=int@s;hour?=int@s;minute?=int@s;second?=int@s
+f	timestamp	series@int	year=int@S;month=int@S;day=int@S;hour?=int@S;minute?=int@S;second?=int@S
+f	timestamp	simple@int	timezone=string@s;year=int@s;month=int@s;day=int@s;hour?=int@s;minute?=int@s;second?=int@s
+f	timestamp	series@int	timezone=string@S;year=int@S;month=int@S;day=int@S;hour?=int@S;minute?=int@S;second?=int@S
+f	year	series@int	time=int@S;timezone=string@S
+f	month	series@int	time=int@S;timezone=string@S
+f	weekofyear	series@int	time=int@S;timezone=string@S
+f	dayofmonth	series@int	time=int@S;timezone=string@S
+f	dayofweek	series@int	time=int@S;timezone=string@S
+f	hour	series@int	time=int@S;timezone=string@S
+f	minute	series@int	time=int@S;timezone=string@S
+f	second	series@int	time=int@S;timezone=string@S
+f	ta.cross	series@bool	source1=int@S,float@S;source2=int@S,float@S
+f	ta.cog	series@float	source=int@S,float@S;length=int@S
+f	ta.alma	series@float	series=int@S,float@S;length=int@S;offset=int@s,float@s;sigma=int@s,float@s;floor=bool@s
+f	ta.cmo	series@float	series=int@S,float@S;length=int@S
+f	ta.mfi	series@float	series=int@S,float@S;length=int@S
+f	ta.wpr	series@float	length=int@S
+f	ta.bb	[series@float,series@float,series@float]	series=int@S,float@S;length=int@S;mult=int@s,float@s
+f	ta.bbw	series@float	series=int@S,float@S;length=int@S;mult=int@s,float@s
+f	ta.kc	[series@float,series@float,series@float]	series=int@S,float@S;length=int@s;mult=int@s,float@s;useTrueRange=bool@s
+f	ta.kcw	series@float	series=int@S,float@S;length=int@s;mult=int@s,float@s;useTrueRange=bool@s
+f	float	const@float	x=int@c,float@c
+f	float	input@float	x=int@i,float@i
+f	float	simple@float	x=int@s,float@s
+f	float	series@float	x=int@S,float@S
+f	int	simple@int	x=int@s,float@s
+f	int	input@int	x=int@i,float@i
+f	int	const@int	x=int@c,float@c
+f	int	series@int	x=int@S,float@S
+f	bool	const@bool	x=int@s,float@s,bool@c
+f	bool	input@bool	x=bool@i
+f	bool	simple@bool	x=bool@s
+f	bool	series@bool	x=int@S,float@S,bool@S
+f	color	const@color	x=color@c
+f	color	input@color	x=color@i
+f	color	simple@color	x=color@s
+f	color	series@color	x=color@S
+f	string	const@string	x=string@c
+f	string	input@string	x=string@i
+f	string	simple@string	x=string@s
+f	string	series@string	x=string@S
+f	line	series@line	x=line@S
+f	label	series@label	x=label@S
+f	table	series@table	x=table@S
+f	box	series@box	x=box@S
+f	linefill	series@linefill	x=linefill@S
+f	str.tostring	series@string	value=int@S,float@S,bool@S,string@S,enum@S,array<int>@-,array<float>@-,array<bool>@-,array<string>@-,matrix<int>@-,matrix<float>@-,matrix<bool>@-,matrix<string>@-
+f	str.tostring	simple@string	value=int@s,float@s,bool@s,string@s,enum@s
+f	str.tostring	const@string	value=enum@c
+f	str.tostring	series@string	value=int@S,float@S,array<int>@-,array<float>@-,matrix<int>@-,matrix<float>@-;format=string@S
+f	str.tostring	simple@string	value=int@s,float@s;format=string@s
+f	str.tonumber	series@float	string=string@S
+f	str.tonumber	const@float	string=string@c
+f	str.tonumber	input@float	string=string@i
+f	str.tonumber	simple@float	string=string@s
+f	str.trim	const@string	source=string@c
+f	str.trim	input@string	source=string@i
+f	str.trim	simple@string	source=string@s
+f	str.trim	series@string	source=string@S
+f	str.repeat	const@string	source=string@c;repeat=int@c;separator?=string@c
+f	str.repeat	input@string	source=string@i;repeat=int@i;separator?=string@i
+f	str.repeat	simple@string	source=string@s;repeat=int@s;separator?=string@s
+f	str.repeat	series@string	source=string@S;repeat=int@S;separator?=string@S
+f	str.replace_all	simple@string	source=string@s;target=string@s;replacement=string@s
+f	str.replace_all	series@string	source=string@S;target=string@S;replacement=string@S
+f	str.contains	const@bool	source=string@c;str=string@c
+f	str.contains	simple@bool	source=string@s;str=string@s
+f	str.contains	series@bool	source=string@S;str=string@S
+f	str.substring	const@string	source=string@c;begin_pos=int@c;end_pos=int@c
+f	str.substring	simple@string	source=string@s;begin_pos=int@s;end_pos=int@s
+f	str.substring	series@string	source=string@S;begin_pos=int@S;end_pos=int@S
+f	str.replace	const@string	source=string@c;target=string@c;replacement=string@c;occurrence?=int@c
+f	str.replace	simple@string	source=string@s;target=string@s;replacement=string@s;occurrence?=int@s
+f	str.replace	series@string	source=string@S;target=string@S;replacement=string@S;occurrence?=int@S
+f	str.lower	const@string	source=string@c
+f	str.lower	simple@string	source=string@s
+f	str.lower	series@string	source=string@S
+f	str.upper	const@string	source=string@c
+f	str.upper	simple@string	source=string@s
+f	str.upper	series@string	source=string@S
+f	str.startswith	const@bool	source=string@c;str=string@c
+f	str.startswith	simple@bool	source=string@s;str=string@s
+f	str.startswith	series@bool	source=string@S;str=string@S
+f	str.endswith	const@bool	source=string@c;str=string@c
+f	str.endswith	simple@bool	source=string@s;str=string@s
+f	str.endswith	series@bool	source=string@S;str=string@S
+f	str.match	simple@string	source=string@s;regex=string@s
+f	str.match	series@string	source=string@S;regex=string@S
+f	str.pos	const@int	source=string@c;str=string@c
+f	str.pos	simple@int	source=string@s;str=string@s
+f	str.pos	series@int	source=string@S;str=string@S
+f	str.split	array<string>	string=string@S;separator=string@S
+f	str.length	const@int	string=string@c
+f	str.length	simple@int	string=string@s
+f	str.length	series@int	string=string@S
+f	ta.percentile_nearest_rank	series@float	source=int@S,float@S;length=int@S;percentage=int@s,float@s
+f	ta.percentile_linear_interpolation	series@float	source=int@S,float@S;length=int@S;percentage=int@s,float@s
+f	ta.crossover	series@bool	source1=int@S,float@S;source2=int@S,float@S
+f	ta.crossunder	series@bool	source1=int@S,float@S;source2=int@S,float@S
+f	strategy	void	title=string@c;shorttitle?=string@c;overlay?=bool@c;format?=string@c;precision?=int@c;scale?=scale_type@c;pyramiding?=int@c;calc_on_order_fills?=bool@c;calc_on_every_tick?=bool@c;max_bars_back?=int@c;backtest_fill_limits_assumption?=int@c;default_qty_type?=string@c;default_qty_value?=int@c,float@c;initial_capital?=int@c,float@c;currency?=string@c;slippage?=int@c;commission_type?=string@c;commission_value?=int@c,float@c;process_orders_on_close?=bool@c;close_entries_rule?=string@c;margin_long?=int@c,float@c;margin_short?=int@c,float@c;explicit_plot_zorder?=bool@c;max_lines_count?=int@c;max_labels_count?=int@c;max_boxes_count?=int@c;calc_bars_count?=int@c;risk_free_rate?=int@c,float@c;use_bar_magnifier?=bool@c;fill_orders_on_standard_ohlc?=bool@c;max_polylines_count?=int@c;dynamic_requests?=bool@c;behind_chart?=bool@c;calc_on_every_history_tick?=bool@c
+f	strategy.entry	void	id=string@S;direction=strategy_direction@S;qty?=int@S,float@S;limit?=int@S,float@S;stop?=int@S,float@S;oca_name?=string@S;oca_type?=string@i;comment?=string@S;alert_message?=string@S;disable_alert?=bool@S
+f	strategy.order	void	id=string@S;direction=strategy_direction@S;qty?=int@S,float@S;limit?=int@S,float@S;stop?=int@S,float@S;oca_name?=string@S;oca_type?=string@i;comment?=string@S;alert_message?=string@S;disable_alert?=bool@S
+f	strategy.exit	void	id=string@S;from_entry?=string@S;qty?=int@S,float@S;qty_percent?=int@S,float@S;profit?=int@S,float@S;limit?=int@S,float@S;loss?=int@S,float@S;stop?=int@S,float@S;trail_price?=int@S,float@S;trail_points?=int@S,float@S;trail_offset?=int@S,float@S;oca_name?=string@S;comment?=string@S;comment_profit?=string@S;comment_loss?=string@S;comment_trailing?=string@S;alert_message?=string@S;alert_profit?=string@S;alert_loss?=string@S;alert_trailing?=string@S;disable_alert?=bool@S
+f	strategy.cancel	void	id=string@S
+f	strategy.cancel_all	void	
+f	ta.pivothigh	series@float	leftbars=int@S,float@S;rightbars=int@S,float@S
+f	ta.pivothigh	series@float	source=int@S,float@S;leftbars=int@S,float@S;rightbars=int@S,float@S
+f	ta.pivotlow	series@float	leftbars=int@S,float@S;rightbars=int@S,float@S
+f	ta.pivotlow	series@float	source=int@S,float@S;leftbars=int@S,float@S;rightbars=int@S,float@S
+f	strategy.close_all	void	comment?=string@S;alert_message?=string@S;immediately?=bool@S;disable_alert?=bool@S
+f	strategy.close	void	id=string@S;comment?=string@S;qty?=int@S,float@S;qty_percent?=int@S,float@S;alert_message?=string@S;immediately?=bool@S;disable_alert?=bool@S
+f	strategy.risk.max_position_size	void	contracts=int@s,float@s
+f	strategy.risk.max_intraday_loss	void	value=int@s,float@s;type=string@s;alert_message?=string@s
+f	strategy.risk.max_intraday_filled_orders	void	count=int@s;alert_message?=string@s
+f	strategy.risk.allow_entry_in	void	value=string@s
+f	strategy.risk.max_cons_loss_days	void	count=int@s;alert_message?=string@s
+f	strategy.risk.max_drawdown	void	value=int@s,float@s;type=string@s;alert_message?=string@s
+f	box.copy	series@box	id=box@S
+f	box.new	series@box	top_left=chart.point@-;bottom_right=chart.point@-;border_color?=color@S;border_width?=int@S;border_style?=string@S;extend?=string@S;xloc?=string@S;bgcolor?=color@S;text?=string@S;text_size?=int@S,string@S;text_color?=color@S;text_halign?=string@S;text_valign?=string@S;text_wrap?=string@S;text_font_family?=string@S;force_overlay?=bool@c;text_formatting?=text_format@S
+f	box.new	series@box	left=int@S;top=int@S,float@S;right=int@S;bottom=int@S,float@S;border_color?=color@S;border_width?=int@S;border_style?=string@S;extend?=string@S;xloc?=string@S;bgcolor?=color@S;text?=string@S;text_size?=int@S,string@S;text_color?=color@S;text_halign?=string@S;text_valign?=string@S;text_wrap?=string@S;text_font_family?=string@S;force_overlay?=bool@c;text_formatting?=text_format@S
+f	box.delete	void	id=box@S
+f	box.get_left	series@int	id=box@S
+f	box.get_right	series@int	id=box@S
+f	box.get_top	series@float	id=box@S
+f	box.get_bottom	series@float	id=box@S
+f	box.set_left	void	id=box@S;left=int@S
+f	box.set_lefttop	void	id=box@S;left=int@S;top=int@S,float@S
+f	box.set_right	void	id=box@S;right=int@S
+f	box.set_rightbottom	void	id=box@S;right=int@S;bottom=int@S,float@S
+f	box.set_top	void	id=box@S;top=int@S,float@S
+f	box.set_bottom	void	id=box@S;bottom=int@S,float@S
+f	box.set_border_color	void	id=box@S;color=color@S
+f	box.set_bgcolor	void	id=box@S;color=color@S
+f	box.set_border_width	void	id=box@S;width=int@S
+f	box.set_border_style	void	id=box@S;style=string@S
+f	box.set_extend	void	id=box@S;extend=string@S
+f	box.set_xloc	void	id=box@S;left=int@S;right=int@S;xloc=string@S
+f	box.set_text_font_family	void	id=box@S;text_font_family=string@S
+f	box.set_text_halign	void	id=box@S;text_halign=string@S
+f	box.set_text_valign	void	id=box@S;text_valign=string@S
+f	box.set_text_size	void	id=box@S;text_size=int@S,string@S
+f	box.set_text	void	id=box@S;text=string@S
+f	box.set_text_formatting	void	id=box@S;text_formatting=text_format@S
+f	box.set_text_color	void	id=box@S;text_color=color@S
+f	line.copy	series@line	id=line@S
+f	box.set_text_wrap	void	id=box@S;text_wrap=string@S
+f	line.new	series@line	x1=int@S;y1=int@S,float@S;x2=int@S;y2=int@S,float@S;xloc?=string@S;extend?=string@S;color?=color@S;style?=string@S;width?=int@S;force_overlay?=bool@c
+f	line.new	series@line	first_point=chart.point@-;second_point=chart.point@-;xloc?=string@S;extend?=string@S;color?=color@S;style?=string@S;width?=int@S;force_overlay?=bool@c
+f	line.set_x1	void	id=line@S;x=int@S
+f	line.set_y1	void	id=line@S;y=int@S,float@S
+f	line.set_xy1	void	id=line@S;x=int@S;y=int@S,float@S
+f	line.set_x2	void	id=line@S;x=int@S
+f	line.set_y2	void	id=line@S;y=int@S,float@S
+f	line.set_xy2	void	id=line@S;x=int@S;y=int@S,float@S
+f	line.set_xloc	void	id=line@S;x1=int@S;x2=int@S;xloc=string@S
+f	line.set_extend	void	id=line@S;extend=string@S
+f	line.set_color	void	id=line@S;color=color@S
+f	line.set_style	void	id=line@S;style=string@S
+f	line.set_width	void	id=line@S;width=int@S
+f	line.delete	void	id=line@S
+f	line.get_x1	series@int	id=line@S
+f	line.get_y1	series@float	id=line@S
+f	line.get_x2	series@int	id=line@S
+f	line.get_y2	series@float	id=line@S
+f	line.get_price	series@float	id=line@S;x=int@S
+f	label.copy	series@label	id=label@S
+f	linefill.new	series@linefill	line1=line@S;line2=line@S;color=color@S
+f	linefill.delete	void	id=linefill@S
+f	linefill.set_color	void	id=linefill@S;color=color@S
+f	linefill.get_line1	series@line	id=linefill@S
+f	linefill.get_line2	series@line	id=linefill@S
+f	array.new_linefill	array<linefill>	size?=int@S;initial_value?=linefill@S
+f	label.new	series@label	point=chart.point@-;text?=string@S;xloc?=string@S;yloc?=string@S;color?=color@S;style?=string@S;textcolor?=color@S;size?=int@S,string@S;textalign?=string@S;tooltip?=string@S;text_font_family?=string@S;force_overlay?=bool@c;text_formatting?=text_format@S
+f	label.new	series@label	x=int@S;y=int@S,float@S;text?=string@S;xloc?=string@S;yloc?=string@S;color?=color@S;style?=string@S;textcolor?=color@S;size?=int@S,string@S;textalign?=string@S;tooltip?=string@S;text_font_family?=string@S;force_overlay?=bool@c;text_formatting?=text_format@S
+f	label.set_x	void	id=label@S;x=int@S
+f	label.set_y	void	id=label@S;y=int@S,float@S
+f	label.set_xy	void	id=label@S;x=int@S;y=int@S,float@S
+f	label.set_xloc	void	id=label@S;x=int@S;xloc=string@S
+f	label.set_yloc	void	id=label@S;yloc=string@S
+f	label.set_text	void	id=label@S;text=string@S
+f	label.set_text_formatting	void	id=label@S;text_formatting=text_format@S
+f	label.set_text_font_family	void	id=label@S;text_font_family=string@S
+f	label.set_color	void	id=label@S;color=color@S
+f	label.set_style	void	id=label@S;style=string@S
+f	label.set_textcolor	void	id=label@S;textcolor=color@S
+f	label.set_size	void	id=label@S;size=int@S,string@S
+f	label.set_textalign	void	id=label@S;textalign=string@S
+f	label.set_tooltip	void	id=label@S;tooltip=string@S
+f	label.delete	void	id=label@S
+f	label.get_x	series@int	id=label@S
+f	label.get_y	series@float	id=label@S
+f	label.get_text	series@string	id=label@S
+f	max_bars_back	void	var=<any>@S;num=int@c
+f	array.new<type>	array<elem>	size?=int@S;initial_value?=<elem>@S
+f	array.new_float	array<float>	size?=int@S;initial_value?=int@S,float@S
+f	array.new_int	array<int>	size?=int@S;initial_value?=int@S
+f	array.new_color	array<color>	size?=int@S;initial_value?=color@S
+f	array.new_bool	array<bool>	size?=int@S;initial_value?=bool@S
+f	array.new_string	array<string>	size?=int@S;initial_value?=string@S
+f	array.new_line	array<line>	size?=int@S;initial_value?=line@S
+f	array.new_box	array<box>	size?=int@S;initial_value?=box@S
+f	array.new_table	array<table>	size?=int@S;initial_value?=table@S
+f	array.new_label	array<label>	size?=int@S;initial_value?=label@S
+f	array.copy	array<elem>	id=array<>@-
+f	array.slice	array<elem>	id=array<>@-;index_from?=int@S;index_to?=int@S
+f	array.size	series@int	id=array<>@-
+f	array.first	series@<elem>	id=array<>@-
+f	array.last	series@<elem>	id=array<>@-
+f	array.every	series@bool	id=array<bool>@-
+f	array.some	series@bool	id=array<bool>@-
+f	array.get	series@<elem>	id=array<>@-;index=int@S
+f	array.min	series@float	id=array<int>@-,array<float>@-;nth=int@S
+f	array.min	series@int	id=array<int>@-;nth=int@S
+f	array.max	series@float	id=array<int>@-,array<float>@-;nth=int@S
+f	array.max	series@int	id=array<int>@-;nth=int@S
+f	array.range	series@float	id=array<int>@-,array<float>@-
+f	array.range	series@int	id=array<int>@-
+f	array.sum	series@float	id=array<int>@-,array<float>@-
+f	array.sum	series@int	id=array<int>@-
+f	array.set	void	id=array<>@-;index=int@S;value=<elem>@S
+f	array.from	array<elem>	arg0,arg1,...=<any>@S
+f	array.from	array<int>	arg0,arg1,...=int@S
+f	array.from	array<float>	arg0,arg1,...=int@S,float@S
+f	array.from	array<bool>	arg0,arg1,...=bool@S
+f	array.from	array<string>	arg0,arg1,...=string@S
+f	array.from	array<label>	arg0,arg1,...=label@S
+f	array.from	array<line>	arg0,arg1,...=line@S
+f	array.from	array<color>	arg0,arg1,...=color@S
+f	array.from	array<elem>	arg0,arg1,...=enum@S
+f	array.from	array<box>	arg0,arg1,...=box@S
+f	array.from	array<table>	arg0,arg1,...=table@S
+f	array.from	array<linefill>	arg0,arg1,...=linefill@S
+f	array.fill	void	id=array<>@-;value=<elem>@S;index_from?=int@S;index_to?=int@S
+f	array.insert	void	id=array<>@-;index?=int@S;value=<elem>@S
+f	array.join	series@string	id=array<int>@-,array<float>@-,array<string>@-;separator?=string@S
+f	array.push	void	id=array<>@-;value=<elem>@S
+f	array.remove	series@<elem>	id=array<>@-;index=int@S
+f	array.pop	series@<elem>	id=array<>@-
+f	array.clear	void	id=array<>@-
+f	array.sort	void	id=array<int>@-,array<float>@-,array<string>@-;order?=sort_order@S
+f	array.sort	void	id=array<>@-;order?=sort_order@S;sort_field?=int@c,string@c
+f	array.sort_indices	array<int>	id=array<int>@-,array<float>@-,array<string>@-;order?=sort_order@S
+f	array.sort_indices	array<int>	id=array<>@-;order?=sort_order@S;sort_field?=int@c,string@c
+f	array.percentrank	series@float	id=array<int>@-,array<float>@-;index=int@S
+f	array.percentrank	series@int	id=array<int>@-;index=int@S
+f	array.percentile_nearest_rank	series@float	id=array<int>@-,array<float>@-;percentage=int@S,float@S
+f	array.percentile_nearest_rank	series@int	id=array<int>@-;percentage=int@S,float@S
+f	array.percentile_linear_interpolation	series@float	id=array<int>@-,array<float>@-;percentage=int@S,float@S
+f	array.percentile_linear_interpolation	series@int	id=array<int>@-;percentage=int@S,float@S
+f	array.abs	array<float>	id=array<int>@-,array<float>@-
+f	array.abs	array<int>	id=array<int>@-
+f	array.binary_search	series@int	id=array<int>@-,array<float>@-;val=int@S,float@S
+f	array.binary_search	series@int	id=array<>@-;val=int@S,float@S,string@S;sort_field?=int@c,string@c
+f	array.binary_search_leftmost	series@int	id=array<int>@-,array<float>@-;val=int@S,float@S
+f	array.binary_search_leftmost	series@int	id=array<>@-;val=int@S,float@S,string@S;sort_field?=int@c,string@c
+f	array.binary_search_rightmost	series@int	id=array<int>@-,array<float>@-;val=int@S,float@S
+f	array.binary_search_rightmost	series@int	id=array<>@-;val=int@S,float@S,string@S;sort_field?=int@c,string@c
+f	array.concat	array<elem>	id1=array<>@-;id2=array<>@-
+f	array.avg	series@float	id=array<int>@-,array<float>@-
+f	array.avg	series@int	id=array<int>@-
+f	array.stdev	series@float	id=array<int>@-,array<float>@-;biased?=bool@S
+f	array.stdev	series@int	id=array<int>@-;biased?=bool@S
+f	array.variance	series@float	id=array<int>@-,array<float>@-;biased?=bool@S
+f	array.variance	series@int	id=array<int>@-;biased?=bool@S
+f	array.covariance	series@float	id1=array<int>@-,array<float>@-;id2=array<int>@-,array<float>@-;biased?=bool@S
+f	array.mode	series@float	id=array<int>@-,array<float>@-
+f	array.mode	series@int	id=array<int>@-
+f	array.median	series@float	id=array<int>@-,array<float>@-
+f	array.median	series@int	id=array<int>@-
+f	array.standardize	array<float>	id=array<int>@-,array<float>@-
+f	array.standardize	array<int>	id=array<int>@-
+f	array.indexof	series@int	id=array<>@-;value=<elem>@S
+f	array.lastindexof	series@int	id=array<>@-;value=<elem>@S
+f	array.includes	series@bool	id=array<>@-;value=<elem>@S
+f	array.shift	series@<elem>	id=array<>@-
+f	array.unshift	void	id=array<>@-;value=<elem>@S
+f	array.reverse	void	id=array<>@-
+f	alert	void	message=string@S;freq?=string@i
+f	request.earnings	series@float	ticker=string@S;field?=string@S;gaps?=barmerge_gaps@s;lookahead?=barmerge_lookahead@s;ignore_invalid_symbol?=bool@i;currency?=string@S
+f	request.dividends	series@float	ticker=string@S;field?=string@S;gaps?=barmerge_gaps@s;lookahead?=barmerge_lookahead@s;ignore_invalid_symbol?=bool@i;currency?=string@S
+f	request.splits	series@float	ticker=string@S;field=string@S;gaps?=barmerge_gaps@s;lookahead?=barmerge_lookahead@s;ignore_invalid_symbol?=bool@i
+f	request.economic	series@float	country_code=string@S;field=string@S;gaps?=barmerge_gaps@s;ignore_invalid_symbol?=bool@i
+f	request.seed	series@<elem>	source=string@S;symbol=string@S;expression=<any>@S;ignore_invalid_symbol?=bool@i;calc_bars_count?=int@s
+f	table.new	series@table	position=string@S;columns=int@S;rows=int@S;bgcolor?=color@S;frame_color?=color@S;frame_width?=int@S;border_color?=color@S;border_width?=int@S;force_overlay?=bool@c
+f	table.delete	void	table_id=table@S
+f	table.set_position	void	table_id=table@S;position=string@S
+f	table.set_bgcolor	void	table_id=table@S;bgcolor?=color@S
+f	table.set_frame_color	void	table_id=table@S;frame_color?=color@S
+f	table.set_border_color	void	table_id=table@S;border_color?=color@S
+f	table.set_frame_width	void	table_id=table@S;frame_width?=int@S
+f	table.set_border_width	void	table_id=table@S;border_width?=int@S
+f	table.cell	void	table_id=table@S;column=int@S;row=int@S;text?=string@S;width?=int@S,float@S;height?=int@S,float@S;text_color?=color@S;text_halign?=string@S;text_valign?=string@S;text_size?=int@S,string@S;bgcolor?=color@S;tooltip?=string@S;text_font_family?=string@S;text_formatting?=text_format@S
+f	table.cell_set_text	void	table_id=table@S;column=int@S;row=int@S;text?=string@S
+f	table.cell_set_text_formatting	void	table_id=table@S;column=int@S;row=int@S;text_formatting=text_format@S
+f	table.cell_set_text_font_family	void	table_id=table@S;column=int@S;row=int@S;text_font_family=string@S
+f	table.cell_set_tooltip	void	table_id=table@S;column=int@S;row=int@S;tooltip?=string@S
+f	table.cell_set_width	void	table_id=table@S;column=int@S;row=int@S;width?=int@S,float@S
+f	table.cell_set_height	void	table_id=table@S;column=int@S;row=int@S;height?=int@S,float@S
+f	table.cell_set_text_color	void	table_id=table@S;column=int@S;row=int@S;text_color?=color@S
+f	table.cell_set_text_halign	void	table_id=table@S;column=int@S;row=int@S;text_halign?=string@S
+f	table.cell_set_text_valign	void	table_id=table@S;column=int@S;row=int@S;text_valign?=string@S
+f	table.cell_set_text_size	void	table_id=table@S;column=int@S;row=int@S;text_size?=int@S,string@S
+f	table.cell_set_bgcolor	void	table_id=table@S;column=int@S;row=int@S;bgcolor?=color@S
+f	table.clear	void	table_id=table@S;start_column=int@S;start_row=int@S;end_column?=int@S;end_row?=int@S
+f	matrix.new<type>	matrix<elem>	rows?=int@S;columns?=int@S;initial_value?=<elem>@S
+f	matrix.row	array<elem>	id=matrix<>@-;row=int@S
+f	matrix.col	array<elem>	id=matrix<>@-;column=int@S
+f	matrix.reshape	void	id=matrix<>@-;rows=int@S;columns=int@S
+f	matrix.get	<elem>	id=matrix<>@-;row=int@S;column=int@S
+f	matrix.set	void	id=matrix<>@-;row=int@S;column=int@S;value=<elem>@S
+f	matrix.add_row	void	id=matrix<>@-;row?=int@S;array_id=array<>@-
+f	matrix.add_col	void	id=matrix<>@-;column?=int@S;array_id=array<>@-
+f	matrix.remove_row	array<elem>	id=matrix<>@-;row?=int@S
+f	matrix.remove_col	array<elem>	id=matrix<>@-;column?=int@S
+f	matrix.fill	void	id=matrix<>@-;value=<elem>@S;from_row?=int@S;to_row?=int@S;from_column?=int@S;to_column?=int@S
+f	matrix.submatrix	matrix<elem>	id=matrix<>@-;from_row?=int@S;to_row?=int@S;from_column?=int@S;to_column?=int@S
+f	matrix.copy	matrix<elem>	id=matrix<>@-
+f	matrix.columns	series@int	id=matrix<>@-
+f	matrix.rows	series@int	id=matrix<>@-
+f	matrix.elements_count	series@int	id=matrix<>@-
+f	matrix.concat	matrix<elem>	id1=matrix<>@-;id2=matrix<>@-
+f	matrix.swap_rows	void	id=matrix<>@-;row1=int@S;row2=int@S
+f	matrix.swap_columns	void	id=matrix<>@-;column1=int@S;column2=int@S
+f	matrix.reverse	void	id=matrix<>@-
+f	matrix.sort	void	id=matrix<int>@-,matrix<float>@-,matrix<string>@-;column?=int@S;order?=sort_order@S
+f	matrix.sort	void	id=matrix<>@-;column?=int@S;order?=sort_order@S;sort_field?=int@c,string@c
+f	matrix.det	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.det	series@int	id=matrix<int>@-
+f	matrix.min	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.min	series@int	id=matrix<int>@-
+f	matrix.max	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.max	series@int	id=matrix<int>@-
+f	matrix.avg	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.avg	series@int	id=matrix<int>@-
+f	matrix.median	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.median	series@int	id=matrix<int>@-
+f	matrix.mode	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.mode	series@int	id=matrix<int>@-
+f	matrix.transpose	matrix<elem>	id=matrix<>@-
+f	matrix.sum	matrix<int>	id1=matrix<int>@-;id2=int@S,float@S,matrix<int>@-
+f	matrix.sum	matrix<float>	id1=matrix<int>@-,matrix<float>@-;id2=int@S,float@S,matrix<int>@-,matrix<float>@-
+f	matrix.diff	matrix<int>	id1=matrix<int>@-;id2=int@S,float@S,matrix<int>@-
+f	matrix.diff	matrix<float>	id1=matrix<int>@-,matrix<float>@-;id2=int@S,float@S,matrix<int>@-,matrix<float>@-
+f	matrix.mult	matrix<int>	id1=matrix<int>@-;id2=int@S,float@S,matrix<int>@-
+f	matrix.mult	matrix<float>	id1=matrix<int>@-,matrix<float>@-;id2=int@S,float@S,matrix<int>@-,matrix<float>@-
+f	matrix.mult	array<int>	id1=matrix<int>@-;id2=array<int>@-
+f	matrix.mult	array<float>	id1=matrix<int>@-,matrix<float>@-;id2=array<int>@-,array<float>@-
+f	matrix.pinv	matrix<float>	id=matrix<int>@-,matrix<float>@-
+f	matrix.pinv	matrix<int>	id=matrix<int>@-
+f	matrix.inv	matrix<float>	id=matrix<int>@-,matrix<float>@-
+f	matrix.inv	matrix<int>	id=matrix<int>@-
+f	matrix.rank	series@int	id=matrix<>@-
+f	matrix.trace	series@float	id=matrix<int>@-,matrix<float>@-
+f	matrix.trace	series@int	id=matrix<int>@-
+f	matrix.eigenvalues	array<float>	id=matrix<int>@-,matrix<float>@-
+f	matrix.eigenvalues	array<int>	id=matrix<int>@-
+f	matrix.eigenvectors	matrix<float>	id=matrix<int>@-,matrix<float>@-
+f	matrix.eigenvectors	matrix<int>	id=matrix<int>@-
+f	matrix.kron	matrix<float>	id1=matrix<int>@-,matrix<float>@-;id2=matrix<int>@-,matrix<float>@-
+f	matrix.kron	matrix<int>	id1=matrix<int>@-;id2=matrix<int>@-
+f	matrix.pow	matrix<float>	id=matrix<int>@-,matrix<float>@-;power=int@S
+f	matrix.pow	matrix<int>	id=matrix<int>@-;power=int@S
+f	matrix.is_zero	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_identity	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_binary	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_symmetric	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_antisymmetric	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_diagonal	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_antidiagonal	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_triangular	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_stochastic	series@bool	id=matrix<int>@-,matrix<float>@-
+f	matrix.is_square	series@bool	id=matrix<>@-
+f	table.merge_cells	void	table_id=table@S;start_column=int@S;start_row=int@S;end_column=int@S;end_row=int@S
+f	strategy.closedtrades.entry_price	series@float	trade_num=int@S
+f	strategy.closedtrades.entry_bar_index	series@int	trade_num=int@S
+f	strategy.closedtrades.entry_time	series@int	trade_num=int@S
+f	strategy.closedtrades.exit_price	series@float	trade_num=int@S
+f	strategy.closedtrades.exit_bar_index	series@int	trade_num=int@S
+f	strategy.closedtrades.exit_time	series@int	trade_num=int@S
+f	strategy.closedtrades.size	series@float	trade_num=int@S
+f	strategy.closedtrades.profit	series@float	trade_num=int@S
+f	strategy.closedtrades.commission	series@float	trade_num=int@S
+f	strategy.closedtrades.max_runup	series@float	trade_num=int@S
+f	strategy.closedtrades.max_drawdown	series@float	trade_num=int@S
+f	strategy.closedtrades.max_drawdown_percent	series@float	trade_num=int@S
+f	strategy.closedtrades.max_runup_percent	series@float	trade_num=int@S
+f	strategy.closedtrades.profit_percent	series@float	trade_num=int@S
+f	strategy.opentrades.max_drawdown_percent	series@float	trade_num=int@S
+f	strategy.opentrades.max_runup_percent	series@float	trade_num=int@S
+f	strategy.opentrades.profit_percent	series@float	trade_num=int@S
+f	strategy.closedtrades.entry_id	series@string	trade_num=int@S
+f	strategy.closedtrades.exit_id	series@string	trade_num=int@S
+f	strategy.opentrades.entry_comment	series@string	trade_num=int@S
+f	strategy.closedtrades.entry_comment	series@string	trade_num=int@S
+f	strategy.closedtrades.exit_comment	series@string	trade_num=int@S
+f	strategy.opentrades.entry_price	series@float	trade_num=int@S
+f	strategy.opentrades.entry_bar_index	series@int	trade_num=int@S
+f	strategy.opentrades.entry_time	series@int	trade_num=int@S
+f	strategy.opentrades.size	series@float	trade_num=int@S
+f	strategy.opentrades.profit	series@float	trade_num=int@S
+f	strategy.opentrades.commission	series@float	trade_num=int@S
+f	strategy.opentrades.max_runup	series@float	trade_num=int@S
+f	strategy.opentrades.max_drawdown	series@float	trade_num=int@S
+f	strategy.opentrades.entry_id	series@string	trade_num=int@S
+f	strategy.convert_to_account	series@float	value=int@S,float@S
+f	strategy.default_entry_qty	series@float	fill_price=int@S,float@S
+f	strategy.convert_to_symbol	series@float	value=int@S,float@S
+f	chart.point.from_index	chart.point	index=int@S;price=int@S,float@S
+f	chart.point.copy	chart.point	id=chart.point@-
+f	chart.point.from_time	chart.point	time=int@S;price=int@S,float@S
+f	chart.point.now	chart.point	price?=int@S,float@S
+f	chart.point.new	chart.point	time=int@S;index=int@S;price=int@S,float@S
+f	line.set_first_point	void	id=line@S;point=chart.point@-
+f	line.set_second_point	void	id=line@S;point=chart.point@-
+f	label.set_point	void	id=label@S;point=chart.point@-
+f	box.set_top_left_point	void	id=box@S;point=chart.point@-
+f	box.set_bottom_right_point	void	id=box@S;point=chart.point@-
+f	library	void	title=string@c;overlay?=bool@c;dynamic_requests?=bool@c
+f	runtime.error	void	message=string@S
+f	log.info	void	message=string@S
+f	log.info	void	formatString=string@S;arg0,arg1,...=int@S,float@S,bool@S,string@S,array<int>@-,array<float>@-,array<bool>@-,array<string>@-
+f	log.warning	void	message=string@S
+f	log.warning	void	formatString=string@S;arg0,arg1,...=int@S,float@S,bool@S,string@S,array<int>@-,array<float>@-,array<bool>@-,array<string>@-
+f	log.error	void	message=string@S
+f	log.error	void	formatString=string@S;arg0,arg1,...=int@S,float@S,bool@S,string@S,array<int>@-,array<float>@-,array<bool>@-,array<string>@-
+f	map.new<type,type>	map<key,value>	
+f	map.copy	map<key,value>	id=map<>@-
+f	map.size	series@int	id=map<>@-
+f	map.get	<value>	id=map<>@-;key=<mapitem>@S
+f	map.contains	series@bool	id=map<>@-;key=<mapitem>@S
+f	map.keys	array<elem>	id=map<>@-
+f	map.values	array<elem>	id=map<>@-
+f	map.put	<value>	id=map<>@-;key=<mapitem>@S;value=<mapitem>@S
+f	map.put_all	void	id=map<>@-;id2=map<>@-
+f	map.remove	<value>	id=map<>@-;key=<mapitem>@S
+f	map.clear	void	id=map<>@-
+f	polyline.new	series@polyline	points=array<chart.point>@-;curved?=bool@S;closed?=bool@S;xloc?=string@S;line_color?=color@S;fill_color?=color@S;line_style?=string@S;line_width?=int@S;force_overlay?=bool@c
+f	polyline.delete	void	id=polyline@S
+f	request.footprint	footprint	ticks_per_row=int@s;va_percent?=int@s,float@s;imbalance_percent?=int@s,float@s
+f	footprint.total_volume	series@float	id=footprint@-
+f	footprint.buy_volume	series@float	id=footprint@-
+f	footprint.sell_volume	series@float	id=footprint@-
+f	footprint.delta	series@float	id=footprint@-
+f	footprint.poc	volume_row	id=footprint@-
+f	footprint.vah	volume_row	id=footprint@-
+f	footprint.val	volume_row	id=footprint@-
+f	footprint.rows	array<volume_row>	id=footprint@-
+f	footprint.get_row_by_price	volume_row	id=footprint@-;price=int@S,float@S
+f	volume_row.up_price	series@float	id=volume_row@-
+f	volume_row.down_price	series@float	id=volume_row@-
+f	volume_row.total_volume	series@float	id=volume_row@-
+f	volume_row.buy_volume	series@float	id=volume_row@-
+f	volume_row.sell_volume	series@float	id=volume_row@-
+f	volume_row.delta	series@float	id=volume_row@-
+f	volume_row.has_buy_imbalance	series@bool	id=volume_row@-
+f	volume_row.has_sell_imbalance	series@bool	id=volume_row@-
+m	copy	box.copy	series@box
+m	delete	box.delete	series@box
+m	get_left	box.get_left	series@box
+m	get_right	box.get_right	series@box
+m	get_top	box.get_top	series@box
+m	get_bottom	box.get_bottom	series@box
+m	set_left	box.set_left	series@box
+m	set_lefttop	box.set_lefttop	series@box
+m	set_right	box.set_right	series@box
+m	set_rightbottom	box.set_rightbottom	series@box
+m	set_top	box.set_top	series@box
+m	set_bottom	box.set_bottom	series@box
+m	set_border_color	box.set_border_color	series@box
+m	set_bgcolor	box.set_bgcolor	series@box
+m	set_border_width	box.set_border_width	series@box
+m	set_border_style	box.set_border_style	series@box
+m	set_extend	box.set_extend	series@box
+m	set_xloc	box.set_xloc	series@box
+m	set_text_font_family	box.set_text_font_family	series@box
+m	set_text_halign	box.set_text_halign	series@box
+m	set_text_valign	box.set_text_valign	series@box
+m	set_text_size	box.set_text_size	series@box
+m	set_text	box.set_text	series@box
+m	set_text_formatting	box.set_text_formatting	series@box
+m	set_text_color	box.set_text_color	series@box
+m	copy	line.copy	series@line
+m	set_text_wrap	box.set_text_wrap	series@box
+m	set_x1	line.set_x1	series@line
+m	set_y1	line.set_y1	series@line
+m	set_xy1	line.set_xy1	series@line
+m	set_x2	line.set_x2	series@line
+m	set_y2	line.set_y2	series@line
+m	set_xy2	line.set_xy2	series@line
+m	set_xloc	line.set_xloc	series@line
+m	set_extend	line.set_extend	series@line
+m	set_color	line.set_color	series@line
+m	set_style	line.set_style	series@line
+m	set_width	line.set_width	series@line
+m	delete	line.delete	series@line
+m	get_x1	line.get_x1	series@line
+m	get_y1	line.get_y1	series@line
+m	get_x2	line.get_x2	series@line
+m	get_y2	line.get_y2	series@line
+m	get_price	line.get_price	series@line
+m	copy	label.copy	series@label
+m	delete	linefill.delete	series@linefill
+m	set_color	linefill.set_color	series@linefill
+m	get_line1	linefill.get_line1	series@linefill
+m	get_line2	linefill.get_line2	series@linefill
+m	set_x	label.set_x	series@label
+m	set_y	label.set_y	series@label
+m	set_xy	label.set_xy	series@label
+m	set_xloc	label.set_xloc	series@label
+m	set_yloc	label.set_yloc	series@label
+m	set_text	label.set_text	series@label
+m	set_text_formatting	label.set_text_formatting	series@label
+m	set_text_font_family	label.set_text_font_family	series@label
+m	set_color	label.set_color	series@label
+m	set_style	label.set_style	series@label
+m	set_textcolor	label.set_textcolor	series@label
+m	set_size	label.set_size	series@label
+m	set_textalign	label.set_textalign	series@label
+m	set_tooltip	label.set_tooltip	series@label
+m	delete	label.delete	series@label
+m	get_x	label.get_x	series@label
+m	get_y	label.get_y	series@label
+m	get_text	label.get_text	series@label
+m	copy	array.copy	array<>
+m	slice	array.slice	array<>
+m	size	array.size	array<>
+m	first	array.first	array<>
+m	last	array.last	array<>
+m	every	array.every	array<bool>
+m	some	array.some	array<bool>
+m	get	array.get	array<>
+m	min	array.min	array<float>,array<int>
+m	max	array.max	array<float>,array<int>
+m	range	array.range	array<float>,array<int>
+m	sum	array.sum	array<float>,array<int>
+m	set	array.set	array<>
+m	fill	array.fill	array<>
+m	insert	array.insert	array<>
+m	join	array.join	array<float>,array<int>,array<string>
+m	push	array.push	array<>
+m	remove	array.remove	array<>
+m	pop	array.pop	array<>
+m	clear	array.clear	array<>
+m	sort	array.sort	array<float>,array<int>,array<string>
+m	sort	array.sort	array<>
+m	sort_indices	array.sort_indices	array<float>,array<int>,array<string>
+m	sort_indices	array.sort_indices	array<>
+m	percentrank	array.percentrank	array<float>,array<int>
+m	percentile_nearest_rank	array.percentile_nearest_rank	array<float>,array<int>
+m	percentile_linear_interpolation	array.percentile_linear_interpolation	array<float>,array<int>
+m	abs	array.abs	array<float>,array<int>
+m	binary_search	array.binary_search	array<float>,array<int>
+m	binary_search	array.binary_search	array<>
+m	binary_search_leftmost	array.binary_search_leftmost	array<float>,array<int>
+m	binary_search_leftmost	array.binary_search_leftmost	array<>
+m	binary_search_rightmost	array.binary_search_rightmost	array<float>,array<int>
+m	binary_search_rightmost	array.binary_search_rightmost	array<>
+m	concat	array.concat	array<>
+m	avg	array.avg	array<float>,array<int>
+m	stdev	array.stdev	array<float>,array<int>
+m	variance	array.variance	array<float>,array<int>
+m	covariance	array.covariance	array<int>,array<float>
+m	mode	array.mode	array<float>,array<int>
+m	median	array.median	array<float>,array<int>
+m	standardize	array.standardize	array<float>,array<int>
+m	indexof	array.indexof	array<>
+m	lastindexof	array.lastindexof	array<>
+m	includes	array.includes	array<>
+m	shift	array.shift	array<>
+m	unshift	array.unshift	array<>
+m	reverse	array.reverse	array<>
+m	delete	table.delete	series@table
+m	set_position	table.set_position	series@table
+m	set_bgcolor	table.set_bgcolor	series@table
+m	set_frame_color	table.set_frame_color	series@table
+m	set_border_color	table.set_border_color	series@table
+m	set_frame_width	table.set_frame_width	series@table
+m	set_border_width	table.set_border_width	series@table
+m	cell	table.cell	series@table
+m	cell_set_text	table.cell_set_text	series@table
+m	cell_set_text_formatting	table.cell_set_text_formatting	series@table
+m	cell_set_text_font_family	table.cell_set_text_font_family	series@table
+m	cell_set_tooltip	table.cell_set_tooltip	series@table
+m	cell_set_width	table.cell_set_width	series@table
+m	cell_set_height	table.cell_set_height	series@table
+m	cell_set_text_color	table.cell_set_text_color	series@table
+m	cell_set_text_halign	table.cell_set_text_halign	series@table
+m	cell_set_text_valign	table.cell_set_text_valign	series@table
+m	cell_set_text_size	table.cell_set_text_size	series@table
+m	cell_set_bgcolor	table.cell_set_bgcolor	series@table
+m	clear	table.clear	series@table
+m	row	matrix.row	matrix<>
+m	col	matrix.col	matrix<>
+m	reshape	matrix.reshape	matrix<>
+m	get	matrix.get	matrix<>
+m	set	matrix.set	matrix<>
+m	add_row	matrix.add_row	matrix<>
+m	add_col	matrix.add_col	matrix<>
+m	remove_row	matrix.remove_row	matrix<>
+m	remove_col	matrix.remove_col	matrix<>
+m	fill	matrix.fill	matrix<>
+m	submatrix	matrix.submatrix	matrix<>
+m	copy	matrix.copy	matrix<>
+m	columns	matrix.columns	matrix<>
+m	rows	matrix.rows	matrix<>
+m	elements_count	matrix.elements_count	matrix<>
+m	concat	matrix.concat	matrix<>
+m	swap_rows	matrix.swap_rows	matrix<>
+m	swap_columns	matrix.swap_columns	matrix<>
+m	reverse	matrix.reverse	matrix<>
+m	sort	matrix.sort	matrix<int>,matrix<float>,matrix<string>
+m	sort	matrix.sort	matrix<>
+m	det	matrix.det	matrix<float>,matrix<int>
+m	min	matrix.min	matrix<float>,matrix<int>
+m	max	matrix.max	matrix<float>,matrix<int>
+m	avg	matrix.avg	matrix<float>,matrix<int>
+m	median	matrix.median	matrix<float>,matrix<int>
+m	mode	matrix.mode	matrix<float>,matrix<int>
+m	transpose	matrix.transpose	matrix<>
+m	sum	matrix.sum	matrix<int>,matrix<float>
+m	diff	matrix.diff	matrix<int>,matrix<float>
+m	mult	matrix.mult	matrix<int>,matrix<float>
+m	pinv	matrix.pinv	matrix<float>,matrix<int>
+m	inv	matrix.inv	matrix<float>,matrix<int>
+m	rank	matrix.rank	matrix<>
+m	trace	matrix.trace	matrix<float>,matrix<int>
+m	eigenvalues	matrix.eigenvalues	matrix<float>,matrix<int>
+m	eigenvectors	matrix.eigenvectors	matrix<float>,matrix<int>
+m	kron	matrix.kron	matrix<float>,matrix<int>
+m	pow	matrix.pow	matrix<float>,matrix<int>
+m	is_zero	matrix.is_zero	matrix<float>,matrix<int>
+m	is_identity	matrix.is_identity	matrix<float>,matrix<int>
+m	is_binary	matrix.is_binary	matrix<float>,matrix<int>
+m	is_symmetric	matrix.is_symmetric	matrix<float>,matrix<int>
+m	is_antisymmetric	matrix.is_antisymmetric	matrix<float>,matrix<int>
+m	is_diagonal	matrix.is_diagonal	matrix<float>,matrix<int>
+m	is_antidiagonal	matrix.is_antidiagonal	matrix<float>,matrix<int>
+m	is_triangular	matrix.is_triangular	matrix<float>,matrix<int>
+m	is_stochastic	matrix.is_stochastic	matrix<float>,matrix<int>
+m	is_square	matrix.is_square	matrix<>
+m	merge_cells	table.merge_cells	series@table
+m	copy	chart.point.copy	chart.point
+m	set_first_point	line.set_first_point	series@line
+m	set_second_point	line.set_second_point	series@line
+m	set_point	label.set_point	series@label
+m	set_top_left_point	box.set_top_left_point	series@box
+m	set_bottom_right_point	box.set_bottom_right_point	series@box
+m	copy	map.copy	map<>
+m	size	map.size	map<>
+m	get	map.get	map<>
+m	contains	map.contains	map<>
+m	keys	map.keys	map<>
+m	values	map.values	map<>
+m	put	map.put	map<>
+m	put_all	map.put_all	map<>
+m	remove	map.remove	map<>
+m	clear	map.clear	map<>
+m	delete	polyline.delete	series@polyline
+m	total_volume	footprint.total_volume	footprint
+m	buy_volume	footprint.buy_volume	footprint
+m	sell_volume	footprint.sell_volume	footprint
+m	delta	footprint.delta	footprint
+m	poc	footprint.poc	footprint
+m	vah	footprint.vah	footprint
+m	val	footprint.val	footprint
+m	rows	footprint.rows	footprint
+m	get_row_by_price	footprint.get_row_by_price	footprint
+m	up_price	volume_row.up_price	volume_row
+m	down_price	volume_row.down_price	volume_row
+m	total_volume	volume_row.total_volume	volume_row
+m	buy_volume	volume_row.buy_volume	volume_row
+m	sell_volume	volume_row.sell_volume	volume_row
+m	delta	volume_row.delta	volume_row
+m	has_buy_imbalance	volume_row.has_buy_imbalance	volume_row
+m	has_sell_imbalance	volume_row.has_sell_imbalance	volume_row
+v	session.isfirstbar	series@bool
+v	session.islastbar	series@bool
+v	session.isfirstbar_regular	series@bool
+v	session.islastbar_regular	series@bool
+v	bar_index	series@int
+v	last_bar_index	series@int
+v	last_bar_time	series@int
+v	na	simple@na
+v	volume	series@float
+v	open	series@float
+v	high	series@float
+v	low	series@float
+v	close	series@float
+v	hl2	series@float
+v	hlc3	series@float
+v	hlcc4	series@float
+v	ohlc4	series@float
+v	ask	series@float
+v	bid	series@float
+v	aggressor_side	series@int
+v	ta.vwap	series@float
+v	ta.accdist	series@float
+v	ta.tr	series@float
+v	ta.iii	series@float
+v	ta.wvad	series@float
+v	ta.wad	series@float
+v	ta.obv	series@float
+v	ta.pvt	series@float
+v	ta.nvi	series@float
+v	ta.pvi	series@float
+v	syminfo.ticker	simple@string
+v	syminfo.mincontract	simple@float
+v	syminfo.current_contract	simple@string
+v	syminfo.isin	simple@string
+v	syminfo.tickerid	simple@string
+v	syminfo.main_tickerid	simple@string
+v	syminfo.expiration_date	simple@int
+v	syminfo.minmove	simple@int
+v	syminfo.pricescale	simple@int
+v	timeframe.period	simple@string
+v	timeframe.main_period	simple@string
+v	syminfo.root	simple@string
+v	syminfo.prefix	simple@string
+v	syminfo.mintick	simple@float
+v	syminfo.pointvalue	simple@float
+v	syminfo.session	simple@string
+v	syminfo.timezone	simple@string
+v	syminfo.description	simple@string
+v	syminfo.currency	simple@string
+v	syminfo.basecurrency	simple@string
+v	syminfo.type	simple@string
+v	syminfo.sector	simple@string
+v	syminfo.industry	simple@string
+v	syminfo.country	simple@string
+v	syminfo.volumetype	simple@string
+v	syminfo.employees	simple@int
+v	syminfo.shareholders	simple@int
+v	syminfo.shares_outstanding_float	simple@float
+v	syminfo.shares_outstanding_total	simple@int
+v	syminfo.target_price_average	series@float
+v	syminfo.target_price_date	series@int
+v	syminfo.target_price_estimates	series@float
+v	syminfo.target_price_high	series@float
+v	syminfo.target_price_low	series@float
+v	syminfo.target_price_median	series@float
+v	syminfo.recommendations_buy	series@int
+v	syminfo.recommendations_buy_strong	series@int
+v	syminfo.recommendations_date	series@int
+v	syminfo.recommendations_hold	series@int
+v	syminfo.recommendations_total	series@int
+v	syminfo.recommendations_sell	series@int
+v	syminfo.recommendations_sell_strong	series@int
+v	timeframe.multiplier	simple@int
+v	timeframe.isdwm	simple@bool
+v	timeframe.isintraday	simple@bool
+v	timeframe.isdaily	simple@bool
+v	timeframe.isweekly	simple@bool
+v	timeframe.ismonthly	simple@bool
+v	timeframe.isminutes	simple@bool
+v	timeframe.isseconds	simple@bool
+v	timeframe.isticks	simple@bool
+v	timenow	series@int
+v	time	series@int
+v	time_close	series@int
+v	time_tradingday	series@int
+v	year	series@int
+v	month	series@int
+v	weekofyear	series@int
+v	dayofmonth	series@int
+v	dayofweek	series@int
+v	hour	series@int
+v	minute	series@int
+v	second	series@int
+v	strategy.position_size	series@float
+v	strategy.position_avg_price	series@float
+v	strategy.openprofit	series@float
+v	strategy.netprofit	series@float
+v	strategy.equity	series@float
+v	strategy.position_entry_name	series@string
+v	strategy.grossprofit	series@float
+v	strategy.grossloss	series@float
+v	strategy.max_drawdown	series@float
+v	strategy.max_runup	series@float
+v	strategy.grossloss_percent	series@float
+v	strategy.max_runup_percent	series@float
+v	strategy.netprofit_percent	series@float
+v	strategy.openprofit_percent	series@float
+v	strategy.grossprofit_percent	series@float
+v	strategy.max_drawdown_percent	series@float
+v	strategy.avg_trade	series@float
+v	strategy.avg_trade_percent	series@float
+v	strategy.avg_winning_trade	series@float
+v	strategy.avg_winning_trade_percent	series@float
+v	strategy.avg_losing_trade	series@float
+v	strategy.avg_losing_trade_percent	series@float
+v	strategy.max_contracts_held_all	series@float
+v	strategy.max_contracts_held_long	series@float
+v	strategy.max_contracts_held_short	series@float
+v	strategy.opentrades	series@int
+v	strategy.opentrades.capital_held	series@float
+v	strategy.closedtrades	series@int
+v	strategy.wintrades	series@int
+v	strategy.closedtrades.first_index	series@int
+v	strategy.losstrades	series@int
+v	strategy.eventrades	series@int
+v	strategy.initial_capital	series@float
+v	strategy.account_currency	simple@string
+v	strategy.margin_liquidation_price	series@float
+v	barstate.isfirst	series@bool
+v	barstate.islast	series@bool
+v	barstate.ishistory	series@bool
+v	barstate.isrealtime	series@bool
+v	barstate.isnew	series@bool
+v	barstate.isconfirmed	series@bool
+v	barstate.islastconfirmedhistory	series@bool
+v	session.ismarket	series@bool
+v	session.ispremarket	series@bool
+v	session.ispostmarket	series@bool
+v	label.all	array<label>
+v	line.all	array<line>
+v	linefill.all	array<linefill>
+v	box.all	array<box>
+v	table.all	array<table>
+v	chart.bg_color	input@color
+v	chart.fg_color	input@color
+v	chart.left_visible_bar_time	input@int
+v	chart.right_visible_bar_time	input@int
+v	chart.is_heikinashi	simple@bool
+v	chart.is_renko	simple@bool
+v	chart.is_linebreak	simple@bool
+v	chart.is_kagi	simple@bool
+v	chart.is_pnf	simple@bool
+v	chart.is_range	simple@bool
+v	chart.is_standard	simple@bool
+v	runtime.calculation.mode	simple@string
+v	earnings.future_time	series@int
+v	earnings.future_period_end_time	series@int
+v	earnings.future_eps	series@float
+v	earnings.future_revenue	series@float
+v	polyline.all	array<polyline>
+v	dividends.future_amount	series@float
+v	dividends.future_ex_date	series@int
+v	dividends.future_pay_date	series@int
+k	math.pi	const@float
+k	math.phi	const@float
+k	math.rphi	const@float
+k	math.e	const@float
+k	session.regular	const@string
+k	session.extended	const@string
+k	adjustment.none	const@string
+k	adjustment.splits	const@string
+k	adjustment.dividends	const@string
+k	hline.style_solid	const@hline_style
+k	hline.style_dotted	const@hline_style
+k	hline.style_dashed	const@hline_style
+k	position.top_left	const@string
+k	position.top_center	const@string
+k	position.top_right	const@string
+k	position.middle_left	const@string
+k	position.middle_center	const@string
+k	position.middle_right	const@string
+k	position.bottom_left	const@string
+k	position.bottom_center	const@string
+k	position.bottom_right	const@string
+k	size.auto	const@string
+k	size.tiny	const@string
+k	size.small	const@string
+k	size.normal	const@string
+k	size.large	const@string
+k	size.huge	const@string
+k	plot.style_line	const@plot_style
+k	plot.style_linebr	const@plot_style
+k	plot.style_stepline	const@plot_style
+k	plot.style_stepline_diamond	const@plot_style
+k	plot.style_histogram	const@plot_style
+k	plot.style_cross	const@plot_style
+k	plot.style_area	const@plot_style
+k	plot.style_areabr	const@plot_style
+k	plot.style_columns	const@plot_style
+k	plot.style_circles	const@plot_style
+k	plot.style_steplinebr	const@plot_style
+k	plot.linestyle_solid	const@plot_line_style
+k	plot.linestyle_dashed	const@plot_line_style
+k	plot.linestyle_dotted	const@plot_line_style
+k	format.inherit	const@string
+k	format.price	const@string
+k	format.volume	const@string
+k	format.percent	const@string
+k	format.mintick	const@string
+k	dayofweek.sunday	const@int
+k	dayofweek.monday	const@int
+k	dayofweek.tuesday	const@int
+k	dayofweek.wednesday	const@int
+k	dayofweek.thursday	const@int
+k	dayofweek.friday	const@int
+k	dayofweek.saturday	const@int
+k	aggressor.buy	const@int
+k	aggressor.sell	const@int
+k	shape.xcross	const@string
+k	shape.cross	const@string
+k	shape.circle	const@string
+k	shape.triangleup	const@string
+k	shape.triangledown	const@string
+k	shape.flag	const@string
+k	shape.arrowup	const@string
+k	shape.arrowdown	const@string
+k	shape.labelup	const@string
+k	shape.labeldown	const@string
+k	shape.square	const@string
+k	shape.diamond	const@string
+k	location.abovebar	const@string
+k	location.belowbar	const@string
+k	location.top	const@string
+k	location.bottom	const@string
+k	location.absolute	const@string
+k	scale.right	const@scale_type
+k	scale.left	const@scale_type
+k	scale.none	const@scale_type
+k	strategy.oca.none	const@string
+k	strategy.oca.cancel	const@string
+k	strategy.oca.reduce	const@string
+k	strategy.commission.percent	const@string
+k	strategy.commission.cash_per_contract	const@string
+k	strategy.commission.cash_per_order	const@string
+k	strategy.fixed	const@string
+k	strategy.cash	const@string
+k	strategy.percent_of_equity	const@string
+k	strategy.direction.all	const@string
+k	strategy.direction.long	const@string
+k	strategy.direction.short	const@string
+k	currency.NONE	const@string
+k	currency.USD	const@string
+k	currency.EUR	const@string
+k	currency.AUD	const@string
+k	currency.GBP	const@string
+k	currency.NZD	const@string
+k	currency.CAD	const@string
+k	currency.CHF	const@string
+k	currency.HKD	const@string
+k	currency.JPY	const@string
+k	currency.NOK	const@string
+k	currency.SEK	const@string
+k	currency.SGD	const@string
+k	currency.TRY	const@string
+k	currency.ZAR	const@string
+k	currency.RUB	const@string
+k	currency.BTC	const@string
+k	currency.ETH	const@string
+k	currency.MYR	const@string
+k	currency.KRW	const@string
+k	currency.USDT	const@string
+k	currency.INR	const@string
+k	currency.PLN	const@string
+k	currency.PKR	const@string
+k	currency.EGP	const@string
+k	currency.AED	const@string
+k	currency.COP	const@string
+k	currency.MXN	const@string
+k	currency.CLP	const@string
+k	currency.BRL	const@string
+k	currency.ARS	const@string
+k	currency.PEN	const@string
+k	currency.IDR	const@string
+k	currency.SAR	const@string
+k	currency.BDT	const@string
+k	currency.BHD	const@string
+k	currency.CNY	const@string
+k	currency.CZK	const@string
+k	currency.DKK	const@string
+k	currency.HUF	const@string
+k	currency.ILS	const@string
+k	currency.ISK	const@string
+k	currency.KES	const@string
+k	currency.KWD	const@string
+k	currency.LKR	const@string
+k	currency.MAD	const@string
+k	currency.NGN	const@string
+k	currency.PHP	const@string
+k	currency.QAR	const@string
+k	currency.RON	const@string
+k	currency.RSD	const@string
+k	currency.THB	const@string
+k	currency.TND	const@string
+k	currency.TWD	const@string
+k	currency.VES	const@string
+k	currency.VND	const@string
+k	barmerge.lookahead_off	const@barmerge_lookahead
+k	barmerge.lookahead_on	const@barmerge_lookahead
+k	barmerge.gaps_off	const@barmerge_gaps
+k	barmerge.gaps_on	const@barmerge_gaps
+k	xloc.bar_index	const@string
+k	xloc.bar_time	const@string
+k	yloc.price	const@string
+k	yloc.abovebar	const@string
+k	yloc.belowbar	const@string
+k	extend.none	const@string
+k	extend.left	const@string
+k	extend.right	const@string
+k	extend.both	const@string
+k	label.style_none	const@string
+k	label.style_xcross	const@string
+k	label.style_cross	const@string
+k	label.style_triangleup	const@string
+k	label.style_triangledown	const@string
+k	label.style_flag	const@string
+k	label.style_circle	const@string
+k	label.style_arrowup	const@string
+k	label.style_arrowdown	const@string
+k	label.style_label_up	const@string
+k	label.style_label_down	const@string
+k	label.style_label_left	const@string
+k	label.style_label_right	const@string
+k	label.style_label_lower_left	const@string
+k	label.style_label_lower_right	const@string
+k	label.style_label_upper_left	const@string
+k	label.style_label_upper_right	const@string
+k	label.style_label_center	const@string
+k	label.style_square	const@string
+k	label.style_diamond	const@string
+k	label.style_text_outline	const@string
+k	display.none	const@plot_simple_display
+k	display.pane	const@plot_display
+k	display.data_window	const@plot_display
+k	display.price_scale	const@plot_display
+k	display.status_line	const@plot_display
+k	display.pine_screener	const@plot_display
+k	display.all	const@plot_simple_display
+k	text.format_none	const@text_format
+k	text.format_bold	const@text_format
+k	text.format_italic	const@text_format
+k	line.style_solid	const@string
+k	line.style_dotted	const@string
+k	line.style_dashed	const@string
+k	line.style_arrow_left	const@string
+k	line.style_arrow_right	const@string
+k	line.style_arrow_both	const@string
+k	text.align_center	const@string
+k	text.align_left	const@string
+k	text.align_right	const@string
+k	text.align_top	const@string
+k	text.align_bottom	const@string
+k	font.family_default	const@string
+k	font.family_monospace	const@string
+k	text.wrap_auto	const@string
+k	text.wrap_none	const@string
+k	order.ascending	const@sort_order
+k	order.descending	const@sort_order
+k	alert.freq_all	const@string
+k	alert.freq_once_per_bar	const@string
+k	alert.freq_once_per_bar_close	const@string
+k	runtime.calculation.mode.chart	const@string
+k	runtime.calculation.mode.alert	const@string
+k	earnings.actual	const@string
+k	earnings.estimate	const@string
+k	earnings.standardized	const@string
+k	dividends.net	const@string
+k	dividends.gross	const@string
+k	splits.denominator	const@string
+k	splits.numerator	const@string
+k	true	const@string
+k	false	const@string
+k	strategy.long	const@strategy_direction
+k	strategy.short	const@strategy_direction
+k	settlement_as_close.inherit	const@settlement
+k	settlement_as_close.on	const@settlement
+k	settlement_as_close.off	const@settlement
+k	backadjustment.inherit	const@backadjustment
+k	backadjustment.on	const@backadjustment
+k	backadjustment.off	const@backadjustment
+k	color.black	const@color
+k	color.silver	const@color
+k	color.gray	const@color
+k	color.white	const@color
+k	color.maroon	const@color
+k	color.red	const@color
+k	color.purple	const@color
+k	color.fuchsia	const@color
+k	color.green	const@color
+k	color.lime	const@color
+k	color.olive	const@color
+k	color.yellow	const@color
+k	color.navy	const@color
+k	color.blue	const@color
+k	color.teal	const@color
+k	color.aqua	const@color
+k	color.orange	const@color
