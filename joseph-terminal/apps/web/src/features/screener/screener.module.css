@@ -183,7 +183,6 @@
 }
 
 .results {
-  max-height: 420px;
   overflow: auto;
 }
 

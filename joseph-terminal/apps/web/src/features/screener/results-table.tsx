@@ -26,6 +26,9 @@ const OVERSCAN = 8;
 /** Viewport height assumed before the browser lays the table out. */
 const FALLBACK_HEIGHT = 420;
 
+/** Tallest the table's viewport grows, in pixels. */
+const MAX_HEIGHT = 420;
+
 /** One shown column. */
 export interface ResultColumn {
   /** Column id. */
@@ -97,6 +100,9 @@ export function ResultsTable({
     <div
       className={styles.results}
       data-testid="screener-results"
+      // A scroll box in the panel's grid would shrink to nothing without a
+      // definite height: header and rows up to the maximum.
+      style={{height: Math.min(MAX_HEIGHT, (rows.length + 1) * ROW_HEIGHT + 4)}}
       onScroll={e => {
         setScrollTop(e.currentTarget.scrollTop);
         setHeight(e.currentTarget.clientHeight);
