@@ -1869,10 +1869,11 @@ kbd {
 
 .instrument-option__star {
   align-self: center;
+  cursor: pointer;
   grid-area: star;
 }
 
-.instrument-option__star[aria-pressed='true'] {
+.instrument-option__star[data-starred='true'] {
   color: var(--sodium);
 }
 

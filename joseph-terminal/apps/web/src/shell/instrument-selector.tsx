@@ -487,11 +487,14 @@ function InstrumentOption({
         ) : null}
       </span>
       {starred !== null && (
-        <button
-          type="button"
+        // An option holds no control of its own (a listbox row is one
+        // target): the star is for the pointer, Shift+Enter for the
+        // keyboard, and the option announces whether it is starred.
+        <span
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm instrument-option__star"
-          aria-pressed={starred}
-          aria-label={
+          aria-hidden="true"
+          data-starred={starred}
+          title={
             starred
               ? `Remove ${item.display_symbol} from the watchlist`
               : `Add ${item.display_symbol} to the watchlist`
@@ -508,8 +511,9 @@ function InstrumentOption({
             aria-hidden="true"
             fill={starred ? 'currentColor' : 'none'}
           />
-        </button>
+        </span>
       )}
+      {starred && <span className="sr-only">, in the watchlist</span>}
       {names.length > 0 && (
         <span className="instrument-option__name">{names}</span>
       )}

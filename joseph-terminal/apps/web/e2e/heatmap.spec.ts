@@ -164,7 +164,7 @@ test('DEMO crypto heatmap opens a chart and offers the watchlist', async ({
   const menu = heatmap.getByRole('menu', {name: 'BTC actions'});
   await menu.getByRole('menuitem', {name: 'Add to watchlist'}).click();
   await expect(
-    page.getByText(/already in the watchlist|added to the watchlist/)
+    page.getByText(/is already in Watchlist|added to Watchlist/)
   ).toBeVisible();
   await btc.click();
   const tabs = page.getByRole('tablist', {name: 'Chart tabs'});

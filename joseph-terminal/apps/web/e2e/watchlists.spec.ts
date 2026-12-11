@@ -47,9 +47,9 @@ async function star(
   await page.getByTestId('instrument-selector').click();
   await page.getByRole('textbox', {name: 'Search instruments'}).fill(query);
   const button = page.getByTestId(`instrument-star-${instrumentId}`);
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(button).toHaveAttribute('data-starred', 'false');
   await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toHaveAttribute('data-starred', 'true');
   await page.keyboard.press('Escape');
 }
 

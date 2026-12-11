@@ -194,7 +194,7 @@ describe('symbol search box', () => {
     const star = await within(listbox).findByTestId(
       'instrument-star-mock:stock:ACME'
     );
-    expect(star).toHaveAttribute('aria-pressed', 'false');
+    expect(star).toHaveAttribute('data-starred', 'false');
     fireEvent.click(star);
     await waitFor(
       () =>
@@ -203,7 +203,7 @@ describe('symbol search box', () => {
         )
     );
     await waitFor(
-      () => void expect(star).toHaveAttribute('aria-pressed', 'true')
+      () => void expect(star).toHaveAttribute('data-starred', 'true')
     );
     fireEvent.keyDown(screen.getByLabelText('Search instruments'), {
       key: 'Enter',
