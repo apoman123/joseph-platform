@@ -327,7 +327,7 @@ describe('schema v1 migration', () => {
       ])
     );
     const [template] = new TemplateRepository(storage).list();
-    expect(template?.schema_version).toBe(2);
+    expect(template?.schema_version).toBe(3);
     expect(
       template?.presentation.studies.map(study => study.script_id)
     ).toEqual(['builtin:rsi']);

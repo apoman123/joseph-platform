@@ -29,6 +29,7 @@ import {
   instrumentCalendarId,
   isExchangeCalendar,
   parseInstrumentId,
+  stepDecimals as decimalsOf,
   type Candle,
   type ChartState,
   type FeedMode,
@@ -42,6 +43,7 @@ import {
   chooseReplayStart,
   formatCountdown,
   nextReplaySpeed,
+  resolveChartSettings,
   replayAsOfMs,
   replayAtEnd,
   replayVisibleBars,
@@ -49,6 +51,7 @@ import {
   timeframeTitle,
   type ReplayState,
 } from '@joseph/terminal-shell';
+import {POSITIONS_LAYER_ID, ORDERS_LAYER_ID} from '@joseph/chart-trading';
 import {X} from 'lucide-react';
 import {
   DrawingController,
@@ -85,6 +88,7 @@ import {studyName, useStudyCatalog} from './study-catalog';
 import {DrawingStyleBar} from './drawing-style-bar';
 import {drawingSessionOptions} from './drawing-session';
 import {
+  barChangeText,
   displayTickSize,
   formatAge,
   formatInstrumentPrice,
@@ -93,7 +97,7 @@ import {
 } from './format';
 import {chartFeedState} from './feed-status';
 import {MarketStatusBadge, useBarCalendar} from './market-status';
-import {isRateInstrument, venueAccess} from './markets';
+import {isRateInstrument, marketGroupOf, venueAccess} from './markets';
 import {useVenueCapabilities} from './venue-capabilities';
 import {ProvenanceBadge, ProvenanceRibbon} from './provenance';
 import {useStore} from './react-bindings';
@@ -101,6 +105,16 @@ import {ReplayBar} from './replay-bar';
 import {seriesCache, seriesKey} from './series-cache';
 import {useStrategyPreview} from './strategy-preview';
 import {useExecutionMarks} from './execution-marks-layer';
+import {
+  appearanceFor,
+  largeNumberStyle,
+  resolveTimeZone,
+} from './chart-appearance';
+import {ScaleButtons} from './price-scale-menu';
+import {useScaleLabels} from './scale-labels';
+
+/** Workspace panel key holding the saved pane shares of each chart. */
+export const PANE_SHARES_PANEL_KEY = 'shell.pane-shares';
 
 /** Bars requested on load. */
 const HISTORY_BARS = 500;
@@ -143,6 +157,8 @@ export interface PaneMenu {
   price: number | null;
   /** Time under the pointer (UTC ms), or null when the chart cannot map it. */
   timeMs: number | null;
+  /** Menu of the chart area, or of its price scale (pointer over it). */
+  kind?: 'chart' | 'scale';
 }
 
 /**
@@ -217,6 +233,14 @@ export function ChartPane({
   chartRef.current = chart;
   const workspace = useStore(runtime.workspace);
   const theme = useStore(runtime.theme);
+  const largeNumbers = useStore(runtime.largeNumbers);
+  // Settings with every value resolved; re-read only when they change.
+  const settingsKey = JSON.stringify(chart.settings ?? null);
+  const settings = useMemo(
+    () => resolveChartSettings(chart.settings),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `settingsKey` stands for `chart.settings`
+    [settingsKey]
+  );
   const dataWindow = useStore(runtime.dataWindow);
   const replayStates = useStore(runtime.replay);
   const {
@@ -298,7 +322,38 @@ export function ChartPane({
     };
   }, [instrumentId, runtime]);
 
+  // Look and price-scale behaviour from the chart settings and theme.
+  const watermark = `${instrument?.display_symbol ?? parseInstrumentId(instrumentId).venueMarketId}, ${timeframe}`;
+  useEffect(() => {
+    if (!port) return;
+    port.setAppearance(
+      appearanceFor(
+        chartRef.current.settings,
+        themeFromCss(cssVar),
+        theme,
+        watermark
+      )
+    );
+  }, [port, settingsKey, theme, watermark]);
+  // Pane heights the user dragged, saved per chart.
+  const paneShares = (
+    workspace.panels as Record<string, unknown> | undefined
+  )?.[PANE_SHARES_PANEL_KEY] as Record<string, unknown> | undefined;
+  const savedShares = paneShares?.[chartId];
+  const sharesKey = JSON.stringify(savedShares ?? null);
+  useEffect(() => {
+    if (!port) return;
+    const shares: unknown = JSON.parse(sharesKey);
+    if (
+      Array.isArray(shares) &&
+      shares.every(share => typeof share === 'number')
+    ) {
+      port.setPaneShares(shares);
+    }
+  }, [port, sharesKey]);
+
   // Series presentation. Yields are plotted in percent without volume.
+  const timeZone = resolveTimeZone(settings.symbol.time_zone, calendar);
   useEffect(() => {
     port?.setSeries({
       instrumentId,
@@ -309,6 +364,7 @@ export function ChartPane({
       showVolume: chart.show_volume && !rate,
       calendar,
       ...(rate ? {priceUnit: '%'} : {}),
+      ...(timeZone ? {timeZone} : {}),
     });
   }, [
     port,
@@ -320,6 +376,7 @@ export function ChartPane({
     axisTick,
     calendar,
     rate,
+    timeZone,
   ]);
 
   // A yield opens as a line chart; leaving it restores candles if the line
@@ -816,7 +873,16 @@ export function ChartPane({
   }, [port, instrumentId, timeframe, chartId, runtime]);
 
   // Feature overlay layers, shown when their provider marks them visible.
-  const layerVisibility = useMemo(() => new Map<string, boolean>(), []);
+  const showOrders = settings.trading.orders;
+  const showPositions = settings.trading.positions;
+  const layerVisibility = useMemo(
+    () =>
+      new Map<string, boolean>([
+        [ORDERS_LAYER_ID, showOrders],
+        [POSITIONS_LAYER_ID, showPositions],
+      ]),
+    [showOrders, showPositions]
+  );
   const visibilityRef = useRef(layerVisibility);
   visibilityRef.current = layerVisibility;
   const latestLayers = useRef(new Map<string, OverlayLayer>());
@@ -906,17 +972,40 @@ export function ChartPane({
     });
     const offMenu = port.on('contextMenu', event => {
       if (replayRef.current) return;
+      const width = port.transform()?.width ?? Number.POSITIVE_INFINITY;
+      // Right of the plot (or left of it) is the price scale.
+      const onScale = event.x > width || event.x < 0;
       onMenu(chartId, {
         x: event.x,
         y: event.y,
         price: event.price,
         timeMs: event.timeMs,
+        kind: onScale ? 'scale' : 'chart',
       });
+      if (onScale) return;
       runtime.events.emit('chart.contextMenu', {
         chartId,
         instrumentId,
         price: event.price ?? 0,
         timeMs: event.timeMs,
+      });
+    });
+    const offAuto = port.on('autoScaleChange', event => {
+      runtime.dispatch({
+        type: 'patchChartSettings',
+        chartId,
+        patch: {scales: {auto: event.autoScale}},
+      });
+    });
+    const offPanes = port.on('paneResize', event => {
+      const panels = runtime.workspace.get().panels as
+        Record<string, unknown> | undefined;
+      const saved = panels?.[PANE_SHARES_PANEL_KEY] as
+        Record<string, unknown> | undefined;
+      runtime.dispatch({
+        type: 'setPanel',
+        featureId: PANE_SHARES_PANEL_KEY,
+        state: {...saved, [chartId]: event.shares},
       });
     });
     const offDrag = port.on('overlayDragEnd', event => {
@@ -969,6 +1058,8 @@ export function ChartPane({
       offMove();
       offSync();
       offMenu();
+      offAuto();
+      offPanes();
       offDrag();
       offClick();
       offRange();
@@ -1058,6 +1149,33 @@ export function ChartPane({
   );
   // Between sessions the status badge shows the next open instead.
   const countdown = barCountdown(timeframe, now, calendar);
+  const countdownText =
+    !replay &&
+    status.phase === 'ready' &&
+    countdown.kind === 'closes' &&
+    settings.scales.labels.countdown
+      ? formatCountdown(countdown.ms)
+      : null;
+  useEffect(() => {
+    port?.setCountdown(countdownText);
+  }, [port, countdownText]);
+  useScaleLabels(
+    port,
+    runtime,
+    instrumentId,
+    timeframe,
+    calendar,
+    settings.scales.labels,
+    shownRef,
+    lastBar,
+    settings.symbol.precision ?? Math.min(10, decimalsOf(axisTick)),
+    !replay
+  );
+  const numberStyle = largeNumberStyle(
+    largeNumbers,
+    instrument ? marketGroupOf(instrument) : null
+  );
+  const statusLine = settings.status_line;
   const access = venueAccess(
     useVenueCapabilities(runtime, parseInstrumentId(instrumentId).venue)
   );
@@ -1089,10 +1207,14 @@ export function ChartPane({
       <ProvenanceRibbon state={effectiveState} />
       <header className="pane__header">
         <div className="pane__title">
-          <strong className="pane__symbol">
-            {instrument?.display_symbol ?? venueMarketId}
-          </strong>
-          <span className="pane__chip">{VENUE_NAMES[venue]}</span>
+          {statusLine.title && (
+            <>
+              <strong className="pane__symbol" data-testid="pane-symbol">
+                {instrument?.display_symbol ?? venueMarketId}
+              </strong>
+              <span className="pane__chip">{VENUE_NAMES[venue]}</span>
+            </>
+          )}
           {priceAdjustment && (
             <span
               className="pane__chip"
@@ -1240,13 +1362,17 @@ export function ChartPane({
         </div>
         <dl
           className="pane__ohlc j-tabular"
+          data-testid="status-line"
           aria-label={
             rate
               ? 'Open, high, low, close'
               : 'Open, high, low, close and volume'
           }
         >
-          {(['open', 'high', 'low', 'close'] as const).map(key => (
+          {(statusLine.ohlc
+            ? (['open', 'high', 'low', 'close'] as const)
+            : []
+          ).map(key => (
             <div key={key}>
               <dt>{key.charAt(0).toUpperCase()}</dt>
               <dd className={key === 'close' ? direction : undefined}>
@@ -1256,14 +1382,25 @@ export function ChartPane({
               </dd>
             </div>
           ))}
-          {!rate && (
+          {statusLine.change && (
+            <div
+              data-testid="bar-change"
+              title="Change of the selected bar against the previous close"
+            >
+              <dt className="sr-only">Change</dt>
+              <dd className={direction}>
+                {barChangeText(shown, previousClose, instrument)}
+              </dd>
+            </div>
+          )}
+          {!rate && statusLine.volume && (
             <div
               data-testid="bar-volume"
               title="Volume of the selected bar; follows the crosshair and replay cursor"
             >
               <dt>V</dt>
               <dd aria-label="Bar volume">
-                {formatVolume(shown?.volume, instrument)}
+                {formatVolume(shown?.volume, instrument, numberStyle)}
               </dd>
             </div>
           )}
@@ -1283,7 +1420,11 @@ export function ChartPane({
         ref={hostRef}
         data-testid="chart-canvas"
         data-replay={replay?.phase ?? 'off'}
+        data-time-zone={settings.symbol.time_zone}
       />
+      {status.phase === 'ready' && !replay && (
+        <ScaleButtons chart={chart} settings={settings} />
+      )}
       {measure && (
         <p
           className="pane__measure j-tabular"
@@ -1294,11 +1435,15 @@ export function ChartPane({
           {measureLines(measure, tickSize).join(' · ')}
         </p>
       )}
-      <StudyLegend
-        chart={chart}
-        errors={studyErrors}
-        barMs={hover?.timeMs ?? null}
-      />
+      {settings.status_line.indicator_titles && (
+        <StudyLegend
+          chart={chart}
+          errors={studyErrors}
+          barMs={hover?.timeMs ?? null}
+          statusLine={settings.status_line}
+          scaleLeft={settings.scales.placement === 'left'}
+        />
+      )}
       <ScriptTooltip port={port} host={hostRef} />
       {dataWindow && status.phase === 'ready' && (
         <ChartDataWindow
@@ -1323,7 +1468,7 @@ export function ChartPane({
                   },
                   atMs,
                   instrument
-                    ? value => formatVolume(value, instrument)
+                    ? value => formatVolume(value, instrument, numberStyle)
                     : undefined
                 )
               : []

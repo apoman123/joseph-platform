@@ -49,6 +49,7 @@ import decimal
 import json
 import pathlib
 import sys
+import time
 from typing import Any
 from unittest import mock
 
@@ -68,6 +69,8 @@ from joseph.market_data.app import service
 from joseph.platform import config
 from joseph.scripts import runner
 from joseph.scripts import worker
+from joseph.screening import service as screening_service
+from joseph.screening import setups as screener_setups
 from joseph.watchlists import service as watchlist_service
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -1232,6 +1235,414 @@ def build_watchlists() -> dict[str, object]:
                 )
     return {"now_ms": now_ms, "tokens": tokens, "cases": cases}
 
+_SCREEN_PINE = """//@version=6
+indicator("RSI screen")
+length = input.int(14, "Length", minval=1)
+r = ta.rsi(close, length)
+plot(r, "RSI")
+plot(ta.sma(r, 5), "RSI MA", display = display.data_window + display.pine_screener)
+plot(close, "Close", display = display.all - display.pine_screener)
+alertcondition(ta.crossover(r, 50), "RSI up", "RSI crossed above 50")
+"""
+"""A generic Pine study read by the screener goldens."""
+
+_SJ = "0" * 31
+"""Prefix of the pinned screen job ids (``...0001``, ``...0002``, ...)."""
+
+_SS = "ss_000000000000000"
+"""Prefix of the pinned screener setup ids."""
+
+_SCREEN = {
+    "universe": {"kind": "preset", "preset_id": "demo-all"},
+    "columns": [
+        {"column_id": "rsi", "script_id": "builtin:rsi", "tf": "1h"},
+        {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA",
+        },
+        {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up",
+        },
+        {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {"length": 9},
+            "tf": "15m",
+        },
+        {"column_id": "liquid", "script_id": "builtin:liquidity-qualification"},
+    ],
+    "filters": [{"column": "price", "op": "above", "value": 0}],
+}
+"""A preset screen with built-in, Pine plot, Pine alert and Filter columns."""
+
+_SCREEN_FILTERED = {
+    "universe": {"kind": "watchlist", "watchlist_id": f"{_WL}1"},
+    "columns": [
+        {"column_id": "rsi", "script_id": "builtin:rsi", "tf": "1h"},
+        {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+        },
+        {
+            "column_id": "up",
+            "script_id": "rsi-screen",
+            "tf": "15m",
+            "alertcondition": "RSI up",
+        },
+    ],
+    "filters": [
+        {"column": "perf_1y", "op": "between", "value": -100, "value2": 1000},
+        {"column": "up", "op": "crossed_above", "value": 0.5, "within": 20},
+        {
+            "column": "rsi",
+            "op": "crossed_above",
+            "against": "rsi_ma",
+            "within": 20,
+        },
+        {
+            "column": "rsi",
+            "op": "crossed_below",
+            "value": 50,
+            "within": 20,
+            "closed": True,
+        },
+    ],
+    "history_bars": 120,
+}
+"""A watchlist screen with cross filters and an unknown instrument."""
+
+
+def _bad(**changes: Any) -> dict[str, Any]:
+    """Builds a screen that breaks one rule.
+
+    Args:
+        **changes: Top-level fields to replace in ``_SCREEN``.
+
+    Returns:
+        The screen.
+    """
+    return {**_SCREEN, **changes}
+
+
+def _column(**fields: Any) -> dict[str, Any]:
+    """Builds a screen with one value column.
+
+    Args:
+        **fields: The column.
+
+    Returns:
+        The screen.
+    """
+    return _bad(columns=[fields])
+
+
+def _filter(**fields: Any) -> dict[str, Any]:
+    """Builds a screen with one filter.
+
+    Args:
+        **fields: The filter.
+
+    Returns:
+        The screen.
+    """
+    return _bad(filters=[fields])
+
+
+_REFUSED_SCREENS = [
+    _bad(universe={"kind": "watchlist"}),
+    _bad(universe={"kind": "watchlist", "watchlist_id": "x", "query": "b"}),
+    _bad(universe={"kind": "preset"}),
+    _bad(universe={"kind": "preset", "preset_id": "p", "venue": "mock"}),
+    _bad(universe={"kind": "venue"}),
+    _bad(universe={"kind": "venue", "venue": "mock", "preset_id": "p"}),
+    _bad(universe={"kind": "venue", "venue": "mock", "query": "q" * 121}),
+    _bad(max_symbols=0),
+    _bad(history_bars=49),
+    _bad(
+        columns=[
+            {"column_id": f"c{index}", "script_id": "builtin:rsi"}
+            for index in range(16)
+        ]
+    ),
+    _column(column_id="Bad", script_id="builtin:rsi"),
+    _column(column_id="price", script_id="builtin:rsi"),
+    _bad(
+        columns=[
+            {"column_id": "a", "script_id": "builtin:rsi"},
+            {"column_id": "a", "script_id": "builtin:ema"},
+        ]
+    ),
+    _column(column_id="a", script_id="Bad id"),
+    _column(column_id="a", script_id="my", version=0),
+    _column(column_id="a", script_id="builtin:rsi", plot="RSI", alertcondition="x"),
+    _column(column_id="a", script_id="builtin:rsi", plot=""),
+    _column(column_id="a", script_id="builtin:rsi", alertcondition="x" * 65),
+    _column(column_id="a", script_id="builtin:rsi", title="t" * 65),
+    _bad(filters=[{"column": "price", "op": "above", "value": 1}] * 21),
+    _filter(column="nope", op="above", value=1),
+    _filter(column="price", op="between", against="rsi"),
+    _filter(column="price", op="outside", value=1),
+    _filter(column="price", op="between", value=2, value2=1),
+    _filter(column="price", op="above", value=1, value2=2),
+    _filter(column="price", op="above"),
+    _filter(column="price", op="above", value=1, against="rsi"),
+    _filter(column="price", op="below", against="nope"),
+    _filter(column="rsi", op="crossed_above", value=50, within=21),
+    _filter(column="rsi", op="above", value=50, within=2),
+    _column(column_id="a", script_id="nope"),
+    _column(column_id="a", script_id="builtin:rsi", inputs={"nothing": 1}),
+    _column(column_id="a", script_id="builtin:price", plot="x"),
+    _bad(universe={"kind": "watchlist", "watchlist_id": f"{_WL}9"}),
+    _bad(universe={"kind": "preset", "preset_id": "x"}),
+    _bad(universe={"kind": "venue", "venue": "binance"}),
+]
+"""Screens each service refuses, one broken rule each, in check order."""
+
+SCREEN_CASES: list[tuple[str, str, str | None, Any]] = [
+    ("GET", "/v1/screener/presets", _OWNER, None),
+    ("GET", "/v1/screener/presets", None, None),
+    ("GET", "/v1/screener/outputs?script_id=builtin:rsi", _OWNER, None),
+    (
+        "POST",
+        "/v1/scripts",
+        _OWNER,
+        _pine("rsi-screen", "indicator", _SCREEN_PINE),
+    ),
+    ("GET", "/v1/screener/outputs?script_id=rsi-screen", _OWNER, None),
+    (
+        "GET",
+        "/v1/screener/outputs?script_id=rsi-screen&version=1",
+        _OWNER,
+        None,
+    ),
+    ("GET", "/v1/screener/outputs?script_id=nope", _OWNER, None),
+    (
+        "POST",
+        "/v1/watchlists",
+        _OWNER,
+        {
+            "name": "Screen me",
+            "sections": [
+                {
+                    "instrument_ids": [
+                        "mock:perp:BTCUSD",
+                        "mock:perp:NOPEUSD",
+                        "mock:perp:ETHUSD",
+                        "mock:stock:ACME",
+                    ]
+                }
+            ],
+        },
+    ),
+    ("POST", "/v1/screens", _OWNER, _SCREEN),
+    ("WAIT", f"/v1/screens/{_SJ}1", _OWNER, None),
+    ("GET", f"/v1/screens/{_SJ}1", _OTHER, None),
+    ("POST", f"/v1/screens/{_SJ}1/retry", _OWNER, None),
+    ("POST", f"/v1/screens/{_SJ}1/cancel", _OWNER, None),
+    ("POST", "/v1/screens", _OWNER, _SCREEN_FILTERED),
+    ("WAIT", f"/v1/screens/{_SJ}2", _OWNER, None),
+    ("POST", f"/v1/screens/{_SJ}2/retry", _OWNER, None),
+    ("WAIT", f"/v1/screens/{_SJ}2", _OWNER, None),
+    (
+        "POST",
+        "/v1/screens",
+        _OWNER,
+        {
+            "universe": {
+                "kind": "venue",
+                "venue": "mock",
+                "market_type": "perp",
+            },
+            "order_by": "turnover",
+            "max_symbols": 2,
+            "filters": [
+                {
+                    "column": "perf_1m",
+                    "op": "outside",
+                    "value": -1,
+                    "value2": 1,
+                },
+                {"column": "change_pct", "op": "not_equal", "value": 0},
+                {"column": "price", "op": "at_most", "value": 5000},
+            ],
+        },
+    ),
+    ("WAIT", f"/v1/screens/{_SJ}3", _OWNER, None),
+    ("GET", "/v1/screens/missing", _OWNER, None),
+    *(("POST", "/v1/screens", _OWNER, body) for body in _REFUSED_SCREENS),
+    ("GET", "/v1/screener-setups", _OWNER, None),
+    (
+        "POST",
+        "/v1/screener-setups",
+        _OWNER,
+        {
+            "name": "  Momentum ",
+            "screen": _SCREEN_FILTERED,
+            "view": {
+                "sort_column": "rsi",
+                "hidden": ["volume"],
+                "mode": "pine",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/screener-setups",
+        _OWNER,
+        {"name": "Plain", "screen": _SCREEN},
+    ),
+    ("GET", f"/v1/screener-setups/{_SS}1", _OWNER, None),
+    ("GET", f"/v1/screener-setups/{_SS}1", _OTHER, None),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}1",
+        _OWNER,
+        {"name": "Renamed", "screen": _SCREEN, "revision": 1},
+    ),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}1",
+        _OWNER,
+        {"name": "Stale", "screen": _SCREEN, "revision": 1},
+    ),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}1",
+        _OWNER,
+        {"name": " ", "screen": _SCREEN},
+    ),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}1",
+        _OWNER,
+        {"name": "V", "screen": _SCREEN, "view": {"hidden": ["nope"]}},
+    ),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}1",
+        _OWNER,
+        {"name": "V", "screen": _SCREEN, "view": {"hidden": ["price"] * 26}},
+    ),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}1",
+        _OWNER,
+        {"name": "V", "screen": _bad(max_symbols=0)},
+    ),
+    (
+        "PUT",
+        f"/v1/screener-setups/{_SS}9",
+        _OWNER,
+        {"name": "V", "screen": _SCREEN},
+    ),
+    ("DELETE", f"/v1/screener-setups/{_SS}2", _OWNER, None),
+    ("DELETE", f"/v1/screener-setups/{_SS}2", _OWNER, None),
+    ("GET", "/v1/screener-setups", _OWNER, None),
+    ("GET", "/v1/screener-setups", _OTHER, None),
+]
+"""Screener requests in order: method (``WAIT`` polls a screen until it
+ends and records its final state), path, token and JSON body."""
+
+
+def _wait(
+    client: testclient.TestClient, path: str, headers: dict[str, str]
+) -> httpx.Response:
+    """Polls a screen until it is neither pending nor running.
+
+    Args:
+        client: Test client.
+        path: Screen path.
+        headers: Request headers.
+
+    Returns:
+        The last response.
+    """
+    response = client.get(path, headers=headers)
+    for _ in range(6000):
+        if response.json().get("status") not in {"pending", "running"}:
+            break
+        time.sleep(0.05)
+        response = client.get(path, headers=headers)
+    return response
+
+
+def build_screener() -> dict[str, object]:
+    """Records the screener API on the DEMO venue in the XNYS session.
+
+    Screen jobs, setups and watchlists get pinned ids; the clock is fixed.
+
+    Returns:
+        ``{"now_ms", "tokens", "cases"}``.
+    """
+    tokens = f"{_OWNER}:tenant-a:user-a,{_OTHER}:tenant-b:user-b"
+    settings = config.Settings.from_env(
+        {
+            "JOSEPH_ENABLED_VENUES": "mock",
+            "JOSEPH_DEMO_ONLY": "true",
+            "JOSEPH_DATABASE_URL": "sqlite://",
+            "JOSEPH_TRADE_RECORDING": "false",
+            "JOSEPH_STRATEGY_ACTIVATIONS_ENABLED": "false",
+            "JOSEPH_SCRIPT_RUNTIME": "disabled",
+            "JOSEPH_SCRIPT_PLUGIN_PACKAGES": "none",
+            "JOSEPH_SCRIPT_PROCESSES": "0",
+            "JOSEPH_DEV_TOKENS": tokens,
+        }
+    )
+    now_ms = DEMO_CLOCKS["in_session"]
+    lists = itertools.count(1)
+    jobs = itertools.count(1)
+    saved = itertools.count(1)
+    cases = []
+    with (
+        mock.patch.object(
+            watchlist_service,
+            "new_watchlist_id",
+            lambda: f"{_WL}{next(lists)}",
+        ),
+        mock.patch.object(
+            screening_service, "new_job_id", lambda: f"{next(jobs):032d}"
+        ),
+        mock.patch.object(
+            screener_setups, "new_setup_id", lambda: f"{_SS}{next(saved)}"
+        ),
+    ):
+        container = bootstrap.build_container(
+            settings, clock=clock.ManualClock(now_ms)
+        )
+        app = bootstrap.create_application(container)
+        with testclient.TestClient(app) as client:
+            for method, path, token, body in SCREEN_CASES:
+                headers = (
+                    {} if token is None else {"Authorization": f"Bearer {token}"}
+                )
+                if method == "WAIT":
+                    response = _wait(client, path, headers)
+                else:
+                    response = client.request(
+                        method, path, headers=headers, json=body
+                    )
+                recorded: dict[str, object] = {"status": response.status_code}
+                if response.content:
+                    recorded["body"] = _strip(response.json())
+                cases.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "token": token,
+                        "request": body,
+                        **recorded,
+                    }
+                )
+    return {"now_ms": now_ms, "tokens": tokens, "cases": cases}
+
 
 def build_scripts() -> dict[str, object]:
     """Records the scripts API on the DEMO venue in the XNYS session.
@@ -1600,6 +2011,7 @@ def build() -> dict[str, object]:
     documents["demo-venue.json"] = build_demo()
     documents["scripts-cases.json"] = build_scripts()
     documents["watchlists-cases.json"] = build_watchlists()
+    documents["screener-cases.json"] = build_screener()
     documents["script-replies.json"] = build_script_replies()
     documents["venue-capabilities.json"] = build_venue_capabilities()
     documents["meta.json"] = {

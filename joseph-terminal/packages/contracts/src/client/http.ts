@@ -58,6 +58,13 @@ import type {
   WatchlistList,
   WorkspaceSet,
   WorkspaceSetRecord,
+  ScreenInput,
+  ScreenJob,
+  ScreenPresetList,
+  ScreenSourceOutputs,
+  ScreenerSetup,
+  ScreenerSetupInput,
+  ScreenerSetupList,
 } from '../generated/contracts';
 import type {
   CandleQuery,
@@ -71,6 +78,7 @@ import type {
   StrategyScriptList,
   WatchlistsClient,
   WorkspaceSetClient,
+  ScreenerClient,
 } from './ports';
 
 /** Error raised for non-2xx responses, carrying the contract error body. */
@@ -522,6 +530,145 @@ export class HttpWatchlistsClient implements WatchlistsClient {
       'DELETE',
       `/v1/watchlists/${encodeURIComponent(watchlistId)}/items`,
       {instrument_id: instrumentId}
+    );
+  }
+}
+
+/**
+ * HTTP implementation of `ScreenerClient` (`/v1/screens`,
+ * `/v1/screener/*` and `/v1/screener-setups` on the market engine, bearer
+ * token required).
+ */
+export class HttpScreenerClient implements ScreenerClient {
+  private readonly http: HttpTransport;
+
+  /**
+   * Creates the client.
+   * @param options Transport options for the market engine.
+   */
+  constructor(options: HttpClientOptions) {
+    this.http = new HttpTransport(options);
+  }
+
+  /**
+   * Starts a screen (`POST /v1/screens`).
+   * @param input The screen.
+   * @return The pending job.
+   */
+  run(input: ScreenInput): Promise<ScreenJob> {
+    return this.http.request('POST', '/v1/screens', undefined, input);
+  }
+
+  /**
+   * Reads a screen (`GET /v1/screens/{id}`).
+   * @param jobId Screen job id.
+   * @return The job.
+   */
+  status(jobId: string): Promise<ScreenJob> {
+    return this.http.request('GET', `/v1/screens/${encodeURIComponent(jobId)}`);
+  }
+
+  /**
+   * Cancels a screen (`POST /v1/screens/{id}/cancel`).
+   * @param jobId Screen job id.
+   * @return The cancelled or finished job.
+   */
+  cancel(jobId: string): Promise<ScreenJob> {
+    return this.http.request(
+      'POST',
+      `/v1/screens/${encodeURIComponent(jobId)}/cancel`
+    );
+  }
+
+  /**
+   * Retries a screen's failed instruments (`POST /v1/screens/{id}/retry`).
+   * @param jobId Screen job id.
+   * @return The running or unchanged job.
+   */
+  retry(jobId: string): Promise<ScreenJob> {
+    return this.http.request(
+      'POST',
+      `/v1/screens/${encodeURIComponent(jobId)}/retry`
+    );
+  }
+
+  /**
+   * Lists the preset lists (`GET /v1/screener/presets`).
+   * @return Presets.
+   */
+  presets(): Promise<ScreenPresetList> {
+    return this.http.request('GET', '/v1/screener/presets');
+  }
+
+  /**
+   * Describes a column source (`GET /v1/screener/outputs`).
+   * @param scriptId Catalog id or own script slug.
+   * @param version Own script version; latest when omitted.
+   * @return Inputs, plots and alert conditions.
+   */
+  outputs(scriptId: string, version?: number): Promise<ScreenSourceOutputs> {
+    return this.http.request('GET', '/v1/screener/outputs', {
+      script_id: scriptId,
+      ...(version === undefined ? {} : {version}),
+    });
+  }
+
+  /**
+   * Lists saved setups (`GET /v1/screener-setups`).
+   * @return Setups, oldest first.
+   */
+  listSetups(): Promise<ScreenerSetupList> {
+    return this.http.request('GET', '/v1/screener-setups');
+  }
+
+  /**
+   * Saves a setup (`POST /v1/screener-setups`).
+   * @param input Name, screen and view.
+   * @return The new setup.
+   */
+  createSetup(input: ScreenerSetupInput): Promise<ScreenerSetup> {
+    return this.http.request('POST', '/v1/screener-setups', undefined, input);
+  }
+
+  /**
+   * Reads a setup (`GET /v1/screener-setups/{id}`).
+   * @param setupId Setup id.
+   * @return The setup.
+   */
+  getSetup(setupId: string): Promise<ScreenerSetup> {
+    return this.http.request(
+      'GET',
+      `/v1/screener-setups/${encodeURIComponent(setupId)}`
+    );
+  }
+
+  /**
+   * Replaces a setup (`PUT /v1/screener-setups/{id}`).
+   * @param setupId Setup id.
+   * @param input New name, screen, view and revision.
+   * @return The setup at the next revision.
+   */
+  replaceSetup(
+    setupId: string,
+    input: ScreenerSetupInput
+  ): Promise<ScreenerSetup> {
+    return this.http.request(
+      'PUT',
+      `/v1/screener-setups/${encodeURIComponent(setupId)}`,
+      undefined,
+      input
+    );
+  }
+
+  /**
+   * Deletes a setup (`DELETE /v1/screener-setups/{id}`).
+   * @param setupId Setup id.
+   * @return Completion.
+   */
+  async removeSetup(setupId: string): Promise<void> {
+    await this.http.request(
+      'DELETE',
+      `/v1/screener-setups/${encodeURIComponent(setupId)}`
     );
   }
 }

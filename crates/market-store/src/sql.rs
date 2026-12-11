@@ -279,6 +279,7 @@ mod tests {
                 "python_script_heads",
                 "python_script_jobs",
                 "python_script_versions",
+                "screener_setups",
                 "signals",
                 "sparse_bar_coverage",
                 "sparse_bars",

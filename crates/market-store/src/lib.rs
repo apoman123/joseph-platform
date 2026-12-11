@@ -21,6 +21,7 @@ mod catalog;
 mod migrations;
 mod outbox;
 pub mod pyjson;
+mod screener_setups;
 mod scripts;
 mod signals;
 mod spans;
@@ -37,6 +38,7 @@ pub use joseph_contracts::{Candle, Instrument, MarketType, PriceAdjustment, Time
 pub use joseph_schema_migrations::{MigrationError, Outcome as MigrationOutcome};
 pub use migrations::CATALOG as MIGRATIONS;
 pub use outbox::{DeliveryRecord, DeliveryStatus};
+pub use screener_setups::{ScreenerSetupRow, ScreenerSetupStore};
 pub use scripts::{ScriptSave, ScriptStore};
 pub use signals::{SignalFilter, SignalRow};
 pub use spans::{clip_spans, merge_spans, subtract_spans};

@@ -10,6 +10,7 @@ pub mod demo;
 pub mod fixture;
 pub mod metrics;
 mod orderbook;
+pub mod screening;
 pub mod scripts;
 pub mod venue_status;
 pub mod watchlists;
@@ -212,6 +213,7 @@ pub fn app_with(
         .route("/v1/stream/market", get(api::stream::upgrade))
         .merge(api::alerts::routes())
         .merge(api::watchlists::routes())
+        .merge(api::screening::routes())
         .merge(api::workspaces::routes())
         .fallback(api::error::not_found)
         .method_not_allowed_fallback(api::error::method_not_allowed)

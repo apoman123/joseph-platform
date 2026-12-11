@@ -1,0 +1,5558 @@
+{
+  "now_ms": 1795538833250,
+  "tokens": "golden-a:tenant-a:user-a,golden-b:tenant-b:user-b",
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/v1/screener/presets",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "presets": [
+          {
+            "preset_id": "demo-perpetuals",
+            "venue": "mock",
+            "title": "Demo perpetuals",
+            "instrument_ids": [
+              "mock:perp:BTCUSD",
+              "mock:perp:ETHUSD",
+              "mock:perp:SOLUSD"
+            ]
+          },
+          {
+            "preset_id": "demo-all",
+            "venue": "mock",
+            "title": "Demo instruments",
+            "instrument_ids": [
+              "mock:perp:BTCUSD",
+              "mock:perp:ETHUSD",
+              "mock:perp:SOLUSD",
+              "mock:stock:ACME"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener/presets",
+      "token": null,
+      "request": null,
+      "status": 401,
+      "body": {
+        "code": "UNAUTHENTICATED",
+        "message": "Sign in to use this endpoint.",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener/outputs?script_id=builtin:rsi",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "script_id": "builtin:rsi",
+        "version": 0,
+        "title": "Relative Strength Index",
+        "kind": "indicator",
+        "language": "python",
+        "inputs": {
+          "length": {
+            "default": 14,
+            "title": "RSI Length",
+            "minimum": 1,
+            "maximum": 5000,
+            "options": null,
+            "step": 1,
+            "group": "RSI Settings",
+            "tooltip": ""
+          },
+          "source": {
+            "default": "close",
+            "title": "Source",
+            "minimum": null,
+            "maximum": null,
+            "options": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "hl2",
+              "hlc3",
+              "ohlc4",
+              "hlcc4",
+              "volume"
+            ],
+            "step": null,
+            "group": "RSI Settings",
+            "tooltip": ""
+          },
+          "ma": {
+            "default": "SMA",
+            "title": "Type",
+            "minimum": null,
+            "maximum": null,
+            "options": [
+              "None",
+              "SMA",
+              "EMA",
+              "SMMA (RMA)",
+              "WMA",
+              "VWMA"
+            ],
+            "step": null,
+            "group": "Smoothing",
+            "tooltip": ""
+          },
+          "ma_length": {
+            "default": 14,
+            "title": "Length",
+            "minimum": 1,
+            "maximum": 5000,
+            "options": null,
+            "step": 1,
+            "group": "Smoothing",
+            "tooltip": ""
+          }
+        },
+        "defaults": {
+          "length": 14,
+          "source": "close",
+          "ma": "SMA",
+          "ma_length": 14
+        },
+        "plots": [],
+        "screener_plots": [],
+        "alertconditions": []
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/scripts",
+      "token": "golden-a",
+      "request": {
+        "script_id": "rsi-screen",
+        "kind": "indicator",
+        "name": "Rsi Screen",
+        "source": "//@version=6\nindicator(\"RSI screen\")\nlength = input.int(14, \"Length\", minval=1)\nr = ta.rsi(close, length)\nplot(r, \"RSI\")\nplot(ta.sma(r, 5), \"RSI MA\", display = display.data_window + display.pine_screener)\nplot(close, \"Close\", display = display.all - display.pine_screener)\nalertcondition(ta.crossover(r, 50), \"RSI up\", \"RSI crossed above 50\")\n",
+        "language": "pine"
+      },
+      "status": 201,
+      "body": {
+        "script_id": "rsi-screen",
+        "kind": "indicator",
+        "name": "RSI screen",
+        "source": "//@version=6\nindicator(\"RSI screen\")\nlength = input.int(14, \"Length\", minval=1)\nr = ta.rsi(close, length)\nplot(r, \"RSI\")\nplot(ta.sma(r, 5), \"RSI MA\", display = display.data_window + display.pine_screener)\nplot(close, \"Close\", display = display.all - display.pine_screener)\nalertcondition(ta.crossover(r, 50), \"RSI up\", \"RSI crossed above 50\")\n",
+        "overlay": false,
+        "defaults": {
+          "length": 14
+        },
+        "libraries": {},
+        "expected_version": null,
+        "requests": {},
+        "declared": false,
+        "module": null,
+        "modules": {},
+        "inputs": {
+          "length": {
+            "default": 14,
+            "title": "Length",
+            "minimum": 1.0,
+            "maximum": null,
+            "options": null,
+            "step": 1.0,
+            "group": "",
+            "tooltip": "",
+            "type": "int",
+            "confirm": false,
+            "display": [
+              "status_line",
+              "data_window"
+            ],
+            "active_rule": false
+          }
+        },
+        "short_title": "RSI screen",
+        "description": "",
+        "category": "",
+        "periods": [],
+        "metrics": [],
+        "language": "pine",
+        "pine": {
+          "kind": "indicator",
+          "version": 6,
+          "title": "RSI screen",
+          "short_title": "RSI screen",
+          "overlay": false,
+          "format": "price",
+          "requests": [],
+          "imports": [],
+          "alertconditions": [
+            {
+              "title": "RSI up",
+              "message": "RSI crossed above 50"
+            }
+          ],
+          "plots": [
+            "RSI",
+            "RSI MA",
+            "Close"
+          ],
+          "max_counts": {
+            "boxes": 50,
+            "labels": 50,
+            "linefills": 50,
+            "lines": 50,
+            "polylines": 50,
+            "tables": 40
+          }
+        },
+        "version": 1,
+        "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener/outputs?script_id=rsi-screen",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "script_id": "rsi-screen",
+        "version": 1,
+        "title": "RSI screen",
+        "kind": "indicator",
+        "language": "pine",
+        "inputs": {
+          "length": {
+            "default": 14,
+            "title": "Length",
+            "minimum": 1.0,
+            "maximum": null,
+            "options": null,
+            "step": 1.0,
+            "group": "",
+            "tooltip": "",
+            "type": "int",
+            "confirm": false,
+            "display": [
+              "status_line",
+              "data_window"
+            ],
+            "active_rule": false
+          }
+        },
+        "defaults": {
+          "length": 14
+        },
+        "plots": [
+          "RSI",
+          "RSI MA",
+          "Close"
+        ],
+        "screener_plots": [
+          "RSI",
+          "RSI MA"
+        ],
+        "alertconditions": [
+          "RSI up"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener/outputs?script_id=rsi-screen&version=1",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "script_id": "rsi-screen",
+        "version": 1,
+        "title": "RSI screen",
+        "kind": "indicator",
+        "language": "pine",
+        "inputs": {
+          "length": {
+            "default": 14,
+            "title": "Length",
+            "minimum": 1.0,
+            "maximum": null,
+            "options": null,
+            "step": 1.0,
+            "group": "",
+            "tooltip": "",
+            "type": "int",
+            "confirm": false,
+            "display": [
+              "status_line",
+              "data_window"
+            ],
+            "active_rule": false
+          }
+        },
+        "defaults": {
+          "length": 14
+        },
+        "plots": [
+          "RSI",
+          "RSI MA",
+          "Close"
+        ],
+        "screener_plots": [
+          "RSI",
+          "RSI MA"
+        ],
+        "alertconditions": [
+          "RSI up"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener/outputs?script_id=nope",
+      "token": "golden-a",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "script version not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/watchlists",
+      "token": "golden-a",
+      "request": {
+        "name": "Screen me",
+        "sections": [
+          {
+            "instrument_ids": [
+              "mock:perp:BTCUSD",
+              "mock:perp:NOPEUSD",
+              "mock:perp:ETHUSD",
+              "mock:stock:ACME"
+            ]
+          }
+        ]
+      },
+      "status": 201,
+      "body": {
+        "watchlist_id": "wl_0000000000000001",
+        "name": "Screen me",
+        "sections": [
+          {
+            "section_id": "s1",
+            "title": "",
+            "collapsed": false,
+            "instrument_ids": [
+              "mock:perp:BTCUSD",
+              "mock:perp:NOPEUSD",
+              "mock:perp:ETHUSD",
+              "mock:stock:ACME"
+            ]
+          }
+        ],
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 202,
+      "body": {
+        "job_id": "00000000000000000000000000000001",
+        "status": "pending",
+        "request": {
+          "universe": {
+            "kind": "preset",
+            "watchlist_id": null,
+            "preset_id": "demo-all",
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "version": null,
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification",
+              "version": null,
+              "inputs": {},
+              "tf": "1d",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 300
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": []
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI MA",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": []
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": []
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "version": 0,
+            "source_hash": "329615a8d85c32843cfa87b5cfcad96672d13b30035e1c944f1397e72132916c",
+            "title": "Moving Average Exponential",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 9,
+              "source": "close",
+              "offset": 0
+            },
+            "plots": []
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification",
+            "version": 0,
+            "source_hash": "ecc3714e143f4a6cf4e4c3b2cd2edb1b58e3c556cb563c65edbb171b44c5b895",
+            "title": "Liquidity qualification",
+            "kind": "filter",
+            "language": "python",
+            "tf": "1d",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "max_data_age_s": 300,
+              "reject_high_funding_risk": true
+            },
+            "plots": []
+          }
+        ],
+        "total": 0,
+        "scanned": 0,
+        "universe_count": 0,
+        "excluded": 0,
+        "rows": [],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "WAIT",
+      "path": "/v1/screens/00000000000000000000000000000001",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "job_id": "00000000000000000000000000000001",
+        "status": "complete",
+        "request": {
+          "universe": {
+            "kind": "preset",
+            "watchlist_id": null,
+            "preset_id": "demo-all",
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "version": null,
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification",
+              "version": null,
+              "inputs": {},
+              "tf": "1d",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 300
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI-based MA"
+            ]
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI MA",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "version": 0,
+            "source_hash": "329615a8d85c32843cfa87b5cfcad96672d13b30035e1c944f1397e72132916c",
+            "title": "Moving Average Exponential",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 9,
+              "source": "close",
+              "offset": 0
+            },
+            "plots": [
+              "MA"
+            ]
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification",
+            "version": 0,
+            "source_hash": "ecc3714e143f4a6cf4e4c3b2cd2edb1b58e3c556cb563c65edbb171b44c5b895",
+            "title": "Liquidity qualification",
+            "kind": "filter",
+            "language": "python",
+            "tf": "1d",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "max_data_age_s": 300,
+              "reject_high_funding_risk": true
+            },
+            "plots": []
+          }
+        ],
+        "total": 4,
+        "scanned": 4,
+        "universe_count": 4,
+        "excluded": 0,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:BTCUSD",
+            "values": {
+              "price": 100225.1,
+              "change": 2165.7000000000116,
+              "change_pct": 2.208559301810955,
+              "volume": 75467.246,
+              "perf_1w": 2.155012496075868,
+              "perf_1m": 8.405720917605255,
+              "perf_3m": 1.6386909132210876,
+              "perf_6m": 12.577307312996616,
+              "perf_ytd": 2.6034479228517085,
+              "perf_1y": 7.89178214762832,
+              "rsi": 43.2225394591208,
+              "rsi_ma": 51.389226581834954,
+              "rsi_up": 0.0,
+              "fast": 100713.6134994154,
+              "liquid": 1.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183,
+              "rsi": 52.52938856634101,
+              "rsi_ma": 48.528230696699254,
+              "rsi_up": 0.0,
+              "fast": 3463.0896069876526,
+              "liquid": 1.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:SOLUSD",
+            "values": {
+              "price": 185.339,
+              "change": -0.11600000000001387,
+              "change_pct": -0.06254886630180576,
+              "volume": 18774153.8,
+              "perf_1w": -0.26153639176644156,
+              "perf_1m": 8.273307745783608,
+              "perf_3m": 3.800552216988794,
+              "perf_6m": 0.4242614707730916,
+              "perf_ytd": 3.811598911131777,
+              "perf_1y": 4.576000541672065,
+              "rsi": 36.20482138724187,
+              "rsi_ma": 45.89066711557546,
+              "rsi_up": 0.0,
+              "fast": 186.6360475180948,
+              "liquid": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:stock:ACME",
+            "values": {
+              "price": 146.03,
+              "change": 1.1100000000000136,
+              "change_pct": 0.7659398288711108,
+              "volume": 1081640.0,
+              "perf_1w": -8.082079687795055,
+              "perf_1m": 1.142817564759666,
+              "perf_3m": 5.14075887392902,
+              "perf_6m": -0.7948369565217307,
+              "perf_ytd": -6.456985458971245,
+              "perf_1y": -0.8487235198261814,
+              "rsi": 37.777475848203835,
+              "rsi_ma": 34.447662705567424,
+              "rsi_up": 0.0,
+              "fast": 145.58016263965405,
+              "liquid": 1.0
+            }
+          }
+        ],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screens/00000000000000000000000000000001",
+      "token": "golden-b",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown screen 00000000000000000000000000000001",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens/00000000000000000000000000000001/retry",
+      "token": "golden-a",
+      "request": null,
+      "status": 202,
+      "body": {
+        "job_id": "00000000000000000000000000000001",
+        "status": "complete",
+        "request": {
+          "universe": {
+            "kind": "preset",
+            "watchlist_id": null,
+            "preset_id": "demo-all",
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "version": null,
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification",
+              "version": null,
+              "inputs": {},
+              "tf": "1d",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 300
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI-based MA"
+            ]
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI MA",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "version": 0,
+            "source_hash": "329615a8d85c32843cfa87b5cfcad96672d13b30035e1c944f1397e72132916c",
+            "title": "Moving Average Exponential",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 9,
+              "source": "close",
+              "offset": 0
+            },
+            "plots": [
+              "MA"
+            ]
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification",
+            "version": 0,
+            "source_hash": "ecc3714e143f4a6cf4e4c3b2cd2edb1b58e3c556cb563c65edbb171b44c5b895",
+            "title": "Liquidity qualification",
+            "kind": "filter",
+            "language": "python",
+            "tf": "1d",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "max_data_age_s": 300,
+              "reject_high_funding_risk": true
+            },
+            "plots": []
+          }
+        ],
+        "total": 4,
+        "scanned": 4,
+        "universe_count": 4,
+        "excluded": 0,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:BTCUSD",
+            "values": {
+              "price": 100225.1,
+              "change": 2165.7000000000116,
+              "change_pct": 2.208559301810955,
+              "volume": 75467.246,
+              "perf_1w": 2.155012496075868,
+              "perf_1m": 8.405720917605255,
+              "perf_3m": 1.6386909132210876,
+              "perf_6m": 12.577307312996616,
+              "perf_ytd": 2.6034479228517085,
+              "perf_1y": 7.89178214762832,
+              "rsi": 43.2225394591208,
+              "rsi_ma": 51.389226581834954,
+              "rsi_up": 0.0,
+              "fast": 100713.6134994154,
+              "liquid": 1.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183,
+              "rsi": 52.52938856634101,
+              "rsi_ma": 48.528230696699254,
+              "rsi_up": 0.0,
+              "fast": 3463.0896069876526,
+              "liquid": 1.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:SOLUSD",
+            "values": {
+              "price": 185.339,
+              "change": -0.11600000000001387,
+              "change_pct": -0.06254886630180576,
+              "volume": 18774153.8,
+              "perf_1w": -0.26153639176644156,
+              "perf_1m": 8.273307745783608,
+              "perf_3m": 3.800552216988794,
+              "perf_6m": 0.4242614707730916,
+              "perf_ytd": 3.811598911131777,
+              "perf_1y": 4.576000541672065,
+              "rsi": 36.20482138724187,
+              "rsi_ma": 45.89066711557546,
+              "rsi_up": 0.0,
+              "fast": 186.6360475180948,
+              "liquid": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:stock:ACME",
+            "values": {
+              "price": 146.03,
+              "change": 1.1100000000000136,
+              "change_pct": 0.7659398288711108,
+              "volume": 1081640.0,
+              "perf_1w": -8.082079687795055,
+              "perf_1m": 1.142817564759666,
+              "perf_3m": 5.14075887392902,
+              "perf_6m": -0.7948369565217307,
+              "perf_ytd": -6.456985458971245,
+              "perf_1y": -0.8487235198261814,
+              "rsi": 37.777475848203835,
+              "rsi_ma": 34.447662705567424,
+              "rsi_up": 0.0,
+              "fast": 145.58016263965405,
+              "liquid": 1.0
+            }
+          }
+        ],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens/00000000000000000000000000000001/cancel",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "job_id": "00000000000000000000000000000001",
+        "status": "complete",
+        "request": {
+          "universe": {
+            "kind": "preset",
+            "watchlist_id": null,
+            "preset_id": "demo-all",
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "version": null,
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification",
+              "version": null,
+              "inputs": {},
+              "tf": "1d",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 300
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI-based MA"
+            ]
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI MA",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "version": 0,
+            "source_hash": "329615a8d85c32843cfa87b5cfcad96672d13b30035e1c944f1397e72132916c",
+            "title": "Moving Average Exponential",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 9,
+              "source": "close",
+              "offset": 0
+            },
+            "plots": [
+              "MA"
+            ]
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification",
+            "version": 0,
+            "source_hash": "ecc3714e143f4a6cf4e4c3b2cd2edb1b58e3c556cb563c65edbb171b44c5b895",
+            "title": "Liquidity qualification",
+            "kind": "filter",
+            "language": "python",
+            "tf": "1d",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "max_data_age_s": 300,
+              "reject_high_funding_risk": true
+            },
+            "plots": []
+          }
+        ],
+        "total": 4,
+        "scanned": 4,
+        "universe_count": 4,
+        "excluded": 0,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:BTCUSD",
+            "values": {
+              "price": 100225.1,
+              "change": 2165.7000000000116,
+              "change_pct": 2.208559301810955,
+              "volume": 75467.246,
+              "perf_1w": 2.155012496075868,
+              "perf_1m": 8.405720917605255,
+              "perf_3m": 1.6386909132210876,
+              "perf_6m": 12.577307312996616,
+              "perf_ytd": 2.6034479228517085,
+              "perf_1y": 7.89178214762832,
+              "rsi": 43.2225394591208,
+              "rsi_ma": 51.389226581834954,
+              "rsi_up": 0.0,
+              "fast": 100713.6134994154,
+              "liquid": 1.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183,
+              "rsi": 52.52938856634101,
+              "rsi_ma": 48.528230696699254,
+              "rsi_up": 0.0,
+              "fast": 3463.0896069876526,
+              "liquid": 1.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:SOLUSD",
+            "values": {
+              "price": 185.339,
+              "change": -0.11600000000001387,
+              "change_pct": -0.06254886630180576,
+              "volume": 18774153.8,
+              "perf_1w": -0.26153639176644156,
+              "perf_1m": 8.273307745783608,
+              "perf_3m": 3.800552216988794,
+              "perf_6m": 0.4242614707730916,
+              "perf_ytd": 3.811598911131777,
+              "perf_1y": 4.576000541672065,
+              "rsi": 36.20482138724187,
+              "rsi_ma": 45.89066711557546,
+              "rsi_up": 0.0,
+              "fast": 186.6360475180948,
+              "liquid": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:stock:ACME",
+            "values": {
+              "price": 146.03,
+              "change": 1.1100000000000136,
+              "change_pct": 0.7659398288711108,
+              "volume": 1081640.0,
+              "perf_1w": -8.082079687795055,
+              "perf_1m": 1.142817564759666,
+              "perf_3m": 5.14075887392902,
+              "perf_6m": -0.7948369565217307,
+              "perf_ytd": -6.456985458971245,
+              "perf_1y": -0.8487235198261814,
+              "rsi": 37.777475848203835,
+              "rsi_ma": 34.447662705567424,
+              "rsi_up": 0.0,
+              "fast": 145.58016263965405,
+              "liquid": 1.0
+            }
+          }
+        ],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "watchlist",
+          "watchlist_id": "wl_0000000000000001"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA"
+          },
+          {
+            "column_id": "up",
+            "script_id": "rsi-screen",
+            "tf": "15m",
+            "alertcondition": "RSI up"
+          }
+        ],
+        "filters": [
+          {
+            "column": "perf_1y",
+            "op": "between",
+            "value": -100,
+            "value2": 1000
+          },
+          {
+            "column": "up",
+            "op": "crossed_above",
+            "value": 0.5,
+            "within": 20
+          },
+          {
+            "column": "rsi",
+            "op": "crossed_above",
+            "against": "rsi_ma",
+            "within": 20
+          },
+          {
+            "column": "rsi",
+            "op": "crossed_below",
+            "value": 50,
+            "within": 20,
+            "closed": true
+          }
+        ],
+        "history_bars": 120
+      },
+      "status": 202,
+      "body": {
+        "job_id": "00000000000000000000000000000002",
+        "status": "pending",
+        "request": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001",
+            "preset_id": null,
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100.0,
+              "value2": 1000.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "value": null,
+              "value2": null,
+              "against": "rsi_ma",
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50.0,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 120
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": []
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": []
+          },
+          {
+            "column_id": "up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": []
+          }
+        ],
+        "total": 0,
+        "scanned": 0,
+        "universe_count": 0,
+        "excluded": 0,
+        "rows": [],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "WAIT",
+      "path": "/v1/screens/00000000000000000000000000000002",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "job_id": "00000000000000000000000000000002",
+        "status": "complete",
+        "request": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001",
+            "preset_id": null,
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100.0,
+              "value2": 1000.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "value": null,
+              "value2": null,
+              "against": "rsi_ma",
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50.0,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 120
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI-based MA"
+            ]
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          }
+        ],
+        "total": 4,
+        "scanned": 4,
+        "universe_count": 4,
+        "excluded": 0,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:BTCUSD",
+            "values": {
+              "price": 100225.1,
+              "change": 2165.7000000000116,
+              "change_pct": 2.208559301810955,
+              "volume": 75467.246,
+              "perf_1w": 2.155012496075868,
+              "perf_1m": 8.405720917605255,
+              "perf_3m": 1.6386909132210876,
+              "perf_6m": 12.577307312996616,
+              "perf_ytd": 2.6034479228517085,
+              "perf_1y": 7.89178214762832,
+              "rsi": 43.22125372328877,
+              "rsi_ma": 51.387837613996375,
+              "up": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183,
+              "rsi": 52.52804227303493,
+              "rsi_ma": 48.526760932389394,
+              "up": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:stock:ACME",
+            "values": {
+              "price": 146.03,
+              "change": 1.1100000000000136,
+              "change_pct": 0.7659398288711108,
+              "volume": 1081640.0,
+              "perf_1w": -8.082079687795055,
+              "perf_1m": 1.142817564759666,
+              "perf_3m": 5.14075887392902,
+              "perf_6m": -0.7948369565217307,
+              "perf_ytd": -6.456985458971245,
+              "perf_1y": -0.8487235198261814,
+              "rsi": 37.78287377509046,
+              "rsi_ma": 34.453528788094715,
+              "up": 0.0
+            }
+          }
+        ],
+        "unavailable": [
+          {
+            "instrument_id": "mock:perp:NOPEUSD",
+            "error": "unknown instrument"
+          }
+        ],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens/00000000000000000000000000000002/retry",
+      "token": "golden-a",
+      "request": null,
+      "status": 202,
+      "body": {
+        "job_id": "00000000000000000000000000000002",
+        "status": "running",
+        "request": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001",
+            "preset_id": null,
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100.0,
+              "value2": 1000.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "value": null,
+              "value2": null,
+              "against": "rsi_ma",
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50.0,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 120
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI-based MA"
+            ]
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          }
+        ],
+        "total": 4,
+        "scanned": 3,
+        "universe_count": 4,
+        "excluded": 0,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:BTCUSD",
+            "values": {
+              "price": 100225.1,
+              "change": 2165.7000000000116,
+              "change_pct": 2.208559301810955,
+              "volume": 75467.246,
+              "perf_1w": 2.155012496075868,
+              "perf_1m": 8.405720917605255,
+              "perf_3m": 1.6386909132210876,
+              "perf_6m": 12.577307312996616,
+              "perf_ytd": 2.6034479228517085,
+              "perf_1y": 7.89178214762832,
+              "rsi": 43.22125372328877,
+              "rsi_ma": 51.387837613996375,
+              "up": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183,
+              "rsi": 52.52804227303493,
+              "rsi_ma": 48.526760932389394,
+              "up": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:stock:ACME",
+            "values": {
+              "price": 146.03,
+              "change": 1.1100000000000136,
+              "change_pct": 0.7659398288711108,
+              "volume": 1081640.0,
+              "perf_1w": -8.082079687795055,
+              "perf_1m": 1.142817564759666,
+              "perf_3m": 5.14075887392902,
+              "perf_6m": -0.7948369565217307,
+              "perf_ytd": -6.456985458971245,
+              "perf_1y": -0.8487235198261814,
+              "rsi": 37.78287377509046,
+              "rsi_ma": 34.453528788094715,
+              "up": 0.0
+            }
+          }
+        ],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "WAIT",
+      "path": "/v1/screens/00000000000000000000000000000002",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "job_id": "00000000000000000000000000000002",
+        "status": "complete",
+        "request": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001",
+            "preset_id": null,
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100.0,
+              "value2": 1000.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "value": null,
+              "value2": null,
+              "against": "rsi_ma",
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50.0,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 120
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "version": 0,
+            "source_hash": "d1c3b2dd0bcaa7a14d6db68d2923caad7f46cad8e26caf624346a39a4aa7971b",
+            "title": "Relative Strength Index",
+            "kind": "indicator",
+            "language": "python",
+            "tf": "1h",
+            "plot": null,
+            "alertcondition": null,
+            "inputs": {
+              "length": 14,
+              "source": "close",
+              "ma": "SMA",
+              "ma_length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI-based MA"
+            ]
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "alertcondition": null,
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          },
+          {
+            "column_id": "up",
+            "script_id": "rsi-screen",
+            "version": 1,
+            "source_hash": "sha256:6148966ee8f45243b18d5776ca07a3e319403cfab4036e47586f64566ca179e5",
+            "title": "RSI screen",
+            "kind": "indicator",
+            "language": "pine",
+            "tf": "15m",
+            "plot": null,
+            "alertcondition": "RSI up",
+            "inputs": {
+              "length": 14
+            },
+            "plots": [
+              "RSI",
+              "RSI MA",
+              "Close"
+            ]
+          }
+        ],
+        "total": 4,
+        "scanned": 4,
+        "universe_count": 4,
+        "excluded": 0,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:BTCUSD",
+            "values": {
+              "price": 100225.1,
+              "change": 2165.7000000000116,
+              "change_pct": 2.208559301810955,
+              "volume": 75467.246,
+              "perf_1w": 2.155012496075868,
+              "perf_1m": 8.405720917605255,
+              "perf_3m": 1.6386909132210876,
+              "perf_6m": 12.577307312996616,
+              "perf_ytd": 2.6034479228517085,
+              "perf_1y": 7.89178214762832,
+              "rsi": 43.22125372328877,
+              "rsi_ma": 51.387837613996375,
+              "up": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183,
+              "rsi": 52.52804227303493,
+              "rsi_ma": 48.526760932389394,
+              "up": 0.0
+            }
+          },
+          {
+            "instrument_id": "mock:stock:ACME",
+            "values": {
+              "price": 146.03,
+              "change": 1.1100000000000136,
+              "change_pct": 0.7659398288711108,
+              "volume": 1081640.0,
+              "perf_1w": -8.082079687795055,
+              "perf_1m": 1.142817564759666,
+              "perf_3m": 5.14075887392902,
+              "perf_6m": -0.7948369565217307,
+              "perf_ytd": -6.456985458971245,
+              "perf_1y": -0.8487235198261814,
+              "rsi": 37.78287377509046,
+              "rsi_ma": 34.453528788094715,
+              "up": 0.0
+            }
+          }
+        ],
+        "unavailable": [
+          {
+            "instrument_id": "mock:perp:NOPEUSD",
+            "error": "unknown instrument"
+          }
+        ],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "venue",
+          "venue": "mock",
+          "market_type": "perp"
+        },
+        "order_by": "turnover",
+        "max_symbols": 2,
+        "filters": [
+          {
+            "column": "perf_1m",
+            "op": "outside",
+            "value": -1,
+            "value2": 1
+          },
+          {
+            "column": "change_pct",
+            "op": "not_equal",
+            "value": 0
+          },
+          {
+            "column": "price",
+            "op": "at_most",
+            "value": 5000
+          }
+        ]
+      },
+      "status": 202,
+      "body": {
+        "job_id": "00000000000000000000000000000003",
+        "status": "pending",
+        "request": {
+          "universe": {
+            "kind": "venue",
+            "watchlist_id": null,
+            "preset_id": null,
+            "venue": "mock",
+            "market_type": "perp",
+            "query": ""
+          },
+          "columns": [],
+          "filters": [
+            {
+              "column": "perf_1m",
+              "op": "outside",
+              "value": -1.0,
+              "value2": 1.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "change_pct",
+              "op": "not_equal",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "price",
+              "op": "at_most",
+              "value": 5000.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 2,
+          "order_by": "turnover",
+          "history_bars": 300
+        },
+        "columns": [],
+        "total": 0,
+        "scanned": 0,
+        "universe_count": 0,
+        "excluded": 0,
+        "rows": [],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "WAIT",
+      "path": "/v1/screens/00000000000000000000000000000003",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "job_id": "00000000000000000000000000000003",
+        "status": "complete",
+        "request": {
+          "universe": {
+            "kind": "venue",
+            "watchlist_id": null,
+            "preset_id": null,
+            "venue": "mock",
+            "market_type": "perp",
+            "query": ""
+          },
+          "columns": [],
+          "filters": [
+            {
+              "column": "perf_1m",
+              "op": "outside",
+              "value": -1.0,
+              "value2": 1.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "change_pct",
+              "op": "not_equal",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "price",
+              "op": "at_most",
+              "value": 5000.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 2,
+          "order_by": "turnover",
+          "history_bars": 300
+        },
+        "columns": [],
+        "total": 2,
+        "scanned": 2,
+        "universe_count": 3,
+        "excluded": 1,
+        "rows": [
+          {
+            "instrument_id": "mock:perp:ETHUSD",
+            "values": {
+              "price": 3468.66,
+              "change": -43.710000000000036,
+              "change_pct": -1.2444588696521164,
+              "volume": 1023617.43,
+              "perf_1w": 7.139415354963054,
+              "perf_1m": 5.902611339926051,
+              "perf_3m": 3.229627336956198,
+              "perf_6m": -7.295731283608258,
+              "perf_ytd": 4.193375907913943,
+              "perf_1y": -3.8326540796806183
+            }
+          }
+        ],
+        "unavailable": [],
+        "errors": [],
+        "error": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screens/missing",
+      "token": "golden-a",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown screen missing",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "watchlist"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a watchlist universe needs watchlist_id",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "watchlist",
+          "watchlist_id": "x",
+          "query": "b"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a watchlist universe takes only watchlist_id",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a preset universe needs preset_id",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "p",
+          "venue": "mock"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a preset universe takes only preset_id",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "venue"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a venue universe needs venue",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "venue",
+          "venue": "mock",
+          "preset_id": "p"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a venue universe takes venue, market_type and query",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "venue",
+          "venue": "mock",
+          "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "query must have at most 120 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ],
+        "max_symbols": 0
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "max_symbols must be between 1 and 10000",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ],
+        "history_bars": 49
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "history_bars must be between 50 and 1000",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "c0",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c1",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c2",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c3",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c4",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c5",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c6",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c7",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c8",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c9",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c10",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c11",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c12",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c13",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c14",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "c15",
+            "script_id": "builtin:rsi"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a screen has at most 15 value columns",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "Bad",
+            "script_id": "builtin:rsi"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].column_id must be 1 to 32 lowercase letters, digits or _, starting with a letter",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "price",
+            "script_id": "builtin:rsi"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].column_id price is a fixed column",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:rsi"
+          },
+          {
+            "column_id": "a",
+            "script_id": "builtin:ema"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "column id a is used twice",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "Bad id"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].script_id is not a script id",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "my",
+            "version": 0
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].version must be at least 1",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:rsi",
+            "plot": "RSI",
+            "alertcondition": "x"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0] reads a plot or an alertcondition, not both",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:rsi",
+            "plot": ""
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].plot must have 1 to 64 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:rsi",
+            "alertcondition": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].alertcondition must have 1 to 64 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:rsi",
+            "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0].title must have at most 64 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          },
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "a screen has at most 20 filters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "nope",
+            "op": "above",
+            "value": 1
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] reads an unknown column nope",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "between",
+            "against": "rsi"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] between compares with values, not a column",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "outside",
+            "value": 1
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] outside needs value and value2",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "between",
+            "value": 2,
+            "value2": 1
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] value must not exceed value2",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1,
+            "value2": 2
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] value2 belongs to between and outside",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] needs a value or another column",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 1,
+            "against": "rsi"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] compares with a value or a column, not both",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "below",
+            "against": "nope"
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0] compares with an unknown column nope",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "rsi",
+            "op": "crossed_above",
+            "value": 50,
+            "within": 21
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0].within must be between 1 and 20",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "rsi",
+            "op": "above",
+            "value": 50,
+            "within": 2
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "filters[0].within applies to crossed filters only",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "nope"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "script version not found",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:rsi",
+            "inputs": {
+              "nothing": 1
+            }
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "builtin:rsi has no input nothing",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "demo-all"
+        },
+        "columns": [
+          {
+            "column_id": "a",
+            "script_id": "builtin:price",
+            "plot": "x"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "columns[0] reads a Filter script, whose value is its decision",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "watchlist",
+          "watchlist_id": "wl_0000000000000009"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown watchlist wl_0000000000000009",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "preset",
+          "preset_id": "x"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown preset x",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screens",
+      "token": "golden-a",
+      "request": {
+        "universe": {
+          "kind": "venue",
+          "venue": "binance"
+        },
+        "columns": [
+          {
+            "column_id": "rsi",
+            "script_id": "builtin:rsi",
+            "tf": "1h"
+          },
+          {
+            "column_id": "rsi_ma",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "plot": "RSI MA",
+            "title": "RSI MA"
+          },
+          {
+            "column_id": "rsi_up",
+            "script_id": "rsi-screen",
+            "tf": "1h",
+            "alertcondition": "RSI up"
+          },
+          {
+            "column_id": "fast",
+            "script_id": "builtin:ema",
+            "inputs": {
+              "length": 9
+            },
+            "tf": "15m"
+          },
+          {
+            "column_id": "liquid",
+            "script_id": "builtin:liquidity-qualification"
+          }
+        ],
+        "filters": [
+          {
+            "column": "price",
+            "op": "above",
+            "value": 0
+          }
+        ]
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "venue binance is not enabled",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener-setups",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "setups": []
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screener-setups",
+      "token": "golden-a",
+      "request": {
+        "name": "  Momentum ",
+        "screen": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA"
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "tf": "15m",
+              "alertcondition": "RSI up"
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100,
+              "value2": 1000
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "within": 20
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "against": "rsi_ma",
+              "within": 20
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "history_bars": 120
+        },
+        "view": {
+          "sort_column": "rsi",
+          "hidden": [
+            "volume"
+          ],
+          "mode": "pine"
+        }
+      },
+      "status": 201,
+      "body": {
+        "setup_id": "ss_0000000000000001",
+        "name": "Momentum",
+        "screen": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001",
+            "preset_id": null,
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100.0,
+              "value2": 1000.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "value": null,
+              "value2": null,
+              "against": "rsi_ma",
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50.0,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 120
+        },
+        "view": {
+          "sort_column": "rsi",
+          "sort_descending": true,
+          "hidden": [
+            "volume"
+          ],
+          "mode": "pine"
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/screener-setups",
+      "token": "golden-a",
+      "request": {
+        "name": "Plain",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "status": 201,
+      "body": {
+        "setup_id": "ss_0000000000000002",
+        "name": "Plain",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "watchlist_id": null,
+            "preset_id": "demo-all",
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "version": null,
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification",
+              "version": null,
+              "inputs": {},
+              "tf": "1d",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 300
+        },
+        "view": {
+          "sort_column": null,
+          "sort_descending": true,
+          "hidden": [],
+          "mode": "standard"
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "setup_id": "ss_0000000000000001",
+        "name": "Momentum",
+        "screen": {
+          "universe": {
+            "kind": "watchlist",
+            "watchlist_id": "wl_0000000000000001",
+            "preset_id": null,
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "perf_1y",
+              "op": "between",
+              "value": -100.0,
+              "value2": 1000.0,
+              "against": null,
+              "within": 1,
+              "closed": false
+            },
+            {
+              "column": "up",
+              "op": "crossed_above",
+              "value": 0.5,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_above",
+              "value": null,
+              "value2": null,
+              "against": "rsi_ma",
+              "within": 20,
+              "closed": false
+            },
+            {
+              "column": "rsi",
+              "op": "crossed_below",
+              "value": 50.0,
+              "value2": null,
+              "against": null,
+              "within": 20,
+              "closed": true
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 120
+        },
+        "view": {
+          "sort_column": "rsi",
+          "sort_descending": true,
+          "hidden": [
+            "volume"
+          ],
+          "mode": "pine"
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-b",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown screener setup ss_0000000000000001",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "Renamed",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        },
+        "revision": 1
+      },
+      "status": 200,
+      "body": {
+        "setup_id": "ss_0000000000000001",
+        "name": "Renamed",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "watchlist_id": null,
+            "preset_id": "demo-all",
+            "venue": null,
+            "market_type": null,
+            "query": ""
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": "RSI MA",
+              "alertcondition": null,
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "version": null,
+              "inputs": {},
+              "tf": "1h",
+              "plot": null,
+              "alertcondition": "RSI up",
+              "title": ""
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "version": null,
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification",
+              "version": null,
+              "inputs": {},
+              "tf": "1d",
+              "plot": null,
+              "alertcondition": null,
+              "title": ""
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0.0,
+              "value2": null,
+              "against": null,
+              "within": 1,
+              "closed": false
+            }
+          ],
+          "max_symbols": 500,
+          "order_by": "symbol",
+          "history_bars": 300
+        },
+        "view": {
+          "sort_column": null,
+          "sort_descending": true,
+          "hidden": [],
+          "mode": "standard"
+        },
+        "revision": 2,
+        "updated_at_ms": 1795538833250
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "Stale",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        },
+        "revision": 1
+      },
+      "status": 409,
+      "body": {
+        "code": "CONFLICT",
+        "message": "screener setup ss_0000000000000001 is at revision 2, not 1",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": " ",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "name must have 1 to 64 characters",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "V",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        },
+        "view": {
+          "hidden": [
+            "nope"
+          ]
+        }
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "view names an unknown column nope",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "V",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        },
+        "view": {
+          "hidden": [
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price",
+            "price"
+          ]
+        }
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "view.hidden lists at most 25 columns",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000001",
+      "token": "golden-a",
+      "request": {
+        "name": "V",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ],
+          "max_symbols": 0
+        }
+      },
+      "status": 422,
+      "body": {
+        "code": "VALIDATION_FAILED",
+        "message": "max_symbols must be between 1 and 10000",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/screener-setups/ss_0000000000000009",
+      "token": "golden-a",
+      "request": {
+        "name": "V",
+        "screen": {
+          "universe": {
+            "kind": "preset",
+            "preset_id": "demo-all"
+          },
+          "columns": [
+            {
+              "column_id": "rsi",
+              "script_id": "builtin:rsi",
+              "tf": "1h"
+            },
+            {
+              "column_id": "rsi_ma",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "plot": "RSI MA",
+              "title": "RSI MA"
+            },
+            {
+              "column_id": "rsi_up",
+              "script_id": "rsi-screen",
+              "tf": "1h",
+              "alertcondition": "RSI up"
+            },
+            {
+              "column_id": "fast",
+              "script_id": "builtin:ema",
+              "inputs": {
+                "length": 9
+              },
+              "tf": "15m"
+            },
+            {
+              "column_id": "liquid",
+              "script_id": "builtin:liquidity-qualification"
+            }
+          ],
+          "filters": [
+            {
+              "column": "price",
+              "op": "above",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown screener setup ss_0000000000000009",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/screener-setups/ss_0000000000000002",
+      "token": "golden-a",
+      "request": null,
+      "status": 204
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/screener-setups/ss_0000000000000002",
+      "token": "golden-a",
+      "request": null,
+      "status": 404,
+      "body": {
+        "code": "NOT_FOUND",
+        "message": "unknown screener setup ss_0000000000000002",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener-setups",
+      "token": "golden-a",
+      "request": null,
+      "status": 200,
+      "body": {
+        "setups": [
+          {
+            "setup_id": "ss_0000000000000001",
+            "name": "Renamed",
+            "screen": {
+              "universe": {
+                "kind": "preset",
+                "watchlist_id": null,
+                "preset_id": "demo-all",
+                "venue": null,
+                "market_type": null,
+                "query": ""
+              },
+              "columns": [
+                {
+                  "column_id": "rsi",
+                  "script_id": "builtin:rsi",
+                  "version": null,
+                  "inputs": {},
+                  "tf": "1h",
+                  "plot": null,
+                  "alertcondition": null,
+                  "title": ""
+                },
+                {
+                  "column_id": "rsi_ma",
+                  "script_id": "rsi-screen",
+                  "version": null,
+                  "inputs": {},
+                  "tf": "1h",
+                  "plot": "RSI MA",
+                  "alertcondition": null,
+                  "title": "RSI MA"
+                },
+                {
+                  "column_id": "rsi_up",
+                  "script_id": "rsi-screen",
+                  "version": null,
+                  "inputs": {},
+                  "tf": "1h",
+                  "plot": null,
+                  "alertcondition": "RSI up",
+                  "title": ""
+                },
+                {
+                  "column_id": "fast",
+                  "script_id": "builtin:ema",
+                  "version": null,
+                  "inputs": {
+                    "length": 9
+                  },
+                  "tf": "15m",
+                  "plot": null,
+                  "alertcondition": null,
+                  "title": ""
+                },
+                {
+                  "column_id": "liquid",
+                  "script_id": "builtin:liquidity-qualification",
+                  "version": null,
+                  "inputs": {},
+                  "tf": "1d",
+                  "plot": null,
+                  "alertcondition": null,
+                  "title": ""
+                }
+              ],
+              "filters": [
+                {
+                  "column": "price",
+                  "op": "above",
+                  "value": 0.0,
+                  "value2": null,
+                  "against": null,
+                  "within": 1,
+                  "closed": false
+                }
+              ],
+              "max_symbols": 500,
+              "order_by": "symbol",
+              "history_bars": 300
+            },
+            "view": {
+              "sort_column": null,
+              "sort_descending": true,
+              "hidden": [],
+              "mode": "standard"
+            },
+            "revision": 2,
+            "updated_at_ms": 1795538833250
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/screener-setups",
+      "token": "golden-b",
+      "request": null,
+      "status": 200,
+      "body": {
+        "setups": []
+      }
+    }
+  ]
+}

@@ -273,6 +273,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 clock.clone(),
             ))
         }),
+        screener: match &store {
+            Some(store) => {
+                joseph_market_engine::screening::jobs::fail_interrupted(store).await;
+                Some(Arc::new(joseph_market_engine::screening::Screener::new(
+                    store.clone(),
+                    clock.clone(),
+                )))
+            }
+            None => None,
+        },
         stream_origins: cors_origins.clone(),
         workspaces: store
             .clone()

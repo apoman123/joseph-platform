@@ -33,12 +33,17 @@ import {
   TickMarkType,
   createChart,
   createSeriesMarkers,
+  createTextWatermark,
   type AutoscaleInfo,
+  type ChartOptions,
+  type DeepPartial,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type ISeriesPrimitive,
+  type ISeriesPrimitiveAxisView,
+  type ITextWatermarkPluginApi,
   type IPrimitivePaneRenderer,
   type IPrimitivePaneView,
   type Logical,
@@ -50,8 +55,10 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import {barRises, defaultAppearance, labelTimeZone} from '../../appearance';
 import type {
   CanvasLayer,
+  ChartAppearance,
   ChartBar,
   ChartEventMap,
   ChartEventName,
@@ -82,7 +89,7 @@ import {
   type TickLabelKind,
 } from '../../time-scale';
 import {heikinAshiBar, toHeikinAshi} from '../../transforms/heikin-ashi';
-import {TIMEFRAME_MS, stepDecimals} from '@joseph/contracts';
+import {TIMEFRAME_MS, stepDecimals, type ChartType} from '@joseph/contracts';
 
 /** Pixel tolerance for grabbing a draggable price line. */
 const DRAG_TOLERANCE_PX = 6;
@@ -156,6 +163,116 @@ function lineStyleOf(style: OverlayLineStyle): LineStyle {
   if (style === 'dashed') return LineStyle.Dashed;
   if (style === 'dotted') return LineStyle.Dotted;
   return LineStyle.Solid;
+}
+
+/** Fully transparent colour (hidden candle bodies). */
+const TRANSPARENT = 'rgba(0, 0, 0, 0)';
+
+/**
+ * Builds the chart-wide library options of an appearance: background,
+ * text, grid, crosshair, borders and the right margin.
+ * @param look Appearance.
+ * @return Partial chart options.
+ */
+export function chartOptionsFor(
+  look: ChartAppearance
+): DeepPartial<ChartOptions> {
+  const c = look.colors;
+  return {
+    layout: {
+      background: c.backgroundBottom
+        ? {
+            type: ColorType.VerticalGradient,
+            topColor: c.background,
+            bottomColor: c.backgroundBottom,
+          }
+        : {type: ColorType.Solid, color: c.background},
+      textColor: c.text,
+      fontSize: look.textSize,
+      panes: {
+        separatorColor: c.border,
+        separatorHoverColor: withAlpha(c.crosshair, 0.35),
+      },
+    },
+    grid: {
+      vertLines: {color: c.gridVert, visible: look.gridVert},
+      horzLines: {color: c.gridHorz, visible: look.gridHorz},
+    },
+    crosshair: {
+      vertLine: {
+        color: c.crosshair,
+        style: lineStyleOf(look.crosshairStyle),
+        labelBackgroundColor: c.border,
+      },
+      horzLine: {
+        color: c.crosshair,
+        style: lineStyleOf(look.crosshairStyle),
+        labelBackgroundColor: c.border,
+      },
+    },
+    timeScale: {borderColor: c.border, rightOffset: look.rightOffset},
+  };
+}
+
+/**
+ * Builds the style options of the main series for a chart type.
+ * @param chartType Chart type.
+ * @param look Appearance.
+ * @return Series options (colours, visibility of parts, last price).
+ */
+export function seriesStyleFor(
+  chartType: ChartType,
+  look: ChartAppearance
+): Record<string, unknown> {
+  const c = look.colors;
+  const common = {
+    priceLineVisible: look.lastPriceLine,
+    lastValueVisible: look.lastPriceLabel,
+  };
+  switch (chartType) {
+    case 'bars':
+      return {...common, upColor: c.up, downColor: c.down};
+    case 'line':
+      return {...common, color: c.line, lineWidth: look.lineWidth};
+    case 'area':
+      return {
+        ...common,
+        lineColor: c.line,
+        lineWidth: look.lineWidth,
+        topColor: withAlpha(c.line, 0.28),
+        bottomColor: withAlpha(c.line, 0.02),
+      };
+    default:
+      return {
+        ...common,
+        upColor: look.bodyVisible ? c.up : TRANSPARENT,
+        downColor: look.bodyVisible ? c.down : TRANSPARENT,
+        borderVisible: look.bordersVisible,
+        borderUpColor: c.borderUp,
+        borderDownColor: c.borderDown,
+        wickVisible: look.wicksVisible,
+        wickUpColor: c.wickUp,
+        wickDownColor: c.wickDown,
+      };
+  }
+}
+
+/**
+ * Maps the chart's price scale mode to the library's. Compared symbols
+ * merged into the main scale need a relative scale, so a linear or log
+ * scale then shows percent.
+ * @param mode Chart price scale mode.
+ * @param merged Whether compared symbols share the main scale.
+ * @return Library mode.
+ */
+export function scaleModeFor(
+  mode: SeriesConfig['priceScale'],
+  merged: boolean
+): PriceScaleMode {
+  if (mode === 'indexed') return PriceScaleMode.IndexedTo100;
+  if (mode === 'percent' || merged) return PriceScaleMode.Percentage;
+  if (mode === 'log') return PriceScaleMode.Logarithmic;
+  return PriceScaleMode.Normal;
 }
 
 /**
@@ -304,6 +421,62 @@ class HostPrimitive implements ISeriesPrimitive<Time> {
   }
 }
 
+/**
+ * Series primitive with one price-axis label below the last price label
+ * (the countdown to the bar close).
+ */
+class AxisLabelPrimitive implements ISeriesPrimitive<Time> {
+  private requestUpdate: (() => void) | null = null;
+
+  /**
+   * Creates the primitive.
+   * @param label Returns the label to show now, or null for none.
+   */
+  constructor(
+    private readonly label: () => {
+      y: number;
+      text: string;
+      color: string;
+      textColor: string;
+    } | null
+  ) {}
+
+  /**
+   * Stores the update hook.
+   * @param param Attachment parameters.
+   */
+  attached(param: SeriesAttachedParameter<Time>): void {
+    this.requestUpdate = param.requestUpdate;
+  }
+
+  /** Drops the update hook. */
+  detached(): void {
+    this.requestUpdate = null;
+  }
+
+  /**
+   * Returns the label views.
+   * @return One view, or none while no label is shown.
+   */
+  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
+    const label = this.label();
+    if (!label) return [];
+    return [
+      {
+        coordinate: () => label.y,
+        text: () => label.text,
+        textColor: () => label.textColor,
+        backColor: () => label.color,
+      },
+    ];
+  }
+
+  /** Requests a repaint. */
+  update(): void {
+    this.requestUpdate?.();
+  }
+}
+
 /** State of an in-progress price-line drag. */
 interface DragState {
   /** Layer id. */
@@ -364,6 +537,22 @@ export class LwcChartPort implements ChartPort {
    */
   private hiddenHorzLine: {visible: boolean; labelVisible: boolean} | null =
     null;
+  /** Appearance set through `setAppearance`; null uses the theme's. */
+  private appearance: ChartAppearance | null = null;
+  /** Text under the last price label, or null. */
+  private countdown: string | null = null;
+  /** Primitive showing `countdown`. */
+  private countdownPrimitive: AxisLabelPrimitive | null = null;
+  /** Watermark plugin of the price pane. */
+  private watermark: ITextWatermarkPluginApi<Time> | null = null;
+  /** Price span per bar kept while the ratio is locked. */
+  private lockedRatio: number | null = null;
+  /** Automatic scaling as last seen, to report user changes. */
+  private lastAutoScale = true;
+  /** Pane shares requested through `setPaneShares`. */
+  private paneShares: readonly number[] | null = null;
+  /** Pane shares as last applied or reported. */
+  private appliedShares = '';
 
   /**
    * Mounts the chart; a second call while mounted does nothing.
@@ -374,41 +563,28 @@ export class LwcChartPort implements ChartPort {
     if (this.chart) return;
     this.container = container;
     this.theme = theme;
+    const look = this.look();
+    const base = chartOptionsFor(look);
     const chart = createChart(container, {
+      ...base,
       autoSize: true,
       layout: {
-        background: {type: ColorType.Solid, color: theme.background},
-        textColor: theme.text,
+        ...base.layout,
         fontFamily: theme.fontFamily,
-        fontSize: 11,
         attributionLogo: false,
-        panes: {
-          separatorColor: theme.border,
-          separatorHoverColor: withAlpha(theme.crosshair, 0.35),
-          enableResize: true,
-        },
+        panes: {...base.layout?.panes, enableResize: true},
       },
-      grid: {
-        vertLines: {color: theme.grid},
-        horzLines: {color: theme.grid},
-      },
-      rightPriceScale: {borderColor: theme.border},
       leftPriceScale: {
-        borderColor: theme.border,
+        borderColor: look.colors.border,
         visible: false,
         mode: PriceScaleMode.Percentage,
       },
       timeScale: {
-        borderColor: theme.border,
+        ...base.timeScale,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 6,
       },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: {color: theme.crosshair, labelBackgroundColor: theme.border},
-        horzLine: {color: theme.crosshair, labelBackgroundColor: theme.border},
-      },
+      crosshair: {...base.crosshair, mode: CrosshairMode.Normal},
       localization: {locale: 'en-US'},
     });
     this.chart = chart;
@@ -421,6 +597,7 @@ export class LwcChartPort implements ChartPort {
         'visibleRangeChange',
         range ? this.logicalToRange(range) : null
       );
+      this.keepRatio();
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     this.cleanups.push(
@@ -429,11 +606,19 @@ export class LwcChartPort implements ChartPort {
     this.listen('wheel', event => {
       if (!(event instanceof WheelEvent)) return;
       const rect = container.getBoundingClientRect();
-      const axisWidth = chart.priceScale('right').width();
+      const side = this.mainScaleId();
+      const axisWidth = chart.priceScale(side).width();
       // The axis canvas can report zero width before its next layout pass.
-      // Keep a right-edge hit area so the wheel still reaches price zoom.
-      if (event.clientX < rect.right - Math.max(axisWidth, 72)) return;
-      const scale = chart.priceScale('right');
+      // Keep an edge hit area so the wheel still reaches price zoom.
+      const hitWidth = Math.max(axisWidth, 72);
+      if (
+        side === 'right'
+          ? event.clientX < rect.right - hitWidth
+          : event.clientX > rect.left + hitWidth
+      ) {
+        return;
+      }
+      const scale = chart.priceScale(side);
       const range = scale.getVisibleRange() ?? this.dataPriceRange();
       if (!range) return;
       event.preventDefault();
@@ -460,6 +645,12 @@ export class LwcChartPort implements ChartPort {
       'pointerup',
       event => void this.handlePointer('pointerUp', event)
     );
+    // Dragging the price scale turns automatic scaling off, double-clicking
+    // it turns it back on, and dragging a pane separator resizes panes; the
+    // library reports none of these, so they are read after the gesture.
+    const check = () => void setTimeout(() => void this.checkUserChanges(), 0);
+    this.listen('dblclick', check);
+    this.listen('pointerup', check);
     this.listen('contextmenu', event => {
       event.preventDefault();
       // `contextmenu` is a PointerEvent in current browsers; `pointerEvent`
@@ -474,7 +665,291 @@ export class LwcChartPort implements ChartPort {
       observer.observe(container);
       this.cleanups.push(() => void observer.disconnect());
     }
+    this.applyLook();
     if (this.config) this.rebuildSeries();
+  }
+
+  /**
+   * Returns the appearance in force.
+   * @return Appearance set by `setAppearance`, else the theme's default.
+   */
+  private look(): ChartAppearance {
+    return this.appearance ?? defaultAppearance(this.theme);
+  }
+
+  /**
+   * Returns the id of the main price scale.
+   * @return `right` or `left`, as placed by the appearance.
+   */
+  private mainScaleId(): 'left' | 'right' {
+    return this.look().scalePlacement;
+  }
+
+  /**
+   * Returns the id of the price scale of compared symbols.
+   * @return The main scale when merged, else the other side.
+   */
+  private compareScaleId(): 'left' | 'right' {
+    const main = this.mainScaleId();
+    if (this.look().mergeCompare) return main;
+    return main === 'right' ? 'left' : 'right';
+  }
+
+  /**
+   * Applies the appearance.
+   * @param appearance Resolved appearance.
+   */
+  setAppearance(appearance: ChartAppearance): void {
+    const previous = this.look();
+    this.appearance = appearance;
+    if (!this.chart) return;
+    if (appearance.lockRatio !== previous.lockRatio) this.lockedRatio = null;
+    if (
+      this.series &&
+      (appearance.scalePlacement !== previous.scalePlacement ||
+        appearance.mergeCompare !== previous.mergeCompare)
+    ) {
+      this.applyLook();
+      this.rebuildSeries();
+      return;
+    }
+    this.applyLook();
+    if (this.series && this.config) {
+      this.series.applyOptions(
+        seriesStyleFor(this.config.chartType, appearance)
+      );
+      this.applySeriesOptions();
+      if (
+        appearance.colorOnPreviousClose !== previous.colorOnPreviousClose ||
+        JSON.stringify(appearance.colors) !== JSON.stringify(previous.colors)
+      ) {
+        this.renderData();
+      }
+    }
+    for (const study of this.studies.values()) {
+      study.series?.applyOptions({
+        lastValueVisible: appearance.indicatorLabels,
+      });
+      study.series?.priceScale().applyOptions({
+        borderColor: appearance.colors.border,
+      });
+    }
+    this.volume?.priceScale().applyOptions({
+      borderColor: appearance.colors.border,
+    });
+    this.keepRatio();
+    this.invalidate();
+  }
+
+  /**
+   * Shows text under the last price label.
+   * @param text Text, or null to hide it.
+   */
+  setCountdown(text: string | null): void {
+    if (text === this.countdown) return;
+    this.countdown = text;
+    this.countdownPrimitive?.update();
+  }
+
+  /**
+   * Sets pane shares, price pane first.
+   * @param shares Shares; ignored while the pane count differs.
+   */
+  setPaneShares(shares: readonly number[]): void {
+    this.paneShares = shares.length > 1 ? [...shares] : null;
+    this.applyPaneSizes();
+  }
+
+  /**
+   * Applies the chart-wide options, the price scales and the watermark of
+   * the appearance.
+   */
+  private applyLook(): void {
+    const chart = this.chart;
+    if (!chart) return;
+    const look = this.look();
+    chart.applyOptions(chartOptionsFor(look));
+    this.applyScales();
+    const pane = chart.panes()[0];
+    if (look.watermark && pane) {
+      const options = {
+        visible: true,
+        horzAlign: 'center' as const,
+        vertAlign: 'center' as const,
+        lines: [
+          {
+            text: look.watermark,
+            color: withAlpha(look.colors.watermark, 0.25),
+            fontSize: 48,
+            fontFamily: this.theme.fontFamily,
+          },
+        ],
+      };
+      if (this.watermark) this.watermark.applyOptions(options);
+      else this.watermark = createTextWatermark(pane, options);
+    } else if (this.watermark) {
+      this.watermark.detach();
+      this.watermark = null;
+    }
+  }
+
+  /**
+   * Configures both price scales: the main one (mode, inversion, autoscale,
+   * margins) and the comparison one, shown only while compared symbols
+   * have their own scale.
+   */
+  private applyScales(): void {
+    const chart = this.chart;
+    if (!chart) return;
+    const look = this.look();
+    const main = this.mainScaleId();
+    const other = main === 'right' ? 'left' : 'right';
+    const compares = this.compareSpecs.length > 0;
+    const margins = {top: look.marginTop, bottom: look.marginBottom};
+    chart.priceScale(main).applyOptions({
+      visible: true,
+      mode: scaleModeFor(
+        this.config?.priceScale ?? 'linear',
+        compares && look.mergeCompare
+      ),
+      invertScale: look.invertScale,
+      scaleMargins: margins,
+      borderColor: look.colors.border,
+      ...(look.lockRatio ? {} : {autoScale: look.autoScale}),
+    });
+    chart.priceScale(other).applyOptions({
+      visible: compares && !look.mergeCompare,
+      mode: PriceScaleMode.Percentage,
+      invertScale: look.invertScale,
+      scaleMargins: margins,
+      borderColor: look.colors.border,
+    });
+    this.lastAutoScale = chart.priceScale(main).options().autoScale;
+    this.reflectScale();
+  }
+
+  /**
+   * Mirrors the price scale the library uses onto the container's data
+   * attributes (`data-scale-mode`, `data-scale-invert`, `data-scale-auto`,
+   * `data-scale-side`), read back from the library, so browser tests and
+   * tools can check what is drawn.
+   */
+  private reflectScale(): void {
+    const chart = this.chart;
+    const container = this.container;
+    if (!chart || !container) return;
+    const options = chart.priceScale(this.mainScaleId()).options();
+    const modes: Record<number, string> = {
+      [PriceScaleMode.Normal]: 'linear',
+      [PriceScaleMode.Logarithmic]: 'log',
+      [PriceScaleMode.Percentage]: 'percent',
+      [PriceScaleMode.IndexedTo100]: 'indexed',
+    };
+    container.dataset.scaleMode = modes[options.mode] ?? 'linear';
+    container.dataset.scaleInvert = String(options.invertScale);
+    container.dataset.scaleAuto = String(options.autoScale);
+    container.dataset.scaleSide = this.mainScaleId();
+  }
+
+  /**
+   * Keeps the price span per bar while the ratio is locked: the first call
+   * after locking records it, later calls rescale the price axis around
+   * its middle when the time scale zooms.
+   */
+  private keepRatio(): void {
+    const chart = this.chart;
+    if (!chart || !this.look().lockRatio) return;
+    const logical = chart.timeScale().getVisibleLogicalRange();
+    const scale = chart.priceScale(this.mainScaleId());
+    const price = scale.getVisibleRange() ?? this.dataPriceRange();
+    if (!logical || !price) return;
+    const bars = logical.to - logical.from;
+    if (!(bars > 0)) return;
+    if (this.lockedRatio === null) {
+      this.lockedRatio = (price.to - price.from) / bars;
+      return;
+    }
+    const span = this.lockedRatio * bars;
+    const middle = (price.from + price.to) / 2;
+    if (Math.abs(span - (price.to - price.from)) < 1e-12) return;
+    scale.setVisibleRange({from: middle - span / 2, to: middle + span / 2});
+  }
+
+  /**
+   * Reports changes the user made with the chart's own gestures: automatic
+   * scaling (price-scale drag or double click) and pane sizes.
+   */
+  private checkUserChanges(): void {
+    const chart = this.chart;
+    if (!chart) return;
+    const auto = chart.priceScale(this.mainScaleId()).options().autoScale;
+    if (auto !== this.lastAutoScale && !this.look().lockRatio) {
+      this.lastAutoScale = auto;
+      this.reflectScale();
+      this.emit('autoScaleChange', {autoScale: auto});
+    }
+    const shares = this.currentShares();
+    const key = JSON.stringify(shares);
+    if (shares && key !== this.appliedShares) {
+      this.appliedShares = key;
+      this.emit('paneResize', {shares});
+    }
+  }
+
+  /**
+   * Returns each pane's share of the height, rounded to 0.001.
+   * @return Shares, price pane first, or null with a single pane.
+   */
+  private currentShares(): number[] | null {
+    const panes = this.chart?.panes() ?? [];
+    if (panes.length <= 1) return null;
+    const factors = panes.map(pane => pane.getStretchFactor());
+    const total = factors.reduce((sum, value) => sum + value, 0);
+    if (!(total > 0)) return null;
+    return factors.map(value => Math.round((value / total) * 1000) / 1000);
+  }
+
+  /**
+   * Fits the price scale to the main series and, unless the appearance
+   * scales the price chart only, to the extents canvas layers report for
+   * the bars in view.
+   * @param original The library's range of the main series.
+   * @return Autoscale range.
+   */
+  private autoscaleRange(
+    original: () => AutoscaleInfo | null
+  ): AutoscaleInfo | null {
+    const base = original();
+    const chart = this.chart;
+    if (!chart || this.look().priceOnly) return base;
+    const logical = chart.timeScale().getVisibleLogicalRange();
+    if (!logical) return base;
+    const fromMs = this.index.toTime(logical.from);
+    const toMs = this.index.toTime(logical.to);
+    if (fromMs === null || toMs === null) return base;
+    let min = base?.priceRange?.minValue ?? Number.POSITIVE_INFINITY;
+    let max = base?.priceRange?.maxValue ?? Number.NEGATIVE_INFINITY;
+    for (const layer of this.canvasLayers.values()) {
+      let extent: {min: number; max: number} | null = null;
+      try {
+        extent = layer.extent?.(fromMs, toMs) ?? null;
+      } catch {
+        // A faulty layer must not break scaling.
+      }
+      if (
+        extent &&
+        Number.isFinite(extent.min) &&
+        Number.isFinite(extent.max)
+      ) {
+        min = Math.min(min, extent.min);
+        max = Math.max(max, extent.max);
+      }
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return base;
+    return {
+      priceRange: {minValue: min, maxValue: max},
+      ...(base?.margins ? {margins: base.margins} : {}),
+    };
   }
 
   /**
@@ -548,44 +1023,31 @@ export class LwcChartPort implements ChartPort {
     this.nativeLines.clear();
     this.markers?.detach();
     if (this.primitive) this.series?.detachPrimitive(this.primitive);
+    if (this.countdownPrimitive) {
+      this.series?.detachPrimitive(this.countdownPrimitive);
+    }
     this.removeAuxSeries();
     this.removeCompareSeries();
     if (this.series) chart.removeSeries(this.series);
-    const theme = this.theme;
-    const common = {priceLineVisible: true, lastValueVisible: true};
+    const look = this.look();
+    const common = {
+      priceScaleId: this.mainScaleId(),
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) =>
+        this.autoscaleRange(original),
+      ...seriesStyleFor(config.chartType, look),
+    };
     switch (config.chartType) {
       case 'bars':
-        this.series = chart.addSeries(BarSeries, {
-          ...common,
-          upColor: theme.bid,
-          downColor: theme.ask,
-        });
+        this.series = chart.addSeries(BarSeries, common);
         break;
       case 'line':
-        this.series = chart.addSeries(LineSeries, {
-          ...common,
-          color: theme.text,
-          lineWidth: 2,
-        });
+        this.series = chart.addSeries(LineSeries, common);
         break;
       case 'area':
-        // The fill is the default theme's text color (#8fa5b3) fading out.
-        this.series = chart.addSeries(AreaSeries, {
-          ...common,
-          lineColor: theme.text,
-          topColor: 'rgba(143,165,179,0.28)',
-          bottomColor: 'rgba(143,165,179,0.02)',
-        });
+        this.series = chart.addSeries(AreaSeries, common);
         break;
       default:
-        this.series = chart.addSeries(CandlestickSeries, {
-          ...common,
-          upColor: theme.bid,
-          downColor: theme.ask,
-          wickUpColor: theme.bid,
-          wickDownColor: theme.ask,
-          borderVisible: false,
-        });
+        this.series = chart.addSeries(CandlestickSeries, common);
     }
     this.markers = createSeriesMarkers(this.series, []);
     this.primitive = new HostPrimitive(
@@ -593,6 +1055,11 @@ export class LwcChartPort implements ChartPort {
       ctx => void this.paint(ctx, true)
     );
     this.series.attachPrimitive(this.primitive);
+    this.countdownPrimitive = new AxisLabelPrimitive(() =>
+      this.countdownLabel()
+    );
+    this.series.attachPrimitive(this.countdownPrimitive);
+    this.applyScales();
     this.applySeriesOptions();
     this.buildAuxSeries();
     this.buildCompareSeries();
@@ -601,6 +1068,38 @@ export class LwcChartPort implements ChartPort {
       this.applyNativeLayer(layer);
     }
     this.refreshMarkers();
+  }
+
+  /**
+   * Returns the countdown label: below the last price label, in the last
+   * bar's colour.
+   * @return Label, or null while hidden or without bars.
+   */
+  private countdownLabel(): {
+    y: number;
+    text: string;
+    color: string;
+    textColor: string;
+  } | null {
+    const text = this.countdown;
+    const series = this.series;
+    const last = this.bars.at(-1);
+    const look = this.look();
+    if (!text || !series || !last || !look.lastPriceLabel) return null;
+    const y = series.priceToCoordinate(last.close);
+    if (y === null) return null;
+    const rises = barRises(
+      last,
+      this.bars.at(-2) ?? null,
+      look.colorOnPreviousClose
+    );
+    return {
+      // One label height below the last price label.
+      y: y + look.textSize + 6,
+      text,
+      color: rises ? look.colors.up : look.colors.down,
+      textColor: '#ffffff',
+    };
   }
 
   /**
@@ -659,7 +1158,7 @@ export class LwcChartPort implements ChartPort {
       );
       this.volume.priceScale().applyOptions({
         scaleMargins: {top: 0.12, bottom: 0},
-        borderColor: this.theme.border,
+        borderColor: this.look().colors.border,
       });
       this.volumePrimitive = new HostPrimitive(
         ctx => void this.paintPaneTitle(ctx, 'Volume', undefined)
@@ -698,7 +1197,7 @@ export class LwcChartPort implements ChartPort {
         precision,
         minMove: 1 / 10 ** precision,
       },
-      lastValueVisible: true,
+      lastValueVisible: this.look().indicatorLabels,
       priceLineVisible: false,
     };
     const series =
@@ -715,7 +1214,7 @@ export class LwcChartPort implements ChartPort {
         : chart.addSeries(HistogramSeries, {...common}, pane);
     series.priceScale().applyOptions({
       scaleMargins: {top: 0.18, bottom: 0.08},
-      borderColor: this.theme.border,
+      borderColor: this.look().colors.border,
     });
     for (const level of study.spec.levels ?? []) {
       series.createPriceLine({
@@ -760,10 +1259,24 @@ export class LwcChartPort implements ChartPort {
     study.style = study.spec.style;
   }
 
-  /** Reserves volume height and fits studies around the minimum price share. */
+  /**
+   * Sizes the panes: the shares from `setPaneShares` when they match the
+   * panes shown, else the volume's own share and study panes fitted around
+   * the minimum price share.
+   */
   private applyPaneSizes(): void {
     const panes = this.chart?.panes() ?? [];
     if (panes.length <= 1) return;
+    const saved = this.paneShares;
+    if (
+      saved &&
+      saved.length === panes.length &&
+      saved.every(share => Number.isFinite(share) && share > 0)
+    ) {
+      saved.forEach((share, i) => void panes[i]?.setStretchFactor(share));
+      this.appliedShares = JSON.stringify(this.currentShares());
+      return;
+    }
     const shares = panes
       .slice(1)
       .map((_, i) =>
@@ -784,6 +1297,8 @@ export class LwcChartPort implements ChartPort {
         i === 0 && this.volume ? share : share * scale
       );
     });
+    // Only a user's drag away from these sizes is reported.
+    this.appliedShares = JSON.stringify(this.currentShares());
   }
 
   /**
@@ -825,7 +1340,7 @@ export class LwcChartPort implements ChartPort {
       const series = chart.addSeries(
         LineSeries,
         {
-          priceScaleId: 'left',
+          priceScaleId: this.compareScaleId(),
           color: spec.color,
           lineWidth: 2,
           title: spec.label,
@@ -837,13 +1352,7 @@ export class LwcChartPort implements ChartPort {
       );
       this.compareSeries.set(spec.id, series);
     }
-    chart.applyOptions({
-      leftPriceScale: {
-        visible: this.compareSpecs.length > 0,
-        mode: PriceScaleMode.Percentage,
-        borderColor: this.theme.border,
-      },
-    });
+    this.applyScales();
   }
 
   /**
@@ -993,17 +1502,24 @@ export class LwcChartPort implements ChartPort {
   private applySeriesOptions(): void {
     const config = this.config;
     if (!config || !this.series || !this.chart) return;
-    const precision = Math.min(10, stepDecimals(config.tickSize));
+    const look = this.look();
+    const precision =
+      look.precision ?? Math.min(10, stepDecimals(config.tickSize));
     const unit = config.priceUnit ?? '';
     this.series.applyOptions({
-      priceFormat: {type: 'price', precision, minMove: Number(config.tickSize)},
+      priceFormat: {
+        type: 'price',
+        precision,
+        minMove:
+          look.precision === null ? Number(config.tickSize) : 10 ** -precision,
+      },
     });
-    // Exchange calendars label times in exchange time; 24x7 keeps the
-    // library's UTC labels (null restores the defaults). LWC passes times in
-    // seconds, hence the `* 1000`.
-    const calendar = config.calendar;
-    const zone = calendar && !calendar.continuous ? calendar.timeZone : null;
+    // Labels follow the user's zone, else exchange time on exchange
+    // calendars; 24x7 keeps the library's UTC labels (null restores the
+    // defaults). LWC passes times in seconds, hence the `* 1000`.
     const timeframe = config.timeframe;
+    const zone = labelTimeZone(timeframe, config.calendar, config.timeZone);
+    if (this.container) this.container.dataset.labelZone = zone ?? 'UTC';
     this.chart.applyOptions({
       localization: {
         locale: 'en-US',
@@ -1024,13 +1540,7 @@ export class LwcChartPort implements ChartPort {
             : null,
       },
     });
-    const mode =
-      config.priceScale === 'log'
-        ? PriceScaleMode.Logarithmic
-        : config.priceScale === 'percent'
-          ? PriceScaleMode.Percentage
-          : PriceScaleMode.Normal;
-    this.chart.priceScale('right').applyOptions({mode});
+    this.applyScales();
     // Seconds bars need seconds on the axis and crosshair label; daily and
     // longer bars (1d, 1w, 1M) show dates only.
     this.chart.applyOptions({timeScale: timeScaleLabelsFor(config.timeframe)});
@@ -1076,7 +1586,11 @@ export class LwcChartPort implements ChartPort {
         : null;
       display = heikinAshiBar(bar, previousHa);
     }
-    this.series.update(this.toSeriesPoint(display));
+    const previousDisplay =
+      this.config.chartType === 'heikin_ashi'
+        ? (toHeikinAshi(this.bars.slice(0, -1)).at(-1) ?? null)
+        : (this.bars.at(-2) ?? null);
+    this.series.update(this.toSeriesPoint(display, previousDisplay));
     if (appended) {
       // Studies and comparisons may already hold a value for the new bar.
       this.renderAuxData();
@@ -1087,11 +1601,13 @@ export class LwcChartPort implements ChartPort {
 
   /**
    * Converts a bar to the main series data shape (close only for line and
-   * area charts).
+   * area charts). When bars are coloured on the previous close, each OHLC
+   * point carries its own colours.
    * @param bar Bar.
+   * @param previous Previous displayed bar, or null.
    * @return LWC data point.
    */
-  private toSeriesPoint(bar: ChartBar) {
+  private toSeriesPoint(bar: ChartBar, previous: ChartBar | null = null) {
     const time = toTime(bar.timeMs);
     if (
       this.config?.chartType === 'line' ||
@@ -1099,12 +1615,26 @@ export class LwcChartPort implements ChartPort {
     ) {
       return {time, value: bar.close};
     }
-    return {
+    const look = this.look();
+    const point = {
       time,
       open: bar.open,
       high: bar.high,
       low: bar.low,
       close: bar.close,
+    };
+    if (!look.colorOnPreviousClose) return point;
+    const up = barRises(bar, previous, true);
+    const c = look.colors;
+    const body = up ? c.up : c.down;
+    return {
+      ...point,
+      color:
+        look.bodyVisible || this.config?.chartType === 'bars'
+          ? body
+          : TRANSPARENT,
+      wickColor: up ? c.wickUp : c.wickDown,
+      borderColor: up ? c.borderUp : c.borderDown,
     };
   }
 
@@ -1118,7 +1648,7 @@ export class LwcChartPort implements ChartPort {
       time: toTime(bar.timeMs),
       value: bar.volume,
       color: withAlpha(
-        bar.close >= bar.open ? this.theme.bid : this.theme.ask,
+        bar.close >= bar.open ? this.look().colors.up : this.look().colors.down,
         0.32
       ),
     };
@@ -1131,7 +1661,9 @@ export class LwcChartPort implements ChartPort {
       this.config.chartType === 'heikin_ashi'
         ? toHeikinAshi(this.bars)
         : this.bars;
-    this.series.setData(display.map(bar => this.toSeriesPoint(bar)));
+    this.series.setData(
+      display.map((bar, i) => this.toSeriesPoint(bar, display[i - 1] ?? null))
+    );
     this.renderAuxData();
   }
 
@@ -1237,6 +1769,7 @@ export class LwcChartPort implements ChartPort {
   /** Requests a repaint. */
   invalidate(): void {
     this.primitive?.update();
+    this.countdownPrimitive?.update();
     for (const study of this.studies.values()) {
       study.primitive?.update();
     }
@@ -1420,9 +1953,11 @@ export class LwcChartPort implements ChartPort {
    * @return Width in CSS pixels (0 when hidden).
    */
   private leftScaleWidth(): number {
-    if (!this.chart || this.compareSpecs.length === 0) return 0;
+    if (!this.chart) return 0;
     try {
-      return this.chart.priceScale('left').width();
+      const left = this.chart.priceScale('left');
+      if (!left.options().visible) return 0;
+      return left.width();
     } catch {
       return 0;
     }
@@ -1565,6 +2100,8 @@ export class LwcChartPort implements ChartPort {
     if (!this.chart || this.hiddenHorzLine) return;
     const {visible, labelVisible} = this.chart.options().crosshair.horzLine;
     this.hiddenHorzLine = {visible, labelVisible};
+    // Browser tests read whether a synced crosshair shows a price.
+    if (this.container) this.container.dataset.crosshairPrice = 'hidden';
     this.chart.applyOptions({
       crosshair: {horzLine: {visible: false, labelVisible: false}},
     });
@@ -1572,6 +2109,7 @@ export class LwcChartPort implements ChartPort {
 
   /** Restores the crosshair's price line hidden by `hideHorzLine`. */
   private showHorzLine(): void {
+    if (this.container) this.container.dataset.crosshairPrice = 'shown';
     if (!this.chart || !this.hiddenHorzLine) return;
     const shown = this.hiddenHorzLine;
     this.hiddenHorzLine = null;
@@ -1645,7 +2183,9 @@ export class LwcChartPort implements ChartPort {
    * @return True while automatic scaling is on (also before mount).
    */
   autoScale(): boolean {
-    return this.chart?.priceScale('right').options().autoScale ?? true;
+    return (
+      this.chart?.priceScale(this.mainScaleId()).options().autoScale ?? true
+    );
   }
 
   /**
@@ -1653,7 +2193,10 @@ export class LwcChartPort implements ChartPort {
    * @param enabled Whether the axis fits the visible bars.
    */
   setAutoScale(enabled: boolean): void {
-    this.chart?.priceScale('right').applyOptions({autoScale: enabled});
+    this.chart
+      ?.priceScale(this.mainScaleId())
+      .applyOptions({autoScale: enabled});
+    this.lastAutoScale = enabled;
   }
 
   /**
@@ -1713,6 +2256,9 @@ export class LwcChartPort implements ChartPort {
       }
     }
     this.handlers.clear();
+    this.watermark?.detach();
+    this.watermark = null;
+    this.countdownPrimitive = null;
     this.layers.clear();
     this.nativeLines.clear();
     this.canvasLayers.clear();

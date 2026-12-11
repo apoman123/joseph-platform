@@ -25,7 +25,17 @@ import type {
   ScriptResult,
 } from '@joseph/contracts';
 import {shownOnInterval, type StudyState} from '@joseph/terminal-shell';
-import {Braces, CircleAlert, Eye, EyeOff, Settings2, X} from 'lucide-react';
+import {
+  Braces,
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  Ellipsis,
+  Eye,
+  EyeOff,
+  Settings2,
+  X,
+} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import type {TerminalRuntime} from '../composition/runtime';
 import {
@@ -274,12 +284,13 @@ export function renderStudy(
     void hits.set(layerId, found);
   const background = hasBackground(result);
   if (result.overlay) {
-    add(
-      pythonCanvas(id, result, colors, null, labels, {
+    add({
+      ...pythonCanvas(id, result, colors, null, labels, {
         background: false,
         onHits: report(id),
-      })
-    );
+      }),
+      extent: (fromMs, toMs) => plotExtent(result, fromMs, toMs),
+    });
     if (background) {
       add(
         pythonCanvas(`${id}:bg`, result, colors, null, labels, {
@@ -361,6 +372,33 @@ export function renderStudy(
     );
   }
   return {layers, pane: id};
+}
+
+/**
+ * Returns the range of the painted plot values between two times, so the
+ * price scale can fit a study on the price pane.
+ * @param result Styled result.
+ * @param fromMs First time (UTC ms).
+ * @param toMs Last time (UTC ms).
+ * @return Lowest and highest value, or null when none is painted there.
+ */
+export function plotExtent(
+  result: ScriptResult,
+  fromMs: number,
+  toMs: number
+): {min: number; max: number} | null {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const plot of result.plots) {
+    if (!drawsPlot(result.plot_styles?.[plot.name] ?? {})) continue;
+    for (const point of plot.points) {
+      if (point.time_ms < fromMs || point.time_ms > toMs) continue;
+      if (point.value === null || !Number.isFinite(point.value)) continue;
+      min = Math.min(min, point.value);
+      max = Math.max(max, point.value);
+    }
+  }
+  return Number.isFinite(min) && Number.isFinite(max) ? {min, max} : null;
 }
 
 /**
@@ -722,26 +760,67 @@ export function inputsSummary(
     .join(' ');
 }
 
+/** Legend rows shown before the rest fold into "N more". */
+export const MAX_LEGEND_ROWS = 6;
+
+/** Workspace panel key holding the folded legends by chart id. */
+export const LEGEND_PANEL_KEY = 'shell.legend';
+
+/** Side panel id of the object tree. */
+export const OBJECT_TREE_PANEL = 'shell.object-tree';
+
+/**
+ * Opens the object tree side panel.
+ * @param runtime Runtime.
+ */
+export function openObjectTree(runtime: TerminalRuntime): void {
+  void runtime.commands
+    .execute('shell.showPanel', {slot: 'side-panel', id: OBJECT_TREE_PANEL})
+    .catch(() => undefined);
+}
+
+/**
+ * Returns whether a chart's legend is folded.
+ * @param panels Workspace panel state.
+ * @param chartId Chart.
+ * @return True when the indicator rows are folded.
+ */
+export function legendCollapsed(panels: unknown, chartId: string): boolean {
+  const saved = (panels as Record<string, unknown> | undefined)?.[
+    LEGEND_PANEL_KEY
+  ] as Record<string, unknown> | undefined;
+  return saved?.[chartId] === true;
+}
+
 /**
  * Displays the chart's studies at its top left with settings, source,
  * visibility and remove controls.
  * Each row shows the study's inputs and plot values (the status line) as
  * its style allows: values of the bar under the crosshair, else of the
  * latest bar.
- * @param props Current chart, study errors by study id and the bar under
- *     the crosshair (null for the latest bar).
+ * @param props Current chart, study errors by study id, the bar under the
+ *     crosshair (null for the latest bar), the status-line switches and
+ *     whether the price scale is on the left (the legend then starts right
+ *     of it).
  * @return Legend rows and the source dialog.
  */
 export function StudyLegend({
   chart,
   errors,
   barMs = null,
+  statusLine = {indicator_inputs: true, indicator_values: true},
+  scaleLeft = false,
 }: {
   chart: ChartState;
   errors: Readonly<Record<string, string>>;
   barMs?: number | null;
+  statusLine?: {indicator_inputs: boolean; indicator_values: boolean};
+  scaleLeft?: boolean;
 }): ReactElement {
   const runtime = useRuntime();
+  const workspace = useStore(runtime.workspace);
+  const collapsed = legendCollapsed(workspace.panels, chart.chart_id);
+  const [moreFor, setMoreFor] = useState<string | null>(null);
   const catalog = useStudyCatalog();
   const results = useStore(pythonState(runtime).results);
   const issues = useStore(studyIssues(runtime));
@@ -775,144 +854,266 @@ export function StudyLegend({
   return (
     <>
       <div
-        className={styles.legend}
+        className={`${styles.legend} ${scaleLeft ? styles.legendScaleLeft : ''}`}
         role="region"
         tabIndex={0}
         aria-label="Active indicators"
         data-drawing-active={drawingTool !== null}
+        data-testid="study-legend"
+        data-collapsed={collapsed}
       >
-        {chart.studies.map(study => {
-          const entry = catalogEntry(catalog, study);
-          const name = studyName(catalog, study);
-          const summary = study.style.status_inputs
-            ? inputsSummary(study, entry)
-            : '';
-          const shown = shownOnInterval(study.style, chart.timeframe);
-          const values =
-            study.visible && shown
-              ? statusValues(
-                  results[studyKey(chartId, study.study_id)],
-                  study,
-                  barMs
-                )
-              : [];
-          const owned = study.version > 0;
-          const sourceOff =
-            !owned &&
-            (runtime.clients.demo || entry?.source_available === false);
-          const error = errors[study.study_id];
-          return (
-            <div key={study.study_id}>
-              <div
-                className={`${styles.legendRow} ${study.visible && shown ? '' : styles.hidden}`}
-                data-testid={`legend-${study.study_id}`}
-                title={shown ? undefined : 'Hidden on this interval'}
-              >
-                <span>
-                  {name}
-                  {owned && ` · v${study.version}`}
-                  {summary && <span className="j-muted"> {summary}</span>}
-                  {values.map(value => (
-                    <span
-                      key={value.name}
-                      className={styles.legendValue}
-                      title={value.name}
-                      data-testid={`legend-value-${study.study_id}-${value.name}`}
-                    >
-                      {/* The plot's colour marks its value; the text keeps
-                          the legend's contrast. */}
+        {chart.studies.length > 0 && (
+          <button
+            type="button"
+            className={`j-btn j-btn--ghost j-btn--icon j-btn--sm ${styles.legendFold}`}
+            aria-label={
+              collapsed ? 'Show indicator legend' : 'Hide indicator legend'
+            }
+            aria-expanded={!collapsed}
+            title={
+              collapsed
+                ? `Show ${chart.studies.length} indicators`
+                : 'Fold the indicator legend'
+            }
+            data-testid="legend-collapse"
+            onClick={() => {
+              const saved = (
+                workspace.panels as Record<string, unknown> | undefined
+              )?.[LEGEND_PANEL_KEY] as Record<string, unknown> | undefined;
+              runtime.dispatch({
+                type: 'setPanel',
+                featureId: LEGEND_PANEL_KEY,
+                state: {...saved, [chartId]: !collapsed},
+              });
+            }}
+          >
+            {collapsed ? (
+              <ChevronDown size={13} aria-hidden="true" />
+            ) : (
+              <ChevronUp size={13} aria-hidden="true" />
+            )}
+            {collapsed && (
+              <span className={styles.legendCount}>{chart.studies.length}</span>
+            )}
+          </button>
+        )}
+        {(collapsed ? [] : chart.studies.slice(0, MAX_LEGEND_ROWS)).map(
+          (study, index) => {
+            const entry = catalogEntry(catalog, study);
+            const name = studyName(catalog, study);
+            const summary =
+              study.style.status_inputs && statusLine.indicator_inputs
+                ? inputsSummary(study, entry)
+                : '';
+            const shown = shownOnInterval(study.style, chart.timeframe);
+            const values =
+              study.visible && shown && statusLine.indicator_values
+                ? statusValues(
+                    results[studyKey(chartId, study.study_id)],
+                    study,
+                    barMs
+                  )
+                : [];
+            const owned = study.version > 0;
+            const sourceOff =
+              !owned &&
+              (runtime.clients.demo || entry?.source_available === false);
+            const error = errors[study.study_id];
+            return (
+              <div key={study.study_id}>
+                <div
+                  className={`${styles.legendRow} ${study.visible && shown ? '' : styles.hidden}`}
+                  data-testid={`legend-${study.study_id}`}
+                  title={shown ? undefined : 'Hidden on this interval'}
+                >
+                  <span>
+                    {name}
+                    {owned && ` · v${study.version}`}
+                    {summary && <span className="j-muted"> {summary}</span>}
+                    {values.map(value => (
                       <span
-                        className={styles.legendSwatch}
-                        style={{background: value.color}}
-                        aria-hidden="true"
-                      />
-                      {value.text}
-                    </span>
-                  ))}
-                </span>
-                <button
-                  type="button"
-                  className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                  aria-label={`${name} settings`}
-                  data-testid={`indicator-settings-${study.study_id}`}
-                  onClick={() =>
-                    void runtime.indicatorSettings.set({
-                      chartId,
-                      studyId: study.study_id,
-                    })
-                  }
-                >
-                  <Settings2 size={13} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                  aria-label={`${name} source`}
-                  disabled={sourceOff}
-                  title={
-                    owned
-                      ? 'Edit source'
-                      : runtime.clients.demo
-                        ? 'Connect a backend to read public Python source'
-                        : sourceOff
-                          ? 'Source unavailable for this plugin'
-                          : 'Open public source'
-                  }
-                  onClick={() => void readSource(study, name)}
-                >
-                  <Braces size={13} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                  aria-label={`${study.visible ? 'Hide' : 'Show'} ${name}`}
-                  onClick={() =>
-                    void runtime.dispatch({
-                      type: 'updateStudy',
-                      chartId,
-                      studyId: study.study_id,
-                      patch: {visible: !study.visible},
-                    })
-                  }
-                >
-                  {study.visible ? (
-                    <Eye size={13} aria-hidden="true" />
-                  ) : (
-                    <EyeOff size={13} aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                  aria-label={`Remove ${name}`}
-                  onClick={() =>
-                    void runtime.dispatch({
-                      type: 'removeStudy',
-                      chartId,
-                      studyId: study.study_id,
-                    })
-                  }
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
+                        key={value.name}
+                        className={styles.legendValue}
+                        title={value.name}
+                        data-testid={`legend-value-${study.study_id}-${value.name}`}
+                      >
+                        {/* The plot's colour marks its value; the text keeps
+                          the legend's contrast. */}
+                        <span
+                          className={styles.legendSwatch}
+                          style={{background: value.color}}
+                          aria-hidden="true"
+                        />
+                        {value.text}
+                      </span>
+                    ))}
+                  </span>
+                  <button
+                    type="button"
+                    className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                    aria-label={`${name} settings`}
+                    data-testid={`indicator-settings-${study.study_id}`}
+                    onClick={() =>
+                      void runtime.indicatorSettings.set({
+                        chartId,
+                        studyId: study.study_id,
+                      })
+                    }
+                  >
+                    <Settings2 size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                    aria-label={`${name} source`}
+                    disabled={sourceOff}
+                    title={
+                      owned
+                        ? 'Edit source'
+                        : runtime.clients.demo
+                          ? 'Connect a backend to read public Python source'
+                          : sourceOff
+                            ? 'Source unavailable for this plugin'
+                            : 'Open public source'
+                    }
+                    onClick={() => void readSource(study, name)}
+                  >
+                    <Braces size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                    aria-label={`${study.visible ? 'Hide' : 'Show'} ${name}`}
+                    onClick={() =>
+                      void runtime.dispatch({
+                        type: 'updateStudy',
+                        chartId,
+                        studyId: study.study_id,
+                        patch: {visible: !study.visible},
+                      })
+                    }
+                  >
+                    {study.visible ? (
+                      <Eye size={13} aria-hidden="true" />
+                    ) : (
+                      <EyeOff size={13} aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                    aria-label={`Remove ${name}`}
+                    onClick={() =>
+                      void runtime.dispatch({
+                        type: 'removeStudy',
+                        chartId,
+                        studyId: study.study_id,
+                      })
+                    }
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                    aria-label={`More actions for ${name}`}
+                    aria-haspopup="menu"
+                    aria-expanded={moreFor === study.study_id}
+                    data-testid={`legend-more-${study.study_id}`}
+                    onClick={() =>
+                      void setMoreFor(
+                        moreFor === study.study_id ? null : study.study_id
+                      )
+                    }
+                  >
+                    <Ellipsis size={13} aria-hidden="true" />
+                  </button>
+                </div>
+                {moreFor === study.study_id && (
+                  <div
+                    className={`j-menu ${styles.legendMenu}`}
+                    role="menu"
+                    aria-label={`${name} actions`}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="j-menu__item"
+                      disabled={index === 0}
+                      onClick={() => {
+                        runtime.dispatch({
+                          type: 'moveStudy',
+                          chartId,
+                          studyId: study.study_id,
+                          offset: -1,
+                        });
+                        setMoreFor(null);
+                      }}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="j-menu__item"
+                      disabled={index === chart.studies.length - 1}
+                      onClick={() => {
+                        runtime.dispatch({
+                          type: 'moveStudy',
+                          chartId,
+                          studyId: study.study_id,
+                          offset: 1,
+                        });
+                        setMoreFor(null);
+                      }}
+                    >
+                      Move down
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="j-menu__item"
+                      onClick={() => {
+                        openObjectTree(runtime);
+                        setMoreFor(null);
+                      }}
+                    >
+                      Object tree
+                    </button>
+                  </div>
+                )}
+                {error && study.visible && (
+                  <LegendError
+                    name={name}
+                    error={error}
+                    issue={issues[studyKey(chartId, study.study_id)]}
+                    testId={`legend-error-${study.study_id}`}
+                    onLogs={() =>
+                      void runtime.commands.execute('shell.showPanel', {
+                        slot: 'bottom-panel',
+                        id: PINE_LOGS_PANEL,
+                      })
+                    }
+                  />
+                )}
               </div>
-              {error && study.visible && (
-                <LegendError
-                  name={name}
-                  error={error}
-                  issue={issues[studyKey(chartId, study.study_id)]}
-                  testId={`legend-error-${study.study_id}`}
-                  onLogs={() =>
-                    void runtime.commands.execute('shell.showPanel', {
-                      slot: 'bottom-panel',
-                      id: PINE_LOGS_PANEL,
-                    })
-                  }
-                />
-              )}
-            </div>
-          );
-        })}
+            );
+          }
+        )}
+        {!collapsed && chart.studies.length > MAX_LEGEND_ROWS && (
+          <button
+            type="button"
+            className={`j-btn j-btn--ghost j-btn--sm ${styles.legendRow}`}
+            data-testid="legend-overflow"
+            title={chart.studies
+              .slice(MAX_LEGEND_ROWS)
+              .map(study => studyName(catalog, study))
+              .join(', ')}
+            onClick={() => void openObjectTree(runtime)}
+          >
+            {chart.studies.length - MAX_LEGEND_ROWS} more
+          </button>
+        )}
       </div>
       {source && (
         <ScriptDialog

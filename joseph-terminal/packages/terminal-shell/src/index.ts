@@ -8,6 +8,7 @@
  * @fileoverview Public entry point of `@joseph/terminal-shell`.
  */
 
+export * from './chart-settings';
 export * from './commands';
 export * from './detach';
 export * from './drawing-templates';

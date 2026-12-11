@@ -27,6 +27,7 @@
  */
 
 import type {
+  ChartSettings,
   InstrumentId,
   Timeframe,
   WorkspaceDocument,
@@ -37,7 +38,12 @@ import {
   type WorkspaceRepository,
   type WorkspaceStorage,
 } from './persistence';
-import {activeChart, createDefaultWorkspace} from './workspace';
+import {
+  activeChart,
+  asCharts,
+  createDefaultWorkspace,
+  withChartSettings,
+} from './workspace';
 
 /** Version of the stored set format (`WorkspaceSet.schema_version`). */
 export const WORKSPACE_SET_VERSION = 1;
@@ -133,6 +139,15 @@ export type WorkspaceSetAction =
       /** Replaces the whole set (loaded from the server); closed are kept. */
       type: 'replace';
       set: WorkspaceSet;
+    }
+  | {
+      /**
+       * Gives every chart of every workspace the same settings (the chart
+       * settings dialog's "Apply to all charts"); null returns them all to
+       * the defaults. Heatmap tabs are left alone.
+       */
+      type: 'applyChartSettings';
+      settings: ChartSettings | null;
     };
 
 /**
@@ -415,6 +430,20 @@ function reduceSet(
     }
     case 'replace':
       return action.set === set ? state : {...state, set: action.set};
+    case 'applyChartSettings': {
+      const workspaces = set.workspaces.map(doc => ({
+        ...doc,
+        charts: asCharts(
+          doc.charts.map(chart =>
+            chart.view_type === 'heatmap'
+              ? chart
+              : withChartSettings(chart, action.settings)
+          )
+        ),
+        updated_at_ms: nowMs,
+      }));
+      return {...state, set: {...set, workspaces: asWorkspaces(workspaces)}};
+    }
     default:
       return state;
   }

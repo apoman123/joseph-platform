@@ -17,6 +17,7 @@
 import {
   gridSizesFor,
   resizeTracks,
+  resolveChartSettings,
   tracksToTemplate,
   visibleCharts,
   type GridSizes,
@@ -39,30 +40,77 @@ import {formatNumber} from './format';
 import {Splitter} from './splitter';
 import {Heatmap} from './heatmap/heatmap-view';
 import {DrawingFavorites} from './drawing-favorites';
+import {ScaleContextMenu} from './price-scale-menu';
 
 /** Workspace panel key holding chart-grid track sizes per layout. */
 export const GRID_PANEL_KEY = 'shell.grid';
 
 /**
- * Renders the chart context menu (copy price, horizontal line, feature
- * items) at the pointer.
- * @param props Menu request, runtime and close callback.
+ * Removes every unlocked drawing of an instrument as one undoable step.
+ * @param runtime Runtime.
+ * @param chartId Chart whose drawing store is used.
+ * @param instrumentId Instrument whose drawings go.
+ * @return Number of drawings removed.
+ */
+export function removeDrawings(
+  runtime: TerminalRuntime,
+  chartId: string,
+  instrumentId: string
+): number {
+  const store = runtime.drawing.stores.get(chartId);
+  if (!store) return 0;
+  const removed = store
+    .get()
+    .drawings.filter(doc => doc.instrument_id === instrumentId && !doc.locked);
+  if (removed.length === 0) return 0;
+  const ids = new Set(removed.map(doc => doc.drawing_id));
+  store.execute({
+    label: `Remove ${removed.length} drawings`,
+    mergeKey: null,
+    apply: state => ({
+      ...state,
+      drawings: state.drawings.filter(doc => !ids.has(doc.drawing_id)),
+    }),
+    revert: state => ({
+      ...state,
+      drawings: [...state.drawings, ...removed].sort(
+        (a, b) => a.z_index - b.z_index || a.created_at_ms - b.created_at_ms
+      ),
+    }),
+  });
+  runtime.drawing.revision.update(n => n + 1);
+  return removed.length;
+}
+
+/**
+ * Renders the chart context menu at the pointer: reset the view, copy the
+ * price, draw a horizontal line, feature items (trade, alerts), remove
+ * drawings (undoable) or indicators (asks once), chart settings and open
+ * the chart in another window.
+ * @param props Menu request, chart, runtime and close callback.
  * @return Menu element.
  */
 export function ChartContextMenu({
   menu,
+  chart,
   runtime,
   onClose,
 }: {
   menu: PaneMenu;
+  chart: ChartState;
   runtime: TerminalRuntime;
   onClose: () => void;
 }): ReactElement {
+  const windows = useStore(runtime.windows);
+  const [confirmStudies, setConfirmStudies] = useState(false);
+  const chartId = chart.chart_id;
+  const studies = chart.studies.length;
   return (
     <div
       className="j-menu chart-menu"
       role="menu"
       aria-label="Chart actions"
+      data-testid="chart-menu"
       // The menu point is relative to the canvas, which sits below the
       // 40px pane header inside the positioned grid cell.
       style={{left: menu.x, top: menu.y + 40}}
@@ -73,6 +121,24 @@ export function ChartContextMenu({
           ? 'No price here'
           : `Price ${formatNumber(menu.price, 2)}`}
       </p>
+      <button
+        type="button"
+        role="menuitem"
+        className="j-menu__item"
+        data-testid="chart-menu-reset"
+        onClick={() => {
+          const port = runtime.charts.get(chartId);
+          port?.fitContent();
+          runtime.dispatch({
+            type: 'patchChartSettings',
+            chartId,
+            patch: {scales: {auto: true, lock_ratio: false}},
+          });
+          onClose();
+        }}
+      >
+        Reset chart view
+      </button>
       <button
         type="button"
         role="menuitem"
@@ -104,6 +170,82 @@ export function ChartContextMenu({
         Draw a horizontal line
       </button>
       <SlotInline slot="chart-context-menu" />
+      <div className="j-menu__sep" role="separator" />
+      <button
+        type="button"
+        role="menuitem"
+        className="j-menu__item"
+        data-testid="chart-menu-remove-drawings"
+        onClick={() => {
+          const count = removeDrawings(runtime, chartId, chart.instrument_id);
+          runtime.notifier.notify(
+            count === 0
+              ? 'No unlocked drawings to remove'
+              : `Removed ${count} drawings. Undo brings them back.`,
+            'info'
+          );
+          onClose();
+        }}
+      >
+        Remove drawings
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="j-menu__item"
+        data-testid="chart-menu-remove-indicators"
+        disabled={studies === 0}
+        onClick={() => {
+          // Asks once: the first press turns the item into a confirmation.
+          if (!confirmStudies) {
+            setConfirmStudies(true);
+            return;
+          }
+          runtime.dispatch({
+            type: 'applyChartPresentation',
+            chartId,
+            presentation: {
+              chart_type: chart.chart_type,
+              price_scale: chart.price_scale,
+              show_volume: chart.show_volume,
+              studies: [],
+              session_separators: chart.session_separators === true,
+            },
+          });
+          onClose();
+        }}
+      >
+        {confirmStudies
+          ? `Remove all ${studies} indicators? Press again`
+          : 'Remove indicators'}
+      </button>
+      <div className="j-menu__sep" role="separator" />
+      <button
+        type="button"
+        role="menuitem"
+        className="j-menu__item"
+        data-testid="chart-menu-settings"
+        onClick={() => {
+          runtime.chartSettingsDialog.set({chartId, tab: 'symbol'});
+          onClose();
+        }}
+      >
+        Settings…
+      </button>
+      {windows?.supported && (
+        <button
+          type="button"
+          role="menuitem"
+          className="j-menu__item"
+          data-testid="chart-menu-new-window"
+          onClick={() => {
+            windows.detach({kind: 'chart', chartId}, chartTitle(chart));
+            onClose();
+          }}
+        >
+          Open in new window
+        </button>
+      )}
     </div>
   );
 }
@@ -302,13 +444,23 @@ export function ChartGrid(): ReactElement {
             runtime={runtime}
             onMenu={onMenu}
           />
-          {menu?.chartId === chart.chart_id && (
-            <ChartContextMenu
-              menu={menu.menu}
-              runtime={runtime}
-              onClose={() => void setMenu(null)}
-            />
-          )}
+          {menu?.chartId === chart.chart_id &&
+            (menu.menu.kind === 'scale' ? (
+              <ScaleContextMenu
+                menu={menu.menu}
+                chart={chart}
+                settings={resolveChartSettings(chart.settings)}
+                runtime={runtime}
+                onClose={() => void setMenu(null)}
+              />
+            ) : (
+              <ChartContextMenu
+                menu={menu.menu}
+                chart={chart}
+                runtime={runtime}
+                onClose={() => void setMenu(null)}
+              />
+            ))}
         </div>
       ))}
     </div>

@@ -56,8 +56,8 @@ export function TemplatesMenu({
     <div className="templates-menu">
       <p className="layers-menu__note">
         A template keeps the chart style, scale, volume, indicator layers with
-        their inputs and colors, and session breaks. It never changes the
-        instrument.
+        their inputs and colors, session breaks and the chart settings with
+        their colours for each theme. It never changes the instrument.
       </p>
       <form
         className="templates-menu__form"

@@ -21,6 +21,11 @@ import {
   type WorkspaceDocument,
 } from '@joseph/contracts';
 import type {ChartFeedState} from '../shell/feed-status';
+import {
+  LARGE_NUMBERS_STORAGE_KEY,
+  parseLargeNumberStyles,
+  type LargeNumberStyles,
+} from '../shell/chart-appearance';
 import type {ChartPort} from '@joseph/chart-core';
 import {
   SharedDrawingStores,
@@ -55,6 +60,7 @@ import {
   type WritableStore,
 } from '@joseph/feature-registry';
 import {
+  ChartDefaultsRepository,
   EMPTY_DETACH_STATE,
   TemplateRepository,
   DrawingTemplateRepository,
@@ -215,6 +221,18 @@ export interface IndicatorSettingsRequest {
   chartId: string;
   /** Study id, e.g. `builtin:volume_delta`. */
   studyId: string;
+}
+
+/** Tabs of the chart settings dialog. */
+export type ChartSettingsTab =
+  'symbol' | 'status' | 'scales' | 'canvas' | 'trading' | 'events';
+
+/** Request to open the chart settings dialog. */
+export interface ChartSettingsRequest {
+  /** Chart whose settings are edited. */
+  chartId: string;
+  /** Tab shown first. */
+  tab: ChartSettingsTab;
 }
 
 /** Window actions for detached panes (main window only). */
@@ -386,6 +404,12 @@ export interface TerminalRuntime {
   indicatorSettings: WritableStore<IndicatorSettingsRequest | null>;
   /** Saved chart templates. */
   templates: TemplateRepository;
+  /** Open chart settings dialog, if any. */
+  chartSettingsDialog: WritableStore<ChartSettingsRequest | null>;
+  /** The user's settings for new charts (saved per browser). */
+  chartDefaults: ChartDefaultsRepository;
+  /** Large-number style per market group (saved per browser). */
+  largeNumbers: WritableStore<LargeNumberStyles>;
   /**
    * Keyboard shortcut overrides by stable action id (saved per browser
    * profile under `joseph.settings.shell.keyboard`); the hotkey dispatcher
@@ -560,7 +584,13 @@ export function createRuntime(
   // Only the main window writes the workspace; pop-outs mirror it.
   if (role === 'main') workspace.subscribe(doc => void autosaver.schedule(doc));
 
+  const chartDefaults = new ChartDefaultsRepository(storage);
   const dispatch = (action: WorkspaceAction) => {
+    // New chart tabs start from the user's default settings.
+    if (action.type === 'addChart' && !action.settings) {
+      const settings = chartDefaults.load();
+      if (settings) action = {...action, settings};
+    }
     const before = workspace.get();
     const next = workspaceReducer(before, action, Date.now());
     workspace.set(pin(next));
@@ -718,6 +748,11 @@ export function createRuntime(
     dataWindow: createStore(storage.getItem('joseph.dataWindow') === 'on'),
     indicatorSettings: createStore<IndicatorSettingsRequest | null>(null),
     templates: new TemplateRepository(storage),
+    chartSettingsDialog: createStore<ChartSettingsRequest | null>(null),
+    chartDefaults,
+    largeNumbers: createStore<LargeNumberStyles>(
+      parseLargeNumberStyles(storage.getItem(LARGE_NUMBERS_STORAGE_KEY))
+    ),
     keymap,
     keyboardSettings: createStore(false),
     detached: createStore<DetachState>(EMPTY_DETACH_STATE),
@@ -731,6 +766,10 @@ export function createRuntime(
   };
   runtime.dataWindow.subscribe(
     on => void storage.setItem('joseph.dataWindow', on ? 'on' : 'off')
+  );
+  runtime.largeNumbers.subscribe(
+    styles =>
+      void storage.setItem(LARGE_NUMBERS_STORAGE_KEY, JSON.stringify(styles))
   );
   runtime.drawing.magnet.subscribe(
     on => void storage.setItem('joseph.magnet', on ? 'on' : 'off')
