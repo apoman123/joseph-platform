@@ -145,7 +145,7 @@ impl ImportedCollection {
 pub struct ImportReport {
     /// Objects by compatibility status id (see [`Compat::id`]).
     pub by_status: BTreeMap<&'static str, usize>,
-    /// Drawings read from schema 0 and upgraded in memory.
+    /// Drawings read from an older schema (0 or 1) and upgraded in memory.
     pub upgraded: usize,
     /// Collection entries kept unread (invalid or repeated instrument).
     pub kept_collections: usize,

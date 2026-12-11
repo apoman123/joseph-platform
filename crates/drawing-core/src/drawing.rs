@@ -15,10 +15,19 @@
 //! equals its baseline (also after an edit is undone). Once it differs, only
 //! the changed fields are rewritten into the raw entries; unknown fields,
 //! `props` keys this crate does not own (`reference_style`,
-//! `reference_data`, ...) and number spellings stay as they were. A legacy
-//! schema-0 drawing is upgraded to schema 1 in memory; the upgrade is written
-//! only when the drawing is changed, and its original bytes stay available
-//! through [`Drawing::original_json`]. Opaque payloads are never rewritten.
+//! `reference_data`, ...) and number spellings stay as they were. A drawing
+//! of an older schema (0 or 1) is upgraded to schema 2 in memory, step by
+//! step; the upgrade is written only when the drawing is changed, and its
+//! original bytes stay available through [`Drawing::original_json`].
+//! Opaque payloads are never rewritten.
+//!
+//! # Schema 2
+//!
+//! Schema 2 adds `intervals` ([`Intervals`]): the chart intervals the
+//! drawing shows on (absent or null = every interval). The 1 → 2 upgrade
+//! turns a schema-1 `timeframe` into `intervals` showing only that
+//! timeframe and sets `timeframe` to null; a null `timeframe` adds no
+//! `intervals` key.
 
 use std::fmt;
 use std::sync::Arc;
@@ -27,13 +36,14 @@ use rust_decimal::Decimal;
 use serde_json::value::RawValue;
 
 use crate::anchor::{Anchor, parse_decimal_string};
+use crate::intervals::{self, Intervals};
 use crate::json::{RawObject, is_object, raw};
 use crate::migration::{self, Mapping, Variant};
 use crate::style::{Color, Fork, Level, Settings, Sizing, Style};
 use crate::tool::{MAX_ANCHORS, Tool};
 
 /// The drawing schema version this crate reads and writes.
-pub const DRAWING_SCHEMA_VERSION: i64 = 1;
+pub const DRAWING_SCHEMA_VERSION: i64 = 2;
 
 /// The longest drawing text (contract `DrawingDocument.text`).
 pub const MAX_TEXT_CHARS: usize = 2000;
@@ -118,8 +128,8 @@ pub(crate) struct Source {
     baseline: Drawing,
     /// The stored `tool_id` (an alias or the tool's own id).
     tool_id: String,
-    /// Whether the stored object was upgraded from schema 0.
-    upgraded: bool,
+    /// The stored `schema_version` (0 when absent).
+    schema_version: i64,
 }
 
 /// An editable drawing.
@@ -145,8 +155,11 @@ pub struct Drawing {
     pub z_index: i64,
     /// Exact instrument id it belongs to.
     pub instrument_id: String,
-    /// Timeframe it is shown on, or `None` for every timeframe.
+    /// Timeframe it is shown on, or `None` for every timeframe (schema 1's
+    /// scope; the upgrade to schema 2 turns it into `intervals`).
     pub timeframe: Option<String>,
+    /// Intervals it is shown on, or `None` for every interval (schema 2).
+    pub intervals: Option<Intervals>,
     /// Creation time, UTC epoch milliseconds.
     pub created_at_ms: i64,
     /// Last change, UTC epoch milliseconds.
@@ -188,6 +201,7 @@ impl Drawing {
             z_index: 0,
             instrument_id: instrument_id.to_owned(),
             timeframe: None,
+            intervals: None,
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
             source: None,
@@ -208,6 +222,7 @@ impl Drawing {
             && self.z_index == other.z_index
             && self.instrument_id == other.instrument_id
             && self.timeframe == other.timeframe
+            && self.intervals == other.intervals
             && self.created_at_ms == other.created_at_ms
             && self.updated_at_ms == other.updated_at_ms
     }
@@ -238,9 +253,28 @@ impl Drawing {
             .is_none_or(|source| !self.same_content(&source.baseline))
     }
 
-    /// Returns whether the stored payload was upgraded from schema 0.
+    /// Returns whether the stored payload was upgraded from an older schema
+    /// (0 or 1) in memory.
     pub fn was_upgraded(&self) -> bool {
-        self.source.as_ref().is_some_and(|source| source.upgraded)
+        self.source_schema_version()
+            .is_some_and(|version| version < DRAWING_SCHEMA_VERSION)
+    }
+
+    /// Returns the `schema_version` the drawing was read with (0 when the
+    /// payload had none), or `None` for drawings created here.
+    pub fn source_schema_version(&self) -> Option<i64> {
+        self.source.as_ref().map(|source| source.schema_version)
+    }
+
+    /// Returns whether the drawing shows on chart timeframe `timeframe`
+    /// (such as `15m`): its `timeframe`, if any, is that one, and its
+    /// `intervals`, if any, show it. The `visible` flag is not considered.
+    pub fn shown_on(&self, timeframe: &str) -> bool {
+        intervals::shown_on(
+            self.timeframe.as_deref(),
+            self.intervals.as_ref(),
+            timeframe,
+        )
     }
 
     /// Returns the exact bytes the drawing was read from, if it was read.
@@ -297,6 +331,9 @@ impl Drawing {
         if self.timeframe != base.timeframe {
             put("timeframe", to_raw(&self.timeframe));
         }
+        if self.intervals != base.intervals {
+            put("intervals", to_raw(&self.intervals));
+        }
         if self.created_at_ms != base.created_at_ms {
             put("created_at_ms", to_raw(&self.created_at_ms));
         }
@@ -317,6 +354,9 @@ impl Drawing {
         put("tool_version", to_raw(&1));
         put("instrument_id", to_raw(&self.instrument_id));
         put("timeframe", to_raw(&self.timeframe));
+        if self.intervals.is_some() {
+            put("intervals", to_raw(&self.intervals));
+        }
         put("anchors", to_raw(&self.anchors));
         put("style", self.style.to_raw());
         put("text", to_raw(&self.text));
@@ -524,9 +564,17 @@ pub(crate) fn read_drawing(
             id,
         );
     }
-    let (object, upgraded) = if version == 0 {
+    if version < 0 {
+        return opaque(
+            Compat::Invalid,
+            format!("schema version {version}"),
+            None,
+            id,
+        );
+    }
+    let object = if version == 0 {
         match upgrade_v0(&object) {
-            Some(upgraded) => (upgraded, true),
+            Some(upgraded) => upgraded,
             None => {
                 return opaque(
                     Compat::Invalid,
@@ -536,15 +584,13 @@ pub(crate) fn read_drawing(
                 );
             }
         }
-    } else if version < 0 {
-        return opaque(
-            Compat::Invalid,
-            format!("schema version {version}"),
-            None,
-            id,
-        );
     } else {
-        (object, false)
+        object
+    };
+    let object = if version <= 1 {
+        upgrade_v1(object)
+    } else {
+        object
     };
     let tool_id = object.read::<String>("tool_id").ok().flatten();
     let id = object
@@ -591,6 +637,7 @@ pub(crate) fn read_drawing(
         z_index: fields.z_index,
         instrument_id: fields.instrument_id,
         timeframe: fields.timeframe,
+        intervals: fields.intervals,
         created_at_ms: fields.created_at_ms,
         updated_at_ms: fields.updated_at_ms,
         source: None,
@@ -601,12 +648,12 @@ pub(crate) fn read_drawing(
         object,
         baseline,
         tool_id: fields.tool_id,
-        upgraded,
+        schema_version: version,
     }));
     Object::Drawing(Box::new(drawing))
 }
 
-/// The contract fields of a schema-1 document.
+/// The contract fields of a schema-2 document.
 struct Fields {
     /// `drawing_id`.
     id: String,
@@ -616,6 +663,8 @@ struct Fields {
     instrument_id: String,
     /// `timeframe`.
     timeframe: Option<String>,
+    /// `intervals`.
+    intervals: Option<Intervals>,
     /// `anchors`.
     anchors: Vec<Anchor>,
     /// `style`.
@@ -700,11 +749,16 @@ impl Fields {
             ),
             Some(_) => return Err("props is not an object".into()),
         };
+        let intervals: Option<Intervals> = optional(object, "intervals")?;
+        if intervals.as_ref().is_some_and(|i| !i.is_valid()) {
+            return Err("intervals are outside the contract limits".into());
+        }
         Ok(Fields {
             id,
             tool_id,
             instrument_id: instrument,
             timeframe: optional(object, "timeframe")?,
+            intervals,
             anchors,
             style,
             text,
@@ -785,6 +839,26 @@ fn upgrade_v0(legacy: &RawObject) -> Option<RawObject> {
     object.set("created_at_ms", &first_ms).ok()?;
     object.set("updated_at_ms", &first_ms).ok()?;
     Some(object)
+}
+
+/// Upgrades a schema-1 drawing to schema 2: `schema_version` becomes 2 and
+/// a timeframe string becomes `intervals` showing only that timeframe, with
+/// `timeframe` set to null. Everything else, including a `timeframe` that is
+/// not a readable timeframe (left for the field checks), stays as it was.
+fn upgrade_v1(mut object: RawObject) -> RawObject {
+    // Integers always serialize.
+    let _ = object.set("schema_version", &DRAWING_SCHEMA_VERSION);
+    let only = object
+        .read::<Option<String>>("timeframe")
+        .ok()
+        .flatten()
+        .flatten()
+        .and_then(|timeframe| Intervals::only(&timeframe));
+    if let Some(only) = only {
+        object.set_raw("intervals", to_raw(&only));
+        object.set_raw("timeframe", crate::json::null());
+    }
+    object
 }
 
 /// The `props` keys this crate owns; every other key is left untouched.
@@ -978,6 +1052,8 @@ mod tests {
             panic!("not a drawing");
         };
         assert!(drawing.was_upgraded());
+        assert_eq!(drawing.source_schema_version(), Some(0));
+        assert_eq!(drawing.intervals, None);
         assert_eq!(drawing.anchors[0], Anchor::new(10, Decimal::new(125, 2)));
         assert_eq!(drawing.style.color.as_str(), "#00ff00");
         assert_eq!(drawing.to_raw().get(), legacy);
@@ -986,15 +1062,152 @@ mod tests {
         assert!(
             upgraded
                 .get()
-                .starts_with(r#"{"schema_version":1,"drawing_id":"old""#)
+                .starts_with(r#"{"schema_version":2,"drawing_id":"old""#)
         );
         assert_eq!(drawing.original_json(), Some(legacy));
+    }
+
+    /// Schema-1 drawings are upgraded to schema 2: a timeframe becomes
+    /// intervals; the bytes are written back until the drawing changes.
+    #[test]
+    fn upgrades_schema_one() {
+        let v1 = TRENDLINE.replace(r#""timeframe": null"#, r#""timeframe": "4h""#);
+        let Object::Drawing(mut drawing) = read(&v1) else {
+            panic!("not a drawing");
+        };
+        assert!(drawing.was_upgraded());
+        assert_eq!(drawing.source_schema_version(), Some(1));
+        assert_eq!(drawing.timeframe, None);
+        assert_eq!(drawing.intervals, Intervals::only("4h"));
+        assert!(drawing.shown_on("4h"));
+        assert!(!drawing.shown_on("1h"));
+        assert!(!drawing.shown_on("4d"));
+        assert_eq!(drawing.to_raw().get(), v1);
+        assert_eq!(drawing.compat(), Compat::Native);
+        drawing.locked = true;
+        let written = drawing.to_raw();
+        let written = written.get();
+        assert!(written.contains(r#""schema_version":2,"#));
+        assert!(written.contains(r#""timeframe":null"#));
+        assert!(written.contains(r#""intervals":{"seconds":{"enabled":false,"from":1,"to":59},"#));
+        assert!(written.contains(r#""hours":{"enabled":true,"from":4,"to":4}"#));
+        assert!(written.contains(r#""future_field":[1e400]"#));
+        assert_eq!(drawing.original_json(), Some(v1.as_str()));
+        // Read back, it is schema 2 and no longer upgraded.
+        let Object::Drawing(again) = read(written) else {
+            panic!("not a drawing");
+        };
+        assert!(!again.was_upgraded());
+        assert_eq!(again.intervals, Intervals::only("4h"));
+        assert!(again.locked);
+        assert_eq!(again.to_raw().get(), written);
+
+        // A null timeframe adds no intervals.
+        let Object::Drawing(mut plain) = read(TRENDLINE) else {
+            panic!("not a drawing");
+        };
+        assert!(plain.was_upgraded());
+        assert_eq!(plain.intervals, None);
+        assert!(plain.shown_on("1m"));
+        plain.visible = false;
+        let written = plain.to_raw();
+        assert!(written.get().contains(r#""schema_version":2,"#));
+        assert!(!written.get().contains("intervals"));
+
+        // A timeframe that cannot be read stays a timeframe.
+        let odd = TRENDLINE.replace(r#""timeframe": null"#, r#""timeframe": "2y""#);
+        let Object::Drawing(odd) = read(&odd) else {
+            panic!("not a drawing");
+        };
+        assert_eq!(odd.timeframe.as_deref(), Some("2y"));
+        assert_eq!(odd.intervals, None);
+        assert!(odd.shown_on("2y"));
+        assert!(!odd.shown_on("1h"));
+    }
+
+    /// Schema-2 drawings read and write their intervals; malformed ones are
+    /// invalid.
+    #[test]
+    fn reads_schema_two_intervals() {
+        let only = serde_json::to_string(&Intervals::only("15m").unwrap()).unwrap();
+        let v2 = TRENDLINE
+            .replace(r#""schema_version": 1"#, r#""schema_version": 2"#)
+            .replace(
+                r#""timeframe": null"#,
+                &format!(r#""timeframe": null, "intervals": {only}"#),
+            );
+        let Object::Drawing(mut drawing) = read(&v2) else {
+            panic!("not a drawing");
+        };
+        assert!(!drawing.was_upgraded());
+        assert!(drawing.shown_on("15m"));
+        assert!(!drawing.shown_on("5m"));
+        assert_eq!(drawing.to_raw().get(), v2);
+        drawing.intervals = None;
+        assert!(drawing.to_raw().get().contains(r#""intervals":null"#));
+        let explicit_null = TRENDLINE
+            .replace(r#""schema_version": 1"#, r#""schema_version": 2"#)
+            .replace(
+                r#""timeframe": null"#,
+                r#""timeframe": null, "intervals": null"#,
+            );
+        assert_eq!(read(&explicit_null).compat(), Compat::Native);
+        for bad in [
+            r#""intervals": 1"#,
+            r#""intervals": {"seconds": {"enabled": true, "from": 1, "to": 59}}"#,
+        ] {
+            let text = TRENDLINE
+                .replace(r#""schema_version": 1"#, r#""schema_version": 2"#)
+                .replace(
+                    r#""timeframe": null"#,
+                    &format!(r#""timeframe": null, {bad}"#),
+                );
+            assert_eq!(read(&text).compat(), Compat::Invalid, "{bad}");
+        }
+        let mut out_of_range = Intervals::all();
+        out_of_range.weeks.to = 400;
+        let text = TRENDLINE.replace(
+            r#""timeframe": null"#,
+            &format!(
+                r#""timeframe": null, "intervals": {}"#,
+                serde_json::to_string(&out_of_range).unwrap()
+            ),
+        );
+        assert_eq!(read(&text).compat(), Compat::Invalid);
+    }
+
+    /// New drawings are schema 2 and write intervals only when set.
+    #[test]
+    fn fresh_drawings_are_schema_two() {
+        let a = Anchor::new(1, Decimal::ONE);
+        let mut drawing = Drawing::new(
+            ObjectId::from("n"),
+            Tool::TrendLine,
+            vec![a, a],
+            "mock:perp:BTCUSD",
+            5,
+        )
+        .unwrap();
+        let written = drawing.to_raw();
+        assert!(
+            written
+                .get()
+                .starts_with(r#"{"schema_version":2,"drawing_id":"n""#)
+        );
+        assert!(!written.get().contains("intervals"));
+        drawing.intervals = Intervals::only("1d");
+        let written = drawing.to_raw();
+        assert!(written.get().contains(r#""timeframe":null,"intervals":{"#));
+        let Object::Drawing(again) = read(written.get()) else {
+            panic!("not a drawing");
+        };
+        assert_eq!(again.intervals, Intervals::only("1d"));
     }
 
     /// Unreadable payloads stay opaque with a status.
     #[test]
     fn opaque_statuses() {
-        let newer = read(r#"{"schema_version":2,"drawing_id":"n"}"#);
+        let newer = read(r#"{"schema_version":3,"drawing_id":"n"}"#);
         assert_eq!(newer.compat(), Compat::NewerSchema);
         assert_eq!(newer.id().as_str(), "n");
         let unknown = TRENDLINE.replace(r#""trendline""#, r#""removed-tool""#);

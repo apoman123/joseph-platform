@@ -20,7 +20,8 @@
 //!   of AVWAP, volume profiles and the regression trend.
 //! - [`Document`]: objects with stable [`ObjectId`]s, selection,
 //!   [`Command`]s and undo/redo, serialized as the contract's versioned
-//!   `DrawingCollection`.
+//!   `DrawingCollection`; drawings are schema 2, whose [`Intervals`] limit
+//!   the chart intervals a drawing shows on ([`Document::set_timeframe`]).
 //! - [`migration`] and [`import`]: every stored Joseph tool id (37
 //!   first-party, 86 `reference.*`) mapped to a Rust tool or kept as an
 //!   [`OpaqueObject`] with a [`Compat`] status, and workspace import/export
@@ -36,6 +37,7 @@ pub mod drawing;
 pub mod geom;
 pub mod geometry;
 pub mod import;
+pub mod intervals;
 mod json;
 pub mod measure;
 pub mod migration;
@@ -54,6 +56,7 @@ pub use drawing::{Compat, DRAWING_SCHEMA_VERSION, Drawing, Object, ObjectId, Opa
 pub use geom::{Point, Rect};
 pub use geometry::{Context, Handle, HandleKind, Hit, Primitive, Tolerance};
 pub use import::{FileFormat, ImportError, ImportReport, ImportedCollection, ImportedFile};
+pub use intervals::{IntervalRange, IntervalUnit, Intervals};
 pub use snap::{Magnet, snap};
 pub use style::{Color, Fork, Level, LineStyle, Settings, Sizing, Style};
 pub use tool::{Placement, Tool, ToolGroup};
