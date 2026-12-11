@@ -1702,7 +1702,7 @@ pub(crate) fn constant(name: &str) -> Option<V> {
     let v = match name {
         "math.pi" => V::Float(std::f64::consts::PI),
         "math.e" => V::Float(std::f64::consts::E),
-        "math.phi" => V::Float(1.618_033_988_749_895),
+        "math.phi" => V::Float(std::f64::consts::GOLDEN_RATIO),
         "math.rphi" => V::Float(0.618_033_988_749_895),
         "dayofweek.sunday" => V::Int(1),
         "dayofweek.monday" => V::Int(2),
