@@ -319,7 +319,10 @@ fn declaration(script: &Script, source: &str, env_timezone: &str, chart: Option<
 }
 
 /// Compiles Pine source and returns its report: `{"valid", "message",
-/// "diagnostics", "declaration"}`. An invalid script has one error
+/// "diagnostics", "declaration"}`, and for a valid script `series_plots`,
+/// the names of its value series ([`result::series_plots`]), and
+/// `screener_plots`, those the Pine Screener shows
+/// ([`result::screener_plots`]). An invalid script has one error
 /// diagnostic with its line and column and no declaration.
 pub fn compile(request: &CompileRequest) -> Value {
     let invalid = |message: String, diagnostics: Vec<Value>| {
@@ -386,6 +389,8 @@ pub fn compile(request: &CompileRequest) -> Value {
         "valid": true,
         "message": Value::Null,
         "diagnostics": warnings,
+        "series_plots": result::series_plots(script.meta()),
+        "screener_plots": result::screener_plots(script.meta()),
         "declaration": declaration(
             &script,
             &request.source,
