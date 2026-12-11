@@ -537,14 +537,14 @@ async fn script_rounds_coalesce_updates_and_share_runs() {
     assert_eq!(harness.signals().await.len(), 3);
 }
 
-/// Returns the fields of a script alert on the built-in SMA (plot `SMA`)
+/// Returns the fields of a script alert on the built-in anchored VWAP (plot `VWAP`)
 /// with study condition `study`.
-fn sma(study: Value) -> Value {
+fn vwap(study: Value) -> Value {
     json!({
-        "script_id": "builtin:sma",
+        "script_id": "builtin:anchored_vwap",
         "version": 0,
         "history_bars": 20,
-        "inputs": {"length": 2},
+        "inputs": {},
         "study": study,
     })
 }
@@ -556,23 +556,23 @@ async fn plot_condition_fires_on_closed_bars() {
     let Some(harness) = Harness::start().await else {
         return;
     };
-    let mut fields = sma(
-        json!({"kind": "plot", "plot": "SMA", "operator": "greater_than",
+    let mut fields = vwap(
+        json!({"kind": "plot", "plot": "VWAP", "operator": "greater_than",
                                 "value": "0"}),
     );
     fields["sound"] = json!({"tone": "harp", "repeat": 2});
     let job = harness.save(fields).await;
-    assert_eq!(job.title, "Moving Average Simple: SMA greater than 0");
+    assert_eq!(job.title, "Anchored VWAP: VWAP greater than 0");
     let stored = serde_json::to_value(&job).unwrap();
     assert_eq!(
         stored["study"],
-        json!({"kind": "plot", "plot": "SMA", "operator": "greater_than", "value": "0"})
+        json!({"kind": "plot", "plot": "VWAP", "operator": "greater_than", "value": "0"})
     );
     assert_eq!(stored["sound"], json!({"tone": "harp", "repeat": 2}));
     let never = harness
-        .save(sma(
-            json!({"kind": "plot", "plot": "SMA", "operator": "less_than",
-                         "other_plot": "SMA"}),
+        .save(vwap(
+            json!({"kind": "plot", "plot": "VWAP", "operator": "less_than",
+                         "other_plot": "VWAP"}),
         ))
         .await;
     harness.advance(180_000);
@@ -581,7 +581,7 @@ async fn plot_condition_fires_on_closed_bars() {
     assert_eq!(fired.len(), 3);
     for signal in &fired {
         assert_eq!(signal["condition"], "greater_than");
-        assert_eq!(signal["message"], "SMA greater than 0");
+        assert_eq!(signal["message"], "VWAP greater than 0");
     }
     assert_eq!(harness.job(&job.job_id).await.emitted, 3);
     assert_eq!(harness.job(&never.job_id).await.emitted, 0);
@@ -595,7 +595,7 @@ async fn missing_plot_is_the_jobs_error() {
         return;
     };
     let study = json!({"kind": "plot", "plot": "EMA", "operator": "crossing", "value": "1"});
-    let job = harness.save(sma(study.clone())).await;
+    let job = harness.save(vwap(study.clone())).await;
     harness.advance(120_000);
     assert_eq!(jobs::run_once(&harness.v1).await, 0);
     let stored = harness.job(&job.job_id).await;
@@ -604,7 +604,7 @@ async fn missing_plot_is_the_jobs_error() {
         Some("the script has no plot named \"EMA\"")
     );
     assert_eq!(stored.emitted, 0);
-    let mut fields = sma(study);
+    let mut fields = vwap(study);
     fields["frequency"] = json!("every_time");
     let live = harness.save(fields).await;
     let sender = harness.feed.stream();
@@ -625,8 +625,8 @@ async fn plot_condition_fires_on_the_forming_bar() {
     let Some(harness) = Harness::start().await else {
         return;
     };
-    let mut fields = sma(
-        json!({"kind": "plot", "plot": "SMA", "operator": "greater_than",
+    let mut fields = vwap(
+        json!({"kind": "plot", "plot": "VWAP", "operator": "greater_than",
                                 "value": "0"}),
     );
     fields["frequency"] = json!("once_per_bar");
@@ -639,7 +639,7 @@ async fn plot_condition_fires_on_the_forming_bar() {
     let fired = harness.signals().await;
     assert_eq!(fired.len(), 1, "{fired:?}");
     assert_eq!(fired[0]["bar_start_ms"], START_MS);
-    assert_eq!(fired[0]["message"], "SMA greater than 0");
+    assert_eq!(fired[0]["message"], "VWAP greater than 0");
     harness.advance(1_000);
     push(&engine, &sender, &[candle("124", START_MS)]).await;
     reach(&engine.stats.script_checks, 2).await;

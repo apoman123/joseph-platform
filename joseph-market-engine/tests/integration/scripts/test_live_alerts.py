@@ -508,13 +508,13 @@ def test_script_rounds_coalesce_updates_and_share_runs(app: App) -> None:
     client.portal.call(service.stop)
 
 
-_SMA: dict[str, Any] = {
-    "script_id": "builtin:sma",
+_VWAP: dict[str, Any] = {
+    "script_id": "builtin:anchored_vwap",
     "version": 0,
     "history_bars": 20,
-    "inputs": {"length": 2},
+    "inputs": {},
 }
-"""A script alert on the built-in SMA indicator (plot ``SMA``)."""
+"""A script alert on the built-in anchored VWAP (plot ``VWAP``)."""
 
 
 def test_plot_condition_fires_on_closed_bars(app: App) -> None:
@@ -522,31 +522,31 @@ def test_plot_condition_fires_on_closed_bars(app: App) -> None:
     client, _, now = app
     job = _save(
         client,
-        **_SMA,
+        **_VWAP,
         study={
             "kind": "plot",
-            "plot": "SMA",
+            "plot": "VWAP",
             "operator": "greater_than",
             "value": "0",
         },
         sound={"tone": "harp", "repeat": 2},
     )
-    assert job["title"] == "Moving Average Simple: SMA greater than 0"
+    assert job["title"] == "Anchored VWAP: VWAP greater than 0"
     assert job["study"] == {
         "kind": "plot",
-        "plot": "SMA",
+        "plot": "VWAP",
         "operator": "greater_than",
         "value": "0",
     }
     assert job["sound"] == {"tone": "harp", "repeat": 2}
     never = _save(
         client,
-        **_SMA,
+        **_VWAP,
         study={
             "kind": "plot",
-            "plot": "SMA",
+            "plot": "VWAP",
             "operator": "less_than",
-            "other_plot": "SMA",
+            "other_plot": "VWAP",
         },
     )
     service = _live(client, _Feed())
@@ -556,7 +556,7 @@ def test_plot_condition_fires_on_closed_bars(app: App) -> None:
     fired = _signals(client)
     assert len(fired) == 3
     assert {signal["condition"] for signal in fired} == {"greater_than"}
-    assert {signal["message"] for signal in fired} == {"SMA greater than 0"}
+    assert {signal["message"] for signal in fired} == {"VWAP greater than 0"}
     assert _job(client, job["job_id"])["emitted"] == 3
     assert _job(client, never["job_id"])["emitted"] == 0
     assert _job(client, job["job_id"])["sound"] == {"tone": "harp", "repeat": 2}
@@ -567,7 +567,7 @@ def test_missing_plot_is_the_jobs_error(app: App) -> None:
     client, _, now = app
     job = _save(
         client,
-        **_SMA,
+        **_VWAP,
         study={
             "kind": "plot",
             "plot": "EMA",
@@ -584,7 +584,7 @@ def test_missing_plot_is_the_jobs_error(app: App) -> None:
     assert stored["emitted"] == 0
     live = _save(
         client,
-        **_SMA,
+        **_VWAP,
         study={
             "kind": "plot",
             "plot": "EMA",
@@ -608,10 +608,10 @@ def test_plot_condition_fires_on_the_forming_bar(app: App) -> None:
     client, _, now = app
     _save(
         client,
-        **_SMA,
+        **_VWAP,
         study={
             "kind": "plot",
-            "plot": "SMA",
+            "plot": "VWAP",
             "operator": "greater_than",
             "value": "0",
         },
@@ -625,7 +625,7 @@ def test_plot_condition_fires_on_the_forming_bar(app: App) -> None:
     fired = _signals(client)
     assert len(fired) == 1
     assert fired[0]["bar_start_ms"] == START_MS
-    assert fired[0]["message"] == "SMA greater than 0"
+    assert fired[0]["message"] == "VWAP greater than 0"
     now.advance(1_000)
     _push(client, feed, _candle("124"))
     assert len(_signals(client)) == 1
@@ -665,20 +665,20 @@ def test_jobs_without_study_or_sound_keep_their_json(app: App) -> None:
             "a price alert takes no study condition",
         ),
         (
-            {**_SMA, "study": {"kind": "plot", "plot": "SMA"}},
+            {**_VWAP, "study": {"kind": "plot", "plot": "VWAP"}},
             "a plot condition needs a plot, an operator and either",
         ),
         (
-            {**_SMA, "study": {"kind": "alertcondition", "plot": "SMA"}},
+            {**_VWAP, "study": {"kind": "alertcondition", "plot": "VWAP"}},
             "an alertcondition condition needs only the condition's name",
         ),
         (
-            {**_SMA, "study": {"kind": "alert", "name": "Long"}},
+            {**_VWAP, "study": {"kind": "alert", "name": "Long"}},
             "an alert() condition takes no plot, operator, value or name",
         ),
-        ({**_SMA, "study": {"kind": "line"}}, "The request is invalid"),
-        ({**_SMA, "sound": {"tone": "bell"}}, "The request is invalid"),
-        ({**_SMA, "sound": {"repeat": 101}}, "The request is invalid"),
+        ({**_VWAP, "study": {"kind": "line"}}, "The request is invalid"),
+        ({**_VWAP, "sound": {"tone": "bell"}}, "The request is invalid"),
+        ({**_VWAP, "sound": {"repeat": 101}}, "The request is invalid"),
     ],
 )
 def test_new_fields_are_validated(
