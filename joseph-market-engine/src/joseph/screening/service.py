@@ -481,8 +481,8 @@ class Screens:
             The cancelled, or already finished, job.
         """
         scripts_service.require_write(principal)
-        task = self._tasks.pop(job_id, None)
         self.get(principal, job_id)
+        task = self._tasks.pop(job_id, None)
         if task is not None:
             task.cancel()
         while True:
