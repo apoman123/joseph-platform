@@ -314,7 +314,13 @@ fn fills_carry_commissions() {
         let fills = rig.adapter.list_recent_fills(ACCOUNT, 0).unwrap();
         fills.len() == 1
     }));
-    let events = rig.adapter.drain_events(ACCOUNT);
+    // The fill can be listed before its event is queued, so drain until
+    // the fill event arrives.
+    let mut events = Vec::new();
+    assert!(eventually(|| {
+        events.extend(rig.adapter.drain_events(ACCOUNT));
+        events.iter().any(|e| e.fill.is_some())
+    }));
     let fills: Vec<_> = events.iter().filter_map(|e| e.fill.as_ref()).collect();
     assert_eq!(fills.len(), 1);
     assert_eq!(fills[0].fee, d("1.25"));

@@ -5,8 +5,8 @@
  */
 
 /**
- * @fileoverview Full stack: the screener scans built-in Filter scripts and
- * the alert manager saves a built-in Alert job on the real market engine,
+ * @fileoverview Full stack: the screener screens the DEMO venue and the
+ * alert manager saves a built-in Alert job on the real market engine,
  * without the isolated Python runtime.
  */
 
@@ -17,9 +17,7 @@ import {loadTerminal, openPanel} from '../e2e/trading-helpers';
 /** Authorization header for calling the engine directly. */
 const AUTH = {Authorization: `Bearer ${TOKEN}`};
 
-test('the screener scans the built-in liquidity filter on the engine', async ({
-  page,
-}) => {
+test('the screener screens the DEMO venue on the engine', async ({page}) => {
   await loadTerminal(page);
   await openPanel(page, 'Screener');
   await page.getByRole('combobox', {name: 'Venue'}).selectOption('mock');

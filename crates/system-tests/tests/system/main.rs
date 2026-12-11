@@ -25,6 +25,7 @@ mod live_arming_system;
 mod market_system;
 mod pine_system;
 mod rates_system;
+mod screener_system;
 mod sdk_strategies_system;
 mod sessions_system;
 mod support;

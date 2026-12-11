@@ -80,6 +80,9 @@ Operators back up before an upgrade that adds a row here
 | Market | 1 | `0001_baseline.sql` | The schema the services created before versioning. |
 | Market | 2 | `0002_alert_job_frequencies.sql` | Adds the frequency, expiry, price-alert, message and state fields to every stored alert job. |
 | Market | 3 | `0003_terminal_workspaces.sql` | Adds `terminal_workspace_sets`: one Terminal workspace set per `(tenant_id, user_id)` as JSON text, with its save count (`revision`) and last save time (`/v1/terminal/workspaces`). |
+| Market | 4 | `0004_script_language.sql` | Adds the `language` column (`python` or `pine`) to `python_script_versions`. |
+| Market | 5 | `0005_watchlists.sql` | Adds `watchlists`: the named watchlists of each `(tenant_id, user_id)` as contract JSON with a `revision` (`/v1/watchlists`, [Watchlists](WATCHLISTS_AND_SEARCH.md)). |
+| Market | 6 | `0006_screener_setups.sql` | Adds `screener_setups`: the saved screener setups of each `(tenant_id, user_id)` as contract JSON with a `revision` (`/v1/screener-setups`, [Screener](SCREENER.md)). |
 | Execution | 1 | `0001_baseline.sql` | The schema the services created before versioning. |
 
 ## Tests

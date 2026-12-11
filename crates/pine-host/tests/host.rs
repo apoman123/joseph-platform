@@ -459,3 +459,37 @@ fn queues_last_bar_orders_and_overrides_properties() {
     assert_eq!(alerts[0]["freq"], "once_per_bar");
     assert!(alerts[1].get("freq").is_none(), "{alerts:?}");
 }
+
+/// Lists the value plots and the Pine Screener plots of a script in the
+/// compile report: those whose `display` includes `display.pine_screener`
+/// (the default), by their result series names.
+#[test]
+fn lists_the_pine_screener_plots() {
+    let source = r#"//@version=6
+indicator("Screened")
+r = ta.rsi(close, 14)
+plot(r, "RSI")
+plot(ta.sma(r, 5), "RSI MA", display = display.data_window + display.pine_screener)
+plot(close, "Close", display = display.all - display.pine_screener)
+bgcolor(r > 50 ? color.new(color.green, 90) : na)
+alertcondition(ta.crossover(r, 50), "RSI up", "RSI crossed 50")
+"#;
+    let report = compile(&CompileRequest {
+        source: source.into(),
+        script_id: "screened".into(),
+        kind: Some("indicator".into()),
+        libraries: Default::default(),
+        instrument: None,
+    });
+    assert_eq!(report["valid"], true, "{report}");
+    assert_eq!(report["series_plots"], json!(["RSI", "RSI MA", "Close"]));
+    assert_eq!(report["screener_plots"], json!(["RSI", "RSI MA"]));
+    let reply = run(&bundle(source, "indicator"));
+    let names: Vec<&str> = reply["result"]["plots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|plot| plot["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["RSI", "RSI MA", "Close"]);
+}

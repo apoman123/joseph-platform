@@ -1043,8 +1043,7 @@ impl VenueProtocol for Binance {
         };
         let conditional = matches!(kind, OrderType::StopMarket | OrderType::StopLimit);
         let mut params: Vec<(&str, String)>;
-        let path;
-        if conditional {
+        let path = if conditional {
             let trigger = request
                 .trigger_price
                 .ok_or_else(|| missing("a trigger price"))?;
@@ -1081,7 +1080,7 @@ impl VenueProtocol for Binance {
                 params.push(("price", wire::text(price)));
                 params.push(("timeInForce", tif.to_owned()));
             }
-            path = "/fapi/v1/algoOrder";
+            "/fapi/v1/algoOrder"
         } else {
             params = vec![
                 ("symbol", symbol.clone()),
@@ -1106,8 +1105,8 @@ impl VenueProtocol for Binance {
                 params.push(("price", wire::text(price)));
                 params.push(("timeInForce", tif.to_owned()));
             }
-            path = "/fapi/v1/order";
-        }
+            "/fapi/v1/order"
+        };
         if request.reduce_only {
             params.push(("reduceOnly", "true".to_owned()));
         }

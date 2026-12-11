@@ -136,7 +136,9 @@ pub fn color(change: Option<f64>, limit: f64) -> String {
 /// Returns the squarified rectangles of `weights` in `area`.
 fn treemap(weights: &[f64], area: Rect) -> Vec<Rect> {
     treemap_layout(weights, area.w, area.h)
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|r| Rect {
             x: area.x + r[0],
             y: area.y + r[1],

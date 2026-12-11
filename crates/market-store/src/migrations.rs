@@ -64,6 +64,16 @@ const MIGRATIONS: &[Migration] = &[
             "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0005_watchlists.sql"
         ),
     },
+    Migration {
+        version: 6,
+        name: "screener_setups",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0006_screener_setups.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0006_screener_setups.sql"
+        ),
+    },
 ];
 
 /// The Market database's migration catalog.

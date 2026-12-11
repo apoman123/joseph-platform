@@ -359,8 +359,8 @@ pub fn run_batch_aligned(
             output.plots[plot].push(step.values.get(plot).copied().unwrap_or(f64::NAN));
             output.colors[plot].push(step.colors.get(plot).copied().flatten());
         }
-        for fill in 0..fill_count {
-            output.fill_colors[fill].push(step.fill_colors.get(fill).copied().flatten());
+        for (fill, color) in output.fill_colors.iter_mut().enumerate().take(fill_count) {
+            color.push(step.fill_colors.get(fill).copied().flatten());
         }
     }
     output.drawings = study.drawings();

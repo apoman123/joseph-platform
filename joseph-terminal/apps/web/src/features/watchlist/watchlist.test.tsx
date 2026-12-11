@@ -5,14 +5,13 @@
  */
 
 /**
- * @fileoverview Component tests for the watchlist and screener.
+ * @fileoverview Component tests for the watchlist.
  */
 
 import type {Watchlist} from '@joseph/contracts';
 import {fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it} from 'vitest';
-import {SCREENER_FEATURE} from '../screener';
 import {
   createFakeContext,
   renderFeature,
@@ -249,68 +248,3 @@ function dataTransfer(): Pick<
     effectAllowed: 'move',
   };
 }
-
-describe('screener', () => {
-  it('scans the built-in Liquidity qualification filter by default', async () => {
-    rendered = await renderFeature(SCREENER_FEATURE, 'side-panel');
-    const user = userEvent.setup();
-    const run = await screen.findByTestId('screener-run');
-    await waitFor(() => void expect(run).toBeEnabled());
-    expect(screen.getByLabelText('Filter 1')).toHaveValue(
-      'builtin:liquidity-qualification'
-    );
-    await user.click(run);
-    const row = await screen.findByTestId(
-      'screener-row-mock:perp:BTCUSD',
-      {},
-      {timeout: 5000}
-    );
-    await waitFor(
-      () =>
-        void expect(screen.getByTestId('screener-progress')).toHaveTextContent(
-          /complete/
-        ),
-      {timeout: 5000}
-    );
-    expect(
-      screen.queryByTestId('screener-row-mock:rate:UST10Y')
-    ).not.toBeInTheDocument();
-    await user.click(row);
-    expect(rendered.ctx.selection.get().instrumentId).toBe('mock:perp:BTCUSD');
-    expect(screen.getByText(/Missing data is reported as unavailable/)).toBe(
-      screen.getByText(/Filters: Liquidity qualification\./)
-    );
-  });
-
-  it('combines filters with AND and lists missing data separately', async () => {
-    rendered = await renderFeature(SCREENER_FEATURE, 'side-panel');
-    const user = userEvent.setup();
-    const add = await screen.findByTestId('screener-add-filter');
-    await waitFor(() => void expect(add).toBeEnabled());
-    await user.selectOptions(
-      screen.getByLabelText('Filter 1'),
-      'builtin:rsi-range'
-    );
-    await user.click(add);
-    await user.selectOptions(
-      screen.getByLabelText('Filter 2'),
-      'builtin:price'
-    );
-    const value = screen.getByLabelText('Value', {
-      selector: '#screener-1-value',
-    });
-    await user.clear(value);
-    await user.type(value, '1000000000');
-    await user.click(screen.getByTestId('screener-run'));
-    await waitFor(
-      () =>
-        void expect(screen.getByTestId('screener-progress')).toHaveTextContent(
-          /complete .* 0 matches/
-        ),
-      {timeout: 5000}
-    );
-    expect(
-      screen.getByText('No instrument matched every filter.')
-    ).toBeVisible();
-  });
-});
