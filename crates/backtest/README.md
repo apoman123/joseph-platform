@@ -24,14 +24,15 @@ Inc.; this crate is not affiliated with it.
 
 ## Consumers
 
-Three hosts share one emulator, so a strategy fills the same way wherever it
+Every strategy host shares one emulator, so a strategy fills the same way wherever it
 runs:
 
 | Host | How it calls the crate |
 | --- | --- |
 | Pine engine (`crates/pine`), `strategy.*` built-ins | Drives the low-level loop itself, because it owns the script's state rollback: `open_bar`/`close_bar`, or the fill-group loop with `calc_on_order_fills` and on live bars. `strategy.entry` and the other calls map one to one onto [`Command`]; the `strategy.*` variables read [`Broker`] fields and readers. |
-| Rust script SDK (`crates/script-sdk`) and Rust Market service (`crates/market-engine`) | The guest records its calls as a [`Tape`]. The host replays the tape over its own bars with [`replay`] and keeps that result, so it never trusts a guest's balances. |
-| Python Market service (`joseph-market-engine`) | The same as the Rust host, through a PyO3 binding: Python scripts send `Command` values as JSON (or their Python mirror), and the binding runs `run`/`replay` and returns the `Broker` and `Report` as JSON. |
+| Rust script SDK (`crates/script-sdk`) | A Wasm guest drives a [`ScriptSession`] (a [`Session`] plus the protective levels of its entries) bar by bar: `ctx.strategy()` calls become [`Command`]s, and the run reports a [`Backtest`] record (declared properties, the [`Tape`], the fills seen, the protective levels). |
+| Python script SDK (`joseph_script`, the worker) | The same, through the `joseph_backtest` PyO3 binding (`crates/backtest-py`): `ctx.strategy.*` calls send `Command` JSON to a binding `Session`. |
+| Rust and Python Market services (`crates/market-engine`, `joseph-market-engine`) | Verify an SDK strategy's record with [`verify_run`] (Rust) or `joseph_backtest.verify` ([`verify_json`]): the host resolves the properties, replays the tape over its own bars with [`replay`], refuses fills that differ, and keeps its own [`StrategyReport`] and [`Summary`], so it never trusts a guest's balances. The Pine host builds the same two from its broker. |
 
 ## API
 
@@ -101,6 +102,59 @@ On the wire the enums are externally tagged, for example
 Joseph's `serde_json` enables `arbitrary_precision`, and internally tagged
 enums can't read numbers back under it.
 
+### A session the host drives
+
+A script SDK can't hand `run` a closure: its own loop runs the script. A
+[`Session`] is the same loop turned inside out, and `run` and `replay`
+drive one too, so every host fills through the same steps and records the
+same [`Tape`]:
+
+```text
+for each bar i:
+    session.begin_bar(i, &input)          // fills up to the script's run
+    while let Some(stage) = session.next_stage():
+        run the script; session.send(command) for each call
+let run = session.finish()
+```
+
+### What a run returns
+
+[`StrategyReport`] is the Strategy Report contract every strategy result
+carries as `strategy`: the [`Report`], the broker's fills and the orders
+still waiting. [`summarize`] derives the other result fields as a
+[`Summary`]: `fills` (side, quantity, price, the fill's commission as
+`fee`, and `entry`, `exit` or `reversal`), `trades` (closed, then open),
+`orders` (market orders waiting after the last closed bar, which strategy
+activations turn into signals, with an SDK entry's protective levels),
+`position_size`, `equity_curve` and `metrics` (the report's top level and
+All tab by field name, plus `initial_equity`, `final_equity`,
+`return_pct`, `fill_count`, `fees`, `trade_count`, `win_rate_pct` and
+`unfilled_intents`). The Pine host and both Market services call these, so
+a Pine strategy and an SDK strategy with the same orders return the same
+result.
+
+### SDK strategies
+
+The `script` module holds the rules Python and Rust strategies share with
+their hosts:
+
+- [`script_props`] resolves a run's properties: the SDK defaults
+  (TradingView's, with 10,000 of capital), the strategy's declared
+  properties, the run's older settings, then its `strategy_properties`.
+  Unknown names, and the Pine-only `calc_on_order_fills`,
+  `calc_on_every_tick`, `use_bar_magnifier` and `currency`, are refused.
+- [`new_sessions`] marks session starts: each UTC day intraday, every bar
+  on daily and longer timeframes.
+- [`target_commands`] maps the SDKs' original `entry(side, quantity)` and
+  `close()` onto an entry named after the side and `close_all`, cancelling
+  the entry an earlier call left on the same bar.
+- [`check_command`] bounds ids (1 to 64 characters), comments (120),
+  quantities, prices and tick distances.
+- [`ScriptSession`] is the guest's session; it returns the [`Backtest`]
+  record. [`verify_run`] (and [`verify_json`]) is the host's check: tape
+  order and bounds, at most 64 commands per bar and 100,000 per run, a
+  replay over the host's bars, and the same fills as the script saw.
+
 ### The low-level loop
 
 For hosts that run the script themselves, as the Pine engine does:
@@ -141,7 +195,8 @@ the path only covers what is new: a new high, a new low, the new close.
   marks; a reversal's opening fill links to its closing one through
   `reversal_close`; each fill names the `kind` of order that made it,
   `None` for a margin call or a risk rule's close, and an exit's `leg`:
-  target, stop or trailing stop) and `pending`.
+  target, stop or trailing stop, and the commission it was charged) and
+  `pending`.
 - **Risk:** `risk.halts` lists the rule behind each halt ([`RiskHalt`]),
   so a host can raise that rule's `alert_message`.
 - **Per bar:** `equity`, `equity_hi`, `equity_lo` and `position`.
@@ -366,6 +421,7 @@ unchecked against a TradingView export:
 | `tests/oracles.rs`, `tests/oracles/order_fills/` | The TradingView order-fill oracles (closing tick, shared tick, path, conditional state): the Pine scripts as data with their provenance and hashes, and the results TradingView showed. The broker ones are Rust closures here; `crates/pine/tests/oracles.rs` runs every script as Pine. |
 | `tests/live_bars.rs` | Live-bar order carry-over, including OpenTern's TradingView Replay snapshots (BYBIT:SOLUSDT 4h). |
 | `tests/emulator.rs` | Joseph's tests: each order type, gaps, the fill-limits assumption, slippage, close fills, OCA, pyramiding, netting, partial closes, sizing, commission, a margin call, every risk rule, currency, the bar magnifier and trailing activation. |
+| `src/session.rs`, `src/outcome.rs`, `src/script.rs` (unit tests) | A driven session against `run`; the summary fields; property resolution, session starts, the original calls, command bounds, and `verify` refusing a forged fill, a missing fill, a tape out of range, a fill-stage step and an over-long id. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -375,54 +431,58 @@ so there is no fixture to port.
 
 ## Wiring the consumers
 
-The Pine engine is wired; no service is yet. The remaining consumers need
-the following:
+Every consumer is wired (C-WP16):
 
-1. **Pine engine (`crates/pine`), done in wave 2.** `strategy.*` maps onto
+1. **Pine engine (`crates/pine`).** `strategy.*` maps onto
    `Broker::apply` and the readers, `PineStudy::bar` runs the low-level
    loop with state rollback and `resume_fill_bar`, the bar magnifier reads
    the host's lower-timeframe feed, the rate comes from
    `Host::currency_rate`, fills raise order-fill alerts, and a run returns
-   the `Report`. The oracle scripts in `tests/oracles/order_fills/` run
-   there as Pine. See `crates/pine/README.md`, "Strategies".
-2. **Rust script SDK (`crates/script-sdk`).**
-   - Replace `account.rs`'s single target position with a `Broker`, and
-     expose `entry`/`order`/`exit`/`close`/`close_all`/`cancel`/`risk` on
-     the strategy context.
-   - Record the calls as a `Tape` in the wire result (`wire.rs`).
-   - The guest workspace (`crates/script-sdk/guests`) must still build on
-     1.88 for Wasm; this crate does.
-   - Fix the `cancel()` status that the host rejects (study 04 §4.1) while
-     there.
-3. **Rust Market service (`crates/market-engine/src/scripts`).**
-   - Give `models.rs` `ScriptRun` the `Props` fields (or a `props` object),
-     and give `ScriptResult` the tape and the report.
-   - Give `accounting.rs` a `reconcile` that replays the guest's tape over
-     the authoritative bars with `replay` and returns that broker's fills,
-     equity and `Report`, instead of re-deriving next-open fills. Keep the
-     legacy reconcile for old `Simulation` (bps) results until the Python
-     side matches.
-   - Add the report, trades CSV and properties to `/v1/scripts/{id}/run`.
-4. **Python Market service.**
-   - Add a PyO3 binding crate (as `crates/indicators-py` does) exposing
-     `run_tape(props_json, bars, tape_json) -> (broker_json, report_json)`.
-   - Use it from `joseph/scripts/accounting.py`'s `reconcile`, and have
-     `worker.py`'s `ctx.entry`/`ctx.close` emit `Command` JSON.
-   - Python and Rust must return identical results (the maintainer rule);
-     share golden runs between the two test suites.
-5. **Contracts and Terminal.** Add the `Report` and `TradeRow` shapes to
-   `joseph-terminal/packages/contracts/schemas` (C-WP18 UI, C-WP20
-   Properties).
-6. **Legacy settings.** Joseph's current `Simulation` has `commission_bps`
-   and `slippage_bps`. They map to `CommissionType::Percent` with
-   `commission_value = bps / 100`. Slippage in bps has no TradingView
-   equivalent (TradingView uses ticks), so either keep the legacy path or
-   convert per symbol.
+   the [`StrategyReport`]. `joseph-pine-host` adds the [`Summary`] fields.
+   The oracle scripts in `tests/oracles/order_fills/` run there as Pine.
+   See `crates/pine/README.md`, "Strategies".
+2. **Rust script SDK (`crates/script-sdk`).** `StrategyContext` drives a
+   [`ScriptSession`]; `ctx.strategy()` exposes every [`Command`], and the
+   original `entry`/`close`/`cancel` calls map through
+   [`target_commands`]. The guest's result carries the [`Backtest`]
+   record. The guest workspace still builds on 1.88 for Wasm.
+3. **Python script SDK (`joseph_script`, `joseph.scripts.worker`).** The
+   same through `crates/backtest-py`; the tenant runner image ships the
+   wheel.
+4. **Market services.** Both verify the record with [`verify_run`] (the
+   Python service through `joseph_backtest.verify`) and return the
+   [`StrategyReport`] as the result's `strategy` with the [`Summary`]
+   fields. Run settings come from [`RunSettings::from_request`]: the
+   instrument's tick size and minimum quantity, `strategy_properties`, and
+   the older `initial_equity`, `commission_bps` (percent commission of
+   `bps / 100`) and `slippage_bps` (whole ticks at the first bar's open).
+5. **Contracts and Terminal.** `ScriptResult.strategy` is the Report
+   contract for every strategy; the Terminal's Strategy Report and
+   Properties UI (C-WP18, C-WP20) read it.
+
+Still open: SDK strategies can't use `calc_on_order_fills`,
+`calc_on_every_tick` (C-WP17), `use_bar_magnifier` or `currency`; the
+host has no lower-timeframe feed or currency rates for them yet, and
+[`script_props`] refuses those properties.
 
 [`Broker`]: src/broker.rs
 [`Command`]: src/strategy.rs
 [`Tape`]: src/run.rs
 [`replay`]: src/run.rs
+[`Session`]: src/session.rs
+[`ScriptSession`]: src/script.rs
+[`Backtest`]: src/script.rs
+[`verify_run`]: src/script.rs
+[`verify_json`]: src/script.rs
+[`script_props`]: src/script.rs
+[`check_command`]: src/script.rs
+[`new_sessions`]: src/script.rs
+[`Report`]: src/report.rs
+[`target_commands`]: src/script.rs
+[`RunSettings::from_request`]: src/script.rs
+[`StrategyReport`]: src/outcome.rs
+[`Summary`]: src/outcome.rs
+[`summarize`]: src/outcome.rs
 [`Props`]: src/props.rs
 [`BarInput`]: src/bar.rs
 [`Ctx::stage`]: src/run.rs

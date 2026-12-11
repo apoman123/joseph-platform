@@ -1,20 +1,29 @@
 # Developing strategies
 
 A strategy is a `joseph_script.Strategy` subclass. Like an indicator it reads
-closed bars and can draw, and it also queues **orders** on a simulated
-account. The same class is used for backtests on the chart, for alert-only
+closed bars and can draw, and it also places **orders** on a simulated
+broker. The same class is used for backtests on the chart, for alert-only
 signals, and for paper, shadow and (with consent) live deployments. Read the
 [overview](README.md) first.
+
+Python strategies, [Rust strategies](RUST_SCRIPTS.md#strategies) and
+[Pine strategies](PINE_SCRIPTS.md#strategies) all run on one broker
+emulator, `joseph-backtest`, which fills orders by TradingView's strategy
+rules. The same orders get the same fills and the same Strategy Report in
+any language and in either Market service.
 
 ## Contents
 
 - [Minimal strategy](#minimal-strategy)
 - [How orders fill](#how-orders-fill)
 - [Order API](#order-api)
+- [Properties](#properties)
 - [Position and account state](#position-and-account-state)
-- [Stops, targets and risk](#stops-targets-and-risk)
-- [Backtesting](#backtesting)
+- [The original order calls](#the-original-order-calls)
+- [Backtesting and the Strategy Report](#backtesting-and-the-strategy-report)
+- [How the host checks a run](#how-the-host-checks-a-run)
 - [From backtest to signals and orders](#from-backtest-to-signals-and-orders)
+- [What is not supported yet](#what-is-not-supported-yet)
 - [Checklist](#checklist)
 
 ## Minimal strategy
@@ -32,7 +41,13 @@ class MovingAverageCross(joseph_script.Strategy):
     INPUTS = {
         "fast": joseph_script.Input(10, title="Fast length", minimum=1, maximum=500),
         "slow": joseph_script.Input(30, title="Slow length", minimum=2, maximum=1000),
-        "quantity": joseph_script.Input(1.0, title="Quantity", minimum=0),
+    }
+    PROPERTIES = {
+        "initial_capital": 10000,
+        "default_qty_type": "percent_of_equity",
+        "default_qty_value": 10,
+        "commission_type": "percent",
+        "commission_value": 0.05,
     }
 
     def __init__(self):
@@ -46,118 +61,226 @@ class MovingAverageCross(joseph_script.Strategy):
         if fast is None or slow is None:
             return
         above = fast > slow
-        if self.previous is False and above and ctx.position_size <= 0:
-            ctx.entry("long", float(ctx.input("quantity")))
-        elif self.previous is True and not above and ctx.position_size > 0:
-            ctx.close()
+        if self.previous is False and above:
+            ctx.strategy.entry("Long", "long")
+            ctx.strategy.exit("Bracket", "Long", profit=400, loss=200)
+        elif self.previous is True and not above:
+            ctx.strategy.close("Long", comment="cross down")
         self.previous = above
 ```
 
+`profit` and `loss` are in ticks (the instrument's tick size). With
+`process_orders_on_close` off (the default), the entry fills at the next
+bar's open and the bracket waits for price to reach either level.
+
 ## How orders fill
 
-An order queued while processing bar *N* fills at the **open of bar N + 1**,
-adjusted by the configured slippage against you, minus commission. The
-strategy never sees a fill at a price it could not have traded at.
-Consequences:
+The broker emulator follows TradingView's rules; the
+[`joseph-backtest` README](../../crates/backtest/README.md#fill-rules) has
+them in full. In short:
 
-- An order queued on the last bar stays unfilled. Backtest results report it
-  as an unfilled intent.
-- `ctx.position_size` changes on the bar after `entry`, not immediately.
-- Signals for live use are produced on the bar where you call `entry`, so the
-  execution engine can act on the next bar, as in the backtest.
+- **When.** `on_bar` runs on each bar's close. An order placed there fills
+  on a later bar: market orders at the next bar's open, or at the same
+  close with `process_orders_on_close`.
+- **The price path.** Limit, stop and stop-limit orders and exit brackets
+  fill along each bar's path: open, then the nearer of high and low, then
+  the other, then close. A level the open has already passed fills at the
+  open (a gap).
+- **Costs.** Commission is charged on every fill (percent of value, cash per
+  contract or cash per order). Slippage is a number of ticks against market
+  and stop fills; limits fill at their price or better.
+- **Margin.** An entry whose margin the account can't pay is not opened, and
+  a margin call liquidates part of a position that has used up the funds.
+- **Signals for live use** come from orders still waiting after the newest
+  closed bar, so the execution engine acts on the next bar, as the backtest
+  does.
+
+An order placed on the last bar stays waiting: the Report lists it under
+`pending`, and the run's `metrics.unfilled_intents` counts it.
 
 ## Order API
 
-| Call | Effect |
-| --- | --- |
-| `ctx.entry("long" \| "short", quantity=1.0, *, stop=None, target=None, comment="")` | Targets a long or short position of `quantity`, reversing an opposite one. `stop` and `target` are protective prices: `stop` must be below the close for a long and above it for a short, and `target` the other way round. `comment` (at most 120 characters) labels the order |
-| `ctx.close(comment="")` | Targets a flat position |
+`ctx.strategy` has one method per Pine `strategy.*` call, with the same
+names, arguments and rules. Directions are `"long"` and `"short"`. Prices are
+in quote units, `profit`, `loss`, `trail_points` and `trail_offset` in ticks.
 
-Each call replaces the order queued earlier on the same bar, so the last call
-on a bar wins. Every order is recorded in the result's `orders` list with its
-outcome (filled, rejected or still pending at the end of the data).
+| Call | Pine | Effect |
+| --- | --- | --- |
+| `entry(id, direction, qty=None, *, limit=None, stop=None, oca_name="", oca_type="none", comment="")` | `strategy.entry` | Enters a position, reversing an opposite one. Market without `limit` and `stop`, otherwise limit, stop or stop-limit. Follows `pyramiding` |
+| `order(id, direction, qty=None, *, limit=None, stop=None, oca_name="", oca_type="none", comment="")` | `strategy.order` | Buys or sells, netting against the position; ignores `pyramiding` |
+| `exit(id, from_entry="", *, qty=None, qty_percent=None, profit=None, limit=None, loss=None, stop=None, trail_price=None, trail_points=None, trail_offset=None, oca_name="", comment="", comment_profit="", comment_loss="", comment_trailing="")` | `strategy.exit` | A bracket on the open entry `from_entry` (every entry when empty): target, stop and trailing stop. Placed again, it replaces the bracket and keeps the trailing stop's progress |
+| `close(id, *, comment="", qty=None, qty_percent=None, immediately=False)` | `strategy.close` | Closes the entry `id` at market; `immediately` fills at this close |
+| `close_all(*, comment="", immediately=False)` | `strategy.close_all` | Closes the whole position at market |
+| `cancel(id)`, `cancel_all()` | `strategy.cancel`, `strategy.cancel_all` | Cancels waiting entries, orders and exits |
+| `risk.allow_entry_in(direction)`, `risk.max_drawdown(value, percent=False)`, `risk.max_intraday_loss(value, percent=False)`, `risk.max_cons_loss_days(count)`, `risk.max_intraday_filled_orders(count)`, `risk.max_position_size(contracts)` | `strategy.risk.*` | Risk rules; a rule that halts trading cancels the waiting orders and closes the position |
+
+- **Ids.** An order with the id and kind of a waiting order replaces it. An
+  entry or order without `qty` is sized when it is placed, at that bar's
+  close. Ids name the
+  entries an exit or close refers to, and `close_entries_rule` decides which
+  entries exits close first: `"FIFO"` (the default, oldest first) or `"ANY"`
+  (the entry named in `from_entry`).
+- **Quantity.** Without `qty`, an order uses the strategy's default size
+  (`default_qty_type` and `default_qty_value`). Cash and percent-of-equity
+  sizes round down to the instrument's minimum quantity.
+- **OCA groups.** Orders that share `oca_name` form a group. With
+  `oca_type="cancel"`, a fill cancels the others; with `"reduce"`, it
+  reduces them by the filled quantity.
+- **Bounds.** Ids are 1 to 64 characters, comments at most 120. Quantities
+  and prices must be finite and above zero, tick distances and risk limits
+  zero or more, and `qty_percent` at most 100. A call out of bounds raises
+  `ValueError` (Pine silently ignores such calls instead). A strategy may
+  place at most 64 orders per bar and 100,000 per run.
+
+## Properties
+
+`PROPERTIES` holds the strategy's `strategy()` properties, with Pine's
+argument names. Anything left out takes TradingView's default, except the
+initial capital, which defaults to 10,000.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `initial_capital` | 10,000 | Starting equity |
+| `default_qty_type`, `default_qty_value` | `"fixed"`, 1 | Size of orders without `qty`: `"fixed"` contracts, `"cash"` or `"percent_of_equity"` |
+| `pyramiding` | 0 | Most entries in one direction (0 and 1 both mean one) |
+| `commission_type`, `commission_value` | `"percent"`, 0 | `"percent"` of value, `"cash_per_contract"` or `"cash_per_order"` |
+| `slippage` | 0 | Ticks against market and stop fills |
+| `process_orders_on_close` | false | Fill market orders at the close they were placed on |
+| `margin_long`, `margin_short` | 100 | Margin in percent of the position's value; 0 never checks |
+| `close_entries_rule` | `"FIFO"` | Which entries exits close first |
+| `backtest_fill_limits_assumption` | 0 | Ticks price must trade past a limit before it fills |
+| `risk_free_rate` | 2 | Annual percent for Sharpe and Sortino |
+
+A run may replace any of them with `strategy_properties`, as the Strategy
+Tester's Properties tab does, for Pine and SDK strategies alike:
+
+```http
+POST /v1/scripts/{script_id}/run
+{"instrument_id": "binance:perp:BTCUSDT", "tf": "1h", "limit": 2000,
+ "inputs": {"fast": 12},
+ "strategy_properties": {"initial_capital": 5000, "pyramiding": 2,
+                         "commission_type": "percent", "commission_value": 0.1}}
+```
+
+The run's older fields still apply under `strategy_properties`:
+`initial_equity` (when it is not the default 10,000), `commission_bps`
+(percent commission of `bps / 100`) and `slippage_bps` (converted to whole
+ticks at the first bar's open). The instrument gives the tick size and the
+minimum quantity, as `syminfo.mintick` and `syminfo.mincontract` do in Pine.
+
+The catalog lists declared properties under `strategy`, and the Report's
+Properties tab shows the ones a run used. An unknown property is refused.
 
 ## Position and account state
 
 | Member | Meaning |
 | --- | --- |
-| `ctx.position_size` | Signed simulated quantity (positive long, negative short) |
-| `ctx.cash` | Simulated cash |
-| `ctx.equity` | Cash plus the position marked at the current close |
-| `ctx.pending` | Orders waiting for the next bar |
-| `ctx.fills` | Fills so far |
+| `ctx.strategy.position_size` | Signed position (positive long, negative short) |
+| `ctx.strategy.position_avg_price` | Average entry price, `None` when flat |
+| `ctx.strategy.equity` | Initial capital plus net profit plus open profit, at the close |
+| `ctx.strategy.open_profit`, `ctx.strategy.net_profit` | Open profit at the close; profit of closed trades |
+| `ctx.strategy.commission_paid`, `ctx.strategy.initial_capital` | Commission so far; starting equity |
+| `ctx.strategy.open_trades`, `ctx.strategy.closed_trades` | Lists of open and closed trades (entry id, side, quantity, prices, bars, times, commission, profit) |
+| `ctx.strategy.pending_orders`, `ctx.strategy.fills` | Orders waiting and every fill |
+| `ctx.strategy.default_qty(price)` | The default size if an order filled at `price` |
+| `ctx.position_size`, `ctx.equity`, `ctx.cash` | Shortcuts; `cash` is equity minus the position marked at the close |
 
-Orders that would exceed the simulated equity are rejected and counted in
-`rejected_orders`.
+## The original order calls
 
-## Stops, targets and risk
+`ctx.entry` and `ctx.close` keep working, on the same broker:
 
-The stop and target you pass to `entry` belong to the position they open:
-after the fill, `ctx.position_stop` and `ctx.position_target` return them
-(None when not given or when flat).
+| Call | Effect |
+| --- | --- |
+| `ctx.entry("long" \| "short", quantity=1.0, *, stop=None, target=None, comment="")` | A market `entry` with the id `"long"` or `"short"` and `quantity`, which reverses an opposite position. `stop` and `target` are protective levels: `stop` below the close for a long and above it for a short, `target` the other way round |
+| `ctx.close(comment="")` | `close_all` |
 
-- **In a backtest** the simulator does not exit by itself. The strategy
-  decides, usually by checking the bar's range against the levels:
+The last of these calls on a bar still wins: each cancels the entry an
+earlier one left waiting on the same bar. The stop and target are not
+orders. After the entry fills, `ctx.position_stop` and
+`ctx.position_target` return them (`None` when not given or when flat), and
+live activations send them with the entry signal, which the execution engine
+protects with venue-held stop-loss and take-profit orders. A strategy that
+wants the simulator to exit on them places an `exit` bracket:
 
-  ```python
-  if ctx.position_size > 0:
-      if ctx.position_stop is not None and ctx.bar["low"] <= ctx.position_stop:
-          ctx.close("stop reached")
-      elif ctx.position_target is not None and ctx.bar["high"] >= ctx.position_target:
-          ctx.close("target reached")
-      return
-  ```
-
-  The exit fills at the next bar's open, so a gap past the stop costs what it
-  would cost in reality.
-- **In PAPER, SHADOW and LIVE** the stop and target travel with the entry
-  signal, and the execution engine places them as venue-held stop-loss and
-  take-profit orders. Your `close()` produces an exit signal
-  (`POSITION_EXITED`) for notifications. Protection does not depend on the
-  market engine staying up.
-
-Size positions from inputs. The built-ins use a percentage of
-`ctx.equity` divided by the close. The execution engine's risk gateway still
-applies the account's own limits to every order.
-
-## Backtesting
-
-In the terminal, open **Strategy**, pick a built-in, plugin or own strategy,
-adjust the inputs generated from `INPUTS`, set initial equity, commission and
-slippage, and press **Backtest**. The panel shows the metrics, the equity
-curve and the trade list; **Show on chart** draws fill arrows and exit labels.
-
-The same run is available as an API call:
-
-```http
-POST /v1/scripts/{script_id}/run
-{"instrument_id": "binance:perp:BTCUSDT", "tf": "1h", "limit": 2000,
- "inputs": {"ema_length": 50}, "initial_equity": 10000,
- "commission_bps": 4, "slippage_bps": 2}
+```python
+ctx.strategy.exit("Protect", "long", stop=stop, limit=target)
 ```
 
-The result contains:
+**Changes from the original simulator.** Strategies written for it run
+unchanged, but some results differ, because the broker now follows
+TradingView's rules:
 
-- `fills`: time, side, quantity, price, fee and whether it was an entry, exit
-  or reversal;
-- `orders`: every queued order with its outcome;
-- `trades`: round trips rebuilt from the fills;
-- `equity_curve`;
-- `metrics`: `initial_equity`, `final_equity`, `net_profit`, `return_pct`,
-  `max_drawdown_pct`, `fill_count`, `fees`, `trade_count`, `win_rate_pct`,
-  `unfilled_intents` and `rejected_orders`.
+- `entry` in the direction already held is ignored under the default
+  `pyramiding` instead of resizing the position to `quantity`.
+- An entry the account can't pay the margin for is not opened (before, the
+  order was "rejected"); `rejected_orders` is gone.
+- `orders` lists the orders still waiting after the last bar, as for Pine,
+  instead of every order with its outcome.
+- `fills` carry an `effect` of `entry`, `exit` or `reversal` per broker
+  fill: a reversal is an exit fill followed by an opening `reversal` fill.
+- `metrics.net_profit` is the profit of closed trades; open profit is in
+  `final_equity`. `max_drawdown_pct` is the Report's.
+
+## Backtesting and the Strategy Report
+
+In the terminal, open **Strategy**, pick a built-in, plugin or own strategy,
+adjust the inputs and the properties, and press **Backtest**. The same run
+is `POST /v1/scripts/{script_id}/run` (see [Properties](#properties)).
+
+Every strategy result, whatever the language, carries:
+
+- `strategy`: the **Strategy Report** contract, `{report, fills, pending}`.
+  `report` has every tab of TradingView's Strategy Tester: Overview with
+  the equity, drawdown and buy-and-hold series, Performance and Trades
+  analysis for all, long and short trades, the risk and performance ratios,
+  the List of trades and Properties. `fills` are the broker's fills (bar,
+  time, price, signed quantity, order id, comment, exit leg, commission)
+  and `pending` the orders still waiting. The
+  [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report)
+  lists each field and formula.
+- `fills`: time, side, quantity, price, fee and `effect` of each fill;
+- `trades`: closed trades, then open ones (direction, times, quantity,
+  prices, fees, profit and return);
+- `orders`: market orders waiting after the last bar;
+- `position_size` and `equity_curve`;
+- `metrics`: the Report's headline numbers by field name (`net_profit`,
+  `max_drawdown`, `max_drawdown_pct`, `profit_factor`, `sharpe`, …) plus
+  `initial_equity`, `final_equity`, `return_pct`, `fill_count`, `fees`,
+  `trade_count`, `win_rate_pct` and `unfilled_intents`.
+
+## How the host checks a run
+
+A strategy runs where its code runs: built-in and plugin strategies in the
+Market service's Python worker, your own strategies in the isolated runner,
+Rust strategies in the Wasm sandbox. It drives the broker there, so it can
+read its position on every bar. The host does not trust that copy. The run
+reports its declared properties, the tape of every order call with the bar
+it was placed on, the fills it saw and its protective levels. The host then:
+
+1. checks the tape (bars in order, calls on the bar's close, ids, comments
+   and numbers within bounds) and resolves the properties itself;
+2. replays the tape on its own broker over its own bars;
+3. refuses the run (422) when the fills differ from the ones the script saw;
+4. builds the Report and every result field from its own broker.
+
+A script therefore cannot fake a fill: all it decides is which orders to
+place. Both Market services run the same Rust code for this, so they return
+the same result.
 
 ## From backtest to signals and orders
 
 A strategy never sends orders itself. **Activate** it, and the market engine
-evaluates it on every newly closed bar and turns the orders it queues on that
-bar into **signals**:
+evaluates it on every newly closed bar and turns the market orders waiting
+after that bar into **signals**:
 
-| Order on the newest closed bar | Signal |
+| Waiting order | Signal |
 | --- | --- |
-| `entry("long" \| "short", ...)` | `ENTRY_CONFIRMED` with direction, stop and target |
-| `close()` | `POSITION_EXITED` |
-| reversal | both |
+| `entry` or `order` going long or short (and `ctx.entry(...)`) | `ENTRY_CONFIRMED` with direction, the bar's close as the entry, and the protective stop and target |
+| `close` or `close_all` (and `ctx.close()`) | `POSITION_EXITED` |
+| an entry against the position | both |
+
+Limit and stop orders and `exit` brackets stay in the Report: activations
+forward market orders. `position_size` comes from the broker's fills.
 
 ```http
 POST /v1/strategy-activations
@@ -191,7 +314,10 @@ Behaviour you can rely on:
   deployments for that exact id. If an installed built-in or plugin changes,
   its activation stops with a visible error and must be re-created.
 - **Own scripts need the runner.** Built-in and plugin strategies run without
-  Docker; your own strategies need the isolated runtime enabled.
+  Docker; your own strategies need the isolated runtime enabled. The runner
+  image ships the broker emulator (`joseph_backtest`); rebuild it after an
+  upgrade (`make script-runner`), or strategy runs fail with "the strategy
+  did not report its orders".
 
 The execution engine turns a forwarded `ENTRY_CONFIRMED` signal into an order
 only for an enabled deployment of that exact strategy version, after the
@@ -199,12 +325,27 @@ risk gateway approves it. LIVE additionally needs the global live gate, an
 armed account and your step-up consent
 ([LIVE enablement](../OPERATIONS.md#live-enablement)).
 
+## What is not supported yet
+
+These properties are Pine-only for now, and an SDK strategy that declares
+or is given them is refused:
+
+- `calc_on_order_fills` and `calc_on_every_tick` (recalculating after fills
+  and on live ticks, work package C-WP17);
+- `use_bar_magnifier` (the host would have to load lower-timeframe bars);
+- `currency` (an account currency other than the symbol's).
+
+Sessions for the intraday risk rules (`max_intraday_loss`,
+`max_intraday_filled_orders`, `max_cons_loss_days`) start at each new UTC
+day on intraday timeframes and on every bar of daily and longer ones. Pine
+strategies use the instrument's time zone instead.
+
 ## Checklist
 
 - [ ] One class, inherits `joseph_script.Strategy`, implements `on_bar(self, ctx)`.
 - [ ] Decisions use only the current bar and earlier bars.
-- [ ] Every parameter is an `Input`, including quantity and risk settings.
-- [ ] Entries check `ctx.position_size` to avoid repeated entries.
-- [ ] Stops and targets are passed to `entry`, and the backtest exits on them.
+- [ ] Every parameter is an `Input`; the account settings are `PROPERTIES`.
+- [ ] Entries use ids, and `pyramiding` says how many may stack.
+- [ ] Exits are `exit` brackets or `close` calls the backtest can fill.
 - [ ] Plots show what the rules use, so a backtest can be checked visually.
 - [ ] Backtested with realistic commission and slippage before activation.
