@@ -174,6 +174,13 @@ fn script_props(declared: &str, settings: &str, first_open: f64) -> PyResult<Str
     crate::script_props(declared, settings, first_open).map_err(invalid)
 }
 
+/// Returns the `RunSettings` JSON of a run request (instrument, properties
+/// and the original settings).
+#[pyfunction]
+fn run_settings(request: &str) -> PyResult<String> {
+    joseph_backtest::run_settings_json(request).map_err(invalid)
+}
+
 /// Verifies a strategy's record and returns the host's outcome as JSON.
 #[pyfunction]
 fn verify(py: Python<'_>, request: String) -> PyResult<String> {
@@ -199,6 +206,7 @@ fn joseph_backtest_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_class::<Session>()?;
     module.add_function(wrap_pyfunction!(script_props, module)?)?;
+    module.add_function(wrap_pyfunction!(run_settings, module)?)?;
     module.add_function(wrap_pyfunction!(verify, module)?)?;
     module.add_function(wrap_pyfunction!(check_command, module)?)?;
     module.add_function(wrap_pyfunction!(sessions, module)?)?;

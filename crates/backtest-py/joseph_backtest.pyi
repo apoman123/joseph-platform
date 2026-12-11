@@ -95,6 +95,14 @@ class Session:
 def script_props(declared: str, settings: str, first_open: float) -> str:
     """Returns the ``Props`` JSON of a run; raises ValueError when refused."""
 
+def run_settings(request: str) -> str:
+    """Returns the ``RunSettings`` JSON of a run request.
+
+    Args:
+        request: JSON ``{"instrument", "strategy_properties",
+            "initial_equity", "commission_bps", "slippage_bps"}``.
+    """
+
 def verify(request: str) -> str:
     """Verifies a record; returns ``{"strategy", "summary"}`` JSON."""
 

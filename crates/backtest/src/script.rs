@@ -123,6 +123,89 @@ pub struct RunSettings {
     pub min_qty: f64,
 }
 
+/// Returns the decimal-text or number field `name` of `body`, when finite.
+fn number(body: &Value, name: &str) -> Option<f64> {
+    match &body[name] {
+        Value::String(text) => text.parse().ok(),
+        Value::Number(number) => number.as_f64(),
+        _ => None,
+    }
+    .filter(|value: &f64| value.is_finite())
+}
+
+/// Returns the `syminfo.type` of the contract `Instrument` `body`, as the
+/// Pine host reads it (`joseph-pine-host`'s `symbols::kind_of`).
+fn kind_of(body: &Value) -> &'static str {
+    let key = &body["key"];
+    let field = |value: &Value, name: &str| value[name].as_str().unwrap_or_default().to_owned();
+    let market = field(key, "market_type");
+    let asset = field(body, "asset_class");
+    match market.as_str() {
+        "stock" => "stock",
+        "etf" => "fund",
+        "rate" => "bond",
+        _ if field(key, "venue") == "deriv" && field(key, "venue_market_id").starts_with("frx") => {
+            "forex"
+        }
+        "future" | "perp" if !matches!(asset.as_str(), "CRYPTO" | "RWA" | "") => "futures",
+        _ => "crypto",
+    }
+}
+
+/// A host's run request for an SDK strategy, before [`RunSettings`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunRequest {
+    /// The contract `Instrument` the strategy runs on.
+    pub instrument: Value,
+    /// The run's `strategy_properties`.
+    pub strategy_properties: Option<Map<String, Value>>,
+    /// The run's `initial_equity`.
+    pub initial_equity: Option<f64>,
+    /// The run's `commission_bps`.
+    pub commission_bps: Option<f64>,
+    /// The run's `slippage_bps`.
+    pub slippage_bps: Option<f64>,
+}
+
+impl RunSettings {
+    /// Returns the settings of `request`: its properties and original
+    /// settings, and the instrument's tick size (`syminfo.mintick`, 0.01
+    /// when unknown) and minimum quantity (`syminfo.mincontract`: the lot
+    /// size, or 1 for markets that trade whole units and 0 for crypto and
+    /// forex), as a Pine strategy on the same instrument gets them.
+    pub fn from_request(request: &RunRequest) -> Self {
+        let body = &request.instrument;
+        let min_qty = number(body, "lot_size")
+            .filter(|lot| *lot > 0.0)
+            .unwrap_or_else(|| match kind_of(body) {
+                "crypto" | "forex" => 0.0,
+                _ => 1.0,
+            });
+        Self {
+            strategy_properties: request.strategy_properties.clone(),
+            initial_equity: request.initial_equity,
+            commission_bps: request.commission_bps,
+            slippage_bps: request.slippage_bps,
+            mintick: number(body, "tick_size")
+                .filter(|tick| *tick > 0.0)
+                .unwrap_or(0.01),
+            min_qty,
+        }
+    }
+}
+
+/// [`RunSettings::from_request`] over JSON.
+///
+/// # Errors
+///
+/// Returns the message of a malformed request.
+pub fn run_settings_json(request: &str) -> Result<String, String> {
+    let request: RunRequest = serde_json::from_str(request)
+        .map_err(|error| format!("the run request is malformed: {error}"))?;
+    serde_json::to_string(&RunSettings::from_request(&request)).map_err(|error| error.to_string())
+}
+
 /// Checks that `properties` is an object of known `strategy()` arguments.
 fn check_names(properties: &Map<String, Value>, what: &str) -> Result<(), ScriptError> {
     for (name, value) in properties {
@@ -819,6 +902,26 @@ mod tests {
         let negative: Map<String, Value> =
             serde_json::from_str(r#"{"initial_capital": -1}"#).unwrap();
         assert!(script_props(&negative, &settings, 100.0).is_err());
+    }
+
+    /// Checks the instrument terms a run takes, as Pine's `syminfo` has them.
+    #[test]
+    fn run_settings_take_the_instruments_terms() {
+        let request: RunRequest = serde_json::from_value(json!({
+            "instrument": {"tick_size": "0.5", "key": {"market_type": "stock"}},
+            "initial_equity": 5000.0,
+        }))
+        .unwrap();
+        let settings = RunSettings::from_request(&request);
+        assert_eq!((settings.mintick, settings.min_qty), (0.5, 1.0));
+        assert_eq!(settings.initial_equity, Some(5000.0));
+        let crypto = json!({"instrument": {"lot_size": "0.001", "key": {"market_type": "perp"}}});
+        let settings: RunSettings =
+            serde_json::from_str(&run_settings_json(&crypto.to_string()).unwrap()).unwrap();
+        assert_eq!((settings.mintick, settings.min_qty), (0.01, 0.001));
+        let bare = RunSettings::from_request(&RunRequest::default());
+        assert_eq!(bare.min_qty, 0.0, "an unknown market trades like crypto");
+        assert!(run_settings_json("[").is_err());
     }
 
     /// Checks session starts on intraday and daily timeframes.

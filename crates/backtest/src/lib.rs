@@ -55,8 +55,9 @@ pub use report::{EquityPoint, InputValue, Properties, Report, ReportContext, Sid
 pub use risk::{LossLimit, Risk, RiskHalt, RiskRule, RiskRules};
 pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
 pub use script::{
-    Backtest, HostOutcome, HostRun, RunSettings, ScriptError, ScriptSession, Verified, bar_inputs,
-    check_command, new_sessions, script_props, target_commands, verify, verify_json, verify_run,
+    Backtest, HostOutcome, HostRun, RunRequest, RunSettings, ScriptError, ScriptSession, Verified,
+    bar_inputs, check_command, new_sessions, run_settings_json, script_props, target_commands,
+    verify, verify_json, verify_run,
 };
 pub use session::Session;
 pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};
