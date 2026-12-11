@@ -13,12 +13,15 @@ import {
   ERASER_MODE,
   MEASURE_MODE,
   ZOOM_MODE,
+  removeAllDrawings,
   type ToolPlugin,
 } from '@joseph/drawing-core';
-import {FIRST_PARTY_TOOLS, REFERENCE_TOOLS} from '@joseph/drawing-tools';
+import {TERMINAL_TOOLS} from '@joseph/drawing-tools';
+import {createStore} from '@joseph/feature-registry';
 import {createElement} from 'react';
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
+import {RemoveDrawingsMenuItem} from './drawing-menus';
 import {ObjectsPanel} from './objects-panel';
 import {bindDefaultHotkeys} from '../shell/shell-features';
 import {shellManifest} from '../shell/manifest';
@@ -54,7 +57,7 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
       'Drawing',
       'Drawing history, selection and snapping.',
       {
-        uiSlots: ['drawing-toolbar', 'side-panel'],
+        uiSlots: ['drawing-toolbar', 'side-panel', 'chart-context-menu'],
         removal: {
           notes:
             'Saved drawings stay in storage and reload when the feature returns.',
@@ -109,20 +112,33 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
         {
           id: 'drawing.hide-all.toggle',
           title: 'Hide or show all drawings',
+          // A mode: each drawing keeps its own visibility.
+          run: () => void runtime.drawing.hideAll.update(on => !on),
+        },
+        {
+          id: 'drawing.lock-all.toggle',
+          title: 'Lock or unlock all drawings',
+          // A mode: each drawing keeps its own lock.
+          run: () => void runtime.drawing.lockAll.update(on => !on),
+        },
+        {
+          id: 'drawing.stay-in-drawing.toggle',
+          title: 'Stay in drawing mode',
+          run: () => void runtime.drawing.stayInDrawing.update(on => !on),
+        },
+        {
+          id: 'drawing.remove-all',
+          title: 'Remove drawings',
           run: () => {
             const drawings = store();
-            const all = drawings?.get().drawings ?? [];
-            if (!drawings || all.length === 0) return;
-            // Like the toolbar's eye button: show all when every drawing is
-            // hidden, else hide all.
-            const visible = all.every(d => !d.visible);
-            for (const doc of all) {
-              drawings.update(
-                doc.drawing_id,
-                d => ({...d, visible, updated_at_ms: Date.now()}),
-                'Show drawings'
-              );
-            }
+            if (!drawings) return;
+            const removed = removeAllDrawings(drawings);
+            activeController(runtime)?.select(null);
+            const kept = drawings.get().drawings.length;
+            runtime.notifier.notify(
+              `Removed ${removed.length} drawing${removed.length === 1 ? '' : 's'}${kept > 0 ? `; ${kept} locked kept` : ''}. Undo brings them back.`,
+              'info'
+            );
             bump();
           },
         },
@@ -163,13 +179,36 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
       function ObjectsSlot() {
         return createElement(ObjectsPanel, {runtime});
       }
-      return ctx.slots.contribute('side-panel', {
+      // The chart last right-clicked, for the context menu's drawing items.
+      const menuChart = createStore<string | null>(null);
+      const offMenu = ctx.events.on('chart.contextMenu', event => {
+        menuChart.set(event.chartId);
+      });
+      /**
+       * Renders the drawing items of the chart context menu.
+       * @return Element.
+       */
+      function MenuSlot() {
+        return createElement(RemoveDrawingsMenuItem, {runtime, menuChart});
+      }
+      const offPanel = ctx.slots.contribute('side-panel', {
         id: 'drawing.objects',
         title: 'Objects',
         order: 40,
         icon: 'shapes',
         view: ObjectsSlot,
       });
+      const offItems = ctx.slots.contribute('chart-context-menu', {
+        id: 'drawing.context-menu',
+        title: 'Drawings',
+        order: 20,
+        view: MenuSlot,
+      });
+      return () => {
+        offItems();
+        offPanel();
+        offMenu();
+      };
     },
   };
 }
@@ -202,14 +241,17 @@ export function toolFeature(
     ),
     activate(ctx) {
       const unregister = runtime.tools.register(tool);
-      ctx.commands.register({
-        id,
-        title: `Draw ${tool.manifest.displayName.toLowerCase()}`,
-        run: () => {
-          runtime.drawing.activeTool.set(tool.manifest.id);
-          activeController(runtime)?.setTool(tool.manifest.id);
-        },
-      });
+      // Hidden aliases only open stored drawings: nothing arms them.
+      if (!tool.manifest.hidden) {
+        ctx.commands.register({
+          id,
+          title: `Draw ${tool.manifest.displayName.toLowerCase()}`,
+          run: () => {
+            runtime.drawing.activeTool.set(tool.manifest.id);
+            activeController(runtime)?.setTool(tool.manifest.id);
+          },
+        });
+      }
       return () => {
         if (runtime.drawing.activeTool.get() === tool.manifest.id) {
           runtime.drawing.activeTool.set(null);
@@ -221,12 +263,11 @@ export function toolFeature(
 }
 
 /**
- * Creates one tool feature per first-party drawing tool.
+ * Creates one tool feature per registered drawing tool (first-party,
+ * reference and the hidden aliases of replaced reference kinds).
  * @param runtime Runtime.
  * @return Features, in the tools' registry order.
  */
 export function toolFeatures(runtime: TerminalRuntime): WebFeature[] {
-  return [...FIRST_PARTY_TOOLS, ...REFERENCE_TOOLS].map(tool =>
-    toolFeature(runtime, tool)
-  );
+  return TERMINAL_TOOLS.map(tool => toolFeature(runtime, tool));
 }

@@ -83,6 +83,7 @@ import {runDrawingScript} from './drawing-scripts';
 import {pythonState} from './python-state';
 import {studyName, useStudyCatalog} from './study-catalog';
 import {DrawingStyleBar} from './drawing-style-bar';
+import {drawingSessionOptions} from './drawing-session';
 import {
   displayTickSize,
   formatAge,
@@ -779,13 +780,8 @@ export function ChartPane({
       // The zoom pointer mode shows the range dragged.
       onZoom: range => void port.setVisibleRange(range),
       onMeasure: setMeasure,
-      onSelectionChange: drawingId => {
-        const current = runtime.drawing.selection.get();
-        if (drawingId) runtime.drawing.selection.set({chartId, drawingId});
-        else if (current?.chartId === chartId) {
-          runtime.drawing.selection.set(null);
-        }
-      },
+      // Selection, the hide/lock-all and stay-in-drawing modes, defaults.
+      ...drawingSessionOptions(runtime, chartId),
     });
     const offStore = store.subscribe(
       () => void runtime.drawing.revision.update(n => n + 1)

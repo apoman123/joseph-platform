@@ -57,6 +57,7 @@ import {
 import {
   EMPTY_DETACH_STATE,
   TemplateRepository,
+  DrawingTemplateRepository,
   WorkspaceRepository,
   WorkspaceSetRepository,
   activeChart,
@@ -177,16 +178,35 @@ export interface DrawingSession {
   magnet: WritableStore<boolean>;
   /** Bumped whenever history availability may have changed. */
   revision: WritableStore<number>;
-  /** Selected drawing (style editor and object list). */
+  /** Selected drawings (style editor and object list). */
   selection: WritableStore<DrawingSelection | null>;
+  /**
+   * Hide-all mode: no drawing is drawn or hit, and each keeps its own
+   * visibility (saved per browser).
+   */
+  hideAll: WritableStore<boolean>;
+  /**
+   * Lock-all mode: no drawing can be moved or deleted, and each keeps its
+   * own lock (saved per browser).
+   */
+  lockAll: WritableStore<boolean>;
+  /** Whether a tool stays armed after a drawing (saved per browser). */
+  stayInDrawing: WritableStore<boolean>;
+  /** The user's drawing defaults and templates (saved per browser). */
+  templates: DrawingTemplateRepository;
 }
 
-/** A selected drawing on one chart. */
+/** Selected drawings on one chart. */
 export interface DrawingSelection {
   /** Chart id. */
   chartId: string;
-  /** Drawing id. */
+  /** Primary (last selected) drawing id. */
   drawingId: string;
+  /**
+   * Every selected drawing id, the primary last; absent means the primary
+   * alone.
+   */
+  ids?: readonly string[];
 }
 
 /** Request to open a chart study's settings dialog. */
@@ -679,6 +699,12 @@ export function createRuntime(
       magnet: createStore(storage.getItem('joseph.magnet') === 'on'),
       revision: createStore(0),
       selection: createStore<DrawingSelection | null>(null),
+      hideAll: createStore(storage.getItem('joseph.drawing.hideAll') === 'on'),
+      lockAll: createStore(storage.getItem('joseph.drawing.lockAll') === 'on'),
+      stayInDrawing: createStore(
+        storage.getItem('joseph.drawing.stayInDrawing') === 'on'
+      ),
+      templates: new DrawingTemplateRepository(storage),
     },
     toasts,
     theme,
@@ -709,6 +735,20 @@ export function createRuntime(
   runtime.drawing.magnet.subscribe(
     on => void storage.setItem('joseph.magnet', on ? 'on' : 'off')
   );
+  for (const [key, mode] of [
+    ['joseph.drawing.hideAll', runtime.drawing.hideAll],
+    ['joseph.drawing.lockAll', runtime.drawing.lockAll],
+    ['joseph.drawing.stayInDrawing', runtime.drawing.stayInDrawing],
+  ] as const) {
+    mode.subscribe(on => {
+      storage.setItem(key, on ? 'on' : 'off');
+      // Every chart repaints with or without its drawings.
+      for (const controller of runtime.drawing.controllers.values()) {
+        controller.refresh();
+      }
+      runtime.drawing.revision.update(n => n + 1);
+    });
+  }
   runtime.registry = new FeatureRegistry<WebView>(
     {
       clients: bundle.clients,

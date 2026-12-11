@@ -456,7 +456,12 @@ describe('drawing editing UI', () => {
       groups[7]?.tools
         .filter(t => !t.manifest.id.startsWith('reference.'))
         .map(t => t.manifest.id)
-    ).toEqual(['anchored-vwap', 'regression-channel']);
+    ).toEqual([
+      'anchored-vwap',
+      'regression-channel',
+      'fixed-range-volume-profile',
+      'anchored-volume-profile',
+    ]);
     expect(savedDockSize('5000', 'side')).toBe(720);
     expect(savedDockSize('abc', 'bottom')).toBeNull();
   });

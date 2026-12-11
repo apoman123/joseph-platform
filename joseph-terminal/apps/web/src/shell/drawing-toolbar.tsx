@@ -31,6 +31,8 @@ import {
   Lock,
   LockOpen,
   Magnet,
+  PencilLine,
+  Trash2,
   MousePointer2,
   LayoutGrid,
   Redo2,
@@ -45,6 +47,7 @@ import {Icon} from './icons';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {DRAWING_FAVORITES, favoriteDrawings} from './drawing-favorites';
+import {TOOLBAR_FIRST_PARTY_IDS} from '@joseph/drawing-tools';
 import {useShortcutLabels, withShortcut} from './shortcuts';
 
 /**
@@ -258,19 +261,27 @@ function GroupFlyout({
 export function DrawingToolbar(): ReactElement {
   const runtime = useRuntime();
   const shortcut = useShortcutLabels();
-  const registered = useTools();
+  const registered = useTools().filter(tool => !tool.manifest.hidden);
+  // With the reference tools installed the toolbar offers them, the
+  // first-party tools that replaced reference kinds and the engine-backed
+  // tools; the other first-party tools stay reachable by shortcut.
   const tools = registered.some(tool =>
     tool.manifest.id.startsWith('reference.')
   )
     ? registered.filter(
         tool =>
           tool.manifest.id.startsWith('reference.') ||
-          tool.manifest.id === 'zone-box' ||
+          TOOLBAR_FIRST_PARTY_IDS.has(tool.manifest.id) ||
           tool.seriesRequest !== undefined
       )
     : registered;
   const activeTool = useStore(runtime.drawing.activeTool);
   const magnet = useStore(runtime.drawing.magnet);
+  const hideAll = useStore(runtime.drawing.hideAll);
+  const lockAll = useStore(runtime.drawing.lockAll);
+  const stayInDrawing = useStore(runtime.drawing.stayInDrawing);
+  const [removeMenu, setRemoveMenu] = useState(false);
+  const [removePosition, setRemovePosition] = useState({left: 0, top: 0});
   useStore(runtime.drawing.revision);
   const selection = useStore(runtime.selection);
   const workspace = useStore(runtime.workspace);
@@ -292,21 +303,27 @@ export function DrawingToolbar(): ReactElement {
     });
   const store = runtime.drawing.stores.get(selection.chartId);
   const drawings = store?.get().drawings ?? [];
-  const allLocked = drawings.length > 0 && drawings.every(d => d.locked);
-  const allHidden = drawings.length > 0 && drawings.every(d => !d.visible);
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
-  const setAll = (patch: {locked?: boolean; visible?: boolean}) => {
-    if (!store) return;
-    for (const doc of store.get().drawings) {
-      store.update(
-        doc.drawing_id,
-        d => ({...d, ...patch, updated_at_ms: Date.now()}),
-        patch.locked !== undefined ? 'Lock drawings' : 'Show drawings'
-      );
-    }
-    runtime.drawing.revision.update(n => n + 1);
-  };
+  useEffect(() => {
+    if (!removeMenu) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      if (
+        event instanceof PointerEvent &&
+        (event.target as Element | null)?.closest?.('.drawbar__remove')
+      ) {
+        return;
+      }
+      setRemoveMenu(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [removeMenu]);
   const [chosen, setChosen] = useState<Record<string, string>>(() => {
     try {
       const raw = runtime.storage.getItem(GROUP_STORAGE_KEY);
@@ -473,7 +490,7 @@ export function DrawingToolbar(): ReactElement {
         type="button"
         className="drawbar__btn"
         aria-label="Magnet snapping to candles"
-        title="Magnet: snap to open, high, low or close (hold Ctrl to invert)"
+        title="Magnet: snap to open, high, low or close (hold Alt to invert)"
         aria-pressed={magnet}
         onClick={() => void run('drawing.magnet')}
       >
@@ -482,12 +499,28 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label={allLocked ? 'Unlock all drawings' : 'Lock all drawings'}
-        aria-pressed={allLocked}
-        disabled={drawings.length === 0}
-        onClick={() => void setAll({locked: !allLocked})}
+        aria-label="Stay in drawing mode"
+        title="Stay in drawing mode: keep the tool after each drawing"
+        aria-pressed={stayInDrawing}
+        data-testid="stay-in-drawing"
+        onClick={() => void run('drawing.stay-in-drawing.toggle')}
       >
-        {allLocked ? (
+        <PencilLine size={18} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="drawbar__btn"
+        aria-label="Lock all drawings"
+        title={
+          lockAll
+            ? 'Unlock all drawings (each keeps its own lock)'
+            : 'Lock all drawings'
+        }
+        aria-pressed={lockAll}
+        data-testid="lock-all"
+        onClick={() => void run('drawing.lock-all.toggle')}
+      >
+        {lockAll ? (
           <Lock size={18} aria-hidden="true" />
         ) : (
           <LockOpen size={18} aria-hidden="true" />
@@ -496,17 +529,64 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label={allHidden ? 'Show all drawings' : 'Hide all drawings'}
-        aria-pressed={allHidden}
-        disabled={drawings.length === 0}
-        onClick={() => void setAll({visible: allHidden})}
+        aria-label="Hide all drawings"
+        title={withShortcut(
+          hideAll
+            ? 'Show all drawings (each keeps its own visibility)'
+            : 'Hide all drawings',
+          shortcut('drawing.hide-all.toggle')
+        )}
+        aria-pressed={hideAll}
+        data-testid="hide-all"
+        onClick={() => void run('drawing.hide-all.toggle')}
       >
-        {allHidden ? (
+        {hideAll ? (
           <EyeOff size={18} aria-hidden="true" />
         ) : (
           <Eye size={18} aria-hidden="true" />
         )}
       </button>
+      <div className="drawbar__remove">
+        <button
+          type="button"
+          className="drawbar__btn"
+          aria-label="Remove drawings"
+          title="Remove drawings"
+          aria-haspopup="menu"
+          aria-expanded={removeMenu}
+          data-testid="remove-drawings"
+          onClick={event => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setRemovePosition({left: rect.right + 6, top: rect.top - 4});
+            setRemoveMenu(open => !open);
+          }}
+        >
+          <Trash2 size={18} aria-hidden="true" />
+        </button>
+        {removeMenu && (
+          <div
+            className="drawbar__flyout j-menu"
+            role="menu"
+            aria-label="Remove"
+            style={removePosition}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="j-menu__item"
+              disabled={drawings.length === 0}
+              data-testid="remove-all-drawings"
+              onClick={() => {
+                setRemoveMenu(false);
+                run('drawing.remove-all');
+              }}
+            >
+              Remove {drawings.length} drawing
+              {drawings.length === 1 ? '' : 's'}
+            </button>
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

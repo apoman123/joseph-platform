@@ -446,6 +446,34 @@ export class DrawingController {
   }
 
   /**
+   * Returns the chart environment the controller reads (for settings
+   * panels: quick picks, tick steps and bar-open snapping).
+   * @return Timeframe, tick size, bar start times and bar duration.
+   */
+  chartContext(): {
+    timeframe: Timeframe;
+    tickSize: string | null;
+    barTimes: number[];
+    durationMs: number;
+  } {
+    return {
+      timeframe: this.options.timeframe(),
+      tickSize: this.options.tickSize(),
+      barTimes: this.options.bars().map(bar => bar.timeMs),
+      durationMs: this.options.durationMs(),
+    };
+  }
+
+  /**
+   * Re-reads the environment (hide-all mode, timeframe, interval
+   * visibility): drops selected drawings no longer shown and repaints.
+   */
+  refresh(): void {
+    this.pruneSelection();
+    this.surface.invalidate();
+  }
+
+  /**
    * Returns whether the lock-all mode is on.
    * @return True when every drawing is treated as locked.
    */
