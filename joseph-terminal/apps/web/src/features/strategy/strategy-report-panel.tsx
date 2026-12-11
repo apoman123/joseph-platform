@@ -90,6 +90,9 @@ const TABS: ReadonlyArray<readonly [ReportTab, string]> = [
 /** Trades rendered per page of the List of trades. */
 const PAGE = 100;
 
+/** Longest wait (ms) for a rerun's result before the status clears. */
+const RERUN_WAIT_MS = 30_000;
+
 /**
  * Formats a UTC date-time for the report.
  * @param ms UTC epoch ms, or null.
@@ -177,7 +180,14 @@ export function StrategyReportPanel({
   // A rerun is done once its source shows a different result.
   const current = source?.result ?? null;
   useEffect(() => {
-    if (waiting && current !== waiting) setWaiting(null);
+    if (!waiting) return;
+    if (current !== waiting) {
+      setWaiting(null);
+      return;
+    }
+    // A run that fails leaves the old result; stop waiting for it.
+    const timer = setTimeout(() => void setWaiting(null), RERUN_WAIT_MS);
+    return () => void clearTimeout(timer);
   }, [current, waiting]);
   const report = source?.output?.report ?? null;
   const currency = report ? reportCurrency(report, '') : '';
