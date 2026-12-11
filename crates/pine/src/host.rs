@@ -106,11 +106,29 @@ pub trait Host: Send + Sync + Debug + std::panic::RefUnwindSafe {
     /// TradingView takes the previous daily close of the currency pair;
     /// a host should do the same. Strategies whose `currency` differs from
     /// the symbol's convert profits through it
-    /// (`strategy.convert_to_account`), and `request.currency_rate` reads it.
+    /// (`strategy.convert_to_account`), and `request.currency_rate` and the
+    /// `currency` argument of `request.security*` read it. The engine asks
+    /// for the inverse pair when a pair is missing.
     fn currency_rate(&self, from: &str, to: &str, time: i64) -> Option<f64> {
         let _ = (from, to, time);
         None
     }
+}
+
+/// Returns the rate from currency `from` to `to` at `time_ms` that `host`
+/// knows, directly or as the inverse of the opposite pair; 1 for the same
+/// currency.
+pub(crate) fn rate_between(host: &dyn Host, from: &str, to: &str, time_ms: i64) -> Option<f64> {
+    if from == to {
+        return Some(1.0);
+    }
+    host.currency_rate(from, to, time_ms)
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .or_else(|| {
+            host.currency_rate(to, from, time_ms)
+                .filter(|r| r.is_finite() && *r > 0.0)
+                .map(|r| 1.0 / r)
+        })
 }
 
 /// A host that serves nothing: no libraries and no other series.
@@ -169,6 +187,11 @@ impl MemoryHost {
         }
     }
 
+    /// Sets one rate from currency `from` to `to`, in effect at every time.
+    pub fn set_currency_rate(&self, from: impl Into<String>, to: impl Into<String>, rate: f64) {
+        self.set_currency_rates(from, to, vec![(i64::MIN, rate)]);
+    }
+
     /// Sets the rates from currency `from` to `to`: `(time, rate)` pairs,
     /// each in effect from its time (UTC epoch milliseconds) until the next.
     /// The inverse direction is derived when it has no rates of its own.
@@ -219,8 +242,10 @@ impl Host for MemoryHost {
     }
 }
 
-/// What a script knows about a symbol (`syminfo.*`).
+/// What a script knows about a symbol (`syminfo.*`). Every field has a
+/// default, so a host's JSON may leave any of them out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SymbolInfo {
     /// `EXCHANGE:TICKER`.
     pub tickerid: String,
@@ -246,6 +271,10 @@ pub struct SymbolInfo {
     pub sector: String,
     /// The industry, if known.
     pub industry: String,
+    /// Further details (`syminfo.session`, `syminfo.root`, fundamentals and
+    /// analyst figures), written flat next to the fields above.
+    #[serde(flatten)]
+    pub details: SymbolDetails,
 }
 
 impl Default for SymbolInfo {
@@ -263,6 +292,357 @@ impl Default for SymbolInfo {
             country: String::new(),
             sector: String::new(),
             industry: String::new(),
+            details: SymbolDetails::default(),
+        }
+    }
+}
+
+/// The trading session a series covers (`syminfo.session`, `session.*`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionKind {
+    /// Regular trading hours only.
+    #[default]
+    Regular,
+    /// Pre- and post-market hours too.
+    Extended,
+}
+
+impl SessionKind {
+    /// Returns the Pine value: `"regular"` or `"extended"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Regular => "regular",
+            Self::Extended => "extended",
+        }
+    }
+
+    /// Parses `"regular"`, `"extended"` or their `session.*` constant names.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().trim_start_matches("session.") {
+            "regular" => Some(Self::Regular),
+            "extended" => Some(Self::Extended),
+            _ => None,
+        }
+    }
+}
+
+/// The `syminfo.*` details beyond a symbol's identity, filled by the host
+/// where it knows them. Missing numbers read as `na`, missing text as an
+/// empty string (`na` for `syminfo.current_contract`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SymbolDetails {
+    /// The session the chart's bars cover (`syminfo.session`).
+    pub session: SessionKind,
+    /// `syminfo.volumetype`: "base", "quote", "tick" or "n/a". Empty reads
+    /// as "base" for crypto and forex pairs and "n/a" otherwise.
+    pub volumetype: String,
+    /// `syminfo.root`, a derivative's root (`ES` for `ES1!`); empty derives
+    /// it from the ticker.
+    pub root: String,
+    /// `syminfo.isin`.
+    pub isin: String,
+    /// `syminfo.current_contract`: the contract a continuous future follows
+    /// now.
+    pub current_contract: String,
+    /// `syminfo.expiration_date`: the start of a future's last day, UTC ms.
+    pub expiration_date: Option<i64>,
+    /// `syminfo.employees`.
+    pub employees: Option<i64>,
+    /// `syminfo.shareholders`.
+    pub shareholders: Option<i64>,
+    /// `syminfo.shares_outstanding_float`.
+    pub shares_outstanding_float: Option<f64>,
+    /// `syminfo.shares_outstanding_total`.
+    pub shares_outstanding_total: Option<i64>,
+    /// `syminfo.recommendations_buy`.
+    pub recommendations_buy: Option<i64>,
+    /// `syminfo.recommendations_buy_strong`.
+    pub recommendations_buy_strong: Option<i64>,
+    /// `syminfo.recommendations_hold`.
+    pub recommendations_hold: Option<i64>,
+    /// `syminfo.recommendations_sell`.
+    pub recommendations_sell: Option<i64>,
+    /// `syminfo.recommendations_sell_strong`.
+    pub recommendations_sell_strong: Option<i64>,
+    /// `syminfo.recommendations_total`.
+    pub recommendations_total: Option<i64>,
+    /// `syminfo.recommendations_date`, UTC ms.
+    pub recommendations_date: Option<i64>,
+    /// `syminfo.target_price_average`.
+    pub target_price_average: Option<f64>,
+    /// `syminfo.target_price_high`.
+    pub target_price_high: Option<f64>,
+    /// `syminfo.target_price_low`.
+    pub target_price_low: Option<f64>,
+    /// `syminfo.target_price_median`.
+    pub target_price_median: Option<f64>,
+    /// `syminfo.target_price_estimates`.
+    pub target_price_estimates: Option<f64>,
+    /// `syminfo.target_price_date`, UTC ms.
+    pub target_price_date: Option<i64>,
+}
+
+/// The chart's type (`chart.is_*`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartType {
+    /// Bars, candles, lines and the other time-based types.
+    #[default]
+    Standard,
+    /// Heikin Ashi.
+    Heikinashi,
+    /// Renko.
+    Renko,
+    /// Kagi.
+    Kagi,
+    /// Line Break.
+    Linebreak,
+    /// Point & Figure.
+    Pnf,
+    /// Range.
+    Range,
+}
+
+/// What a script knows about the chart it runs on (`chart.*`). The defaults
+/// are a standard dark chart whose visible range is every bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChartInfo {
+    /// `chart.bg_color`, 0xRRGGBBAA.
+    pub bg_color: u32,
+    /// `chart.fg_color`, 0xRRGGBBAA.
+    pub fg_color: u32,
+    /// The chart's type.
+    pub chart_type: ChartType,
+    /// `chart.left_visible_bar_time`: the open time of the leftmost bar in
+    /// view; `None` means the first bar.
+    pub left_visible_bar_time: Option<i64>,
+    /// `chart.right_visible_bar_time`: the open time of the rightmost bar
+    /// in view; `None` means the last bar.
+    pub right_visible_bar_time: Option<i64>,
+}
+
+impl Default for ChartInfo {
+    fn default() -> Self {
+        Self {
+            bg_color: 0x1317_22FF,
+            fg_color: 0xFFFF_FFFF,
+            chart_type: ChartType::Standard,
+            left_visible_bar_time: None,
+            right_visible_bar_time: None,
+        }
+    }
+}
+
+/// Where a script runs (`runtime.calculation.mode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CalculationMode {
+    /// On a chart.
+    #[default]
+    Chart,
+    /// As part of an alert.
+    Alert,
+}
+
+impl CalculationMode {
+    /// Returns the value of the matching `runtime.calculation.mode.*`
+    /// constant.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chart => "chart",
+            Self::Alert => "alert",
+        }
+    }
+}
+
+/// How the box (or reversal) size of a non-standard chart is chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BoxStyle {
+    /// A fixed price size: the `param` argument.
+    #[default]
+    Traditional,
+    /// The Average True Range over `param` bars.
+    #[serde(rename = "ATR")]
+    Atr,
+    /// `param` percent of the last trading price.
+    #[serde(rename = "PercentageLTP")]
+    PercentageLtp,
+}
+
+impl BoxStyle {
+    /// Parses a `style` argument (`"Traditional"`, `"ATR"`,
+    /// `"PercentageLTP"`, any case); anything else is `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "traditional" => Some(Self::Traditional),
+            "atr" => Some(Self::Atr),
+            "percentageltp" => Some(Self::PercentageLtp),
+            _ => None,
+        }
+    }
+}
+
+/// The bars of a non-standard chart type that a ticker id asks for, which
+/// the engine builds from the symbol's standard bars.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartBars {
+    /// `ticker.heikinashi`.
+    Heikinashi,
+    /// `ticker.renko(symbol, style, param, request_wicks, source)`.
+    Renko {
+        /// How the box size is chosen.
+        style: BoxStyle,
+        /// The box size, ATR length or percentage, by `style`.
+        param: f64,
+        /// Whether bricks keep the wicks price made while they formed.
+        #[serde(default)]
+        wicks: bool,
+        /// `"Close"` or `"OHLC"`: which prices form bricks.
+        #[serde(default = "close_source")]
+        source: String,
+    },
+    /// `ticker.linebreak(symbol, number_of_lines)`.
+    Linebreak {
+        /// How many lines a reversal must break.
+        lines: u32,
+    },
+    /// `ticker.kagi(symbol, reversal)` or `ticker.kagi(symbol, param, style)`.
+    Kagi {
+        /// How the reversal amount is chosen.
+        style: BoxStyle,
+        /// The reversal amount, ATR length or percentage, by `style`.
+        param: f64,
+    },
+    /// `ticker.pointfigure(symbol, source, style, param, reversal)`.
+    Pointfigure {
+        /// `"hl"` or `"close"`: which prices fill the boxes.
+        source: String,
+        /// How the box size is chosen.
+        style: BoxStyle,
+        /// The box size, ATR length or percentage, by `style`.
+        param: f64,
+        /// How many boxes a reversal takes.
+        reversal: u32,
+    },
+}
+
+/// The default Renko source.
+fn close_source() -> String {
+    "Close".into()
+}
+
+/// A ticker id with modifiers, as `ticker.new`, `ticker.modify`,
+/// `ticker.inherit` and the chart-type functions build it.
+///
+/// A plain symbol (`NASDAQ:AAPL`) has no modifiers. A modified one is
+/// written as `=` followed by this struct as compact JSON, fields left out
+/// when not set, for example
+/// `={"symbol":"NASDAQ:AAPL","session":"extended","adjustment":"dividends"}`
+/// or `={"symbol":"BINANCE:BTCUSDT","chart":{"renko":{"style":"ATR","param":14.0,"wicks":false,"source":"Close"}}}`.
+/// TradingView also writes modified tickers as `=` and JSON, with its own
+/// keys; scripts treat the text as opaque. The engine passes
+/// [`Host::bars`] the plain symbol when only `chart` and `currency` are set
+/// (it builds those itself) and otherwise [`TickerId::data_symbol`], which
+/// a host reads back with [`TickerId::parse`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TickerId {
+    /// `EXCHANGE:TICKER`.
+    pub symbol: String,
+    /// Regular or extended hours; `None` inherits the chart's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionKind>,
+    /// `"none"`, `"splits"` or `"dividends"`; `None` is the symbol's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adjustment: Option<String>,
+    /// Whether a continuous future's past contracts are back-adjusted;
+    /// `None` inherits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backadjustment: Option<bool>,
+    /// Whether a future's daily close is its settlement price; `None`
+    /// inherits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settlement_as_close: Option<bool>,
+    /// The currency prices are converted into.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// A non-standard chart type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chart: Option<ChartBars>,
+}
+
+impl TickerId {
+    /// Parses a ticker id: a plain symbol, `=` and JSON as written by
+    /// [`TickerId`]'s `Display`, or the older `=HA:SYMBOL` Heikin Ashi form.
+    /// Text that is neither is taken as a plain symbol.
+    pub fn parse(s: &str) -> TickerId {
+        let s = s.trim();
+        if let Some(rest) = s.strip_prefix("=HA:") {
+            return TickerId {
+                chart: Some(ChartBars::Heikinashi),
+                ..TickerId::parse(rest)
+            };
+        }
+        if let Some(json) = s.strip_prefix('=').filter(|j| j.starts_with('{'))
+            && let Ok(t) = serde_json::from_str::<TickerId>(json)
+        {
+            return t;
+        }
+        TickerId {
+            symbol: s.to_string(),
+            ..TickerId::default()
+        }
+    }
+
+    /// Returns whether any modifier is set.
+    pub fn is_modified(&self) -> bool {
+        *self != TickerId::plain(&self.symbol)
+    }
+
+    /// Returns the plain id of `symbol`, without modifiers.
+    pub fn plain(symbol: &str) -> TickerId {
+        TickerId {
+            symbol: symbol.to_string(),
+            ..TickerId::default()
+        }
+    }
+
+    /// Returns the id of the data a host serves for this ticker: the symbol
+    /// with its session, adjustment, back-adjustment and settlement
+    /// modifiers, without the chart type and currency the engine applies.
+    pub fn data_symbol(&self) -> String {
+        TickerId {
+            chart: None,
+            currency: None,
+            ..self.clone()
+        }
+        .to_string()
+    }
+
+    /// Returns this id with the modifiers of `from` that it doesn't set.
+    pub fn inherit(mut self, from: &TickerId) -> TickerId {
+        self.session = self.session.or(from.session);
+        self.adjustment = self.adjustment.or_else(|| from.adjustment.clone());
+        self.backadjustment = self.backadjustment.or(from.backadjustment);
+        self.settlement_as_close = self.settlement_as_close.or(from.settlement_as_close);
+        self.currency = self.currency.or_else(|| from.currency.clone());
+        self.chart = self.chart.or_else(|| from.chart.clone());
+        self
+    }
+}
+
+impl std::fmt::Display for TickerId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if !self.is_modified() {
+            return f.write_str(&self.symbol);
+        }
+        match serde_json::to_string(self) {
+            Ok(json) => write!(f, "={json}"),
+            Err(_) => f.write_str(&self.symbol),
         }
     }
 }
@@ -324,6 +704,12 @@ pub struct Env {
     pub sector: String,
     /// Industry.
     pub industry: String,
+    /// The other `syminfo.*` details.
+    pub details: SymbolDetails,
+    /// The chart's colours, type and visible range (`chart.*`).
+    pub chart: ChartInfo,
+    /// Where the script runs (`runtime.calculation.mode`).
+    pub calculation_mode: CalculationMode,
     /// The chart symbol's exchange calendar; `None` trades around the clock.
     pub calendar: Option<Arc<dyn SessionCalendar>>,
     /// The service the script asks for libraries and other series.
@@ -355,6 +741,9 @@ impl Env {
             country: symbol.country,
             sector: symbol.sector,
             industry: symbol.industry,
+            details: symbol.details,
+            chart: ChartInfo::default(),
+            calculation_mode: CalculationMode::Chart,
             calendar: None,
             host: Arc::new(NoHost),
             limits: Limits::default(),
@@ -379,6 +768,19 @@ impl Env {
         self
     }
 
+    /// Returns this environment with the chart's details `chart`.
+    pub fn with_chart(mut self, chart: ChartInfo) -> Self {
+        self.chart = chart;
+        self
+    }
+
+    /// Returns this environment running as `mode` (on a chart, or for an
+    /// alert).
+    pub fn with_calculation_mode(mut self, mode: CalculationMode) -> Self {
+        self.calculation_mode = mode;
+        self
+    }
+
     /// Returns the symbol details as a [`SymbolInfo`].
     pub fn symbol_info(&self) -> SymbolInfo {
         SymbolInfo {
@@ -394,16 +796,19 @@ impl Env {
             country: self.country.clone(),
             sector: self.sector.clone(),
             industry: self.industry.clone(),
+            details: self.details.clone(),
         }
     }
 
-    /// Returns this environment for another symbol `info`, keeping the host
-    /// and limits.
+    /// Returns this environment for another symbol `info`, keeping the host,
+    /// the limits, the chart and the calculation mode.
     pub fn for_symbol(&self, info: SymbolInfo, calendar: Option<Arc<dyn SessionCalendar>>) -> Self {
         Env {
             calendar,
             host: self.host.clone(),
             limits: self.limits,
+            chart: self.chart,
+            calculation_mode: self.calculation_mode,
             ..Env::new(info)
         }
     }
@@ -450,5 +855,65 @@ mod tests {
         assert_eq!(p.to_string(), "alice/Utils/3");
         assert!(LibraryPath::parse("alice/Utils").is_none());
         assert!(LibraryPath::parse("alice/Utils/x").is_none());
+    }
+
+    /// Checks that ticker ids with modifiers print as `=` and JSON and parse
+    /// back, and that plain symbols stay plain.
+    #[test]
+    fn ticker_ids_round_trip() {
+        let plain = TickerId::parse("NASDAQ:AAPL");
+        assert!(!plain.is_modified());
+        assert_eq!(plain.to_string(), "NASDAQ:AAPL");
+        let t = TickerId {
+            session: Some(SessionKind::Extended),
+            adjustment: Some("dividends".into()),
+            chart: Some(ChartBars::Linebreak { lines: 3 }),
+            ..TickerId::plain("NASDAQ:AAPL")
+        };
+        let text = t.to_string();
+        assert!(text.starts_with("={\"symbol\":\"NASDAQ:AAPL\""), "{text}");
+        assert_eq!(TickerId::parse(&text), t);
+        assert_eq!(
+            TickerId::parse(&t.data_symbol()).chart,
+            None,
+            "the host never sees the chart type"
+        );
+        assert_eq!(
+            TickerId::parse("=HA:X:Y").chart,
+            Some(ChartBars::Heikinashi)
+        );
+        // Float fields survive the trip (an internally tagged enum lost them).
+        let renko = TickerId {
+            chart: Some(ChartBars::Renko {
+                style: BoxStyle::Atr,
+                param: 14.0,
+                wicks: true,
+                source: "OHLC".into(),
+            }),
+            ..TickerId::plain("X:Y")
+        };
+        assert_eq!(TickerId::parse(&renko.to_string()), renko);
+        let heikin = TickerId {
+            chart: Some(ChartBars::Heikinashi),
+            ..TickerId::plain("X:Y")
+        };
+        assert_eq!(TickerId::parse(&heikin.to_string()), heikin);
+    }
+
+    /// Checks that symbol details read from JSON that leaves fields out, and
+    /// that the in-memory host serves rates by time.
+    #[test]
+    fn symbol_info_defaults_and_rates() {
+        let info: SymbolInfo =
+            serde_json::from_str(r#"{"tickerid":"X:Y","isin":"US0000000001"}"#).expect("json");
+        assert_eq!(info.mintick, 0.01);
+        assert_eq!(info.details.isin, "US0000000001");
+        assert_eq!(info.details.session, SessionKind::Regular);
+        let host = MemoryHost::new();
+        host.set_currency_rates("EUR", "USD", vec![(100, 1.1), (200, 1.2)]);
+        assert_eq!(host.currency_rate("EUR", "USD", 50), None);
+        assert_eq!(host.currency_rate("EUR", "USD", 150), Some(1.1));
+        assert_eq!(rate_between(&host, "USD", "EUR", 250), Some(1.0 / 1.2));
+        assert_eq!(rate_between(&host, "JPY", "JPY", 0), Some(1.0));
     }
 }

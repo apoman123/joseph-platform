@@ -67,7 +67,10 @@ pub use calendar::ExchangeCalendarAdapter;
 pub use calendar::{ExtendedPhase, SessionCalendar};
 pub use compile::Kind;
 pub use drawings::{Drawings, Label, Line, Linefill, PineBox, Polyline, Table, TableCell, XLoc};
-pub use host::{Env, Host, LibraryPath, Limits, MemoryHost, NoHost, SymbolInfo};
+pub use host::{
+    BoxStyle, CalculationMode, ChartBars, ChartInfo, ChartType, Env, Host, LibraryPath, Limits,
+    MemoryHost, NoHost, SessionKind, SymbolDetails, SymbolInfo, TickerId,
+};
 pub use instance::Instance;
 pub use joseph_backtest as backtest;
 pub use run::{Alert, AlertKind, INVISIBLE, LogEntry, LogLevel, PineStudy};

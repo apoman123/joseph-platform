@@ -286,6 +286,9 @@ pub(crate) struct Sec {
     pub gaps: E,
     /// The `lookahead` argument: whether a higher timeframe's bar is read before it closes.
     pub lookahead: E,
+    /// The `currency` argument: the currency prices are converted into
+    /// (`na` keeps the symbol's own).
+    pub currency: E,
     /// Index into the current frame's security states.
     pub site: u16,
     /// Whether it's `request.security_lower_tf`, which gives each intrabar's value.
@@ -1270,6 +1273,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
         plots,
         hlines: p.hlines.clone(),
         fills,
+        declaration: crate::study::Declaration::from_props(&p.props),
     }
 }
 
@@ -1547,6 +1551,23 @@ pub(crate) fn constant(name: &str) -> Option<V> {
         "strategy.short" => V::str("short"),
         "order.ascending" => V::Int(1),
         "order.descending" => V::Int(-1),
+        // Equal to what `syminfo.session` and `runtime.calculation.mode`
+        // return, so scripts can compare them.
+        "session.regular" => V::str("regular"),
+        "session.extended" => V::str("extended"),
+        "adjustment.none" => V::str("none"),
+        "adjustment.splits" => V::str("splits"),
+        "adjustment.dividends" => V::str("dividends"),
+        "runtime.calculation.mode.chart" => V::str("chart"),
+        "runtime.calculation.mode.alert" => V::str("alert"),
+        // A currency is its code, as `syminfo.currency` gives it.
+        _ if name.starts_with("currency.") => {
+            let code = &name["currency.".len()..];
+            if !natives::CURRENCIES.contains(&code) {
+                return None;
+            }
+            V::str(code)
+        }
         _ => {
             /// The prefixes of the built-in constants whose value is their own name.
             const ENUMS: &[&str] = &[
@@ -1568,7 +1589,6 @@ pub(crate) fn constant(name: &str) -> Option<V> {
                 "text.wrap_",
                 "text.format_",
                 "font.family_",
-                "currency.",
                 "alert.freq_",
                 "strategy.commission.",
                 "strategy.direction.",
@@ -3748,6 +3768,19 @@ impl Cx {
             .collect::<R<_>>()?;
         // Drawings tell a colour left out (the default) from an explicit
         // `na` (none): the left-out ones as a mask after the arguments.
+        // `time(…, bars_back)` reads that many chart bars back (the third
+        // argument is `bars_back` when it is a number).
+        if matches!(def.name, "time" | "time_close") {
+            for e in &out[2..4] {
+                match e {
+                    E::K(V::Int(n)) => {
+                        self.need_bar_hist((*n).clamp(0, MAX_BARS_BACK as i64) as usize)
+                    }
+                    E::K(_) => {}
+                    _ => self.need_bar_hist(self.dyn_hist),
+                }
+            }
+        }
         if natives::OMITTED_MASK.contains(&def.name) {
             let mask = given
                 .iter()
@@ -4047,6 +4080,10 @@ impl Cx {
             Some(g) => self.expr(g)?,
             None => E::K(V::Bool(false)),
         };
+        let currency = match b[if lower { 4 } else { 6 }] {
+            Some(c) => self.expr(c)?,
+            None => E::K(V::Na),
+        };
         if !matches!(&lookahead, E::K(V::Bool(false) | V::Na))
             && !matches!(&lookahead, E::K(V::Str(s)) if s.ends_with("_off"))
         {
@@ -4109,6 +4146,7 @@ impl Cx {
             body,
             gaps,
             lookahead,
+            currency,
             site,
             lower,
         })))
@@ -4120,12 +4158,13 @@ impl Cx {
         let symbol = match symbol {
             None => self.env.tickerid.clone(),
             Some(E::K(V::Str(s))) => {
-                let s = s.trim();
-                let s = s.strip_prefix(natives::HEIKIN_ASHI).unwrap_or(s);
-                if s.is_empty() {
+                // The series the host serves: without the chart type and
+                // currency the engine applies itself.
+                let id = crate::host::TickerId::parse(s);
+                if id.symbol.is_empty() {
                     self.env.tickerid.clone()
                 } else {
-                    s.to_string()
+                    id.data_symbol()
                 }
             }
             Some(_) => return,
@@ -4908,7 +4947,9 @@ impl Cx {
                 "precision" => precision = Some(self.node(ExprKind::Int(v.i().unwrap_or(2)))),
                 "max_lines_count" => self.limits[1] = v.i_or(50).clamp(1, 500) as usize,
                 "max_bars_back" => {
-                    self.dyn_hist = v.i_or(1).clamp(1, MAX_BARS_BACK as i64) as usize
+                    self.dyn_hist = v.i_or(1).clamp(1, MAX_BARS_BACK as i64) as usize;
+                    self.props
+                        .insert(p.to_string(), serde_json::json!(self.dyn_hist));
                 }
                 "max_labels_count" => self.limits[0] = v.i_or(50).clamp(1, 500) as usize,
                 "max_boxes_count" => self.limits[2] = v.i_or(50).clamp(1, 500) as usize,
@@ -6073,5 +6114,25 @@ mod tests {
         assert!(matches!(constant("plot.style_line"), Some(V::Str(_))));
         assert!(matches!(constant("dayofweek.monday"), Some(V::Int(2))));
         assert!(constant("foo.bar").is_none());
+    }
+
+    /// Checks that currencies are their codes, unknown ones aren't
+    /// constants, and the session, adjustment and calculation-mode
+    /// constants equal what the matching variables return.
+    #[test]
+    fn wave2_constants() {
+        assert!(matches!(constant("currency.EUR"), Some(V::Str(s)) if &*s == "EUR"));
+        assert!(matches!(constant("currency.NONE"), Some(V::Str(s)) if &*s == "NONE"));
+        assert!(constant("currency.XYZ").is_none());
+        assert!(matches!(constant("session.extended"), Some(V::Str(s)) if &*s == "extended"));
+        assert!(matches!(constant("adjustment.splits"), Some(V::Str(s)) if &*s == "splits"));
+        assert!(matches!(
+            constant("runtime.calculation.mode.alert"),
+            Some(V::Str(s)) if &*s == "alert"
+        ));
+        assert!(matches!(
+            constant("display.pine_screener"),
+            Some(V::Display(d)) if d == Display::PINE_SCREENER
+        ));
     }
 }

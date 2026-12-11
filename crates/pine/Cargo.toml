@@ -18,11 +18,13 @@ market-core = ["dep:joseph-market-core"]
 # Named exchange time zones (syminfo.timezone, timestamp("America/New_York", …))
 # need the tz database; bundling it keeps the engine free of file I/O.
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+# `str.match` patterns are Java-style: look-around and back-references need
+# a backtracking engine (MIT; already in the workspace through jsonschema).
+fancy-regex = "0.20"
 # The broker emulator and Strategy Report behind `strategy.*`.
 joseph-backtest = { path = "../backtest" }
 joseph-indicators = { path = "../indicators" }
 joseph-market-core = { path = "../market-core", optional = true }
-regex = "1.13"
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 smallvec = "1.16"

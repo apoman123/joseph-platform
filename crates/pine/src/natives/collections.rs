@@ -144,6 +144,56 @@ fn cmp(a: &V, b: &V) -> std::cmp::Ordering {
     }
 }
 
+/// Returns the value `v` sorts and searches by: for a user-defined object
+/// its `field` (an index or a name; the first field when `na`), for
+/// anything else `v` itself.
+fn sort_key(g: &G, v: &V, field: &V) -> Result<V, String> {
+    let V::Ref(r) = v else {
+        return Ok(v.clone());
+    };
+    let Some(Obj::Udt { ty, fields }) = g.heap.get(*r) else {
+        return Ok(v.clone());
+    };
+    let k = match field {
+        V::Na => 0,
+        V::Str(name) => g
+            .udt_fields
+            .get(*ty as usize)
+            .and_then(|f| f.iter().position(|n| n == &**name))
+            .ok_or_else(|| format!("sort_field: the type has no field called \"{name}\"."))?,
+        f => f
+            .i()
+            .filter(|i| *i >= 0)
+            .map(|i| i as usize)
+            .ok_or("sort_field must be a field's index or name.")?,
+    };
+    match fields.get(k) {
+        Some(x @ (V::Na | V::Int(_) | V::Float(_) | V::Str(_))) => Ok(x.clone()),
+        Some(_) => Err(format!(
+            "sort_field {k} isn't an int, float or string field; only those can be sorted."
+        )),
+        None => Err(format!("sort_field {k} is past the type's last field.")),
+    }
+}
+
+/// Returns the sort keys of `items` by `field` (see [`sort_key`]).
+fn sort_keys(g: &G, items: &[V], field: &V) -> Result<Vec<V>, String> {
+    items.iter().map(|v| sort_key(g, v, field)).collect()
+}
+
+/// Returns the positions of `keys` in sorted order, stable.
+fn sorted_order(keys: &[V], asc: bool) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..keys.len()).collect();
+    idx.sort_by(|p, q| {
+        if asc {
+            cmp(&keys[*p], &keys[*q])
+        } else {
+            cmp(&keys[*q], &keys[*p])
+        }
+    });
+    idx
+}
+
 /// Returns whether the sort `order` is ascending (anything but `order.descending`).
 fn ascending(order: &V) -> bool {
     !matches!(order, V::Int(-1))
@@ -477,26 +527,30 @@ pub(crate) fn defs() -> Vec<NatDef> {
                 .collect();
             Ok(new_array(g, x))
         }),
-        d("array.sort", &["id", "order"], |g, a, _| {
+        d("array.sort", &["id", "order", "sort_field"], |g, a, _| {
             let asc = ascending(arg(a, 1));
+            let items = arr(g, arg(a, 0))?.to_vec();
+            let keys = sort_keys(g, &items, arg(a, 2))?;
+            let order = sorted_order(&keys, asc);
             let x = items_mut(g, arg(a, 0))?;
-            x.sort_by(|p, q| if asc { cmp(p, q) } else { cmp(q, p) });
+            for (slot, k) in x.iter_mut().zip(order) {
+                *slot = items[k].clone();
+            }
             Ok(V::Na)
         }),
-        d("array.sort_indices", &["id", "order"], |g, a, _| {
-            let asc = ascending(arg(a, 1));
-            let x = arr(g, arg(a, 0))?;
-            let mut idx: Vec<usize> = (0..x.len()).collect();
-            idx.sort_by(|p, q| {
-                if asc {
-                    cmp(&x[*p], &x[*q])
-                } else {
-                    cmp(&x[*q], &x[*p])
-                }
-            });
-            let out = idx.into_iter().map(|k| V::Int(k as i64)).collect();
-            Ok(new_array(g, out))
-        }),
+        d(
+            "array.sort_indices",
+            &["id", "order", "sort_field"],
+            |g, a, _| {
+                let asc = ascending(arg(a, 1));
+                let keys = sort_keys(g, arr(g, arg(a, 0))?, arg(a, 2))?;
+                let out = sorted_order(&keys, asc)
+                    .into_iter()
+                    .map(|k| V::Int(k as i64))
+                    .collect();
+                Ok(new_array(g, out))
+            },
+        ),
         d("array.reverse", &["id"], |g, a, _| {
             items_mut(g, arg(a, 0))?.reverse();
             Ok(V::Na)
@@ -531,31 +585,39 @@ pub(crate) fn defs() -> Vec<NatDef> {
         d("array.some", &["id"], |g, a, _| {
             Ok(V::Bool(arr(g, arg(a, 0))?.iter().any(|v| v.truthy())))
         }),
-        d("array.binary_search", &["id", "val"], |g, a, _| {
-            let x = arr(g, arg(a, 0))?;
-            Ok(V::Int(
-                x.binary_search_by(|p| cmp(p, arg(a, 1)))
-                    .map(|k| k as i64)
-                    .unwrap_or(-1),
-            ))
-        }),
-        d("array.binary_search_leftmost", &["id", "val"], |g, a, _| {
-            let x = arr(g, arg(a, 0))?;
-            let k = x.partition_point(|p| cmp(p, arg(a, 1)) == std::cmp::Ordering::Less);
-            Ok(V::Int(
-                k as i64
-                    - if x.get(k).is_some_and(|p| p.same(arg(a, 1))) {
-                        0
-                    } else {
-                        1
-                    },
-            ))
-        }),
+        d(
+            "array.binary_search",
+            &["id", "val", "sort_field"],
+            |g, a, _| {
+                let x = sort_keys(g, arr(g, arg(a, 0))?, arg(a, 2))?;
+                Ok(V::Int(
+                    x.binary_search_by(|p| cmp(p, arg(a, 1)))
+                        .map(|k| k as i64)
+                        .unwrap_or(-1),
+                ))
+            },
+        ),
+        d(
+            "array.binary_search_leftmost",
+            &["id", "val", "sort_field"],
+            |g, a, _| {
+                let x = sort_keys(g, arr(g, arg(a, 0))?, arg(a, 2))?;
+                let k = x.partition_point(|p| cmp(p, arg(a, 1)) == std::cmp::Ordering::Less);
+                Ok(V::Int(
+                    k as i64
+                        - if x.get(k).is_some_and(|p| p.same(arg(a, 1))) {
+                            0
+                        } else {
+                            1
+                        },
+                ))
+            },
+        ),
         d(
             "array.binary_search_rightmost",
-            &["id", "val"],
+            &["id", "val", "sort_field"],
             |g, a, _| {
-                let x = arr(g, arg(a, 0))?;
+                let x = sort_keys(g, arr(g, arg(a, 0))?, arg(a, 2))?;
                 let k = x.partition_point(|p| cmp(p, arg(a, 1)) != std::cmp::Ordering::Greater);
                 Ok(V::Int(if k > 0 && x[k - 1].same(arg(a, 1)) {
                     k as i64 - 1
@@ -1261,31 +1323,34 @@ fn matrix_more() -> Vec<NatDef> {
             }
             Ok(V::Na)
         }),
-        d("matrix.sort", &["id", "column", "order"], |g, a, _| {
-            let asc = ascending(arg(a, 2));
-            let (r, c, data) = mat(g, arg(a, 0))?;
-            if r == 0 {
-                return Ok(V::Na);
-            }
-            let k = match arg(a, 1) {
-                V::Na => 0,
-                v => index(v, c)?,
-            };
-            let mut rows: Vec<Vec<V>> = data.chunks(c.max(1)).map(|x| x.to_vec()).collect();
-            rows.sort_by(|x, y| {
-                if asc {
-                    cmp(&x[k], &y[k])
-                } else {
-                    cmp(&y[k], &x[k])
+        d(
+            "matrix.sort",
+            &["id", "column", "order", "sort_field"],
+            |g, a, _| {
+                let asc = ascending(arg(a, 2));
+                let (r, c, data) = mat(g, arg(a, 0))?;
+                if r == 0 {
+                    return Ok(V::Na);
                 }
-            });
-            if let V::Ref(rf) = arg(a, 0)
-                && let Some(Obj::Matrix { data, .. }) = g.heap.get_mut(*rf)
-            {
-                *data = rows.concat();
-            }
-            Ok(V::Na)
-        }),
+                let k = match arg(a, 1) {
+                    V::Na => 0,
+                    v => index(v, c)?,
+                };
+                let rows: Vec<Vec<V>> = data.chunks(c.max(1)).map(|x| x.to_vec()).collect();
+                let column: Vec<V> = rows.iter().map(|row| row[k].clone()).collect();
+                let keys = sort_keys(g, &column, arg(a, 3))?;
+                let rows: Vec<Vec<V>> = sorted_order(&keys, asc)
+                    .into_iter()
+                    .map(|i| rows[i].clone())
+                    .collect();
+                if let V::Ref(rf) = arg(a, 0)
+                    && let Some(Obj::Matrix { data, .. }) = g.heap.get_mut(*rf)
+                {
+                    *data = rows.concat();
+                }
+                Ok(V::Na)
+            },
+        ),
         d("matrix.pow", &["id", "power"], |g, a, _| {
             let (n, m) = square(g, arg(a, 0))?;
             let k = int_or(a, 1, 1);
