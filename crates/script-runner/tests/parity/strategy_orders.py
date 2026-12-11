@@ -67,11 +67,11 @@ class OrdersStrategy(joseph_script.Strategy):
         ctx.strategy.exit(
             "XL",
             "Long",
-            profit=400.0,
-            loss=300.0,
-            trail_points=200.0,
-            trail_offset=100.0,
+            profit=600.0,
+            loss=800.0,
+            trail_points=400.0,
+            trail_offset=200.0,
         )
-        ctx.strategy.exit("XS", "Short", profit=400.0, loss=300.0)
-        if ctx.bar_index > 0 and ctx.bar_index % 60 == 0:
+        ctx.strategy.exit("XS", "Short", profit=900.0, loss=150.0)
+        if ctx.bar_index > 0 and ctx.bar_index % 5 == 0:
             ctx.strategy.close_all(comment="periodic")

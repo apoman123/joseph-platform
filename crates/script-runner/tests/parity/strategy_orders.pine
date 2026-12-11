@@ -13,7 +13,7 @@ if ta.crossover(fast, slow)
     strategy.entry("Long", strategy.long, limit = close - 0.5, comment = "fast above slow")
 if ta.crossunder(fast, slow)
     strategy.entry("Short", strategy.short, stop = low - 0.25, comment = "fast below slow")
-strategy.exit("XL", "Long", profit = 400, loss = 300, trail_points = 200, trail_offset = 100)
-strategy.exit("XS", "Short", profit = 400, loss = 300)
-if bar_index > 0 and bar_index % 60 == 0
+strategy.exit("XL", "Long", profit = 600, loss = 800, trail_points = 400, trail_offset = 200)
+strategy.exit("XS", "Short", profit = 900, loss = 150)
+if bar_index > 0 and bar_index % 5 == 0
     strategy.close_all(comment = "periodic")

@@ -5,7 +5,7 @@
 //! It enters long with a limit order when the fast average crosses above
 //! the slow one, and short with a stop order when it crosses below; exit
 //! brackets with a target, a stop and (for longs) a trailing stop protect
-//! both, and every sixtieth bar closes everything. Sizes come from the
+//! both, and every fifth bar closes everything. Sizes come from the
 //! declared properties (20% of equity, pyramiding 2, percent commission
 //! and two ticks of slippage). The Python twin
 //! (`crates/script-runner/tests/parity/strategy_orders.py`) and a Pine
@@ -78,14 +78,14 @@ impl Strategy for OrdersStrategy {
         }
         ctx.strategy().exit(
             ExitArgs::new("XL", "Long")
-                .profit(400.0)
-                .loss(300.0)
-                .trail_points(200.0, 100.0),
+                .profit(600.0)
+                .loss(800.0)
+                .trail_points(400.0, 200.0),
         )?;
         ctx.strategy()
-            .exit(ExitArgs::new("XS", "Short").profit(400.0).loss(300.0))?;
+            .exit(ExitArgs::new("XS", "Short").profit(900.0).loss(150.0))?;
         let index = ctx.bar_index().unwrap_or_default();
-        if index > 0 && index.is_multiple_of(60) {
+        if index > 0 && index.is_multiple_of(5) {
             ctx.strategy().close_all(CloseAllArgs {
                 comment: "periodic".into(),
                 immediately: false,

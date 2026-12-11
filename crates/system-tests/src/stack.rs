@@ -26,8 +26,8 @@ use crate::engine::{EngineProcess, EngineSpec, free_port, wait_for_health};
 use crate::error::HarnessError;
 use crate::postgres::{PYTHON_DRIVER, Schemas};
 use crate::{
-    MAX_ANCHORED_BARS, ORDERS_PROBE_SOURCE, PROBE_SOURCE, SERVICE_TOKEN, STEP_UP_SECRET, TENANT_A, TENANT_B, TOKEN_A,
-    TOKEN_B,
+    MAX_ANCHORED_BARS, ORDERS_PROBE_SOURCE, PROBE_SOURCE, SERVICE_TOKEN, STEP_UP_SECRET, TENANT_A,
+    TENANT_B, TOKEN_A, TOKEN_B,
 };
 
 /// Market engine project directory.
