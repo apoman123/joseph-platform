@@ -218,5 +218,29 @@
         "created_at_ms": 1795000180000
       }
     }
+  ],
+  "workspace_sets": [
+    {
+      "tenant_id": "tenant-01",
+      "user_id": "user-01",
+      "updated_at_ms": 1795000300000,
+      "saves": [
+        {"schema_version": 1, "workspaces": [{"name": "First"}]},
+        {
+          "schema_version": 2,
+          "workspaces": [
+            {"name": "Main", "layout": {"kind": "split", "ratio": 0.5}},
+            {"name": "Équités", "pinned": true, "note": null}
+          ],
+          "active": 1
+        }
+      ]
+    },
+    {
+      "tenant_id": "tenant-02",
+      "user_id": "user-01",
+      "updated_at_ms": 1795000360000,
+      "saves": [{"schema_version": 1, "workspaces": [{"name": "Other tenant"}]}]
+    }
   ]
 }

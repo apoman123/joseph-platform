@@ -247,14 +247,15 @@ mod tests {
     }
 
     /// Checks that an in-memory store keeps its tables across statements
-    /// and that migrating twice applies the baseline once.
+    /// and that migrating twice applies every migration once.
     #[tokio::test]
     async fn migrates_an_in_memory_database_twice() {
         let store = SqlStore::connect("sqlite://").await.unwrap();
+        let latest = crate::MIGRATIONS.latest();
         let first = store.migrate().await.unwrap();
-        assert_eq!((first.from, first.to, first.stamped), (0, 1, false));
+        assert_eq!((first.from, first.to, first.stamped), (0, latest, false));
         let second = store.migrate().await.unwrap();
-        assert_eq!((second.from, second.to), (1, 1));
+        assert_eq!((second.from, second.to), (latest, latest));
         assert_eq!(store.backend(), Backend::Sqlite);
         let tables: Vec<(String,)> =
             sqlx::query_as("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -282,6 +283,7 @@ mod tests {
                 "sparse_bar_coverage",
                 "sparse_bars",
                 "strategy_activations",
+                "terminal_workspace_sets",
                 "trade_coverage",
                 "trade_minutes",
                 "trade_seconds"

@@ -2,7 +2,8 @@
 
 `compat-dataset.json` is the dataset that both the Python Market adapters and
 the Rust `joseph-market-store` crate write and check: sparse one-minute bars
-and their coverage, alert outbox deliveries, and signals. Signal bodies come
+and their coverage, alert outbox deliveries, signals, tenant script
+versions and Terminal workspace sets. Signal bodies come
 from the contract fixture
 [`signal.fixture.json`](../../../joseph-terminal/packages/contracts/fixtures/signal.fixture.json),
 selected by index.
@@ -23,7 +24,8 @@ uv run --project joseph-market-engine python tools/market_store_compat.py \
 With a synced `joseph-market-engine/.venv` or `uv` on `PATH`, the same test
 also writes a fresh Python database and asks the Python adapters
 (`tools/market_store_compat.py verify`) to read a database the Rust store
-wrote. Without either it skips those checks; set
+wrote. The workspace sets are checked only in those databases: the
+committed dump predates their table. Without either it skips those checks; set
 `JOSEPH_REQUIRE_PYTHON_COMPAT=1` to fail instead. Set
 `JOSEPH_TEST_POSTGRES_URL` to repeat the checks on PostgreSQL.
 

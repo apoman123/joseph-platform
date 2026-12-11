@@ -66,8 +66,20 @@ such rules.
 5. **Never edit a migration once it is merged.** Databases record each
    file's checksum and refuse a changed one. Fix a mistake with a new
    migration.
-6. **List new migrations in the release notes**, so operators back up
-   before they upgrade.
+6. **List new migrations in the release notes** and in the
+   [migration history](#migration-history), so operators back up before
+   they upgrade.
+
+## Migration history
+
+Operators back up before an upgrade that adds a row here
+([OPERATIONS](OPERATIONS.md#database-migrations)).
+
+| Database | Version | File | What it does |
+|---|---|---|---|
+| Market | 1 | `0001_baseline.sql` | The schema the services created before versioning. |
+| Market | 2 | `0002_terminal_workspaces.sql` | Adds `terminal_workspace_sets`: one Terminal workspace set per `(tenant_id, user_id)` as JSON text, with its save count (`revision`) and last save time (`/v1/terminal/workspaces`). |
+| Execution | 1 | `0001_baseline.sql` | The schema the services created before versioning. |
 
 ## Tests
 

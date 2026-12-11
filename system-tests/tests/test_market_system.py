@@ -228,3 +228,41 @@ def test_signals_are_tenant_scoped(
     body = market.get("/v1/signals", params={"limit": 50}).json()
     validate("signal.schema.json", "SignalList", body)
     assert all(s["tenant_id"] == "tenant-a" for s in body["signals"])
+
+
+def test_terminal_workspace_sets_are_per_user(
+    market: httpx.Client, anonymous: dict[str, httpx.Client]
+) -> None:
+    """A workspace set saves, reads back and stays with its user."""
+    path = "/v1/terminal/workspaces"
+    revision = market.get(path).json()["revision"]
+    workspace_set = {
+        "schema_version": 1,
+        "workspaces": [{"name": "System test", "panes": [MOCK_BTC]}],
+        "active": 0,
+    }
+    saved = market.put(path, json={"workspace_set": workspace_set})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["workspace_set"] == workspace_set
+    assert saved.json()["revision"] == revision + 1
+    assert saved.json()["updated_at_ms"] > 0
+    assert market.get(path).json() == saved.json()
+    with httpx.Client(
+        base_url=market.base_url,
+        headers={"Authorization": "Bearer system-token-b"},
+        timeout=30,
+    ) as tenant_b:
+        other = tenant_b.get(path).json()
+    assert other["workspace_set"] != workspace_set
+    assert anonymous["market"].get(path).status_code == 401
+    refused = market.put(
+        path, json={"workspace_set": {"schema_version": 1, "workspaces": []}}
+    )
+    assert refused.status_code == 422
+    assert refused.json()["field_errors"] == [
+        {
+            "field": "body.workspace_set.workspaces",
+            "message": "must be an array of 1 to 50 objects",
+        }
+    ]
+    assert market.get(path).json() == saved.json()

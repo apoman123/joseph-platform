@@ -94,6 +94,19 @@ source_modules =
     joseph.scripts
     joseph.signals
     joseph.alerts
+    joseph.workspaces
 forbidden_modules =
     joseph.api
     joseph.bootstrap
+
+[importlinter:contract:workspaces-service-pure]
+name = The workspace set service never imports storage or web frameworks
+type = forbidden
+source_modules =
+    joseph.workspaces.service
+forbidden_modules =
+    joseph.platform
+    joseph.workspaces.sql
+    fastapi
+    pydantic
+    sqlalchemy

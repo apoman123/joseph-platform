@@ -15,6 +15,7 @@ pub mod scripts;
 pub mod snapshot;
 pub mod stream;
 pub mod venues;
+pub mod workspaces;
 
 use crate::metrics::MetricsRegistry;
 use error::V1Error;
@@ -56,6 +57,8 @@ pub struct V1Options {
     /// Browser origins that may open the market stream from another origin
     /// (`JOSEPH_CORS_ORIGINS`; `*` allows any). Same-origin pages always may.
     pub stream_origins: Vec<String>,
+    /// Terminal workspace sets, when a database is configured.
+    pub workspaces: Option<Arc<dyn joseph_market_store::WorkspaceStore>>,
 }
 
 impl Default for V1Options {
@@ -75,6 +78,7 @@ impl Default for V1Options {
             scripts: None,
             alerts: None,
             stream_origins: Vec::new(),
+            workspaces: None,
         }
     }
 }
@@ -123,6 +127,8 @@ pub struct V1 {
     pub alerts: Option<Arc<crate::alerts::AlertsHost>>,
     /// Cross-origin browser origins allowed on the market stream.
     pub stream_origins: Vec<String>,
+    /// Terminal workspace sets, when configured.
+    pub workspaces: Option<Arc<dyn joseph_market_store::WorkspaceStore>>,
 }
 
 impl V1 {
@@ -160,6 +166,7 @@ impl V1 {
             scripts: options.scripts,
             alerts: options.alerts,
             stream_origins: options.stream_origins,
+            workspaces: options.workspaces,
         })
     }
 

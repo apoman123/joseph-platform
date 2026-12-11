@@ -13,16 +13,28 @@
 use joseph_schema_migrations::{Catalog, Migration};
 
 /// Every Market migration, oldest first.
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "baseline",
-    sqlite: include_str!(
-        "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0001_baseline.sql"
-    ),
-    postgres: include_str!(
-        "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0001_baseline.sql"
-    ),
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "baseline",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0001_baseline.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0001_baseline.sql"
+        ),
+    },
+    Migration {
+        version: 2,
+        name: "terminal_workspaces",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0002_terminal_workspaces.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0002_terminal_workspaces.sql"
+        ),
+    },
+];
 
 /// The Market database's migration catalog.
 pub const CATALOG: Catalog = Catalog {

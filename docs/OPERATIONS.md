@@ -102,7 +102,7 @@ Each database (Market, Execution) has a numbered list of migrations, the same SQ
 
 The current version: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres psql -U postgres -d joseph_execution -c "SELECT version, name, kind, applied_by FROM joseph_schema_migrations ORDER BY version"` (and `joseph_market`); SQLite: `sqlite3 var/execution.db "SELECT …"`. The Rust Execution image also runs pending migrations without serving: `docker compose … run --rm --no-deps execution migrate`.
 
-**Before an upgrade** whose release notes list new migrations, take a [backup](#routine-tasks) of both databases with the engines stopped. Migrations only move forward; there are no down migrations.
+**Before an upgrade** whose release notes list new migrations, take a [backup](#routine-tasks) of both databases with the engines stopped. Migrations only move forward; there are no down migrations. Every migration so far is listed under [migration history](DATABASE_MIGRATIONS.md#migration-history).
 
 **Rollback.**
 

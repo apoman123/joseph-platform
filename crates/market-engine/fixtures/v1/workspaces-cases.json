@@ -1,0 +1,726 @@
+{
+  "now_ms": 1795538833250,
+  "step_ms": 1000,
+  "users": {
+    "alice": {
+      "token": "ws-token-alice",
+      "tenant": "t1",
+      "user": "alice"
+    },
+    "bob": {
+      "token": "ws-token-bob",
+      "tenant": "t1",
+      "user": "bob"
+    },
+    "carol": {
+      "token": "ws-token-carol",
+      "tenant": "t2",
+      "user": "alice"
+    }
+  },
+  "cases": [
+    {
+      "method": "GET",
+      "user": null,
+      "body": null,
+      "pad_to": null,
+      "status": 401,
+      "response": {
+        "code": "UNAUTHENTICATED",
+        "message": "Sign in to use this endpoint.",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "user": "alice",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": null,
+        "revision": 0,
+        "updated_at_ms": null
+      },
+      "text": "{\"workspace_set\":null,\"revision\":0,\"updated_at_ms\":null}"
+    },
+    {
+      "method": "PUT",
+      "user": null,
+      "body": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{}]}}",
+      "pad_to": null,
+      "status": 401,
+      "response": {
+        "code": "UNAUTHENTICATED",
+        "message": "Sign in to use this endpoint.",
+        "retryable": false,
+        "field_errors": [],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{ \"workspace_set\": { \"schema_version\": 3, \"workspaces\": [\n  { \"name\": \"Main\", \"layout\": { \"kind\": \"split\", \"ratio\": 0.5, \"panes\": [ \"BTC\", \"ETH\" ] } },\n  { \"name\": \"Équités 株\", \"pinned\": true, \"note\": null, \"path\": \"a \\\"quoted\\\" \\\\ line\\nbreak\" } ],\n  \"active\": 1, \"z_order\": [ 2, 1 ], \"big\": 123456789012345678901234567890 } }",
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "schema_version": 3,
+          "workspaces": [
+            {
+              "name": "Main",
+              "layout": {
+                "kind": "split",
+                "ratio": 0.5,
+                "panes": [
+                  "BTC",
+                  "ETH"
+                ]
+              }
+            },
+            {
+              "name": "Équités 株",
+              "pinned": true,
+              "note": null,
+              "path": "a \"quoted\" \\ line\nbreak"
+            }
+          ],
+          "active": 1,
+          "z_order": [
+            2,
+            1
+          ],
+          "big": 123456789012345678901234567890
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538837250
+      },
+      "text": "{\"workspace_set\":{\"schema_version\":3,\"workspaces\":[{\"name\":\"Main\",\"layout\":{\"kind\":\"split\",\"ratio\":0.5,\"panes\":[\"BTC\",\"ETH\"]}},{\"name\":\"Équités 株\",\"pinned\":true,\"note\":null,\"path\":\"a \\\"quoted\\\" \\\\ line\\nbreak\"}],\"active\":1,\"z_order\":[2,1],\"big\":123456789012345678901234567890},\"revision\":1,\"updated_at_ms\":1795538837250}"
+    },
+    {
+      "method": "GET",
+      "user": "alice",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "schema_version": 3,
+          "workspaces": [
+            {
+              "name": "Main",
+              "layout": {
+                "kind": "split",
+                "ratio": 0.5,
+                "panes": [
+                  "BTC",
+                  "ETH"
+                ]
+              }
+            },
+            {
+              "name": "Équités 株",
+              "pinned": true,
+              "note": null,
+              "path": "a \"quoted\" \\ line\nbreak"
+            }
+          ],
+          "active": 1,
+          "z_order": [
+            2,
+            1
+          ],
+          "big": 123456789012345678901234567890
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538837250
+      },
+      "text": "{\"workspace_set\":{\"schema_version\":3,\"workspaces\":[{\"name\":\"Main\",\"layout\":{\"kind\":\"split\",\"ratio\":0.5,\"panes\":[\"BTC\",\"ETH\"]}},{\"name\":\"Équités 株\",\"pinned\":true,\"note\":null,\"path\":\"a \\\"quoted\\\" \\\\ line\\nbreak\"}],\"active\":1,\"z_order\":[2,1],\"big\":123456789012345678901234567890},\"revision\":1,\"updated_at_ms\":1795538837250}"
+    },
+    {
+      "method": "GET",
+      "user": "bob",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": null,
+        "revision": 0,
+        "updated_at_ms": null
+      },
+      "text": "{\"workspace_set\":null,\"revision\":0,\"updated_at_ms\":null}"
+    },
+    {
+      "method": "GET",
+      "user": "carol",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": null,
+        "revision": 0,
+        "updated_at_ms": null
+      },
+      "text": "{\"workspace_set\":null,\"revision\":0,\"updated_at_ms\":null}"
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\":{\"workspaces\":[{\"name\":\"Only\"}],\"schema_version\":4}}",
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "workspaces": [
+            {
+              "name": "Only"
+            }
+          ],
+          "schema_version": 4
+        },
+        "revision": 2,
+        "updated_at_ms": 1795538841250
+      },
+      "text": "{\"workspace_set\":{\"workspaces\":[{\"name\":\"Only\"}],\"schema_version\":4},\"revision\":2,\"updated_at_ms\":1795538841250}"
+    },
+    {
+      "method": "PUT",
+      "user": "carol",
+      "body": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{\"name\":\"C\"}]}}",
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "schema_version": 1,
+          "workspaces": [
+            {
+              "name": "C"
+            }
+          ]
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538842250
+      },
+      "text": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{\"name\":\"C\"}]},\"revision\":1,\"updated_at_ms\":1795538842250}"
+    },
+    {
+      "method": "GET",
+      "user": "carol",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "schema_version": 1,
+          "workspaces": [
+            {
+              "name": "C"
+            }
+          ]
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538842250
+      },
+      "text": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{\"name\":\"C\"}]},\"revision\":1,\"updated_at_ms\":1795538842250}"
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be a JSON object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "[1, 2]",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be a JSON object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\":",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be a JSON object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"a\": NaN}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be a JSON object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"a\": 1e400}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be a JSON object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"a\": \"\\ud800\"}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be a JSON object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set",
+            "message": "must be an object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": [{}]}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set",
+            "message": "must be an object"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"workspaces\": [{}]}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.schema_version",
+            "message": "must be an integer of at least 1"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"schema_version\": 0, \"workspaces\": [{}]}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.schema_version",
+            "message": "must be an integer of at least 1"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"schema_version\": 2.0, \"workspaces\": [{}]}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.schema_version",
+            "message": "must be an integer of at least 1"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"schema_version\": \"2\", \"workspaces\": [{}]}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.schema_version",
+            "message": "must be an integer of at least 1"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"schema_version\": 2}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.workspaces",
+            "message": "must be an array of 1 to 50 objects"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"schema_version\": 2, \"workspaces\": []}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.workspaces",
+            "message": "must be an array of 1 to 50 objects"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\": {\"schema_version\": 2, \"workspaces\": [[]]}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.workspaces",
+            "message": "must be an array of 1 to 50 objects"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}]}}",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body.workspace_set.workspaces",
+            "message": "must be an array of 1 to 50 objects"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "PUT",
+      "user": "alice",
+      "body": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+      "pad_to": null,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must nest arrays and objects at most 64 levels deep"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "user": "alice",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "workspaces": [
+            {
+              "name": "Only"
+            }
+          ],
+          "schema_version": 4
+        },
+        "revision": 2,
+        "updated_at_ms": 1795538841250
+      },
+      "text": "{\"workspace_set\":{\"workspaces\":[{\"name\":\"Only\"}],\"schema_version\":4},\"revision\":2,\"updated_at_ms\":1795538841250}"
+    },
+    {
+      "method": "PUT",
+      "user": "bob",
+      "body": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}]}}",
+      "pad_to": 4194304,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "schema_version": 1,
+          "workspaces": [
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {}
+          ]
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538862250
+      },
+      "text": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}]},\"revision\":1,\"updated_at_ms\":1795538862250}"
+    },
+    {
+      "method": "PUT",
+      "user": "bob",
+      "body": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{}]}}",
+      "pad_to": 4194305,
+      "status": 422,
+      "response": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request is invalid.",
+        "retryable": false,
+        "field_errors": [
+          {
+            "field": "body",
+            "message": "must be at most 4194304 bytes"
+          }
+        ],
+        "source_status": null
+      }
+    },
+    {
+      "method": "GET",
+      "user": "bob",
+      "body": null,
+      "pad_to": null,
+      "status": 200,
+      "response": {
+        "workspace_set": {
+          "schema_version": 1,
+          "workspaces": [
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {}
+          ]
+        },
+        "revision": 1,
+        "updated_at_ms": 1795538862250
+      },
+      "text": "{\"workspace_set\":{\"schema_version\":1,\"workspaces\":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}]},\"revision\":1,\"updated_at_ms\":1795538862250}"
+    }
+  ]
+}

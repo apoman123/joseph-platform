@@ -500,6 +500,41 @@ their target and, for Web Push, the browser's registration, in the Python
 JSON format. Invalid WhatsApp settings or a mismatched VAPID key pair stop
 the service at startup, as in Python.
 
+## Terminal workspaces
+
+With `JOSEPH_RUST_DATABASE_URL` set, the service stores each user's
+Terminal workspace set (the row of workspace tabs) as the Market service
+does, in `terminal_workspace_sets` (Market migration 2). Without a database
+both routes answer 422 `UNSUPPORTED`. Routes, validation order, field
+errors and status codes are the Python service's;
+`tools/market_workspaces_goldens.py` records them for
+`tests/workspaces_api.rs`, which also compares the text of every success,
+so member order and number spelling match.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/terminal/workspaces` | The caller's set: `{"workspace_set": {...}, "revision": n, "updated_at_ms": t}`, or `{"workspace_set": null, "revision": 0, "updated_at_ms": null}` before the first save. |
+| `PUT /v1/terminal/workspaces` | Body `{"workspace_set": {...}}`. Stores the set as sent (insignificant whitespace removed, member order kept) and answers the same envelope with `revision` one more than before and `updated_at_ms` from the server clock. |
+
+Both routes need a bearer token (401 without) and act on the caller's own
+`(tenant_id, user_id)`: no other user or tenant reads or replaces the set.
+The Terminal migrates the set's format itself, so the services check only
+its outline, in this order, and answer the first failure with 422
+`VALIDATION_FAILED`, the message `The request is invalid.` and one field
+error:
+
+| Check | `field` | `message` |
+| --- | --- | --- |
+| The body is at most 4 MiB (4,194,304 bytes) | `body` | `must be at most 4194304 bytes` |
+| Arrays and objects nest at most 64 levels | `body` | `must nest arrays and objects at most 64 levels deep` |
+| The body is a JSON object in UTF-8, numbers fit a double, no unpaired surrogate escapes | `body` | `must be a JSON object` |
+| `workspace_set` is an object | `body.workspace_set` | `must be an object` |
+| `workspace_set.schema_version` is an integer from 1 to 2^63−1 | `body.workspace_set.schema_version` | `must be an integer of at least 1` |
+| `workspace_set.workspaces` is an array of 1 to 50 objects | `body.workspace_set.workspaces` | `must be an array of 1 to 50 objects` |
+
+Saves are counted by one upsert statement, so concurrent saves of one user
+each get their own revision and the last one wins.
+
 ## Storage
 
 Set `JOSEPH_RUST_DATABASE_URL` to cache candle history; in Compose it is
@@ -551,6 +586,7 @@ under the `mock` provider and never mix with venue bars.
 | `sparse_bars`, `sparse_bar_coverage` | Shared | The Market service's recorded one-minute bars and their coverage. |
 | `alert_outbox`, `alert_subscriptions`, `signals` | Shared | Alert deliveries with deduplication and retry state, subscriptions, and deduplicated signals. |
 | `strategy_activations`, `python_script_jobs` | Shared | Strategy activations, filter scans and alert jobs as the Python service's JSON bodies, updated by compare-and-swap. |
+| `terminal_workspace_sets` | Shared | Each user's Terminal workspace set as JSON text, with its save count (`revision`) and last save time. |
 
 Shared tables use the names, columns, constraints and indexes that the Market
 service creates, so each service can read a database that the other wrote.
@@ -868,6 +904,8 @@ uv run --project joseph-market-engine python tools/market_v1_goldens.py
 uv run --project joseph-market-engine python tools/market_v1_goldens.py --check
 uv run --project joseph-market-engine python tools/market_alerts_goldens.py
 uv run --project joseph-market-engine python tools/market_alerts_goldens.py --check
+uv run --project joseph-market-engine python tools/market_workspaces_goldens.py
+uv run --project joseph-market-engine python tools/market_workspaces_goldens.py --check
 ```
 
 The alert tests (`tests/alert_senders.rs`) send every channel to local mock
