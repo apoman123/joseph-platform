@@ -37,11 +37,12 @@ import {WATCHLIST_FEATURE} from '../features/watchlist';
 import type {WebFeature} from '../shell/react-bindings';
 import type {TerminalRuntime} from './runtime';
 import {pythonFeature} from '../shell/python-editor';
+import {pineLogsFeature} from '../shell/pine-logs';
 import {mcpFeature} from '../shell/mcp-control';
 
 /**
  * Returns the shell-owned features: workspace, theme, palette, chart tools,
- * drawings, indicators, market info and data health. They receive the whole
+ * drawings, indicators, Pine logs, market info and data health. They receive the whole
  * runtime.
  * @param runtime Runtime the features are composed into.
  * @return Features in registration order.
@@ -60,6 +61,7 @@ export function shellFeatures(runtime: TerminalRuntime): WebFeature[] {
     marketInfoFeature(),
     dataHealthFeature(),
     pythonFeature(runtime),
+    pineLogsFeature(runtime),
     mcpFeature(runtime),
   ];
 }

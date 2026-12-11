@@ -1,0 +1,77 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.toolbar {
+  align-items: center;
+  border-bottom: 1px solid var(--fathom);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+
+.empty {
+  color: var(--haze);
+  font-size: var(--text-sm);
+  padding: var(--space-3);
+}
+
+.list {
+  font-family: monospace;
+  font-size: var(--text-xs);
+  list-style: none;
+  margin: 0;
+  overflow: auto;
+  padding: 0;
+}
+
+.row {
+  align-items: baseline;
+  border-bottom: 1px solid var(--fathom-soft);
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: 64px 180px minmax(120px, 240px) 1fr;
+  padding: 2px var(--space-2);
+}
+
+.level {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.row[data-level='warning'] .level {
+  color: var(--sodium);
+}
+
+.row[data-level='error'] .level {
+  color: var(--ask);
+}
+
+.row[data-level='info'] .level {
+  color: var(--info);
+}
+
+.time {
+  color: var(--haze);
+}
+
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message {
+  color: var(--chalk);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

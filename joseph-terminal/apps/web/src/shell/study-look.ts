@@ -13,8 +13,15 @@
  * study: a style change repaints the last result.
  */
 
-import type {ScriptResult, ScriptVisual} from '@joseph/contracts';
+import type {
+  PlotPoint,
+  PlotSeries,
+  PlotStyleSpec,
+  ScriptResult,
+  ScriptVisual,
+} from '@joseph/contracts';
 import type {StudyState} from '@joseph/terminal-shell';
+import {formatCompact} from './format';
 
 /** Plot types the painter draws (`StudyPlotStyle.plot_type`). */
 export const PLOT_TYPES = [
@@ -74,11 +81,16 @@ export function styledResult(
       ...base,
       ...(color ? {color} : {}),
       ...(override.width !== undefined ? {width: override.width} : {}),
-      ...(override.plot_type !== undefined ? {style: override.plot_type} : {}),
+      // A plot type chosen in the dialog replaces the script's Pine style.
+      ...(override.plot_type !== undefined
+        ? {style: override.plot_type, pine_style: undefined}
+        : {}),
       ...(override.line_style !== undefined
         ? {line_style: override.line_style}
         : {}),
-      ...(override.visible === false ? {hidden: true} : {}),
+      // `user_hidden` tells a plot the user hid from one the script
+      // keeps off the chart (whose values may still show).
+      ...(override.visible === false ? {hidden: true, user_hidden: true} : {}),
     };
   }
   /**
@@ -117,6 +129,33 @@ export function styledResult(
     }
     return visual;
   }
+  /**
+   * Applies the overrides of the series a per-bar shape or candle belongs
+   * to (Pine `plotshape`, `plotchar`, `plotarrow`, `plotcandle`, `plotbar`).
+   * @param visual Per-bar visual.
+   * @return The styled visual, or null when its series is hidden.
+   */
+  function restyleBar(visual: ScriptVisual): ScriptVisual | null {
+    const series =
+      visual.kind === 'shape'
+        ? visual.data.plot
+        : visual.kind === 'candle' || visual.kind === 'bar'
+          ? visual.data.name
+          : undefined;
+    if (typeof series !== 'string') return visual;
+    if (style.plots[series]?.visible === false) return null;
+    const color = colors[series];
+    return color
+      ? {
+          ...visual,
+          data: {
+            ...visual.data,
+            color,
+            ...(visual.kind === 'shape' ? {} : {wickcolor: color}),
+          },
+        }
+      : visual;
+  }
   return {
     ...result,
     plot_styles: plotStyles,
@@ -124,7 +163,53 @@ export function styledResult(
       const styled = restyle(visual);
       return styled ? [styled] : [];
     }),
+    bar_visuals: (result.bar_visuals ?? []).flatMap(visual => {
+      const styled = restyleBar(visual);
+      return styled ? [styled] : [];
+    }),
   };
+}
+
+/**
+ * Lists the series the Style tab offers: drawn plots, and the shapes and
+ * candles a Pine script draws per bar (one row per candle, under its open
+ * series). Series a script lists only in the data window, keeps hidden or
+ * declares `editable=false` are left out.
+ * @param result Run result.
+ * @return Series in declaration order.
+ */
+export function stylePlots(result: ScriptResult): PlotSeries[] {
+  return result.plots.filter(plot => {
+    const style = result.plot_styles?.[plot.name] ?? {};
+    if (typeof style.pine_style !== 'string') {
+      return style.display !== 'data_window';
+    }
+    if (style.editable === false || style.pine_style === 'hidden') {
+      return false;
+    }
+    const pane =
+      !Array.isArray(style.display_flags) ||
+      style.display_flags.includes('pane');
+    if (!pane) return false;
+    if (style.pine_style === 'shape') return true;
+    if (style.pine_style === 'candle' || style.pine_style === 'bar') {
+      return style.role === 'open';
+    }
+    return style.display !== 'data_window' && style.hidden !== true;
+  });
+}
+
+/**
+ * Returns whether the Style tab offers plot types for a series (not for
+ * Pine shapes and candles).
+ * @param style Series style.
+ * @return True for line-like series.
+ */
+export function hasPlotType(style: PlotStyleSpec): boolean {
+  return (
+    typeof style.pine_style !== 'string' ||
+    !['shape', 'candle', 'bar'].includes(style.pine_style)
+  );
 }
 
 /**
@@ -152,12 +237,86 @@ export function formatStudyValue(
 }
 
 /**
+ * Returns where a series' values show: the Pine display flags, or for a
+ * Python series everywhere unless it is listed only in the data window.
+ * @param style Series style.
+ * @param surface `status_line` or `data_window`.
+ * @return True when the series' value shows there.
+ */
+export function showsValue(
+  style: PlotStyleSpec,
+  surface: 'status_line' | 'data_window'
+): boolean {
+  if (Array.isArray(style.display_flags)) {
+    return style.display_flags.includes(surface);
+  }
+  if (surface === 'data_window') return true;
+  return style.display !== 'data_window' && style.hidden !== true;
+}
+
+/**
+ * Finds the point a series draws on a bar: with an offset of `k` bars, the
+ * bar shows the value computed `k` bars earlier.
+ * @param plot Series.
+ * @param style Series style.
+ * @param barMs Bar start, or null for the latest bar.
+ * @return The point, or undefined when the bar shows none.
+ */
+export function pointOnBar(
+  plot: PlotSeries,
+  style: PlotStyleSpec,
+  barMs: number | null
+): PlotPoint | undefined {
+  const offset =
+    typeof style.offset === 'number' && Number.isFinite(style.offset)
+      ? Math.round(style.offset)
+      : 0;
+  const shown =
+    barMs === null
+      ? plot.points.length - 1
+      : plot.points.findIndex(item => item.time_ms === barMs);
+  if (shown < 0) return undefined;
+  return plot.points[shown - offset];
+}
+
+/**
+ * Formats a series value as the script declares it: `format.percent`
+ * adds `%`, `format.volume` abbreviates (K, M, B) and `precision` sets the
+ * decimals; the study's precision setting wins.
+ * @param value Value, or null.
+ * @param style Series style.
+ * @param precision Decimals chosen in the study's style, or null.
+ * @return Formatted value, `—` without a value.
+ */
+export function formatPlotValue(
+  value: number | null | undefined,
+  style: PlotStyleSpec,
+  precision: number | null
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  const declared =
+    typeof style.precision === 'number' && Number.isInteger(style.precision)
+      ? Math.min(16, Math.max(0, style.precision))
+      : null;
+  if (style.format === 'volume' && precision === null) {
+    return formatCompact(value);
+  }
+  if (style.format === 'percent') {
+    return `${formatStudyValue(value, precision ?? declared ?? 2)}%`;
+  }
+  return formatStudyValue(value, precision ?? declared);
+}
+
+/**
  * Lists the plot values a study shows in its legend row.
  * @param result Study result (as of the replay cursor), or undefined.
  * @param study The study.
  * @param barMs Bar under the crosshair, or null for the latest bar.
- * @return One value per drawn plot that is not hidden; empty when values
- *     are switched off.
+ * @return One value per series whose value shows on the status line and
+ *     that is not hidden, in the series' color on that bar; empty when
+ *     values are switched off.
  */
 export function statusValues(
   result: ScriptResult | undefined,
@@ -166,18 +325,21 @@ export function statusValues(
 ): StatusValue[] {
   if (!result || !study.style.status_values) return [];
   const styled = styledResult(result, study);
+  const colors = study.colors as Readonly<Record<string, string | undefined>>;
   return styled.plots.flatMap(plot => {
     const style = styled.plot_styles?.[plot.name] ?? {};
-    if (style.display === 'data_window' || style.hidden === true) return [];
-    const point =
-      barMs === null
-        ? plot.points.at(-1)
-        : plot.points.find(item => item.time_ms === barMs);
-    const color = typeof style.color === 'string' ? style.color : '#5cb8e6';
+    if (style.user_hidden === true || !showsValue(style, 'status_line')) {
+      return [];
+    }
+    const point = pointOnBar(plot, style, barMs);
+    const base = typeof style.color === 'string' ? style.color : '#5cb8e6';
+    const color =
+      colors[plot.name] ??
+      (typeof point?.color === 'string' ? point.color : base);
     return [
       {
         name: plot.name,
-        text: formatStudyValue(point?.value, study.style.precision),
+        text: formatPlotValue(point?.value, style, study.style.precision),
         color: color.slice(0, 7),
       },
     ];

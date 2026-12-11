@@ -36,6 +36,7 @@ import {
   lotSizeForVolume,
 } from './format';
 import {useStore} from './react-bindings';
+import {formatPlotValue, pointOnBar, showsValue} from './study-look';
 
 /** One drawing value row. */
 export interface DrawingRow {
@@ -77,6 +78,21 @@ export function studyDataRows(
     if (!result) continue;
     const name = names(study.study_id);
     for (const plot of result.plots) {
+      const style = result.plot_styles?.[plot.name] ?? {};
+      const pine = Array.isArray(style.display_flags);
+      if (pine) {
+        // Pine series list where their display flags say, at the value
+        // they draw on the bar (offset included), formatted as declared.
+        if (!showsValue(style, 'data_window')) continue;
+        if (study.style.plots[plot.name]?.visible === false) continue;
+        const point = pointOnBar(plot, style, barTimeMs);
+        rows.push({
+          key: `study:${study.study_id}:${plot.name}`,
+          label: plot.name === name ? name : `${name} ${plot.name}`,
+          value: formatPlotValue(point?.value, style, study.style.precision),
+        });
+        continue;
+      }
       const point = plot.points.find(item => item.time_ms === barTimeMs);
       if (!point) continue;
       const value = point.value;

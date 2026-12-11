@@ -60,6 +60,7 @@ import {
 } from '@joseph/drawing-core';
 import {ids} from './ids';
 import {StudyLegend, useStudyRuns} from './python-studies';
+import {ScriptTooltip} from './script-tooltip';
 import {
   useCallback,
   useEffect,
@@ -1300,6 +1301,7 @@ export function ChartPane({
         errors={studyErrors}
         barMs={hover?.timeMs ?? null}
       />
+      <ScriptTooltip port={port} host={hostRef} />
       {dataWindow && status.phase === 'ready' && (
         <ChartDataWindow
           runtime={runtime}

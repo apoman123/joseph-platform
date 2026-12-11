@@ -50,7 +50,13 @@ import {studyKey} from './python-studies';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {catalogEntry, studyName, useStudyCatalog} from './study-catalog';
-import {LINE_STYLES, PLOT_TYPES, PLOT_TYPE_LABELS} from './study-look';
+import {
+  LINE_STYLES,
+  PLOT_TYPES,
+  PLOT_TYPE_LABELS,
+  hasPlotType,
+  stylePlots,
+} from './study-look';
 
 /** Hex colors the color inputs accept. */
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -340,9 +346,7 @@ function SettingsForm({
   const dialog = useRef<HTMLDivElement>(null);
   const edited = useRef(false);
   const result = results[studyKey(chartId, study.study_id)];
-  const plots = (result?.plots ?? []).filter(
-    plot => result?.plot_styles?.[plot.name]?.display !== 'data_window'
-  );
+  const plots = result ? stylePlots(result) : [];
   const visuals = result?.visuals ?? [];
   const levels = visuals.filter(visual => visual.kind === 'hline');
   const fills = visuals.filter(visual => visual.kind === 'fill');
@@ -650,27 +654,31 @@ function SettingsForm({
                             </option>
                           ))}
                         </select>
-                        <select
-                          className="j-select"
-                          aria-label={`Plot type of ${label}`}
-                          value={
-                            own.plot_type ??
-                            (PLOT_TYPES.find(item => item === base.style) ||
-                              'line')
-                          }
-                          onChange={event => {
-                            const chosen = PLOT_TYPES.find(
-                              item => item === event.target.value
-                            );
-                            if (chosen) setPlot(plot.name, {plot_type: chosen});
-                          }}
-                        >
-                          {PLOT_TYPES.map(item => (
-                            <option key={item} value={item}>
-                              {PLOT_TYPE_LABELS[item]}
-                            </option>
-                          ))}
-                        </select>
+                        {hasPlotType(base) && (
+                          <select
+                            className="j-select"
+                            aria-label={`Plot type of ${label}`}
+                            value={
+                              own.plot_type ??
+                              (PLOT_TYPES.find(item => item === base.style) ||
+                                'line')
+                            }
+                            onChange={event => {
+                              const chosen = PLOT_TYPES.find(
+                                item => item === event.target.value
+                              );
+                              if (chosen) {
+                                setPlot(plot.name, {plot_type: chosen});
+                              }
+                            }}
+                          >
+                            {PLOT_TYPES.map(item => (
+                              <option key={item} value={item}>
+                                {PLOT_TYPE_LABELS[item]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <select
                           className="j-select"
                           aria-label={`Line style of ${label}`}

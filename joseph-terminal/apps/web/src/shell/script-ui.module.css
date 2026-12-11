@@ -90,6 +90,10 @@
   opacity: 0.55;
 }
 
+.legendError {
+  color: var(--ask);
+}
+
 .legendValue {
   align-items: center;
   display: inline-flex;
