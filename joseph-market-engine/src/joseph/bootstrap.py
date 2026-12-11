@@ -96,6 +96,7 @@ from joseph.platform import streaming
 from joseph.scripts import activations as strategy_activations
 from joseph.scripts import catalog as script_catalog
 from joseph.scripts import jobs as script_jobs
+from joseph.scripts import live_alerts
 from joseph.scripts import repository as script_repository
 from joseph.scripts import runner as script_runner
 from joseph.scripts import service as script_service
@@ -902,6 +903,9 @@ def create_application(
             history=built.signal_stack.signals,
             subscriptions=alerts_sql.SqlSubscriptionRepository(built.engine),
             outbox=alerts_sql.SqlOutbox(built.engine),
+            feed=live_alerts.HubFeed(built.router, built.stream_hub),
+            live_interval_s=built.settings.alert_live_interval_s,
+            live_concurrency=built.settings.alert_live_concurrency,
         )
         built.starters.append(jobs.start)
         built.stoppers.append(jobs.stop)

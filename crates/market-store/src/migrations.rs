@@ -26,12 +26,22 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 2,
-        name: "watchlists",
+        name: "alert_job_frequencies",
         sqlite: include_str!(
-            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0002_watchlists.sql"
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0002_alert_job_frequencies.sql"
         ),
         postgres: include_str!(
-            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0002_watchlists.sql"
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0002_alert_job_frequencies.sql"
+        ),
+    },
+    Migration {
+        version: 3,
+        name: "watchlists",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0003_watchlists.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0003_watchlists.sql"
         ),
     },
 ];

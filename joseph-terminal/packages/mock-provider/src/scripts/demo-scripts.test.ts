@@ -17,6 +17,7 @@ import {describe, expect, it} from 'vitest';
 import {DemoMarketDataClient} from '../market';
 import {demoAlertEvents} from './demo-alerts';
 import {DemoUnavailable, demoFilter, type DemoBar} from './demo-filters';
+import {PriceWatch, normalizeDecimal, priceSummary} from './demo-price-alerts';
 import {DEMO_SCRIPT_CATALOG} from './demo-script-catalog';
 import {DemoScriptsClient} from './demo-scripts-client';
 
@@ -201,5 +202,119 @@ describe('DEMO scripts client', () => {
     ).rejects.toThrow(/market engine/);
     await client.deleteAlert(job.job_id);
     expect(await client.alerts()).toEqual([]);
+  });
+
+  it('validates price and script alerts like the engine', async () => {
+    const now = Date.UTC(2026, 10, 2, 12, 0, 30);
+    const market = new DemoMarketDataClient({now: () => now});
+    const client = new DemoScriptsClient({market, now: () => now});
+    const base = {instrument_id: 'mock:perp:BTCUSD', tf: '1m' as const};
+    await expect(
+      client.saveAlert({...base, condition: 'price'})
+    ).rejects.toThrow('a price alert needs a price condition');
+    await expect(
+      client.saveAlert({
+        ...base,
+        condition: 'price',
+        script_id: 'builtin:channel',
+        price: {operator: 'crossing', value: '1'},
+      })
+    ).rejects.toThrow('a price alert takes no script, version or inputs');
+    await expect(
+      client.saveAlert({
+        ...base,
+        script_id: 'builtin:channel',
+        price: {operator: 'crossing', value: '1'},
+      })
+    ).rejects.toThrow(
+      'a script alert needs a script_id and no price condition'
+    );
+    await expect(
+      client.saveAlert({
+        ...base,
+        condition: 'price',
+        enabled: true,
+        expires_ms: now - 1,
+        price: {operator: 'crossing', value: '1'},
+      })
+    ).rejects.toThrow('expires_ms must be in the future');
+    const job = await client.saveAlert({
+      ...base,
+      condition: 'price',
+      price: {operator: 'crossing_up', value: '100.50', source: 'hl2'},
+    });
+    expect(job.title).toBe('HL2 crossing up 100.5');
+    expect(job.state).toBe('active');
+    expect(job.frequency).toBe('once_per_bar_close');
+    expect(job.script_id).toBeNull();
+  });
+
+  it('triggers an only-once price alert once and expires jobs', async () => {
+    let now = Date.UTC(2026, 10, 2, 12, 0, 30);
+    const market = new DemoMarketDataClient({now: () => now});
+    const client = new DemoScriptsClient({market, now: () => now});
+    const once = await client.saveAlert({
+      instrument_id: 'mock:perp:BTCUSD',
+      tf: '1m',
+      condition: 'price',
+      enabled: true,
+      frequency: 'only_once',
+      message: '{{ticker}} on {{exchange}} {{interval}}\nclose {{close}}',
+      price: {operator: 'greater_than', value: '0'},
+    });
+    const expiring = await client.saveAlert({
+      instrument_id: 'mock:perp:BTCUSD',
+      tf: '1m',
+      condition: 'price',
+      enabled: true,
+      expires_ms: now + 60_000,
+      price: {operator: 'greater_than', value: '0'},
+    });
+    now += 5 * 60_000;
+    const log = await client.alertLog();
+    const fired = log.filter(s => s.dedupe_key.includes(once.job_id));
+    expect(fired).toHaveLength(1);
+    expect(fired[0]?.message).toMatch(/^BTCUSD on MOCK 1m\nclose \d/);
+    const jobs = await client.alerts();
+    const stored = jobs.find(j => j.job_id === once.job_id);
+    expect(stored?.state).toBe('triggered');
+    expect(stored?.emitted).toBe(1);
+    expect(stored?.last_fired_ms).toBe(now);
+    expect(jobs.find(j => j.job_id === expiring.job_id)?.state).toBe('expired');
+    now += 5 * 60_000;
+    expect(
+      (await client.alertLog()).filter(s => s.dedupe_key.includes(once.job_id))
+    ).toHaveLength(1);
+    const restarted = await client.saveAlert(
+      {
+        instrument_id: 'mock:perp:BTCUSD',
+        tf: '1m',
+        condition: 'price',
+        enabled: true,
+        frequency: 'only_once',
+        price: {operator: 'greater_than', value: '0'},
+      },
+      once.job_id
+    );
+    expect(restarted.state).toBe('active');
+    expect(restarted.emitted).toBe(0);
+  });
+});
+
+describe('DEMO price alert rules', () => {
+  it('needs the price to come from the other side to cross', () => {
+    const watch = new PriceWatch();
+    const fires = [101, 100, 101, 99, 100, 101].map(v =>
+      watch.observe('crossing', v, 100)
+    );
+    expect(fires).toEqual([false, false, false, true, false, true]);
+  });
+
+  it('summarizes conditions and normalizes values', () => {
+    expect(normalizeDecimal('100.500')).toBe('100.5');
+    expect(normalizeDecimal('100.0')).toBe('100');
+    expect(priceSummary({operator: 'less_than', value: '7'})).toBe(
+      'Price less than 7'
+    );
   });
 });

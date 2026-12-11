@@ -1,12 +1,18 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Durable market scans and closed-bar Python alerts.
+"""Durable market scans and Python and price alert jobs.
 
-Durable market scans and closed-bar Python alerts with bounded execution.
-Scans and alerts run built-in and plugin scripts in process and tenant
-source in the isolated runtime. A scan composes up to eleven filters with
-AND; missing data is reported as unavailable, never as a match.
+Durable market scans and alert jobs with bounded execution. Scans and
+alerts run built-in and plugin scripts in process and tenant source in the
+isolated runtime. A scan composes up to eleven filters with AND; missing
+data is reported as unavailable, never as a match.
+
+Alert jobs evaluate a script's alert events or a quick price condition.
+Once-per-bar-close jobs are evaluated here on newly closed bars every ten
+seconds; jobs that fire only once, once per bar or every time are evaluated
+on live prices by ``live_alerts.LiveAlerts``. This pass also expires jobs
+whose ``expires_ms`` has passed.
 """
 
 from __future__ import annotations
@@ -15,22 +21,28 @@ import asyncio
 import contextlib
 import dataclasses
 import decimal
+import hashlib
 import json
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 import sqlalchemy as sa
 
 from joseph.alerts.app import ports
 from joseph.alerts.domain import model as deliveries
+from joseph.domain import decimals
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.domain import instruments
 from joseph.domain import market
 from joseph.market_data.adapters import http as venue_http
+from joseph.market_data.app import service as market_service
 from joseph.market_data.app import universe
 from joseph.platform import db
+from joseph.scripts import alert_triggers
 from joseph.scripts import catalog
+from joseph.scripts import live_alerts
 from joseph.scripts import models
 from joseph.scripts import service
 from joseph.signals.app import service as signal_service
@@ -52,6 +64,13 @@ _BATCH = 25
 """Instruments loaded and evaluated together."""
 _BOOK_DEPTH = 100
 """Order-book levels per side loaded for the order_book metric."""
+_PRICE_HISTORY = 50
+"""Closed bars a bar-close price alert reads to know its side."""
+_CHANGED = (
+    "the installed script changed since this alert was saved; save the "
+    "alert again to accept the new version"
+)
+"""Error of a job whose pinned catalog script changed."""
 _DERIVATIVES = frozenset(
     {instruments.MarketType.PERP, instruments.MarketType.FUTURE}
 )
@@ -68,6 +87,7 @@ class ScriptJobs:
         signals: Canonical alert history store.
         subscriptions: Existing user-controlled delivery destinations.
         outbox: Idempotent durable notification queue.
+        live: Live alert engine, or None without a live feed.
     """
 
     def __init__(
@@ -79,6 +99,9 @@ class ScriptJobs:
         history: signal_service.SignalService,
         subscriptions: ports.SubscriptionRepository,
         outbox: ports.OutboxRepository,
+        feed: live_alerts.Feed | None = None,
+        live_interval_s: float = 1.0,
+        live_concurrency: int = 2,
     ) -> None:
         """Connects existing services and marks abandoned scans interrupted.
 
@@ -89,6 +112,10 @@ class ScriptJobs:
             history: Canonical tenant-scoped signal history.
             subscriptions: Existing notification destination store.
             outbox: Idempotent durable delivery queue.
+            feed: Live candle source; None evaluates no live job.
+            live_interval_s: Shortest time between two script rounds of a
+                live series.
+            live_concurrency: Live script runs that may execute at once.
         """
         self.scripts = scripts
         self.universe = source
@@ -100,6 +127,14 @@ class ScriptJobs:
         self._fetches = asyncio.Semaphore(8)
         self._loop_task: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
+        self.live: live_alerts.LiveAlerts | None = None
+        if feed is not None:
+            self.live = live_alerts.LiveAlerts(
+                self,
+                feed,
+                script_interval_s=live_interval_s,
+                concurrency=live_concurrency,
+            )
         db.migrate(engine)
         with engine.begin() as connection:
             for row in connection.execute(
@@ -701,53 +736,54 @@ class ScriptJobs:
         request: models.AlertJobInput,
         job_id: str | None = None,
     ) -> models.AlertJob:
-        """Creates or replaces an explicit pinned future-bar alert subscription.
+        """Creates or replaces an explicit pinned alert subscription.
 
         Args:
             principal: Authenticated author.
-            request: Pinned source (tenant version, or version 0 for a
-                built-in or plugin script), symbol, inputs and selected
+            request: A script condition (pinned tenant version, or version
+                0 for a built-in or plugin script) or a price condition,
+                symbol, frequency, expiry, message and selected
                 destinations.
             job_id: Optional owned job to replace; omitted allocates a new job.
 
         Returns:
-            Persisted alert state; changing a configuration resets its
-            checkpoint.
+            Persisted alert state; saving a job resets its checkpoint and
+            its firing state and makes it active.
 
         Raises:
             errors.ValidationFailedError: For a wrong version pin or role,
-                undeclared inputs or destinations the tenant does not own.
-            errors.UnsupportedError: When enabling tenant source while the
-                isolated runtime is disabled.
+                undeclared inputs, a condition without its fields, a past
+                expiry or destinations the tenant does not own.
             errors.ConflictError: If the alert was edited concurrently.
         """
         service.require_write(principal)
-        catalog_script = catalog.is_catalog_id(request.script_id)
-        if catalog_script:
-            # Retired catalog ids and inputs are saved as their target.
-            script_id, inputs = self.scripts.catalog.canonical(
-                request.script_id, request.inputs
-            )
-            request = request.model_copy(
-                update={"script_id": script_id, "inputs": inputs}
-            )
-        if catalog_script != (request.version == 0):
+        now = self.scripts.market_data.now_ms()
+        if request.condition == "price":
+            if request.price is None:
+                raise errors.ValidationFailedError(
+                    "a price alert needs a price condition"
+                )
+            if (
+                request.script_id is not None
+                or request.version
+                or (request.inputs)
+            ):
+                raise errors.ValidationFailedError(
+                    "a price alert takes no script, version or inputs"
+                )
+        elif request.script_id is None or request.price is not None:
             raise errors.ValidationFailedError(
-                "pin version 0 for built-in and plugin scripts and a "
-                "positive version for your own scripts"
+                "a script alert needs a script_id and no price condition"
             )
-        script = self.scripts.resolve(
-            principal.tenant_id, request.script_id, request.version or None
-        )
-        if script.kind not in {"alert", "indicator", "strategy"}:
+        if request.enabled and alert_triggers.expired(request.expires_ms, now):
             raise errors.ValidationFailedError(
-                "this script role cannot publish alert conditions"
+                "expires_ms must be in the future"
             )
-        check_inputs(script, request.inputs)
-        if request.enabled and not self.scripts.runnable(script):
-            raise errors.UnsupportedError(
-                "enable the Docker script runtime before enabling alerts on "
-                "your own scripts; built-in alerts run without it"
+        if request.price is not None:
+            source_hash, title = _price_identity(request.price)
+        else:
+            request, source_hash, title = self._script_identity(
+                principal, request
             )
         owned = {
             sub.subscription_id
@@ -759,15 +795,14 @@ class ScriptJobs:
             raise errors.ValidationFailedError(
                 "select only owned external notification subscriptions"
             )
-        now = self.scripts.market_data.now_ms()
         previous = self.get(principal, job_id, "alert") if job_id else None
         job = models.AlertJob(
             **request.model_dump(),
             job_id=job_id or uuid.uuid4().hex,
             created_at_ms=previous.created_at_ms if previous else now,
             last_processed_ms=now,
-            source_hash=script.source_hash,
-            title=script.name,
+            source_hash=source_hash,
+            title=title,
         )
         if previous is None:
             self._insert(principal, job, "alert")
@@ -775,7 +810,58 @@ class ScriptJobs:
             raise errors.ConflictError(
                 "alert was edited concurrently; reload before saving"
             )
+        if self.live is not None:
+            self.live.wake()
         return job
+
+    def _script_identity(
+        self, principal: identity.Principal, request: models.AlertJobInput
+    ) -> tuple[models.AlertJobInput, str, str]:
+        """Resolves and checks the script of a script alert.
+
+        Args:
+            principal: Authenticated author.
+            request: Script alert request.
+
+        Returns:
+            The request with a retired catalog id saved as its target, the
+            script's source hash and its display name.
+
+        Raises:
+            errors.ValidationFailedError: For a wrong version pin or role, or
+                undeclared inputs.
+            errors.UnsupportedError: When enabling tenant source while the
+                isolated runtime is disabled.
+        """
+        script_id = request.script_id or ""
+        catalog_script = catalog.is_catalog_id(script_id)
+        if catalog_script:
+            # Retired catalog ids and inputs are saved as their target.
+            script_id, inputs = self.scripts.catalog.canonical(
+                script_id, request.inputs
+            )
+            request = request.model_copy(
+                update={"script_id": script_id, "inputs": inputs}
+            )
+        if catalog_script != (request.version == 0):
+            raise errors.ValidationFailedError(
+                "pin version 0 for built-in and plugin scripts and a "
+                "positive version for your own scripts"
+            )
+        script = self.scripts.resolve(
+            principal.tenant_id, script_id, request.version or None
+        )
+        if script.kind not in {"alert", "indicator", "strategy"}:
+            raise errors.ValidationFailedError(
+                "this script role cannot publish alert conditions"
+            )
+        check_inputs(script, request.inputs)
+        if request.enabled and not self.scripts.runnable(script):
+            raise errors.UnsupportedError(
+                "enable the Docker script runtime before enabling alerts on "
+                "your own scripts; built-in alerts run without it"
+            )
+        return request, script.source_hash, script.name
 
     def delete_alert(self, principal: identity.Principal, job_id: str) -> None:
         """Removes an owned condition job without deleting its alert history.
@@ -792,54 +878,105 @@ class ScriptJobs:
                     self._condition(principal.tenant_id, job_id)
                 )
             )
+        if self.live is not None:
+            self.live.wake()
 
-    def _signal(
+    def _alert_signal(
         self,
-        principal: identity.Principal,
+        tenant_id: str,
         job: models.AlertJob,
-        event: models.ScriptAlertEvent,
-        close_ms: int,
-        result: models.ScriptResult,
         *,
-        key: str,
+        fire: live_alerts.Fire,
+        evaluated_at_ms: int,
     ) -> signals.Signal:
-        """Builds the ALERT_ONLY custom-alert signal of one event.
+        """Builds the ALERT_ONLY custom-alert signal of one fire.
+
+        The job's own message, when it has one, replaces the script's (or
+        the price condition's summary), with its placeholders filled.
 
         Args:
-            principal: Job owner.
+            tenant_id: Job owner.
             job: Alert job.
-            event: Matched condition event.
-            close_ms: Close of the event's bar.
-            result: Script run that produced the event.
-            key: Idempotency key.
+            fire: The trigger that fires.
+            evaluated_at_ms: Evaluation time.
 
         Returns:
             The signal.
         """
+        if job.condition == "price":
+            strategy_id = live_alerts.PRICE_STRATEGY_ID
+            version_id = f"{strategy_id}:v1"
+        else:
+            strategy_id = job.script_id or ""
+            version_id = (
+                f"{strategy_id}:v{fire.source_hash[:12]}"
+                if catalog.is_catalog_id(strategy_id)
+                else f"{strategy_id}:v{job.version}"
+            )
+        values = alert_triggers.placeholders(
+            job.instrument_id, job.tf.value, fire.bar, evaluated_at_ms
+        )
+        message = fire.message
+        if job.message:
+            message = alert_triggers.render_message(job.message, values)
+        elif not message:
+            message = f"{values['ticker']}: {job.title}"
         return signals.Signal(
-            signal_id=signals.signal_id_for(key),
-            dedupe_key=key,
-            tenant_id=principal.tenant_id,
-            strategy_id=job.script_id,
-            strategy_version_id=(
-                f"{job.script_id}:v{result.source_hash[:12]}"
-                if catalog.is_catalog_id(job.script_id)
-                else f"{job.script_id}:v{job.version}"
-            ),
-            source_hash=result.source_hash,
+            signal_id=signals.signal_id_for(fire.key),
+            dedupe_key=fire.key,
+            tenant_id=tenant_id,
+            strategy_id=strategy_id,
+            strategy_version_id=version_id,
+            source_hash=fire.source_hash,
             instrument_id=job.instrument_id,
             direction="NONE",
             timeframe=job.tf.value,
             kind="CUSTOM_ALERT",
-            severity=event.severity,
+            severity=fire.severity,
             mode="ALERT_ONLY",
-            bar_start_ms=event.time_ms,
-            bar_close_ms=close_ms,
-            evaluated_at_ms=job.last_checked_ms or close_ms,
-            data_source=result.feed_state,
-            condition=event.name,
-            message=event.message,
+            bar_start_ms=fire.bar.start_ms,
+            bar_close_ms=fire.bar.end_ms,
+            evaluated_at_ms=evaluated_at_ms,
+            data_source=fire.data_source,
+            condition=fire.name,
+            message=message,
         )
+
+    def _deliver(
+        self, tenant_id: str, job: models.AlertJob, signal: signals.Signal
+    ) -> bool:
+        """Records a signal and queues its deliveries, never to execution.
+
+        Args:
+            tenant_id: Job owner.
+            job: Alert job with its selected destinations.
+            signal: The fire's signal; its evaluation time is the routing
+                time (quiet hours).
+
+        Returns:
+            True when the signal is new.
+        """
+        recorded = self.signals.record(signal)
+        selected = [
+            sub
+            for sub in self.subscriptions.list_for_tenant(tenant_id)
+            if sub.subscription_id in job.subscription_ids
+        ]
+        routed = deliveries.route(
+            signal,
+            selected,
+            frozenset(
+                channel.value
+                for channel in deliveries.Channel
+                if channel is not deliveries.Channel.EXECUTION
+            ),
+            signal.evaluated_at_ms,
+            ui_target=f"tenant:{tenant_id}",
+            forward_execution=False,
+        )
+        for record in routed.deliveries:
+            self.outbox.enqueue(record)
+        return recorded
 
     async def evaluate_alert(
         self, principal: identity.Principal, job: models.AlertJob
@@ -862,29 +999,28 @@ class ScriptJobs:
             allowed.
         """
         previous = job.model_copy(deep=True)
-        job.last_checked_ms = self.scripts.market_data.now_ms()
-        catalog_script = catalog.is_catalog_id(job.script_id)
+        now = self.scripts.market_data.now_ms()
+        job.last_checked_ms = now
+        script_id = job.script_id or ""
+        catalog_script = catalog.is_catalog_id(script_id)
         try:
             script = self.scripts.resolve(
-                principal.tenant_id, job.script_id, job.version or None
+                principal.tenant_id, script_id, job.version or None
             )
             if job.source_hash not in {None, script.source_hash}:
-                job.last_error = (
-                    "the installed script changed since this alert was "
-                    "saved; save the alert again to accept the new version"
-                )
+                job.last_error = _CHANGED
                 self._replace(principal, job, previous)
                 return
+            request = models.ScriptRun(
+                version=job.version or None,
+                instrument_id=job.instrument_id,
+                tf=job.tf,
+                limit=job.history_bars,
+                inputs=job.inputs,
+            )
+            batch = await self.scripts.fetch(request)
             result = await self.scripts.run(
-                principal,
-                job.script_id,
-                models.ScriptRun(
-                    version=job.version or None,
-                    instrument_id=job.instrument_id,
-                    tf=job.tf,
-                    limit=job.history_bars,
-                    inputs=job.inputs,
-                ),
+                principal, script_id, request, source=batch
             )
             current = self.get(principal, job.job_id, "alert")
             if current.model_dump_json() != previous.model_dump_json():
@@ -892,40 +1028,39 @@ class ScriptJobs:
             closes = {
                 int(start): end for start, end in result.bar_closes.items()
             }
-            selected = [
-                sub
-                for sub in self.subscriptions.list_for_tenant(
-                    principal.tenant_id
-                )
-                if sub.subscription_id in job.subscription_ids
-            ]
+            bars = {
+                candle.start_ms: live_alerts.bar_of(candle)
+                for candle in batch.candles
+            }
             pin = f"0:{result.source_hash}" if catalog_script else job.version
             for event in result.alerts:
                 close_ms = closes.get(event.time_ms)
-                if close_ms is None or close_ms <= job.last_processed_ms:
+                bar = bars.get(event.time_ms)
+                if (
+                    close_ms is None
+                    or bar is None
+                    or close_ms <= job.last_processed_ms
+                ):
                     continue
-                key = (
-                    f"python|{principal.tenant_id}|{job.job_id}|"
-                    f"{pin}|{event.name}|{event.time_ms}"
-                )
-                signal = self._signal(
-                    principal, job, event, close_ms, result, key=key
-                )
-                job.emitted += int(self.signals.record(signal))
-                routed = deliveries.route(
-                    signal,
-                    selected,
-                    frozenset(
-                        channel.value
-                        for channel in deliveries.Channel
-                        if channel is not deliveries.Channel.EXECUTION
+                fire = live_alerts.Fire(
+                    bar=dataclasses.replace(bar, end_ms=close_ms),
+                    name=event.name,
+                    message=event.message,
+                    severity=event.severity,
+                    key=(
+                        f"python|{principal.tenant_id}|{job.job_id}|"
+                        f"{pin}|{event.name}|{event.time_ms}"
                     ),
-                    job.last_checked_ms,
-                    ui_target=f"tenant:{principal.tenant_id}",
-                    forward_execution=False,
+                    source_hash=result.source_hash,
+                    data_source=result.feed_state,
                 )
-                for record in routed.deliveries:
-                    self.outbox.enqueue(record)
+                signal = self._alert_signal(
+                    principal.tenant_id, job, fire=fire, evaluated_at_ms=now
+                )
+                if self._deliver(principal.tenant_id, job, signal):
+                    job.emitted += 1
+                    job.last_fired_ms = now
+                    job.fired_bar_ms = event.time_ms
             job.last_processed_ms = max(
                 [job.last_processed_ms, *closes.values()]
             )
@@ -934,26 +1069,314 @@ class ScriptJobs:
             job.last_error = exc.message[:400]
         self._replace(principal, job, previous)
 
-    async def run_once(self) -> None:
-        """Evaluates enabled alert jobs once, preserving tenant isolation.
+    async def evaluate_price(
+        self, principal: identity.Principal, job: models.AlertJob
+    ) -> None:
+        """Records a bar-close price alert on newly closed bars.
+
+        Each bar closing after the checkpoint is judged on its final value;
+        the bars before it tell a crossing which side the price came from.
+
+        Args:
+            principal: Internal identity scoped to the persisted job's tenant.
+            job: Enabled once-per-bar-close price alert read before this
+                evaluation.
 
         Returns:
-            None after each enabled owned job has been evaluated sequentially.
+            None after updating diagnostics and the checkpoint.
+        """
+        previous = job.model_copy(deep=True)
+        now = self.scripts.market_data.now_ms()
+        job.last_checked_ms = now
+        price = job.price
+        if price is None:
+            return
+        try:
+            batch = await self.scripts.fetch(
+                models.ScriptRun(
+                    instrument_id=job.instrument_id,
+                    tf=job.tf,
+                    limit=_PRICE_HISTORY,
+                )
+            )
+            current = self.get(principal, job.job_id, "alert")
+            if current.model_dump_json() != previous.model_dump_json():
+                return
+            watch = alert_triggers.PriceWatch()
+            value = decimal.Decimal(price.value)
+            closed = [candle for candle in batch.candles if candle.is_final]
+            for candle in closed:
+                bar = live_alerts.bar_of(candle)
+                total, divisor = alert_triggers.source_value(price.source, bar)
+                hit = watch.observe(price.operator, total, value * divisor)
+                if (
+                    not hit
+                    or candle.end_ms <= job.last_processed_ms
+                    or alert_triggers.expired(job.expires_ms, candle.end_ms)
+                ):
+                    continue
+                fire = live_alerts.Fire(
+                    bar=bar,
+                    name=price.operator,
+                    message="",
+                    severity="INFO",
+                    key=(
+                        f"price|{principal.tenant_id}|{job.job_id}|close|"
+                        f"{candle.start_ms}"
+                    ),
+                    source_hash=job.source_hash or "",
+                    data_source=batch.feed_state.value,
+                )
+                signal = self._alert_signal(
+                    principal.tenant_id, job, fire=fire, evaluated_at_ms=now
+                )
+                if self._deliver(principal.tenant_id, job, signal):
+                    job.emitted += 1
+                    job.last_fired_ms = now
+                    job.fired_bar_ms = candle.start_ms
+            job.last_processed_ms = max(
+                [job.last_processed_ms, *(c.end_ms for c in closed)]
+            )
+            job.last_error = None
+        except errors.JosephError as exc:
+            job.last_error = exc.message[:400]
+        self._replace(principal, job, previous)
+
+    def _update(
+        self,
+        tenant_id: str,
+        job: models.AlertJob,
+        changes: dict[str, Any],
+    ) -> models.AlertJob | None:
+        """Applies changes to a stored job unless it was saved meanwhile.
+
+        The closed-bar pass and the live engine both store diagnostics, so
+        the change is applied to the job as stored, retrying a few times;
+        a save in between (another configuration) wins.
+
+        Args:
+            tenant_id: Job owner.
+            job: The job as the caller evaluated it.
+            changes: Field values to store.
+
+        Returns:
+            The stored job, or None when it was deleted or saved again.
+        """
+        principal = identity.Principal(tenant_id, "python-alert-worker")
+        wanted = live_alerts.fingerprint(job)
+        for _ in range(3):
+            try:
+                stored = self.get(principal, job.job_id, "alert")
+            except errors.NotFoundError:
+                return None
+            if not isinstance(stored, models.AlertJob) or (
+                live_alerts.fingerprint(stored) != wanted
+            ):
+                return None
+            updated = stored.model_copy(update=changes)
+            if self._replace(principal, updated, stored):
+                return updated
+        return None
+
+    def now_ms(self) -> int:
+        """Returns the service clock.
+
+        Returns:
+            UTC epoch milliseconds.
+        """
+        return self.scripts.market_data.now_ms()
+
+    def live_jobs(self) -> list[tuple[str, models.AlertJob]]:
+        """Lists enabled, active jobs with a live frequency.
+
+        Returns:
+            ``(tenant_id, job)`` pairs ordered by tenant and id.
+        """
+        found = []
+        for tenant, body in self._alert_rows():
+            job = models.AlertJob.model_validate_json(body)
+            if (
+                job.enabled
+                and job.state == "active"
+                and job.frequency in alert_triggers.LIVE_FREQUENCIES
+            ):
+                found.append((tenant, job))
+        return found
+
+    async def fire(
+        self,
+        tenant_id: str,
+        job: models.AlertJob,
+        fires: Sequence[live_alerts.Fire],
+    ) -> models.AlertJob | None:
+        """Records and routes live fires and stores the firing state.
+
+        Args:
+            tenant_id: Job owner.
+            job: The job as the live engine evaluated it.
+            fires: Triggers that fire, in order.
+
+        Returns:
+            The stored job after the fire, or None when it was edited,
+            paused or deleted meanwhile (nothing is recorded then).
+        """
+        principal = identity.Principal(tenant_id, "python-alert-worker")
+        try:
+            stored = self.get(principal, job.job_id, "alert")
+        except errors.NotFoundError:
+            return None
+        if (
+            not isinstance(stored, models.AlertJob)
+            or live_alerts.fingerprint(stored) != live_alerts.fingerprint(job)
+            or not stored.enabled
+            or stored.state != "active"
+        ):
+            return None
+        now = self.now_ms()
+        recorded = 0
+        for fire in fires:
+            signal = self._alert_signal(
+                tenant_id, stored, fire=fire, evaluated_at_ms=now
+            )
+            recorded += int(self._deliver(tenant_id, stored, signal))
+        changes: dict[str, Any] = {
+            "last_fired_ms": now,
+            "fired_bar_ms": fires[-1].bar.start_ms,
+            "last_checked_ms": now,
+            "last_error": None,
+        }
+        if stored.frequency == "only_once":
+            changes["state"] = "triggered"
+        for _ in range(3):
+            updated = stored.model_copy(
+                update={**changes, "emitted": stored.emitted + recorded}
+            )
+            if self._replace(principal, updated, stored):
+                return updated
+            refreshed = self._update(tenant_id, stored, {})
+            if refreshed is None:
+                return None
+            stored = refreshed
+        return None
+
+    async def expire(self, tenant_id: str, job: models.AlertJob) -> None:
+        """Marks a job Expired.
+
+        Args:
+            tenant_id: Job owner.
+            job: The job as evaluated.
+        """
+        self._update(
+            tenant_id,
+            job,
+            {"state": "expired", "last_checked_ms": self.now_ms()},
+        )
+
+    async def report(
+        self, tenant_id: str, job: models.AlertJob, error: str | None
+    ) -> None:
+        """Stores a job's visible error (None clears it).
+
+        Args:
+            tenant_id: Job owner.
+            job: The job as evaluated.
+            error: Error text, or None.
+        """
+        self._update(
+            tenant_id,
+            job,
+            {"last_error": error, "last_checked_ms": self.now_ms()},
+        )
+
+    async def live_run(
+        self, tenant_id: str, job: models.AlertJob, candle: market.Candle
+    ) -> live_alerts.LiveRun:
+        """Runs a script job on its newest bars, the forming one included.
+
+        Alert and indicator scripts see the forming bar and may raise alerts
+        on it; strategies see closed bars only, because their simulated
+        orders need closed bars.
+
+        Args:
+            tenant_id: Job owner.
+            job: Script alert job.
+            candle: Newest candle of the job's series, spliced into the
+                fetched bars so the run sees the latest update.
+
+        Returns:
+            The run.
+
+        Raises:
+            errors.ValidationFailedError: When the pinned catalog source
+                changed.
+        """
+        principal = identity.Principal(tenant_id, "python-alert-worker")
+        script_id = job.script_id or ""
+        script = self.scripts.resolve(tenant_id, script_id, job.version or None)
+        if job.source_hash not in {None, script.source_hash}:
+            raise errors.ValidationFailedError(_CHANGED)
+        provisional = script.kind in {"alert", "indicator"}
+        request = models.ScriptRun(
+            version=job.version or None,
+            instrument_id=job.instrument_id,
+            tf=job.tf,
+            limit=job.history_bars,
+            include_open=provisional,
+            inputs=job.inputs,
+        )
+        batch = _splice(await self.scripts.fetch(request), candle)
+        result = await self.scripts.run(
+            principal,
+            script_id,
+            request,
+            source=batch,
+            provisional_alerts=provisional,
+        )
+        bars = {
+            bar.start_ms: live_alerts.bar_of(bar)
+            for bar in batch.candles
+            if bar.is_final or provisional
+        }
+        return live_alerts.LiveRun(result, bars, batch.feed_state.value)
+
+    def _alert_rows(self) -> list[tuple[str, str]]:
+        """Reads every stored alert job, ordered by tenant and id.
+
+        Returns:
+            ``(tenant_id, body_json)`` pairs.
         """
         with self.engine.connect() as connection:
-            rows = list(
-                connection.execute(
+            return [
+                (str(tenant), str(body))
+                for tenant, body in connection.execute(
                     sa.select(JOBS.c.tenant_id, JOBS.c.body_json)
                     .where(JOBS.c.kind == "alert")
                     .order_by(JOBS.c.tenant_id, JOBS.c.job_id)
                 )
-            )
-        for tenant, body in rows:
-            job = models.AlertJob.model_validate_json(str(body))
-            if job.enabled:
-                await self.evaluate_alert(
-                    identity.Principal(str(tenant), "python-alert-worker"), job
-                )
+            ]
+
+    async def run_once(self) -> None:
+        """Runs one closed-bar pass over the enabled, active alert jobs.
+
+        Expires jobs past ``expires_ms`` and evaluates once-per-bar-close
+        jobs; live jobs are the live engine's.
+
+        Returns:
+            None after each enabled owned job has been handled sequentially.
+        """
+        for tenant, body in self._alert_rows():
+            job = models.AlertJob.model_validate_json(body)
+            if not job.enabled or job.state != "active":
+                continue
+            principal = identity.Principal(tenant, "python-alert-worker")
+            if alert_triggers.expired(job.expires_ms, self.now_ms()):
+                await self.expire(tenant, job)
+            elif job.frequency in alert_triggers.LIVE_FREQUENCIES:
+                continue
+            elif job.condition == "price":
+                await self.evaluate_price(principal, job)
+            else:
+                await self.evaluate_alert(principal, job)
 
     async def _loop(self) -> None:
         """Polls future closed bars until shutdown interrupts the interval.
@@ -980,6 +1403,8 @@ class ScriptJobs:
             self._stopping.clear()
             with venue_http.background():
                 self._loop_task = asyncio.create_task(self._loop())
+                if self.live is not None:
+                    self.live.start()
 
     async def stop(self) -> None:
         """Stops script producers before the outbox, adapters.
@@ -990,6 +1415,8 @@ class ScriptJobs:
             None after the scheduler and active scan tasks finish cancellation.
         """
         self._stopping.set()
+        if self.live is not None:
+            await self.live.stop()
         tasks = list(self._tasks.values())
         if self._loop_task is not None:
             tasks.append(self._loop_task)
@@ -997,6 +1424,47 @@ class ScriptJobs:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._loop_task = None
+
+
+def _price_identity(price: models.PriceCondition) -> tuple[str, str]:
+    """Returns a price condition's source hash and summary title.
+
+    Args:
+        price: Price condition.
+
+    Returns:
+        SHA-256 of ``price|operator|source|value`` (value normalized) and
+        a summary such as ``Price crossing up 100``.
+    """
+    value = decimals.format_decimal(decimal.Decimal(price.value))
+    text = f"price|{price.operator}|{price.source}|{value}"
+    return (
+        hashlib.sha256(text.encode()).hexdigest(),
+        alert_triggers.price_summary(price.operator, price.value, price.source),
+    )
+
+
+def _splice(
+    batch: market_service.CandleBatchResult, candle: market.Candle
+) -> market_service.CandleBatchResult:
+    """Puts the newest live candle into a fetched batch.
+
+    Args:
+        batch: Fetched candles.
+        candle: Newest update of the same series.
+
+    Returns:
+        The batch whose last candle is the update (replaced when it has
+        the same start, appended when it is newer).
+    """
+    candles = list(batch.candles)
+    if candles and candles[-1].start_ms == candle.start_ms:
+        candles[-1] = candle
+    elif not candles or candles[-1].start_ms < candle.start_ms:
+        candles.append(candle)
+    else:
+        return batch
+    return dataclasses.replace(batch, candles=tuple(candles))
 
 
 def _summary(snapshot: dict[str, Any]) -> dict[str, Any]:

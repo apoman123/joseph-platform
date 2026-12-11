@@ -102,6 +102,8 @@ Each database (Market, Execution) has a numbered list of migrations, the same SQ
 
 The current version: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres psql -U postgres -d joseph_execution -c "SELECT version, name, kind, applied_by FROM joseph_schema_migrations ORDER BY version"` (and `joseph_market`); SQLite: `sqlite3 var/execution.db "SELECT …"`. The Rust Execution image also runs pending migrations without serving: `docker compose … run --rm --no-deps execution migrate`.
 
+Market migrations: 1 `baseline`; 2 `alert_job_frequencies` (adds the frequency, expiry, price-alert, message and state fields to every stored alert job; an older release then refuses the database).
+
 **Before an upgrade** whose release notes list new migrations, take a [backup](#routine-tasks) of both databases with the engines stopped. Migrations only move forward; there are no down migrations.
 
 **Rollback.**
@@ -171,6 +173,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_SCRIPT_RUST_BUILTINS` | `true` | List the 102 Rust built-in indicators as `builtin:<id>` with OpenTern's ids, in place of the Python built-ins they alias; needs the engine's `rust` extra, which the images ship. `false` keeps the nine Python built-ins ([built-in catalogue](scripting/INDICATORS.md#the-built-in-catalogue)) |
 | `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED`, `JOSEPH_STRATEGY_INTERVAL_S` | `true`, `10` (≥1) | Strategy activation loop (closed bars → signals) |
 | `JOSEPH_FORWARD_SIGNALS`, `JOSEPH_ALERT_INTERVAL_S` | `true`, `2` (≥0.5) | Forward PAPER/SHADOW/AUTO_LIVE entries; alert outbox pass |
+| `JOSEPH_ALERT_LIVE_INTERVAL_S`, `JOSEPH_ALERT_LIVE_CONCURRENCY` | `1` (≥0.1), `2` (1–32) | Live alert jobs (only once, once per bar, every time): shortest time between two script rounds of one symbol and timeframe, and script runs at once across all of them ([cost](scripting/ALERTS.md#live-evaluation-and-its-cost)); read alike by the Rust Market service |
 | `JOSEPH_TELEGRAM_BOT_TOKEN`, `JOSEPH_LINE_CHANNEL_TOKEN`, `JOSEPH_WEBHOOK_SECRET`, `JOSEPH_SMTP_HOST`, `_PORT` (`587`), `_FROM`, `_USERNAME`, `_PASSWORD` | unset | Notification channels, read alike by the Rust Market service; secrets also as `[_FILE]`, compose: under `/run/joseph-secrets` |
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | unset | [US data](#market-data-setup) |
 | `JOSEPH_ALPACA_FEED` | `iex` | Free IEX only |

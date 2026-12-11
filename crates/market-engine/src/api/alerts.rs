@@ -136,6 +136,6 @@ pub async fn delete_job(
     Authenticated(principal): Authenticated,
     Path(job_id): Path<String>,
 ) -> Result<StatusCode, V1Error> {
-    jobs::delete(scripts_host(&v1)?, &principal, &job_id).await?;
+    jobs::delete(&v1, scripts_host(&v1)?, &principal, &job_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

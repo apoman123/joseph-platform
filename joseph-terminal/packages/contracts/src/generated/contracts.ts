@@ -380,9 +380,14 @@ export type FundingKind = 'PREDICTED' | 'SETTLED';
 export type Transport = 'NATIVE_WS' | 'REST_POLL' | 'REPLAY' | 'MOCK' | 'NONE';
 export type LastError = string | null;
 export type LastProcessedMs = number;
+export type Condition = 'script' | 'price';
 export type CreatedAtMs = number;
 export type Emitted = number;
 export type Enabled = boolean;
+export type ExpiresMs = number | null;
+export type FiredBarMs = number | null;
+export type Frequency =
+  'only_once' | 'once_per_bar' | 'once_per_bar_close' | 'every_time';
 export type HistoryBars = number;
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -393,19 +398,32 @@ export type InstrumentId1 = string;
 export type JobId = string;
 export type LastCheckedMs = number | null;
 export type LastError1 = string | null;
+export type LastFiredMs = number | null;
 export type LastProcessedMs1 = number;
-export type ScriptId = string;
+export type Message = string;
+export type Operator =
+  'crossing' | 'crossing_up' | 'crossing_down' | 'greater_than' | 'less_than';
+export type Source =
+  'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4';
+export type Value = string;
+export type ScriptId = string | null;
 export type SourceHash = string | null;
+export type State = 'active' | 'triggered' | 'expired';
 /**
  * @maxItems 50
  */
 export type SubscriptionIds = string[];
 export type Title = string;
 export type Version = number;
+export type Condition1 = 'script' | 'price';
 export type Enabled1 = boolean;
+export type ExpiresMs1 = number | null;
+export type Frequency1 =
+  'only_once' | 'once_per_bar' | 'once_per_bar_close' | 'every_time';
 export type HistoryBars1 = number;
 export type InstrumentId2 = string;
-export type ScriptId1 = string;
+export type Message1 = string;
+export type ScriptId1 = string | null;
 /**
  * @maxItems 50
  */
@@ -434,7 +452,7 @@ export type Package = string | null;
 export type PackageVersion = string | null;
 export type ScriptId3 = string;
 export type ShortTitle = string;
-export type Source = string | null;
+export type Source1 = string | null;
 export type SourceAvailable = boolean;
 export type SourceHash1 = string;
 export type Title2 = string;
@@ -461,7 +479,7 @@ export type Scale = ('diverging' | 'sequential') | null;
 export type AsOfMs = number | null;
 export type Field = string;
 export type Note = string | null;
-export type Source1 = string;
+export type Source2 = string;
 export type ColorMetrics = HeatmapMetric[];
 export type Currency1 = string;
 export type Dataset = string;
@@ -494,7 +512,7 @@ export type Tiles = HeatmapTile[];
 export type Type1 = 'stocks' | 'etfs' | 'crypto';
 export type UniverseCount = number;
 export type Path = string;
-export type Source2 = string;
+export type Source3 = string;
 export type Error1 = string | null;
 export type Kind1 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Modules = number;
@@ -514,7 +532,7 @@ export type ScriptId5 = string;
 export type Version3 = number;
 export type Color = string | null;
 export type TimeMs = number;
-export type Value = number | null;
+export type Value1 = number | null;
 export type Name2 = string;
 /**
  * @maxItems 5000
@@ -627,7 +645,7 @@ export type Unavailable = {
 }[];
 export type UniverseCount1 = number;
 export type Version7 = number;
-export type Message = string;
+export type Message2 = string;
 export type Name3 = string;
 export type Severity = 'INFO' | 'WARNING' | 'ENTRY' | 'CRITICAL';
 export type TimeMs1 = number;
@@ -1184,7 +1202,7 @@ export type Unless = '' | 'quote_turnover' | 'trade_count' | 'taker_buy_volume';
 export type UnlessInput = string;
 export type ScriptId12 = string;
 export type ShortTitle1 = string;
-export type Source3 = string;
+export type Source4 = string;
 export type CommissionBps1 = number;
 export type FromMs1 = number | null;
 export type IncludeOpen1 = boolean;
@@ -1229,7 +1247,7 @@ export type Periods1 =
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
 export type ScriptId13 = string;
 export type ShortTitle2 = string;
-export type Source4 = string;
+export type Source5 = string;
 export type SourceHash5 = string;
 export type Version12 = number;
 export type ActivationId = string;
@@ -1456,7 +1474,7 @@ export type Mode = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
 export type Name6 = string;
 export type ScriptId14 = string;
 export type SourceHash6 = string;
-export type State = 'ACTIVE' | 'PAUSED';
+export type State1 = 'ACTIVE' | 'PAUSED';
 export type StrategyVersionId = string;
 export type UpdatedAtMs = number;
 export type Version13 = number;
@@ -3010,73 +3028,128 @@ export interface ActivationInstrumentStatus {
   last_processed_ms: LastProcessedMs;
 }
 /**
- * Persistent Python alert evaluation state and visible diagnostics.
+ * Persistent alert evaluation state and visible diagnostics.
+ *
+ * The fields after ``title`` were added after the first release; they
+ * come last so a stored job of the first release gains them by appending
+ * (migration 0002) and stays exactly this model's JSON.
  *
  * Attributes:
  *     job_id: Opaque tenant-owned alert identifier.
  *     created_at_ms: Creation time in UTC epoch milliseconds.
- *     last_processed_ms: Latest successfully evaluated bar close/checkpoint.
+ *     last_processed_ms: Latest successfully evaluated bar close of a
+ *         bar-close job; the save time (when the job was armed) of a live
+ *         job.
  *     last_error: Visible missing-data, provider or user-code failure, if any.
  *     last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.
- *     emitted: Number of distinct conditions recorded for this job.
+ *     emitted: Number of times the job fired (signals recorded).
  *     source_hash: Source identity pinned at save; a catalog script whose
  *         installed source changed is not evaluated until saved again.
- *     title: Display name of the condition script at save.
+ *         Price alerts hash their condition.
+ *     title: Display name of the condition script, or the price
+ *         condition's summary, at save.
+ *     condition: script or price, as in ``AlertJobInput``.
+ *     price: The price condition of a price alert.
+ *     frequency: How often the job fires, as in ``AlertJobInput``.
+ *     expires_ms: Expiry, UTC epoch milliseconds, or None.
+ *     message: Notification template, as in ``AlertJobInput``.
+ *     state: active, triggered (an only-once job that fired) or expired.
+ *         Saving the job makes it active again.
+ *     last_fired_ms: When the job last fired, UTC epoch milliseconds.
+ *     fired_bar_ms: Start of the bar of the last fire, so a once-per-bar
+ *         job fires once per bar across restarts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "AlertJob".
  */
 export interface AlertJob {
+  condition?: Condition;
   created_at_ms: CreatedAtMs;
   emitted?: Emitted;
   enabled?: Enabled;
+  expires_ms?: ExpiresMs;
+  fired_bar_ms?: FiredBarMs;
+  frequency?: Frequency;
   history_bars?: HistoryBars;
   inputs?: Inputs;
   instrument_id: InstrumentId1;
   job_id: JobId;
   last_checked_ms?: LastCheckedMs;
   last_error?: LastError1;
+  last_fired_ms?: LastFiredMs;
   last_processed_ms: LastProcessedMs1;
-  script_id: ScriptId;
+  message?: Message;
+  price?: PriceCondition | null;
+  script_id?: ScriptId;
   source_hash?: SourceHash;
+  state?: State;
   subscription_ids?: SubscriptionIds;
   tf: Timeframe;
   title?: Title;
-  version: Version;
+  version?: Version;
 }
 export interface Inputs {
   [k: string]: JsonValue | undefined;
 }
 /**
- * Explicitly enables a pinned Python condition on future closed bars.
+ * A quick price alert: a bar source compared with a fixed value.
  *
  * Attributes:
- *     script_id: Owned alert, indicator or strategy script publishing
- *         conditions.
- *     version: Positive immutable tenant version, pinned rather than
- *         following edits; 0 for a built-in or plugin script, whose
- *         installed source hash is pinned instead.
- *     instrument_id: Canonical instrument whose new closed bars are evaluated.
- *     tf: Source resolution, one second through one calendar month.
- *     inputs: JSON values overriding the pinned version's defaults.
- *     subscription_ids: Explicit owned notification destinations; UI is
- *         implicit.
- *     enabled: Whether evaluation and external notification routing are
- *         active.
- *     history_bars: Context depth, two through two thousand closed bars.
+ *     operator: crossing, crossing_up, crossing_down, greater_than or
+ *         less_than. A crossing needs the source to come from the other
+ *         side of the value.
+ *     value: The level, a decimal string.
+ *     source: Bar value watched: close (the last price), open, high,
+ *         low, hl2, hlc3 or ohlc4.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PriceCondition".
+ */
+export interface PriceCondition {
+  operator: Operator;
+  source?: Source;
+  value: Value;
+}
+/**
+ * Explicitly enables a script or price condition on one instrument.
+ *
+ * Fields added after the first release have defaults, so older clients
+ * keep working: their jobs are script alerts that fire once per bar
+ * close, never expire and use the script's message.
+ *
+ * Attributes:
+ *     condition: script (the script's alert events) or price (a quick
+ *         price alert described by ``price``).
+ *     price: The price condition; required for price alerts, absent for
+ *         script alerts.
+ *     frequency: only_once, once_per_bar, once_per_bar_close (closed
+ *         bars, the default) or every_time (at most once a second). Only
+ *         once, once per bar and every time evaluate live prices.
+ *     expires_ms: When the job stops and becomes Expired, UTC epoch
+ *         milliseconds; None never expires.
+ *     message: Notification text with ``{{ticker}}``, ``{{exchange}}``,
+ *         ``{{interval}}``, ``{{open}}``, ``{{high}}``, ``{{low}}``,
+ *         ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``
+ *         placeholders; empty uses the script's message or the price
+ *         condition's summary. Its first line titles the alert.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "AlertJobInput".
  */
 export interface AlertJobInput {
+  condition?: Condition1;
   enabled?: Enabled1;
+  expires_ms?: ExpiresMs1;
+  frequency?: Frequency1;
   history_bars?: HistoryBars1;
   inputs?: Inputs1;
   instrument_id: InstrumentId2;
-  script_id: ScriptId1;
+  message?: Message1;
+  price?: PriceCondition | null;
+  script_id?: ScriptId1;
   subscription_ids?: SubscriptionIds1;
   tf: Timeframe;
-  version: Version1;
+  version?: Version1;
 }
 export interface Inputs1 {
   [k: string]: JsonValue | undefined;
@@ -3214,7 +3287,7 @@ export interface CatalogScript {
   requests: Requests;
   script_id: ScriptId3;
   short_title: ShortTitle;
-  source?: Source;
+  source?: Source1;
   source_available: SourceAvailable;
   source_hash: SourceHash1;
   title: Title2;
@@ -3332,7 +3405,7 @@ export interface HeatmapProvenance {
   as_of_ms?: AsOfMs;
   field: Field;
   note?: Note;
-  source: Source1;
+  source: Source2;
 }
 /**
  * A heatmap of one data set with metric availability and provenance.
@@ -3445,7 +3518,7 @@ export interface Metrics1 {
  */
 export interface ImportFile {
   path: Path;
-  source: Source2;
+  source: Source3;
 }
 /**
  * The outcome of one script file of an import.
@@ -3529,7 +3602,7 @@ export interface LibraryRef {
 export interface PlotPoint {
   color?: Color;
   time_ms: TimeMs;
-  value: Value;
+  value: Value1;
 }
 /**
  * Named output series displayed by the terminal.
@@ -3682,7 +3755,7 @@ export interface ScanJob {
  * via the `definition` "ScriptAlertEvent".
  */
 export interface ScriptAlertEvent {
-  message: Message;
+  message: Message2;
   name: Name3;
   severity?: Severity;
   time_ms: TimeMs1;
@@ -4053,7 +4126,7 @@ export interface ScriptInput {
   requests?: Requests1;
   script_id: ScriptId12;
   short_title?: ShortTitle1;
-  source: Source3;
+  source: Source4;
 }
 export interface Defaults1 {
   [k: string]: JsonValue | undefined;
@@ -4170,7 +4243,7 @@ export interface ScriptVersion {
   requests?: Requests2;
   script_id: ScriptId13;
   short_title?: ShortTitle2;
-  source: Source4;
+  source: Source5;
   source_hash: SourceHash5;
   version: Version12;
 }
@@ -4231,7 +4304,7 @@ export interface StrategyActivation {
   name: Name6;
   script_id: ScriptId14;
   source_hash: SourceHash6;
-  state: State;
+  state: State1;
   strategy_version_id: StrategyVersionId;
   tf: Timeframe;
   updated_at_ms: UpdatedAtMs;

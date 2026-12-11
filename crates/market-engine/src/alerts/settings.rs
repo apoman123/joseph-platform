@@ -81,6 +81,12 @@ pub struct AlertSettings {
     /// Pause between outbox passes (`JOSEPH_ALERT_INTERVAL_S`, default 2 s,
     /// at least 0.5 s).
     pub interval: Duration,
+    /// Shortest time between two script rounds of one live alert series
+    /// (`JOSEPH_ALERT_LIVE_INTERVAL_S`, default 1 s, at least 0.1 s).
+    pub live_interval: Duration,
+    /// Live alert script runs that may execute at once
+    /// (`JOSEPH_ALERT_LIVE_CONCURRENCY`, default 2, 1 to 32).
+    pub live_concurrency: usize,
     /// Telegram bot token (`JOSEPH_TELEGRAM_BOT_TOKEN`).
     pub telegram_bot_token: Option<String>,
     /// LINE channel token (`JOSEPH_LINE_CHANNEL_TOKEN`).
@@ -108,6 +114,8 @@ impl Default for AlertSettings {
     fn default() -> Self {
         Self {
             interval: Duration::from_secs(2),
+            live_interval: Duration::from_secs(1),
+            live_concurrency: 2,
             telegram_bot_token: None,
             line_channel_token: None,
             webhook_secret: None,
@@ -128,6 +136,8 @@ impl fmt::Debug for AlertSettings {
         formatter
             .debug_struct("AlertSettings")
             .field("interval", &self.interval)
+            .field("live_interval", &self.live_interval)
+            .field("live_concurrency", &self.live_concurrency)
             .field(
                 "telegram_bot_token",
                 &set(self.telegram_bot_token.is_some()),
@@ -274,6 +284,20 @@ impl AlertSettings {
                 .map_err(|_| "JOSEPH_ALERT_INTERVAL_S must be a number".to_owned())?,
             None => 2.0,
         };
+        let live_interval: f64 = match source.get("JOSEPH_ALERT_LIVE_INTERVAL_S") {
+            Some(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| "JOSEPH_ALERT_LIVE_INTERVAL_S must be a number".to_owned())?,
+            None => 1.0,
+        };
+        let live_concurrency: i64 = match source.get("JOSEPH_ALERT_LIVE_CONCURRENCY") {
+            Some(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| "JOSEPH_ALERT_LIVE_CONCURRENCY must be an integer".to_owned())?,
+            None => 2,
+        };
         let phone_id = source.nonempty("JOSEPH_WHATSAPP_PHONE_NUMBER_ID");
         if phone_id
             .as_ref()
@@ -344,6 +368,12 @@ impl AlertSettings {
             } else {
                 2.0
             }),
+            live_interval: Duration::from_secs_f64(if live_interval.is_finite() {
+                live_interval.max(0.1)
+            } else {
+                1.0
+            }),
+            live_concurrency: live_concurrency.clamp(1, 32) as usize,
             telegram_bot_token: source.secret("JOSEPH_TELEGRAM_BOT_TOKEN")?,
             line_channel_token: source.secret("JOSEPH_LINE_CHANNEL_TOKEN")?,
             webhook_secret: source.secret("JOSEPH_WEBHOOK_SECRET")?,

@@ -286,6 +286,9 @@ pub(crate) struct Sec {
     pub gaps: E,
     /// The `lookahead` argument: whether a higher timeframe's bar is read before it closes.
     pub lookahead: E,
+    /// The `currency` argument: the currency prices are converted into
+    /// (`na` keeps the symbol's own).
+    pub currency: E,
     /// Index into the current frame's security states.
     pub site: u16,
     /// Whether it's `request.security_lower_tf`, which gives each intrabar's value.
@@ -771,8 +774,150 @@ struct Flags {
 /// The most copies of functions made for `request.security`.
 const MAX_INSTANCES: usize = 4000;
 
+/// Rewrites every `once [cond]` block in `b` into Pine it already runs:
+///
+/// ```text
+/// var bool once#L#C = false
+/// if not once#L#C
+///     if cond
+///         once#L#C := true
+///         …the block…
+/// ```
+///
+/// The flag is a `var`, so a block that fires on a forming realtime bar is
+/// rolled back with the bar and may fire again on its next tick, as
+/// TradingView documents; once it fires on a closed bar it never runs again.
+/// The condition is not evaluated after that. `#` keeps the flag's name out
+/// of the script's namespace.
+pub(crate) fn desugar(b: &mut ast::Block) {
+    /// Rewrites the `once` blocks inside expression `e`.
+    fn expr(e: &mut Expr) {
+        match &mut e.kind {
+            ExprKind::Call { args, .. } => args.iter_mut().for_each(|a| expr(&mut a.value)),
+            ExprKind::MethodCall { recv, args, .. } => {
+                expr(recv);
+                args.iter_mut().for_each(|a| expr(&mut a.value));
+            }
+            ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) => {
+                expr(a);
+                expr(b);
+            }
+            ExprKind::Dot(a, _) | ExprKind::Unary(_, a) => expr(a),
+            ExprKind::Ternary(a, b, c) => {
+                expr(a);
+                expr(b);
+                expr(c);
+            }
+            ExprKind::If(branches, other) => {
+                for (c, b) in branches {
+                    expr(c);
+                    desugar(b);
+                }
+                if let Some(b) = other {
+                    desugar(b);
+                }
+            }
+            ExprKind::Switch(subject, cases) => {
+                if let Some(x) = subject {
+                    expr(x);
+                }
+                for (c, b) in cases {
+                    if let Some(c) = c {
+                        expr(c);
+                    }
+                    desugar(b);
+                }
+            }
+            ExprKind::Loop(s) => stmt(s),
+            ExprKind::Tuple(xs) => xs.iter_mut().for_each(expr),
+            _ => {}
+        }
+    }
+    /// Rewrites the `once` blocks inside statement `s`.
+    fn stmt(s: &mut Stmt) {
+        match &mut s.kind {
+            StmtKind::Decl { value, .. }
+            | StmtKind::Assign { value, .. }
+            | StmtKind::Expr(value, _) => expr(value),
+            StmtKind::AssignField { obj, value, .. } => {
+                expr(obj);
+                expr(value);
+            }
+            StmtKind::For {
+                from,
+                to,
+                step,
+                body,
+                ..
+            } => {
+                expr(from);
+                expr(to);
+                if let Some(x) = step {
+                    expr(x);
+                }
+                desugar(body);
+            }
+            StmtKind::ForIn { over, body, .. } => {
+                expr(over);
+                desugar(body);
+            }
+            StmtKind::While { cond, body, .. } => {
+                expr(cond);
+                desugar(body);
+            }
+            StmtKind::Func { body, .. } | StmtKind::Once { body, .. } => desugar(body),
+            _ => {}
+        }
+    }
+    let mut out = Vec::with_capacity(b.len());
+    for mut s in std::mem::take(b) {
+        stmt(&mut s);
+        let at = s.span;
+        let export = s.export;
+        let StmtKind::Once { cond, body, line } = s.kind else {
+            out.push(s);
+            continue;
+        };
+        let flag = format!("once#{}#{}", at.line, at.col);
+        let node = |kind: ExprKind| Expr::new(kind, at);
+        let stmt_at = |kind: StmtKind| Stmt {
+            kind,
+            span: at,
+            export,
+        };
+        out.push(stmt_at(StmtKind::Decl {
+            persist: ast::Persist::Var,
+            names: vec![flag.clone()],
+            ty: Some("bool".into()),
+            qual: None,
+            value: node(ExprKind::Bool(false)),
+            line,
+        }));
+        let mut inner = vec![stmt_at(StmtKind::Assign {
+            name: flag.clone(),
+            op: ":=",
+            value: node(ExprKind::Bool(true)),
+            line,
+        })];
+        inner.extend(body);
+        let fire = match cond {
+            Some(c) => vec![stmt_at(StmtKind::Expr(
+                node(ExprKind::If(vec![(c, inner)], None)),
+                line,
+            ))],
+            None => inner,
+        };
+        let not_fired = node(ExprKind::Unary("not", Box::new(node(ExprKind::Name(flag)))));
+        out.push(stmt_at(StmtKind::Expr(
+            node(ExprKind::If(vec![(not_fired, fire)], None)),
+            line,
+        )));
+    }
+    *b = out;
+}
+
 /// The variables some `:=` changes, by declaration (line, name).
-fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
+pub(crate) fn reassigned(b: &ast::Block) -> HashSet<(usize, String)> {
     /// The scopes being walked, innermost last, each mapping a name to its declaration line.
     type Names = Vec<HashMap<String, usize>>;
     /// Declares `n`, declared on `line`, in the innermost scope of `s`.
@@ -1270,6 +1415,7 @@ pub(crate) fn meta(p: &Program, file: &str) -> Meta {
         plots,
         hlines: p.hlines.clone(),
         fills,
+        declaration: crate::study::Declaration::from_props(&p.props),
     }
 }
 
@@ -1474,8 +1620,32 @@ fn has_input_call(e: &Expr) -> bool {
         ExprKind::MethodCall { recv, args, .. } => {
             has_input_call(recv) || args.iter().any(|a| has_input_call(&a.value))
         }
+        ExprKind::If(branches, other) => {
+            branches
+                .iter()
+                .any(|(c, b)| has_input_call(c) || block_has_input_call(b))
+                || other.as_ref().is_some_and(block_has_input_call)
+        }
+        ExprKind::Switch(subject, cases) => {
+            subject.as_deref().is_some_and(has_input_call)
+                || cases
+                    .iter()
+                    .any(|(c, b)| c.as_ref().is_some_and(has_input_call) || block_has_input_call(b))
+        }
+        ExprKind::Tuple(items) => items.iter().any(has_input_call),
         _ => false,
     }
+}
+
+/// Returns whether a statement of `b` calls an `input` function.
+fn block_has_input_call(b: &ast::Block) -> bool {
+    b.iter().any(|s| match &s.kind {
+        StmtKind::Decl { value, .. }
+        | StmtKind::Assign { value, .. }
+        | StmtKind::Expr(value, _) => has_input_call(value),
+        StmtKind::AssignField { obj, value, .. } => has_input_call(obj) || has_input_call(value),
+        _ => false,
+    })
 }
 
 /// Keep established option keys where they represent the value exactly.
@@ -1547,6 +1717,23 @@ pub(crate) fn constant(name: &str) -> Option<V> {
         "strategy.short" => V::str("short"),
         "order.ascending" => V::Int(1),
         "order.descending" => V::Int(-1),
+        // Equal to what `syminfo.session` and `runtime.calculation.mode`
+        // return, so scripts can compare them.
+        "session.regular" => V::str("regular"),
+        "session.extended" => V::str("extended"),
+        "adjustment.none" => V::str("none"),
+        "adjustment.splits" => V::str("splits"),
+        "adjustment.dividends" => V::str("dividends"),
+        "runtime.calculation.mode.chart" => V::str("chart"),
+        "runtime.calculation.mode.alert" => V::str("alert"),
+        // A currency is its code, as `syminfo.currency` gives it.
+        _ if name.starts_with("currency.") => {
+            let code = &name["currency.".len()..];
+            if !natives::CURRENCIES.contains(&code) {
+                return None;
+            }
+            V::str(code)
+        }
         _ => {
             /// The prefixes of the built-in constants whose value is their own name.
             const ENUMS: &[&str] = &[
@@ -1568,7 +1755,6 @@ pub(crate) fn constant(name: &str) -> Option<V> {
                 "text.wrap_",
                 "text.format_",
                 "font.family_",
-                "currency.",
                 "alert.freq_",
                 "strategy.commission.",
                 "strategy.direction.",
@@ -1940,17 +2126,26 @@ impl Cx {
     /// Compiles statement `s` (see [`Cx::stmt`]).
     fn stmt_kind(&mut self, s: &Stmt) -> R<Option<S>> {
         match &s.kind {
+            StmtKind::Once { .. } => {
+                Err(self.err("A once block must be rewritten before compiling."))
+            }
             StmtKind::Decl {
                 persist,
                 names,
                 ty,
-                chart_qualified,
+                qual,
                 value,
                 line,
             } => {
                 self.line = *line;
-                self.decl(*persist, names, ty.as_deref(), value, *chart_qualified)
-                    .map(Some)
+                self.decl(
+                    *persist,
+                    names,
+                    ty.as_deref(),
+                    value,
+                    qual.is_some_and(|q| q.chart_qualified()),
+                )
+                .map(Some)
             }
             StmtKind::Assign {
                 name,
@@ -2168,9 +2363,10 @@ impl Cx {
             return Err(self.err(format!("The library {path} imports itself.")));
         }
         let line = self.line;
-        let ast = crate::lexer::lines(&src)
+        let mut ast = crate::lexer::lines(&src)
             .and_then(|l| crate::parser::Parser::new(l).program())
             .map_err(|e| self.err(format!("In the library \"{name}\": {e}")))?;
+        desugar(&mut ast);
         self.importing.push(key.clone());
         let saved = self.lib_prefix.replace(alias.to_string());
         let saved_mutable = std::mem::replace(&mut self.mutable, Rc::new(reassigned(&ast)));
@@ -2874,17 +3070,11 @@ impl Cx {
 
     /// Compiles the function `name` with `params` and `body` (a `method` when set) and
     /// registers it.
-    fn func(
-        &mut self,
-        name: &str,
-        params: &[(String, Option<Expr>, Option<String>)],
-        body: &ast::Block,
-        method: bool,
-    ) -> R<()> {
+    fn func(&mut self, name: &str, params: &[Param], body: &ast::Block, method: bool) -> R<()> {
         if self.depth() != 0 || self.local > 0 {
             return Err(self.err("Functions can only be declared at the top level of the script."));
         }
-        for (_, d, _) in params {
+        for (_, d, _, _) in params {
             if let Some(e) = d {
                 let e = self.expr(e)?;
                 // Pine allows built-in series (`source = close`) too.
@@ -2941,7 +3131,7 @@ impl Cx {
         self.scopes.push((d, HashMap::new()));
         self.flags.push(Flags::default());
         let local = std::mem::take(&mut self.local);
-        for (k, (p, _, ty)) in params.iter().enumerate() {
+        for (k, (p, _, ty, _)) in params.iter().enumerate() {
             let slot = self.new_slot();
             if let Some(t) = ty {
                 self.slot_types.insert((uid, slot), t.clone());
@@ -3374,11 +3564,6 @@ impl Cx {
             }
             return Err(self.err(format!("Unknown name \"{n}\". Did you mean {full}?")));
         }
-        if self.version < 4
-            && let Some(v) = bare_constant(n)
-        {
-            return Ok(E::K(v));
-        }
         if self.version < 5 && n.starts_with("input.") {
             return Ok(E::K(V::str(n)));
         }
@@ -3575,7 +3760,8 @@ impl Cx {
             && natives::lookup(callee).is_none()
         {
             let var = self.lookup(obj.split('.').next().unwrap_or(obj)).is_some();
-            let built_in = self.methods.contains_key(m)
+            let built_in = (self.methods.contains_key(m)
+                || !natives::NativeMethods::new(m).is_empty())
                 && (Field::by_name(obj).is_some()
                     || natives::lookup(obj).is_some_and(|d| d.var)
                     || constant_in(self.version, obj).is_some());
@@ -3748,6 +3934,19 @@ impl Cx {
             .collect::<R<_>>()?;
         // Drawings tell a colour left out (the default) from an explicit
         // `na` (none): the left-out ones as a mask after the arguments.
+        // `time(…, bars_back)` reads that many chart bars back (the third
+        // argument is `bars_back` when it is a number).
+        if matches!(def.name, "time" | "time_close") {
+            for e in &out[2..4] {
+                match e {
+                    E::K(V::Int(n)) => {
+                        self.need_bar_hist((*n).clamp(0, MAX_BARS_BACK as i64) as usize)
+                    }
+                    E::K(_) => {}
+                    _ => self.need_bar_hist(self.dyn_hist),
+                }
+            }
+        }
         if natives::OMITTED_MASK.contains(&def.name) {
             let mask = given
                 .iter()
@@ -4047,6 +4246,10 @@ impl Cx {
             Some(g) => self.expr(g)?,
             None => E::K(V::Bool(false)),
         };
+        let currency = match b[if lower { 4 } else { 6 }] {
+            Some(c) => self.expr(c)?,
+            None => E::K(V::Na),
+        };
         if !matches!(&lookahead, E::K(V::Bool(false) | V::Na))
             && !matches!(&lookahead, E::K(V::Str(s)) if s.ends_with("_off"))
         {
@@ -4109,6 +4312,7 @@ impl Cx {
             body,
             gaps,
             lookahead,
+            currency,
             site,
             lower,
         })))
@@ -4120,12 +4324,13 @@ impl Cx {
         let symbol = match symbol {
             None => self.env.tickerid.clone(),
             Some(E::K(V::Str(s))) => {
-                let s = s.trim();
-                let s = s.strip_prefix(natives::HEIKIN_ASHI).unwrap_or(s);
-                if s.is_empty() {
+                // The series the host serves: without the chart type and
+                // currency the engine applies itself.
+                let id = crate::host::TickerId::parse(s);
+                if id.symbol.is_empty() {
                     self.env.tickerid.clone()
                 } else {
-                    s.to_string()
+                    id.data_symbol()
                 }
             }
             Some(_) => return,
@@ -4892,6 +5097,10 @@ impl Cx {
             }
         }
         let b = bind(callee, params, &named, self.line)?;
+        let has_title = params
+            .iter()
+            .position(|p| *p == "title")
+            .is_some_and(|k| b[k].is_some());
         for (k, p) in params.iter().enumerate() {
             let Some(e) = b[k] else { continue };
             let e = self.expr(e)?;
@@ -4908,7 +5117,9 @@ impl Cx {
                 "precision" => precision = Some(self.node(ExprKind::Int(v.i().unwrap_or(2)))),
                 "max_lines_count" => self.limits[1] = v.i_or(50).clamp(1, 500) as usize,
                 "max_bars_back" => {
-                    self.dyn_hist = v.i_or(1).clamp(1, MAX_BARS_BACK as i64) as usize
+                    self.dyn_hist = v.i_or(1).clamp(1, MAX_BARS_BACK as i64) as usize;
+                    self.props
+                        .insert(p.to_string(), serde_json::json!(self.dyn_hist));
                 }
                 "max_labels_count" => self.limits[0] = v.i_or(50).clamp(1, 500) as usize,
                 "max_boxes_count" => self.limits[2] = v.i_or(50).clamp(1, 500) as usize,
@@ -4951,7 +5162,8 @@ impl Cx {
                 };
             }
         }
-        if self.title.is_empty() {
+        // `indicator("")` is valid Pine; only a missing title is an error.
+        if self.title.is_empty() && !has_title {
             return Err(self.err(format!(
                 "{callee}() needs a title, e.g. {callee}(\"My script\")."
             )));
@@ -6073,5 +6285,25 @@ mod tests {
         assert!(matches!(constant("plot.style_line"), Some(V::Str(_))));
         assert!(matches!(constant("dayofweek.monday"), Some(V::Int(2))));
         assert!(constant("foo.bar").is_none());
+    }
+
+    /// Checks that currencies are their codes, unknown ones aren't
+    /// constants, and the session, adjustment and calculation-mode
+    /// constants equal what the matching variables return.
+    #[test]
+    fn wave2_constants() {
+        assert!(matches!(constant("currency.EUR"), Some(V::Str(s)) if &*s == "EUR"));
+        assert!(matches!(constant("currency.NONE"), Some(V::Str(s)) if &*s == "NONE"));
+        assert!(constant("currency.XYZ").is_none());
+        assert!(matches!(constant("session.extended"), Some(V::Str(s)) if &*s == "extended"));
+        assert!(matches!(constant("adjustment.splits"), Some(V::Str(s)) if &*s == "splits"));
+        assert!(matches!(
+            constant("runtime.calculation.mode.alert"),
+            Some(V::Str(s)) if &*s == "alert"
+        ));
+        assert!(matches!(
+            constant("display.pine_screener"),
+            Some(V::Display(d)) if d == Display::PINE_SCREENER
+        ));
     }
 }

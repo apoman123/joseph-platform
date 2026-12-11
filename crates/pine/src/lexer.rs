@@ -65,6 +65,32 @@ fn lex_line(s: &str, line: usize) -> Result<Vec<(Tok, Span)>, Error> {
         }
         let at = Span::new(line as u32, i as u32 + 1);
         let err = |msg: String| Error::at_col(line, i + 1, msg);
+        // A multiline string: """…""" or '''…''', line breaks included.
+        if (ch == '"' || ch == '\'') && c.get(i + 1) == Some(&ch) && c.get(i + 2) == Some(&ch) {
+            let mut j = i + 3;
+            let mut text = String::new();
+            while j < c.len()
+                && !(c[j] == ch && c.get(j + 1) == Some(&ch) && c.get(j + 2) == Some(&ch))
+            {
+                if c[j] == '\\' && j + 1 < c.len() {
+                    j += 1;
+                    text.push(match c[j] {
+                        'n' => '\n',
+                        't' => '\t',
+                        x => x,
+                    });
+                } else {
+                    text.push(c[j]);
+                }
+                j += 1;
+            }
+            if j >= c.len() {
+                return Err(err("This string isn't closed.".into()));
+            }
+            out.push((Tok::Str(text), at));
+            i = j + 3;
+            continue;
+        }
         if ch == '"' || ch == '\'' {
             let mut j = i + 1;
             let mut text = String::new();
@@ -213,23 +239,51 @@ fn depth(toks: &[Tok]) -> i32 {
         .sum()
 }
 
-/// Whether `s` ends inside a string literal (outside comments).
-fn ends_in_string(s: &str) -> bool {
-    let mut quote = None;
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
+/// Where `s` ends relative to string literals (outside comments).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ending {
+    /// Outside any string.
+    Code,
+    /// Inside a one-line string (v6 lets it wrap onto indented lines).
+    InString,
+    /// Inside a multiline (triple-quoted) string.
+    InMultiline,
+}
+
+/// Returns where `s` ends: in code, a string or a multiline string.
+fn ending(s: &str) -> Ending {
+    let c: Vec<char> = s.chars().collect();
+    let triple = |k: usize, q: char| {
+        c.get(k) == Some(&q) && c.get(k + 1) == Some(&q) && c.get(k + 2) == Some(&q)
+    };
+    // (quote, triple) while inside a string.
+    let mut quote: Option<(char, bool)> = None;
+    let mut k = 0;
+    while k < c.len() {
+        let ch = c[k];
         match quote {
-            Some(_) if c == '\\' => {
-                it.next();
+            Some(_) if ch == '\\' => k += 1,
+            Some((q, true)) if triple(k, q) => {
+                quote = None;
+                k += 2;
             }
-            Some(q) if c == q => quote = None,
+            Some((q, false)) if ch == q => quote = None,
             Some(_) => {}
-            None if c == '"' || c == '\'' => quote = Some(c),
-            None if c == '/' && it.peek() == Some(&'/') => return false,
+            None if (ch == '"' || ch == '\'') && triple(k, ch) => {
+                quote = Some((ch, true));
+                k += 2;
+            }
+            None if ch == '"' || ch == '\'' => quote = Some((ch, false)),
+            None if ch == '/' && c.get(k + 1) == Some(&'/') => return Ending::Code,
             None => {}
         }
+        k += 1;
     }
-    quote.is_some()
+    match quote {
+        None => Ending::Code,
+        Some((_, false)) => Ending::InString,
+        Some((_, true)) => Ending::InMultiline,
+    }
 }
 
 /// Splits source into logical lines.
@@ -242,12 +296,24 @@ pub fn lines(src: &str) -> Result<Vec<Line>, Error> {
         // A string wrapped onto indented lines (v6): the line break and the
         // next line's indentation aren't part of it.
         let mut raw = std::borrow::Cow::Borrowed(raw);
-        while ends_in_string(&raw) {
-            match phys.next() {
-                Some((_, next)) if next.starts_with([' ', '\t']) => {
-                    raw.to_mut().push_str(next.trim_start())
-                }
-                _ => return Err(Error::at(line_no, "This string isn't closed.")),
+        loop {
+            match ending(&raw) {
+                Ending::Code => break,
+                // A multiline string keeps its line breaks and indentation.
+                Ending::InMultiline => match phys.next() {
+                    Some((_, next)) => {
+                        let r = raw.to_mut();
+                        r.push('\n');
+                        r.push_str(next);
+                    }
+                    None => return Err(Error::at(line_no, "This string isn't closed.")),
+                },
+                Ending::InString => match phys.next() {
+                    Some((_, next)) if next.starts_with([' ', '\t']) => {
+                        raw.to_mut().push_str(next.trim_start())
+                    }
+                    _ => return Err(Error::at(line_no, "This string isn't closed.")),
+                },
             }
         }
         let expanded = raw.replace('\t', "    ");
@@ -306,6 +372,27 @@ mod tests {
         let ls = lines("s = \"a long\n  text\" // c\nx = 1").unwrap();
         assert_eq!(ls[0].toks[2], Tok::Str("a longtext".into()));
         assert_eq!(ls[1].line, 3);
+    }
+
+    /// Checks multiline strings keep their line breaks and indentation.
+    #[test]
+    fn multiline_strings() {
+        let ls = lines(
+            "s = \"\"\"First // not a comment\n    Second\nThird\"\"\" + \'\'\'x\'\'\' // c\ny = 1",
+        )
+        .unwrap();
+        assert_eq!(ls.len(), 2);
+        assert_eq!(
+            ls[0].toks[2],
+            Tok::Str("First // not a comment\n    Second\nThird".into())
+        );
+        assert_eq!(ls[0].toks[4], Tok::Str("x".into()));
+        assert_eq!(ls[1].line, 4);
+        assert!(lines("s = \"\"\"open\nstill open").is_err());
+        assert_eq!(
+            lines("s = \"\"\"\"\"\"").unwrap()[0].toks[2],
+            Tok::Str(String::new())
+        );
     }
 
     /// Checks that tokens keep their line and column, also when wrapped.

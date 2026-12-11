@@ -15,8 +15,10 @@
 pub mod channels;
 pub mod email;
 pub mod jobs;
+pub mod live;
 pub mod model;
 pub mod settings;
+pub mod triggers;
 pub mod webpush;
 
 use crate::api::{V1, auth::Principal, error::V1Error};
@@ -146,6 +148,8 @@ pub struct AlertsHost {
     pub senders: Senders,
     /// HTTP client of the HTTP senders; it follows no redirects.
     http: reqwest::Client,
+    /// Wakes the live alert engine after a local save or delete of a job.
+    pub live_wake: tokio::sync::Notify,
 }
 
 impl AlertsHost {
@@ -179,6 +183,7 @@ impl AlertsHost {
             store,
             senders,
             http,
+            live_wake: tokio::sync::Notify::new(),
         }))
     }
 
@@ -525,7 +530,7 @@ pub async fn deliver_once(v1: &V1) -> DeliveryStats {
 }
 
 /// Starts the outbox delivery loop and, with the scripts API, the alert
-/// job loop of `v1`.
+/// job loop and the live alert engine of `v1`.
 pub fn spawn_background(v1: &Arc<V1>) {
     let Some(interval) = v1.alerts.as_ref().map(|host| host.settings.interval) else {
         return;
@@ -538,4 +543,5 @@ pub fn spawn_background(v1: &Arc<V1>) {
         }
     });
     jobs::spawn_loop(v1.clone());
+    live::LiveAlerts::spawn(v1);
 }

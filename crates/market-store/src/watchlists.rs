@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 //! Saved watchlists of each tenant's users, the `watchlists` table that
 //! the Python Market service's `joseph/watchlists/service.py` also reads
-//! and writes (Market migration 2).
+//! and writes (Market migration 3).
 //!
 //! A row keeps one contract `Watchlist` as JSON with its `revision`.
 //! Writes are compare-and-swap on the revision read, so two writers never
