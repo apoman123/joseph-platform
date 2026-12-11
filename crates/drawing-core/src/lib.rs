@@ -22,7 +22,7 @@
 //!   [`Command`]s and undo/redo, serialized as the contract's versioned
 //!   `DrawingCollection`; drawings are schema 2, whose [`Intervals`] limit
 //!   the chart intervals a drawing shows on ([`Document::set_timeframe`]).
-//! - [`migration`] and [`import`]: every stored Joseph tool id (37
+//! - [`migration`] and [`import`]: every stored Joseph tool id (52
 //!   first-party, 86 `reference.*`) mapped to a Rust tool or kept as an
 //!   [`OpaqueObject`] with a [`Compat`] status, and workspace import/export
 //!   that writes unchanged objects back byte for byte.

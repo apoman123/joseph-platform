@@ -254,7 +254,14 @@ fn first_party_tools_map_to_rust_tools() {
         match (object, row.tool()) {
             (Object::Drawing(d), Some(tool)) => {
                 assert_eq!(d.tool, tool);
-                assert_eq!(Some(tool_id), tool.stored_tool_id());
+                // Variant ids (the Schiff pitchforks, the info line) are
+                // aliases of their tool; every other id is its own.
+                assert_eq!(
+                    Some(tool_id) == tool.stored_tool_id(),
+                    row.compat() == Compat::Native,
+                    "{tool_id}"
+                );
+                assert_eq!(d.compat(), row.compat(), "{tool_id}");
             }
             (Object::Opaque(o), None) => assert_eq!(o.status, Compat::NoEquivalent),
             (object, tool) => panic!("{tool_id}: {:?} vs {tool:?}", object.compat()),

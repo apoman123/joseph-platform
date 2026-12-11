@@ -13,6 +13,11 @@
       "creation": "clicks"
     },
     {
+      "tool_id": "anchored-volume-profile",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
       "tool_id": "anchored-vwap",
       "anchor_count": 1,
       "creation": "clicks"
@@ -28,9 +33,24 @@
       "creation": "clicks"
     },
     {
+      "tool_id": "arrow-mark-down",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "arrow-mark-up",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
       "tool_id": "brush",
       "anchor_count": 2,
       "creation": "freehand"
+    },
+    {
+      "tool_id": "callout",
+      "anchor_count": 2,
+      "creation": "clicks"
     },
     {
       "tool_id": "circle",
@@ -38,8 +58,23 @@
       "creation": "clicks"
     },
     {
+      "tool_id": "cross-line",
+      "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
       "tool_id": "curve",
       "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "date-price-range",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "date-range",
+      "anchor_count": 2,
       "creation": "clicks"
     },
     {
@@ -49,6 +84,11 @@
     },
     {
       "tool_id": "elliott-impulse",
+      "anchor_count": 6,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "elliott-triangle",
       "anchor_count": 6,
       "creation": "clicks"
     },
@@ -83,6 +123,16 @@
       "creation": "clicks"
     },
     {
+      "tool_id": "fixed-range-volume-profile",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "flat-top-bottom",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
       "tool_id": "gann-box",
       "anchor_count": 2,
       "creation": "clicks"
@@ -98,6 +148,11 @@
       "creation": "clicks"
     },
     {
+      "tool_id": "highlighter",
+      "anchor_count": 2,
+      "creation": "freehand"
+    },
+    {
       "tool_id": "horizontal-line",
       "anchor_count": 1,
       "creation": "clicks"
@@ -108,8 +163,18 @@
       "creation": "clicks"
     },
     {
+      "tool_id": "info-line",
+      "anchor_count": 2,
+      "creation": "clicks"
+    },
+    {
       "tool_id": "long-position",
       "anchor_count": 1,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "modified-schiff-pitchfork",
+      "anchor_count": 3,
       "creation": "clicks"
     },
     {
@@ -126,6 +191,11 @@
       "tool_id": "polyline",
       "anchor_count": 2,
       "creation": "multi-click"
+    },
+    {
+      "tool_id": "price-label",
+      "anchor_count": 1,
+      "creation": "clicks"
     },
     {
       "tool_id": "price-range",
@@ -149,6 +219,11 @@
     },
     {
       "tool_id": "rotated-rectangle",
+      "anchor_count": 3,
+      "creation": "clicks"
+    },
+    {
+      "tool_id": "schiff-pitchfork",
       "anchor_count": 3,
       "creation": "clicks"
     },

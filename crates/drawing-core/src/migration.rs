@@ -3,11 +3,11 @@
 //!
 //! The Terminal stores drawings under two families of tool ids:
 //!
-//! - its 37 first-party tools (`trendline`, `fib-retracement`, ...), and
+//! - its 52 first-party tools (`trendline`, `fib-retracement`, ...), and
 //! - the 86 `reference.<kind>` tools bridged from the `lightweight-charts-drawing`
 //!   package (`drawing-tools/src/reference/index.ts`).
 //!
-//! Every one of these 123 ids has a row. A row maps the id to a Rust
+//! Every one of these 138 ids has a row. A row maps the id to a Rust
 //! [`Tool`] when the stored anchors mean the same points and the Rust tool's
 //! geometry, handles and hit-testing are equivalent; the id is then either
 //! the tool's own stored id ([`Compat::Native`]) or a stable alias
@@ -106,6 +106,15 @@ const fn fp(tool_id: &'static str, tool: Tool) -> Row {
     }
 }
 
+/// Builds a first-party row mapped to `tool` with `variant`.
+const fn fp_as(tool_id: &'static str, tool: Tool, variant: Variant) -> Row {
+    Row {
+        tool_id,
+        family: Family::FirstParty,
+        mapping: Mapping::Tool { tool, variant },
+    }
+}
+
 /// Builds a first-party row without an equivalent.
 const fn fp_none(tool_id: &'static str, reason: &'static str) -> Row {
     Row {
@@ -157,40 +166,63 @@ const ELLIOTT: &str = "Elliott wave other than the impulse";
 /// Reason shared by annotation widgets with no Rust tool.
 const NOTE: &str = "annotation widget with no Rust equivalent";
 
-/// Every stored tool id the Terminal writes: 37 first-party, then the 86
-/// reference kinds in the package's catalog order.
-pub const TABLE: [Row; 123] = {
+/// Every stored tool id the Terminal writes: 52 first-party, then the 86
+/// reference kinds in the package's catalog order. The 15 reference kinds
+/// that first-party tools replaced (cross line, flat top/bottom, the Schiff
+/// pitchforks, info line, Elliott triangle, volume profiles, date ranges,
+/// highlighter, callout, price label and arrow marks) are aliases of the
+/// same Rust tools as their first-party ids.
+pub const TABLE: [Row; 138] = {
     use Tool::*;
     [
         fp("abcd-pattern", Abcd),
+        fp("anchored-volume-profile", AnchoredVolumeProfile),
         fp("anchored-vwap", AnchoredVwap),
         fp_none("arc", NO_TOOL),
         fp("arrow", Arrow),
+        fp("arrow-mark-down", ArrowDown),
+        fp("arrow-mark-up", ArrowUp),
         fp("brush", Brush),
+        fp("callout", Callout),
         fp_none("circle", NO_TOOL),
+        fp("cross-line", CrossLine),
         fp_none("curve", NO_TOOL),
+        fp("date-price-range", DatePriceRange),
+        fp("date-range", DateRange),
         fp_none("elliott-correction", ELLIOTT),
         fp("elliott-impulse", ElliottImpulse),
+        fp_none("elliott-triangle", ELLIOTT),
         fp("ellipse", Ellipse),
         fp("extended-line", ExtendedLine),
         fp_none("fib-circles", FIB_VARIANT),
         fp("fib-extension", FibExtension),
         fp("fib-retracement", FibRetracement),
         fp("fib-time-zones", FibTimeZone),
+        fp("fixed-range-volume-profile", FixedRangeVolumeProfile),
+        fp("flat-top-bottom", FlatTopBottom),
         fp_none("gann-box", GANN),
         fp_none("gann-fan", GANN),
         fp("head-and-shoulders", HeadShoulders),
+        fp("highlighter", Highlighter),
         fp("horizontal-line", HorizontalLine),
         fp("horizontal-ray", HorizontalRay),
+        fp_as("info-line", TrendLine, Variant::Stats),
         fp("long-position", LongPosition),
+        fp_as(
+            "modified-schiff-pitchfork",
+            Pitchfork,
+            Variant::Fork(Fork::ModifiedSchiff),
+        ),
         fp("parallel-channel", ParallelChannel),
         fp("pitchfork", Pitchfork),
         fp("polyline", Path),
+        fp("price-label", PriceLabel),
         fp("price-range", PriceRange),
         fp("ray", Ray),
         fp("rectangle", Rectangle),
         fp("regression-channel", RegressionTrend),
         fp_none("rotated-rectangle", NO_TOOL),
+        fp_as("schiff-pitchfork", Pitchfork, Variant::Fork(Fork::Schiff)),
         fp("short-position", ShortPosition),
         fp("text", Text),
         fp("trendline", TrendLine),
@@ -377,6 +409,16 @@ mod tests {
                 tool: Tool::Pitchfork,
                 variant: Variant::Fork(Fork::Schiff)
             }
+        );
+        assert_eq!(lookup("schiff-pitchfork").unwrap().mapping, schiff.mapping);
+        assert_eq!(lookup("cross-line").unwrap().compat(), Compat::Native);
+        assert_eq!(
+            lookup("reference.cross-line").unwrap().compat(),
+            Compat::Alias
+        );
+        assert_eq!(
+            lookup("elliott-triangle").unwrap().compat(),
+            Compat::NoEquivalent
         );
         assert_eq!(
             lookup("reference.table").unwrap().compat(),
