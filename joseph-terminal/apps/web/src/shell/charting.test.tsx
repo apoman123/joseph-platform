@@ -463,11 +463,17 @@ describe('drawing editing UI', () => {
 
   it('shows tool shortcuts from the keymap like the top bar', () => {
     const labels = commandShortcutLabels({}, false);
-    expect(labels.get('drawing.tool.trendline')).toBe('Alt+T');
-    expect(labels.get('drawing.tool.rectangle')).toBe('Alt+Shift+R');
+    // Shortcuts arm the tools the toolbar shows.
+    expect(labels.get('drawing.tool.reference.trend-line')).toBe('Alt+T');
+    expect(labels.get('drawing.tool.reference.rectangle')).toBe('Alt+Shift+R');
+    expect(labels.get('drawing.tool.trendline')).toBeUndefined();
     expect(
-      withShortcut('Trendline', labels.get('drawing.tool.trendline'))
-    ).toBe('Trendline (Alt+T)');
+      withShortcut(
+        'Trend line',
+        labels.get('drawing.tool.reference.trend-line')
+      )
+    ).toBe('Trend line (Alt+T)');
+    expect(labels.get('drawing.tool.eraser')).toBe('Alt+Shift+E');
     expect(withShortcut('Curve', labels.get('drawing.tool.curve'))).toBe(
       'Curve'
     );

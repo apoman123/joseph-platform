@@ -1602,6 +1602,36 @@ export class LwcChartPort implements ChartPort {
   }
 
   /**
+   * Moves the visible logical range by whole bars.
+   * @param bars Bars to move; positive shows later bars.
+   */
+  scrollByBars(bars: number): void {
+    const scale = this.chart?.timeScale();
+    const range = scale?.getVisibleLogicalRange();
+    if (!scale || !range || !Number.isFinite(bars) || bars === 0) return;
+    scale.setVisibleLogicalRange({
+      from: range.from + bars,
+      to: range.to + bars,
+    });
+  }
+
+  /**
+   * Returns whether the right price axis scales itself.
+   * @return True while automatic scaling is on (also before mount).
+   */
+  autoScale(): boolean {
+    return this.chart?.priceScale('right').options().autoScale ?? true;
+  }
+
+  /**
+   * Turns automatic scaling of the right price axis on or off.
+   * @param enabled Whether the axis fits the visible bars.
+   */
+  setAutoScale(enabled: boolean): void {
+    this.chart?.priceScale('right').applyOptions({autoScale: enabled});
+  }
+
+  /**
    * Enables or disables pan/zoom.
    * @param enabled Whether interaction is enabled.
    */

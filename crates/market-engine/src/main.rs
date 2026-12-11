@@ -274,6 +274,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             ))
         }),
         stream_origins: cors_origins.clone(),
+        workspaces: store
+            .clone()
+            .map(|store| store as Arc<dyn joseph_market_store::WorkspaceStore>),
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone()).with_bases(bases);

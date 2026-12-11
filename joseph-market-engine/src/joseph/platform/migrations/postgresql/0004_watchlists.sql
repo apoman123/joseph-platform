@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Market database, version 3: named watchlists per tenant and user
+-- Market database, version 4: named watchlists per tenant and user
 -- (/v1/watchlists). body_json holds the contract Watchlist; revision grows
 -- by one on every change and guards concurrent writers.
 CREATE TABLE watchlists (

@@ -250,8 +250,8 @@ mod tests {
     /// and that migrating twice applies every migration once.
     #[tokio::test]
     async fn migrates_an_in_memory_database_twice() {
-        let latest = migrations::CATALOG.latest();
         let store = SqlStore::connect("sqlite://").await.unwrap();
+        let latest = crate::MIGRATIONS.latest();
         let first = store.migrate().await.unwrap();
         assert_eq!((first.from, first.to, first.stamped), (0, latest, false));
         let second = store.migrate().await.unwrap();
@@ -283,6 +283,7 @@ mod tests {
                 "sparse_bar_coverage",
                 "sparse_bars",
                 "strategy_activations",
+                "terminal_workspace_sets",
                 "trade_coverage",
                 "trade_minutes",
                 "trade_seconds",

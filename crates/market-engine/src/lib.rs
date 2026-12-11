@@ -212,6 +212,7 @@ pub fn app_with(
         .route("/v1/stream/market", get(api::stream::upgrade))
         .merge(api::alerts::routes())
         .merge(api::watchlists::routes())
+        .merge(api::workspaces::routes())
         .fallback(api::error::not_found)
         .method_not_allowed_fallback(api::error::method_not_allowed)
         .route_layer(axum::middleware::from_fn_with_state(

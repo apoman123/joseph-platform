@@ -180,9 +180,23 @@ export const ALERTS_FEATURE: WebFeature = {
      * @return Element.
      */
     function ManagerSlot(props: WebSlotProps) {
-      return createElement(AlertManager, {ctx: props.ctx});
+      return createElement(AlertManager, {ctx: props.ctx, createRequest});
     }
+    // Alt+A (the keymap's Create alert): show the alert manager and open a
+    // new alert's dialog for the active chart.
+    const createRequest = createStore(false);
     disposers.push(
+      ctx.commands.register({
+        id: 'alert.create',
+        title: 'Create alert',
+        run: async () => {
+          createRequest.set(true);
+          await ctx.commands.execute('shell.showPanel', {
+            slot: 'bottom-panel',
+            id: 'alerts.manager',
+          });
+        },
+      }),
       ctx.slots.contribute('bottom-panel', {
         id: 'alerts',
         title: 'Alerts',

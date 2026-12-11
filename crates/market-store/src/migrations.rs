@@ -36,12 +36,22 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 3,
-        name: "watchlists",
+        name: "terminal_workspaces",
         sqlite: include_str!(
-            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0003_watchlists.sql"
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0003_terminal_workspaces.sql"
         ),
         postgres: include_str!(
-            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0003_watchlists.sql"
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0003_terminal_workspaces.sql"
+        ),
+    },
+    Migration {
+        version: 4,
+        name: "watchlists",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0004_watchlists.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0004_watchlists.sql"
         ),
     },
 ];

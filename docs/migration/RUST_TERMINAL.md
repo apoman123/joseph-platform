@@ -98,7 +98,9 @@ focused element:
 
 On the chart, typing opens symbol search, digits open the interval prompt,
 `/` opens indicators, the arrows pan, Esc cancels and Delete removes the
-selection. All 73 actions resolve to a command. The ones without a feature
+selection. All 76 actions resolve to a command (the three 0.3.16 tools,
+XABCD and the Elliott correction and triangle, show "not in this build
+yet" here; the Web Terminal draws them). The ones without a feature
 here (alerts, snapshots, full screen, scales, layouts, chart moves) show
 "not in this build yet". Ctrl+T, Ctrl+W, Ctrl+Tab and Ctrl+Shift+T use the
 contract's Web alternatives, such as Ctrl+Alt+N for a new workspace.

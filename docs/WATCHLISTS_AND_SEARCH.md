@@ -71,7 +71,7 @@ its instruments to a screen or a backtest.
 
 ### Storage
 
-The `watchlists` table (Market migration 3, `0003_watchlists.sql`) keeps
+The `watchlists` table (Market migration 4, `0004_watchlists.sql`) keeps
 one row per list: `tenant_id`, `user_id`, `watchlist_id`, `revision`,
 `created_at_ms`, `updated_at_ms` and `body_json`, the contract `Watchlist`
 as compact JSON. A write succeeds only on the revision it read, so two

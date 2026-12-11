@@ -3,9 +3,10 @@
 //!
 //! The 40 tools are those of `joseph-terminal-keymap`'s `DrawingTool`, in
 //! the same (toolbar) order and with the same stable action IDs
-//! (`drawing.tool.<slug>`); a test checks both lists stay equal. 37 of them
-//! create drawings; the eraser, the quick measure and the zoom box are
-//! pointer modes that create none.
+//! (`drawing.tool.<slug>`), less the keymap's XABCD, Elliott correction and
+//! Elliott triangle, whose drawings this crate keeps opaque; a test checks
+//! both lists stay in step. 37 of them create drawings; the eraser, the
+//! quick measure and the zoom box are pointer modes that create none.
 //!
 //! Each drawing tool also has a *stored tool id*: the `tool_id` its
 //! documents are written with. It is the id the Terminal already renders

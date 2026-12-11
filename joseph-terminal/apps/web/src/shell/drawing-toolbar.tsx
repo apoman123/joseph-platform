@@ -11,12 +11,21 @@
  * state through `aria-pressed`. Pressing a group icon with several tools
  * (`aria-haspopup="menu"`, `aria-expanded`) opens a `role="menu"` of
  * `menuitemradio` entries; Escape or a press outside closes it. Tooltips
- * name a tool's shortcut from the keymap when it has one.
+ * name a tool's shortcut from the keymap when it has one. The eraser,
+ * measure and zoom buttons arm the pointer modes of the same names; a
+ * second press returns to the pointer.
  */
 
 'use client';
-import type {ToolGroup, ToolPlugin} from '@joseph/drawing-core';
 import {
+  ERASER_MODE,
+  MEASURE_MODE,
+  ZOOM_MODE,
+  type ToolGroup,
+  type ToolPlugin,
+} from '@joseph/drawing-core';
+import {
+  Eraser,
   Eye,
   EyeOff,
   Lock,
@@ -25,8 +34,11 @@ import {
   MousePointer2,
   LayoutGrid,
   Redo2,
+  Ruler,
   Undo2,
   Star,
+  ZoomIn,
+  type LucideIcon,
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import {Icon} from './icons';
@@ -60,6 +72,15 @@ const GROUP_NAMES: Readonly<Record<ToolGroup, string>> = {
   measure: 'Measure',
   studies: 'Engine studies',
   annotation: 'Annotations',
+};
+
+/** Pointer mode buttons: mode, label and icon. */
+const POINTER_MODE_BUTTONS: Readonly<
+  Record<string, {label: string; icon: LucideIcon}>
+> = {
+  [ERASER_MODE]: {label: 'Eraser', icon: Eraser},
+  [MEASURE_MODE]: {label: 'Measure', icon: Ruler},
+  [ZOOM_MODE]: {label: 'Zoom in', icon: ZoomIn},
 };
 
 /** Storage key of the last tool picked per group (JSON object). */
@@ -306,6 +327,30 @@ export function DrawingToolbar(): ReactElement {
     runtime.storage.setItem(GROUP_STORAGE_KEY, JSON.stringify(next));
     run(`drawing.tool.${tool.manifest.id}`);
   };
+  /**
+   * Renders the button of a pointer mode.
+   * @param mode Pointer mode id.
+   * @return Button.
+   */
+  const modeButton = (mode: string) => {
+    const {label, icon: ModeIcon} = POINTER_MODE_BUTTONS[mode] ?? {
+      label: mode,
+      icon: Ruler,
+    };
+    return (
+      <button
+        type="button"
+        className="drawbar__btn"
+        aria-label={label}
+        title={withShortcut(label, shortcut(`drawing.tool.${mode}`))}
+        aria-pressed={activeTool === mode}
+        data-testid={`tool-${mode}`}
+        onClick={() => void run(`drawing.tool.${mode}`)}
+      >
+        <ModeIcon size={18} aria-hidden="true" />
+      </button>
+    );
+  };
   if (
     workspace.charts.find(chart => chart.chart_id === selection.chartId)
       ?.view_type === 'heatmap'
@@ -330,6 +375,7 @@ export function DrawingToolbar(): ReactElement {
       >
         <MousePointer2 size={18} aria-hidden="true" />
       </button>
+      {modeButton(ERASER_MODE)}
       {groupTools(tools)
         .sort(
           (a, b) =>
@@ -397,6 +443,9 @@ export function DrawingToolbar(): ReactElement {
             </div>
           );
         })}
+      <span className="drawbar__sep" aria-hidden="true" />
+      {modeButton(MEASURE_MODE)}
+      {modeButton(ZOOM_MODE)}
       <span className="drawbar__sep" aria-hidden="true" />
       <button
         type="button"
