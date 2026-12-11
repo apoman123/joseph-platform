@@ -81,11 +81,13 @@ export function ScriptTooltip({
   } | null>(null);
   useEffect(() => {
     if (!port) return;
-    return port.on('crosshairMove', point => {
-      const text = point ? hitAt(scriptHits(port), point.x, point.y) : null;
+    // Pointer moves, not crosshair moves: tables sit in the empty space
+    // right of the last bar, where the crosshair has no time.
+    const offMove = port.on('pointerMove', point => {
+      const text = hitAt(scriptHits(port), point.x, point.y);
       const element = host.current;
       setTip(
-        point && text && element
+        text && element
           ? {
               left: element.offsetLeft + point.x + 14,
               top: element.offsetTop + point.y + 14,
@@ -94,6 +96,13 @@ export function ScriptTooltip({
           : null
       );
     });
+    const offLeave = port.on('crosshairMove', point => {
+      if (!point) setTip(null);
+    });
+    return () => {
+      offMove();
+      offLeave();
+    };
   }, [port, host]);
   if (!tip) return null;
   return (

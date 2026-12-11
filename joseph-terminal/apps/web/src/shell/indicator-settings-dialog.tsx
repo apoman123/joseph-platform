@@ -667,8 +667,9 @@ function SettingsForm({
                               const chosen = PLOT_TYPES.find(
                                 item => item === event.target.value
                               );
-                              if (chosen)
+                              if (chosen) {
                                 setPlot(plot.name, {plot_type: chosen});
+                              }
                             }}
                           >
                             {PLOT_TYPES.map(item => (

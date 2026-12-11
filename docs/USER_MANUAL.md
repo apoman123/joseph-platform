@@ -165,6 +165,23 @@ DEMO mode, which has no engine, offers the nine indicators below.
 | Volume Delta | The [*Delta %* pane](#delta) |
 | Pivot points | Floor pivots P, R1–R3 and S1–S3 of the previous day, week or month (*auto* picks the next period above the chart), drawn as labelled dashed lines for each period; the first touch of a level raises an alert on that bar |
 
+DEMO also lists two **Pine samples** (category *Pine samples*): *Pine MA Ribbon* (two EMAs with a two-colour ribbon fill, a stepped trend line, cross shapes, a red background in down trends, a label, a line, a box and a table on the price pane) and *Pine Oscillator* (RSI with columns, dashed levels and a level fill in its own pane, and overbought marks on the price pane). DEMO computes their outputs in the browser to show how Pine scripts look on the chart; with a market engine you run your own Pine scripts (see [Pine scripts](scripting/PINE_SCRIPTS.md)).
+
+### Pine studies on the chart
+
+A Pine study draws as it does on TradingView:
+
+- **Plots** in every style: line (bridging `na` gaps), line with breaks, step line (with diamonds at changes, or with breaks), histogram and columns from their base, area (with or without breaks), circles and cross (optionally joined). Each bar keeps the colour the script gave it; an `na` colour leaves that bar out. `offset` shifts a plot, `show_last` keeps only the newest bars, `trackprice` draws a dotted line at the last value, and a plot's `display` decides whether it is drawn, shown in the legend, in the data window and on the price scale.
+- **Fills** between plots or levels, with per-bar colours and gradients; **levels** (`hline`) across the pane; **backgrounds** (`bgcolor`) behind the candles; **bar colours** (`barcolor`) over the chart's candles; **shapes, characters and arrows** (`plotshape`, `plotchar`, `plotarrow`) above or below the bars, at the top or bottom of the pane or at a price; **candles and bars** (`plotcandle`, `plotbar`).
+- **Drawings**: lines (dotted, dashed, arrows, extended), labels (every bubble and shape style, text size, alignment, colours), boxes (border, extension, text inside), tables (anchored to a corner of the pane, merged cells, cell colours, sizes and alignment), polylines (curved, closed, filled) and linefills. Hover a label or a table cell that has a tooltip to read it.
+- A study in its own pane puts outputs marked `force_overlay` on the price pane.
+- The legend and the data window show each value in the script's format (`format.percent`, `format.volume`, `precision`) on the hovered bar, `offset` included; *Precision* in the Style tab overrides it.
+- The Style tab lists the plots, shapes and candles a script lets you edit (`editable=true`): hide one or change its colour.
+- While the market is open the study re-runs on the forming bar every few seconds and repaints in place.
+- A runtime error (from `runtime.error()` or a failing built-in) shows in red under the study's legend row with its line; **Logs** opens the Pine Logs panel.
+
+The **Pine Logs** panel (bottom panel) lists the `log.info`, `log.warning` and `log.error` messages of the active chart's Pine studies, newest first, with the bar time, the bar index, the source line and the study, and each study's runtime error. Filter by level, by study or by text. An entry of the forming bar is marked *forming bar*: the next run replaces it.
+
 The **legend** at the chart's top left lists each study with its inputs and its plot values (the status line, e.g. *EMA 20 close 0 101,234.50*): the values of the bar under the crosshair, else of the latest bar, in each plot's colour.
 
 - ⚙ opens its settings in three tabs. Every change shows on the chart at once; **Save** keeps it, **Cancel** (or Escape, ✕ or a click outside) puts back the settings the dialog opened with, and *Reset to defaults* restores the script's defaults. Settings apply to this chart only.

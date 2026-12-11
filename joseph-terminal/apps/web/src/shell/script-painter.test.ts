@@ -43,7 +43,7 @@ const TRANSFORM: CoordinateTransform = {
 };
 
 /** Five one-minute bars at x = 10, 20, ... 50. */
-const TIMES = [1, 2, 3, 4, 5].map(i => i * 60_000);
+const TIMES = [60_000, 120_000, 180_000, 240_000, 300_000] as const;
 
 /**
  * Builds a Pine result around some series and visuals.
@@ -73,8 +73,8 @@ function pine(
     overlay: true,
     plots: Object.entries(plots).map(([name, values]) => ({
       name,
-      points: TIMES.map((time_ms, i) => ({
-        time_ms,
+      points: TIMES.map((time, i) => ({
+        time_ms: time,
         value: values[i] ?? null,
       })),
     })),

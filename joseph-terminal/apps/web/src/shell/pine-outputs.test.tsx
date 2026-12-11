@@ -12,7 +12,7 @@
  * filters `log.*` entries and runtime errors.
  */
 
-import type {ChartState, ScriptResult} from '@joseph/contracts';
+import type {ChartState, PlotStyleSpec, ScriptResult} from '@joseph/contracts';
 import {defaultStudyStyle, type StudyState} from '@joseph/terminal-shell';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
@@ -38,7 +38,12 @@ const DEMO = {
   demo: true,
 };
 
-const ALL = ['pane', 'status_line', 'data_window', 'price_scale'];
+const ALL: NonNullable<PlotStyleSpec['display_flags']> = [
+  'pane',
+  'status_line',
+  'data_window',
+  'price_scale',
+];
 
 /** A Pine result with a line, an offset plot, a status-only plot, a shape and a candle. */
 const RESULT: ScriptResult = {
@@ -92,14 +97,14 @@ const RESULT: ScriptResult = {
     },
     'Pct': {
       pine_style: 'line',
-      display_flags: ['status_line'],
+      display_flags: ['status_line'] as typeof ALL,
       hidden: true,
       format: 'percent',
       precision: 1,
     },
     'Vol': {
       pine_style: 'line',
-      display_flags: ['data_window'],
+      display_flags: ['data_window'] as typeof ALL,
       format: 'volume',
     },
     'Cross': {
@@ -165,7 +170,7 @@ const RESULT: ScriptResult = {
  * @return Study.
  */
 function study(patch: Partial<StudyState> = {}): StudyState {
-  return {
+  const made: StudyState = {
     study_id: 'pine',
     script_id: 'pine',
     version: 1,
@@ -176,7 +181,8 @@ function study(patch: Partial<StudyState> = {}): StudyState {
     visible: true,
     style: defaultStudyStyle(),
     ...patch,
-  } as StudyState;
+  };
+  return made;
 }
 
 describe('Pine status line and data window', () => {

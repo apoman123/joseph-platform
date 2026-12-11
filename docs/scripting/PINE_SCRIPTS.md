@@ -212,7 +212,23 @@ contract (`python-scripts.schema.json`, `PlotStyleSpec`, `VisualData`,
 | `strategy.*` | `pine.strategy` (the Strategy Report), `equity_curve` and `metrics` |
 
 Status-line and Data Window values are the series' values on the hovered bar,
-shown where `display_flags` says. Bar-index coordinates of drawings become
+shown where `display_flags` says.
+
+**On the chart.** The Terminal paints every key above (see the
+[user manual](../USER_MANUAL.md#pine-studies-on-the-chart)). It draws a
+`plot()` by `pine_style` (the legacy `style` only for Python series, or when
+the user picks a plot type in the Style tab), each bar in its own `color`
+and not at all where `hidden`; `offset` and `show_last` count bars of the
+result, and offsets and drawings past the last bar step on by one bar's
+width. `bgcolor` bands paint below the price series; within a study the
+order is `barcolor`, fills, levels, plots, candles and shapes, then
+linefills, boxes, polylines, lines, labels and tables. A pane study's
+outputs with `force_overlay` go to the price pane. The legend and the Data
+Window read a series' value at the hovered bar minus its `offset`, in its
+`format` and `precision` (the study's Precision setting wins). Label and
+table cell `tooltip`s show on hover on the price pane. `pine.logs` and a
+run's `PineRuntimeError` fill the Pine Logs panel; the error also shows on
+the study's legend. Bar-index coordinates of drawings become
 times; an index past the last bar steps on by the chart's bar length. A
 result keeps at most 64 series, 500 drawings and 16,000 per-bar visuals; the
 oldest beyond a limit are left out and `pine.notes` says so.
@@ -309,11 +325,12 @@ in the Market service process, on a blocking thread pool (Python
 
 ## What is not supported yet
 
-- The Terminal painter draws the legacy keys of each output; the Pine keys
-  of [Outputs](#outputs) (label styles, table cell styling, per-bar fill
-  colours, gradients, shapes and candles, `display_flags`,
-  `force_overlay` panes) are typed in the contract for it, and a Pine editor
-  mode is a Terminal task.
+- Label and table tooltips show on hover only on the price pane, not in a
+  study's own pane. `text_wrap` wraps box text only; `explicit_plot_zorder`
+  is not applied (declaration order is the z-order).
+- A run that stops with a runtime error returns no logs in a batched run,
+  so the Pine Logs panel shows the error but not the `log.*` lines before
+  it (a single `/run` returns them as the error's `console`).
 - `request.financial`, `request.economic`, `request.dividends`,
   `request.splits`, `request.earnings`, `request.quandl`, `request.seed` and
   `request.footprint`; currency conversion between different currencies.
