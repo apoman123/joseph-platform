@@ -39,6 +39,22 @@ reload, subject to browser storage and memory capacity. Single-chart mode mounts
 only the selected tab. Split layouts show a page of up to eight saved charts
 containing the active tab, so inactive pages do not keep chart subscriptions open.
 
+### Symbol search
+
+The top-bar instrument picker searches every connected venue. Type a ticker
+(`btc`), a coin's name (`bitcoin`), a company (`apple`) or words in any order
+(`usdt eth`, `apple nasdaq`); spaces, punctuation, accents and a typo or two
+do not matter. `BINANCE:` alone lists that exchange's biggest coins first,
+and `binance:eth` searches only Binance. Your recent picks and the symbols of
+the open watchlist come first, and the matched text is highlighted. Each row
+shows its last price and today's change.
+
+↑ and ↓ move through the results, Enter opens the highlighted one and Esc
+closes the search. The star (or Shift+Enter) adds a result to the open
+watchlist, or removes it, without leaving the search. With an empty box the
+search lists your recent picks. Typing a letter anywhere on the chart opens
+the search with that letter.
+
 ### Heatmaps
 
 Choose **+** → **Heatmap** for a market map instead of a chart. Pick the data
@@ -187,7 +203,7 @@ Unrecorded time shows as a gap, never as invented bars.
 
 ## Watchlist and screener
 
-- **Watchlist:** *My list* or *Qualified perpetuals* (read-only: the perpetuals that pass the built-in *Liquidity qualification* filter, rescanned every five minutes). Columns *Last*, *Mark*, *24h*, *Turnover*, *Spread*, *Fund 8h*, *OI*, *Data*; pick them with the column button, click a header to sort.
+- **Watchlist:** named lists, saved by the market engine for your user, so they follow you to other browsers and the desktop app (in DEMO mode they stay in this browser). The strip of list names switches lists; the list menu creates, renames, clears and deletes a list and adds a section. Sections fold with a click on their heading; double-click renames one. Drag a row to reorder it or to move it into another section (Alt ↑/↓ also moves the focused row). Each row's **⋯** menu opens the chart, adds an alert, moves the row to a section or removes it. Up to 50 lists of up to 1,000 instruments each. *Qualified perpetuals* instead lists, read-only, the perpetuals that pass the built-in *Liquidity qualification* filter, rescanned every five minutes. Columns *Last*, *Chg*, *Chg %*, *Vol*, *Mark*, *24h*, *Turnover*, *Spread*, *Fund 8h*, *OI*, *Data*; pick them with the column button, click a header to sort. Agents reach the same lists through the `market_*_watchlists*` MCP tools.
 - **Screener:** choose the *Venue*, *Market* type, *Bars* resolution and *Max symbols* (the most active by 24h turnover are scanned first), then combine filters, all of which must match: the built-in *Liquidity qualification* (every gate passes strictly, equal fails: perpetuals need 24h turnover, open interest, turnover/OI, spread, slippage for a USD 50,000 order and no high-risk funding from |0.30%| per 8h; stocks and ETFs session turnover, spread and slippage), *Price*, *Change %*, *Volume*, *Turnover*, *Relative volume*, *Gap %*, *Price vs moving average*, *RSI* and *New high or low*, each with its inputs, or one of your Filter scripts. *Scan* shows progress and can be cancelled; results list last price, 24h change, volume, turnover, spread, funding and open interest, and a click opens the chart. Instruments without the data a filter needs are listed as *unavailable*, never as matches. *Save screen as…* keeps a preset (earlier presets open as a Liquidity qualification screen).
 
 ## Strategies and alerts
