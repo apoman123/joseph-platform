@@ -19,7 +19,7 @@ import type {
   PriceLineOverlay,
 } from '@joseph/chart-core';
 import {Decimal, type AlertJob, type AlertJobInput} from '@joseph/contracts';
-import {alertTitle, jobInput} from './alert-manager';
+import {alertTitle, jobInput} from './alert-model';
 
 /** Layer id of the alert lines. */
 export const ALERT_LAYER_ID = 'alerts:price';

@@ -34,7 +34,7 @@ import {
   catalogCondition,
   ownedCondition,
   type AlertCondition,
-} from './alert-manager';
+} from './alert-model';
 import {
   AlertMoveHistory,
   DEFAULT_ALERT_LINE_STYLE,

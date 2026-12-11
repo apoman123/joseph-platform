@@ -56,12 +56,12 @@ export function studyProblem(study: DemoStudyCondition): string | null {
   }
   if (study.kind === 'alertcondition') {
     if (!study.name || plotFields.some(f => f != null)) {
-      return 'an alertcondition condition needs only a name';
+      return "an alertcondition condition needs only the condition's name";
     }
     return null;
   }
   if (plotFields.some(f => f != null) || study.name != null) {
-    return 'an alert() condition takes no other fields';
+    return 'an alert() condition takes no plot, operator, value or name';
   }
   return null;
 }

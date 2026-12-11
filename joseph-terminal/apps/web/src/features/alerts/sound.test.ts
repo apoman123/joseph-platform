@@ -22,7 +22,11 @@ import {
   type Timers,
 } from './sound';
 
-/** A fake audio output and timers driven by the test. */
+/**
+ * Builds a fake audio output and timers driven by the test.
+ * @return The output, what it played, the timers, `finish` (ends the tone
+ *     playing now) and the pending timers.
+ */
 function fakes() {
   const played: Array<{length: number; stopped: boolean}> = [];
   const out: AudioOut = {
@@ -47,7 +51,10 @@ function fakes() {
       pending.delete(handle as number);
     },
   };
-  /** Ends the tone playing now (runs the pending repeat timer). */
+  /**
+   * Ends the tone playing now (runs the pending repeat timer).
+   * @throws `Error` when nothing is playing.
+   */
   const finish = () => {
     const [entry] = [...pending];
     if (!entry) throw new Error('nothing is playing');
@@ -132,7 +139,9 @@ describe('AlertSoundPlayer', () => {
     const changes = vi.fn();
     player.subscribe(changes);
     player.ring('a', {tone: 'beep', repeat: 0, volume: 1});
-    for (let i = 0; i < 5; i++) finish();
+    for (let i = 0; i < 5; i++) {
+      finish();
+    }
     expect(played).toHaveLength(6);
     player.stop('a');
     expect(played.at(-1)?.stopped).toBe(true);

@@ -40,7 +40,12 @@ describe('DEMO study alert conditions', () => {
     expect(times('less_than')).toEqual([0, 1, 5]);
     expect(
       studyEvents(
-        {kind: 'plot', plot: 'RSI', operator: 'crossing_up', other_plot: 'Signal'},
+        {
+          kind: 'plot',
+          plot: 'RSI',
+          operator: 'crossing_up',
+          other_plot: 'Signal',
+        },
         [rsi, signal],
         []
       ).map(e => [e.time_ms, e.name, e.message])
@@ -74,7 +79,12 @@ describe('DEMO study alert conditions', () => {
 
   it('validates and summarizes conditions like the engine', () => {
     expect(
-      studyProblem({kind: 'plot', plot: 'RSI', operator: 'crossing', value: '1'})
+      studyProblem({
+        kind: 'plot',
+        plot: 'RSI',
+        operator: 'crossing',
+        value: '1',
+      })
     ).toBe(null);
     expect(
       studyProblem({
@@ -85,8 +95,12 @@ describe('DEMO study alert conditions', () => {
         other_plot: 'X',
       })
     ).toMatch(/a value or another plot/);
-    expect(studyProblem({kind: 'alertcondition'})).toMatch(/needs only a name/);
-    expect(studyProblem({kind: 'alert', name: 'x'})).toMatch(/no other fields/);
+    expect(studyProblem({kind: 'alertcondition'})).toMatch(
+      /needs only the condition's name/
+    );
+    expect(studyProblem({kind: 'alert', name: 'x'})).toMatch(
+      /takes no plot, operator, value or name/
+    );
     expect(
       studySummary({
         kind: 'plot',

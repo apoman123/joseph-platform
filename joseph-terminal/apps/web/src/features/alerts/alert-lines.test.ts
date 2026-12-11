@@ -45,7 +45,7 @@ function job(patch: Partial<AlertJob> = {}): AlertJob {
     title: 'Price crossing up 64000',
     state: 'active',
     ...patch,
-  } as AlertJob;
+  };
 }
 
 describe('alert lines', () => {
@@ -151,9 +151,9 @@ describe('alert lines', () => {
       expires_ms: null,
       message: 'BTC above 64k',
     });
-    expect(
-      movedInput(job({sound: {tone: 'ping'}}), '1').sound
-    ).toEqual({tone: 'ping'});
+    expect(movedInput(job({sound: {tone: 'ping'}}), '1').sound).toEqual({
+      tone: 'ping',
+    });
   });
 });
 

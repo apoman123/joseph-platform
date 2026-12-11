@@ -66,17 +66,30 @@ describe('price tags', () => {
   });
 
   it('lists tags with their y, and a dragged line at its drag price', () => {
-    const specs = tagSpecs([LAYER], price => 1000 - price, () => '#123456');
+    const specs = tagSpecs(
+      [LAYER],
+      price => 1000 - price,
+      () => '#123456'
+    );
     expect(specs.map(s => [s.modelId, s.y, s.draggable])).toEqual([
       ['tagged', 890, true],
     ]);
-    const dragged = tagSpecs([LAYER], price => 1000 - price, () => '#000', {
-      key: 'orders\u0000tagged',
-      price: 150,
-    });
+    const dragged = tagSpecs(
+      [LAYER],
+      price => 1000 - price,
+      () => '#000',
+      {
+        key: 'orders\u0000tagged',
+        price: 150,
+      }
+    );
     expect(dragged[0]?.y).toBe(850);
     expect(
-      tagSpecs([{...LAYER, visible: false}], () => 0, () => '#000')
+      tagSpecs(
+        [{...LAYER, visible: false}],
+        () => 0,
+        () => '#000'
+      )
     ).toEqual([]);
   });
 
@@ -93,7 +106,11 @@ describe('price tags', () => {
     const onAction = vi.fn();
     const layer = new PriceTagLayer(container, onAction);
     const plot = {left: 0, width: 400, height: 300};
-    const specs = tagSpecs([LAYER], () => 50, () => '#ffffff');
+    const specs = tagSpecs(
+      [LAYER],
+      () => 50,
+      () => '#ffffff'
+    );
     layer.sync(specs, plot, 'sans-serif');
     const tag = container.querySelector<HTMLElement>(
       '[data-testid="chart-price-tag"]'

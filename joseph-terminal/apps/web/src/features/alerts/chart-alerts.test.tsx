@@ -23,7 +23,11 @@ import {
   type RenderedFeature,
 } from '../trading/testing/fake-context';
 import {ALERT_LAYER_ID} from './alert-lines';
-import {createAlertsRuntime, jobOfSignal, readAppSettings} from './alerts-runtime';
+import {
+  createAlertsRuntime,
+  jobOfSignal,
+  readAppSettings,
+} from './alerts-runtime';
 import {ALERTS_FEATURE, undoChord} from './index';
 import type {AudioOut} from './sound';
 
@@ -48,6 +52,7 @@ async function host(): Promise<RenderedFeature> {
  * Returns the alert layer the feature shows on a chart.
  * @param ctx Fake context.
  * @return Layer store.
+ * @throws `Error` when the feature registered no layer.
  */
 function alertLayer(ctx: FakeContext): ReadableStore<OverlayLayer | null> {
   const provider = ctx.layerProviders[0];
@@ -111,8 +116,9 @@ describe('alerts on the chart', () => {
     const [job] = await ctx.clients.scripts.alerts();
     expect(job?.price?.value).toBe('95123.5');
     expect(job?.sound).toEqual({tone: 'alarm'});
-    await waitFor(() =>
-      void expect(layer.get()?.models.map(m => m.id)).toEqual([job?.job_id])
+    await waitFor(
+      () =>
+        void expect(layer.get()?.models.map(m => m.id)).toEqual([job?.job_id])
     );
     expect(layer.get()?.layerId).toBe(ALERT_LAYER_ID);
   });
@@ -121,7 +127,9 @@ describe('alerts on the chart', () => {
     const {ctx} = await host();
     await act(() => ctx.commands.execute('alert.create'));
     const dialog = await screen.findByRole('dialog', {name: 'Create alert'});
-    expect(within(dialog).getByTestId('alert-price-value')).toHaveValue('95000');
+    expect(within(dialog).getByTestId('alert-price-value')).toHaveValue(
+      '95000'
+    );
     await userEvent.setup().click(within(dialog).getByText('Cancel'));
     await act(() =>
       ctx.commands.execute('alert.create', {
@@ -184,9 +192,7 @@ describe('alerts on the chart', () => {
     const [after] = await ctx.clients.scripts.alerts();
     expect(after?.price?.value).toBe('96000');
     // The notice's Undo button works without the chord.
-    await userEvent
-      .setup()
-      .click(await screen.findByTestId('alert-move-undo'));
+    await userEvent.setup().click(await screen.findByTestId('alert-move-undo'));
     await waitFor(async () => {
       const [saved] = await ctx.clients.scripts.alerts();
       expect(saved?.price?.value).toBe('95000');
@@ -229,8 +235,8 @@ describe('alerts on the chart', () => {
       within(items).getByText('Add alert at 95,000.00…')
     ).toBeInTheDocument();
     await userEvent.setup().click(within(items).getByText('Delete alert'));
-    await waitFor(async () =>
-      void expect(await ctx.clients.scripts.alerts()).toEqual([])
+    await waitFor(
+      async () => void expect(await ctx.clients.scripts.alerts()).toEqual([])
     );
     view.unmount();
   });
@@ -311,6 +317,32 @@ describe('alerts on the chart', () => {
   });
 });
 
+/**
+ * Builds a stored price alert job.
+ * @param jobId Job id.
+ * @param patch Field overrides.
+ * @return Job.
+ */
+function stubJob(jobId: string, patch: Partial<AlertJob> = {}): AlertJob {
+  const job: AlertJob = {
+    job_id: jobId,
+    condition: 'price',
+    script_id: null,
+    version: 0,
+    price: {operator: 'crossing', value: '1', source: 'close'},
+    instrument_id: 'mock:perp:BTCUSD',
+    tf: '5m',
+    inputs: {},
+    subscription_ids: [],
+    enabled: true,
+    history_bars: 500,
+    created_at_ms: 1,
+    last_processed_ms: 1,
+    ...patch,
+  };
+  return job;
+}
+
 describe('alerts runtime', () => {
   /**
    * Builds a fired alert signal.
@@ -358,9 +390,7 @@ describe('alerts runtime', () => {
       resume: vi.fn(),
     };
     const runtime = createAlertsRuntime(ctx, {audio: () => out});
-    runtime.jobs.set([
-      {job_id: 'job-9', sound: {tone: 'ping', repeat: 1}} as AlertJob,
-    ]);
+    runtime.jobs.set([stubJob('job-9', {sound: {tone: 'ping', repeat: 1}})]);
     // The first poll is history.
     runtime.notice([signal('old', 'job-9')]);
     expect(runtime.popups.get()).toEqual([]);
@@ -381,10 +411,8 @@ describe('alerts runtime', () => {
 
   it('maps signals to jobs and reads settings defensively', () => {
     expect(
-      jobOfSignal(signal('s', 'job-2'), [
-        {job_id: 'job-1'} as AlertJob,
-        {job_id: 'job-2'} as AlertJob,
-      ])?.job_id
+      jobOfSignal(signal('s', 'job-2'), [stubJob('job-1'), stubJob('job-2')])
+        ?.job_id
     ).toBe('job-2');
     expect(jobOfSignal(signal('s', 'x'), [])).toBe(null);
     expect(

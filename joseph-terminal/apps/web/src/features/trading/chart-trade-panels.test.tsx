@@ -208,18 +208,29 @@ describe('chart trading tags', () => {
       {...ORDER, order_type: 'market', limit_price: null},
       'fill-toast'
     );
-    await waitFor(() =>
-      void expect(
-        ctx.notifications.some(n => /^Bought 0\.01 BTCUSD at /.test(n.message))
-      ).toBe(true)
+    await waitFor(
+      () =>
+        void expect(
+          ctx.notifications.some(n =>
+            /^Bought 0\.01 BTCUSD at /.test(n.message)
+          )
+        ).toBe(true)
     );
-    const fill = {
+    const fill: Fill = {
+      fill_id: 'f-1',
+      order_id: 'o-1',
+      account_id: 'acct',
       instrument_id: 'mock:perp:BTCUSD',
+      exchange_fill_id: 'x-1',
       side: 'sell',
-      quantity_base: '2',
       price: '95000.5',
+      quantity_base: '2',
+      fee: '0',
+      fee_asset: 'USD',
+      liquidity: 'taker',
+      ts_ms: 1,
       mode: 'LIVE',
-    } as Fill;
+    };
     expect(fillMessage(fill)).toBe('Sold 2 BTCUSD at 95,000.5');
     expect(fillMessage({...fill, mode: 'PAPER'})).toBe(
       'Sold 2 BTCUSD at 95,000.5 (paper)'
