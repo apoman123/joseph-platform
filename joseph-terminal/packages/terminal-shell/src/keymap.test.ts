@@ -25,6 +25,7 @@ import {
   isAssignableCombo,
   isBrowserReservedCombo,
   keymapCommandBindings,
+  matchContextKey,
   parseKeymapContract,
   resetShortcut,
   resolveKeymap,
@@ -67,10 +68,10 @@ function action(id: string) {
 }
 
 describe('keymap contract', () => {
-  it('loads the 73 actions in five categories from the generated JSON', () => {
+  it('loads the 76 actions in five categories from the generated JSON', () => {
     expect(DEFAULT_KEYMAP.version).toBe(1);
-    expect(DEFAULT_KEYMAP.actions).toHaveLength(73);
-    expect(new Set(DEFAULT_KEYMAP.actions.map(a => a.id)).size).toBe(73);
+    expect(DEFAULT_KEYMAP.actions).toHaveLength(76);
+    expect(new Set(DEFAULT_KEYMAP.actions.map(a => a.id)).size).toBe(76);
     expect(DEFAULT_KEYMAP.categories.map(c => c.id)).toEqual([
       'general',
       'price-scale',
@@ -80,10 +81,21 @@ describe('keymap contract', () => {
     ]);
     const count = (category: string) =>
       DEFAULT_KEYMAP.actions.filter(a => a.category === category).length;
-    expect(count('drawing-tools')).toBe(40);
+    expect(count('drawing-tools')).toBe(43);
     expect(DEFAULT_KEYMAP.actions.filter(a => a.combo === null)).toHaveLength(
-      9
+      12
     );
+    // The three tools of OpenTern 0.3.16, unbound by default.
+    for (const id of [
+      'drawing.tool.xabcd',
+      'drawing.tool.elliott-correction',
+      'drawing.tool.elliott-triangle',
+    ]) {
+      expect(action(id)).toMatchObject({
+        category: 'drawing-tools',
+        chord: null,
+      });
+    }
     expect(action('drawing.tool.trendline')).toMatchObject({
       title: 'Trend line',
       chord: 'Alt T',
@@ -228,26 +240,56 @@ describe('keymap contract', () => {
 });
 
 describe('Terminal bindings', () => {
-  it('maps actions to Terminal commands and lists the rest unavailable', () => {
-    const ids = new Set(DEFAULT_KEYMAP.actions.map(a => a.id));
-    for (const id of Object.keys(ACTION_COMMANDS)) {
-      expect(ids).toContain(id);
-    }
+  it('maps every action of the contract to a Terminal command', () => {
+    // Parity with the Rust crate: the same action ids, every one wired
+    // (crates/terminal-keymap/tests/keymap_contract.rs checks this table
+    // from the other side).
+    expect(Object.keys(ACTION_COMMANDS).sort()).toEqual(
+      DEFAULT_KEYMAP.actions.map(a => a.id).sort()
+    );
     const keymap = resolveKeymap({});
-    const unavailable = keymap.shortcuts
-      .filter(s => s.command === null)
-      .map(s => s.action.id);
-    expect(unavailable).toContain('alert.create');
-    expect(unavailable).toContain('workspace.new');
-    expect(unavailable).toContain('drawing.tool.measure');
-    expect(unavailable).toHaveLength(21);
+    expect(keymap.shortcuts.filter(s => s.command === null)).toEqual([]);
+    expect(ACTION_COMMANDS['alert.create']).toBe('alert.create');
+    expect(ACTION_COMMANDS['workspace.switch.9']).toBe('workspace.switch.9');
+    expect(ACTION_COMMANDS['drawing.tool.measure']).toBe(
+      'drawing.tool.measure'
+    );
+  });
+
+  it('arms the tools the drawing toolbar shows', () => {
+    for (const [id, command] of Object.entries(ACTION_COMMANDS)) {
+      if (!id.startsWith('drawing.tool.')) continue;
+      const pointerMode = ['eraser', 'measure', 'zoom'].some(
+        mode => id === `drawing.tool.${mode}`
+      );
+      const engine = [
+        'drawing.tool.anchored-vwap',
+        'drawing.tool.regression-channel',
+      ].includes(command);
+      expect(
+        pointerMode
+          ? command === id
+          : engine || command.startsWith('drawing.tool.reference.'),
+        `${id} -> ${command}`
+      ).toBe(true);
+    }
+    expect(ACTION_COMMANDS['drawing.tool.trendline']).toBe(
+      'drawing.tool.reference.trend-line'
+    );
+    expect(ACTION_COMMANDS['drawing.tool.xabcd']).toBe(
+      'drawing.tool.reference.xabcd-pattern'
+    );
   });
 
   it('derives the default hotkeys from the contract', () => {
     expect(DEFAULT_HOTKEYS['alt+m']).toBe('market.overview.toggle');
-    expect(DEFAULT_HOTKEYS['alt+t']).toBe('drawing.tool.trendline');
-    expect(DEFAULT_HOTKEYS['shift+alt+q']).toBe('drawing.tool.price-range');
-    expect(DEFAULT_HOTKEYS['shift+alt+r']).toBe('drawing.tool.rectangle');
+    expect(DEFAULT_HOTKEYS['alt+t']).toBe('drawing.tool.reference.trend-line');
+    expect(DEFAULT_HOTKEYS['shift+alt+q']).toBe(
+      'drawing.tool.reference.price-range'
+    );
+    expect(DEFAULT_HOTKEYS['shift+alt+r']).toBe(
+      'drawing.tool.reference.rectangle'
+    );
     expect(DEFAULT_HOTKEYS['alt+r']).toBe('chart.fit');
     expect(DEFAULT_HOTKEYS['alt+s']).toBe('chart.screenshot');
     expect(DEFAULT_HOTKEYS['mod+z']).toBe('drawing.undo');
@@ -255,13 +297,25 @@ describe('Terminal bindings', () => {
     expect(DEFAULT_HOTKEYS['shift+mod+z']).toBe('drawing.redo');
     expect(DEFAULT_HOTKEYS['mod+k']).toBe('palette.open');
     // Alt 1 to 9 are the workspace keys; the grid layouts use Alt Shift.
-    expect(DEFAULT_HOTKEYS['alt+1']).toBeUndefined();
+    expect(DEFAULT_HOTKEYS['alt+1']).toBe('workspace.switch.1');
+    expect(DEFAULT_HOTKEYS['alt+9']).toBe('workspace.switch.9');
     expect(DEFAULT_HOTKEYS['shift+alt+1']).toBe('layout.1');
     expect(DEFAULT_HOTKEYS['shift+alt+8']).toBe('layout.8');
     expect(DEFAULT_HOTKEYS['alt+pagedown']).toBe('layout.next');
-    // Unavailable actions bind nothing (Alt+Shift+M is the Measure action).
-    expect(DEFAULT_HOTKEYS['shift+alt+m']).toBeUndefined();
+    expect(DEFAULT_HOTKEYS['shift+alt+m']).toBe('drawing.tool.measure');
+    expect(DEFAULT_HOTKEYS['shift+alt+e']).toBe('drawing.tool.eraser');
+    expect(DEFAULT_HOTKEYS['shift+alt+z']).toBe('drawing.tool.zoom');
+    expect(DEFAULT_HOTKEYS['alt+a']).toBe('alert.create');
+    expect(DEFAULT_HOTKEYS['shift+f']).toBe('app.fullscreen.toggle');
+    expect(DEFAULT_HOTKEYS['alt+u']).toBe('chart.scale.auto');
+    expect(DEFAULT_HOTKEYS['alt+enter']).toBe('chart.maximize.toggle');
+    // Browsers keep Ctrl+T, Ctrl+W and Ctrl+Tab: the Web alternatives.
     expect(DEFAULT_HOTKEYS['mod+t']).toBeUndefined();
+    expect(DEFAULT_HOTKEYS['alt+mod+n']).toBe('workspace.new');
+    expect(DEFAULT_HOTKEYS['alt+mod+x']).toBe('workspace.close');
+    expect(DEFAULT_HOTKEYS['shift+alt+mod+t']).toBe('workspace.reopen');
+    expect(DEFAULT_HOTKEYS['shift+alt+pagedown']).toBe('workspace.next');
+    expect(DEFAULT_HOTKEYS['shift+alt+pageup']).toBe('workspace.previous');
   });
 
   it('keeps the fixed Terminal keys clear of the default shortcuts', () => {
@@ -349,6 +403,19 @@ describe('keymap overrides', () => {
     expect(find('workspace.close')).toBe('alt+mod+f4');
   });
 
+  it('keep the browser-reserved defaults in the desktop app', () => {
+    const keymap = resolveKeymap({}, DEFAULT_KEYMAP, {
+      keepsBrowserReservedKeys: true,
+    });
+    const bindings = keymapCommandBindings(keymap);
+    expect(bindings.get('mod+t')).toBe('workspace.new');
+    expect(bindings.get('mod+w')).toBe('workspace.close');
+    expect(bindings.get('shift+mod+t')).toBe('workspace.reopen');
+    expect(bindings.get('mod+tab')).toBe('workspace.next');
+    expect(bindings.get('shift+mod+tab')).toBe('workspace.previous');
+    expect(bindings.has('alt+mod+n')).toBe(false);
+  });
+
   it('report conflicts with the user-bound action running first', () => {
     const overrides = setShortcut({}, 'chart.scale.log', 'alt+t');
     const keymap = resolveKeymap(overrides);
@@ -360,6 +427,40 @@ describe('keymap overrides', () => {
     ]);
     expect(keymapCommandBindings(keymap).get('alt+t')).toBe('chart.scale.log');
     expect(shortcutConflicts(resolveKeymap({}))).toEqual([]);
+  });
+});
+
+describe('contextual keys', () => {
+  it('match the chart keys: arrows, slash, digits and letters', () => {
+    const match = (combo: string, key: string) =>
+      matchContextKey(DEFAULT_KEYMAP, 'chart', combo, key);
+    expect(match('arrowleft', 'ArrowLeft')?.command).toBe('chart.pan.backward');
+    expect(match('arrowright', 'ArrowRight')?.command).toBe(
+      'chart.pan.forward'
+    );
+    expect(match('/', '/')?.command).toBe('indicators.open');
+    expect(match('4', '4')).toEqual({
+      command: 'chart.interval.prompt',
+      action: null,
+      precedence: 'override',
+      text: '4',
+    });
+    expect(match('d', 'd')).toMatchObject({
+      command: 'symbol.search.open',
+      precedence: 'fallback',
+      text: 'd',
+    });
+    expect(match('shift+d', 'D')?.text).toBe('D');
+    // Modified digits and letters belong to shortcuts.
+    expect(match('alt+4', '4')).toBeNull();
+    expect(match('shift+4', '$')).toBeNull();
+    expect(match('mod+d', 'd')).toBeNull();
+    // The workspace's redo fallback is inherited (an action).
+    expect(match('shift+mod+z', 'Z')).toMatchObject({action: 'drawing.redo'});
+    expect(match('f5', 'F5')).toBeNull();
+    expect(
+      matchContextKey(DEFAULT_KEYMAP, 'textInput', 'arrowleft', 'ArrowLeft')
+    ).toBeNull();
   });
 });
 

@@ -14,5 +14,6 @@ export * from './demo-heatmap';
 export * from './demo-market-client';
 export * from './demo-scripts';
 export * from './demo-study-client';
+export * from './demo-workspace-sets';
 export * from './demo-sessions';
 export * from './prices';

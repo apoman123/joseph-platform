@@ -24,7 +24,9 @@ Run it from the repository root, for example::
 The dataset lives in ``crates/market-store/fixtures/compat-dataset.json``;
 signal bodies come from the contract fixture ``signal.fixture.json``. Its
 ``scripts`` rows are tenant script versions (``python_script_versions``),
-the head ones also visible (``python_script_heads``).
+the head ones also visible (``python_script_heads``). Its
+``workspace_sets`` are Terminal workspace sets (``terminal_workspace_sets``),
+each saved once per entry of ``saves``.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ from joseph.scripts import repository as script_repository
 from joseph.signals.adapters import sql as signal_sql
 from joseph.signals.app import ports as signal_ports
 from joseph.signals.domain import signal as signal_domain
+from joseph.workspaces import sql as workspace_sql
 
 _ROOT = pathlib.Path(__file__).resolve().parents[1]
 _DATASET = _ROOT / "crates/market-store/fixtures/compat-dataset.json"
@@ -235,6 +238,15 @@ def write(path: pathlib.Path) -> None:
                 connection.execute(
                     script_repository.HEADS.insert().values(**key)
                 )
+    workspaces = workspace_sql.SqlWorkspaceSetRepository(engine)
+    for row in dataset["workspace_sets"]:
+        for body in row["saves"]:
+            workspaces.save(
+                row["tenant_id"],
+                row["user_id"],
+                json.dumps(body, ensure_ascii=False, separators=(",", ":")),
+                row["updated_at_ms"],
+            )
     engine.dispose()
 
 
@@ -286,6 +298,37 @@ def _verify_scripts(engine: sa.Engine, dataset: Mapping[str, Any]) -> list[str]:
             for item in scripts.list("tenant-01", script_id="close-plot")
         ],
         [2, 1],
+    )
+    return problems
+
+
+def _verify_workspaces(
+    engine: sa.Engine, dataset: Mapping[str, Any]
+) -> list[str]:
+    """Reads the Terminal workspace sets with the Python repository.
+
+    Args:
+        engine: Database.
+        dataset: Shared dataset.
+
+    Returns:
+        Every difference found.
+    """
+    workspaces = workspace_sql.SqlWorkspaceSetRepository(engine)
+    problems: list[str] = []
+    for row in dataset["workspace_sets"]:
+        label = f"workspace set {row['tenant_id']}/{row['user_id']}"
+        stored = workspaces.load(row["tenant_id"], row["user_id"])
+        actual: tuple[int, Any, int] | None = None
+        if stored is not None:
+            body = json.loads(stored.body)
+            actual = (stored.revision, body, stored.updated_at_ms)
+        expected = (len(row["saves"]), row["saves"][-1], row["updated_at_ms"])
+        problems += _expect(label, actual, expected)
+    problems += _expect(
+        "workspace set of a user without one",
+        workspaces.load("tenant-01", "user-02"),
+        None,
     )
     return problems
 
@@ -368,6 +411,7 @@ def verify(path: pathlib.Path) -> None:
         ],
     )
     problems += _verify_scripts(engine, dataset)
+    problems += _verify_workspaces(engine, dataset)
     engine.dispose()
     if problems:
         sys.exit("\n".join(problems))

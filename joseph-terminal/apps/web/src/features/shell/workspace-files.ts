@@ -41,7 +41,7 @@ export function importWorkspaceFile(
   const workspaceId = current.workspace_id;
   const repository = new DrawingRepository(
     runtime.storage,
-    workspaceId,
+    runtime.drawingNamespace,
     runtime.tools
   );
   const imported = result.drawings
@@ -164,7 +164,7 @@ export function buildWorkspaceExport(
   runtime.drawing.shared.flush();
   const drawings = new DrawingRepository(
     runtime.storage,
-    workspace.workspace_id,
+    runtime.drawingNamespace,
     runtime.tools
   ).exportAll();
   return {

@@ -222,10 +222,18 @@ fn split_commas(toks: &[Tok], spans: &[Span]) -> Vec<(Vec<Tok>, Vec<Span>)> {
 /// `float x`, `series int n`, `array<float> a`, `map<string, int> m`,
 /// `float[] a`, `Point p`. Leaves the cursor on the name, or restores it.
 fn try_type(c: &mut Cursor) -> Option<String> {
+    try_qualified_type(c).map(|(t, _)| t)
+}
+
+/// [`try_type`], also returning the qualifier written before the type.
+fn try_qualified_type(c: &mut Cursor) -> Option<(String, Option<Qualifier>)> {
     let save = c.pos;
-    while matches!(c.peek(), Some(Tok::Ident(w)) if QUALIFIERS.contains(&w.as_str()))
+    let mut qual = None;
+    while let Some(Tok::Ident(w)) = c.peek()
+        && QUALIFIERS.contains(&w.as_str())
         && is_name(c.peek_at(1))
     {
+        qual = Qualifier::of(w);
         c.pos += 1;
     }
     if !is_name(c.peek()) {
@@ -272,7 +280,7 @@ fn try_type(c: &mut Cursor) -> Option<String> {
         ty = format!("array<{ty}>");
     }
     if is_var_name(c.peek()) {
-        Some(ty)
+        Some((ty, qual))
     } else {
         c.pos = save;
         None
@@ -504,14 +512,14 @@ impl Parser {
             c.pos += 2;
             let mut params = Vec::new();
             while !c.eat_op(")") {
-                let ty = try_type(&mut c);
+                let (ty, qual) = try_qualified_type(&mut c).unzip();
                 let p = c.ident("a parameter name")?;
                 let default = if c.eat_op("=") {
                     Some(Self::expr(&mut c)?)
                 } else {
                     None
                 };
-                params.push((p, default, ty));
+                params.push((p, default, ty, qual.flatten()));
                 if !c.eat_op(",") && !matches!(c.peek(), Some(Tok::Op(")"))) {
                     return Err(c.err("Expected ',' or ')' in the parameters."));
                 }
@@ -532,6 +540,35 @@ impl Parser {
         }
         if method {
             return Err(c.err("Expected a method definition: method name(Type this, …) =>"));
+        }
+        // once [condition] with an indented block (`once` is otherwise a name).
+        if matches!(c.peek(), Some(Tok::Ident(w)) if w == "once")
+            && !matches!(
+                c.peek_at(1),
+                Some(Tok::Op(
+                    "=" | ":=" | "+=" | "-=" | "*=" | "/=" | "%=" | "." | ","
+                ))
+            )
+            && self.lines.get(self.i).is_some_and(|l| l.indent > indent)
+        {
+            c.pos += 1;
+            let cond = if c.done() {
+                None
+            } else {
+                Some(Self::expr(&mut c)?)
+            };
+            if !c.done() {
+                return Err(c.err(format!(
+                    "Unexpected {} here.",
+                    describe(c.peek().expect("not done"))
+                )));
+            }
+            let body = self.sub_block(indent)?;
+            return Ok(mk(StmtKind::Once {
+                cond,
+                body,
+                line: ln,
+            }));
         }
         if c.eat_word("break") {
             return Ok(mk(StmtKind::Break));
@@ -555,9 +592,8 @@ impl Parser {
         } else {
             Persist::No
         };
-        let chart_qualified =
-            matches!(c.peek(), Some(Tok::Ident(q)) if matches!(q.as_str(), "simple" | "series"));
-        let ty = try_type(&mut c);
+        let (ty, qual) = try_qualified_type(&mut c).unzip();
+        let qual = qual.flatten();
         if ty.is_none() && c.eat_op("[") {
             // [a, b] = … only if the brackets hold plain names.
             let mut names = Vec::new();
@@ -587,7 +623,7 @@ impl Parser {
                     persist,
                     names,
                     ty: None,
-                    chart_qualified: false,
+                    qual: None,
                     value,
                     line: ln,
                 }));
@@ -624,7 +660,7 @@ impl Parser {
                         return Ok(mk(StmtKind::Decl {
                             persist,
                             names: vec![name],
-                            chart_qualified: chart_qualified && ty.is_some(),
+                            qual,
                             ty,
                             value,
                             line: ln,

@@ -89,12 +89,16 @@ export function indicatorCollection(workspace: WorkspaceDocument): string[] {
 }
 
 /**
- * Renders the toolbar trigger and modal indicator library.
+ * Renders the toolbar trigger and modal indicator library. The library is
+ * also opened by `/` on the chart (`indicators.open`), through the
+ * runtime's `indicatorLibrary` flag.
  * @param props Active chart whose indicators are edited.
  * @return Trigger and open dialog, if requested.
  */
 export function IndicatorsButton({chart}: {chart: ChartState}): ReactElement {
-  const [open, setOpen] = useState(false);
+  const runtime = useRuntime();
+  const open = useStore(runtime.indicatorLibrary);
+  const setOpen = (value: boolean) => void runtime.indicatorLibrary.set(value);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>

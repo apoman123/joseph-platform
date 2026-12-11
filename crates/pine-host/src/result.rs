@@ -58,6 +58,8 @@ pub struct Context<'a> {
     pub role: &'a str,
     /// Whether the last bar is still forming.
     pub forming: bool,
+    /// Whether alert events of the forming bar are kept (live alert jobs).
+    pub provisional_alerts: bool,
 }
 
 /// Returns `c` (0xRRGGBBAA) as `#rrggbb`, or `#rrggbbaa` when it is not
@@ -844,13 +846,13 @@ fn drawings(d: &Drawings, ctx: &Context<'_>, room: usize) -> (Vec<Value>, usize)
     )
 }
 
-/// Returns the alert events on confirmed bars: one per name and bar, the
-/// newest [`MAX_ALERTS`].
-fn alerts(instance: &Instance) -> Vec<Value> {
+/// Returns the alert events on confirmed bars (and on the forming bar with
+/// `provisional`): one per name and bar, the newest [`MAX_ALERTS`].
+fn alerts(instance: &Instance, provisional: bool) -> Vec<Value> {
     let mut seen: HashSet<(String, i64)> = HashSet::new();
     let mut events: Vec<Value> = Vec::new();
     for alert in instance.alerts() {
-        if alert.forming {
+        if alert.forming && !provisional {
             continue;
         }
         let (source, fallback) = match alert.kind {
@@ -1112,7 +1114,7 @@ pub fn reply(
     let events = if ctx.role == "filter" {
         Vec::new()
     } else {
-        alerts(instance)
+        alerts(instance, ctx.provisional_alerts)
     };
     json!({
         "plots": plots.series,

@@ -281,6 +281,30 @@ def source_bars(
     )
 
 
+def _check_provisional(
+    kind: str, request: models.ScriptRun, provisional_alerts: bool
+) -> None:
+    """Allows the provisional bar to indicators and live alert scripts.
+
+    Args:
+        kind: Script role.
+        request: Run settings.
+        provisional_alerts: Whether a live alert job runs the script.
+
+    Raises:
+        errors.ValidationFailedError: When another role asks for the
+            provisional bar.
+    """
+    if (
+        request.include_open
+        and kind != "indicator"
+        and not (provisional_alerts and kind == "alert")
+    ):
+        raise errors.ValidationFailedError(
+            "provisional bars are supported only for indicators"
+        )
+
+
 def require_write(principal: identity.Principal) -> None:
     """Applies the same authoring permission policy.
 
@@ -870,6 +894,10 @@ class ScriptService:
                 script, self.pine_libraries(principal.tenant_id, script)
             )
             declared = pine.apply_declaration(script, declaration)
+            warnings = [
+                models.ScriptDiagnostic.model_validate(item)
+                for item in declaration["diagnostics"]
+            ]
             return models.ScriptValidation(
                 valid=True,
                 kind=script.kind,
@@ -877,6 +905,7 @@ class ScriptService:
                 language="pine",
                 declaration=declared.pine,
                 inputs=declared.inputs,
+                diagnostics=warnings or None,
             )
         self.bundle(principal.tenant_id, script)
         return models.ScriptValidation(
@@ -1099,6 +1128,8 @@ class ScriptService:
         }
         if "strategy_properties" in data:
             bundle["strategy_properties"] = data["strategy_properties"]
+        if data.get("provisional_alerts"):
+            bundle["provisional_alerts"] = True
         # Compiled for this chart, so syminfo.tickerid names its symbol.
         declaration = pine.declaration_of(
             version, libraries, data["instrument"]
@@ -1702,6 +1733,7 @@ class ScriptService:
         request: models.ScriptRun,
         *,
         source: market_service.CandleBatchResult | None = None,
+        provisional_alerts: bool = False,
     ) -> models.ScriptResult:
         """Runs an indicator or simulates a strategy.
 
@@ -1714,6 +1746,9 @@ class ScriptService:
                 costs.
             source: Candles already fetched for this request (batched
                 runs); fetched here when None.
+            provisional_alerts: Live alert jobs only: an alert script may
+                read the provisional bar too, and alerts raised on it are
+                kept (``ctx.alert`` otherwise drops them).
 
         Returns:
             Validated plot series, provenance and optional simulated
@@ -1745,10 +1780,7 @@ class ScriptService:
                 "enable JOSEPH_SCRIPT_RUNTIME=docker and build the "
                 "runner image; see README"
             )
-        if request.include_open and script.kind != "indicator":
-            raise errors.ValidationFailedError(
-                "provisional bars are supported only for indicators"
-            )
+        _check_provisional(script.kind, request, provisional_alerts)
         batch = source or await self.fetch(request)
         prepared = (
             self._source_bars(batch, request)
@@ -1798,6 +1830,8 @@ class ScriptService:
             }
         )
         data.update(_strategy_overrides(script, request))
+        if provisional_alerts:
+            data["provisional_alerts"] = True
         result = await self.execute(principal.tenant_id, script, data)
         if script.kind != "strategy" and (
             result.get("fills") or result.get("orders")

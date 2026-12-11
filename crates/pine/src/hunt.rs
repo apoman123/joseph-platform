@@ -982,7 +982,7 @@ fn output_positions_follow_the_manual() {
     // …, text, textcolor, editable, size
     let s = load(
         6,
-        "plotshape(close > open, \"S\", shape.circle, location.top, color.red, 0, \"x\", color.white, true, size.huge)\nplotchar(true, \"C\", \"x\", location.top, color.red, 0, \"\", color.white, true, size.tiny)\nbgcolor(color.red, 0, true, 10, \"bg\")\nhline(50, \"h\", color.red, hline.style_solid, 2, true)\np = plot(close, \"P\", color.red, 2, plot.style_line, false, 0.0, 0, false, true)\nq = plot(open)\nfill(p, q, color.red, \"f\", true, true)\nplotcandle(open, high, low, close, \"k\", color.red, color.blue, true, 100, color.green)\nplotbar(open, high, low, close, \"b\", color.red, true, 5)",
+        "plotshape(close > open, \"S\", shape.circle, location.top, color.red, 0, \"x\", color.white, true, size.huge)\nplotchar(true, \"C\", \"x\", location.top, color.red, 0, \"\", color.white, true, size.tiny)\nbgcolor(color.red, 0, true, 10, \"bg\")\nhline(50, \"h\", color.red, hline.style_solid, 2, true)\np = plot(close, \"P\", color.red, 2, plot.style_line, false, 0.0, 0, false, true)\nq = plot(open)\nfill(p, q, color.red, \"f\", true, 0, true)\nplotcandle(open, high, low, close, \"k\", color.red, color.blue, true, 100, color.green)\nplotbar(open, high, low, close, \"b\", color.red, true, 5)",
         Env::default(),
     );
     assert_eq!(s.meta().plots[0].shape.as_ref().unwrap().size, 26.0);
@@ -1258,7 +1258,8 @@ fn for_in_follows_the_array() {
 /// Checks that a constant's history is the constant after the first bar.
 #[test]
 fn history_of_a_constant_starts_at_na() {
-    let v = plot("plot(na(5[1]) ? 1 : 0)", 2);
+    // v6 rejects `[]` on a literal: read the history of a constant variable.
+    let v = plot("c = 5\nplot(na(c[1]) ? 1 : 0)", 2);
     assert_eq!(v[1], 0.0);
 }
 
@@ -2145,6 +2146,52 @@ fn varip_survives_ticks() {
     // Starting over forgets it.
     inst.recompute(&b[..5], H1, true);
     assert_eq!(at(&inst, 4), [5.0, 5.0, 5.0]);
+}
+
+/// Checks `once`: its block runs the first time its condition holds, and
+/// never again after that happens on a closed bar.
+#[test]
+fn once_runs_its_block_once() {
+    let v = run(
+        "var int n = 0\nonce close > 0\n    n += 1\nonce bar_index == 2\n    n += 10\nf() =>\n    var int k = 0\n    once\n        k += 1\n    k\nplot(n)\nplot(f())",
+        5,
+    );
+    assert_eq!(v[0], [1.0, 1.0, 11.0, 11.0, 11.0]);
+    assert_eq!(v[1], [1.0; 5]);
+}
+
+/// Checks `once` on the realtime bar: rollback re-arms it on every tick
+/// until the bar closes, as TradingView documents.
+#[test]
+fn once_rearms_until_the_bar_closes() {
+    let s = load(
+        6,
+        "varip int fires = 0\nonce\n    fires += 1\nplot(fires)",
+        Env::default(),
+    );
+    let mut inst = s.instance(&Inputs::default());
+    let b = hours(3);
+    inst.recompute(&b[..1], H1, true);
+    assert_eq!(inst.output().plots[0][0], 1.0);
+    inst.update(&b[..1], H1, true);
+    assert_eq!(inst.output().plots[0][0], 2.0);
+    // Bar 0 closes (one more run that fires and sticks), bar 1 starts.
+    inst.update(&b[..2], H1, true);
+    assert_eq!(inst.output().plots[0][0], 3.0);
+    assert_eq!(inst.output().plots[0][1], 3.0);
+}
+
+/// Checks that an input inside an `if` or `switch` value takes its title
+/// from the variable, as one written directly does.
+#[test]
+fn inputs_inside_conditional_values_get_titles() {
+    let s = load(
+        6,
+        "len = switch\n    close > 0 => input.int(5)\n    => 3\nsrc = if close > 0\n    input.source(close)\nelse\n    open\nplot(len + src)",
+        Env::default(),
+    );
+    let titles: Vec<&str> = s.meta().inputs.iter().map(|i| i.title.as_str()).collect();
+    assert_eq!(titles, ["len", "src"]);
 }
 
 /// Checks that slicing a slice 50,000 times stays correct and cheap.

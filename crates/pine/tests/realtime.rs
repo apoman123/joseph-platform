@@ -255,7 +255,7 @@ fn alerts_and_logs_on_ticks() {
     let src = r#"//@version=6
 indicator("tick events")
 if barstate.isrealtime
-    alert("live " + str.tostring(close))
+    alert("live " + str.tostring(close), alert.freq_all)
     log.info("tick {0}", close)
 plot(close)
 "#;

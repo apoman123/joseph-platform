@@ -5,7 +5,7 @@
  */
 
 /**
- * @fileoverview The keyboard shortcut model: the 73 configurable actions of
+ * @fileoverview The keyboard shortcut model: the 76 configurable actions of
  * the generated keymap contract (`@joseph/contracts/default-keymap.json`,
  * written by the Rust `joseph-terminal-keymap` crate), the Terminal command
  * each one runs, the fixed Terminal keys, user overrides and conflicts.
@@ -564,66 +564,95 @@ export function webDefaultCombo(action: KeymapAction): string | null {
 }
 
 /**
- * Terminal command run by each keymap action the Terminal can perform,
- * keyed by stable action id. Actions missing here have no Terminal
- * capability yet; the settings list shows them as unavailable.
+ * Terminal command run by each keymap action, keyed by stable action id.
+ * Every action has one. A drawing tool action arms the tool the drawing
+ * toolbar shows for it (the `reference.*` tools; the engine-backed anchored
+ * VWAP and regression channel), so the toolbar marks the tool a shortcut
+ * armed. The eraser, measure and zoom actions arm pointer modes. Actions
+ * missing here (in a newer contract) show as unavailable in the settings.
  */
 export const ACTION_COMMANDS: Readonly<Record<string, string>> = {
+  'alert.create': 'alert.create',
   'chart.view.reset': 'chart.fit',
   'chart.snapshot': 'chart.screenshot',
   'watchlist.add-symbol': 'watchlist.add',
   'market.overview.toggle': 'market.overview.toggle',
+  'app.fullscreen.toggle': 'app.fullscreen.toggle',
   'drawing.undo': 'drawing.undo',
   'drawing.redo': 'drawing.redo',
   'drawing.hide-all.toggle': 'drawing.hide-all.toggle',
   'chart.scale.log': 'chart.scale.log',
   'chart.scale.percent': 'chart.scale.percent',
+  'chart.scale.auto': 'chart.scale.auto',
+  'workspace.next': 'workspace.next',
+  'workspace.previous': 'workspace.previous',
+  'workspace.new': 'workspace.new',
+  'workspace.close': 'workspace.close',
+  'workspace.reopen': 'workspace.reopen',
+  'workspace.switch.1': 'workspace.switch.1',
+  'workspace.switch.2': 'workspace.switch.2',
+  'workspace.switch.3': 'workspace.switch.3',
+  'workspace.switch.4': 'workspace.switch.4',
+  'workspace.switch.5': 'workspace.switch.5',
+  'workspace.switch.6': 'workspace.switch.6',
+  'workspace.switch.7': 'workspace.switch.7',
+  'workspace.switch.8': 'workspace.switch.8',
+  'workspace.switch.9': 'workspace.switch.9',
   'layout.next': 'layout.next',
   'layout.previous': 'layout.previous',
   'chart.focus.left': 'chart.focus.left',
   'chart.focus.right': 'chart.focus.right',
   'chart.focus.up': 'chart.focus.up',
   'chart.focus.down': 'chart.focus.down',
-  'drawing.tool.trendline': 'drawing.tool.trendline',
-  'drawing.tool.ray': 'drawing.tool.ray',
-  'drawing.tool.extended-line': 'drawing.tool.extended-line',
-  'drawing.tool.arrow': 'drawing.tool.arrow',
-  'drawing.tool.horizontal-line': 'drawing.tool.horizontal-line',
-  'drawing.tool.horizontal-ray': 'drawing.tool.horizontal-ray',
-  'drawing.tool.vertical-line': 'drawing.tool.vertical-line',
+  'chart.maximize.toggle': 'chart.maximize.toggle',
+  'drawing.tool.eraser': 'drawing.tool.eraser',
+  'drawing.tool.trendline': 'drawing.tool.reference.trend-line',
+  'drawing.tool.ray': 'drawing.tool.reference.ray',
+  'drawing.tool.extended-line': 'drawing.tool.reference.extended-line',
+  'drawing.tool.arrow': 'drawing.tool.reference.arrow',
+  'drawing.tool.horizontal-line': 'drawing.tool.reference.horizontal-line',
+  'drawing.tool.horizontal-ray': 'drawing.tool.reference.horizontal-ray',
+  'drawing.tool.vertical-line': 'drawing.tool.reference.vertical-line',
   'drawing.tool.cross-line': 'drawing.tool.reference.cross-line',
-  'drawing.tool.parallel-channel': 'drawing.tool.parallel-channel',
+  'drawing.tool.parallel-channel': 'drawing.tool.reference.parallel-channel',
   'drawing.tool.regression-trend': 'drawing.tool.regression-channel',
   'drawing.tool.flat-top-bottom': 'drawing.tool.reference.flat-top-bottom',
-  'drawing.tool.fib-retracement': 'drawing.tool.fib-retracement',
-  'drawing.tool.fib-extension': 'drawing.tool.fib-extension',
-  'drawing.tool.fib-time-zone': 'drawing.tool.fib-time-zones',
-  'drawing.tool.pitchfork': 'drawing.tool.pitchfork',
-  'drawing.tool.path': 'drawing.tool.polyline',
-  'drawing.tool.triangle': 'drawing.tool.triangle',
-  'drawing.tool.abcd': 'drawing.tool.abcd-pattern',
-  'drawing.tool.head-shoulders': 'drawing.tool.head-and-shoulders',
-  'drawing.tool.elliott-impulse': 'drawing.tool.elliott-impulse',
-  'drawing.tool.long-position': 'drawing.tool.long-position',
-  'drawing.tool.short-position': 'drawing.tool.short-position',
+  'drawing.tool.fib-retracement': 'drawing.tool.reference.fib-retracement',
+  'drawing.tool.fib-extension':
+    'drawing.tool.reference.trend-based-fib-extension',
+  'drawing.tool.fib-time-zone': 'drawing.tool.reference.fib-time-zone',
+  'drawing.tool.pitchfork': 'drawing.tool.reference.pitchfork',
+  'drawing.tool.path': 'drawing.tool.reference.path',
+  'drawing.tool.triangle': 'drawing.tool.reference.triangle',
+  'drawing.tool.abcd': 'drawing.tool.reference.abcd-pattern',
+  'drawing.tool.xabcd': 'drawing.tool.reference.xabcd-pattern',
+  'drawing.tool.head-shoulders': 'drawing.tool.reference.head-and-shoulders',
+  'drawing.tool.elliott-impulse': 'drawing.tool.reference.elliott-impulse',
+  'drawing.tool.elliott-correction':
+    'drawing.tool.reference.elliott-correction',
+  'drawing.tool.elliott-triangle': 'drawing.tool.reference.elliott-triangle',
+  'drawing.tool.long-position': 'drawing.tool.reference.long-position',
+  'drawing.tool.short-position': 'drawing.tool.reference.short-position',
   'drawing.tool.anchored-vwap': 'drawing.tool.anchored-vwap',
   'drawing.tool.fixed-range-volume-profile':
     'drawing.tool.reference.fixed-range-volume-profile',
   'drawing.tool.anchored-volume-profile':
     'drawing.tool.reference.anchored-volume-profile',
-  'drawing.tool.price-range': 'drawing.tool.price-range',
+  'drawing.tool.price-range': 'drawing.tool.reference.price-range',
   'drawing.tool.date-range': 'drawing.tool.reference.date-range',
   'drawing.tool.date-price-range':
     'drawing.tool.reference.date-and-price-range',
-  'drawing.tool.rectangle': 'drawing.tool.rectangle',
-  'drawing.tool.ellipse': 'drawing.tool.ellipse',
-  'drawing.tool.brush': 'drawing.tool.brush',
+  'drawing.tool.rectangle': 'drawing.tool.reference.rectangle',
+  'drawing.tool.ellipse': 'drawing.tool.reference.ellipse',
+  'drawing.tool.brush': 'drawing.tool.reference.brush',
   'drawing.tool.highlighter': 'drawing.tool.reference.highlighter',
-  'drawing.tool.text': 'drawing.tool.text',
+  'drawing.tool.text': 'drawing.tool.reference.text',
   'drawing.tool.callout': 'drawing.tool.reference.callout',
   'drawing.tool.price-label': 'drawing.tool.reference.price-label',
   'drawing.tool.arrow-up': 'drawing.tool.reference.arrow-mark-up',
   'drawing.tool.arrow-down': 'drawing.tool.reference.arrow-mark-down',
+  'drawing.tool.measure': 'drawing.tool.measure',
+  'drawing.tool.zoom': 'drawing.tool.zoom',
 };
 
 /**
@@ -712,19 +741,31 @@ export interface ResolvedKeymap {
   issues: readonly OverrideIssue[];
 }
 
+/** How the keymap is resolved for the window it runs in. */
+export interface KeymapEnvironment {
+  /**
+   * Whether browser-reserved chords (Ctrl+T, Ctrl+W, Ctrl+Tab, ...) reach
+   * the page, as in the desktop app; the actions then keep their defaults
+   * instead of the Web alternatives.
+   */
+  keepsBrowserReservedKeys?: boolean;
+}
+
 /**
  * Applies saved overrides to the defaults the way the crate does: blank
  * means unbound, an unparsable or unassignable chord (other than the
  * action's own default) is skipped and reported, and an override equal to
  * the default is no override. Unbound defaults of browser-reserved actions
- * use their Web alternative.
+ * use their Web alternative, unless the window receives those chords.
  * @param overrides Saved overrides.
  * @param contract Keymap contract.
+ * @param env Window facts (the desktop app keeps browser-reserved keys).
  * @return The keymap in effect.
  */
 export function resolveKeymap(
   overrides: KeymapOverrides,
-  contract: KeymapContract = DEFAULT_KEYMAP
+  contract: KeymapContract = DEFAULT_KEYMAP,
+  env: KeymapEnvironment = {}
 ): ResolvedKeymap {
   const known = new Set(contract.actions.map(a => a.id));
   const issues: OverrideIssue[] = [];
@@ -732,7 +773,9 @@ export function resolveKeymap(
     const command = ACTION_COMMANDS[action.id] ?? null;
     const fallback: ResolvedShortcut = {
       action,
-      combo: webDefaultCombo(action),
+      combo: env.keepsBrowserReservedKeys
+        ? action.combo
+        : webDefaultCombo(action),
       overridden: false,
       command,
     };
@@ -905,6 +948,58 @@ export function effectiveHotkeys(keymap: ResolvedKeymap): Map<string, string> {
     if (!bindings.has(combo)) bindings.set(combo, id);
   }
   return bindings;
+}
+
+/** A fixed key of a focus context that matched a key press. */
+export interface ContextKeyMatch {
+  /** Fixed command id, or null when the key runs an action. */
+  command: string | null;
+  /** Configurable action id, or null when the key runs a command. */
+  action: string | null;
+  /** Whether the key wins over global bindings or only fills in. */
+  precedence: 'override' | 'fallback';
+  /** Text the key typed (a digit or letter class), else null. */
+  text: string | null;
+}
+
+/**
+ * Finds the fixed key of a focus context (and its parents) that a key
+ * press matches: an exact chord, a digit typed without modifiers
+ * (`anyDigit`) or a letter typed without Ctrl/Cmd or Alt (`anyLetter`).
+ * @param contract Keymap contract.
+ * @param contextId Focus context, such as `chart`.
+ * @param combo Normalized combo of the press (`comboFromEvent`).
+ * @param key `KeyboardEvent.key`, the text the key types.
+ * @return The first match, innermost context first, or null.
+ */
+export function matchContextKey(
+  contract: KeymapContract,
+  contextId: string,
+  combo: string,
+  key: string
+): ContextKeyMatch | null {
+  const parts = comboParts(combo);
+  for (const binding of contextBindings(contract, contextId)) {
+    let text: string | null = null;
+    if (binding.pattern === 'exact') {
+      if (binding.combo !== combo) continue;
+    } else if (binding.pattern === 'anyDigit') {
+      if (parts.mod || parts.alt || parts.shift || !/^[0-9]$/.test(key)) {
+        continue;
+      }
+      text = key;
+    } else {
+      if (parts.mod || parts.alt || !/^\p{L}$/u.test(key)) continue;
+      text = key;
+    }
+    return {
+      command: binding.command,
+      action: binding.action,
+      precedence: binding.precedence,
+      text,
+    };
+  }
+  return null;
 }
 
 /**

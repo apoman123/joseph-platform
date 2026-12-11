@@ -473,8 +473,10 @@ impl Display {
     pub const DATA_WINDOW: Self = Self(4);
     /// As a price-scale label.
     pub const PRICE_SCALE: Self = Self(8);
+    /// As a Pine Screener column.
+    pub const PINE_SCREENER: Self = Self(16);
     /// Everywhere.
-    pub const ALL: Self = Self(15);
+    pub const ALL: Self = Self(31);
 
     /// Returns whether every surface of `target` is in the mask.
     pub fn contains(self, target: Self) -> bool {
@@ -489,6 +491,7 @@ impl Display {
             "display.status_line" => Self::STATUS_LINE,
             "display.data_window" => Self::DATA_WINDOW,
             "display.price_scale" => Self::PRICE_SCALE,
+            "display.pine_screener" => Self::PINE_SCREENER,
             "display.all" => Self::ALL,
             _ => return None,
         })
@@ -774,6 +777,94 @@ pub struct Meta {
     pub hlines: Vec<HLineSpec>,
     /// Fills.
     pub fills: Vec<FillSpec>,
+    /// The declaration's other arguments that steer how the host shows and
+    /// runs the script.
+    #[serde(default)]
+    pub declaration: Declaration,
+}
+
+/// Where a script's price scale goes (`scale.*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scale {
+    /// A scale of its own on the right.
+    Right,
+    /// A scale of its own on the left.
+    Left,
+    /// No scale of its own (overlays only).
+    None,
+}
+
+impl Scale {
+    /// Parses a `scale.*` constant.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "scale.right" => Some(Self::Right),
+            "scale.left" => Some(Self::Left),
+            "scale.none" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
+
+/// The `indicator()`, `strategy()` or `library()` arguments a host acts on
+/// beyond the title, placement and format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Declaration {
+    /// `scale`: `None` when not given (the pane's main scale).
+    pub scale: Option<Scale>,
+    /// `explicit_plot_zorder`: plots, fills and levels stack in the order
+    /// the script declares them.
+    pub explicit_plot_zorder: bool,
+    /// `behind_chart`: an overlay's visuals go behind the bars (the
+    /// default) or in front of them.
+    pub behind_chart: bool,
+    /// `calc_bars_count`: run on only the last this many bars.
+    pub calc_bars_count: Option<u32>,
+    /// `max_bars_back`, when the declaration gives it.
+    pub max_bars_back: Option<u32>,
+    /// `dynamic_requests` (the engine allows dynamic requests either way).
+    pub dynamic_requests: bool,
+}
+
+impl Default for Declaration {
+    fn default() -> Self {
+        Self {
+            scale: None,
+            explicit_plot_zorder: false,
+            behind_chart: true,
+            calc_bars_count: None,
+            max_bars_back: None,
+            dynamic_requests: true,
+        }
+    }
+}
+
+impl Declaration {
+    /// Reads the declaration's arguments from the props a script kept.
+    pub(crate) fn from_props(props: &serde_json::Value) -> Self {
+        let d = Self::default();
+        let flag = |k: &str, def: bool| props.get(k).and_then(|v| v.as_bool()).unwrap_or(def);
+        let count = |k: &str| {
+            props
+                .get(k)
+                .and_then(|v| v.as_i64())
+                .filter(|n| *n > 0)
+                .map(|n| n.min(i64::from(u32::MAX)) as u32)
+        };
+        Self {
+            scale: props
+                .get("scale")
+                .and_then(|v| v.as_str())
+                .and_then(Scale::from_name),
+            explicit_plot_zorder: flag("explicit_plot_zorder", d.explicit_plot_zorder),
+            behind_chart: flag("behind_chart", d.behind_chart),
+            calc_bars_count: count("calc_bars_count"),
+            max_bars_back: count("max_bars_back"),
+            dynamic_requests: flag("dynamic_requests", d.dynamic_requests),
+        }
+    }
 }
 
 impl Meta {

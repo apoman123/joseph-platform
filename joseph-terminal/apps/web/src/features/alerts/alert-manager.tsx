@@ -7,9 +7,13 @@
 /**
  * @fileoverview Alert manager: create, edit, enable and delete alert jobs.
  * A condition is a built-in alert script (price crossing, channel, moving
- * average cross, RSI, volume spike, percent change, breakout) or an owned
- * alert, indicator or strategy script, evaluated by the market engine on
- * every newly closed bar of one symbol and timeframe. Matches go to the
+ * average cross, RSI, volume spike, percent change, breakout), an owned
+ * alert, indicator or strategy script, or a quick price alert (price
+ * crossing, crossing up or down, greater or less than a value). The market
+ * engine evaluates it on one symbol and timeframe with TradingView's
+ * frequencies: only once, once per bar and every time on live prices, once
+ * per bar close on closed bars. A job may expire, and its message (with
+ * `{{ticker}}`-style placeholders) titles it in the list. Matches go to the
  * alert log and the selected notification destinations, never to trading.
  */
 
@@ -22,9 +26,11 @@ import type {
   CatalogInput,
   CatalogScript,
   JsonValue,
+  PriceCondition,
   ScriptVersion,
   Timeframe,
 } from '@joseph/contracts';
+import type {WritableStore} from '@joseph/feature-registry';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
@@ -41,6 +47,52 @@ const ALERT_TIMEFRAMES: readonly Timeframe[] = [
   '4h',
   '1d',
 ];
+
+/** How often a job fires. */
+export type AlertFrequency = NonNullable<AlertJobInput['frequency']>;
+
+/** Frequency choices with their labels, in the dialog's order. */
+export const FREQUENCY_LABELS: Readonly<Record<AlertFrequency, string>> = {
+  only_once: 'Only once',
+  once_per_bar: 'Once per bar',
+  once_per_bar_close: 'Once per bar close',
+  every_time: 'Every time',
+};
+
+/** Price operators with their labels. */
+const OPERATOR_LABELS: Readonly<Record<PriceCondition['operator'], string>> = {
+  crossing: 'Crossing',
+  crossing_up: 'Crossing up',
+  crossing_down: 'Crossing down',
+  greater_than: 'Greater than',
+  less_than: 'Less than',
+};
+
+/** Price sources with their labels. */
+const SOURCE_LABELS: Readonly<
+  Record<NonNullable<PriceCondition['source']>, string>
+> = {
+  close: 'Last price',
+  open: 'Open',
+  high: 'High',
+  low: 'Low',
+  hl2: 'HL2',
+  hlc3: 'HLC3',
+  ohlc4: 'OHLC4',
+};
+
+/** Expiry choices in days (`never` and `keep` aside). */
+const EXPIRY_DAYS: readonly number[] = [1, 7, 30, 90, 365];
+
+/** One day in milliseconds. */
+const DAY_MS = 86_400_000;
+
+/** Contract `DecimalString`. */
+const DECIMAL = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
+
+/** Placeholders a message may use. */
+const PLACEHOLDER_HINT =
+  '{{ticker}} {{exchange}} {{interval}} {{open}} {{high}} {{low}} {{close}} {{volume}} {{time}} {{timenow}}';
 
 /** A condition the dialog can choose. */
 export interface AlertCondition {
@@ -101,6 +153,58 @@ export function ownedCondition(script: ScriptVersion): AlertCondition {
   };
 }
 
+/**
+ * Returns the list title of a job: the first non-empty line of its
+ * message, else its condition's title.
+ * @param job Alert job.
+ * @return Title.
+ */
+export function alertTitle(job: AlertJob): string {
+  const line = (job.message ?? '')
+    .split('\n')
+    .map(text => text.trim())
+    .find(text => text.length > 0);
+  return line ?? (job.title || job.script_id || 'Alert');
+}
+
+/**
+ * Returns a job's status label: Error, Paused, Triggered, Expired or Active.
+ * @param job Alert job.
+ * @return Label.
+ */
+export function alertStatus(job: AlertJob): string {
+  if (job.last_error) return 'Error';
+  if (!job.enabled) return 'Paused';
+  if (job.state === 'triggered') return 'Triggered';
+  if (job.state === 'expired') return 'Expired';
+  return 'Active';
+}
+
+/**
+ * Rebuilds a job's saveable request, keeping every configured field.
+ * @param job Stored job.
+ * @param enabled Whether the saved job evaluates.
+ * @return Alert job request.
+ */
+export function jobInput(job: AlertJob, enabled: boolean): AlertJobInput {
+  const price = job.condition === 'price';
+  return {
+    condition: job.condition ?? 'script',
+    script_id: price ? null : job.script_id,
+    version: price ? 0 : job.version,
+    price: price ? job.price : null,
+    instrument_id: job.instrument_id,
+    tf: job.tf,
+    inputs: price ? {} : (job.inputs ?? {}),
+    subscription_ids: job.subscription_ids ?? [],
+    enabled,
+    history_bars: job.history_bars ?? 500,
+    frequency: job.frequency ?? 'once_per_bar_close',
+    expires_ms: job.expires_ms ?? null,
+    message: job.message ?? '',
+  };
+}
+
 /** Props of the alert dialog. */
 interface AlertDialogProps {
   /** Choices of conditions. */
@@ -138,13 +242,30 @@ function AlertDialog({
   onClose,
 }: AlertDialogProps): ReactNode {
   const first = conditions[0];
+  const [kind, setKind] = useState<'script' | 'price'>(
+    editing?.condition ?? 'script'
+  );
   const [key, setKey] = useState(
-    editing
-      ? `${editing.script_id}@${editing.version}`
+    editing?.script_id
+      ? `${editing.script_id}@${editing.version ?? 0}`
       : first
         ? `${first.scriptId}@${first.version}`
         : ''
   );
+  const [operator, setOperator] = useState<PriceCondition['operator']>(
+    editing?.price?.operator ?? 'crossing'
+  );
+  const [level, setLevel] = useState(editing?.price?.value ?? '');
+  const [source, setSource] = useState<NonNullable<PriceCondition['source']>>(
+    editing?.price?.source ?? 'close'
+  );
+  const [frequency, setFrequency] = useState<AlertFrequency>(
+    editing?.frequency ?? 'once_per_bar_close'
+  );
+  const [expiry, setExpiry] = useState(
+    editing?.expires_ms != null ? 'keep' : 'never'
+  );
+  const [message, setMessage] = useState(editing?.message ?? '');
   const [symbol, setSymbol] = useState(editing?.instrument_id ?? instrumentId);
   const [tf, setTf] = useState<Timeframe>(editing?.tf ?? timeframe);
   const [inputs, setInputs] = useState<Record<string, JsonValue>>(
@@ -162,21 +283,48 @@ function AlertDialog({
   const condition = conditions.find(c => `${c.scriptId}@${c.version}` === key);
   const builtins = conditions.filter(c => c.version === 0);
   const owned = conditions.filter(c => c.version > 0);
+  const levelValid = DECIMAL.test(level.trim());
+  const ready =
+    Boolean(symbol.trim()) && (kind === 'price' ? levelValid : !!condition);
+  const expiresMs = (): number | null => {
+    if (expiry === 'keep') return editing?.expires_ms ?? null;
+    const days = Number(expiry);
+    return expiry === 'never' || !days ? null : Date.now() + days * DAY_MS;
+  };
   const submit = async () => {
-    if (!condition) return;
+    if (!ready) return;
     setBusy(true);
     setFailure(null);
+    const common = {
+      instrument_id: symbol.trim(),
+      tf,
+      subscription_ids: targets,
+      enabled,
+      frequency,
+      expires_ms: expiresMs(),
+      message,
+    };
     try {
-      await onSave({
-        script_id: condition.scriptId,
-        version: condition.version,
-        instrument_id: symbol.trim(),
-        tf,
-        inputs,
-        subscription_ids: targets,
-        enabled,
-        history_bars: history,
-      });
+      await onSave(
+        kind === 'price'
+          ? {
+              ...common,
+              condition: 'price',
+              script_id: null,
+              version: 0,
+              inputs: {},
+              price: {operator, value: level.trim(), source},
+            }
+          : {
+              ...common,
+              condition: 'script',
+              script_id: condition?.scriptId ?? null,
+              version: condition?.version ?? 0,
+              inputs,
+              price: null,
+              history_bars: history,
+            }
+      );
       onClose();
     } catch (err) {
       setFailure(errorMessage(err));
@@ -204,39 +352,113 @@ function AlertDialog({
           {editing ? 'Edit alert' : 'Create alert'}
         </h2>
         <label className="j-field">
-          <span className="j-label">Condition</span>
+          <span className="j-label">Type</span>
           <select
             className="j-select"
-            data-testid="alert-condition"
-            value={key}
-            onChange={e => {
-              setKey(e.target.value);
-              setInputs({});
-            }}
+            data-testid="alert-type"
+            value={kind}
+            onChange={e =>
+              void setKind(e.target.value === 'price' ? 'price' : 'script')
+            }
           >
-            <optgroup label="Built-in alerts">
-              {builtins.map(c => (
-                <option
-                  key={c.scriptId}
-                  value={`${c.scriptId}@0`}
-                  title={c.description}
-                >
-                  {c.title}
-                </option>
-              ))}
-            </optgroup>
-            {owned.length > 0 && (
-              <optgroup label="My scripts">
-                {owned.map(c => (
-                  <option key={c.scriptId} value={`${c.scriptId}@${c.version}`}>
-                    {c.title}
-                  </option>
-                ))}
-              </optgroup>
-            )}
+            <option value="script">Script alert</option>
+            <option value="price">Price alert</option>
           </select>
         </label>
-        {condition && <p className={styles.hint}>{condition.description}</p>}
+        {kind === 'script' ? (
+          <>
+            <label className="j-field">
+              <span className="j-label">Condition</span>
+              <select
+                className="j-select"
+                data-testid="alert-condition"
+                value={key}
+                onChange={e => {
+                  setKey(e.target.value);
+                  setInputs({});
+                }}
+              >
+                <optgroup label="Built-in alerts">
+                  {builtins.map(c => (
+                    <option
+                      key={c.scriptId}
+                      value={`${c.scriptId}@0`}
+                      title={c.description}
+                    >
+                      {c.title}
+                    </option>
+                  ))}
+                </optgroup>
+                {owned.length > 0 && (
+                  <optgroup label="My scripts">
+                    {owned.map(c => (
+                      <option
+                        key={c.scriptId}
+                        value={`${c.scriptId}@${c.version}`}
+                      >
+                        {c.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+            {condition && (
+              <p className={styles.hint}>{condition.description}</p>
+            )}
+          </>
+        ) : (
+          <div className={styles.dialogGrid}>
+            <label className="j-field">
+              <span className="j-label">Source</span>
+              <select
+                className="j-select"
+                data-testid="alert-price-source"
+                value={source}
+                onChange={e =>
+                  void setSource(
+                    e.target.value as NonNullable<PriceCondition['source']>
+                  )
+                }
+              >
+                {Object.entries(SOURCE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="j-field">
+              <span className="j-label">Operator</span>
+              <select
+                className="j-select"
+                data-testid="alert-price-operator"
+                value={operator}
+                onChange={e =>
+                  void setOperator(e.target.value as PriceCondition['operator'])
+                }
+              >
+                {Object.entries(OPERATOR_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="j-field">
+              <span className="j-label">Value</span>
+              <input
+                className="j-input j-num"
+                data-testid="alert-price-value"
+                inputMode="decimal"
+                value={level}
+                aria-invalid={level !== '' && !levelValid}
+                onChange={e => void setLevel(e.target.value)}
+                placeholder="65000"
+              />
+            </label>
+          </div>
+        )}
         <div className={styles.dialogGrid}>
           <label className="j-field">
             <span className="j-label">Symbol</span>
@@ -263,7 +485,7 @@ function AlertDialog({
               ))}
             </select>
           </label>
-          {condition && (
+          {kind === 'script' && condition && (
             <ScriptInputs
               idPrefix="alert-input"
               inputs={condition.inputs}
@@ -273,21 +495,81 @@ function AlertDialog({
               }
             />
           )}
-          <label className="j-field" title="Closed bars of context per check">
-            <span className="j-label">History bars</span>
-            <input
-              className="j-input j-num"
-              type="number"
-              min={2}
-              max={2000}
-              value={history}
-              onChange={e => {
-                const value = Math.floor(Number(e.target.value));
-                if (value >= 2) setHistory(Math.min(value, 2000));
-              }}
-            />
+          {kind === 'script' && (
+            <label className="j-field" title="Closed bars of context per check">
+              <span className="j-label">History bars</span>
+              <input
+                className="j-input j-num"
+                type="number"
+                min={2}
+                max={2000}
+                value={history}
+                onChange={e => {
+                  const value = Math.floor(Number(e.target.value));
+                  if (value >= 2) setHistory(Math.min(value, 2000));
+                }}
+              />
+            </label>
+          )}
+          <label className="j-field">
+            <span className="j-label">Trigger</span>
+            <select
+              className="j-select"
+              data-testid="alert-frequency"
+              value={frequency}
+              onChange={e =>
+                void setFrequency(e.target.value as AlertFrequency)
+              }
+            >
+              {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {value === 'every_time' ? `${label} (at most 1/s)` : label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="j-field">
+            <span className="j-label">Expires</span>
+            <select
+              className="j-select"
+              data-testid="alert-expiry"
+              value={expiry}
+              onChange={e => void setExpiry(e.target.value)}
+            >
+              <option value="never">Never</option>
+              {editing?.expires_ms != null && (
+                <option value="keep">
+                  {formatUtcDateTime(editing.expires_ms)}
+                </option>
+              )}
+              {EXPIRY_DAYS.map(days => (
+                <option key={days} value={String(days)}>
+                  In {days} {days === 1 ? 'day' : 'days'}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
+        <p className={styles.hint}>
+          Only once, once per bar and every time check live prices; once per bar
+          close checks each bar when it closes.
+        </p>
+        <label className="j-field">
+          <span className="j-label">Message</span>
+          <textarea
+            className="j-input"
+            data-testid="alert-message"
+            rows={3}
+            maxLength={1000}
+            value={message}
+            onChange={e => void setMessage(e.target.value)}
+            placeholder="{{ticker}} crossed {{close}}"
+          />
+        </label>
+        <p className={styles.hint}>
+          The first line titles the alert. Placeholders: {PLACEHOLDER_HINT}.
+          Empty uses the condition&apos;s own message.
+        </p>
         <fieldset className={styles.destinations}>
           <legend className="j-label">Notify</legend>
           <p className={styles.hint}>
@@ -317,7 +599,7 @@ function AlertDialog({
             checked={enabled}
             onChange={e => void setEnabled(e.target.checked)}
           />
-          Enabled (evaluates only bars that close from now on)
+          Enabled (evaluates only prices and bars from now on)
         </label>
         {failure && <Notice tone="danger">{failure}</Notice>}
         <div className="j-dialog__actions">
@@ -332,7 +614,7 @@ function AlertDialog({
             type="submit"
             className="j-btn j-btn--primary"
             data-testid="alert-save"
-            disabled={busy || !condition || !symbol.trim()}
+            disabled={busy || !ready}
             aria-busy={busy}
           >
             {busy ? 'Saving…' : editing ? 'Save' : 'Create'}
@@ -347,6 +629,11 @@ function AlertDialog({
 export interface AlertManagerProps {
   /** Feature context. */
   ctx: WebFeatureContext;
+  /**
+   * Set by the Create alert command (Alt+A); the manager opens a new
+   * alert's dialog once conditions have loaded, then clears it.
+   */
+  createRequest?: WritableStore<boolean>;
 }
 
 /**
@@ -354,7 +641,10 @@ export interface AlertManagerProps {
  * @param props Feature context.
  * @return Panel element.
  */
-export function AlertManager({ctx}: AlertManagerProps): ReactNode {
+export function AlertManager({
+  ctx,
+  createRequest,
+}: AlertManagerProps): ReactNode {
   const selection = useStore(ctx.selection);
   const scripts = ctx.clients.scripts;
   const [jobs, setJobs] = useState<AlertJob[] | null>(null);
@@ -398,25 +688,24 @@ export function AlertManager({ctx}: AlertManagerProps): ReactNode {
       clearInterval(timer);
     };
   }, [ctx, scripts, reload]);
+  useEffect(() => {
+    if (!createRequest) return;
+    const open = () => {
+      if (createRequest.get() && conditions.length > 0) {
+        createRequest.set(false);
+        setDialog('new');
+      }
+    };
+    open();
+    return createRequest.subscribe(open);
+  }, [createRequest, conditions]);
   const save = async (body: AlertJobInput, id?: string) => {
     await scripts.saveAlert(body, id);
     await reload();
   };
-  const toggle = async (job: AlertJob) => {
+  const toggle = async (job: AlertJob, enabled: boolean) => {
     try {
-      await save(
-        {
-          script_id: job.script_id,
-          version: job.version,
-          instrument_id: job.instrument_id,
-          tf: job.tf,
-          inputs: job.inputs ?? {},
-          subscription_ids: job.subscription_ids ?? [],
-          enabled: !job.enabled,
-          history_bars: job.history_bars ?? 500,
-        },
-        job.job_id
-      );
+      await save(jobInput(job, enabled), job.job_id);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -450,86 +739,108 @@ export function AlertManager({ctx}: AlertManagerProps): ReactNode {
       {error && <Notice tone="danger">{error}</Notice>}
       {jobs !== null && jobs.length === 0 ? (
         <EmptyState title="No alerts yet">
-          Create an alert to be notified when a condition is met on a newly
-          closed bar: price crossings, channels, moving-average crosses, RSI
-          levels, volume spikes, percent moves, breakouts or your own scripts.
+          Create an alert to be notified when a condition is met: a price
+          crossing or level, or a script condition (channels, moving-average
+          crosses, RSI levels, volume spikes, percent moves, breakouts or your
+          own scripts), once, once per bar, on bar close or every time.
         </EmptyState>
       ) : (
         <div className={styles.scroll}>
           <table className="j-table" aria-label="Alert jobs">
             <thead>
               <tr>
-                <th>Condition</th>
+                <th>Alert</th>
                 <th>Instrument</th>
                 <th>TF</th>
+                <th>Trigger</th>
                 <th>Status</th>
                 <th className="j-num">Fired</th>
-                <th>Last check</th>
+                <th>Last fired</th>
                 <th>
                   <span className={styles.srOnly}>Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {(jobs ?? []).map(job => (
-                <tr key={job.job_id} data-testid={`alert-job-${job.job_id}`}>
-                  <td title={job.script_id}>{job.title || job.script_id}</td>
-                  <td>
-                    <InstrumentLabel instrumentId={job.instrument_id} />
-                  </td>
-                  <td>{job.tf}</td>
-                  <td>
-                    <span
-                      className={
-                        job.last_error
-                          ? 'j-badge j-badge--stale'
-                          : job.enabled
-                            ? 'j-badge j-badge--live'
-                            : 'j-badge'
-                      }
-                      title={job.last_error ?? undefined}
-                    >
-                      {job.last_error
-                        ? 'Error'
-                        : job.enabled
-                          ? 'Active'
-                          : 'Paused'}
-                    </span>
-                    {job.last_error && (
-                      <span className={styles.error}> {job.last_error}</span>
-                    )}
-                  </td>
-                  <td className="j-num">{job.emitted ?? 0}</td>
-                  <td className="j-tabular">
-                    {job.last_checked_ms
-                      ? formatUtcDateTime(job.last_checked_ms)
-                      : '—'}
-                  </td>
-                  <td className={styles.actions}>
-                    <button
-                      type="button"
-                      className="j-btn j-btn--sm"
-                      onClick={() => void toggle(job)}
-                    >
-                      {job.enabled ? 'Pause' : 'Enable'}
-                    </button>
-                    <button
-                      type="button"
-                      className="j-btn j-btn--sm j-btn--ghost"
-                      onClick={() => void setDialog(job)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="j-btn j-btn--sm j-btn--ghost"
-                      onClick={() => void remove(job)}
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {(jobs ?? []).map(job => {
+                const status = alertStatus(job);
+                const title = alertTitle(job);
+                const summary = job.title || job.script_id || '';
+                const action = !job.enabled
+                  ? 'Enable'
+                  : status === 'Active' || status === 'Error'
+                    ? 'Pause'
+                    : 'Restart';
+                return (
+                  <tr key={job.job_id} data-testid={`alert-job-${job.job_id}`}>
+                    <td title={job.script_id ?? undefined}>
+                      <div>{title}</div>
+                      {summary && summary !== title && (
+                        <div className={styles.hint}>{summary}</div>
+                      )}
+                    </td>
+                    <td>
+                      <InstrumentLabel instrumentId={job.instrument_id} />
+                    </td>
+                    <td>{job.tf}</td>
+                    <td>
+                      {FREQUENCY_LABELS[job.frequency ?? 'once_per_bar_close']}
+                    </td>
+                    <td>
+                      <span
+                        data-testid={`alert-state-${job.job_id}`}
+                        className={
+                          status === 'Error'
+                            ? 'j-badge j-badge--stale'
+                            : status === 'Active'
+                              ? 'j-badge j-badge--live'
+                              : 'j-badge'
+                        }
+                        title={
+                          job.last_error ??
+                          (job.last_checked_ms
+                            ? `Last check ${formatUtcDateTime(job.last_checked_ms)}`
+                            : undefined)
+                        }
+                      >
+                        {status}
+                      </span>
+                      {job.last_error && (
+                        <span className={styles.error}> {job.last_error}</span>
+                      )}
+                    </td>
+                    <td className="j-num">{job.emitted ?? 0}</td>
+                    <td className="j-tabular">
+                      {job.last_fired_ms
+                        ? formatUtcDateTime(job.last_fired_ms)
+                        : '—'}
+                    </td>
+                    <td className={styles.actions}>
+                      <button
+                        type="button"
+                        className="j-btn j-btn--sm"
+                        onClick={() => void toggle(job, action !== 'Pause')}
+                      >
+                        {action}
+                      </button>
+                      <button
+                        type="button"
+                        className="j-btn j-btn--sm j-btn--ghost"
+                        onClick={() => void setDialog(job)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="j-btn j-btn--sm j-btn--ghost"
+                        onClick={() => void remove(job)}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

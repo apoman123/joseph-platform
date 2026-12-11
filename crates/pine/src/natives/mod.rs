@@ -12,6 +12,7 @@
 //! currency rates come from the host;
 //! `barstate.isnew` is false after a bar's first tick; logs are structured.
 
+mod chart_bars;
 mod collections;
 mod draw;
 pub(crate) use draw::{OMITTED_MASK, POINTS_LAID_OUT, point_names};
@@ -24,14 +25,12 @@ pub(crate) use strategy::{Strategy, bt, fill_alerts, intrabars, magnifier, set_r
 pub(crate) use ta::{Ta, replay};
 
 use crate::bar::{Timeframe, Unit};
+use crate::host::{BoxStyle, ChartBars, ChartType, TickerId};
 use crate::run::G;
 use crate::value::{self, V};
 use jiff::Timestamp;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-
-/// Marks a symbol whose Heikin Ashi bars a request wants.
-pub(crate) const HEIKIN_ASHI: &str = "=HA:";
 
 /// A built-in's implementation: takes the run state, the arguments in parameter order and the call
 /// site's state slot.
@@ -407,6 +406,9 @@ fn core_defs() -> Vec<NatDef> {
             let freq = str_or(a, 1, "alert.freq_once_per_bar")
                 .trim_start_matches("alert.freq_")
                 .to_string();
+            if realtime(g) && !alert_fires(g, &freq) {
+                return Ok(V::Na);
+            }
             let time = g.bar().time;
             let forming = g.forming;
             g.push_alert(crate::run::Alert {
@@ -564,8 +566,7 @@ fn core_defs() -> Vec<NatDef> {
             Ok(V::Ref(g.heap.alloc(crate::heap::Obj::Array(parts))))
         }),
         d("str.match", &["source", "regex"], |_, a, _| {
-            let re = regex_of(str_or(a, 1, ""))?;
-            Ok(V::str(re.find(str_or(a, 0, "")).map_or("", |m| m.as_str())))
+            first_match(str_or(a, 0, ""), str_or(a, 1, ""))
         }),
         d("str.format", &["*"], |g, a, _| {
             let fmt = str_or(a, 0, "");
@@ -787,12 +788,24 @@ fn core_defs() -> Vec<NatDef> {
         .var(),
         d(
             "time",
-            &["timeframe", "session", "timezone", "bars_back"],
+            &[
+                "timeframe",
+                "session",
+                "timezone",
+                "bars_back",
+                "timeframe_bars_back",
+            ],
             |g, a, _| bar_time(g, a, false),
         ),
         d(
             "time_close",
-            &["timeframe", "session", "timezone", "bars_back"],
+            &[
+                "timeframe",
+                "session",
+                "timezone",
+                "bars_back",
+                "timeframe_bars_back",
+            ],
             |g, a, _| bar_time(g, a, true),
         ),
         d("timenow", &[], |_, _, _| {
@@ -821,25 +834,58 @@ fn core_defs() -> Vec<NatDef> {
         d("bid", &[], |_, _, _| Ok(V::Na)).var(),
         d("ask", &[], |_, _, _| Ok(V::Na)).var(),
         // ---------------------------------------------------------------- chart
-        // The theme isn't known to a script: a dark chart, as the app's default.
-        d("chart.bg_color", &[], |_, _, _| Ok(V::Color(0x131722FF))).var(),
-        d("chart.fg_color", &[], |_, _, _| Ok(V::Color(0xFFFFFFFF))).var(),
-        d("chart.is_standard", &[], |_, _, _| Ok(V::Bool(true))).var(),
-        d("chart.is_heikinashi", &[], |_, _, _| Ok(V::Bool(false))).var(),
-        d("chart.is_kagi", &[], |_, _, _| Ok(V::Bool(false))).var(),
-        d("chart.is_linebreak", &[], |_, _, _| Ok(V::Bool(false))).var(),
-        d("chart.is_pnf", &[], |_, _, _| Ok(V::Bool(false))).var(),
-        d("chart.is_range", &[], |_, _, _| Ok(V::Bool(false))).var(),
-        d("chart.is_renko", &[], |_, _, _| Ok(V::Bool(false))).var(),
-        // Scripts run on every bar loaded, not only the ones in view.
-        d("chart.left_visible_bar_time", &[], |_, _, _| Ok(V::Int(0))).var(),
-        d("chart.right_visible_bar_time", &[], |g, _, _| {
-            Ok(V::Int(crate::run::open_in(
-                g.main_tf,
-                g.last_time,
-                &g.tz,
-                g.cal(),
+        // The host's chart (`Env::chart`); by default a dark standard chart
+        // with every bar in view.
+        d("chart.bg_color", &[], |g, _, _| {
+            Ok(V::Color(g.env.chart.bg_color))
+        })
+        .var(),
+        d("chart.fg_color", &[], |g, _, _| {
+            Ok(V::Color(g.env.chart.fg_color))
+        })
+        .var(),
+        d("chart.is_standard", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Standard))
+        })
+        .var(),
+        d("chart.is_heikinashi", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Heikinashi))
+        })
+        .var(),
+        d("chart.is_kagi", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Kagi))
+        })
+        .var(),
+        d("chart.is_linebreak", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Linebreak))
+        })
+        .var(),
+        d("chart.is_pnf", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Pnf))
+        })
+        .var(),
+        d("chart.is_range", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Range))
+        })
+        .var(),
+        d("chart.is_renko", &[], |g, _, _| {
+            Ok(chart_is(g, ChartType::Renko))
+        })
+        .var(),
+        d("chart.left_visible_bar_time", &[], |g, _, _| {
+            Ok(V::Int(g.env.chart.left_visible_bar_time.unwrap_or_else(
+                || crate::run::open_in(g.main_tf, g.first_time, &g.tz, g.cal()),
             )))
+        })
+        .var(),
+        d("chart.right_visible_bar_time", &[], |g, _, _| {
+            Ok(V::Int(g.env.chart.right_visible_bar_time.unwrap_or_else(
+                || crate::run::open_in(g.main_tf, g.last_time, &g.tz, g.cal()),
+            )))
+        })
+        .var(),
+        d("runtime.calculation.mode", &[], |g, _, _| {
+            Ok(V::str(g.env.calculation_mode.as_str()))
         })
         .var(),
         // ---------------------------------------------------------------- barstate
@@ -872,7 +918,7 @@ fn core_defs() -> Vec<NatDef> {
         })
         .var(),
         d("session.isfirstbar_regular", &[], |g, _, _| {
-            Ok(V::Bool(g.new_session))
+            Ok(V::Bool(first_regular(g)))
         })
         .var(),
         d("session.islastbar", &[], |g, _, _| {
@@ -880,7 +926,7 @@ fn core_defs() -> Vec<NatDef> {
         })
         .var(),
         d("session.islastbar_regular", &[], |g, _, _| {
-            Ok(V::Bool(last_of_session(g)))
+            Ok(V::Bool(last_regular(g)))
         })
         .var(),
         d("session.ismarket", &[], |g, _, _| {
@@ -907,7 +953,13 @@ fn core_defs() -> Vec<NatDef> {
             })
         })
         .var(),
-        d("syminfo.root", &[], |g, _, _| Ok(V::str(g.env.ticker()))).var(),
+        d("syminfo.root", &[], |g, _, _| {
+            Ok(V::str(match g.env.details.root.as_str() {
+                "" => futures_root(g.env.ticker(), &g.env.kind),
+                root => root,
+            }))
+        })
+        .var(),
         d("syminfo.tickerid", &[], |g, _, _| {
             Ok(V::str(g.env.tickerid.as_str()))
         })
@@ -963,8 +1015,101 @@ fn core_defs() -> Vec<NatDef> {
             Ok(V::str(g.env.kind.as_str()))
         })
         .var(),
-        d("syminfo.session", &[], |_, _, _| Ok(V::str("regular"))).var(),
-        d("syminfo.volumetype", &[], |_, _, _| Ok(V::str("base"))).var(),
+        d("syminfo.session", &[], |g, _, _| {
+            Ok(V::str(g.env.details.session.as_str()))
+        })
+        .var(),
+        d("syminfo.volumetype", &[], |g, _, _| {
+            Ok(V::str(match g.env.details.volumetype.as_str() {
+                "" if matches!(g.env.kind.as_str(), "crypto" | "forex") => "base",
+                "" => "n/a",
+                v => v,
+            }))
+        })
+        .var(),
+        d("syminfo.isin", &[], |g, _, _| {
+            Ok(V::str(g.env.details.isin.as_str()))
+        })
+        .var(),
+        d("syminfo.current_contract", &[], |g, _, _| {
+            Ok(match g.env.details.current_contract.as_str() {
+                "" => V::Na,
+                c => V::str(c),
+            })
+        })
+        .var(),
+        d("syminfo.expiration_date", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.expiration_date))
+        })
+        .var(),
+        d("syminfo.employees", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.employees))
+        })
+        .var(),
+        d("syminfo.shareholders", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.shareholders))
+        })
+        .var(),
+        d("syminfo.shares_outstanding_float", &[], |g, _, _| {
+            Ok(opt_float(g.env.details.shares_outstanding_float))
+        })
+        .var(),
+        d("syminfo.shares_outstanding_total", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.shares_outstanding_total))
+        })
+        .var(),
+        d("syminfo.recommendations_buy", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_buy))
+        })
+        .var(),
+        d("syminfo.recommendations_buy_strong", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_buy_strong))
+        })
+        .var(),
+        d("syminfo.recommendations_hold", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_hold))
+        })
+        .var(),
+        d("syminfo.recommendations_sell", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_sell))
+        })
+        .var(),
+        d("syminfo.recommendations_sell_strong", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_sell_strong))
+        })
+        .var(),
+        d("syminfo.recommendations_total", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_total))
+        })
+        .var(),
+        d("syminfo.recommendations_date", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.recommendations_date))
+        })
+        .var(),
+        d("syminfo.target_price_average", &[], |g, _, _| {
+            Ok(opt_float(g.env.details.target_price_average))
+        })
+        .var(),
+        d("syminfo.target_price_high", &[], |g, _, _| {
+            Ok(opt_float(g.env.details.target_price_high))
+        })
+        .var(),
+        d("syminfo.target_price_low", &[], |g, _, _| {
+            Ok(opt_float(g.env.details.target_price_low))
+        })
+        .var(),
+        d("syminfo.target_price_median", &[], |g, _, _| {
+            Ok(opt_float(g.env.details.target_price_median))
+        })
+        .var(),
+        d("syminfo.target_price_estimates", &[], |g, _, _| {
+            Ok(opt_float(g.env.details.target_price_estimates))
+        })
+        .var(),
+        d("syminfo.target_price_date", &[], |g, _, _| {
+            Ok(opt_int(g.env.details.target_price_date))
+        })
+        .var(),
         d("syminfo.country", &[], |g, _, _| {
             Ok(V::str(g.env.country.as_str()))
         })
@@ -995,12 +1140,20 @@ fn core_defs() -> Vec<NatDef> {
                 "backadjustment",
                 "settlement_as_close",
             ],
-            |_, a, _| Ok(V::str(format!("{}:{}", str_or(a, 0, ""), str_or(a, 1, "")))),
+            |_, a, _| {
+                let (prefix, ticker) = (str_or(a, 0, ""), str_or(a, 1, ""));
+                let symbol = if prefix.is_empty() {
+                    ticker.to_string()
+                } else {
+                    format!("{prefix}:{ticker}")
+                };
+                Ok(modify(TickerId::plain(&symbol), &a[2.min(a.len())..]))
+            },
         )
         .pure(),
         d("ticker.standard", &["symbol"], |g, a, _| {
             let sym = str_or(a, 0, g.env.tickerid.as_str());
-            Ok(V::str(sym.trim_start_matches(HEIKIN_ASHI)))
+            Ok(V::str(TickerId::parse(sym).symbol))
         }),
         d(
             "ticker.modify",
@@ -1011,39 +1164,124 @@ fn core_defs() -> Vec<NatDef> {
                 "backadjustment",
                 "settlement_as_close",
             ],
-            |_, a, _| Ok(arg(a, 0).clone()),
+            |_, a, _| {
+                let id = TickerId::parse(str_or(a, 0, ""));
+                Ok(modify(id, &a[1.min(a.len())..]))
+            },
         )
         .pure(),
         d("ticker.inherit", &["from_tickerid", "symbol"], |_, a, _| {
-            Ok(arg(a, 1).clone())
+            let from = TickerId::parse(str_or(a, 0, ""));
+            let id = TickerId::parse(str_or(a, 1, "")).inherit(&from);
+            Ok(V::str(id.to_string()))
         })
         .pure(),
         d(
             "request.currency_rate",
             &["from", "to", "ignore_invalid_currency"],
             |g, a, _| {
-                let code = |k: usize| str_or(a, k, "").trim_start_matches("currency.").to_string();
-                let (from, to) = (code(0), code(1));
-                if from == to {
-                    return Ok(V::Float(1.0));
-                }
-                let time = g.bar().time;
-                match g.env.host.currency_rate(&from, &to, time) {
-                    Some(rate) if rate.is_finite() => Ok(V::Float(rate)),
-                    _ if bool_or(a, 2, false) => Ok(V::Na),
-                    _ => Err(format!(
-                        "The host has no {from} to {to} rate for request.currency_rate()."
+                let (from, to) = (currency_code(arg(a, 0)), currency_code(arg(a, 1)));
+                let rate = match (&from, &to) {
+                    _ if from == to => Some(1.0),
+                    (Some(from), Some(to)) => {
+                        crate::host::rate_between(&*g.env.host, from, to, g.bar().time)
+                    }
+                    _ => None,
+                };
+                match rate {
+                    Some(r) => Ok(V::Float(r)),
+                    None if bool_or(a, 2, false) => Ok(V::Na),
+                    None => Err(format!(
+                        "The host has no {} to {} rate for request.currency_rate().",
+                        str_or(a, 0, ""),
+                        str_or(a, 1, "")
                     )),
                 }
             },
         ),
         d("ticker.heikinashi", &["symbol"], |g, a, _| {
-            let sym = str_or(a, 0, g.env.tickerid.as_str());
-            Ok(V::str(format!(
-                "{HEIKIN_ASHI}{}",
-                sym.trim_start_matches(HEIKIN_ASHI)
-            )))
+            Ok(chart_ticker(g, a, ChartBars::Heikinashi))
         }),
+        d(
+            "ticker.renko",
+            &["symbol", "style", "param", "request_wicks", "source"],
+            |g, a, _| {
+                let style = box_style(a, 1, "ticker.renko")?;
+                let param = positive(a, 2, "ticker.renko", "param")?;
+                let source = match str_or(a, 4, "Close").to_ascii_lowercase().as_str() {
+                    "close" => "Close",
+                    "ohlc" => "OHLC",
+                    s => return Err(format!("ticker.renko()'s source can't be \"{s}\".")),
+                };
+                Ok(chart_ticker(
+                    g,
+                    a,
+                    ChartBars::Renko {
+                        style,
+                        param,
+                        wicks: bool_or(a, 3, false),
+                        source: source.into(),
+                    },
+                ))
+            },
+        ),
+        d(
+            "ticker.linebreak",
+            &["symbol", "number_of_lines"],
+            |g, a, _| {
+                let lines = positive(a, 1, "ticker.linebreak", "number_of_lines")?;
+                Ok(chart_ticker(
+                    g,
+                    a,
+                    ChartBars::Linebreak {
+                        lines: lines.min(100.0) as u32,
+                    },
+                ))
+            },
+        ),
+        // Two forms: (symbol, reversal) and (symbol, param, style).
+        d(
+            "ticker.kagi",
+            &["symbol", "param", "style", "reversal"],
+            |g, a, _| {
+                let (param, style) = if arg(a, 3).is_na() {
+                    (
+                        positive(a, 1, "ticker.kagi", "param")?,
+                        box_style(a, 2, "ticker.kagi")?,
+                    )
+                } else {
+                    (
+                        positive(a, 3, "ticker.kagi", "reversal")?,
+                        BoxStyle::Traditional,
+                    )
+                };
+                Ok(chart_ticker(g, a, ChartBars::Kagi { style, param }))
+            },
+        ),
+        d(
+            "ticker.pointfigure",
+            &["symbol", "source", "style", "param", "reversal"],
+            |g, a, _| {
+                let source = match str_or(a, 1, "hl").to_ascii_lowercase().as_str() {
+                    "hl" => "hl",
+                    "close" => "close",
+                    s => return Err(format!("ticker.pointfigure()'s source can't be \"{s}\".")),
+                };
+                let style = box_style(a, 2, "ticker.pointfigure")?;
+                let param = positive(a, 3, "ticker.pointfigure", "param")?;
+                let reversal = positive(a, 4, "ticker.pointfigure", "reversal")?;
+                Ok(chart_ticker(
+                    g,
+                    a,
+                    ChartBars::Pointfigure {
+                        source: source.into(),
+                        style,
+                        param,
+                        reversal: reversal.min(100.0) as u32,
+                    },
+                ))
+            },
+        ),
         // ---------------------------------------------------------------- timeframe
         d("timeframe.period", &[], |g, _, _| {
             Ok(V::str(tf_string(g.tf, g.version)))
@@ -1146,29 +1384,125 @@ fn core_defs() -> Vec<NatDef> {
     .collect()
 }
 
-/// Facts about a company or contract that Opentern doesn't have: `na`, as
-/// they are on TradingView for symbols without them.
+/// Returns `id` with the modifiers `mods` (`session`, `adjustment`,
+/// `backadjustment`, `settlement_as_close`, each `na` or `*.inherit` to keep
+/// what `id` has) as a ticker id string.
+fn modify(mut id: TickerId, mods: &[V]) -> V {
+    let text = |k: usize| {
+        arg(mods, k)
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
+    if let Some(s) = text(0).and_then(crate::host::SessionKind::parse) {
+        id.session = Some(s);
+    }
+    if let Some(adj) = text(1).map(|s| s.trim_start_matches("adjustment.")) {
+        id.adjustment = Some(adj.to_string());
+    }
+    let switch = |s: &str| match s.rsplit('.').next().unwrap_or(s) {
+        "on" => Some(Some(true)),
+        "off" => Some(Some(false)),
+        "inherit" => Some(None),
+        _ => None,
+    };
+    if let Some(b) = text(2).and_then(switch) {
+        id.backadjustment = b.or(id.backadjustment);
+    }
+    if let Some(b) = text(3).and_then(switch) {
+        id.settlement_as_close = b.or(id.settlement_as_close);
+    }
+    V::str(id.to_string())
+}
+
+/// Returns the currency code a `currency.*` value or text names, `None` for
+/// `currency.NONE`, an empty string or `na`.
+pub(crate) fn currency_code(v: &V) -> Option<String> {
+    let s = v
+        .as_str()?
+        .trim()
+        .trim_start_matches("currency.")
+        .to_ascii_uppercase();
+    (!s.is_empty() && s != "NONE").then_some(s)
+}
+
+/// The ticker id of `a[0]` (the chart's symbol when `na`) drawn as `chart`.
+fn chart_ticker(g: &G, a: &[V], chart: ChartBars) -> V {
+    let sym = str_or(a, 0, g.env.tickerid.as_str());
+    let id = TickerId {
+        chart: Some(chart),
+        ..TickerId::parse(sym)
+    };
+    V::str(id.to_string())
+}
+
+/// The box style argument `a[k]` of `fname` (`Traditional` when `na`).
+fn box_style(a: &[V], k: usize, fname: &str) -> Result<BoxStyle, String> {
+    match arg(a, k).as_str() {
+        None => Ok(BoxStyle::Traditional),
+        Some(s) => BoxStyle::parse(s).ok_or_else(|| {
+            format!("{fname}()'s style must be \"Traditional\", \"ATR\" or \"PercentageLTP\", not \"{s}\".")
+        }),
+    }
+}
+
+/// The positive number argument `a[k]`, called `param` in `fname`.
+fn positive(a: &[V], k: usize, fname: &str, param: &str) -> Result<f64, String> {
+    let x = num(a, k);
+    if x.is_finite() && x > 0.0 {
+        Ok(x)
+    } else {
+        Err(format!("{fname}()'s {param} must be greater than 0."))
+    }
+}
+
+/// The codes of the `currency.*` constants of Pine v6.
+pub(crate) const CURRENCIES: &[&str] = &[
+    "NONE", "USD", "EUR", "AUD", "GBP", "NZD", "CAD", "CHF", "HKD", "JPY", "NOK", "SEK", "SGD",
+    "TRY", "ZAR", "RUB", "BTC", "ETH", "MYR", "KRW", "USDT", "INR", "PLN", "PKR", "EGP", "AED",
+    "COP", "MXN", "CLP", "BRL", "ARS", "PEN", "IDR", "SAR", "BDT", "BHD", "CNY", "CZK", "DKK",
+    "HUF", "ILS", "ISK", "KES", "KWD", "LKR", "MAD", "NGN", "PHP", "QAR", "RON", "RSD", "THB",
+    "TND", "TWD", "VES", "VND",
+];
+
+/// Returns the int `v`, or `na`.
+fn opt_int(v: Option<i64>) -> V {
+    v.map_or(V::Na, V::Int)
+}
+
+/// Returns the float `v`, or `na`.
+fn opt_float(v: Option<f64>) -> V {
+    v.map_or(V::Na, V::Float)
+}
+
+/// `syminfo.root` derived from a ticker: a future's root (`ES` for the
+/// continuous `ES1!` or the contract `ESZ2025`), any other ticker as it is.
+pub(crate) fn futures_root<'a>(ticker: &'a str, kind: &str) -> &'a str {
+    /// Futures month codes, January to December.
+    const MONTHS: &str = "FGHJKMNQUVXZ";
+    if let Some(head) = ticker.strip_suffix('!') {
+        let root = head.trim_end_matches(|c: char| c.is_ascii_digit());
+        if !root.is_empty() {
+            return root;
+        }
+    }
+    if kind == "futures" {
+        let head = ticker.trim_end_matches(|c: char| c.is_ascii_digit());
+        let digits = ticker.len() - head.len();
+        if matches!(digits, 1 | 2 | 4)
+            && let Some(month) = head.chars().last()
+            && MONTHS.contains(month)
+            && head.len() > 1
+        {
+            return &head[..head.len() - 1];
+        }
+    }
+    ticker
+}
+
+/// Facts that need data Joseph doesn't serve: `na`, as they are on
+/// TradingView for symbols without them.
 const UNKNOWN: &[&str] = &[
-    "syminfo.current_contract",
-    "syminfo.employees",
-    "syminfo.expiration_date",
-    "syminfo.isin",
-    "syminfo.recommendations_buy",
-    "syminfo.recommendations_buy_strong",
-    "syminfo.recommendations_date",
-    "syminfo.recommendations_hold",
-    "syminfo.recommendations_sell",
-    "syminfo.recommendations_sell_strong",
-    "syminfo.recommendations_total",
-    "syminfo.shareholders",
-    "syminfo.shares_outstanding_float",
-    "syminfo.shares_outstanding_total",
-    "syminfo.target_price_average",
-    "syminfo.target_price_date",
-    "syminfo.target_price_estimates",
-    "syminfo.target_price_high",
-    "syminfo.target_price_low",
-    "syminfo.target_price_median",
     "dividends.future_amount",
     "dividends.future_ex_date",
     "dividends.future_pay_date",
@@ -1182,6 +1516,72 @@ const UNKNOWN: &[&str] = &[
 fn price_steps(tick: f64) -> (i64, i64) {
     let scale = 10i64.pow(decimals_of(tick).min(12) as u32);
     (((tick * scale as f64).round() as i64).max(1), scale)
+}
+
+/// Whether an `alert()` call with frequency `freq` (`all`,
+/// `once_per_bar`, `once_per_bar_close`) fires on this run of a realtime
+/// bar, as TradingView's: every run, the first run that calls it (the call
+/// site is remembered across the bar's ticks), or the bar's closing run.
+/// Historical bars report every call, as they always did; hosts deliver
+/// realtime ones.
+fn alert_fires(g: &mut G, freq: &str) -> bool {
+    match freq {
+        "all" => true,
+        "once_per_bar_close" => !g.forming,
+        _ => {
+            let site = (g.line, g.col);
+            if g.alerts_fired.0 != g.index {
+                g.alerts_fired = (g.index, Vec::new());
+            }
+            if g.alerts_fired.1.contains(&site) {
+                false
+            } else {
+                g.alerts_fired.1.push(site);
+                true
+            }
+        }
+    }
+}
+
+/// Whether the chart is of type `t`.
+fn chart_is(g: &G, t: ChartType) -> V {
+    V::Bool(g.env.chart.chart_type == t)
+}
+
+/// The regular session holding an intraday bar's open time `t`, when the
+/// calendar has set hours and `t` is in them (not in pre- or post-market).
+fn regular_session(g: &G, t: i64) -> Option<(i64, i64)> {
+    let cal = g.cal()?;
+    if cal.extended_phase(t).is_some() {
+        return None;
+    }
+    let (open, close) =
+        crate::calendar::session_on(Some(cal), crate::calendar::local_day_in(Some(cal), t))?;
+    (t + g.tf.millis().unwrap_or(0) > open && t < close).then_some((open, close))
+}
+
+/// `session.isfirstbar_regular`: the bar holds the regular session's open.
+/// Without set hours every day is regular, as `session.isfirstbar`.
+fn first_regular(g: &G) -> bool {
+    if !g.tf.is_intraday() || g.cal().is_none() {
+        return g.new_session;
+    }
+    let t = g.bar().time;
+    regular_session(g, t).is_some_and(|(open, _)| t - open < tf_ms(g))
+}
+
+/// `session.islastbar_regular`: the bar holds the regular session's close.
+fn last_regular(g: &G) -> bool {
+    if !g.tf.is_intraday() || g.cal().is_none() {
+        return last_of_session(g);
+    }
+    let t = g.bar().time;
+    regular_session(g, t).is_some_and(|(_, close)| t + tf_ms(g) >= close)
+}
+
+/// The length of an intraday bar in milliseconds.
+fn tf_ms(g: &G) -> i64 {
+    g.tf.millis().unwrap_or(60_000).max(1)
 }
 
 /// Whether the bar came in while the script was running.
@@ -1212,12 +1612,26 @@ fn extended(g: &G) -> Option<crate::calendar::ExtendedPhase> {
     g.cal()?.extended_phase(g.bar().time)
 }
 
-/// Compiles the regular expression `s` with a size limit, or returns an error that names it.
-fn regex_of(s: &str) -> Result<regex::Regex, String> {
-    regex::RegexBuilder::new(s)
-        .size_limit(1 << 20)
+/// Compiles the Java-style regular expression `s` (look-around and
+/// back-references included) with size and backtracking limits, or returns
+/// an error that names it.
+fn regex_of(s: &str) -> Result<fancy_regex::Regex, String> {
+    fancy_regex::RegexBuilder::new(s)
+        .delegate_size_limit(1 << 20)
+        .backtrack_limit(1_000_000)
         .build()
         .map_err(|_| format!("\"{s}\" isn't a pattern this engine understands."))
+}
+
+/// `str.match`: the first match of `pattern` in `source`, empty when none.
+fn first_match(source: &str, pattern: &str) -> R {
+    let re = regex_of(pattern)?;
+    match re.find(source) {
+        Ok(m) => Ok(V::str(m.map_or("", |m| m.as_str()))),
+        Err(_) => Err(format!(
+            "\"{pattern}\" takes too long to match; simplify the pattern."
+        )),
+    }
 }
 
 /// `str.tostring`, with arrays and matrices written out.
@@ -1470,15 +1884,38 @@ fn time_part(g: &G, a: &[V], f: impl Fn(&jiff::Zoned) -> i64) -> V {
     }
 }
 
-/// Bar time for `time(tf, session)` / `time_close(…)`.
+/// Bar time for `time(timeframe, session, timezone, bars_back,
+/// timeframe_bars_back)` and `time_close(…)`, and their form without a
+/// time zone, `(timeframe, session, bars_back, timeframe_bars_back)`: a
+/// number third is `bars_back`. `bars_back` counts chart bars (negative
+/// ones, down to -500, are the expected future bars); `timeframe_bars_back`
+/// then counts bars of `timeframe` from the one that holds that chart bar.
 fn bar_time(g: &G, a: &[V], close: bool) -> R {
-    let back = int_or(a, 3, 0).max(0) as usize;
-    let Some(b) = g.bars.get(back).copied() else {
-        return Ok(V::Na);
+    let (tz, back, tf_back) = match arg(a, 2) {
+        v @ (V::Int(_) | V::Float(_)) => {
+            let tf_back = if arg(a, 4).is_na() {
+                arg(a, 3)
+            } else {
+                arg(a, 4)
+            };
+            (&V::Na, v.i_or(0), tf_back.i_or(0))
+        }
+        tz => (tz, int_or(a, 3, 0), int_or(a, 4, 0)),
     };
-    let tz = tz_arg(g, arg(a, 2));
+    if back < -500 || tf_back < -500 {
+        return Err("time()'s bars_back and timeframe_bars_back can't be below -500.".into());
+    }
+    let t = if back >= 0 {
+        match g.bars.get(back as usize) {
+            Some(b) => b.time,
+            None => return Ok(V::Na),
+        }
+    } else {
+        shift_periods(g, g.tf, g.bar().time, back)
+    };
+    let tz = tz_arg(g, tz);
     if let Some(sess) = arg(a, 1).as_str().filter(|s| !s.is_empty())
-        && !in_session(g.open_time(b.time), sess, &tz)
+        && !in_session(g.open_time(t), sess, &tz)
     {
         return Ok(V::Na);
     }
@@ -1488,16 +1925,72 @@ fn bar_time(g: &G, a: &[V], close: bool) -> R {
         }
         _ => g.tf,
     };
-    let stamp = if tf == g.tf {
-        b.time
-    } else {
-        g.bucket(tf, b.time)
-    };
+    let mut stamp = if tf == g.tf { t } else { g.bucket(tf, t) };
+    if tf_back != 0 {
+        stamp = shift_periods(g, tf, stamp, tf_back);
+    }
     Ok(V::Int(if close {
         crate::run::close_in(tf, stamp, &g.tz, g.cal())
     } else {
         crate::run::open_in(tf, stamp, &g.tz, g.cal())
     }))
+}
+
+/// Returns the stamp of the `tf` bar `n` bars before the one stamped `key`
+/// (after it when `n` is negative), skipping the hours and days the
+/// exchange is closed.
+fn shift_periods(g: &G, tf: Timeframe, key: i64, n: i64) -> i64 {
+    use crate::calendar::{local_day_in, session_on};
+    let cal = g.cal();
+    let mut k = key;
+    for _ in 0..n.unsigned_abs().min(10_000) {
+        k = if !tf.is_intraday() {
+            // Days and longer: the next or previous local date in another
+            // period, on a trading day for daily bars.
+            let mut d = crate::run::day_of(tf, k, &g.tz);
+            let step = if n > 0 { -1 } else { 1 };
+            let mut next = k;
+            for _ in 0..800 {
+                d += step;
+                let b = crate::run::calendar_bucket(d, tf);
+                let trades = cal.is_none() || tf.unit != Unit::Day || session_on(cal, d).is_some();
+                if b != k && trades {
+                    next = b;
+                    break;
+                }
+            }
+            next
+        } else if n > 0 {
+            let mut t = k - 1;
+            if cal.is_some() {
+                let day = local_day_in(cal, t);
+                for d in (day - 15..=day).rev() {
+                    if let Some((open, close)) = session_on(cal, d)
+                        && open <= t
+                    {
+                        t = t.min(close - 1);
+                        break;
+                    }
+                }
+            }
+            g.bucket(tf, t)
+        } else {
+            let mut t = k + tf.millis().unwrap_or(60_000).max(1);
+            if cal.is_some() {
+                let day = local_day_in(cal, t);
+                for d in day..day + 15 {
+                    if let Some((open, close)) = session_on(cal, d)
+                        && close > t
+                    {
+                        t = t.max(open);
+                        break;
+                    }
+                }
+            }
+            g.bucket(tf, t)
+        };
+    }
+    k
 }
 
 /// Whether `t` falls in a session like "0930-1600" or "0930-1600:23456".

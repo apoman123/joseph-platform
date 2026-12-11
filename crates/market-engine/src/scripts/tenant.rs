@@ -268,24 +268,29 @@ pub async fn validate(
 ) -> Result<Value, V1Error> {
     let checked = check(host, body).await?;
     if super::pine::is_pine_body(&checked.script) {
-        let declared = declare_pine(host, &principal.tenant_id, checked).await?;
-        return Ok(json!({
+        let (declared, warnings) = declare_pine(host, &principal.tenant_id, checked).await?;
+        let mut reply = json!({
             "valid": true, "kind": declared.script["kind"], "executed": false,
             "language": "pine", "declaration": declared.script["pine"],
             "inputs": declared.script["inputs"],
-        }));
+        });
+        if !warnings.is_empty() {
+            reply["diagnostics"] = Value::Array(warnings);
+        }
+        return Ok(reply);
     }
     validate_checked(host, &principal.tenant_id, &checked).await?;
     Ok(json!({"valid": true, "kind": checked.script["kind"], "executed": false}))
 }
 
 /// Compiles a Pine version and takes its settings from its declarations
-/// (Python `pine.declaration_of` and `pine.apply_declaration`).
+/// (Python `pine.declaration_of` and `pine.apply_declaration`); returns
+/// the declared script and the compiler's warnings.
 async fn declare_pine(
     host: &ScriptsHost,
     tenant_id: &str,
     checked: Checked,
-) -> Result<Checked, V1Error> {
+) -> Result<(Checked, Vec<Value>), V1Error> {
     if let Some(message) = &checked.source_error {
         return Err(match &checked.source_diagnostics {
             Some(diagnostics) => V1Error::script(message.clone(), diagnostics.clone(), Value::Null),
@@ -293,13 +298,17 @@ async fn declare_pine(
         });
     }
     let declaration = super::pine::declaration(host, tenant_id, &checked.script).await?;
+    let warnings = declaration["diagnostics"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let declared = host
         .driver(
             "pine_declare",
             json!({"script_json": checked.script_json, "declaration": declaration}),
         )
         .await?;
-    reparse(declared)
+    Ok((reparse(declared)?, warnings))
 }
 
 /// Compiles and saves one imported `.pine` file (Python
@@ -507,7 +516,7 @@ pub async fn save(
     require_write(principal)?;
     if super::pine::is_pine_body(&checked.script) {
         let expected = checked.script["expected_version"].as_i64();
-        let declared = declare_pine(host, &principal.tenant_id, checked).await?;
+        let (declared, _) = declare_pine(host, &principal.tenant_id, checked).await?;
         return persist(
             host,
             &principal.tenant_id,

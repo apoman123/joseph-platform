@@ -16,7 +16,13 @@ import {
   renderFeature,
   type RenderedFeature,
 } from '../trading/testing/fake-context';
-import {catalogCondition} from './alert-manager';
+import type {AlertJob} from '@joseph/contracts';
+import {
+  alertStatus,
+  alertTitle,
+  catalogCondition,
+  jobInput,
+} from './alert-manager';
 import {ALERTS_FEATURE} from './index';
 
 let rendered: RenderedFeature | null = null;
@@ -67,6 +73,97 @@ describe('alert manager', () => {
     await user.click(within(edit).getByRole('button', {name: 'Cancel'}));
     await user.click(within(row).getByRole('button', {name: 'Delete'}));
     expect(await screen.findByText('No alerts yet')).toBeInTheDocument();
+  });
+
+  it('creates a price alert with a frequency, expiry and message', async () => {
+    rendered = await renderFeature(
+      ALERTS_FEATURE,
+      'bottom-panel',
+      'alerts.manager'
+    );
+    const user = userEvent.setup();
+    const create = await screen.findByTestId('alert-create');
+    await waitFor(() => void expect(create).toBeEnabled());
+    await user.click(create);
+    const dialog = screen.getByRole('dialog', {name: 'Create alert'});
+    await user.selectOptions(within(dialog).getByTestId('alert-type'), 'price');
+    expect(within(dialog).queryByTestId('alert-condition')).toBeNull();
+    await user.selectOptions(
+      within(dialog).getByTestId('alert-price-operator'),
+      'crossing_up'
+    );
+    const value = within(dialog).getByTestId('alert-price-value');
+    await user.type(value, '12x');
+    expect(within(dialog).getByTestId('alert-save')).toBeDisabled();
+    await user.clear(value);
+    await user.type(value, '65000.50');
+    await user.selectOptions(
+      within(dialog).getByTestId('alert-frequency'),
+      'once_per_bar'
+    );
+    await user.selectOptions(within(dialog).getByTestId('alert-expiry'), '7');
+    await user.type(
+      within(dialog).getByTestId('alert-message'),
+      'BTC breakout{enter}at {{{{close}}'
+    );
+    const before = Date.now();
+    await user.click(within(dialog).getByTestId('alert-save'));
+    const table = await screen.findByRole('table', {name: 'Alert jobs'});
+    const row = within(table).getAllByRole('row')[1];
+    if (!row) throw new Error('missing alert row');
+    expect(row).toHaveTextContent('BTC breakout');
+    expect(row).toHaveTextContent('Price crossing up 65000.5');
+    expect(row).toHaveTextContent('Once per bar');
+    expect(row).toHaveTextContent('Active');
+    const [job] = await rendered.ctx.clients.scripts.alerts();
+    if (!job) throw new Error('missing job');
+    expect(job.condition).toBe('price');
+    expect(job.script_id).toBeNull();
+    expect(job.price).toEqual({
+      operator: 'crossing_up',
+      value: '65000.50',
+      source: 'close',
+    });
+    expect(job.frequency).toBe('once_per_bar');
+    expect(job.message).toBe('BTC breakout\nat {{close}}');
+    expect(job.expires_ms).toBeGreaterThanOrEqual(before + 7 * 86_400_000);
+    await user.click(within(row).getByRole('button', {name: 'Pause'}));
+    await waitFor(() => void expect(row).toHaveTextContent('Paused'));
+    const [paused] = await rendered.ctx.clients.scripts.alerts();
+    expect(paused?.frequency).toBe('once_per_bar');
+    expect(paused?.message).toBe(job.message);
+    expect(paused?.expires_ms).toBe(job.expires_ms);
+    await user.click(within(row).getByRole('button', {name: 'Edit'}));
+    const edit = screen.getByRole('dialog', {name: 'Edit alert'});
+    expect(within(edit).getByTestId('alert-type')).toHaveValue('price');
+    expect(within(edit).getByTestId('alert-price-value')).toHaveValue(
+      '65000.50'
+    );
+    expect(within(edit).getByTestId('alert-expiry')).toHaveValue('keep');
+  });
+
+  it('titles jobs from their message and shows their state', () => {
+    const job: AlertJob = {
+      job_id: 'a',
+      instrument_id: 'mock:perp:BTCUSD',
+      tf: '1m',
+      created_at_ms: 1,
+      last_processed_ms: 1,
+      title: 'Price crossing 100',
+      message: '\n  Breakout \nmore',
+      enabled: true,
+      state: 'active',
+    };
+    expect(alertTitle(job)).toBe('Breakout');
+    expect(alertTitle({...job, message: ''})).toBe('Price crossing 100');
+    expect(alertStatus(job)).toBe('Active');
+    expect(alertStatus({...job, state: 'triggered'})).toBe('Triggered');
+    expect(alertStatus({...job, state: 'expired'})).toBe('Expired');
+    expect(alertStatus({...job, enabled: false})).toBe('Paused');
+    expect(alertStatus({...job, last_error: 'x'})).toBe('Error');
+    expect(
+      jobInput({...job, condition: 'price', price: null}, false)
+    ).toMatchObject({condition: 'price', script_id: null, enabled: false});
   });
 
   it('describes catalog alerts as version 0 conditions', () => {

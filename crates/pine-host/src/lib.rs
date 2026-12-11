@@ -49,6 +49,8 @@ pub const MAX_TIMEOUT_MS: u64 = 60_000;
 /// Stack of the thread a run steps on: the interpreter recurses through
 /// nested expressions, which the parser caps at 512 levels.
 const RUN_STACK: usize = 64 << 20;
+/// Most diagnostics one report carries (Python `MAX_DIAGNOSTICS`).
+const MAX_DIAGNOSTICS: usize = 20;
 /// Most lines of a failed run's console.
 const CONSOLE_LINES: usize = 200;
 
@@ -75,7 +77,12 @@ impl Fetch {
             symbol: request.symbol.clone(),
             timeframe: request.timeframe,
             interval: joseph_pine::timeframe_string(request.timeframe, 6),
-            instrument_id: symbols::resolve_symbol(&request.symbol, chart),
+            // A modified ticker id (`ticker.modify`, `ticker.new` with a
+            // session or adjustment) still reads its plain symbol's bars.
+            instrument_id: symbols::resolve_symbol(
+                &joseph_pine::TickerId::parse(&request.symbol).symbol,
+                chart,
+            ),
             tf: symbols::joseph_timeframe(request.timeframe).map(str::to_owned),
         }
     }
@@ -153,6 +160,10 @@ pub struct RunRequest {
     /// `use_bar_magnifier`, … Ignored for indicators.
     #[serde(default)]
     pub strategy_properties: Option<Map<String, Value>>,
+    /// Live alert jobs: keep alert events of the forming bar (Python
+    /// `provisional_alerts`); otherwise only confirmed bars alert.
+    #[serde(default)]
+    pub provisional_alerts: bool,
 }
 
 /// Returns one error diagnostic at `line` and `column` (each at least 1).
@@ -166,6 +177,19 @@ fn diagnostic(message: &str, line: usize, column: usize, code: &str) -> Value {
         "end_column": Value::Null,
         "code": code,
     })
+}
+
+/// Returns a type checker or compiler finding as a diagnostic of
+/// `severity`, with TradingView's code when it has one.
+fn checker_diagnostic(found: &joseph_pine::Diagnostic, severity: &str) -> Value {
+    let code = found.code.as_deref().unwrap_or(if severity == "error" {
+        "PineCompileError"
+    } else {
+        "PineWarning"
+    });
+    let mut out = diagnostic(&found.message, found.line, found.column, code);
+    out["severity"] = json!(severity);
+    out
 }
 
 /// Returns the diagnostic of an engine error.
@@ -313,13 +337,34 @@ pub fn compile(request: &CompileRequest) -> Value {
     } else {
         &request.script_id
     };
-    let script = match joseph_pine::compile(&request.source, name, env) {
+    let script = match joseph_pine::compile(&request.source, name, env.clone()) {
         Ok(script) => script,
         Err(error) => {
-            return invalid(
-                error.to_string(),
-                vec![error_diagnostic(&error, "PineCompileError")],
+            // The type checker lists every error, not only the first; its
+            // warnings follow.
+            let found = joseph_pine::diagnose(&request.source, env);
+            let mut diagnostics: Vec<Value> = found
+                .errors
+                .iter()
+                .map(|d| checker_diagnostic(d, "error"))
+                .collect();
+            let message = match found.errors.first() {
+                Some(first) => {
+                    joseph_pine::Error::at_col(first.line, first.column, &first.message).to_string()
+                }
+                None => {
+                    diagnostics.insert(0, error_diagnostic(&error, "PineCompileError"));
+                    error.to_string()
+                }
+            };
+            diagnostics.extend(
+                found
+                    .warnings
+                    .iter()
+                    .map(|d| checker_diagnostic(d, "warning")),
             );
+            diagnostics.truncate(MAX_DIAGNOSTICS);
+            return invalid(message, diagnostics);
         }
     };
     if let Some(role) = &request.kind
@@ -331,10 +376,16 @@ pub fn compile(request: &CompileRequest) -> Value {
             vec![diagnostic(&message, line, 1, "PineDeclaration")],
         );
     }
+    let warnings: Vec<Value> = script
+        .warnings()
+        .iter()
+        .take(MAX_DIAGNOSTICS)
+        .map(|d| checker_diagnostic(d, "warning"))
+        .collect();
     json!({
         "valid": true,
         "message": Value::Null,
-        "diagnostics": [],
+        "diagnostics": warnings,
         "declaration": declaration(
             &script,
             &request.source,
@@ -410,7 +461,11 @@ pub fn run(request: &RunRequest) -> Value {
     for (symbol, body) in &request.symbols {
         host.set_symbol(symbol.clone(), body.clone());
     }
-    let env = env_for(Some(&request.instrument), host);
+    let mut env = env_for(Some(&request.instrument), host);
+    if request.provisional_alerts {
+        // A live alert job: `runtime.calculation.mode` reads "alert".
+        env = env.with_calculation_mode(joseph_pine::host::CalculationMode::Alert);
+    }
     let chart = env.tickerid.clone();
     let name = if request.script_id.is_empty() {
         "script"
@@ -530,6 +585,7 @@ pub fn run(request: &RunRequest) -> Value {
         bar_ms,
         role: &request.kind,
         forming,
+        provisional_alerts: request.provisional_alerts,
     };
     let report = instance.report(&bars, tf);
     let reply = result::reply(

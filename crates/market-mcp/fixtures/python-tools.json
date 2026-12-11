@@ -4087,8 +4087,17 @@
     "$defs": {
      "AlertJob": {
       "additionalProperties": false,
-      "description": "Persistent Python alert evaluation state and visible diagnostics.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close/checkpoint.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of distinct conditions recorded for this job.\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n    title: Display name of the condition script at save.",
+      "description": "Persistent alert evaluation state and visible diagnostics.\n\nThe fields after ``title`` were added after the first release; they\ncome last so a stored job of the first release gains them by appending\n(migration 0002) and stays exactly this model's JSON.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close of a\n        bar-close job; the save time (when the job was armed) of a live\n        job.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of times the job fired (signals recorded).\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n        Price alerts hash their condition.\n    title: Display name of the condition script, or the price\n        condition's summary, at save.\n    condition: script or price, as in ``AlertJobInput``.\n    price: The price condition of a price alert.\n    frequency: How often the job fires, as in ``AlertJobInput``.\n    expires_ms: Expiry, UTC epoch milliseconds, or None.\n    message: Notification template, as in ``AlertJobInput``.\n    state: active, triggered (an only-once job that fired) or expired.\n        Saving the job makes it active again.\n    last_fired_ms: When the job last fired, UTC epoch milliseconds.\n    fired_bar_ms: Start of the bar of the last fire, so a once-per-bar\n        job fires once per bar across restarts.",
       "properties": {
+       "condition": {
+        "default": "script",
+        "enum": [
+         "script",
+         "price"
+        ],
+        "title": "Condition",
+        "type": "string"
+       },
        "created_at_ms": {
         "title": "Created At Ms",
         "type": "integer"
@@ -4102,6 +4111,40 @@
         "default": false,
         "title": "Enabled",
         "type": "boolean"
+       },
+       "expires_ms": {
+        "anyOf": [
+         {
+          "minimum": 0.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Expires Ms"
+       },
+       "fired_bar_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Fired Bar Ms"
+       },
+       "frequency": {
+        "default": "once_per_bar_close",
+        "enum": [
+         "only_once",
+         "once_per_bar",
+         "once_per_bar_close",
+         "every_time"
+        ],
+        "title": "Frequency",
+        "type": "string"
        },
        "history_bars": {
         "default": 500,
@@ -4148,14 +4191,48 @@
         ],
         "title": "Last Error"
        },
+       "last_fired_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Last Fired Ms"
+       },
        "last_processed_ms": {
         "title": "Last Processed Ms",
         "type": "integer"
        },
-       "script_id": {
-        "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
-        "title": "Script Id",
+       "message": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Message",
         "type": "string"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PriceCondition"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "script_id": {
+        "anyOf": [
+         {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Script Id"
        },
        "source_hash": {
         "anyOf": [
@@ -4167,6 +4244,16 @@
          }
         ],
         "title": "Source Hash"
+       },
+       "state": {
+        "default": "active",
+        "enum": [
+         "active",
+         "triggered",
+         "expired"
+        ],
+        "title": "State",
+        "type": "string"
        },
        "subscription_ids": {
         "items": {
@@ -4185,14 +4272,13 @@
         "type": "string"
        },
        "version": {
+        "default": 0,
         "minimum": 0.0,
         "title": "Version",
         "type": "integer"
        }
       },
       "required": [
-       "script_id",
-       "version",
        "instrument_id",
        "tf",
        "job_id",
@@ -4203,6 +4289,49 @@
       "type": "object"
      },
      "JsonValue": {},
+     "PriceCondition": {
+      "additionalProperties": false,
+      "description": "A quick price alert: a bar source compared with a fixed value.\n\nAttributes:\n    operator: crossing, crossing_up, crossing_down, greater_than or\n        less_than. A crossing needs the source to come from the other\n        side of the value.\n    value: The level, a decimal string.\n    source: Bar value watched: close (the last price), open, high,\n        low, hl2, hlc3 or ohlc4.",
+      "properties": {
+       "operator": {
+        "enum": [
+         "crossing",
+         "crossing_up",
+         "crossing_down",
+         "greater_than",
+         "less_than"
+        ],
+        "title": "Operator",
+        "type": "string"
+       },
+       "source": {
+        "default": "close",
+        "enum": [
+         "close",
+         "open",
+         "high",
+         "low",
+         "hl2",
+         "hlc3",
+         "ohlc4"
+        ],
+        "title": "Source",
+        "type": "string"
+       },
+       "value": {
+        "maxLength": 64,
+        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+        "title": "Value",
+        "type": "string"
+       }
+      },
+      "required": [
+       "operator",
+       "value"
+      ],
+      "title": "PriceCondition",
+      "type": "object"
+     },
      "Timeframe": {
       "description": "Supported candle resolutions (contract ``Timeframe``).",
       "enum": [
@@ -9030,6 +9159,117 @@
     "openWorldHint": true,
     "readOnlyHint": true
    },
+   "description": "Returns the caller's Terminal workspace set.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "method": "GET",
+   "name": "market_get_terminal_workspaces",
+   "outputSchema": {
+    "$defs": {
+     "TerminalWorkspaceSet": {
+      "additionalProperties": true,
+      "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+      "properties": {
+       "schema_version": {
+        "minimum": 1.0,
+        "title": "Schema Version",
+        "type": "integer"
+       },
+       "workspaces": {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Workspaces",
+        "type": "array"
+       }
+      },
+      "required": [
+       "schema_version",
+       "workspaces"
+      ],
+      "title": "TerminalWorkspaceSet",
+      "type": "object"
+     },
+     "TerminalWorkspaceSetEnvelope": {
+      "description": "The caller's stored set with its revision and save time.\n\nAttributes:\n    workspace_set: The set as last saved, or null before the first save.\n    revision: Number of saves so far; 0 before the first.\n    updated_at_ms: Server time of the last save, UTC epoch\n        milliseconds, or null before the first save.",
+      "properties": {
+       "revision": {
+        "minimum": 0.0,
+        "title": "Revision",
+        "type": "integer"
+       },
+       "updated_at_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Updated At Ms"
+       },
+       "workspace_set": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/TerminalWorkspaceSet"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "workspace_set",
+       "revision",
+       "updated_at_ms"
+      ],
+      "title": "TerminalWorkspaceSetEnvelope",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TerminalWorkspaceSetEnvelope"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/terminal/workspaces",
+   "read_only": true,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
    "description": "Lists venues with capabilities and live feed health.",
    "inputSchema": {
     "additionalProperties": false,
@@ -9143,12 +9383,44 @@
     "$defs": {
      "AlertJobInput": {
       "additionalProperties": false,
-      "description": "Explicitly enables a pinned Python condition on future closed bars.\n\nAttributes:\n    script_id: Owned alert, indicator or strategy script publishing\n        conditions.\n    version: Positive immutable tenant version, pinned rather than\n        following edits; 0 for a built-in or plugin script, whose\n        installed source hash is pinned instead.\n    instrument_id: Canonical instrument whose new closed bars are evaluated.\n    tf: Source resolution, one second through one calendar month.\n    inputs: JSON values overriding the pinned version's defaults.\n    subscription_ids: Explicit owned notification destinations; UI is\n        implicit.\n    enabled: Whether evaluation and external notification routing are\n        active.\n    history_bars: Context depth, two through two thousand closed bars.",
+      "description": "Explicitly enables a script or price condition on one instrument.\n\nFields added after the first release have defaults, so older clients\nkeep working: their jobs are script alerts that fire once per bar\nclose, never expire and use the script's message.\n\nAttributes:\n    condition: script (the script's alert events) or price (a quick\n        price alert described by ``price``).\n    price: The price condition; required for price alerts, absent for\n        script alerts.\n    frequency: only_once, once_per_bar, once_per_bar_close (closed\n        bars, the default) or every_time (at most once a second). Only\n        once, once per bar and every time evaluate live prices.\n    expires_ms: When the job stops and becomes Expired, UTC epoch\n        milliseconds; None never expires.\n    message: Notification text with ``{{ticker}}``, ``{{exchange}}``,\n        ``{{interval}}``, ``{{open}}``, ``{{high}}``, ``{{low}}``,\n        ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``\n        placeholders; empty uses the script's message or the price\n        condition's summary. Its first line titles the alert.",
       "properties": {
+       "condition": {
+        "default": "script",
+        "enum": [
+         "script",
+         "price"
+        ],
+        "title": "Condition",
+        "type": "string"
+       },
        "enabled": {
         "default": false,
         "title": "Enabled",
         "type": "boolean"
+       },
+       "expires_ms": {
+        "anyOf": [
+         {
+          "minimum": 0.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Expires Ms"
+       },
+       "frequency": {
+        "default": "once_per_bar_close",
+        "enum": [
+         "only_once",
+         "once_per_bar",
+         "once_per_bar_close",
+         "every_time"
+        ],
+        "title": "Frequency",
+        "type": "string"
        },
        "history_bars": {
         "default": 500,
@@ -9169,10 +9441,33 @@
         "title": "Instrument Id",
         "type": "string"
        },
-       "script_id": {
-        "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
-        "title": "Script Id",
+       "message": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Message",
         "type": "string"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PriceCondition"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "script_id": {
+        "anyOf": [
+         {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Script Id"
        },
        "subscription_ids": {
         "items": {
@@ -9186,14 +9481,13 @@
         "$ref": "#/$defs/Timeframe"
        },
        "version": {
+        "default": 0,
         "minimum": 0.0,
         "title": "Version",
         "type": "integer"
        }
       },
       "required": [
-       "script_id",
-       "version",
        "instrument_id",
        "tf"
       ],
@@ -9201,6 +9495,49 @@
       "type": "object"
      },
      "JsonValue": {},
+     "PriceCondition": {
+      "additionalProperties": false,
+      "description": "A quick price alert: a bar source compared with a fixed value.\n\nAttributes:\n    operator: crossing, crossing_up, crossing_down, greater_than or\n        less_than. A crossing needs the source to come from the other\n        side of the value.\n    value: The level, a decimal string.\n    source: Bar value watched: close (the last price), open, high,\n        low, hl2, hlc3 or ohlc4.",
+      "properties": {
+       "operator": {
+        "enum": [
+         "crossing",
+         "crossing_up",
+         "crossing_down",
+         "greater_than",
+         "less_than"
+        ],
+        "title": "Operator",
+        "type": "string"
+       },
+       "source": {
+        "default": "close",
+        "enum": [
+         "close",
+         "open",
+         "high",
+         "low",
+         "hl2",
+         "hlc3",
+         "ohlc4"
+        ],
+        "title": "Source",
+        "type": "string"
+       },
+       "value": {
+        "maxLength": 64,
+        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+        "title": "Value",
+        "type": "string"
+       }
+      },
+      "required": [
+       "operator",
+       "value"
+      ],
+      "title": "PriceCondition",
+      "type": "object"
+     },
      "Timeframe": {
       "description": "Supported candle resolutions (contract ``Timeframe``).",
       "enum": [
@@ -9246,8 +9583,17 @@
     "$defs": {
      "AlertJob": {
       "additionalProperties": false,
-      "description": "Persistent Python alert evaluation state and visible diagnostics.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close/checkpoint.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of distinct conditions recorded for this job.\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n    title: Display name of the condition script at save.",
+      "description": "Persistent alert evaluation state and visible diagnostics.\n\nThe fields after ``title`` were added after the first release; they\ncome last so a stored job of the first release gains them by appending\n(migration 0002) and stays exactly this model's JSON.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close of a\n        bar-close job; the save time (when the job was armed) of a live\n        job.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of times the job fired (signals recorded).\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n        Price alerts hash their condition.\n    title: Display name of the condition script, or the price\n        condition's summary, at save.\n    condition: script or price, as in ``AlertJobInput``.\n    price: The price condition of a price alert.\n    frequency: How often the job fires, as in ``AlertJobInput``.\n    expires_ms: Expiry, UTC epoch milliseconds, or None.\n    message: Notification template, as in ``AlertJobInput``.\n    state: active, triggered (an only-once job that fired) or expired.\n        Saving the job makes it active again.\n    last_fired_ms: When the job last fired, UTC epoch milliseconds.\n    fired_bar_ms: Start of the bar of the last fire, so a once-per-bar\n        job fires once per bar across restarts.",
       "properties": {
+       "condition": {
+        "default": "script",
+        "enum": [
+         "script",
+         "price"
+        ],
+        "title": "Condition",
+        "type": "string"
+       },
        "created_at_ms": {
         "title": "Created At Ms",
         "type": "integer"
@@ -9261,6 +9607,40 @@
         "default": false,
         "title": "Enabled",
         "type": "boolean"
+       },
+       "expires_ms": {
+        "anyOf": [
+         {
+          "minimum": 0.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Expires Ms"
+       },
+       "fired_bar_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Fired Bar Ms"
+       },
+       "frequency": {
+        "default": "once_per_bar_close",
+        "enum": [
+         "only_once",
+         "once_per_bar",
+         "once_per_bar_close",
+         "every_time"
+        ],
+        "title": "Frequency",
+        "type": "string"
        },
        "history_bars": {
         "default": 500,
@@ -9307,14 +9687,48 @@
         ],
         "title": "Last Error"
        },
+       "last_fired_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Last Fired Ms"
+       },
        "last_processed_ms": {
         "title": "Last Processed Ms",
         "type": "integer"
        },
-       "script_id": {
-        "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
-        "title": "Script Id",
+       "message": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Message",
         "type": "string"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PriceCondition"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "script_id": {
+        "anyOf": [
+         {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Script Id"
        },
        "source_hash": {
         "anyOf": [
@@ -9326,6 +9740,16 @@
          }
         ],
         "title": "Source Hash"
+       },
+       "state": {
+        "default": "active",
+        "enum": [
+         "active",
+         "triggered",
+         "expired"
+        ],
+        "title": "State",
+        "type": "string"
        },
        "subscription_ids": {
         "items": {
@@ -9344,14 +9768,13 @@
         "type": "string"
        },
        "version": {
+        "default": 0,
         "minimum": 0.0,
         "title": "Version",
         "type": "integer"
        }
       },
       "required": [
-       "script_id",
-       "version",
        "instrument_id",
        "tf",
        "job_id",
@@ -9362,6 +9785,49 @@
       "type": "object"
      },
      "JsonValue": {},
+     "PriceCondition": {
+      "additionalProperties": false,
+      "description": "A quick price alert: a bar source compared with a fixed value.\n\nAttributes:\n    operator: crossing, crossing_up, crossing_down, greater_than or\n        less_than. A crossing needs the source to come from the other\n        side of the value.\n    value: The level, a decimal string.\n    source: Bar value watched: close (the last price), open, high,\n        low, hl2, hlc3 or ohlc4.",
+      "properties": {
+       "operator": {
+        "enum": [
+         "crossing",
+         "crossing_up",
+         "crossing_down",
+         "greater_than",
+         "less_than"
+        ],
+        "title": "Operator",
+        "type": "string"
+       },
+       "source": {
+        "default": "close",
+        "enum": [
+         "close",
+         "open",
+         "high",
+         "low",
+         "hl2",
+         "hlc3",
+         "ohlc4"
+        ],
+        "title": "Source",
+        "type": "string"
+       },
+       "value": {
+        "maxLength": 64,
+        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+        "title": "Value",
+        "type": "string"
+       }
+      },
+      "required": [
+       "operator",
+       "value"
+      ],
+      "title": "PriceCondition",
+      "type": "object"
+     },
      "Timeframe": {
       "description": "Supported candle resolutions (contract ``Timeframe``).",
       "enum": [
@@ -19207,9 +19673,83 @@
       "title": "PineRequest",
       "type": "object"
      },
+     "ScriptDiagnostic": {
+      "additionalProperties": false,
+      "description": "One problem at a 1-based line and column of a user script.\n\nAttributes:\n    severity: ``error``, ``warning`` or ``info``.\n    message: Plain-language explanation, at most 1000 characters.\n    line: 1-based line of the script source.\n    column: 1-based column, in characters, on ``line``.\n    end_line: Last line of the marked range, or None for a point.\n    end_column: Column just past the marked range, or None.\n    code: Short kind such as ``SyntaxError`` or ``ValueError``, or None.",
+      "properties": {
+       "code": {
+        "anyOf": [
+         {
+          "maxLength": 64,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Code"
+       },
+       "column": {
+        "minimum": 1.0,
+        "title": "Column",
+        "type": "integer"
+       },
+       "end_column": {
+        "anyOf": [
+         {
+          "minimum": 1.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "End Column"
+       },
+       "end_line": {
+        "anyOf": [
+         {
+          "minimum": 1.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "End Line"
+       },
+       "line": {
+        "minimum": 1.0,
+        "title": "Line",
+        "type": "integer"
+       },
+       "message": {
+        "maxLength": 1000,
+        "title": "Message",
+        "type": "string"
+       },
+       "severity": {
+        "enum": [
+         "error",
+         "warning",
+         "info"
+        ],
+        "title": "Severity",
+        "type": "string"
+       }
+      },
+      "required": [
+       "severity",
+       "message",
+       "line",
+       "column"
+      ],
+      "title": "ScriptDiagnostic",
+      "type": "object"
+     },
      "ScriptValidation": {
       "additionalProperties": false,
-      "description": "The outcome of validating a script without running it.\n\nAttributes:\n    valid: Always true; an invalid script is an error response with\n        diagnostics.\n    kind: The script's role.\n    executed: Always false: validation never runs user code.\n    language: ``pine`` for a Pine script; left out for Python.\n    declaration: What the Pine compiler read: role, version, title,\n        inputs, requests, imports and alert conditions; left out for\n        Python.\n    inputs: A Pine script's typed inputs in declaration order, as the\n        settings dialog renders them; left out for Python.",
+      "description": "The outcome of validating a script without running it.\n\nAttributes:\n    valid: Always true; an invalid script is an error response with\n        diagnostics.\n    kind: The script's role.\n    executed: Always false: validation never runs user code.\n    language: ``pine`` for a Pine script; left out for Python.\n    declaration: What the Pine compiler read: role, version, title,\n        inputs, requests, imports and alert conditions; left out for\n        Python.\n    inputs: A Pine script's typed inputs in declaration order, as the\n        settings dialog renders them; left out for Python.\n    diagnostics: A Pine script's compiler warnings with line and\n        column; left out when there are none.",
       "properties": {
        "declaration": {
         "anyOf": [
@@ -19220,6 +19760,20 @@
           "type": "null"
          }
         ]
+       },
+       "diagnostics": {
+        "anyOf": [
+         {
+          "items": {
+           "$ref": "#/$defs/ScriptDiagnostic"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Diagnostics"
        },
        "executed": {
         "title": "Executed",
@@ -20371,12 +20925,44 @@
     "$defs": {
      "AlertJobInput": {
       "additionalProperties": false,
-      "description": "Explicitly enables a pinned Python condition on future closed bars.\n\nAttributes:\n    script_id: Owned alert, indicator or strategy script publishing\n        conditions.\n    version: Positive immutable tenant version, pinned rather than\n        following edits; 0 for a built-in or plugin script, whose\n        installed source hash is pinned instead.\n    instrument_id: Canonical instrument whose new closed bars are evaluated.\n    tf: Source resolution, one second through one calendar month.\n    inputs: JSON values overriding the pinned version's defaults.\n    subscription_ids: Explicit owned notification destinations; UI is\n        implicit.\n    enabled: Whether evaluation and external notification routing are\n        active.\n    history_bars: Context depth, two through two thousand closed bars.",
+      "description": "Explicitly enables a script or price condition on one instrument.\n\nFields added after the first release have defaults, so older clients\nkeep working: their jobs are script alerts that fire once per bar\nclose, never expire and use the script's message.\n\nAttributes:\n    condition: script (the script's alert events) or price (a quick\n        price alert described by ``price``).\n    price: The price condition; required for price alerts, absent for\n        script alerts.\n    frequency: only_once, once_per_bar, once_per_bar_close (closed\n        bars, the default) or every_time (at most once a second). Only\n        once, once per bar and every time evaluate live prices.\n    expires_ms: When the job stops and becomes Expired, UTC epoch\n        milliseconds; None never expires.\n    message: Notification text with ``{{ticker}}``, ``{{exchange}}``,\n        ``{{interval}}``, ``{{open}}``, ``{{high}}``, ``{{low}}``,\n        ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``\n        placeholders; empty uses the script's message or the price\n        condition's summary. Its first line titles the alert.",
       "properties": {
+       "condition": {
+        "default": "script",
+        "enum": [
+         "script",
+         "price"
+        ],
+        "title": "Condition",
+        "type": "string"
+       },
        "enabled": {
         "default": false,
         "title": "Enabled",
         "type": "boolean"
+       },
+       "expires_ms": {
+        "anyOf": [
+         {
+          "minimum": 0.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Expires Ms"
+       },
+       "frequency": {
+        "default": "once_per_bar_close",
+        "enum": [
+         "only_once",
+         "once_per_bar",
+         "once_per_bar_close",
+         "every_time"
+        ],
+        "title": "Frequency",
+        "type": "string"
        },
        "history_bars": {
         "default": 500,
@@ -20397,10 +20983,33 @@
         "title": "Instrument Id",
         "type": "string"
        },
-       "script_id": {
-        "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
-        "title": "Script Id",
+       "message": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Message",
         "type": "string"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PriceCondition"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "script_id": {
+        "anyOf": [
+         {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Script Id"
        },
        "subscription_ids": {
         "items": {
@@ -20414,14 +21023,13 @@
         "$ref": "#/$defs/Timeframe"
        },
        "version": {
+        "default": 0,
         "minimum": 0.0,
         "title": "Version",
         "type": "integer"
        }
       },
       "required": [
-       "script_id",
-       "version",
        "instrument_id",
        "tf"
       ],
@@ -20429,6 +21037,49 @@
       "type": "object"
      },
      "JsonValue": {},
+     "PriceCondition": {
+      "additionalProperties": false,
+      "description": "A quick price alert: a bar source compared with a fixed value.\n\nAttributes:\n    operator: crossing, crossing_up, crossing_down, greater_than or\n        less_than. A crossing needs the source to come from the other\n        side of the value.\n    value: The level, a decimal string.\n    source: Bar value watched: close (the last price), open, high,\n        low, hl2, hlc3 or ohlc4.",
+      "properties": {
+       "operator": {
+        "enum": [
+         "crossing",
+         "crossing_up",
+         "crossing_down",
+         "greater_than",
+         "less_than"
+        ],
+        "title": "Operator",
+        "type": "string"
+       },
+       "source": {
+        "default": "close",
+        "enum": [
+         "close",
+         "open",
+         "high",
+         "low",
+         "hl2",
+         "hlc3",
+         "ohlc4"
+        ],
+        "title": "Source",
+        "type": "string"
+       },
+       "value": {
+        "maxLength": 64,
+        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+        "title": "Value",
+        "type": "string"
+       }
+      },
+      "required": [
+       "operator",
+       "value"
+      ],
+      "title": "PriceCondition",
+      "type": "object"
+     },
      "Timeframe": {
       "description": "Supported candle resolutions (contract ``Timeframe``).",
       "enum": [
@@ -20488,8 +21139,17 @@
     "$defs": {
      "AlertJob": {
       "additionalProperties": false,
-      "description": "Persistent Python alert evaluation state and visible diagnostics.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close/checkpoint.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of distinct conditions recorded for this job.\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n    title: Display name of the condition script at save.",
+      "description": "Persistent alert evaluation state and visible diagnostics.\n\nThe fields after ``title`` were added after the first release; they\ncome last so a stored job of the first release gains them by appending\n(migration 0002) and stays exactly this model's JSON.\n\nAttributes:\n    job_id: Opaque tenant-owned alert identifier.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    last_processed_ms: Latest successfully evaluated bar close of a\n        bar-close job; the save time (when the job was armed) of a live\n        job.\n    last_error: Visible missing-data, provider or user-code failure, if any.\n    last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.\n    emitted: Number of times the job fired (signals recorded).\n    source_hash: Source identity pinned at save; a catalog script whose\n        installed source changed is not evaluated until saved again.\n        Price alerts hash their condition.\n    title: Display name of the condition script, or the price\n        condition's summary, at save.\n    condition: script or price, as in ``AlertJobInput``.\n    price: The price condition of a price alert.\n    frequency: How often the job fires, as in ``AlertJobInput``.\n    expires_ms: Expiry, UTC epoch milliseconds, or None.\n    message: Notification template, as in ``AlertJobInput``.\n    state: active, triggered (an only-once job that fired) or expired.\n        Saving the job makes it active again.\n    last_fired_ms: When the job last fired, UTC epoch milliseconds.\n    fired_bar_ms: Start of the bar of the last fire, so a once-per-bar\n        job fires once per bar across restarts.",
       "properties": {
+       "condition": {
+        "default": "script",
+        "enum": [
+         "script",
+         "price"
+        ],
+        "title": "Condition",
+        "type": "string"
+       },
        "created_at_ms": {
         "title": "Created At Ms",
         "type": "integer"
@@ -20503,6 +21163,40 @@
         "default": false,
         "title": "Enabled",
         "type": "boolean"
+       },
+       "expires_ms": {
+        "anyOf": [
+         {
+          "minimum": 0.0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Expires Ms"
+       },
+       "fired_bar_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Fired Bar Ms"
+       },
+       "frequency": {
+        "default": "once_per_bar_close",
+        "enum": [
+         "only_once",
+         "once_per_bar",
+         "once_per_bar_close",
+         "every_time"
+        ],
+        "title": "Frequency",
+        "type": "string"
        },
        "history_bars": {
         "default": 500,
@@ -20549,14 +21243,48 @@
         ],
         "title": "Last Error"
        },
+       "last_fired_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Last Fired Ms"
+       },
        "last_processed_ms": {
         "title": "Last Processed Ms",
         "type": "integer"
        },
-       "script_id": {
-        "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
-        "title": "Script Id",
+       "message": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Message",
         "type": "string"
+       },
+       "price": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/PriceCondition"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "script_id": {
+        "anyOf": [
+         {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Script Id"
        },
        "source_hash": {
         "anyOf": [
@@ -20568,6 +21296,16 @@
          }
         ],
         "title": "Source Hash"
+       },
+       "state": {
+        "default": "active",
+        "enum": [
+         "active",
+         "triggered",
+         "expired"
+        ],
+        "title": "State",
+        "type": "string"
        },
        "subscription_ids": {
         "items": {
@@ -20586,14 +21324,13 @@
         "type": "string"
        },
        "version": {
+        "default": 0,
         "minimum": 0.0,
         "title": "Version",
         "type": "integer"
        }
       },
       "required": [
-       "script_id",
-       "version",
        "instrument_id",
        "tf",
        "job_id",
@@ -20604,6 +21341,49 @@
       "type": "object"
      },
      "JsonValue": {},
+     "PriceCondition": {
+      "additionalProperties": false,
+      "description": "A quick price alert: a bar source compared with a fixed value.\n\nAttributes:\n    operator: crossing, crossing_up, crossing_down, greater_than or\n        less_than. A crossing needs the source to come from the other\n        side of the value.\n    value: The level, a decimal string.\n    source: Bar value watched: close (the last price), open, high,\n        low, hl2, hlc3 or ohlc4.",
+      "properties": {
+       "operator": {
+        "enum": [
+         "crossing",
+         "crossing_up",
+         "crossing_down",
+         "greater_than",
+         "less_than"
+        ],
+        "title": "Operator",
+        "type": "string"
+       },
+       "source": {
+        "default": "close",
+        "enum": [
+         "close",
+         "open",
+         "high",
+         "low",
+         "hl2",
+         "hlc3",
+         "ohlc4"
+        ],
+        "title": "Source",
+        "type": "string"
+       },
+       "value": {
+        "maxLength": 64,
+        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+        "title": "Value",
+        "type": "string"
+       }
+      },
+      "required": [
+       "operator",
+       "value"
+      ],
+      "title": "PriceCondition",
+      "type": "object"
+     },
      "Timeframe": {
       "description": "Supported candle resolutions (contract ``Timeframe``).",
       "enum": [
@@ -20655,6 +21435,160 @@
     "type": "object"
    },
    "path": "/v1/script-alerts/{job_id}",
+   "read_only": false,
+   "service": "market",
+   "trading": false
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Replaces the caller's Terminal workspace set. Changes user state; requires an explicitly write-enabled MCP connection.",
+   "inputSchema": {
+    "$defs": {
+     "TerminalWorkspaceSet": {
+      "additionalProperties": true,
+      "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+      "properties": {
+       "schema_version": {
+        "minimum": 1.0,
+        "title": "Schema Version",
+        "type": "integer"
+       },
+       "workspaces": {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Workspaces",
+        "type": "array"
+       }
+      },
+      "required": [
+       "schema_version",
+       "workspaces"
+      ],
+      "title": "TerminalWorkspaceSet",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "properties": {
+       "workspace_set": {
+        "$ref": "#/$defs/TerminalWorkspaceSet"
+       }
+      },
+      "required": [
+       "workspace_set"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "type": "object"
+   },
+   "method": "PUT",
+   "name": "market_put_terminal_workspaces",
+   "outputSchema": {
+    "$defs": {
+     "TerminalWorkspaceSet": {
+      "additionalProperties": true,
+      "description": "A user's Terminal workspaces; the Terminal defines other members.\n\nAttributes:\n    model_config: Keeps the members the Terminal adds.\n    schema_version: Version of the Terminal's document format.\n    workspaces: The workspaces, one per tab.",
+      "properties": {
+       "schema_version": {
+        "minimum": 1.0,
+        "title": "Schema Version",
+        "type": "integer"
+       },
+       "workspaces": {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Workspaces",
+        "type": "array"
+       }
+      },
+      "required": [
+       "schema_version",
+       "workspaces"
+      ],
+      "title": "TerminalWorkspaceSet",
+      "type": "object"
+     },
+     "TerminalWorkspaceSetEnvelope": {
+      "description": "The caller's stored set with its revision and save time.\n\nAttributes:\n    workspace_set: The set as last saved, or null before the first save.\n    revision: Number of saves so far; 0 before the first.\n    updated_at_ms: Server time of the last save, UTC epoch\n        milliseconds, or null before the first save.",
+      "properties": {
+       "revision": {
+        "minimum": 0.0,
+        "title": "Revision",
+        "type": "integer"
+       },
+       "updated_at_ms": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Updated At Ms"
+       },
+       "workspace_set": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/TerminalWorkspaceSet"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "workspace_set",
+       "revision",
+       "updated_at_ms"
+      ],
+      "title": "TerminalWorkspaceSetEnvelope",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TerminalWorkspaceSetEnvelope"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       200
+      ],
+      "type": "integer"
+     }
+    },
+    "required": [
+     "status",
+     "data"
+    ],
+    "type": "object"
+   },
+   "path": "/v1/terminal/workspaces",
    "read_only": false,
    "service": "market",
    "trading": false

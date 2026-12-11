@@ -26659,6 +26659,15 @@
             "end_line": null,
             "end_column": null,
             "code": "PineCompileError"
+          },
+          {
+            "severity": "warning",
+            "message": "The function \"ta.crossover\" should be called on each calculation for consistency. It is recommended to extract the call from this scope.",
+            "line": 19,
+            "column": 20,
+            "end_line": null,
+            "end_column": null,
+            "code": "CW10003"
           }
         ],
         "console": null
@@ -26895,7 +26904,18 @@
             "display": [],
             "active_rule": false
           }
-        }
+        },
+        "diagnostics": [
+          {
+            "severity": "warning",
+            "message": "The function \"ta.crossover\" should be called on each calculation for consistency. It is recommended to extract the call from this scope.",
+            "line": 19,
+            "column": 20,
+            "end_line": null,
+            "end_column": null,
+            "code": "CW10003"
+          }
+        ]
       }
     },
     {

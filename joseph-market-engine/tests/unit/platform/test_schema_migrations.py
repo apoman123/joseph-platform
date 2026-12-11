@@ -28,6 +28,7 @@ from sqlalchemy import pool as sa_pool
 
 from joseph.platform import db
 from joseph.platform import schema_migrations as sm
+from joseph.scripts import models
 
 _V1 = """-- test baseline
 CREATE TABLE IF NOT EXISTS items (
@@ -85,6 +86,7 @@ _SCHEMA_MODULES = (
     "joseph.market_data.adapters.trade_archive_sql",
     "joseph.signals.adapters.sql",
     "joseph.alerts.adapters.sql",
+    "joseph.workspaces.sql",
 )
 
 
@@ -489,3 +491,44 @@ def test_create_engine_refuses_a_newer_database(
     engine.dispose()
     with pytest.raises(sm.NewerSchemaError, match="newer than version"):
         db.create_engine(url)
+
+
+def test_alert_jobs_gain_their_new_fields(databases: _Databases) -> None:
+    """Version 2 appends the new alert job fields as pydantic writes them."""
+    engine = databases.new()
+    _run(engine, db.migrations().up_to(1))
+    old = (
+        '{"script_id":"builtin:channel","version":0,'
+        '"instrument_id":"mock:perp:BTCUSD","tf":"1m",'
+        '"inputs":{"lower":0},"subscription_ids":[],"enabled":true,'
+        '"history_bars":20,"job_id":"j1","created_at_ms":1,'
+        '"last_processed_ms":2,"last_error":null,"last_checked_ms":null,'
+        '"emitted":3,"source_hash":"abc","title":"Channel"}'
+    )
+    scan = '{"job_id":"s1"}'
+    with engine.begin() as conn:
+        for job_id, kind, body in (("j1", "alert", old), ("s1", "scan", scan)):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO python_script_jobs VALUES "
+                    "('t1', :job_id, :kind, :body)"
+                ),
+                {"job_id": job_id, "kind": kind, "body": body},
+            )
+    assert _run(engine, db.migrations().up_to(2)).to_version == 2
+    with engine.connect() as conn:
+        bodies = {
+            str(row[0]): str(row[1])
+            for row in conn.execute(
+                sa.text("SELECT job_id, body_json FROM python_script_jobs")
+            )
+        }
+    job = models.AlertJob.model_validate_json(bodies["j1"])
+    assert bodies["j1"] == job.model_dump_json()
+    assert bodies["s1"] == scan
+    assert (job.condition, job.frequency, job.state) == (
+        "script",
+        "once_per_bar_close",
+        "active",
+    )
+    assert (job.emitted, job.expires_ms, job.message) == (3, None, "")

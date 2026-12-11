@@ -162,7 +162,11 @@ async fn compile(
             Value::Null,
         ));
     }
-    Ok(report["declaration"].clone())
+    // The compiler's warnings travel with the declaration for validation
+    // responses; saving ignores them.
+    let mut declaration = report["declaration"].clone();
+    declaration["diagnostics"] = Value::Array(diagnostics(&report["diagnostics"]));
+    Ok(declaration)
 }
 
 /// Returns the error of a failed run (Python `pine.failure`).
@@ -294,6 +298,9 @@ pub async fn execute(
     });
     if let Some(properties) = data.get("strategy_properties") {
         bundle["strategy_properties"] = properties.clone();
+    }
+    if data["provisional_alerts"] == true {
+        bundle["provisional_alerts"] = json!(true);
     }
     // Compiled for this chart, so syminfo.tickerid names its symbol.
     let declaration = compile(

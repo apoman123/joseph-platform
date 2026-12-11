@@ -11,7 +11,9 @@
 //!   timeframes ([`joseph_timeframe`]).
 
 use joseph_market_core::calendar::{ExchangeCalendar, USBOND, XNSE, XNYS, XTAI};
-use joseph_pine::{ExchangeCalendarAdapter, SessionCalendar, SymbolInfo, Timeframe, Unit};
+use joseph_pine::{
+    ExchangeCalendarAdapter, SessionCalendar, SymbolDetails, SymbolInfo, Timeframe, Unit,
+};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -208,7 +210,8 @@ fn kind_of(body: &Value) -> &'static str {
 /// Returns `syminfo.*` of the contract `Instrument` `body`: the canonical id
 /// as `tickerid` (so `syminfo.prefix` is the venue and `syminfo.ticker` the
 /// venue's market id), the name, tick size, quote and base currencies, type,
-/// lot size, contract multiplier and the calendar's time zone and country.
+/// lot size, contract multiplier, the calendar's time zone and country,
+/// and the base volume type and root.
 pub fn symbol_info(body: &Value) -> SymbolInfo {
     let key = &body["key"];
     let (timezone, country) = zone_of(text(body, "calendar"));
@@ -235,6 +238,13 @@ pub fn symbol_info(body: &Value) -> SymbolInfo {
         country: country.to_owned(),
         sector: String::new(),
         industry: String::new(),
+        // Joseph bars carry base volume; fundamentals, ISINs, analyst data
+        // and contract expiries are not in the catalogue and read `na`.
+        details: SymbolDetails {
+            volumetype: "base".to_owned(),
+            root: text(key, "canonical_base").to_owned(),
+            ..SymbolDetails::default()
+        },
     }
 }
 

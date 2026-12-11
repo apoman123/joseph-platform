@@ -3502,11 +3502,11 @@ dependencies = [
 name = "joseph-pine"
 version = "0.1.0"
 dependencies = [
+ "fancy-regex",
  "jiff 0.2.46",
  "joseph-backtest",
  "joseph-indicators",
  "joseph-market-core",
- "regex",
  "serde",
  "serde_json",
  "smallvec",

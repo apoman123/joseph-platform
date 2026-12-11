@@ -550,6 +550,24 @@ impl ScriptsHost {
         tf: Timeframe,
         source: Option<&CandleBatch>,
     ) -> Result<ScriptResult, V1Error> {
+        self.run_with(v1, tenant_id, script_id, request, tf, source, false)
+            .await
+    }
+
+    /// Runs a script like [`Self::run`]; with `provisional_alerts` (live
+    /// alert jobs only) an alert script may read the provisional bar too and
+    /// alerts raised on it are kept (`ctx.alert` otherwise drops them).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_with(
+        &self,
+        v1: &V1,
+        tenant_id: &str,
+        script_id: &str,
+        request: &ScriptRun,
+        tf: Timeframe,
+        source: Option<&CandleBatch>,
+        provisional_alerts: bool,
+    ) -> Result<ScriptResult, V1Error> {
         // Retired catalog ids and inputs run as their alias target.
         let canonical;
         let (script_id, request) = if is_catalog_id(script_id) {
@@ -579,7 +597,10 @@ impl ScriptsHost {
         if !self.runnable(&entry) {
             return Err(V1Error::unsupported(tenant::RUNTIME_OFF));
         }
-        if request.include_open && entry.kind != "indicator" {
+        if request.include_open
+            && entry.kind != "indicator"
+            && !(provisional_alerts && entry.kind == "alert")
+        {
             return Err(V1Error::validation(
                 "provisional bars are supported only for indicators",
             ));
@@ -637,6 +658,9 @@ impl ScriptsHost {
                 "strategy_properties".into(),
                 Value::Object(properties.clone()),
             );
+        }
+        if provisional_alerts {
+            object.insert("provisional_alerts".into(), json!(true));
         }
         let result = if pine::is_pine(&entry) {
             pine::execute(self, v1, tenant_id, &entry, data).await?

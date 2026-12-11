@@ -23,6 +23,7 @@ import pydantic
 from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.domain import timeframes
+from joseph.scripts import alert_triggers
 
 InstrumentIdStr: TypeAlias = Annotated[
     str,
@@ -530,6 +531,8 @@ class ScriptValidation(pydantic.BaseModel):
             Python.
         inputs: A Pine script's typed inputs in declaration order, as the
             settings dialog renders them; left out for Python.
+        diagnostics: A Pine script's compiler warnings with line and
+            column; left out when there are none.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid")
@@ -539,6 +542,7 @@ class ScriptValidation(pydantic.BaseModel):
     language: ScriptLanguage | None = _sparse()
     declaration: PineDeclaration | None = _sparse()
     inputs: dict[str, InputSpec] | None = _sparse()
+    diagnostics: list[ScriptDiagnostic] | None = _sparse()
 
 
 class ScriptVersion(ScriptInput):
@@ -1492,16 +1496,48 @@ class ScanJob(pydantic.BaseModel):
     unavailable: list[dict[str, str]] = pydantic.Field(default_factory=list)
 
 
-class AlertJobInput(pydantic.BaseModel):
-    """Explicitly enables a pinned Python condition on future closed bars.
+DecimalText: TypeAlias = Annotated[
+    str,
+    pydantic.Field(pattern=r"^-?(0|[1-9][0-9]*)(\.[0-9]+)?$", max_length=64),
+]
+"""Exact decimal number as a string (contract ``DecimalString``)."""
+
+AlertConditionType: TypeAlias = Literal["script", "price"]
+"""What an alert job evaluates: a script's alert events or a price level."""
+
+AlertState: TypeAlias = Literal["active", "triggered", "expired"]
+"""Lifecycle of an alert job; pausing is ``enabled`` false."""
+
+
+class PriceCondition(pydantic.BaseModel):
+    """A quick price alert: a bar source compared with a fixed value.
+
+    Attributes:
+        operator: crossing, crossing_up, crossing_down, greater_than or
+            less_than. A crossing needs the source to come from the other
+            side of the value.
+        value: The level, a decimal string.
+        source: Bar value watched: close (the last price), open, high,
+            low, hl2, hlc3 or ohlc4.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    operator: alert_triggers.PriceOperator
+    value: DecimalText
+    source: alert_triggers.PriceSource = "close"
+
+
+class _AlertJobBase(pydantic.BaseModel):
+    """Alert job fields of the first release, in their stored order.
 
     Attributes:
         script_id: Owned alert, indicator or strategy script publishing
-            conditions.
+            conditions; required for script alerts, absent for price
+            alerts.
         version: Positive immutable tenant version, pinned rather than
             following edits; 0 for a built-in or plugin script, whose
-            installed source hash is pinned instead.
-        instrument_id: Canonical instrument whose new closed bars are evaluated.
+            installed source hash is pinned instead, and for price alerts.
+        instrument_id: Canonical instrument whose bars are evaluated.
         tf: Source resolution, one second through one calendar month.
         inputs: JSON values overriding the pinned version's defaults.
         subscription_ids: Explicit owned notification destinations; UI is
@@ -1512,8 +1548,8 @@ class AlertJobInput(pydantic.BaseModel):
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
-    script_id: ScriptRef
-    version: Annotated[int, pydantic.Field(ge=0)]
+    script_id: ScriptRef | None = None
+    version: Annotated[int, pydantic.Field(ge=0)] = 0
     instrument_id: InstrumentIdStr
     tf: timeframes.Timeframe = pydantic.Field(strict=False)
     inputs: JsonInputs = pydantic.Field(default_factory=dict)
@@ -1524,19 +1560,68 @@ class AlertJobInput(pydantic.BaseModel):
     history_bars: Annotated[int, pydantic.Field(ge=2, le=2000)] = 500
 
 
-class AlertJob(AlertJobInput):
-    """Persistent Python alert evaluation state and visible diagnostics.
+class AlertJobInput(_AlertJobBase):
+    """Explicitly enables a script or price condition on one instrument.
+
+    Fields added after the first release have defaults, so older clients
+    keep working: their jobs are script alerts that fire once per bar
+    close, never expire and use the script's message.
+
+    Attributes:
+        condition: script (the script's alert events) or price (a quick
+            price alert described by ``price``).
+        price: The price condition; required for price alerts, absent for
+            script alerts.
+        frequency: only_once, once_per_bar, once_per_bar_close (closed
+            bars, the default) or every_time (at most once a second). Only
+            once, once per bar and every time evaluate live prices.
+        expires_ms: When the job stops and becomes Expired, UTC epoch
+            milliseconds; None never expires.
+        message: Notification text with ``{{ticker}}``, ``{{exchange}}``,
+            ``{{interval}}``, ``{{open}}``, ``{{high}}``, ``{{low}}``,
+            ``{{close}}``, ``{{volume}}``, ``{{time}}`` and ``{{timenow}}``
+            placeholders; empty uses the script's message or the price
+            condition's summary. Its first line titles the alert.
+    """
+
+    condition: AlertConditionType = "script"
+    price: PriceCondition | None = None
+    frequency: alert_triggers.Frequency = "once_per_bar_close"
+    expires_ms: Annotated[int, pydantic.Field(ge=0)] | None = None
+    message: Annotated[str, pydantic.Field(max_length=1000)] = ""
+
+
+class AlertJob(_AlertJobBase):
+    """Persistent alert evaluation state and visible diagnostics.
+
+    The fields after ``title`` were added after the first release; they
+    come last so a stored job of the first release gains them by appending
+    (migration 0002) and stays exactly this model's JSON.
 
     Attributes:
         job_id: Opaque tenant-owned alert identifier.
         created_at_ms: Creation time in UTC epoch milliseconds.
-        last_processed_ms: Latest successfully evaluated bar close/checkpoint.
+        last_processed_ms: Latest successfully evaluated bar close of a
+            bar-close job; the save time (when the job was armed) of a live
+            job.
         last_error: Visible missing-data, provider or user-code failure, if any.
         last_checked_ms: Last evaluation attempt in UTC epoch milliseconds.
-        emitted: Number of distinct conditions recorded for this job.
+        emitted: Number of times the job fired (signals recorded).
         source_hash: Source identity pinned at save; a catalog script whose
             installed source changed is not evaluated until saved again.
-        title: Display name of the condition script at save.
+            Price alerts hash their condition.
+        title: Display name of the condition script, or the price
+            condition's summary, at save.
+        condition: script or price, as in ``AlertJobInput``.
+        price: The price condition of a price alert.
+        frequency: How often the job fires, as in ``AlertJobInput``.
+        expires_ms: Expiry, UTC epoch milliseconds, or None.
+        message: Notification template, as in ``AlertJobInput``.
+        state: active, triggered (an only-once job that fired) or expired.
+            Saving the job makes it active again.
+        last_fired_ms: When the job last fired, UTC epoch milliseconds.
+        fired_bar_ms: Start of the bar of the last fire, so a once-per-bar
+            job fires once per bar across restarts.
     """
 
     job_id: str
@@ -1547,6 +1632,14 @@ class AlertJob(AlertJobInput):
     emitted: int = 0
     source_hash: str | None = None
     title: str = ""
+    condition: AlertConditionType = "script"
+    price: PriceCondition | None = None
+    frequency: alert_triggers.Frequency = "once_per_bar_close"
+    expires_ms: Annotated[int, pydantic.Field(ge=0)] | None = None
+    message: Annotated[str, pydantic.Field(max_length=1000)] = ""
+    state: AlertState = "active"
+    last_fired_ms: int | None = None
+    fired_bar_ms: int | None = None
 
 
 def _base_name(base: ast.expr) -> str:

@@ -234,7 +234,9 @@ saved in **My collection**. A chart's visible studies run in batches
 5,000), after the chart's own candles have arrived.
 Indicators refresh provisional values every five seconds with fresh replayed
 state; strategies and alerts use closed bars. A provisional bar cannot emit an
-alert. Data availability and missing-history errors remain visible.
+alert, except in a live alert job, which runs alert and indicator scripts with
+the forming bar ([frequencies](scripting/ALERTS.md#frequencies)). Data
+availability and missing-history errors remain visible.
 
 Each active indicator has a top-left legend:
 
@@ -455,8 +457,14 @@ built-in or plugin), symbol, timeframe, inputs, history and selected owned
 notification destinations: create it in the terminal's **Alert manager** or
 with `POST /v1/script-alerts`; owned scripts also offer **Enable new live
 alert** in the editor. Inputs of catalog scripts are checked against their
-declarations. Jobs poll every ten seconds and deliver only future confirmed
-bars through the durable outbox. The checkpoint is based on the exact evaluated
+declarations. A job's `frequency` is TradingView's: once per bar close (the
+default) polls every ten seconds and delivers only future confirmed bars;
+only once, once per bar and every time (at most once a second) are evaluated
+on the live stream. A job can also be a quick price alert (`"condition":
+"price"`), expire (`expires_ms`) and carry a message with `{{ticker}}`,
+`{{close}}` and other placeholders; see [Developing alerts](scripting/ALERTS.md)
+for the fields, the states (active, triggered, expired) and what live
+evaluation costs. Deliveries go through the durable outbox. The checkpoint is based on the exact evaluated
 window, not a later quote request. Deduplication includes tenant, job,
 version (or source hash), condition name, and bar. If an installed built-in's
 source changes, its jobs report the change and stop until saved again. UI/browser
@@ -470,8 +478,8 @@ filter of the Alerts panel lists them.
 
 Run one market-engine worker per database for scan ownership and scheduling.
 Jobs survive restart. Disabling/deleting stops future evaluation. Replacing or
-re-enabling a configuration resets its future-bar checkpoint; it does not replay
-historical notifications. Choose enough history for the condition and expected
+re-enabling a configuration resets its future-bar checkpoint and its firing
+state; it does not replay historical notifications. Choose enough history for the condition and expected
 outages. Evaluation diagnostics are visible in the Alert manager and editor.
 
 In DEMO mode the screener and alert manager evaluate TypeScript mirrors of the

@@ -434,8 +434,15 @@ pub(crate) struct G {
     pub pending_alerts: Vec<(usize, Alert)>,
     /// The number of user-defined types in the program.
     pub ntypes: usize,
+    /// Each user-defined type's field names (`sort_field` by name).
+    pub udt_fields: Arc<[Vec<String>]>,
+    /// The bar index and the `alert()` call sites (line, column) that
+    /// fired on it with `alert.freq_once_per_bar`, carried across ticks.
+    pub alerts_fired: (usize, Vec<(u32, u32)>),
     /// The chart's last bar (`last_bar_time`).
     pub last_time: i64,
+    /// The chart's first bar (the default `chart.left_visible_bar_time`).
+    pub first_time: i64,
     /// The chart's interval (`tf` is a request's own while one runs).
     pub main_tf: Timeframe,
     /// The finished bars before this one, kept when the script makes
@@ -500,7 +507,10 @@ impl G {
             alerts: Vec::new(),
             pending_alerts: Vec::new(),
             ntypes: 0,
+            udt_fields: Arc::default(),
+            alerts_fired: (usize::MAX, Vec::new()),
             last_time: 0,
+            first_time: 0,
             main_tf: Timeframe::new(1, Unit::Day),
             all: Arc::default(),
             keep_all: false,
@@ -1911,6 +1921,7 @@ impl PineStudy {
         }
         let mut g = G::new(prog.env.clone(), prog.version, prog.bar_hist);
         g.ntypes = prog.types.len();
+        g.udt_fields = prog.types.iter().map(|t| t.fields.clone()).collect();
         g.keep_all = prog.requests;
         g.heap.limits = prog.limits;
         if prog.kind == crate::Kind::Strategy {
@@ -2409,6 +2420,7 @@ impl PineStudy {
             };
             s.carry(l, resumed);
         }
+        self.g.alerts_fired.clone_from(&last.g.alerts_fired);
         let mut copied = std::collections::HashMap::new();
         self.root.carry(
             &last.root,
@@ -2511,6 +2523,7 @@ impl PineStudy {
         g.link_at = c.index;
         g.main_tf = c.tf;
         g.last_time = c.last_time;
+        g.first_time = c.bars.first().map_or(c.bar.time, |b| b.time);
         g.loaded = c.loaded;
         g.count = c.count;
         g.forming = c.forming;

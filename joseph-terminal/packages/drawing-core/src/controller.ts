@@ -16,6 +16,13 @@
  * Pointer positions, slop and hit distances are CSS pixels relative to the
  * plot; anchors are converted to time/price (`anchorFromPoint`) as soon as a
  * pointer event arrives, so drafts and drags survive zoom and scroll.
+ *
+ * Besides tools, three pointer modes create no drawing (as in OpenTern's
+ * `chart/drawing_ui.rs`): the eraser deletes each drawing clicked and stays
+ * armed; the measure shows the change, bars, time and volume between a
+ * press and a release (or two clicks) until the next press, which also
+ * disarms it; the zoom shows the time range dragged (at least two bars) and
+ * disarms. Shift with the pointer on an empty spot measures too.
  */
 
 import {
@@ -34,6 +41,12 @@ import {
   translateDrawing,
 } from './document';
 import {MOUSE_TOLERANCE_PX, decimate, distance, type Point} from './geometry';
+import {
+  measureLines,
+  measureStats,
+  paintMeasure,
+  type MeasureStats,
+} from './measure';
 import type {DrawingSeriesState} from './series';
 import {magnetSnap} from './snapping';
 import {createCommand, type DrawingStore} from './store';
@@ -62,6 +75,56 @@ const FREEHAND_STEP_PX = 3;
  */
 const FINISH_CLICK_PX = 6;
 
+/** Pointer mode that deletes the drawing clicked. */
+export const ERASER_MODE = 'eraser';
+
+/** Pointer mode that measures between two points without saving. */
+export const MEASURE_MODE = 'measure';
+
+/** Pointer mode that zooms the chart to a dragged time range. */
+export const ZOOM_MODE = 'zoom';
+
+/** Pointer modes: ids `setTool` arms without a tool plugin. */
+export const POINTER_MODES: readonly string[] = [
+  ERASER_MODE,
+  MEASURE_MODE,
+  ZOOM_MODE,
+];
+
+/** Fewest bars a zoom range spans. */
+const MIN_ZOOM_BARS = 2;
+
+/**
+ * Returns whether an id names a pointer mode rather than a tool.
+ * @param id Tool id or pointer mode, or null for the pointer.
+ * @return True for the eraser, measure and zoom modes.
+ */
+export function isPointerMode(id: string | null): boolean {
+  return id !== null && POINTER_MODES.includes(id);
+}
+
+/** A time range chosen with the zoom pointer mode. */
+export interface ZoomRange {
+  /** Range start (UTC epoch ms). */
+  fromMs: number;
+  /** Range end (UTC epoch ms), after the start. */
+  toMs: number;
+}
+
+/** A quick measure on the chart. */
+interface Measure {
+  /** Where it starts. */
+  a: DrawingAnchor;
+  /** Where it ends (follows the pointer until done). */
+  b: DrawingAnchor;
+  /** Whether the second point is placed. */
+  done: boolean;
+  /** Press position in CSS pixels (a drag ends it on release). */
+  pressPoint: Point;
+  /** Whether the Measure mode made it (clearing it then disarms). */
+  fromMode: boolean;
+}
+
 /** Environment the controller reads on every gesture. */
 export interface DrawingControllerOptions {
   /** Instrument shown on the chart. */
@@ -89,6 +152,13 @@ export interface DrawingControllerOptions {
   newId: () => string;
   /** Called when the armed tool changes (null = pointer). */
   onToolChange?: (toolId: string | null) => void;
+  /**
+   * Called with the range chosen by the zoom pointer mode; the host shows
+   * it (`setVisibleRange`).
+   */
+  onZoom?: (range: ZoomRange) => void;
+  /** Called whenever the quick measure changes (null when it goes). */
+  onMeasure?: (stats: MeasureStats | null) => void;
   /** Called when the selection changes. */
   onSelectionChange?: (drawingId: string | null) => void;
   /** Whether the armed tool stays armed after a drawing (default false). */
@@ -152,6 +222,8 @@ export class DrawingController {
   private selectedId: string | null = null;
   private draft: Draft | null = null;
   private edit: EditDrag | null = null;
+  private measure: Measure | null = null;
+  private zoom: {from: Point; to: Point} | null = null;
   private gestureSeq = 0;
   private readonly disposers: Disposer[] = [];
 
@@ -199,16 +271,55 @@ export class DrawingController {
   }
 
   /**
-   * Arms a tool (or the pointer with null), dropping any draft. Chart pan
-   * and zoom are off while a tool is armed. Unknown ids are ignored.
-   * @param toolId Tool id, or null for the pointer.
+   * Arms a tool or pointer mode (or the pointer with null), dropping any
+   * draft, measure or zoom box. Chart pan and zoom are off while one is
+   * armed. Unknown ids are ignored.
+   * @param toolId Tool id, pointer mode, or null for the pointer.
    */
   setTool(toolId: string | null): void {
-    if (toolId !== null && !this.tools.get(toolId)) return;
+    if (toolId !== null && !isPointerMode(toolId) && !this.tools.get(toolId)) {
+      return;
+    }
     this.toolId = toolId;
     this.draft = null;
+    this.zoom = null;
+    this.setMeasure(null);
     this.surface.setInteractive(toolId === null);
     this.options.onToolChange?.(toolId);
+    this.surface.invalidate();
+  }
+
+  /**
+   * Returns the quick measure's figures.
+   * @return Measures, or null when no measure is shown.
+   */
+  get measuring(): MeasureStats | null {
+    return this.measure ? this.statsOf(this.measure) : null;
+  }
+
+  /**
+   * Computes a measure's figures.
+   * @param measure Measure.
+   * @return Figures.
+   */
+  private statsOf(measure: Measure): MeasureStats {
+    return measureStats(
+      measure.a,
+      measure.b,
+      this.options.bars(),
+      this.options.durationMs(),
+      this.options.tickSize()
+    );
+  }
+
+  /**
+   * Replaces the quick measure and reports it.
+   * @param measure New measure, or null to remove it.
+   */
+  private setMeasure(measure: Measure | null): void {
+    if (measure === null && this.measure === null) return;
+    this.measure = measure;
+    this.options.onMeasure?.(measure ? this.statsOf(measure) : null);
     this.surface.invalidate();
   }
 
@@ -232,6 +343,11 @@ export class DrawingController {
    */
   handleKey(key: string): boolean {
     if (key === 'Escape') {
+      if (this.measure || this.zoom) {
+        this.zoom = null;
+        this.setMeasure(null);
+        return true;
+      }
       if (this.draft) {
         // Escape finishes a polyline that already has a segment.
         if (!this.finishDraft()) {
@@ -309,12 +425,17 @@ export class DrawingController {
    */
   private onPointerDown(event: SurfacePointerEvent): void {
     if (event.button !== 0) return;
+    if (this.pointerModeDown(event)) return;
     if (this.toolId) {
       event.preventDefault();
       this.startOrAdvanceDraft(event);
       return;
     }
     const hit = this.hitTest({x: event.x, y: event.y});
+    if (!hit && event.shiftKey) {
+      this.startMeasure(event, false);
+      return;
+    }
     if (!hit) {
       this.select(null);
       return;
@@ -334,6 +455,85 @@ export class DrawingController {
       moved: false,
       pressPoint: {x: event.x, y: event.y},
     };
+  }
+
+  /**
+   * Handles a press for the pointer modes and the quick measure.
+   * @param event Pointer event.
+   * @return True when the press was used (nothing else handles it).
+   */
+  private pointerModeDown(event: SurfacePointerEvent): boolean {
+    const measure = this.measure;
+    if (measure?.done) {
+      // A finished measure goes on the next press; the Measure mode then
+      // returns to the pointer, which is all that press does.
+      this.setMeasure(null);
+      if (measure.fromMode && this.toolId === MEASURE_MODE) {
+        event.preventDefault();
+        this.setTool(null);
+        return true;
+      }
+    } else if (measure) {
+      // The second click of a click-click measure.
+      const anchor = this.anchorFor(event);
+      event.preventDefault();
+      if (anchor) this.setMeasure({...measure, b: anchor, done: true});
+      return true;
+    }
+    if (this.toolId === MEASURE_MODE) {
+      this.startMeasure(event, true);
+      return true;
+    }
+    if (this.toolId === ZOOM_MODE) {
+      event.preventDefault();
+      const point = {x: event.x, y: event.y};
+      this.zoom = {from: point, to: point};
+      return true;
+    }
+    if (this.toolId === ERASER_MODE) {
+      event.preventDefault();
+      const hit = this.hitTest({x: event.x, y: event.y});
+      if (hit && this.store.remove(hit.doc.drawing_id)) {
+        if (this.selectedId === hit.doc.drawing_id) this.select(null);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Starts a quick measure at the pointer.
+   * @param event Pointer event.
+   * @param fromMode Whether the Measure mode starts it.
+   */
+  private startMeasure(event: SurfacePointerEvent, fromMode: boolean): void {
+    const anchor = this.anchorFor(event);
+    if (!anchor) return;
+    event.preventDefault();
+    this.select(null);
+    this.setMeasure({
+      a: anchor,
+      b: {...anchor},
+      done: false,
+      pressPoint: {x: event.x, y: event.y},
+      fromMode,
+    });
+  }
+
+  /**
+   * Ends a zoom drag: shows the range dragged when it spans at least
+   * `MIN_ZOOM_BARS` bars, then returns to the pointer.
+   * @param zoom Press and release positions.
+   */
+  private finishZoom(zoom: {from: Point; to: Point}): void {
+    const transform = this.surface.transform();
+    const a = transform?.xToTime(Math.min(zoom.from.x, zoom.to.x)) ?? null;
+    const b = transform?.xToTime(Math.max(zoom.from.x, zoom.to.x)) ?? null;
+    const duration = Math.max(1, this.options.durationMs());
+    if (a !== null && b !== null && (b - a) / duration >= MIN_ZOOM_BARS) {
+      this.options.onZoom?.({fromMs: a, toMs: b});
+    }
+    this.setTool(null);
   }
 
   /**
@@ -437,6 +637,16 @@ export class DrawingController {
    * @param event Pointer event.
    */
   private onPointerMove(event: SurfacePointerEvent): void {
+    if (this.zoom) {
+      this.zoom = {...this.zoom, to: {x: event.x, y: event.y}};
+      this.surface.invalidate();
+      return;
+    }
+    if (this.measure && !this.measure.done) {
+      const anchor = this.anchorFor(event);
+      if (anchor) this.setMeasure({...this.measure, b: anchor});
+      return;
+    }
     if (this.draft?.mode === 'freehand') {
       const point = {x: event.x, y: event.y};
       if (distance(this.draft.lastPoint, point) < FREEHAND_STEP_PX) return;
@@ -517,6 +727,22 @@ export class DrawingController {
    * @param event Pointer event.
    */
   private onPointerUp(event: SurfacePointerEvent): void {
+    const zoom = this.zoom;
+    if (zoom) {
+      this.zoom = null;
+      this.finishZoom({...zoom, to: {x: event.x, y: event.y}});
+      return;
+    }
+    const measure = this.measure;
+    if (measure && !measure.done) {
+      // A drag places the second point at the release; a click waits for
+      // the second click.
+      if (distance(measure.pressPoint, event) >= DRAG_SLOP_PX) {
+        const anchor = this.anchorFor(event);
+        this.setMeasure({...measure, b: anchor ?? measure.b, done: true});
+      }
+      return;
+    }
     const draft = this.draft;
     if (draft?.mode === 'freehand') {
       const tool = this.tools.get(draft.toolId);
@@ -695,6 +921,31 @@ export class DrawingController {
       } else {
         renderUnsupported(ctx, doc, transform, state);
       }
+      ctx.restore();
+    }
+    const measure = this.measure;
+    if (measure) {
+      const stats = this.statsOf(measure);
+      paintMeasure(
+        ctx,
+        transform,
+        measure.a,
+        measure.b,
+        measureLines(stats, this.options.tickSize()),
+        stats.up,
+        base.palette.fontFamily
+      );
+    }
+    if (this.zoom) {
+      const left = Math.min(this.zoom.from.x, this.zoom.to.x);
+      const width = Math.abs(this.zoom.to.x - this.zoom.from.x);
+      // The layer's canvas is in device pixels; the box spans its height.
+      const height = ctx.canvas
+        ? ctx.canvas.height / (globalThis.devicePixelRatio || 1)
+        : 0;
+      ctx.save();
+      ctx.fillStyle = `${base.palette.text}22`;
+      ctx.fillRect(left, 0, width, height);
       ctx.restore();
     }
     const draft = this.draft;

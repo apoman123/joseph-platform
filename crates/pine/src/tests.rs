@@ -962,7 +962,7 @@ fn a_stocks_day_ends_at_the_close() {
 /// Checks enums, `input.enum` and unknown members.
 #[test]
 fn enums() {
-    let src = "//@version=6\nindicator(\"T\")\nenum Side\n    long = \"Long only\"\n    short\n    both = \"Both\"\nside = input.enum(Side.both, \"Side\")\nplot(side == Side.both ? 1 : side == Side.long ? 2 : 3)\nplot(str.length(str.tostring(Side.long)))\nenum Other\n    long = \"Long only\"\nplot(Side.long == Other.long ? 1 : 0)\nm = map.new<Side, int>()\nm.put(Side.short, 7)\nplot(m.get(Side.short))";
+    let src = "//@version=6\nindicator(\"T\")\nenum Side\n    long = \"Long only\"\n    short\n    both = \"Both\"\nside = input.enum(Side.both, \"Side\")\nplot(side == Side.both ? 1 : side == Side.long ? 2 : 3)\nplot(str.length(str.tostring(Side.long)))\nenum Other\n    long = \"Long only\"\nm = map.new<Side, int>()\nm.put(Side.short, 7)\nplot(m.get(Side.short))";
     let s = compile(src, "t.pine", Env::default()).unwrap();
     let spec = &s.meta().inputs[0];
     assert!(
@@ -971,9 +971,9 @@ fn enums() {
     let mut st = s.study(&Inputs::default());
     let out = st.run(&bars(1), H1);
     assert_eq!((out.plots[0][0], out.plots[1][0]), (1.0, 9.0));
-    // Joseph: members of different enums never compare equal, even with
-    // the same title; enums work as map keys.
-    assert_eq!((out.plots[2][0], out.plots[3][0]), (0.0, 7.0));
+    // Enums work as map keys; comparing members of different enums is a
+    // compile error (see tests/checker.rs).
+    assert_eq!(out.plots[2][0], 7.0);
     let mut ins = Inputs::default();
     ins.set(&spec.id, Value::Text("Long only".into()));
     let out = s.study(&ins).run(&bars(1), H1);
@@ -1166,7 +1166,7 @@ const VSTOP: &str = "volStop(src, atrlen, atrfactor) =>
         min         := math.min(min, src)
         stop        := nz(uptrend ? math.max(stop, max - atrM) : math.min(stop, min + atrM), src)
         uptrend     := src - stop >= 0.0
-        if uptrend != nz(uptrend[1], true)
+        if uptrend != uptrend[1]
             max    := src
             min    := src
             stop   := uptrend ? max - atrM : min + atrM
@@ -1652,7 +1652,7 @@ fill(p1, p2, display=show ? display.all : display.none)
 #[test]
 fn reassigned_var_is_not_a_fixed_input_expression() {
     let script = compile(
-        r#"//@version=6
+        r#"//@version=5
 indicator("Mutable display")
 show = input.bool(false, "Show")
 var mask = show ? display.all : display.status_line

@@ -205,7 +205,8 @@ def declaration_of(
             name the chart's symbol; None when there is no chart.
 
     Returns:
-        The declaration.
+        The declaration, with the compiler's warnings under
+        ``diagnostics``.
 
     Raises:
         errors.ScriptError: If the source does not compile or declares
@@ -217,7 +218,11 @@ def declaration_of(
             str(report.get("message") or "invalid Pine source")[:1000],
             diagnostics=models.diagnostics_of(report.get("diagnostics")),
         )
-    return cast(dict[str, Any], report["declaration"])
+    declaration = dict(report["declaration"])
+    declaration["diagnostics"] = models.diagnostics_of(
+        report.get("diagnostics")
+    )
+    return declaration
 
 
 def apply_declaration(

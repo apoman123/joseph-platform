@@ -48,6 +48,7 @@ from joseph.api.routers import script_jobs as script_jobs_router
 from joseph.api.routers import scripts as scripts_router
 from joseph.api.routers import signals as signals_router
 from joseph.api.routers import strategy_activations as activations_router
+from joseph.api.routers import workspaces as workspaces_router
 from joseph.domain import clock as clock_lib
 from joseph.domain import events
 from joseph.domain import instruments
@@ -95,11 +96,14 @@ from joseph.platform import streaming
 from joseph.scripts import activations as strategy_activations
 from joseph.scripts import catalog as script_catalog
 from joseph.scripts import jobs as script_jobs
+from joseph.scripts import live_alerts
 from joseph.scripts import repository as script_repository
 from joseph.scripts import runner as script_runner
 from joseph.scripts import service as script_service
 from joseph.signals.adapters import sql as signals_sql
 from joseph.signals.app import service as signal_service
+from joseph.workspaces import service as workspace_service
+from joseph.workspaces import sql as workspace_sql
 
 RUST_SPOT_OVERVIEW_TIMEOUT_S = 60.0
 """Least request timeout of the Rust Binance spot board, in seconds.
@@ -900,6 +904,9 @@ def create_application(
             history=built.signal_stack.signals,
             subscriptions=alerts_sql.SqlSubscriptionRepository(built.engine),
             outbox=alerts_sql.SqlOutbox(built.engine),
+            feed=live_alerts.HubFeed(built.router, built.stream_hub),
+            live_interval_s=built.settings.alert_live_interval_s,
+            live_concurrency=built.settings.alert_live_concurrency,
         )
         built.starters.append(jobs.start)
         built.stoppers.append(jobs.stop)
@@ -928,6 +935,15 @@ def create_application(
         built.authenticator, built.settings.cors_origins
     )
     routers.append(terminal_control.build_router(terminal, deps.get_principal))
+    routers.append(
+        workspaces_router.build_router(
+            workspaces=workspace_service.WorkspaceService(
+                workspace_sql.SqlWorkspaceSetRepository(built.engine),
+                built.clock,
+            ),
+            get_principal=deps.get_principal,
+        )
+    )
     app = api_app.create_app(built, routers)
     app.state.python_scripts = scripts
     app.state.terminal_hub = terminal

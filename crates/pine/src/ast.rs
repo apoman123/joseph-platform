@@ -129,8 +129,36 @@ pub enum Persist {
     Varip,
 }
 
-/// A function parameter: name, default, declared type.
-pub type Param = (String, Option<Expr>, Option<String>);
+/// A type qualifier written in a declaration or parameter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Qualifier {
+    /// `const`.
+    Const,
+    /// `simple`.
+    Simple,
+    /// `series`.
+    Series,
+}
+
+impl Qualifier {
+    /// Returns the qualifier of a keyword.
+    pub fn of(word: &str) -> Option<Qualifier> {
+        match word {
+            "const" => Some(Qualifier::Const),
+            "simple" => Some(Qualifier::Simple),
+            "series" => Some(Qualifier::Series),
+            _ => None,
+        }
+    }
+
+    /// Returns whether the qualifier depends on the chart (simple or series).
+    pub fn chart_qualified(self) -> bool {
+        matches!(self, Qualifier::Simple | Qualifier::Series)
+    }
+}
+
+/// A function parameter: name, default, declared type and qualifier.
+pub type Param = (String, Option<Expr>, Option<String>, Option<Qualifier>);
 
 /// A field of a user-defined type.
 #[derive(Clone, Debug, PartialEq)]
@@ -186,8 +214,8 @@ pub enum StmtKind {
         names: Vec<String>,
         /// The declared type, if written (`float x = …`, `Point p = …`).
         ty: Option<String>,
-        /// An explicitly chart-dependent qualifier (simple or series).
-        chart_qualified: bool,
+        /// The qualifier written before the type (`const`, `simple`, `series`).
+        qual: Option<Qualifier>,
         /// The value.
         value: Expr,
         /// 1-based line.
@@ -253,6 +281,16 @@ pub enum StmtKind {
         /// The condition.
         cond: Expr,
         /// The body.
+        body: Block,
+        /// 1-based line.
+        line: usize,
+    },
+    /// `once [condition]` and its block, which runs the first time the
+    /// condition holds on a closed bar and never again.
+    Once {
+        /// The condition; `None` is `true`.
+        cond: Option<Expr>,
+        /// The block.
         body: Block,
         /// 1-based line.
         line: usize,

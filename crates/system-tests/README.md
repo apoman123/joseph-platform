@@ -113,8 +113,11 @@ over market × execution ∈ {python, rust} on SQLite and on PostgreSQL 17.
 
 On 2026-12-07 the four mixes ran again on PostgreSQL 17 with the crash
 recovery case added: 69 of 69 passed in each (Python/Python, Python/Rust,
-Rust/Rust and Rust/Python Market/Execution). The table below is the earlier
-full run.
+Rust/Rust and Rust/Python Market/Execution). The 70th case,
+`market_system::test_terminal_workspace_sets_are_per_user` (Terminal
+workspace sets saved and read per user), was added afterwards and passed on
+PostgreSQL 17 for the Python/Python and Rust/Rust mixes. The table below is
+the earlier full run.
 
 Results of full runs on 2026-12-06 (68 cases each; "skipped" = listed in
 [`src/gaps.rs`](src/gaps.rs), which `session()` skips with the reason

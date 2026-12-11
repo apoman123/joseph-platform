@@ -11,20 +11,35 @@
 //! The chart's own symbol at the same or a longer interval is built from
 //! the chart's bars; anything else comes from the host (`Host::bars`).
 //!
+//! The symbol is a ticker id ([`crate::TickerId`]): a plain symbol, or one
+//! with modifiers. The session, adjustment, back-adjustment and settlement
+//! modifiers go to the host with the symbol ([`TickerId::data_symbol`]);
+//! the chart type and the currency the engine applies itself. Heikin Ashi
+//! bars are built one for one from the standard bars; Renko, Line Break,
+//! Kagi and Point & Figure bars by [`super::chart_bars`], from the host's
+//! feed or, for the chart's own symbol at its own timeframe, from the
+//! chart's bars. With a `currency` argument (or a ticker id that carries
+//! one) different from the symbol's, each standard bar's open, high, low
+//! and close are multiplied by the host's rate at the bar's time
+//! ([`crate::Host::currency_rate`]); volume is not converted, every value
+//! the expression derives from prices follows, and `syminfo.currency` in
+//! the request is the target currency. A bar with no rate keeps the last
+//! known one; bars before the first known rate are `na`.
+//!
 //! Ported from OpenTern `crates/pine/src/natives/security.rs` at commit
 //! `3b1e4d7c026f587837fbf769f6d52d188d778bd6`. Changes: feeds, other
 //! symbols' details and their calendars come from the [`crate::Host`]
-//! instead of a shared feed map and OpenTern's market tables.
+//! instead of a shared feed map and OpenTern's market tables; ticker ids
+//! with modifiers, non-standard chart types and currency conversion.
 
+use super::chart_bars::Builder;
 use crate::bar::{Bar, Timeframe, Unit};
 use crate::calendar::SessionCalendar;
 use crate::compile::{Sec, SecBody};
+use crate::host::{ChartBars, TickerId, rate_between};
 use crate::run::{Frame, G, Ring, Stop, X, close_in, day_of, open_in};
 use crate::value::V;
-use crate::{
-    Env,
-    natives::{HEIKIN_ASHI, parse_tf},
-};
+use crate::{Env, natives::parse_tf};
 use std::sync::Arc;
 
 /// The most contexts one call site may ask for.
@@ -75,6 +90,10 @@ pub(crate) struct SecState {
     tz: jiff::tz::TimeZone,
     /// Another symbol's calendar.
     cal: Option<Arc<dyn SessionCalendar>>,
+    /// Builds Renko, Line Break, Kagi or Point & Figure bars.
+    conv: Option<Box<Builder>>,
+    /// Converts prices: from and to which currency, and the last rate.
+    fx: Option<(Arc<str>, Arc<str>, Option<f64>)>,
 }
 
 impl SecState {
@@ -137,8 +156,10 @@ pub(crate) struct Contexts(Vec<Context>);
 struct Context {
     /// The other symbol, or `None` for the chart's own.
     symbol: Option<Arc<str>>,
-    /// Whether Heikin Ashi bars were asked for.
-    ha: bool,
+    /// The non-standard chart type asked for.
+    chart: Option<ChartBars>,
+    /// The currency asked for.
+    currency: Option<Arc<str>>,
     /// The timeframe asked for.
     tf: Timeframe,
     /// Its state, built on first use.
@@ -192,33 +213,39 @@ pub(crate) fn security(
     } else {
         parse_tf(tf_s).ok_or_else(|| Stop::Err(format!("\"{tf_s}\" isn't a timeframe.")))?
     };
-    let mut ha = false;
-    let symbol: Option<Arc<str>> = match &sec.symbol {
+    let (symbol, chart, id_currency) = match &sec.symbol {
         Some(e) => {
             let v = x.eval(e, f, root)?;
-            let s = v.as_str().unwrap_or("").trim();
-            let s = match s.strip_prefix(HEIKIN_ASHI) {
-                Some(rest) => {
-                    ha = true;
-                    rest
-                }
-                None => s,
-            };
+            let mut id = TickerId::parse(v.as_str().unwrap_or(""));
             let env = &x.g.env;
-            (!(s.is_empty() || s == env.tickerid || s == env.ticker())).then(|| Arc::from(s))
+            // The chart's own session is what a ticker without one gets.
+            if id.session == Some(env.details.session) {
+                id.session = None;
+            }
+            let data = id.data_symbol();
+            let own = id.symbol.is_empty()
+                || (data == id.symbol && (id.symbol == env.tickerid || id.symbol == env.ticker()));
+            ((!own).then(|| Arc::from(data)), id.chart, id.currency)
         }
-        None => None,
+        None => (None, None, None),
     };
+    let currency: Option<Arc<str>> = super::currency_code(&x.eval(&sec.currency, f, root)?)
+        .or_else(|| {
+            id_currency
+                .as_deref()
+                .and_then(|c| super::currency_code(&V::str(c)))
+        })
+        .map(Arc::from);
     let body = sec.body(x.p);
     let gaps = !sec.lower && truthy(&x.eval(&sec.gaps, f, root)?);
     let lookahead = !sec.lower && truthy(&x.eval(&sec.lookahead, f, root)?);
-    let fed = sec.lower || symbol.is_some() || approx_ms(tf) < approx_ms(here);
+    let built = chart.as_ref().is_some_and(|c| *c != ChartBars::Heikinashi);
+    let fed = sec.lower || built || symbol.is_some() || approx_ms(tf) < approx_ms(here);
 
     let contexts = &mut f.secs[sec.site as usize].0;
-    let at = match contexts
-        .iter()
-        .position(|c| c.tf == tf && c.ha == ha && c.symbol == symbol)
-    {
+    let at = match contexts.iter().position(|c| {
+        c.tf == tf && c.chart == chart && c.symbol == symbol && c.currency == currency
+    }) {
         Some(k) => k,
         None => {
             if contexts.len() >= MAX_CONTEXTS {
@@ -228,7 +255,8 @@ pub(crate) fn security(
             }
             contexts.push(Context {
                 symbol: symbol.clone(),
-                ha,
+                chart: chart.clone(),
+                currency: currency.clone(),
                 tf,
                 state: None,
             });
@@ -237,7 +265,14 @@ pub(crate) fn security(
     };
     let mut st = match contexts[at].state.take() {
         Some(s) => s,
-        None => Box::new(new_state(x, body, symbol.as_deref(), tf, ha)),
+        None => Box::new(new_state(
+            x,
+            body,
+            symbol.as_deref(),
+            tf,
+            chart.as_ref(),
+            currency,
+        )),
     };
     // Asked again on this bar (in a loop): the same answer.
     let now = x.g.all.len();
@@ -266,35 +301,55 @@ pub(crate) fn security(
 }
 
 /// Returns a fresh context for the request body `sec` on `symbol` (the chart's when `None`) at
-/// timeframe `tf`, with Heikin Ashi bars when `ha`.
-fn new_state(x: &X, sec: &SecBody, symbol: Option<&str>, tf: Timeframe, ha: bool) -> SecState {
+/// timeframe `tf`, with `chart` bars and prices in `currency` when asked for.
+fn new_state(
+    x: &X,
+    sec: &SecBody,
+    symbol: Option<&str>,
+    tf: Timeframe,
+    chart: Option<&ChartBars>,
+    currency: Option<Arc<str>>,
+) -> SecState {
     let g = &*x.g;
-    let (env, tz, cal) = match symbol {
+    let (mut env, tz, cal) = match symbol {
         None => (None, g.tz.clone(), g.cal.clone()),
         Some(s) => {
             let host = &g.env.host;
-            let same_exchange = s.split_once(':').map(|(p, _)| p) == Some(g.env.prefix());
+            let id = TickerId::parse(s);
+            let base = id.symbol.as_str();
+            let same_exchange = base.split_once(':').map(|(p, _)| p) == Some(g.env.prefix());
             // Without details from the host, another symbol is taken to
             // trade like the chart's.
-            let info = host.symbol(s).unwrap_or_else(|| crate::SymbolInfo {
-                tickerid: s.to_string(),
+            let mut info = host.symbol(base).unwrap_or_else(|| crate::SymbolInfo {
+                tickerid: base.to_string(),
                 ..g.env.symbol_info()
             });
+            if let Some(session) = id.session {
+                info.details.session = session;
+            }
             let cal = host
-                .calendar(s)
+                .calendar(base)
                 .or_else(|| same_exchange.then(|| g.cal.clone()).flatten());
             let tz = jiff::tz::TimeZone::get(&info.timezone).unwrap_or_else(|_| g.tz.clone());
             let env = g.env.for_symbol(info, cal.clone());
             (Some(Arc::new(env)), tz, cal)
         }
     };
+    // Prices in another currency: so is `syminfo.currency` in the request.
+    let from: Arc<str> = Arc::from(env.as_deref().unwrap_or(&g.env).currency.as_str());
+    let fx = currency.filter(|to| **to != *from).map(|to| {
+        let mut e = env.as_deref().unwrap_or(&g.env).clone();
+        e.currency = to.to_string();
+        env = Some(Arc::new(e));
+        (from, to, None)
+    });
     SecState {
         frame: Frame::new(&sec.layout),
         // Functions shared with the rest of the script look back as far as
         // the script does.
         bars: Ring::new(sec.bar_hist.max(x.p.bar_hist) + 1),
         all: Arc::default(),
-        ha: ha.then_some(None),
+        ha: (chart == Some(&ChartBars::Heikinashi)).then_some(None),
         raw: None,
         open: None,
         done: i64::MIN,
@@ -309,6 +364,28 @@ fn new_state(x: &X, sec: &SecBody, symbol: Option<&str>, tf: Timeframe, ha: bool
         env,
         tz,
         cal,
+        conv: chart.and_then(Builder::new).map(Box::new),
+        fx,
+    }
+}
+
+/// Returns `b` with its prices in the request's currency, when it asks for
+/// one: at the host's rate for the bar's time, or the last rate known (`na`
+/// prices before the first).
+fn converted(host: &dyn crate::Host, st: &mut SecState, b: Bar) -> Bar {
+    let Some((from, to, last)) = &mut st.fx else {
+        return b;
+    };
+    if let Some(r) = rate_between(host, from, to, b.time) {
+        *last = Some(r);
+    }
+    let r = last.unwrap_or(f64::NAN);
+    Bar {
+        open: b.open * r,
+        high: b.high * r,
+        low: b.low * r,
+        close: b.close * r,
+        ..b
     }
 }
 
@@ -389,13 +466,14 @@ fn from_chart(
     lookahead: bool,
 ) -> Result<V, Stop> {
     let all = x.g.all.clone();
+    let host = x.g.env.host.clone();
     let mut fresh = false;
     while st.k < all.len() {
-        let b = all[st.k];
+        let b = converted(&*host, st, all[st.k]);
         st.k += 1;
         fold(x, sec, st, &b)?;
     }
-    let bar = x.g.bar();
+    let bar = converted(&*host, st, x.g.bar());
     let started = fold_open(x, sec, st, &bar, &mut fresh)?;
     let ended = ends(x, st, &bar);
     let value = if st.open.is_none() {
@@ -432,7 +510,9 @@ fn whole_period(x: &X, st: &SecState) -> SecState {
     let mut tmp = st.clone();
     let Some((key, _)) = tmp.open else { return tmp };
     let series = x.g.series.clone();
+    let host = x.g.env.host.clone();
     for b in series.iter().skip(x.g.index + 1) {
+        let b = &converted(&*host, &mut tmp, *b);
         let k = if tmp.tf == x.g.tf {
             b.time
         } else {
@@ -568,9 +648,27 @@ fn from_feed(
     symbol: Option<&str>,
     (gaps, lookahead, lower): (bool, bool, bool),
 ) -> Result<V, Stop> {
+    let own = symbol.is_none();
     let symbol = symbol.unwrap_or(&x.g.env.tickerid).to_string();
-    let feed = x.g.env.host.bars(&symbol, st.tf);
-    let Some(feed) = feed else {
+    let host = x.g.env.host.clone();
+    // A host that doesn't serve a symbol's modifiers serves it without
+    // them, as TradingView ignores modifiers that don't apply.
+    let plain = TickerId::parse(&symbol).symbol;
+    let (symbol, feed) = match host.bars(&symbol, st.tf) {
+        Some(f) => (symbol, Some(f)),
+        None if plain != symbol => match host.bars(&plain, st.tf) {
+            Some(f) => (plain, Some(f)),
+            None => (symbol, None),
+        },
+        None => (symbol, None),
+    };
+    // The chart's own bars at its own timeframe (for a chart type or a
+    // currency of them) come from the chart when the host has none: the
+    // finished ones, then this one once it is over.
+    let feed = feed.map(|f| (f, None)).or_else(|| {
+        (own && st.tf == x.g.tf).then(|| (x.g.all.clone(), (!x.g.forming).then(|| x.g.bar())))
+    });
+    let Some((feed, extra)) = feed else {
         if !x.g.wanted.iter().any(|(s, t)| *s == symbol && *t == st.tf) {
             x.g.wanted.push((symbol, st.tf));
         }
@@ -594,22 +692,44 @@ fn from_feed(
     let opens = |st: &SecState, b: &Bar| open_in(st.tf, b.time, &st.tz, st.cal.as_deref());
     let mut fresh = false;
     let mut inside = Vec::new();
+    let at = |k: usize| {
+        feed.get(k)
+            .copied()
+            .or_else(|| extra.filter(|_| k == feed.len()))
+    };
+    let mut built = Vec::new();
     // Every feed bar that has finished by this chart bar's close.
-    while let Some(b) = feed.get(st.k).copied() {
+    while let Some(b) = at(st.k) {
         if close_in(st.tf, b.time, &st.tz, st.cal.as_deref()) > to {
             break;
         }
-        st.push(b);
-        finish(x, sec, st)?;
-        if opens(st, &b) >= from {
-            inside.push(st.last.clone());
-        }
+        let b = converted(&*host, st, b);
         st.k += 1;
-        fresh = true;
+        match st.conv.as_mut() {
+            None => built.push(b),
+            Some(c) => c.push(&b, &mut built),
+        }
+        for b in built.drain(..) {
+            st.push(b);
+            finish(x, sec, st)?;
+            if opens(st, &b) >= from {
+                inside.push(st.last.clone());
+            }
+            fresh = true;
+        }
     }
     // The next one, if it has started: what the forming bar (and
-    // lookahead) sees, on a copy.
-    let next = feed.get(st.k).copied().filter(|b| opens(st, b) < to);
+    // lookahead) sees, on a copy. Built chart types show finished bars
+    // only.
+    let next = match at(st.k).filter(|b| st.conv.is_none() && opens(st, b) < to) {
+        Some(b) => {
+            let rate = st.fx.clone();
+            let b = converted(&*host, st, b);
+            st.fx = rate;
+            Some(b)
+        }
+        None => None,
+    };
     let ahead = |x: &mut X, st: &SecState, b: Bar| {
         let mut tmp = st.clone();
         tmp.push(b);

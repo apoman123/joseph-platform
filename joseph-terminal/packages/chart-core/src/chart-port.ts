@@ -395,6 +395,22 @@ export interface ChartPort {
   /** Fits all bars into view. */
   fitContent(): void;
   /**
+   * Moves the view along the time axis by whole bars, keeping its width.
+   * @param bars Bars to move; positive shows later bars, negative earlier.
+   */
+  scrollByBars(bars: number): void;
+  /**
+   * Returns whether the price axis fits the visible bars by itself.
+   * @return True while automatic price scaling is on.
+   */
+  autoScale(): boolean;
+  /**
+   * Turns automatic price scaling on (fit the visible bars, as after a
+   * reset) or off (keep the current price range while panning).
+   * @param enabled Whether the price axis follows the visible bars.
+   */
+  setAutoScale(enabled: boolean): void;
+  /**
    * Adds or replaces a study pane below the price (and volume) pane.
    * @param spec Study values and presentation.
    */
