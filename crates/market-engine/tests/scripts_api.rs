@@ -276,6 +276,10 @@ async fn scripts_api_matches_the_python_contracts() {
         run["metrics"]["fill_count"].as_f64(),
         Some(run["fills"].as_array().unwrap().len() as f64)
     );
+    assert!(
+        run["strategy"]["report"]["equity"].is_array(),
+        "the host returns the Strategy Report: {run}"
+    );
     let (status, error) = served
         .call(
             Method::POST,

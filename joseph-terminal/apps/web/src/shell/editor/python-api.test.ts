@@ -85,7 +85,9 @@ describe('joseph_script completion', () => {
       ...text.slice(start, end).matchAll(/^ {4}def ([a-z]\w*)\(/gm),
     ]
       .map(match => match[1])
-      .filter(name => name !== 'advance');
+      .filter(
+        name => !['advance', 'next_stage', 'finish'].includes(name ?? '')
+      );
     const members = new Set(CONTEXT_MEMBERS.map(item => item.name));
     expect(methods.filter(name => !members.has(name ?? ''))).toEqual([]);
     const classes = [

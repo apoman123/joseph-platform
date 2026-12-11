@@ -574,16 +574,24 @@ class ScriptRun(pydantic.BaseModel):
         include_open: Evaluate the provisional last bar for indicators only;
             alerts and simulated orders always require closed bars.
         inputs: JSON input values overriding the version's defaults.
-        initial_equity: Positive initial simulated cash in quote units.
-        commission_bps: Commission in basis points per simulated fill.
-        slippage_bps: Adverse simulated slippage in basis points per fill.
-        strategy_properties: A Pine strategy's ``strategy()`` properties to
+        initial_equity: Positive initial simulated cash in quote units; a
+            Python strategy's ``initial_capital`` unless it is 10,000.
+        commission_bps: Commission in basis points per simulated fill; a
+            Python strategy's percent commission when above zero.
+        slippage_bps: Adverse simulated slippage in basis points per fill;
+            for a Python strategy, ticks at the first bar's open when
+            above zero.
+        strategy_properties: A strategy's ``strategy()`` properties to
             replace for this run, as the Strategy Tester's Properties
             (``initial_capital``, ``commission_type``, ``commission_value``,
             ``slippage``, ``default_qty_type``, ``default_qty_value``,
             ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,
             ``process_orders_on_close``, ``use_bar_magnifier`` and the
-            other ``strategy()`` arguments); ignored for other scripts.
+            other ``strategy()`` arguments), over a Pine strategy's
+            declaration or a Python strategy's ``PROPERTIES`` (which
+            refuse the Pine-only ``calc_on_order_fills``,
+            ``calc_on_every_tick``, ``use_bar_magnifier`` and
+            ``currency``); ignored for other scripts.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -1308,14 +1316,18 @@ class ScriptResult(pydantic.BaseModel):
         complete: Whether the requested history has no closed-bar gaps.
         overlay: Whether plots share the main price pane.
         plots: At most sixty-four scalar output series.
-        fills: Simulated next-bar-open fills; empty for indicators.
-        orders: Queued strategy orders and their simulated outcomes; empty
-            for other roles.
-        trades: Round trips reconstructed by the host from verified fills.
+        fills: The broker emulator's fills, as the host replayed them;
+            empty for other roles.
+        orders: Market orders still waiting after the last closed bar,
+            which strategy activations turn into signals; empty for other
+            roles.
+        trades: Closed trades, then open ones, from the host's replay.
         position_size: Signed simulated position after the last bar.
-        equity_curve: Marked simulated quote equity; empty for indicators.
-        metrics: Finite numeric simulation statistics, including fees and
-            unfilled final-bar intents; no performance is fabricated.
+        equity_curve: Equity at each bar's close; empty for indicators.
+        metrics: Finite headline numbers of the Strategy Report (its top
+            level and All tab by field name) plus ``initial_equity``,
+            ``final_equity``, ``return_pct``, ``fill_count``, ``fees``,
+            ``trade_count``, ``win_rate_pct`` and ``unfilled_intents``.
         matched: Boolean decision for a filter, otherwise None.
         alerts: Previewed alert events; delivery requires an enabled alert job.
         visuals: Bounded declarative drawings, fills, coloring and tables.
@@ -1329,6 +1341,10 @@ class ScriptResult(pydantic.BaseModel):
             bars, bounded by the runner; None for catalog scripts.
         pine: Pine-only output (logs, declared alert conditions, requests,
             the strategy report); left out for Python scripts.
+        strategy: The Strategy Report contract of a strategy run
+            (``report`` with every tab, ``fills`` and ``pending`` orders),
+            for Pine, Python and Rust strategies alike; left out for other
+            roles.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -1368,6 +1384,7 @@ class ScriptResult(pydantic.BaseModel):
     ] = pydantic.Field(default_factory=list)
     console: ScriptConsole | None = None
     pine: PineResult | None = _sparse()
+    strategy: dict[str, pydantic.JsonValue] | None = _sparse()
 
 
 FilterMetric: TypeAlias = Literal["order_book", "open_interest", "funding"]

@@ -3263,6 +3263,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-backtest-py"
+version = "0.1.0"
+dependencies = [
+ "joseph-backtest",
+ "pyo3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "joseph-candles-client"
 version = "0.1.0"
 dependencies = [
@@ -3420,6 +3430,7 @@ dependencies = [
  "data-encoding",
  "futures-util",
  "jiff 0.2.46",
+ "joseph-backtest",
  "joseph-contracts",
  "joseph-market-core",
  "joseph-market-feeds",
@@ -3517,6 +3528,7 @@ name = "joseph-pine-host"
 version = "0.1.0"
 dependencies = [
  "jiff 0.2.46",
+ "joseph-backtest",
  "joseph-market-core",
  "joseph-pine",
  "jsonschema",
@@ -3547,8 +3559,11 @@ dependencies = [
 name = "joseph-script-runner"
 version = "0.1.0"
 dependencies = [
+ "joseph-backtest",
  "joseph-indicators",
+ "joseph-pine-host",
  "joseph-script-sdk",
+ "jsonschema",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3558,8 +3573,9 @@ dependencies = [
 
 [[package]]
 name = "joseph-script-sdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "joseph-backtest",
  "joseph-indicators",
  "serde",
  "serde_json",

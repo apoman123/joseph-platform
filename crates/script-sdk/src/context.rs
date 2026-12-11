@@ -3,16 +3,20 @@
 //!
 //! [`Context`] mirrors the Python runner's `ctx`: closed-bar history without
 //! look-ahead, inputs, the filter snapshot, plots and alert events.
-//! [`StrategyContext`] adds the simulated account and order intents, so only
-//! strategies can queue orders.
+//! [`StrategyContext`] adds the broker emulator (`joseph-backtest`) and the
+//! order API, so only strategies can place orders.
 
-use crate::account::Account;
 use crate::declare::{Inputs, MAX_NAME_CHARS};
 use crate::wire::{
-    AlertEvent, Bar, EquityPoint, GuestInput, Metrics, Order, OrderAction, OrderStatus,
-    PlotDisplay, PlotPoint, PlotSeries, PlotStyle, PlotStyling, RunResult, Severity,
+    AlertEvent, Bar, GuestInput, PlotDisplay, PlotPoint, PlotSeries, PlotStyle, PlotStyling,
+    RunResult, Severity,
 };
 use crate::{Role, ScriptError};
+use joseph_backtest::{
+    BarInput, Broker, CloseAllArgs, CloseArgs, Command, Direction, EntryArgs, ExitArgs, OrderKind,
+    RiskRule, RunSettings, ScriptSession, check_command, new_sessions, script_props,
+    target_commands,
+};
 use joseph_indicators::PriceSource;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -131,22 +135,15 @@ pub struct Context {
     plot_styles: BTreeMap<String, PlotStyling>,
     /// Alert events, oldest first.
     alerts: Vec<AlertEvent>,
-    /// Simulated account; idle for roles other than strategy.
-    pub(crate) account: Account,
-    /// Marked equity after each bar.
-    equity_curve: Vec<EquityPoint>,
-    /// Highest marked equity so far.
-    peak: f64,
-    /// Largest drawdown so far, in percent.
-    drawdown_pct: f64,
+    /// Strategies: the run's broker settings.
+    settings: RunSettings,
 }
 
 impl Context {
     /// Returns a context for `role` over the bars of `input` with `inputs`,
     /// before any bar is visible.
     pub(crate) fn new(role: Role, inputs: Inputs, input: GuestInput) -> Self {
-        let account = Account::new(input.simulation);
-        let peak = account.cash;
+        let settings = input.settings();
         Self {
             role,
             bars: input.bars,
@@ -158,10 +155,7 @@ impl Context {
             plots: Vec::new(),
             plot_styles: BTreeMap::new(),
             alerts: Vec::new(),
-            account,
-            equity_curve: Vec::new(),
-            peak,
-            drawdown_pct: 0.0,
+            settings,
         }
     }
 
@@ -170,36 +164,14 @@ impl Context {
         self.bars.len()
     }
 
-    /// Fills pending strategy intents at the next bar's open and makes that
-    /// bar visible; returns false when every bar is already visible.
+    /// Makes the next bar visible; returns false when every bar is already
+    /// visible.
     pub(crate) fn advance(&mut self) -> bool {
-        let Some(bar) = self.bars.get(self.visible) else {
+        if self.visible >= self.bars.len() {
             return false;
-        };
-        self.account.advance(bar);
+        }
         self.visible += 1;
         true
-    }
-
-    /// Records the marked equity and drawdown after the current bar.
-    pub(crate) fn mark(&mut self) -> Result<(), ScriptError> {
-        let bar = self.bar();
-        let (time_ms, close) = (bar.time_ms, bar.close);
-        let value = self.account.equity_at(close);
-        if !value.is_finite() {
-            return Err(ScriptError::InvalidOutput(
-                "simulated account value is not finite".to_owned(),
-            ));
-        }
-        self.peak = self.peak.max(value);
-        let drawdown = if self.peak > 0.0 {
-            (self.peak - value) / self.peak * 100.0
-        } else {
-            0.0
-        };
-        self.drawdown_pct = self.drawdown_pct.max(drawdown);
-        self.equity_curve.push(EquityPoint { time_ms, value });
-        Ok(())
     }
 
     /// Returns the role of the running script.
@@ -435,42 +407,13 @@ impl Context {
     /// Returns the run's outputs, with `matched` and `unavailable` for a
     /// filter decision.
     pub(crate) fn finish(self, matched: Option<bool>, unavailable: Option<String>) -> RunResult {
-        let initial_equity = self.account.initial_equity();
-        let final_equity = match self.last_bar() {
-            Some(bar) => self.account.equity_at(bar.close),
-            None => self.account.cash,
-        };
-        let strategy = self.role == Role::Strategy;
-        let metrics = Metrics {
-            initial_equity,
-            final_equity,
-            net_profit: final_equity - initial_equity,
-            return_pct: (final_equity / initial_equity - 1.0) * 100.0,
-            max_drawdown_pct: self.drawdown_pct,
-            fill_count: self.account.fills.len() as u64,
-            fees: self.account.fills.iter().map(|fill| fill.fee).sum(),
-            unfilled_intents: self.account.unfilled_intents(),
-            rejected_orders: self.account.rejected_orders,
-        };
         RunResult {
             plots: self.plots,
             plot_styles: self.plot_styles,
             alerts: self.alerts,
-            orders: if strategy {
-                self.account.orders
-            } else {
-                Vec::new()
-            },
-            fills: self.account.fills,
-            position_size: self.account.position_size,
-            equity_curve: if strategy {
-                self.equity_curve
-            } else {
-                Vec::new()
-            },
-            metrics,
             matched,
             unavailable,
+            ..RunResult::default()
         }
     }
 }
@@ -540,61 +483,185 @@ impl Entry {
     }
 }
 
-/// A [`Context`] with the simulated account and order intents.
+/// A [`Context`] with the broker emulator and the order API.
 ///
-/// Intents fill at the next bar's open. Live activations forward entries
-/// with their stop and target to the execution engine, which applies the
-/// risk gateway; scripts never place broker orders.
+/// The strategy runs on `joseph-backtest`'s broker, the TradingView-style
+/// emulator Pine strategies run on: [`StrategyContext::strategy`] places
+/// the same orders as Pine's `strategy.*` calls and
+/// [`StrategyContext::broker`] reads the broker. The original
+/// [`StrategyContext::entry`] and [`StrategyContext::close`] still work and
+/// map onto it. Orders fill on later bars; live activations forward the
+/// market orders left waiting after the last bar to the execution engine,
+/// which applies the risk gateway. Scripts never place broker orders.
 #[derive(Debug)]
 pub struct StrategyContext {
     /// The shared context.
     context: Context,
+    /// The broker session and the record the host verifies.
+    session: ScriptSession,
+    /// Whether each bar opens a trading session.
+    sessions: Vec<bool>,
+    /// Protective stop and target of the latest original-API entry, by
+    /// side (long, short).
+    levels: [(Option<f64>, Option<f64>); 2],
+    /// Protective stop and target of the open position.
+    position_levels: (Option<f64>, Option<f64>),
+}
+
+/// Returns the index of `levels` for an entry id, `long` 0 and `short` 1.
+fn side_slot(id: &str) -> Option<usize> {
+    match id {
+        "long" => Some(0),
+        "short" => Some(1),
+        _ => None,
+    }
+}
+
+/// Returns a refused order as a script error.
+fn refused(error: joseph_backtest::ScriptError) -> ScriptError {
+    ScriptError::InvalidOutput(error.to_string())
 }
 
 impl StrategyContext {
-    /// Wraps `context` for a strategy run.
-    pub(crate) fn new(context: Context) -> Self {
-        Self { context }
+    /// Wraps `context` for a strategy that declared `declared` properties;
+    /// the job's settings and the declared properties give the broker's.
+    pub(crate) fn new(context: Context, declared: Map<String, Value>) -> Result<Self, ScriptError> {
+        let first_open = context.bars.first().map_or(f64::NAN, |bar| bar.open);
+        let props = script_props(&declared, &context.settings, first_open).map_err(|error| {
+            ScriptError::InvalidInput {
+                name: "strategy_properties".to_owned(),
+                reason: error.to_string(),
+            }
+        })?;
+        let times: Vec<i64> = context.bars.iter().map(|bar| bar.time_ms).collect();
+        let sessions = new_sessions(&times, &context.timeframe);
+        Ok(Self {
+            context,
+            session: ScriptSession::new(props, declared),
+            sessions,
+            levels: [(None, None); 2],
+            position_levels: (None, None),
+        })
     }
 
-    /// Returns the wrapped context.
-    pub(crate) fn into_inner(self) -> Context {
-        self.context
+    /// Makes the next bar visible and fills what was ordered before it;
+    /// returns false when every bar is already visible.
+    pub(crate) fn advance(&mut self) -> bool {
+        if !self.context.advance() {
+            return false;
+        }
+        let index = self.context.visible - 1;
+        let bar = &self.context.bars[index];
+        let input = BarInput {
+            new_session: self.sessions.get(index).copied().unwrap_or(false),
+            ..BarInput::from(joseph_backtest::Bar::new(
+                bar.time_ms,
+                bar.open,
+                bar.high,
+                bar.low,
+                bar.close,
+                bar.volume,
+            ))
+        };
+        let before = self.session.session.broker().position_size();
+        let fills = self.session.session.broker().fills.len();
+        self.session.session.begin_bar(index, &input);
+        self.track_levels(before, fills);
+        true
     }
 
-    /// Returns the signed simulated position.
+    /// Updates the position's protective levels after the fills from
+    /// index `fills` on, with the position `before` them.
+    fn track_levels(&mut self, before: f64, fills: usize) {
+        let broker = self.session.session.broker();
+        let now = broker.position_size();
+        if now == 0.0 {
+            self.position_levels = (None, None);
+            return;
+        }
+        if before.signum() == now.signum() && before != 0.0 {
+            return;
+        }
+        let side = if now > 0.0 { "long" } else { "short" };
+        let opened = broker.fills[fills..]
+            .iter()
+            .any(|fill| !fill.exit && fill.id == side);
+        self.position_levels = match side_slot(side) {
+            Some(slot) if opened => self.levels[slot],
+            _ => (None, None),
+        };
+    }
+
+    /// Starts the next calculation on this bar; returns false once the bar
+    /// has closed.
+    pub(crate) fn next_stage(&mut self) -> bool {
+        self.session.session.next_stage().is_some()
+    }
+
+    /// Returns the run's outputs with the record the host verifies.
+    pub(crate) fn finish(self) -> RunResult {
+        let (_, record) = self.session.finish();
+        let mut result = self.context.finish(None, None);
+        result.backtest = Some(record);
+        result
+    }
+
+    /// Returns the broker as it stands: position, open and closed trades,
+    /// waiting orders, fills, equity and the strategy's properties.
+    pub fn broker(&self) -> &Broker {
+        self.session.session.broker()
+    }
+
+    /// Returns the order API, the counterpart of Pine's `strategy.*` calls
+    /// and Python's `ctx.strategy`.
+    pub fn strategy(&mut self) -> Orders<'_> {
+        Orders {
+            session: &mut self.session,
+        }
+    }
+
+    /// Returns the signed position.
     pub fn position_size(&self) -> f64 {
-        self.context.account.position_size
+        self.broker().position_size()
     }
 
-    /// Returns the protective stop of the open position, if any.
+    /// Returns the protective stop the original [`StrategyContext::entry_with`]
+    /// gave the open position, if any.
     pub fn position_stop(&self) -> Option<f64> {
-        self.context.account.position_stop
+        self.position_levels.0
     }
 
-    /// Returns the profit target of the open position, if any.
+    /// Returns the profit target the original
+    /// [`StrategyContext::entry_with`] gave the open position, if any.
     pub fn position_target(&self) -> Option<f64> {
-        self.context.account.position_target
+        self.position_levels.1
     }
 
-    /// Returns the simulated quote-asset cash.
+    /// Returns the equity minus the position's value at the current close.
     pub fn cash(&self) -> f64 {
-        self.context.account.cash
+        let close = self.context.last_bar().map_or(0.0, |bar| bar.close);
+        self.equity() - self.position_size() * close
     }
 
-    /// Returns cash plus the position marked at the current close.
+    /// Returns the equity marked at the current close: initial capital
+    /// plus closed and open profit.
     pub fn equity(&self) -> f64 {
         let close = self.context.last_bar().map_or(0.0, |bar| bar.close);
-        self.context.account.equity_at(close)
+        self.broker().equity_at(close)
     }
 
-    /// Queues a `side` entry of `quantity` for the next bar's open.
+    /// Enters `side` with `quantity` at the next bar's open.
     pub fn entry(&mut self, side: Side, quantity: f64) -> Result<(), ScriptError> {
         self.entry_with(Entry::new(side, quantity))
     }
 
-    /// Queues `entry` for the next bar's open, replacing this bar's
-    /// earlier intent; levels must lie on the protective side of the close.
+    /// Enters with `entry` at the next bar's open. It is a market
+    /// `strategy.entry` named after its side (`long` or `short`), so it
+    /// reverses an opposite position; it replaces this bar's earlier
+    /// original-API call. Its stop and target must lie on the protective
+    /// side of the close; they are not orders but travel with live entry
+    /// signals and come back through [`StrategyContext::position_stop`] and
+    /// [`StrategyContext::position_target`].
     pub fn entry_with(&mut self, entry: Entry) -> Result<(), ScriptError> {
         if !entry.quantity.is_finite() || entry.quantity <= 0.0 || entry.quantity > 1e9 {
             return Err(ScriptError::InvalidOutput(
@@ -622,61 +689,136 @@ impl StrategyContext {
                 )));
             }
         }
-        let action = match entry.side {
-            Side::Long => OrderAction::Long,
-            Side::Short => OrderAction::Short,
+        let (direction, id) = match entry.side {
+            Side::Long => (Direction::Long, "long"),
+            Side::Short => (Direction::Short, "short"),
         };
-        self.queue(
-            action,
-            entry.quantity,
-            entry.stop,
-            entry.target,
-            entry.comment,
-        )
+        self.target(Some(direction), entry.quantity, &entry.comment)?;
+        self.session.protect(id, entry.stop, entry.target);
+        if let Some(slot) = side_slot(id) {
+            self.levels[slot] = (entry.stop, entry.target);
+        }
+        Ok(())
     }
 
-    /// Queues closing the position on the next bar's open with the reason
-    /// `comment`.
+    /// Closes the whole position at the next bar's open with the reason
+    /// `comment` (a `strategy.close_all`), replacing this bar's earlier
+    /// original-API call.
     pub fn close(&mut self, comment: &str) -> Result<(), ScriptError> {
-        self.queue(OrderAction::Close, 0.0, None, None, comment.to_owned())
+        self.target(None, 0.0, comment)?;
+        self.session.protect("", None, None);
+        Ok(())
     }
 
-    /// Withdraws the intent queued on the current bar; returns whether there
-    /// was one. Its order is reported as cancelled.
+    /// Withdraws the original-API entries still waiting (`long` and
+    /// `short`); returns whether there was one. A close can't be withdrawn.
     pub fn cancel(&mut self) -> bool {
-        let time_ms = self.context.bar().time_ms;
-        self.context.account.cancel(time_ms)
+        let waiting: Vec<String> = self
+            .broker()
+            .pending
+            .iter()
+            .filter(|order| order.kind == OrderKind::Entry && side_slot(&order.id).is_some())
+            .map(|order| order.id.clone())
+            .collect();
+        for id in &waiting {
+            if self
+                .session
+                .send(Command::Cancel { id: id.clone() })
+                .is_err()
+            {
+                return false;
+            }
+        }
+        if !waiting.is_empty() {
+            self.session.protect("", None, None);
+        }
+        !waiting.is_empty()
     }
 
-    /// Records an `action` order of `quantity` with `stop`, `target` and
-    /// `comment` on the current bar.
-    fn queue(
+    /// Sends the commands of an original-API entry (`Some` side) or close.
+    fn target(
         &mut self,
-        action: OrderAction,
+        direction: Option<Direction>,
         quantity: f64,
-        stop: Option<f64>,
-        target: Option<f64>,
-        comment: String,
+        comment: &str,
     ) -> Result<(), ScriptError> {
         if comment.chars().count() > MAX_COMMENT_CHARS {
             return Err(ScriptError::InvalidOutput(
                 "order comments are limited to 120 characters".to_owned(),
             ));
         }
-        let bar = self.context.bar();
-        let order = Order {
-            time_ms: bar.time_ms,
-            action,
-            reference: bar.close,
-            quantity,
-            stop,
-            target,
-            comment,
-            status: OrderStatus::Pending,
-            fill_time_ms: None,
-        };
-        self.context.account.queue(order);
+        let commands = target_commands(self.broker(), direction, quantity, comment);
+        for command in &commands {
+            check_command(command).map_err(refused)?;
+        }
+        for command in commands {
+            self.session.send(command).map_err(refused)?;
+        }
         Ok(())
+    }
+}
+
+/// The order API of a running strategy, from [`StrategyContext::strategy`].
+///
+/// Each call is one of Pine's `strategy.*` calls, with the same names and
+/// rules (see `crates/backtest/README.md`, "Fill rules"); Python strategies
+/// have the same calls on `ctx.strategy`. A call whose arguments break the
+/// SDK's bounds (an empty or overlong id, a quantity or price that is not
+/// above zero, a percentage above 100) returns an error instead of placing
+/// nothing.
+#[derive(Debug)]
+pub struct Orders<'a> {
+    /// The strategy's session.
+    session: &'a mut ScriptSession,
+}
+
+impl Orders<'_> {
+    /// Sends any `command`.
+    pub fn send(&mut self, command: Command) -> Result<(), ScriptError> {
+        self.session.send(command).map_err(refused)
+    }
+
+    /// `strategy.entry`: enters, reversing an opposite position; market
+    /// without `limit` or `stop`, otherwise limit, stop or stop-limit.
+    pub fn entry(&mut self, args: EntryArgs) -> Result<(), ScriptError> {
+        self.send(Command::Entry(args))
+    }
+
+    /// `strategy.order`: buys or sells, netting against the position.
+    pub fn order(&mut self, args: EntryArgs) -> Result<(), ScriptError> {
+        self.send(Command::Order(args))
+    }
+
+    /// `strategy.exit`: a bracket with a target, a stop and a trailing
+    /// stop on open entries.
+    pub fn exit(&mut self, args: ExitArgs) -> Result<(), ScriptError> {
+        self.send(Command::Exit(args))
+    }
+
+    /// `strategy.close`: closes the entry `args.id` at market.
+    pub fn close(&mut self, args: CloseArgs) -> Result<(), ScriptError> {
+        self.send(Command::Close(args))
+    }
+
+    /// `strategy.close_all`: closes the whole position at market.
+    pub fn close_all(&mut self, args: CloseAllArgs) -> Result<(), ScriptError> {
+        self.send(Command::CloseAll(args))
+    }
+
+    /// `strategy.cancel`: cancels the waiting entries, orders and exits
+    /// called `id`.
+    pub fn cancel(&mut self, id: &str) -> Result<(), ScriptError> {
+        self.send(Command::Cancel { id: id.to_owned() })
+    }
+
+    /// `strategy.cancel_all`: cancels every waiting entry, order and exit.
+    pub fn cancel_all(&mut self) -> Result<(), ScriptError> {
+        self.send(Command::CancelAll)
+    }
+
+    /// `strategy.risk.*`: sets one risk rule.
+    pub fn risk(&mut self, rule: RiskRule) -> Result<(), ScriptError> {
+        self.send(Command::Risk(rule))
     }
 }
 
@@ -727,6 +869,7 @@ mod tests {
             timeframe: "1m".into(),
             snapshot: Map::new(),
             simulation: crate::wire::Simulation::default(),
+            strategy_settings: None,
         };
         let inputs = Inputs::resolve(&Declaration::new("t"), &Map::new()).expect("no inputs");
         Context::new(role, inputs, input)
@@ -805,31 +948,76 @@ mod tests {
         ));
     }
 
-    /// Checks entry validation, replacement, cancellation and fills.
+    /// Returns a strategy context over the bars of [`context`].
+    fn strategy() -> StrategyContext {
+        StrategyContext::new(context(Role::Strategy), Map::new()).expect("default properties")
+    }
+
+    /// Advances `ctx` to its next bar and opens its closing calculation.
+    fn step(ctx: &mut StrategyContext) {
+        while ctx.next_stage() {}
+        assert!(ctx.advance());
+        assert!(ctx.next_stage());
+    }
+
+    /// Checks the original entry API: validation, protective levels, the
+    /// last call on a bar winning, cancellation and fills.
     #[test]
-    fn strategy_intents_validate_and_fill() {
-        let mut ctx = StrategyContext::new(context(Role::Strategy));
-        ctx.advance();
+    fn original_entries_validate_and_fill() {
+        let mut ctx = strategy();
+        assert!(ctx.advance() && ctx.next_stage());
         assert!(ctx.entry(Side::Long, 0.0).is_err());
         assert!(ctx.entry_with(Entry::long(1.0).stop(12.0)).is_err());
         assert!(ctx.entry_with(Entry::short(1.0).target(11.0)).is_err());
+        ctx.entry_with(Entry::short(3.0).stop(12.0)).expect("valid");
         ctx.entry_with(Entry::long(1.0).stop(9.0).target(12.0).comment("go"))
-            .expect("valid");
-        ctx.mark().expect("finite");
-        ctx.advance();
+            .expect("valid, and it replaces the short");
+        assert_eq!(ctx.broker().pending.len(), 1);
+        step(&mut ctx);
         assert_eq!(ctx.position_size(), 1.0);
         assert_eq!(ctx.position_stop(), Some(9.0));
+        assert_eq!(ctx.position_target(), Some(12.0));
+        assert_eq!(ctx.broker().fills[0].price, 11.0);
+        assert!((ctx.cash() - (10_000.0 - 11.0)).abs() < 1e-9);
         ctx.close("done").expect("valid");
+        assert!(!ctx.cancel(), "a close can't be withdrawn");
+        ctx.entry(Side::Short, 2.0).expect("valid");
         assert!(ctx.cancel());
-        ctx.mark().expect("finite");
-        ctx.advance();
-        assert_eq!(ctx.position_size(), 1.0);
-        ctx.mark().expect("finite");
-        let result = ctx.into_inner().finish(None, None);
-        assert_eq!(result.orders.len(), 2);
-        assert_eq!(result.orders[1].status, OrderStatus::Cancelled);
-        assert_eq!(result.fills.len(), 1);
-        assert_eq!(result.equity_curve.len(), 3);
-        assert_eq!(result.metrics.fill_count, 1);
+        step(&mut ctx);
+        assert_eq!(ctx.position_size(), 0.0);
+        assert_eq!(ctx.position_stop(), None);
+        let result = ctx.finish();
+        let record = result.backtest.expect("a strategy reports its record");
+        assert_eq!(record.fills.len(), 2);
+        assert_eq!(record.protections.len(), 1);
+        assert!(result.fills.is_empty() && result.orders.is_empty());
+    }
+
+    /// Checks the order API's refusals and that only strategies get it.
+    #[test]
+    fn the_order_api_refuses_out_of_bounds_calls() {
+        let mut ctx = strategy();
+        assert!(ctx.advance() && ctx.next_stage());
+        assert!(
+            ctx.strategy()
+                .entry(EntryArgs::new("", Direction::Long))
+                .is_err()
+        );
+        assert!(
+            ctx.strategy()
+                .exit(ExitArgs::new("X", "L").qty_percent(101.0))
+                .is_err()
+        );
+        ctx.strategy()
+            .entry(EntryArgs::new("L", Direction::Long).limit(9.5))
+            .expect("a limit entry");
+        ctx.strategy().cancel("L").expect("cancel");
+        assert!(ctx.broker().pending.is_empty());
+        let declared: Map<String, Value> =
+            serde_json::from_str(r#"{"calc_on_order_fills": true}"#).unwrap();
+        assert!(matches!(
+            StrategyContext::new(context(Role::Strategy), declared),
+            Err(ScriptError::InvalidInput { .. })
+        ));
     }
 }

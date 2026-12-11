@@ -196,9 +196,20 @@ class Strategy(Script, abc.ABC):
 
     Base class for visual studies with an isolated simulated trading account.
 
-    Orders fill on subsequent source bars; these scripts cannot place broker
-    orders. Existing account/deployment/consent gates remain authoritative.
+    Orders fill on the platform's TradingView-style broker emulator, the one
+    Pine strategies use; these scripts cannot place broker orders. Existing
+    account/deployment/consent gates remain authoritative.
+
+    Attributes:
+        PROPERTIES: The strategy's properties by Pine ``strategy()``
+            argument name (``initial_capital``, ``default_qty_type``,
+            ``default_qty_value``, ``pyramiding``, ``commission_type``,
+            ``commission_value``, ``slippage``, ``margin_long`` and the
+            others in ``STRATEGY_PROPERTIES``); a run's
+            ``strategy_properties`` replace them.
     """
+
+    PROPERTIES: ClassVar[Mapping[str, Any]] = {}
 
     @abc.abstractmethod
     def on_bar(self, ctx: worker.Context) -> None:
@@ -301,6 +312,32 @@ class Alert(Script, abc.ABC):
         ...
 
 
+STRATEGY_PROPERTIES: tuple[str, ...] = (
+    "initial_capital",
+    "default_qty_type",
+    "default_qty_value",
+    "pyramiding",
+    "commission_type",
+    "commission_value",
+    "slippage",
+    "process_orders_on_close",
+    "margin_long",
+    "margin_short",
+    "close_entries_rule",
+    "backtest_fill_limits_assumption",
+    "risk_free_rate",
+    "pine_version",
+    "calc_on_order_fills",
+    "calc_on_every_tick",
+    "use_bar_magnifier",
+    "currency",
+)
+"""Property names a ``Strategy.PROPERTIES`` may hold (Pine ``strategy()``
+arguments). ``calc_on_order_fills``, ``calc_on_every_tick``,
+``use_bar_magnifier`` and ``currency`` are Pine-only for now and must stay
+off."""
+
+
 ROLES: tuple[type[Script], ...] = (Indicator, Strategy, Library, Filter, Alert)
 """The five abstract script roles, in catalog order."""
 
@@ -335,12 +372,14 @@ def declarations(cls: type) -> dict[str, Any]:
     Returns:
         ``id``, ``title``, ``short_title``, ``description``, ``category``,
         ``overlay``, ``inputs`` and ``requests`` (JSON objects by name),
-        ``periods`` and ``metrics`` (lists).
+        ``periods`` and ``metrics`` (lists), and ``strategy`` (the
+        strategy's ``PROPERTIES``) when a strategy declares any.
 
     Raises:
         TypeError: If INPUTS or REQUESTS hold keys that are not strings or
-            values that are not ``Input`` / ``Request``, or a sequence
-            declaration is not a list or tuple of strings.
+            values that are not ``Input`` / ``Request``, a sequence
+            declaration is not a list or tuple of strings, or PROPERTIES
+            is not a mapping of strings to JSON scalars.
     """
     qualname = getattr(cls, "__qualname__", repr(cls))
     inputs: dict[str, Any] = {}
@@ -365,6 +404,18 @@ def declarations(cls: type) -> dict[str, Any]:
         ):
             raise TypeError(f"{qualname}.{attribute} must be strings")
         sequences[attribute.lower()] = list(value)
+    properties = getattr(cls, "PROPERTIES", {}) or {}
+    if not isinstance(properties, Mapping) or not all(
+        isinstance(name, str)
+        and (value is None or isinstance(value, (bool, int, float, str)))
+        for name, value in properties.items()
+    ):
+        raise TypeError(
+            f"{qualname}.PROPERTIES needs string keys and JSON scalar values"
+        )
+    extra: dict[str, Any] = {}
+    if properties:
+        extra["strategy"] = dict(properties)
     return {
         "id": str(getattr(cls, "ID", "") or ""),
         "title": str(getattr(cls, "TITLE", "") or ""),
@@ -375,4 +426,5 @@ def declarations(cls: type) -> dict[str, Any]:
         "inputs": inputs,
         "requests": requests,
         **sequences,
+        **extra,
     }

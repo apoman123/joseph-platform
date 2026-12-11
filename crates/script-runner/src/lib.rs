@@ -38,13 +38,18 @@
 //!   `joseph_script.declarations` (`id`, `title`, `inputs` keyed by name,
 //!   ...).
 //! - **Job** (`joseph_run` input): `{"abi", "role", "params", "bars",
-//!   "instrument_id", "timeframe", "snapshot", "simulation"}`; bars are
+//!   "instrument_id", "timeframe", "snapshot", "simulation"}`, and for
+//!   strategies `"strategy_settings"` (the broker settings the host
+//!   resolved, `joseph_backtest::RunSettings`); bars are
 //!   `{"time_ms", "open", "high", "low", "close", "volume", "is_final", ...}`.
 //! - **Reply**: `{"abi", "ok": true, "result": {...}}` or `{"abi", "ok":
 //!   false, "error": {"kind", "message"}}`. The result has the Python
 //!   runner's fields: `plots`, `plot_styles`, `alerts`, `orders`, `fills`,
 //!   `position_size`, `equity_curve`, `metrics`, plus `matched` and
-//!   `unavailable` for filters.
+//!   `unavailable` for filters. A strategy leaves the order and account
+//!   fields empty and reports `backtest` instead (`joseph_backtest::Backtest`:
+//!   declared properties, command tape, fills seen, protective levels),
+//!   which the Market service verifies by replaying it.
 //!
 //! The types live in `joseph_script_sdk::wire`, shared by host and guest.
 //! The host-side [`Job`] adds the version identity (`script_id`, `version`,

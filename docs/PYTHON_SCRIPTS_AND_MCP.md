@@ -38,8 +38,14 @@ socket, host directories, credentials, or external network access. They run as
 UID 65534 with a read-only filesystem, a private 16 MiB temporary filesystem,
 256 MiB memory, one CPU, 32 processes, and bounded output. Containers are removed
 after success, failure, timeout, or cancellation. The image provides Python
-3.12's standard library and `joseph_script`; third-party packages are not
-installed by user source.
+3.12's standard library, `joseph_script` and `joseph_backtest` (the broker
+emulator strategies trade on, built from `crates/backtest-py`); third-party
+packages are not installed by user source. `make script-runner` builds it
+from the repository root (`docker build -f
+joseph-market-engine/script-runner/Dockerfile -t joseph-python-runner:1 .`),
+compiling the broker in a throw-away Rust stage, so the image itself has no
+compiler. A runner image built before the broker existed can't run
+strategies: the engine refuses their results until the image is rebuilt.
 
 What a script prints goes to a bounded console (200 lines, 16 KiB) returned
 with the run, and a failed run reports diagnostics at the line of the script

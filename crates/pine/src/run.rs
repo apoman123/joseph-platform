@@ -2062,7 +2062,10 @@ impl PineStudy {
             timeframe: Some(natives::tf_string(tf, self.prog.version)),
             inputs,
         };
-        Some(crate::strategy::StrategyReport::new(broker, bars, &context))
+        let bars: Vec<joseph_backtest::Bar> = bars.iter().map(natives::bt).collect();
+        Some(crate::strategy::StrategyReport::new(
+            broker, &bars, &context,
+        ))
     }
 
     /// Runs on a whole series `bars` at interval `tf` at once, every bar

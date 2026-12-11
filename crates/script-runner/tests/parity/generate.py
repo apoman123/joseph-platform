@@ -2,12 +2,15 @@
 
 """Writes the Python side of the Rust/Python language-matrix test.
 
-Runs the four Python twins of the Rust example guests through the Python
+Runs the Python twins of the Rust example guests through the Python
 runner's own worker (``joseph.scripts.worker.evaluate``, the code the
 isolated container executes) in process, on fixed synthetic bars, and
 writes ``expected.json`` next to this file. The Rust test
 ``crates/script-runner/tests/guests.rs`` runs the Rust guests in the Wasm
-runner on the same bars and compares the outputs.
+runner on the same bars and compares the outputs, strategies' order records
+(``backtest``) included; ``tests/strategy_parity.rs`` also runs the Pine
+twin ``strategy_orders.pine`` and checks that all three get the same fills
+and Strategy Report.
 
 Regenerate after changing a ``.py`` twin, from ``joseph-market-engine``::
 
@@ -126,6 +129,14 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "strategy-orders",
+        "role": "strategy",
+        "script": "strategy_orders.py",
+        "guest": "guest_strategy_orders",
+        "params": {"fast": 5, "slow": 20},
+        "series": ["main"],
+    },
+    {
         "name": "filter-trend",
         "role": "filter",
         "script": "filter_trend.py",
@@ -157,6 +168,7 @@ def normalize(result, role):
         "metrics": result["metrics"],
         "matched": result["matched"] if role == "filter" else None,
         "unavailable": None,
+        "backtest": result.get("backtest"),
     }
 
 

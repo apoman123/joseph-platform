@@ -251,7 +251,9 @@ and calls the role's method once per bar, oldest first:
 
 1. `ctx.history` grows by one bar; `ctx.bar` is that newest bar.
 2. Your method runs. It sees only bars up to and including `ctx.bar`.
-3. Strategy orders queued on this bar fill on the next bar's open.
+3. A strategy's orders fill on the broker emulator TradingView strategies use:
+   market orders at the next bar's open, limits, stops and brackets along
+   the next bars' price path ([Strategies](STRATEGIES.md#how-orders-fill)).
 
 Keep running state on `self` (set it up in `__init__`) or in the `ctx.state`
 dictionary. Incremental state, such as a running sum or the previous average,
@@ -310,7 +312,7 @@ Available to every role unless noted.
 | --- | --- | --- |
 | `ctx.alert(message, name=, severity=)` | indicator, strategy, alert | Records a condition on the current closed bar |
 | `ctx.alertcondition(condition, title, message, severity=)` | indicator, strategy, alert | `alert` when `condition` is true |
-| `ctx.entry(side, quantity)`, `ctx.close()` | strategy | Queue simulated orders; see [Strategies](STRATEGIES.md) |
+| `ctx.strategy.entry(...)`, `.exit(...)`, `.close(...)` and the rest; `ctx.entry(side, quantity)`, `ctx.close()` | strategy | Place orders on the broker emulator; see [Strategies](STRATEGIES.md) |
 
 Colours are hex strings (`#rgb`, `#rrggbb`, `#rrggbbaa`). Text is plain text;
 the terminal never renders HTML from a script.

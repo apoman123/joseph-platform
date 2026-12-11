@@ -141,7 +141,7 @@ def test_compose_selects_runner_and_socket_permissions(
             "joseph-market-engine/script-runner/Dockerfile",
             "-t",
             "probe-runner:custom",
-            "joseph-market-engine",
+            ".",
         ]
         assert "deploy/docker-compose.scripts.yml" in calls[-1]["args"]
         expected_group = (

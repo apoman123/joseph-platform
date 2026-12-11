@@ -35,13 +35,20 @@ dependencies = [
 
 [project.optional-dependencies]
 # The Rust built-in indicators (joseph_script.ta and the builtin:rust-<id>
-# catalog scripts) and the Pine Script engine (joseph_pine, which runs
-# tenant Pine scripts). uv builds the wheels from ../crates/indicators-py
-# and ../crates/pine-py with maturin, which needs a Rust toolchain:
+# catalog scripts), the Pine Script engine (joseph_pine, which runs
+# tenant Pine scripts) and the broker emulator every strategy runs on
+# (joseph_backtest). uv builds the wheels from ../crates/indicators-py,
+# ../crates/pine-py and ../crates/backtest-py with maturin, which needs a
+# Rust toolchain:
 # `uv sync --extra rust`.
-rust = ["joseph-indicators==0.1.0", "joseph-pine==0.1.0"]
+rust = [
+  "joseph-backtest==0.1.0",
+  "joseph-indicators==0.1.0",
+  "joseph-pine==0.1.0",
+]
 
 [tool.uv.sources]
+joseph-backtest = { path = "../crates/backtest-py" }
 joseph-indicators = { path = "../crates/indicators-py" }
 joseph-pine = { path = "../crates/pine-py" }
 

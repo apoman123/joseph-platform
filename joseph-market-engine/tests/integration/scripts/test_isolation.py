@@ -11,12 +11,16 @@ from typing import Any
 import pytest
 
 from joseph.domain import errors
+from joseph.scripts import accounting
 from joseph.scripts import runner
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("JOSEPH_SCRIPT_TESTS") != "1",
     reason="opt in after building joseph-python-runner:1",
 )
+
+IMAGE = os.environ.get("JOSEPH_SCRIPT_RUNNER_IMAGE", "joseph-python-runner:1")
+"""Runner image under test; ``JOSEPH_SCRIPT_RUNNER_IMAGE`` picks another."""
 
 
 @pytest.mark.asyncio
@@ -59,7 +63,7 @@ class Sandboxed(Indicator):
         print("user stdout must not corrupt the result" * 1000)
         ctx.plot("Isolated", 1)
 """
-    runtime = runner.DockerRunner(enabled=True)
+    runtime = runner.DockerRunner(enabled=True, image=IMAGE)
     try:
         result = await runtime.run(
             {
@@ -87,6 +91,69 @@ class Sandboxed(Indicator):
 
 
 @pytest.mark.asyncio
+async def test_strategies_trade_on_the_broker_in_the_sandbox() -> None:
+    """A tenant strategy runs on joseph_backtest inside the runner image."""
+    source = """from joseph_script import Strategy
+class Cross(Strategy):
+    ID = "cross"
+    PROPERTIES = {"initial_capital": 1000, "pyramiding": 1}
+    def __init__(self):
+        self.previous = None
+    def on_bar(self, ctx):
+        fast = ctx.sma(length=2)
+        slow = ctx.sma(length=4)
+        if fast is None or slow is None:
+            return
+        above = fast > slow
+        if self.previous is False and above:
+            ctx.strategy.entry("L", "long", 1)
+            ctx.strategy.exit("X", "L", limit=ctx.bar["close"] + 3)
+        self.previous = above
+"""
+    closes = [10, 9, 8, 7, 8, 10, 12, 14, 13, 12, 11, 12, 14, 16]
+    bars = [
+        {
+            "time_ms": index * 3_600_000,
+            "open": close - 0.5,
+            "high": close + 1,
+            "low": close - 1,
+            "close": close,
+            "volume": 1,
+        }
+        for index, close in enumerate(closes)
+    ]
+    settings = {"mintick": 0.01, "min_qty": 0.0}
+    runtime = runner.DockerRunner(enabled=True, image=IMAGE)
+    try:
+        result = await runtime.run(
+            {
+                "script_id": "cross",
+                "source_hash": "test-cross",
+                "kind": "strategy",
+                "source": source,
+                "bars": bars,
+                "timeframe": "1h",
+                "strategy_settings": settings,
+            }
+        )
+    finally:
+        await runtime.close()
+    record = result["backtest"]
+    assert record["declared"] == {"initial_capital": 1000, "pyramiding": 1}
+    outcome = accounting.verify(
+        record,
+        settings=settings,
+        bars=bars,
+        timeframe="1h",
+        symbol="test:spot:AAA",
+        inputs={},
+    )
+    assert outcome["strategy"]["fills"] == record["fills"]
+    assert outcome["summary"]["trades"], "the cross traded"
+    assert outcome["strategy"]["report"]["initial_capital"] == 1000
+
+
+@pytest.mark.asyncio
 async def test_runner_terminates_infinite_user_code() -> None:
     """Bounds wall-clock time and removes a nonterminating user process."""
     source = (
@@ -94,7 +161,7 @@ async def test_runner_terminates_infinite_user_code() -> None:
         "Infinite(Indicator):\n    def on_bar(self, ctx):"
         "\n        while True:\n            pass\n"
     )
-    runtime = runner.DockerRunner(enabled=True, timeout_s=1)
+    runtime = runner.DockerRunner(enabled=True, image=IMAGE, timeout_s=1)
     try:
         with pytest.raises(errors.ValidationFailedError, match="wall-clock"):
             await runtime.run(
@@ -130,7 +197,7 @@ class Isolated(Indicator):
             assert not path.exists()
         ctx.plot('Clean', 1)
 """
-    runtime = runner.DockerRunner(enabled=True, workers=1)
+    runtime = runner.DockerRunner(enabled=True, image=IMAGE, workers=1)
     body: dict[str, Any] = {
         "script_id": "clean-lease",
         "source_hash": "clean-lease",
@@ -156,7 +223,7 @@ class Total(Indicator):
         ctx.state['sum'] = ctx.state.get('sum', 0) + ctx.bar['close']
         ctx.plot('Total', ctx.state['sum'])
 """
-    runtime = runner.DockerRunner(enabled=True, workers=2)
+    runtime = runner.DockerRunner(enabled=True, image=IMAGE, workers=2)
     body: dict[str, Any] = {
         "script_id": "incremental",
         "source_hash": "incremental",

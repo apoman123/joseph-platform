@@ -210,7 +210,7 @@ contract (`python-scripts.schema.json`, `PlotStyleSpec`, `VisualData`,
 | `alertcondition()` declarations | `pine.alertconditions` (title and message template) |
 | `log.*` | `pine.logs` (time, bar index, level, line, message) |
 | runtime errors | a 422 error with a `PineRuntimeError` diagnostic and the logs as its console |
-| `strategy.*` | `pine.strategy` (the Strategy Report), `equity_curve` and `metrics` |
+| `strategy.*` | `strategy` (the Strategy Report contract, the same for every strategy; `pine.strategy` carries the same value for older clients), `fills`, `trades`, `orders`, `position_size`, `equity_curve` and `metrics` |
 
 Status-line and Data Window values are the series' values on the hovered bar,
 shown where `display_flags` says.
@@ -293,11 +293,17 @@ there count; a filter's `closed: true` leaves that bar out.
 ## Strategies
 
 Pine strategies run through the same compile and run path. The engine's
-broker emulator (`joseph-backtest`) fills orders as TradingView does, and the
-result carries the Strategy Report in `pine.strategy` (every tab, the List of
-trades, equity, fills and waiting orders), its equity in `equity_curve` and
-its headline numbers in `metrics`. The host's next-bar-open reconciliation of
-Python strategies does not apply. `use_bar_magnifier` loads its
+broker emulator (`joseph-backtest`) fills orders as TradingView does. Python
+and Rust strategies run on the same emulator
+([Strategies](STRATEGIES.md)), so a Pine strategy and an SDK strategy that
+place the same orders get the same fills and the same Report. The result
+carries the Strategy Report contract in `strategy` (every tab, the List of
+trades, the broker's fills and the waiting orders; `pine.strategy` holds the
+same value for clients written before SDK strategies had a Report), and the
+fields every strategy result has: `fills`, `trades`, `orders`,
+`position_size`, `equity_curve` and the headline numbers in `metrics`. The
+engine's broker is trusted host code, so the host does not replay a Pine
+run as it does an SDK strategy's. `use_bar_magnifier` loads its
 lower-timeframe bars through the second pass.
 
 **Properties.** A strategy's properties come from its `strategy()`
@@ -306,8 +312,9 @@ of them with `strategy_properties`, as the Strategy Tester's Properties tab
 does: `{"initial_capital": 5000, "commission_type": "percent",
 "commission_value": 0.1, "slippage": 2, "default_qty_type": "fixed",
 "default_qty_value": 1, "pyramiding": 0}` and the other `strategy()`
-arguments by name. The Python-strategy fields `initial_equity`,
-`commission_bps` and `slippage_bps` do not apply to Pine.
+arguments by name. SDK strategies take the same `strategy_properties`. The
+older run fields `initial_equity`, `commission_bps` and `slippage_bps` apply
+to SDK strategies only, not to Pine.
 
 **In the Terminal.** A Pine strategy added to the chart drives the
 Strategy Report panel, its equity chart and its execution marks, and the

@@ -1,0 +1,13 @@
+# Build context of joseph-market-engine/script-runner/Dockerfile (the
+# repository root): the Cargo workspace for the broker emulator wheel, the
+# worker and the joseph_script package.
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+!joseph-market-engine/src/joseph/scripts/worker.py
+!joseph-market-engine/src/joseph_script/
+!joseph-market-engine/src/joseph_script/**
+**/__pycache__/
+**/target/

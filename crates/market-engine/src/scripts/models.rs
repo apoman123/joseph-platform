@@ -582,6 +582,11 @@ pub struct ScriptResult {
     /// Pine-only output (Python `PineResult`); left out for Python scripts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pine: Option<Value>,
+    /// The Strategy Report contract (`report`, `fills`, `pending`) of a
+    /// strategy run, for Pine, Python and Rust strategies alike; left out
+    /// for other roles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy: Option<Value>,
 }
 
 /// A JSON type a known key of an open object must have (Python

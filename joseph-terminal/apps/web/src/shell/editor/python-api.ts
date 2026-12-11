@@ -118,6 +118,11 @@ const ATTRIBUTE_ROWS: ReadonlyArray<readonly [string, string, string]> = [
   ['PERIODS', 'tuple[str, ...]', 'Calendar periods read with ctx.period.'],
   ['INCREMENTAL', 'bool', 'Indicator opts into sandbox checkpoints.'],
   ['METRICS', 'tuple[str, ...]', 'Filter data loaded beyond the snapshot.'],
+  [
+    'PROPERTIES',
+    'dict[str, Any]',
+    'Strategy properties, by Pine strategy() name.',
+  ],
 ];
 
 /** Class attributes a script class may declare. */
@@ -128,7 +133,7 @@ export const CLASS_ATTRIBUTES: readonly ApiName[] = ATTRIBUTE_ROWS.map(
 /** Properties and attributes of the context: name, type, description. */
 const CONTEXT_PROPERTIES: ReadonlyArray<readonly [string, string, string]> = [
   ['bar', 'dict', 'The current visible OHLCV bar.'],
-  ['equity', 'float', 'Simulated account value at the close.'],
+  ['equity', 'float', 'Strategy equity marked at the close.'],
   ['bar_index', 'int', 'Zero-based index of the current bar.'],
   ['is_first', 'bool', 'Whether this is the first bar.'],
   ['is_last', 'bool', 'Whether this is the last available bar.'],
@@ -137,8 +142,19 @@ const CONTEXT_PROPERTIES: ReadonlyArray<readonly [string, string, string]> = [
   ['total_bars', 'int', 'Number of bars in this run.'],
   ['inputs', 'dict', 'Input values of this run.'],
   ['state', 'dict', 'Per-run state that survives from bar to bar.'],
-  ['position_size', 'float', 'Signed simulated position.'],
-  ['cash', 'float', 'Simulated cash.'],
+  ['position_size', 'float', 'Signed position on the broker emulator.'],
+  [
+    'strategy',
+    'StrategyOrders',
+    'Pine-style order API: entry, order, exit, close, close_all, cancel, risk.',
+  ],
+  ['pending', 'list[dict]', 'Orders waiting to fill.'],
+  [
+    'fills',
+    'list[dict]',
+    'Fills so far: time, side, quantity, price, fee, effect.',
+  ],
+  ['cash', 'float', 'Equity minus the position marked at the close.'],
   ['instrument_id', 'str', 'Canonical instrument id.'],
   ['timeframe', 'str', 'Chart resolution, such as "15m".'],
   ['snapshot', 'dict', 'Quote snapshot of a filter run.'],

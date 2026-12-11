@@ -3,6 +3,7 @@
 
 use crate::error::RunError;
 use crate::job::{Job, JobOutput, Language, Limits, Provenance};
+use joseph_script_sdk::backtest::RunSettings;
 use joseph_script_sdk::wire::{Bar, GuestOutput, Manifest, Simulation};
 use joseph_script_sdk::{ABI_VERSION, Role};
 use serde::Serialize;
@@ -110,6 +111,9 @@ struct GuestInputRef<'a> {
     snapshot: &'a Map<String, Value>,
     /// Simulated account settings.
     simulation: &'a Simulation,
+    /// Broker settings, when the host resolved them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    strategy_settings: Option<&'a RunSettings>,
 }
 
 /// A validated guest module and its manifest, ready to run jobs.
@@ -357,6 +361,7 @@ impl Runner {
             timeframe: &job.timeframe,
             snapshot: &job.snapshot,
             simulation: &job.simulation,
+            strategy_settings: job.strategy_settings.as_ref(),
         })
         .map_err(|error| {
             RunError::MalformedOutput(format!("the job cannot be serialized: {error}"))
@@ -569,6 +574,7 @@ mod tests {
             timeframe: "1m",
             snapshot: &Map::new(),
             simulation: &Simulation::default(),
+            strategy_settings: None,
         })
         .expect("serializes");
         let input: GuestInput = serde_json::from_slice(&json).expect("parses");

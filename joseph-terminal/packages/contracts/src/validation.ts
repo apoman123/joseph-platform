@@ -38,8 +38,8 @@ export function isDrawingContract(value: unknown): value is DrawingDocument {
 }
 
 /**
- * Validates a strategy run's Strategy Report (`ScriptResult.pine.strategy`
- * and any other result field carrying `StrategyReportOutput`).
+ * Validates a strategy run's Strategy Report (`ScriptResult.strategy`, also
+ * in a Pine result's `pine.strategy`).
  * @param value Untrusted JSON value from a run result.
  * @return True only for a complete report with its fills and waiting
  *     orders.

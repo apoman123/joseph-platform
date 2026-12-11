@@ -962,6 +962,11 @@
           ],
           "type": "string",
           "description": "For an exit, the leg of the bracket that filled."
+        },
+        "commission": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Commission charged on this fill, in the account currency; left out by hosts that predate it."
         }
       }
     },

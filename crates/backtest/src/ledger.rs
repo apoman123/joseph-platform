@@ -210,6 +210,9 @@ pub struct Fill {
     /// For an exit, the leg of the bracket that filled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leg: Option<ExitLeg>,
+    /// Commission charged on this fill, in account currency.
+    #[serde(default)]
+    pub commission: f64,
 }
 
 #[cfg(test)]

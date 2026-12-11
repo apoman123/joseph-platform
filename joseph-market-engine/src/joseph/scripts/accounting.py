@@ -1,257 +1,234 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Host-side reconciliation of simulated fills against authoritative candles."""
+"""Host-side verification of strategy runs against authoritative candles.
+
+Python and Rust SDK strategies trade on the broker emulator of
+``joseph-backtest`` wherever their code runs, and report the record of their
+orders (``backtest``): their declared properties, the tape of every command,
+the fills they saw and their entries' protective levels. The host never
+trusts that record's balances. ``joseph_backtest.verify``, the function the
+Rust Market service calls directly, checks the tape, replays it over the
+host's own bars with the properties the host resolves, refuses a run whose
+fills do not reproduce, and returns the Strategy Report with the result's
+summary fields. A script therefore cannot fake a fill.
+"""
 
 from __future__ import annotations
 
+import importlib
+import json
 import math
 from collections.abc import Mapping
 from collections.abc import Sequence
+from typing import Any
 
 from joseph.domain import errors
 from joseph.scripts import models
 
+MODULE = "joseph_backtest"
+"""Import name of the broker emulator extension."""
+
+UNAVAILABLE = (
+    "strategies need the joseph_backtest extension (the market engine's "
+    "rust extra); install it with `uv sync --extra rust`"
+)
+"""Message of a strategy run without the extension."""
+
+SUMMARY_FIELDS = (
+    "fills",
+    "trades",
+    "orders",
+    "position_size",
+    "equity_curve",
+    "metrics",
+)
+"""Result fields the host's replay fills."""
+
+
+def _engine() -> Any:
+    """Imports the broker emulator extension.
+
+    Returns:
+        The ``joseph_backtest`` module.
+
+    Raises:
+        errors.UnsupportedError: If the extension is not installed.
+    """
+    try:
+        return importlib.import_module(MODULE)
+    except ImportError:
+        raise errors.UnsupportedError(UNAVAILABLE) from None
+
+
+def run_settings(
+    instrument: Mapping[str, Any], request: models.ScriptRun
+) -> dict[str, Any]:
+    """Resolves the broker settings of a strategy run.
+
+    The instrument gives the tick size and minimum quantity a Pine strategy
+    on it gets; the request gives its ``strategy_properties`` and the
+    original ``initial_equity``, ``commission_bps`` and ``slippage_bps``.
+
+    Args:
+        instrument: Contract instrument of the run.
+        request: The run request.
+
+    Returns:
+        The ``strategy_settings`` sent to the script and used to verify it.
+    """
+    document = {
+        "instrument": dict(instrument),
+        "strategy_properties": request.strategy_properties,
+        "initial_equity": request.initial_equity,
+        "commission_bps": request.commission_bps,
+        "slippage_bps": request.slippage_bps,
+    }
+    return dict(json.loads(_engine().run_settings(json.dumps(document))))
+
+
+def input_text(value: Any) -> str:
+    """Formats an input value for the report's Properties tab.
+
+    Args:
+        value: JSON input value.
+
+    Returns:
+        Strings as they are, other values as compact JSON.
+    """
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, separators=(",", ":"))
+
+
+def verify(
+    record: object,
+    *,
+    settings: Mapping[str, Any],
+    bars: Sequence[Mapping[str, Any]],
+    timeframe: str,
+    symbol: str,
+    inputs: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Replays a strategy's record on the host's bars.
+
+    Args:
+        record: The ``backtest`` record the script reported.
+        settings: The ``strategy_settings`` the script ran with.
+        bars: Authoritative chronological OHLCV input dictionaries.
+        timeframe: Bar resolution, such as "1h".
+        symbol: Instrument of the run, for the Properties tab.
+        inputs: Effective input values, for the Properties tab.
+
+    Returns:
+        ``{"strategy": <Strategy Report contract>, "summary": <fills,
+        trades, orders, position_size, equity_curve and metrics>}``.
+
+    Raises:
+        errors.ValidationFailedError: If the record is missing or
+            malformed, breaks the order bounds, or its fills do not
+            reproduce on the host's bars.
+    """
+    if not isinstance(record, Mapping):
+        raise errors.ValidationFailedError(
+            "the strategy did not report its orders; rebuild the script "
+            "runner image"
+        )
+    request = {
+        "settings": dict(settings),
+        "bars": [
+            {
+                "time_ms": int(bar["time_ms"]),
+                "open": float(bar["open"]),
+                "high": float(bar["high"]),
+                "low": float(bar["low"]),
+                "close": float(bar["close"]),
+                "volume": float(bar.get("volume") or 0.0),
+            }
+            for bar in bars
+        ],
+        "timeframe": timeframe,
+        "record": dict(record),
+        "context": {
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "inputs": [
+                {"name": name, "value": input_text(value)}
+                for name, value in sorted(inputs.items())
+            ],
+        },
+    }
+    try:
+        text = json.dumps(request, allow_nan=False)
+    except ValueError:
+        raise errors.ValidationFailedError(
+            "the strategy record holds numbers that are not finite"
+        ) from None
+    try:
+        reply = _engine().verify(text)
+    except ValueError as exc:
+        raise errors.ValidationFailedError(str(exc)[:500]) from None
+    return dict(json.loads(reply))
+
 
 def reconcile(
     result: models.ScriptResult,
-    bars: Sequence[Mapping[str, float]],
+    record: object,
+    bars: Sequence[Mapping[str, Any]],
     request: models.ScriptRun,
+    *,
+    settings: Mapping[str, Any],
+    inputs: Mapping[str, Any],
 ) -> models.ScriptResult:
-    """Recomputes performance instead of trusting user-mutable runner balances.
+    """Replaces a strategy result's performance with the host's replay.
+
+    Other roles pass through unchanged.
 
     Args:
-        result: Structurally validated strategy output with source-bar fills.
+        result: Structurally validated script output.
+        record: The ``backtest`` record the strategy reported.
         bars: Authoritative chronological OHLCV input dictionaries.
-        request: Host-validated initial equity, commission and slippage
-            settings.
+        request: The run request.
+        settings: The ``strategy_settings`` the strategy ran with.
+        inputs: Effective input values.
 
     Returns:
-        Result whose equity and financial metrics follow a verified fill ledger.
+        The result with the host's fills, trades, orders, position,
+        equity, metrics and Strategy Report (``strategy``).
 
     Raises:
-        errors.ValidationFailedError: For fabricated prices/fees, duplicate or
-            first-bar fills, invalid effects, excessive positions or insolvency.
+        errors.ValidationFailedError: If the record does not verify or the
+            replay breaks the result contract.
     """
     if result.kind != "strategy":
         return result
-    by_time = {fill.time_ms: fill for fill in result.fills}
-    starts = {int(bar["time_ms"]) for bar in bars[1:]}
-    if len(by_time) != len(result.fills) or not set(by_time) <= starts:
-        raise errors.ValidationFailedError(
-            "simulated fills require distinct next-bar source timestamps"
-        )
-    cash = request.initial_equity
-    position = 0.0
-    peak = cash
-    drawdown = 0.0
-    fees = 0.0
-    curve = []
-    for bar in bars:
-        fill = by_time.get(int(bar["time_ms"]))
-        if fill is not None:
-            change = fill.quantity if fill.side == "buy" else -fill.quantity
-            price = bar["open"] * (
-                1 + math.copysign(request.slippage_bps / 10000, change)
-            )
-            fee = abs(change) * price * request.commission_bps / 10000
-            desired = position + change
-            effect = "entry"
-            if desired == 0 or (
-                position * desired > 0 and abs(desired) < abs(position)
-            ):
-                effect = "exit"
-            elif position * desired < 0:
-                effect = "reversal"
-            marked = cash + position * bar["open"]
-            valid = (
-                math.isclose(fill.price, price, rel_tol=1e-10)
-                and math.isclose(fill.fee, fee, rel_tol=1e-10, abs_tol=1e-9)
-                and fill.effect == effect
-                and abs(desired) <= 1e9
-                and (
-                    desired == 0
-                    or abs(desired) * price + fee <= max(0, marked) + 1e-7
-                )
-            )
-            if not valid:
-                raise errors.ValidationFailedError(
-                    "simulated fill does not reconcile with source prices, "
-                    "costs or account limits"
-                )
-            cash -= change * price + fee
-            position = desired
-            fees += fee
-        equity = cash + position * bar["close"]
-        if not math.isfinite(equity):
-            raise errors.ValidationFailedError("simulated equity is not finite")
-        peak = max(peak, equity)
-        drawdown = max(
-            drawdown, (peak - equity) / peak * 100 if peak > 0 else 0
-        )
-        curve.append(
-            models.PlotPoint(time_ms=int(bar["time_ms"]), value=equity)
-        )
-    final = curve[-1].value if curve else request.initial_equity
-    if final is None:
-        final = request.initial_equity
+    outcome = verify(
+        record,
+        settings=settings,
+        bars=bars,
+        timeframe=request.tf.value,
+        symbol=request.instrument_id,
+        inputs=inputs,
+    )
+    summary = outcome["summary"]
     metrics = {
-        "initial_equity": request.initial_equity,
-        "final_equity": final,
-        "net_profit": final - request.initial_equity,
-        "return_pct": (final / request.initial_equity - 1) * 100,
-        "max_drawdown_pct": drawdown,
-        "fill_count": float(len(result.fills)),
-        "fees": fees,
+        name: float(value)
+        for name, value in summary["metrics"].items()
+        if math.isfinite(float(value))
     }
-    for name in ("unfilled_intents", "rejected_orders"):
-        value = result.metrics.get(name, 0.0)
-        if not value.is_integer() or not 0 <= value <= len(bars):
-            raise errors.ValidationFailedError(
-                "invalid simulated order diagnostic count"
-            )
-        metrics[name] = value
-    trades = round_trips(result.fills)
-    closed = [trade for trade in trades if trade.pnl is not None]
-    metrics["trade_count"] = float(len(closed))
-    metrics["win_rate_pct"] = (
-        sum(1 for trade in closed if (trade.pnl or 0) > 0) / len(closed) * 100
-        if closed
-        else 0.0
-    )
-    return result.model_copy(
-        update={
-            "equity_curve": curve,
-            "metrics": metrics,
-            "trades": trades,
-            "position_size": position,
-        }
-    )
-
-
-class _OpenTrade:
-    """Accumulates the fills of one round trip.
-
-    Attributes:
-        sign: 1 for long, -1 for short.
-        entry_time_ms: Opening fill bar start.
-        size: Current absolute quantity.
-        peak: Largest absolute quantity held.
-        opened: Absolute quantity bought (long) or sold (short) to open.
-        open_cost: Quote notional of the opening fills.
-        closed: Absolute quantity closed so far.
-        close_value: Quote notional of the closing fills.
-        fees: Commissions so far.
-    """
-
-    def __init__(self, sign: int, time_ms: int) -> None:
-        """Starts a flat trade in one direction.
-
-        Args:
-            sign: 1 for long, -1 for short.
-            time_ms: Opening fill bar start.
-        """
-        self.sign = sign
-        self.entry_time_ms = time_ms
-        self.size = 0.0
-        self.peak = 0.0
-        self.opened = 0.0
-        self.open_cost = 0.0
-        self.closed = 0.0
-        self.close_value = 0.0
-        self.fees = 0.0
-
-    def add(self, quantity: float, price: float) -> None:
-        """Adds an opening quantity.
-
-        Args:
-            quantity: Positive base quantity.
-            price: Fill price.
-        """
-        self.size += quantity
-        self.peak = max(self.peak, self.size)
-        self.opened += quantity
-        self.open_cost += quantity * price
-
-    def reduce(self, quantity: float, price: float) -> None:
-        """Closes part of the position.
-
-        Args:
-            quantity: Positive base quantity, at most the current size.
-            price: Fill price.
-        """
-        self.size -= quantity
-        self.closed += quantity
-        self.close_value += quantity * price
-
-    def finish(self, time_ms: int | None) -> models.StrategyTrade:
-        """Describes the trade.
-
-        Args:
-            time_ms: Closing fill bar start, or None while still open.
-
-        Returns:
-            The trade; profit fields are None while it is open.
-        """
-        entry_price = self.open_cost / self.opened
-        exit_price = None if not self.closed else self.close_value / self.closed
-        pnl = None
-        return_pct = None
-        if time_ms is not None and exit_price is not None:
-            pnl = (
-                self.sign * (exit_price - entry_price) * self.closed - self.fees
-            )
-            return_pct = pnl / (entry_price * self.closed) * 100
-        return models.StrategyTrade(
-            direction="LONG" if self.sign > 0 else "SHORT",
-            entry_time_ms=self.entry_time_ms,
-            exit_time_ms=time_ms,
-            quantity=self.peak,
-            entry_price=entry_price,
-            exit_price=exit_price if time_ms is not None else None,
-            fees=self.fees,
-            pnl=pnl,
-            return_pct=return_pct,
+    try:
+        update = models.ScriptResult.model_validate(
+            {
+                **result.model_dump(),
+                **{field: summary[field] for field in SUMMARY_FIELDS},
+                "metrics": metrics,
+                "strategy": outcome["strategy"],
+            }
         )
-
-
-def round_trips(
-    fills: Sequence[models.SimulatedFill],
-) -> list[models.StrategyTrade]:
-    """Pairs verified fills into round trips.
-
-    A trade opens when the position leaves zero and closes when it returns
-    to zero; a reversal closes one trade and opens the opposite one with the
-    remaining quantity. Fees of a reversal fill are split pro rata.
-
-    Args:
-        fills: Chronological reconciled fills.
-
-    Returns:
-        Trades in opening order; the last one is open when the position is.
-    """
-    trades: list[models.StrategyTrade] = []
-    position = 0.0
-    current: _OpenTrade | None = None
-    for fill in fills:
-        change = fill.quantity if fill.side == "buy" else -fill.quantity
-        remaining = abs(change)
-        if current is not None and position * change < 0:
-            closing = min(abs(position), remaining)
-            current.reduce(closing, fill.price)
-            current.fees += fill.fee * closing / abs(change)
-            remaining -= closing
-            position += math.copysign(closing, change)
-            if math.isclose(position, 0.0, abs_tol=1e-12):
-                position = 0.0
-                trades.append(current.finish(fill.time_ms))
-                current = None
-        if remaining > 1e-12:
-            if current is None:
-                current = _OpenTrade(1 if change > 0 else -1, fill.time_ms)
-            current.add(remaining, fill.price)
-            current.fees += fill.fee * remaining / abs(change)
-            position += math.copysign(remaining, change)
-    if current is not None:
-        trades.append(current.finish(None))
-    return trades
+    except Exception as exc:  # noqa: BLE001 - Any contract break of the replay is the run's error.
+        raise errors.ValidationFailedError(
+            f"the strategy's replay does not fit the result contract: {exc}"[
+                :500
+            ]
+        ) from None
+    return update

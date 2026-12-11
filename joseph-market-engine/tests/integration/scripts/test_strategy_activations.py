@@ -558,6 +558,48 @@ def test_strategy_backtest_returns_orders_and_trades(
     assert len(body["trades"]) >= body["metrics"]["trade_count"]
     for order in body["orders"]:
         assert order["action"] in {"short", "close"}
+    report = body["strategy"]["report"]
+    assert report["all"]["total_trades"] == body["metrics"]["trade_count"]
+    assert len(body["strategy"]["fills"]) == len(body["fills"])
+    assert report["properties"]["props"]["initial_capital"] == 10000
+
+
+def test_strategy_properties_apply_to_python_strategies(
+    client: testclient.TestClient,
+) -> None:
+    """A run's strategy_properties replace a Python strategy's defaults."""
+    response = client.post(
+        "/v1/scripts/builtin:rsi-reversion-short/run",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 300,
+            "strategy_properties": {
+                "initial_capital": 5000,
+                "commission_type": "cash_per_order",
+                "commission_value": 1,
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    props = body["strategy"]["report"]["properties"]["props"]
+    assert props["initial_capital"] == 5000
+    assert props["commission_type"] == "cash_per_order"
+    assert body["metrics"]["initial_equity"] == 5000
+    refused = client.post(
+        "/v1/scripts/builtin:rsi-reversion-short/run",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 300,
+            "strategy_properties": {"calc_on_order_fills": True},
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    assert "Pine strategies only" in refused.text
 
 
 ETH = "binance:perp:ETHUSDT"

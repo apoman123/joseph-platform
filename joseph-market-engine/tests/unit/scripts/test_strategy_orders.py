@@ -1,0 +1,531 @@
+# Copyright 2026 apoman123
+# SPDX-License-Identifier: MIT
+
+"""Every order type of the Python SDK on the broker emulator."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from collections.abc import Mapping
+from typing import Any
+from typing import ClassVar
+from typing import TypeAlias
+
+import pytest
+
+import joseph_script
+from joseph.scripts import accounting
+from joseph.scripts import worker
+
+START = 1_767_225_600_000
+"""2026-01-01 00:00 UTC."""
+
+HOUR = 3_600_000
+"""One hour in milliseconds."""
+
+FLAT = (100.0, 101.0, 99.0, 100.0)
+"""A quiet bar."""
+
+
+def _bars(*ohlc: tuple[float, float, float, float]) -> list[dict[str, Any]]:
+    """Builds hourly bars.
+
+    Args:
+        *ohlc: Open, high, low and close of each bar.
+
+    Returns:
+        Bar dictionaries, oldest first.
+    """
+    return [
+        {
+            "time_ms": START + index * HOUR,
+            "open": o,
+            "high": h,
+            "low": low,
+            "close": c,
+            "volume": 10.0,
+        }
+        for index, (o, h, low, c) in enumerate(ohlc)
+    ]
+
+
+Script: TypeAlias = Callable[[Any], object]
+"""A strategy body: receives the context on each bar."""
+
+
+def _strategy(
+    body: Script, properties: Mapping[str, Any] | None = None
+) -> type:
+    """Builds a strategy class around a body.
+
+    Args:
+        body: Called with the context on every bar.
+        properties: Declared ``PROPERTIES``.
+
+    Returns:
+        The strategy class.
+    """
+
+    class Probe(joseph_script.Strategy):
+        """Runs the test body.
+
+        Attributes:
+            PROPERTIES: The declared properties.
+        """
+
+        ID = "probe"
+        PROPERTIES: ClassVar[dict[str, Any]] = dict(properties or {})
+
+        def on_bar(self, ctx: Any) -> None:
+            """Runs the body.
+
+            Args:
+                ctx: Script context.
+            """
+            body(ctx)
+
+    return Probe
+
+
+def _run(
+    body: Script,
+    bars: list[dict[str, Any]],
+    *,
+    properties: Mapping[str, Any] | None = None,
+    overrides: Mapping[str, Any] | None = None,
+    mintick: float = 0.01,
+) -> dict[str, Any]:
+    """Runs a strategy body in the worker and verifies it as the host does.
+
+    Args:
+        body: Strategy body.
+        bars: Chart bars.
+        properties: Declared ``PROPERTIES``.
+        overrides: The run's ``strategy_properties``.
+        mintick: Instrument tick size.
+
+    Returns:
+        The host's outcome: ``strategy`` and ``summary``.
+    """
+    settings = {
+        "strategy_properties": dict(overrides) if overrides else None,
+        "mintick": mintick,
+        "min_qty": 0.0,
+    }
+    bundle = {
+        "kind": "strategy",
+        "bars": bars,
+        "timeframe": "1h",
+        "inputs": {},
+        "strategy_settings": settings,
+    }
+    raw = worker.run_class(_strategy(body, properties), bundle)
+    assert raw["fills"] == [] and raw["metrics"] == {}
+    return accounting.verify(
+        raw["backtest"],
+        settings=settings,
+        bars=bars,
+        timeframe="1h",
+        symbol="test:spot:AAA",
+        inputs={},
+    )
+
+
+def _fills(outcome: Mapping[str, Any]) -> list[tuple[int, float, float]]:
+    """Lists the broker fills as bar, price and signed quantity.
+
+    Args:
+        outcome: Host outcome.
+
+    Returns:
+        One tuple per fill.
+    """
+    return [
+        (fill["bar"], fill["price"], fill["qty"])
+        for fill in outcome["strategy"]["fills"]
+    ]
+
+
+def _on(index: int, action: Script) -> Script:
+    """Returns a body that runs ``action`` on bar ``index`` only.
+
+    Args:
+        index: Bar index.
+        action: What to do there.
+
+    Returns:
+        The body.
+    """
+
+    def body(ctx: Any) -> None:
+        """Runs the action on its bar.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == index:
+            action(ctx)
+
+    return body
+
+
+def _limit_stop_entries(ctx: Any) -> None:
+    """Places the three entry types on the first bar.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        orders = ctx.strategy
+        orders.entry("Lim", "long", 1, limit=97.5)
+        orders.order("Stp", "long", 1, stop=105.0)
+        orders.order("SL", "long", 1, stop=104.0, limit=103.5)
+
+
+def _oca_group(kind: str) -> Script:
+    """Places two stop entries in one OCA group.
+
+    Args:
+        kind: OCA type.
+
+    Returns:
+        The body.
+    """
+
+    def body(ctx: Any) -> None:
+        """Places the group on the first bar.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == 0:
+            ctx.strategy.order(
+                "Up", "long", 2, stop=102, oca_name="g", oca_type=kind
+            )
+            ctx.strategy.order(
+                "Down", "short", 2, stop=98.5, oca_name="g", oca_type=kind
+            )
+
+    return body
+
+
+def _pyramid_then_close(ctx: Any) -> None:
+    """Enters three times, then closes the second entry.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index in {0, 1, 2}:
+        ctx.strategy.entry(f"E{ctx.bar_index}", "long", 1)
+    if ctx.bar_index == 4:
+        ctx.strategy.close("E1")
+
+
+def _cancel_then_close_all(ctx: Any) -> None:
+    """Enters, places limits, cancels them and closes everything.
+
+    Args:
+        ctx: Script context.
+    """
+    orders = ctx.strategy
+    if ctx.bar_index == 0:
+        orders.entry("L", "long", 1)
+        orders.order("A", "long", 1, limit=50)
+        orders.order("B", "long", 1, limit=50)
+        orders.cancel("A")
+        assert [o["id"] for o in orders.pending_orders] == ["L", "B"]
+    if ctx.bar_index == 1:
+        orders.cancel_all()
+        assert orders.pending_orders == []
+        orders.close_all(comment="flat")
+
+
+def _risk_rules(ctx: Any) -> None:
+    """Sets the rules, enters long, then tries to go short.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        ctx.strategy.risk.max_position_size(3)
+        ctx.strategy.risk.allow_entry_in("long")
+        ctx.strategy.entry("L", "long", 5)
+    if ctx.bar_index == 1:
+        ctx.strategy.entry("S", "short", 5)
+
+
+def test_market_entries_fill_at_the_next_open() -> None:
+    """A market entry placed on a close fills at the next bar's open."""
+    bars = _bars(FLAT, (102, 103, 101, 102), FLAT)
+    outcome = _run(_on(0, lambda ctx: ctx.strategy.entry("L", "long", 2)), bars)
+    assert _fills(outcome) == [(1, 102.0, 2.0)]
+    assert outcome["summary"]["position_size"] == 2.0
+
+
+def test_limit_stop_and_stop_limit_entries() -> None:
+    """Limits fill at their price, stops at theirs, stop-limits after both."""
+    bars = _bars(
+        FLAT,
+        (100, 101, 97, 98),
+        (98, 106, 98, 105),
+        (105, 105.5, 103, 104),
+        FLAT,
+    )
+
+    outcome = _run(_limit_stop_entries, bars, properties={"pyramiding": 3})
+    by_id = {
+        fill["id"]: (fill["bar"], fill["price"])
+        for fill in outcome["strategy"]["fills"]
+    }
+    assert by_id["Lim"] == (1, 97.5)
+    assert by_id["Stp"] == (2, 105.0)
+    assert by_id["SL"] == (3, 103.5)
+
+
+def test_exit_brackets_with_ticks_and_a_trailing_stop() -> None:
+    """Profit and loss in ticks close at their levels; a trail follows."""
+    bars = _bars(FLAT, (100, 101, 99, 100), (100, 106, 99.5, 105), FLAT)
+    target = _run(
+        _on(
+            0,
+            lambda ctx: (
+                ctx.strategy.entry("L", "long", 1),
+                ctx.strategy.exit("X", "L", profit=5, loss=5),
+            ),
+        ),
+        bars,
+        mintick=1.0,
+    )
+    assert _fills(target)[-1] == (2, 105.0, -1.0)
+    assert target["strategy"]["fills"][-1]["leg"] == "target"
+    falling = _bars(FLAT, (100, 104, 99, 103), (103, 103, 96, 97), FLAT)
+    trail = _run(
+        _on(
+            0,
+            lambda ctx: (
+                ctx.strategy.entry("L", "long", 1),
+                ctx.strategy.exit("T", "L", trail_points=2, trail_offset=1),
+            ),
+        ),
+        falling,
+        mintick=1.0,
+    )
+    exit_fill = trail["strategy"]["fills"][-1]
+    assert exit_fill["leg"] == "trail"
+    assert exit_fill["price"] == 103.0
+
+
+def test_oca_groups_cancel_and_reduce() -> None:
+    """A filled order cancels or shrinks the rest of its group."""
+    bars = _bars(FLAT, (100, 103, 99, 102), (102, 104, 98, 99), FLAT)
+
+    cancelled = _run(_oca_group("cancel"), bars)
+    assert [fill["id"] for fill in cancelled["strategy"]["fills"]] == ["Up"]
+    reduced = _run(_oca_group("reduce"), bars)
+    assert [fill["id"] for fill in reduced["strategy"]["fills"]] == ["Up"]
+    assert reduced["strategy"]["pending"] == []
+
+
+def test_pyramiding_and_named_entries_close_fifo() -> None:
+    """Pyramiding caps same-way entries; close names an entry, FIFO."""
+    bars = _bars(FLAT, FLAT, FLAT, FLAT, FLAT, FLAT)
+
+    outcome = _run(_pyramid_then_close, bars, properties={"pyramiding": 2})
+    trades = outcome["strategy"]["report"]["trades"]
+    assert [trade["entry_id"] for trade in trades] == ["E0", "E1"]
+    closed = [trade for trade in trades if not trade["open"]]
+    assert [trade["entry_id"] for trade in closed] == ["E0"]
+
+
+def test_close_all_cancel_and_cancel_all() -> None:
+    """close_all flattens; cancel and cancel_all withdraw waiting orders."""
+    bars = _bars(FLAT, FLAT, FLAT, FLAT)
+
+    outcome = _run(_cancel_then_close_all, bars)
+    assert [fill["comment"] for fill in outcome["strategy"]["fills"]] == [
+        "L",
+        "flat",
+    ]
+    assert outcome["summary"]["position_size"] == 0
+
+
+def test_order_size_types_commission_and_slippage() -> None:
+    """Default sizes come from the properties; costs follow their type."""
+    bars = _bars(FLAT, (100, 101, 99, 100), FLAT)
+    entry = _on(0, lambda ctx: ctx.strategy.entry("L", "long"))
+    percent = _run(
+        entry,
+        bars,
+        properties={
+            "initial_capital": 1000,
+            "default_qty_type": "percent_of_equity",
+            "default_qty_value": 50,
+        },
+    )
+    assert percent["strategy"]["fills"][0]["qty"] == pytest.approx(5.0)
+    cash = _run(
+        entry,
+        bars,
+        properties={
+            "default_qty_type": "cash",
+            "default_qty_value": 300,
+            "commission_type": "cash_per_order",
+            "commission_value": 2,
+            "slippage": 3,
+        },
+    )
+    fill = cash["strategy"]["fills"][0]
+    assert fill["price"] == pytest.approx(100.03)
+    assert fill["qty"] == pytest.approx(300 / 100)
+    assert fill["commission"] == 2.0
+
+
+def test_margin_calls_liquidate_a_leveraged_position() -> None:
+    """With 20% margin a deep fall triggers a margin call."""
+    bars = _bars(FLAT, FLAT, (100, 100, 40, 45), FLAT)
+    outcome = _run(
+        _on(0, lambda ctx: ctx.strategy.entry("L", "long", 400)),
+        bars,
+        properties={"initial_capital": 10000, "margin_long": 20},
+    )
+    ids = [fill["id"] for fill in outcome["strategy"]["fills"]]
+    assert "Margin call" in ids
+    assert outcome["strategy"]["report"]["margin_calls"] >= 1
+
+
+def test_risk_rules_trim_and_redirect_entries() -> None:
+    """max_position_size trims; allow_entry_in turns shorts into closes."""
+    bars = _bars(FLAT, FLAT, FLAT, FLAT)
+
+    outcome = _run(_risk_rules, bars)
+    assert _fills(outcome)[0] == (1, 100.0, 3.0)
+    assert outcome["summary"]["position_size"] == 0
+
+
+def test_close_fills_and_the_fill_limits_assumption() -> None:
+    """process_orders_on_close fills at the close; limits need extra ticks."""
+    bars = _bars(FLAT, (100, 101, 98, 99), (99, 100, 97.99, 99), FLAT)
+    on_close = _run(
+        _on(0, lambda ctx: ctx.strategy.entry("L", "long", 1)),
+        bars,
+        properties={"process_orders_on_close": True},
+    )
+    assert _fills(on_close) == [(0, 100.0, 1.0)]
+    limit = _on(0, lambda ctx: ctx.strategy.entry("L", "long", 1, limit=98))
+    assumed = _run(
+        limit,
+        bars,
+        properties={"backtest_fill_limits_assumption": 2},
+        mintick=0.01,
+    )
+    assert _fills(assumed) == []
+    plain = _run(limit, bars)
+    assert _fills(plain) == [(1, 98.0, 1.0)]
+
+
+def test_run_properties_override_the_declared_ones() -> None:
+    """A run's strategy_properties replace the class's PROPERTIES."""
+    bars = _bars(FLAT, FLAT, FLAT)
+    entry = _on(0, lambda ctx: ctx.strategy.entry("L", "long"))
+    declared = {"default_qty_type": "fixed", "default_qty_value": 2}
+    outcome = _run(
+        entry, bars, properties=declared, overrides={"default_qty_value": 7}
+    )
+    assert _fills(outcome) == [(1, 100.0, 7.0)]
+    props = outcome["strategy"]["report"]["properties"]["props"]
+    assert props["qty_value"] == 7
+
+
+def test_pine_only_properties_and_bad_orders_are_refused() -> None:
+    """calc_on_order_fills is Pine-only; malformed orders raise."""
+    bars = _bars(FLAT, FLAT)
+    with pytest.raises(ValueError, match="Pine strategies only"):
+        _run(lambda ctx: None, bars, properties={"calc_on_order_fills": True})
+    for bad in (
+        lambda ctx: ctx.strategy.entry("L", "up"),
+        lambda ctx: ctx.strategy.entry("L", "long", math.nan),
+        lambda ctx: ctx.strategy.entry("", "long"),
+        lambda ctx: ctx.strategy.exit("X", qty_percent=150, profit=1),
+        lambda ctx: ctx.strategy.entry("L", "long", oca_type="all"),
+    ):
+        with pytest.raises(ValueError):
+            _run(_on(0, bad), bars)
+
+
+def test_readers_follow_the_broker() -> None:
+    """Position, equity, trades and properties read the live broker."""
+    bars = _bars(
+        FLAT, (100, 101, 99, 100), (110, 111, 109, 110), (110, 111, 109, 110)
+    )
+    seen: dict[int, tuple[float, float | None, float, int]] = {}
+
+    def body(ctx: Any) -> None:
+        """Records the readers and trades once.
+
+        Args:
+            ctx: Script context.
+        """
+        orders = ctx.strategy
+        seen[ctx.bar_index] = (
+            orders.position_size,
+            orders.position_avg_price,
+            orders.equity,
+            len(orders.open_trades),
+        )
+        if ctx.bar_index == 0:
+            orders.entry("L", "long", 2)
+        if ctx.bar_index == 2:
+            assert orders.open_profit == pytest.approx(20.0)
+            assert orders.initial_capital == 10000
+            assert orders.default_qty(50) == 1
+            assert orders.properties["initial_capital"] == 10000
+            orders.close("L")
+
+    outcome = _run(body, bars)
+    assert seen[0] == (0.0, None, 10000.0, 0)
+    assert seen[2] == (2.0, 100.0, 10020.0, 1)
+    assert outcome["summary"]["trades"][0]["pnl"] == pytest.approx(20.0)
+
+
+def test_original_calls_keep_their_meaning() -> None:
+    """entry/close: last call wins, levels follow the opening entry."""
+    bars = _bars(FLAT, (100, 101, 99, 100), (101, 102, 100, 101), FLAT, FLAT)
+    levels: dict[int, tuple[float | None, float | None, float]] = {}
+
+    def body(ctx: Any) -> None:
+        """Places and replaces original calls.
+
+        Args:
+            ctx: Script context.
+        """
+        levels[ctx.bar_index] = (
+            ctx.position_stop,
+            ctx.position_target,
+            ctx.cash,
+        )
+        if ctx.bar_index == 0:
+            ctx.entry("short", 1)
+            ctx.entry("long", 2, stop=95, target=110, comment="go")
+        if ctx.bar_index == 2:
+            ctx.close("done")
+            assert ctx.equity == pytest.approx(10002.0)
+
+    outcome = _run(body, bars)
+    assert _fills(outcome) == [(1, 100.0, 2.0), (3, 100.0, -2.0)]
+    assert levels[1][:2] == (95.0, 110.0)
+    assert levels[1][2] == pytest.approx(10000.0 - 2 * 100.0)
+    assert levels[3][:2] == (None, None)
+    assert [fill["effect"] for fill in outcome["summary"]["fills"]] == [
+        "entry",
+        "exit",
+    ]
+
+
+def test_only_strategies_get_the_order_api() -> None:
+    """Indicators have no ctx.strategy."""
+    context = worker.Context({"kind": "indicator", "bars": []})
+    with pytest.raises(ValueError, match="only strategy"):
+        _ = context.strategy
+    assert context.position_size == 0.0
+    assert context.fills == []

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Versioned script jobs, resource limits and job outputs.
 
+use joseph_script_sdk::backtest::RunSettings;
 use joseph_script_sdk::wire::{Bar, RunResult, Simulation};
 use joseph_script_sdk::{ABI_VERSION, Role, SDK_VERSION};
 use serde::{Deserialize, Serialize};
@@ -73,9 +74,13 @@ pub struct Job {
     /// Filters: the instrument's market snapshot.
     #[serde(default)]
     pub snapshot: Map<String, Value>,
-    /// Strategies: simulated account settings.
+    /// Strategies: the original simulated account settings, used when
+    /// `strategy_settings` is absent.
     #[serde(default)]
     pub simulation: Simulation,
+    /// Strategies: the broker settings the host resolved for the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy_settings: Option<RunSettings>,
 }
 
 /// Returns the current job format, the default of [`Job::format`].
@@ -107,6 +112,7 @@ impl Job {
             timeframe: String::new(),
             snapshot: Map::new(),
             simulation: Simulation::default(),
+            strategy_settings: None,
         }
     }
 

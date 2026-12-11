@@ -1,0 +1,20 @@
+[project]
+name = "joseph-backtest"
+version = "0.1.0"
+description = "Python bindings of Joseph's TradingView-style broker emulator."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+# Builds `joseph_backtest`, a stable-ABI (abi3, Python 3.12+) extension;
+# joseph_backtest.pyi next to this file ships as its type stub.
+module-name = "joseph_backtest"
+features = ["extension-module"]
