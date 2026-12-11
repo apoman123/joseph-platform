@@ -68,8 +68,12 @@ def build_router(
         return service.submit_scan(principal, None, body)
 
     @router.get("/v1/script-scans/{job_id}")
-    def progress(job_id: str, principal: owner) -> models.ScanJob:
+    async def progress(job_id: str, principal: owner) -> models.ScanJob:
         """Reads an owned scan's progress, matches and per-symbol errors.
+
+        It runs on the event loop with the scan task that writes the job:
+        an in-memory SQLite database is one shared connection, and a read
+        on a worker thread could roll back the task's write in flight.
 
         Args:
             job_id: Opaque owned scan identifier.
