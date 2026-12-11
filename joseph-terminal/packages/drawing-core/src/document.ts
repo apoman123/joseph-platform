@@ -24,10 +24,14 @@ import {
   type Timeframe,
 } from '@joseph/contracts';
 import type {Point} from './geometry';
+import {shownOnTimeframe} from './intervals';
 import type {PixelTransform} from './surface';
 
-/** Current drawing document schema version. */
-export const DRAWING_SCHEMA_VERSION = 1;
+/**
+ * Current drawing document schema version: 2 adds interval visibility
+ * (`intervals`); `migrations.ts` upgrades schema 1.
+ */
+export const DRAWING_SCHEMA_VERSION = 2;
 
 /** Inputs for a new drawing. */
 export interface NewDrawingInput {
@@ -69,6 +73,7 @@ export function createDrawing(input: NewDrawingInput): DrawingDocument {
     tool_version: input.toolVersion,
     instrument_id: input.instrumentId,
     timeframe: input.timeframe,
+    intervals: null,
     anchors: input.anchors.map(anchor => ({...anchor})),
     style: {...input.style},
     text: input.text ?? null,
@@ -161,13 +166,17 @@ export function anchorPoints(
  * @param doc Drawing to check.
  * @param timeframe Active chart timeframe.
  * @return True when the drawing is scoped to all timeframes or to this one
- *     (its `visible` flag is not considered).
+ *     and its interval visibility (`intervals`) shows the timeframe (its
+ *     `visible` flag is not considered).
  */
 export function appliesToTimeframe(
   doc: DrawingDocument,
   timeframe: Timeframe
 ): boolean {
-  return doc.timeframe == null || doc.timeframe === timeframe;
+  return (
+    (doc.timeframe == null || doc.timeframe === timeframe) &&
+    shownOnTimeframe(doc.intervals, timeframe)
+  );
 }
 
 /**

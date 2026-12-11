@@ -26,6 +26,7 @@ use crate::anchor::Anchor;
 use crate::drawing::{Drawing, MAX_TEXT_CHARS, Object, ObjectId, read_drawing};
 use crate::geom::{Point, Rect};
 use crate::geometry::{self, Context, Hit, Tolerance};
+use crate::intervals::Intervals;
 use crate::json::{RawObject, join_array, raw_array};
 use crate::style::{Settings, Style};
 use crate::tool::Tool;
@@ -111,8 +112,16 @@ pub enum Command {
         /// The objects.
         ids: Vec<ObjectId>,
     },
-    /// Copies the style (and, between drawings of the same tool, the
-    /// settings) of one drawing onto others; text is not copied.
+    /// Sets the intervals drawings show on (`None` = every interval);
+    /// refused on locked drawings, like a style change.
+    SetIntervals {
+        /// The drawings.
+        ids: Vec<ObjectId>,
+        /// The new intervals.
+        intervals: Option<Intervals>,
+    },
+    /// Copies the style, the intervals and (between drawings of the same
+    /// tool) the settings of one drawing onto others; text is not copied.
     CopyStyle {
         /// The drawing whose look is copied.
         from: ObjectId,
@@ -150,6 +159,9 @@ pub enum CommandError {
     /// The style is outside the contract limits.
     #[error("the style is outside the contract limits")]
     InvalidStyle,
+    /// The intervals are outside the contract limits.
+    #[error("the intervals are outside the contract limits")]
+    InvalidIntervals,
     /// The text is longer than the contract allows.
     #[error("the text is longer than {MAX_TEXT_CHARS} characters")]
     TextTooLong,
@@ -222,6 +234,9 @@ pub struct Document {
     next_id: u64,
     /// Object ids as loaded, to tell whether the order changed.
     loaded: Vec<ObjectId>,
+    /// The chart timeframe shown, if set: drawings not shown on it are not
+    /// hit or box-selected.
+    timeframe: Option<String>,
 }
 
 impl PartialEq for Document {
@@ -247,6 +262,7 @@ impl Document {
             id_prefix: id_prefix.to_owned(),
             next_id: 1,
             loaded: Vec::new(),
+            timeframe: None,
         }
     }
 
@@ -366,6 +382,39 @@ impl Document {
         self.get(id).and_then(Object::as_drawing)
     }
 
+    /// Sets the chart timeframe the document is shown on (such as `15m`),
+    /// or `None` for none in particular. While set, drawings that do not
+    /// show on it ([`Drawing::shown_on`]) are skipped by [`Document::hit`],
+    /// [`Document::select_in_rect`] and [`Document::shown_paint_order`], and
+    /// they leave the selection.
+    pub fn set_timeframe(&mut self, timeframe: Option<&str>) {
+        self.timeframe = timeframe.map(str::to_owned);
+        self.prune_selection();
+    }
+
+    /// Returns the chart timeframe set by [`Document::set_timeframe`].
+    pub fn timeframe(&self) -> Option<&str> {
+        self.timeframe.as_deref()
+    }
+
+    /// Returns whether `object` shows on the current timeframe (always,
+    /// when none is set, and for opaque payloads).
+    fn shown(&self, object: &Object) -> bool {
+        match (object, &self.timeframe) {
+            (Object::Drawing(d), Some(timeframe)) => d.shown_on(timeframe),
+            _ => true,
+        }
+    }
+
+    /// Returns the objects to paint on the current timeframe, in paint
+    /// order: hidden drawings (`visible` false) are included for the
+    /// renderer to skip, drawings off the timeframe are not.
+    pub fn shown_paint_order(&self) -> Vec<&Object> {
+        let mut order = self.paint_order();
+        order.retain(|object| self.shown(object));
+        order
+    }
+
     /// Returns the objects in paint order: by z index, then stored order.
     pub fn paint_order(&self) -> Vec<&Object> {
         let mut order: Vec<&Object> = self.objects.iter().collect();
@@ -383,17 +432,19 @@ impl Document {
         self.selection.iter().cloned().collect()
     }
 
-    /// Replaces the selection with the existing ids among `ids`.
+    /// Replaces the selection with the ids among `ids` of objects that
+    /// exist and show on the current timeframe.
     pub fn select(&mut self, ids: impl IntoIterator<Item = ObjectId>) {
         self.selection = ids
             .into_iter()
-            .filter(|id| self.get(id).is_some())
+            .filter(|id| self.get(id).is_some_and(|o| self.shown(o)))
             .collect();
     }
 
-    /// Adds `id` to the selection, or removes it when selected.
+    /// Adds `id` to the selection (when it exists and shows on the current
+    /// timeframe), or removes it when selected.
     pub fn toggle_selected(&mut self, id: &ObjectId) {
-        if !self.selection.remove(id) && self.get(id).is_some() {
+        if !self.selection.remove(id) && self.get(id).is_some_and(|o| self.shown(o)) {
             self.selection.insert(id.clone());
         }
     }
@@ -407,6 +458,7 @@ impl Document {
         for object in &self.objects {
             if let Object::Drawing(d) = object {
                 let inside = d.visible
+                    && self.shown(object)
                     && view
                         .points(&d.anchors)
                         .is_some_and(|pts| pts.iter().all(|p| area.contains(*p)));
@@ -426,10 +478,14 @@ impl Document {
         tolerance: Tolerance,
         context: impl Fn(&Drawing) -> Context<'a>,
     ) -> Option<(ObjectId, Hit)> {
-        self.paint_order().into_iter().rev().find_map(|object| {
-            let d = object.as_drawing()?;
-            geometry::hit_test(d, view, &context(d), p, tolerance).map(|hit| (d.id.clone(), hit))
-        })
+        self.shown_paint_order()
+            .into_iter()
+            .rev()
+            .find_map(|object| {
+                let d = object.as_drawing()?;
+                geometry::hit_test(d, view, &context(d), p, tolerance)
+                    .map(|hit| (d.id.clone(), hit))
+            })
     }
 
     /// Returns whether there is something to undo.
@@ -589,6 +645,15 @@ impl Document {
                     Ok(())
                 })?
             }
+            Command::SetIntervals { ids, intervals } => {
+                if intervals.as_ref().is_some_and(|i| !i.is_valid()) {
+                    return Err(CommandError::InvalidIntervals);
+                }
+                self.edit_each(&ids, false, now_ms, |d| {
+                    d.intervals = intervals;
+                    Ok(())
+                })?
+            }
             Command::SetLocked { ids, locked } => self.edit_each(&ids, true, now_ms, |d| {
                 d.locked = locked;
                 Ok(())
@@ -605,6 +670,7 @@ impl Document {
                 };
                 self.edit_each(&to, false, now_ms, |d| {
                     d.style = source.style.clone();
+                    d.intervals = source.intervals;
                     if d.tool == source.tool {
                         d.settings = source.settings.clone();
                     }
@@ -690,9 +756,15 @@ impl Document {
         }
     }
 
-    /// Drops selected ids that no longer exist.
+    /// Drops selected ids that no longer exist or do not show on the
+    /// current timeframe.
     fn prune_selection(&mut self) {
-        let existing: BTreeSet<&ObjectId> = self.objects.iter().map(Object::id).collect();
+        let existing: BTreeSet<&ObjectId> = self
+            .objects
+            .iter()
+            .filter(|object| self.shown(object))
+            .map(Object::id)
+            .collect();
         self.selection.retain(|id| existing.contains(id));
     }
 
@@ -1069,6 +1141,139 @@ mod tests {
             undone += 1;
         }
         assert_eq!(undone, 2);
+    }
+
+    /// Intervals are set by an undoable command, refused while locked,
+    /// copied with the style, and drawings off the current timeframe are
+    /// not hit, box-selected or kept selected.
+    #[test]
+    fn intervals_filter_hits_and_selection() {
+        use crate::geom::Rect;
+        use crate::transform::{PriceAxis, PriceScaleMode, TimeAxis};
+        let mut doc = Document::new(INSTRUMENT, "d-");
+        let a = line(&mut doc, 1);
+        let b = line(&mut doc, 2);
+        let only_hourly = Intervals::only("1h");
+        assert_eq!(
+            doc.execute(
+                Command::SetIntervals {
+                    ids: vec![a.clone()],
+                    intervals: Some(Intervals {
+                        days: crate::intervals::IntervalRange {
+                            enabled: true,
+                            from: 0,
+                            to: 1,
+                        },
+                        ..Intervals::all()
+                    }),
+                },
+                3,
+                None,
+            ),
+            Err(CommandError::InvalidIntervals)
+        );
+        doc.execute(
+            Command::SetIntervals {
+                ids: vec![a.clone()],
+                intervals: only_hourly,
+            },
+            3,
+            None,
+        )
+        .unwrap();
+        assert_eq!(doc.drawing(&a).unwrap().intervals, only_hourly);
+        assert_eq!(doc.drawing(&a).unwrap().updated_at_ms, 3);
+
+        let time = TimeAxis::linear(0, 1_000, 0.0, 10.0).unwrap();
+        let price = PriceAxis::new(0.0, 100.0, 500.0, PriceScaleMode::Linear).unwrap();
+        let view = Viewport::new(time, price, 1000.0).unwrap();
+        let on_line = view.point(&at(1_500, 15)).unwrap();
+        let everything = Rect {
+            left: 0.0,
+            top: 0.0,
+            right: 1000.0,
+            bottom: 500.0,
+        };
+        let hit = |doc: &Document| {
+            let context = |_: &Drawing| Context {
+                study: None,
+                tick: None,
+            };
+            doc.hit(&view, on_line, Tolerance::default(), context)
+                .map(|(id, _)| id)
+        };
+        // No timeframe set: everything is hit and selected; `b` is on top.
+        assert_eq!(hit(&doc), Some(b.clone()));
+        doc.select([a.clone(), b.clone()]);
+        assert_eq!(doc.selection().len(), 2);
+
+        // On 1h both show; on 1d only `b` does and `a` leaves the selection.
+        doc.set_timeframe(Some("1h"));
+        assert_eq!(doc.selection().len(), 2);
+        doc.set_timeframe(Some("1d"));
+        assert_eq!(doc.timeframe(), Some("1d"));
+        assert_eq!(doc.selected_ids(), vec![b.clone()]);
+        assert_eq!(doc.shown_paint_order().len(), 1);
+        assert_eq!(doc.paint_order().len(), 2);
+        doc.execute(
+            Command::SetVisible {
+                ids: vec![b.clone()],
+                visible: false,
+            },
+            4,
+            None,
+        )
+        .unwrap();
+        assert_eq!(hit(&doc), None);
+        doc.select_in_rect(&view, everything, false);
+        assert!(doc.selection().is_empty());
+        doc.select([a.clone()]);
+        doc.toggle_selected(&a);
+        assert!(doc.selection().is_empty());
+        doc.undo();
+        doc.select_in_rect(&view, everything, false);
+        assert_eq!(doc.selected_ids(), vec![b.clone()]);
+
+        // Copying the style copies the intervals; undo restores them.
+        doc.set_timeframe(None);
+        doc.execute(
+            Command::CopyStyle {
+                from: a.clone(),
+                to: vec![b.clone()],
+            },
+            5,
+            None,
+        )
+        .unwrap();
+        assert_eq!(doc.drawing(&b).unwrap().intervals, only_hourly);
+        doc.undo();
+        assert_eq!(doc.drawing(&b).unwrap().intervals, None);
+
+        // Locked drawings refuse it; undo clears it.
+        doc.execute(
+            Command::SetLocked {
+                ids: vec![a.clone()],
+                locked: true,
+            },
+            6,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            doc.execute(
+                Command::SetIntervals {
+                    ids: vec![a.clone()],
+                    intervals: None,
+                },
+                7,
+                None,
+            ),
+            Err(CommandError::Locked(a.clone()))
+        );
+        doc.undo();
+        doc.undo();
+        doc.undo();
+        assert_eq!(doc.drawing(&a).unwrap().intervals, None);
     }
 
     /// The collection round-trips byte for byte while unchanged.

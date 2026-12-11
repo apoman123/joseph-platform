@@ -181,7 +181,25 @@ fn first_party_workspace_v1() {
     let mut file = load(FIRST_PARTY);
     let report = file.report();
     assert_eq!(report.workspace_schema_version, Some(1));
-    assert_eq!(report.upgraded, 1);
+    // Every drawing of an older schema is upgraded to schema 2 in memory;
+    // one of them is the schema-0 legacy drawing.
+    let drawings: Vec<_> = document(&file)
+        .objects()
+        .iter()
+        .filter_map(Object::as_drawing)
+        .collect();
+    assert_eq!(
+        report.upgraded,
+        drawings.iter().filter(|d| d.was_upgraded()).count()
+    );
+    assert!(report.upgraded > 1);
+    assert_eq!(
+        drawings
+            .iter()
+            .filter(|d| d.source_schema_version() == Some(0))
+            .count(),
+        1
+    );
     let status = |id: &str| document(&file).get(&ObjectId::from(id)).unwrap().compat();
     assert_eq!(status("fp-trendline"), Compat::Native);
     assert_eq!(status("fp-gann-box"), Compat::NoEquivalent);
@@ -236,7 +254,14 @@ fn first_party_tools_map_to_rust_tools() {
         match (object, row.tool()) {
             (Object::Drawing(d), Some(tool)) => {
                 assert_eq!(d.tool, tool);
-                assert_eq!(Some(tool_id), tool.stored_tool_id());
+                // Variant ids (the Schiff pitchforks, the info line) are
+                // aliases of their tool; every other id is its own.
+                assert_eq!(
+                    Some(tool_id) == tool.stored_tool_id(),
+                    row.compat() == Compat::Native,
+                    "{tool_id}"
+                );
+                assert_eq!(d.compat(), row.compat(), "{tool_id}");
             }
             (Object::Opaque(o), None) => assert_eq!(o.status, Compat::NoEquivalent),
             (object, tool) => panic!("{tool_id}: {:?} vs {tool:?}", object.compat()),
@@ -269,9 +294,10 @@ fn new_drawings_use_terminal_tool_ids() {
         .unwrap();
     assert_eq!(created.as_str(), "rust-1");
     let written = doc.get(&created).unwrap().to_raw().get().to_owned();
-    assert!(written.starts_with(
-        r#"{"schema_version":1,"drawing_id":"rust-1","tool_id":"reference.date-range""#
-    ));
+    let stored = Tool::DateRange.stored_tool_id().unwrap();
+    assert!(written.starts_with(&format!(
+        r#"{{"schema_version":2,"drawing_id":"rust-1","tool_id":"{stored}""#
+    )));
     let again = load(&file.export());
     assert_eq!(
         document(&again).get(&created).unwrap().compat(),

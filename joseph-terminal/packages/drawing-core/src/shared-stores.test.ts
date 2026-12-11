@@ -29,7 +29,7 @@ function doc(
   extra: Partial<DrawingDocument> = {}
 ): DrawingDocument {
   return {
-    schema_version: 1,
+    schema_version: 2,
     drawing_id: id,
     tool_id: 'trendline',
     tool_version: 1,

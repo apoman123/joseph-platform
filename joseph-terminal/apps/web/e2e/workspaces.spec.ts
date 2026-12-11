@@ -224,9 +224,11 @@ test.describe('workspaces', () => {
     await dragOnChart(page, [0.3, 0.4], [0.6, 0.5]);
     await expect.poll(() => savedTools(page)).toEqual(['reference.trend-line']);
     await page.getByRole('button', {name: 'New workspace'}).click();
-    await expect(
-      page.getByRole('button', {name: 'Hide all drawings'})
-    ).toBeEnabled();
+    // The new workspace's chart lists the drawing in the remove menu.
+    await page.getByTestId('remove-drawings').click();
+    await expect(page.getByTestId('remove-all-drawings')).toHaveText(
+      'Remove 1 drawing'
+    );
   });
 });
 

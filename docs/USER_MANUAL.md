@@ -19,7 +19,7 @@ DEMO instruments: `mock:perp:BTCUSD`, `ETHUSD`, `SOLUSD`; `mock:stock:ACME` (NYS
 |---|---|
 | Workspace row | One tab per workspace, *+* for a new one (see [Workspaces](#workspaces)) |
 | Top bar | Instrument, timeframes, style, scale, *Indicators*, *Layout*, compare, templates, replay, screenshot, data badge, order mode, theme, ⌘K |
-| Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, lock all, hide all |
+| Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, stay in drawing mode, lock all, hide all, remove drawings |
 | Centre | 1, 2, 4 or 8 charts |
 | Side panel | Market, Watchlist, Screener, Strategy, Objects, Order ticket |
 | Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Strategy Report, Audit, Risk controls, Accounts, Data health |
@@ -179,13 +179,13 @@ Open with the gear in the top bar, *Settings…* in the chart's right-click menu
 
 | Group | Tools |
 |---|---|
-| Lines | Trendline, ray, extended line, horizontal line and ray, vertical line, parallel channel, Andrews pitchfork |
+| Lines | Trendline, info line, ray, extended line, horizontal line and ray, vertical line, cross line, parallel channel, flat top/bottom, Andrews, Schiff and modified Schiff pitchforks |
 | Shapes | Rectangle, zone box, polyline, ellipse, circle, triangle, rotated rectangle, arc, curve |
 | Fibonacci, Gann | Fib retracement, extension, time zones, circles; Gann fan, Gann box |
-| Patterns | XABCD, ABCD, head and shoulders, Elliott impulse and correction, triangle pattern |
+| Patterns | XABCD, ABCD, head and shoulders, Elliott impulse, correction and triangle, triangle pattern |
 | Positions, Measure | Long and short position (never places orders); price, date and date-and-price ranges |
-| Engine studies | Anchored VWAP, regression channel |
-| Annotations | Text note, arrow, brush |
+| Engine studies | Anchored VWAP, regression channel; fixed-range and anchored volume profile |
+| Annotations | Text note, callout, price label, arrow marks up and down, arrow, brush, highlighter |
 
 - Click each point in order (drag for the brush); a polyline ends with a double-click or Esc. The **Objects** tab lists drawings and pattern ratios.
 - A tool's shortcut arms the tool the toolbar shows, and its button lights up.
@@ -194,9 +194,14 @@ Open with the gear in the top bar, *Settings…* in the chart's right-click menu
   - *Measure* (Alt ⇧ M): drag, or click twice, to see the change, its percent and ticks, the bars and time between the points and the volume traded. The next click clears it and returns to the pointer. Measures are never saved.
   - **Shift+drag** on an empty spot measures the same way with the pointer. Shift on a drawing still keeps its angle while you move it.
   - *Zoom in* (Alt ⇧ Z): drag a time range of two bars or more to show it, then the pointer returns.
-- The **style bar** sets colour, width, line style, fill, extend, text, inputs, z-order, lock, hide and delete. *Magnet* snaps to OHLC (hold Ctrl to invert).
-- Drawings are saved per instrument by time and price, in this browser, and every workspace that charts the instrument shows them; drawings of a removed tool are kept as unsupported. Every chart of an instrument shows the same drawings live, also in pop-out windows and other tabs, and an edit made on one chart never overwrites another's.
-- **Engine studies** are computed by the engine, never the browser. *Anchored VWAP*: click one bar; *Band 1–3* add 0.5σ–3σ bands. *Regression channel*: click the first and last bar; *Deviations* 1σ–3σ, *Pearson's R*. They run the built-in *VWAP* and *Linear Regression Channel* scripts from the anchor bar, update on anchor moves and bar closes, follow replay and accept anchors up to 5,000 bars back; a farther anchor shows a notice instead of values drawn from the wrong bar.
+- The **style bar** sets colour, width, line style, a second colour (fill, zones, down volume), *Extend*, *Stats* (change, %, bars, time, angle), *Price labels*, text, inputs, z-order, lock, hide and delete. Horizontal lines and rays have a price field (↑/↓ step a tick). *Magnet* snaps to OHLC (hold Alt to invert).
+- **Several drawings:** Ctrl/⌘+click adds or removes a drawing; Ctrl/⌘+drag from an empty spot boxes drawings in (also Ctrl/⌘+click in the *Objects* list). Drag one of them to move them all; the bar then shows their count, one colour for all, lock and delete. Each of these is one undo step.
+- **Drawing settings** (the gear) has tabs instead of raw JSON: *Style* (levels of Fibonacci and pitchfork tools: on/off, value, colour, remove, add, reset), *Text* (text, colour, size, bold, italic, left/middle/right and above/on/below), *Position* (entry, take profit and stop loss with ↑/↓ steps, account size, risk as a % or an amount, lot size, *Always show stats*), *Coordinates* (price and time per point as the tool has them, in the chart's time zone; a typed time moves to its bar's open) and *Visibility*. Reference tools keep an *Advanced settings* button for tables, images and every other property.
+- **Visibility on intervals:** the eye in the style bar opens the *Visibility* tab: seconds to months, each on or off with a from–to range, and the quick picks *Only 4h*, *4h and above* and *All* (for the chart's timeframe). On other intervals the drawing is not drawn, hit or selected, the *Objects* list dims it, and the eye stays lit while it is restricted.
+- **Defaults and templates:** the star makes the drawing's look the default for new drawings of its tool. The template button saves the look under a name (*Keep text* when the drawing has text), applies or deletes a template, *Apply default*, *Reset to default* (the tool's standard look), *Forget default for new drawings*, and exports or imports every template and default as a JSON file. They are kept in this browser.
+- **Modes and bulk actions:** the pencil keeps a tool armed after each drawing. *Lock all* and *Hide all* are modes: turning them off restores each drawing's own lock and visibility. The trash button and the chart's right-click menu *Remove drawings* (locked drawings stay; one undo step brings them back).
+- Drawings are saved per instrument by time and price, in this browser, and every workspace that charts the instrument shows them; drawings of a removed tool are kept as unsupported. Drawings saved by older versions are upgraded when read; ones saved by a newer version are kept unchanged. Every chart of an instrument shows the same drawings live, also in pop-out windows and other tabs, and an edit made on one chart never overwrites another's.
+- **Engine studies** are computed by the engine, never the browser. *Anchored VWAP*: click one bar; *Band 1–3* add 0.5σ–3σ bands. *Regression channel*: click the first and last bar; *Deviations* 1σ–3σ, *Pearson's R*. They run the built-in *VWAP* and *Linear Regression Channel* scripts from the anchor bar, update on anchor moves and bar closes, follow replay and accept anchors up to 5,000 bars back; a farther anchor shows a notice instead of values drawn from the wrong bar. The two *volume profiles* (rows, up and down volume, point of control, 70% value area) count the volume of the loaded bars in the browser until the engine has a volume-profile study; without volume they show only their range.
 
 ## Indicators
 
@@ -400,7 +405,7 @@ Default keys (the settings list all of them):
 |---|---|
 | ⌘K | Command palette |
 | ⌘Z; ⌘Y or ⇧⌘Z | Undo; redo |
-| Delete, Backspace | Delete the selected drawing |
+| Delete, Backspace | Delete the selected drawings |
 | Esc | Cancel a drawing or clear the selection |
 | Alt T / H / F, Alt ⇧ R | Trendline / horizontal line / Fib / rectangle |
 | Alt ⇧ Q | Price range |

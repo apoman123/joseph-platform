@@ -98,7 +98,12 @@
       ],
       "properties": {
         "schema_version": {
-          "const": 1
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ],
+          "description": "2 since interval visibility (`intervals`). Readers migrate 1 to 2: a non-null `timeframe` becomes `intervals` showing only that timeframe. Writers write 2."
         },
         "drawing_id": {
           "type": "string"
@@ -123,7 +128,18 @@
               "type": "null"
             }
           ],
-          "description": "null = visible on every timeframe."
+          "description": "Legacy single-timeframe scope (schema 1); null = every timeframe. Schema 2 writers keep it null and use `intervals`."
+        },
+        "intervals": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StudyIntervals"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Chart intervals the drawing shows on (off-interval drawings are not drawn, hit or selected); null or absent = every interval."
         },
         "anchors": {
           "type": "array",

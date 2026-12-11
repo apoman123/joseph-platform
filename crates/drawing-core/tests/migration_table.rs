@@ -100,15 +100,20 @@ fn first_party_list_is_current() {
         let Ok(text) = fs::read_to_string(&path) else {
             continue;
         };
-        let id = text.lines().find_map(|line| {
-            let rest = line.trim().strip_prefix("id: '")?;
-            Some(rest.split('\'').next()?.to_owned())
-        });
-        let has_count = text.lines().any(|l| l.trim().starts_with("anchorCount: "));
-        if let (Some(id), true) = (id, has_count)
-            && !path.to_string_lossy().contains("/reference/")
-        {
-            found.insert(id);
+        if path.to_string_lossy().contains("/reference/") {
+            continue;
+        }
+        // A directory may declare several tools (variants): every manifest
+        // with an id and an anchor count is one.
+        let mut id = None;
+        for line in text.lines().map(str::trim) {
+            if let Some(rest) = line.strip_prefix("id: '") {
+                id = rest.split('\'').next().map(str::to_owned);
+            } else if line.starts_with("anchorCount: ")
+                && let Some(id) = id.take()
+            {
+                found.insert(id);
+            }
         }
     }
     assert_eq!(
@@ -225,9 +230,9 @@ fn status_counts() {
     let count = |compat| TABLE.iter().filter(|row| row.compat() == compat).count();
     assert_eq!(
         count(Compat::Native) + count(Compat::Alias) + count(Compat::NoEquivalent),
-        123
+        138
     );
     assert_eq!(count(Compat::Native), 37);
-    assert_eq!(count(Compat::Alias), 26);
-    assert_eq!(count(Compat::NoEquivalent), 60);
+    assert_eq!(count(Compat::Alias), 40);
+    assert_eq!(count(Compat::NoEquivalent), 61);
 }

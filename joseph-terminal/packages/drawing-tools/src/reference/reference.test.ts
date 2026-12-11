@@ -18,7 +18,12 @@ import {
   type ToolGeometryContext,
 } from '@joseph/drawing-core';
 import type {DrawingDocument} from '@joseph/contracts';
-import {REFERENCE_TOOLS, referenceDrawing} from './index';
+import {
+  REFERENCE_TOOLS,
+  REPLACED_REFERENCE_KINDS,
+  referenceDrawing,
+  referenceFactoryStyle,
+} from './index';
 
 /** Stable finite chart coordinates: one bar every ten pixels. */
 const transform: PixelTransform = {
@@ -89,7 +94,7 @@ function placed(id: string): DrawingDocument {
 }
 
 describe('Reference drawing core through canonical Joseph documents', () => {
-  it('distinguishes geometry icons and retains the native highlighter width', () => {
+  it('distinguishes geometry icons and retains the native brush width', () => {
     const icons = new Map(
       REFERENCE_TOOLS.map(tool => [tool.manifest.id, tool.manifest.icon])
     );
@@ -100,20 +105,36 @@ describe('Reference drawing core through canonical Joseph documents', () => {
     expect(icons.get('reference.ellipse')).not.toBe(
       icons.get('reference.trend-line')
     );
-    const highlighter = placed('reference.highlighter');
-    expect(highlighter.style.line_width).toBe(20);
-    const restored = JSON.parse(JSON.stringify(highlighter)) as DrawingDocument;
-    expect(referenceDrawing('highlighter', restored)?.style.width).toBe(20);
+    const brush = placed('reference.brush');
+    const restored = JSON.parse(JSON.stringify(brush)) as DrawingDocument;
+    expect(referenceDrawing('brush', restored)?.style.width).toBe(
+      brush.style.line_width
+    );
   });
 
-  it('ships all 86 unique namespaced tools without reinterpreting legacy documents', () => {
-    expect(REFERENCE_TOOLS).toHaveLength(86);
+  it('ships the 71 kinds no first-party tool replaces, uniquely namespaced', () => {
+    expect(REFERENCE_TOOLS).toHaveLength(86 - 15);
+    expect(Object.keys(REPLACED_REFERENCE_KINDS)).toHaveLength(15);
     expect(new Set(REFERENCE_TOOLS.map(tool => tool.manifest.id)).size).toBe(
-      86
+      71
     );
     expect(
-      REFERENCE_TOOLS.every(tool => tool.manifest.id.startsWith('reference.'))
+      REFERENCE_TOOLS.every(
+        tool =>
+          tool.manifest.id.startsWith('reference.') &&
+          !Object.hasOwn(REPLACED_REFERENCE_KINDS, tool.manifest.id)
+      )
     ).toBe(true);
+  });
+
+  it('reads the factory style of reference ids only', () => {
+    const fib = referenceFactoryStyle('reference.fib-retracement');
+    expect(Array.isArray(fib?.levels)).toBe(true);
+    expect(
+      typeof referenceFactoryStyle('reference.long-position')?.accountSize
+    ).toBe('number');
+    expect(referenceFactoryStyle('trendline')).toBeNull();
+    expect(referenceFactoryStyle('reference.nope')).toBeNull();
   });
 
   it.each(REFERENCE_TOOLS)(

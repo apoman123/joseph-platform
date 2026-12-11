@@ -1461,6 +1461,49 @@ kbd {
   font-size: var(--text-xs);
 }
 
+/* Template menu below its button in the style bar. */
+.style-bar__templates {
+  position: relative;
+}
+
+.style-bar__menu {
+  left: 0;
+  min-width: 220px;
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 7;
+}
+
+.style-bar__menu-row {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.style-bar__menu-form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+}
+
+.style-bar__menu-sep {
+  border: 0;
+  border-top: 1px solid var(--fathom);
+  margin: 4px 0;
+}
+
+/* Object-tree rows of drawings the chart does not show. */
+.objects__row--dim {
+  opacity: 0.45;
+}
+
+/* Remove-drawings menu of the left toolbar. */
+.drawbar__remove {
+  display: contents;
+}
+
 /* Top bar menus. */
 .tf-custom {
   border-bottom: 1px solid var(--fathom);

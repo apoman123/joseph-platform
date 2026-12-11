@@ -15,7 +15,14 @@ import {
   manifestProblems,
   renderOps,
 } from '../testing/harness';
-import {pitchforkTines, pitchforkTool as tool} from '.';
+import {
+  medianOrigin,
+  modifiedSchiffPitchforkTool,
+  pitchforkTines,
+  pitchforkTool as tool,
+  pitchforkVariant,
+  schiffPitchforkTool,
+} from '.';
 
 describe('pitchfork', () => {
   // P1 (0, 250), P2 (100, 200), P3 (100, 300): median runs horizontally.
@@ -83,5 +90,41 @@ describe('pitchfork', () => {
     const ops = renderOps(tool, doc);
     expect(ops.some(o => o.op === 'fill')).toBe(true);
     expect(ops.filter(o => o.op === 'stroke').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('moves the median origin for the Schiff variants', () => {
+    const p1 = {x: 0, y: 250};
+    const p2 = {x: 100, y: 200};
+    expect(medianOrigin(p1, p2, 'original')).toBe(p1);
+    expect(medianOrigin(p1, p2, 'schiff')).toEqual({x: 0, y: 225});
+    expect(medianOrigin(p1, p2, 'modified-schiff')).toEqual({x: 50, y: 225});
+    expect(pitchforkVariant(doc)).toBe('original');
+    expect(pitchforkVariant({props: {fork: 'schiff'}})).toBe('schiff');
+    expect(pitchforkVariant({props: {fork: 'odd'}}, 'schiff')).toBe('schiff');
+  });
+
+  it('registers the Schiff tools under their own ids with their variant', () => {
+    expect(manifestProblems(schiffPitchforkTool)).toEqual([]);
+    expect(schiffPitchforkTool.manifest.id).toBe('schiff-pitchfork');
+    expect(modifiedSchiffPitchforkTool.manifest.id).toBe(
+      'modified-schiff-pitchfork'
+    );
+    const schiff = makeDoc(schiffPitchforkTool, doc.anchors);
+    const first = renderOps(schiffPitchforkTool, schiff).find(
+      o => o.op === 'moveTo'
+    );
+    // The fill starts at P2; the median is the first stroke after it.
+    const moves = renderOps(schiffPitchforkTool, schiff)
+      .filter(o => o.op === 'moveTo')
+      .map(o => o.args);
+    expect(first).toBeDefined();
+    expect(moves).toContainEqual([0, 225]);
+    // A plain pitchfork whose props name a variant draws it.
+    const asSchiff = {...doc, props: {fork: 'schiff'}};
+    expect(
+      renderOps(tool, asSchiff)
+        .filter(o => o.op === 'moveTo')
+        .map(o => o.args)
+    ).toContainEqual([0, 225]);
   });
 });

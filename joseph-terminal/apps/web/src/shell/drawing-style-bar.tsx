@@ -5,10 +5,15 @@
  */
 
 /**
- * @fileoverview Floating style editor for the selected drawing: color,
- * width, dash, fill, extension, text, tool inputs (for example anchored
- * VWAP bands), lock, visibility, z-order and delete. Every change is an
- * undoable drawing-store command.
+ * @fileoverview Floating style editor for the drawings selected on a chart.
+ *
+ * One drawing: color, width, dash, second colour, extend / stats / price
+ * label toggles, the inline price of horizontal lines and rays (↑/↓ step a
+ * tick), text, tool inputs (for example anchored VWAP bands), the star
+ * that makes this look the default for new drawings of the tool, the
+ * template menu, visibility on intervals, settings, lock, visibility,
+ * z-order and delete. Several drawings: their count, one colour for all,
+ * lock and delete. Every change is one undoable drawing-store command.
  *
  * The editor is a labelled `role="toolbar"` of native controls; swatches
  * and toggles report their state through `aria-pressed`. Text edits apply
@@ -16,29 +21,53 @@
  */
 
 'use client';
-import type {DrawingDocument, DrawingStyle} from '@joseph/contracts';
 import {
+  type CalendarId,
+  TIMEFRAME_MS,
+  type DrawingDocument,
+  type DrawingStyle,
+} from '@joseph/contracts';
+import {
+  applyDrawingLook,
   readInput,
   reorderDrawing,
   restyleDrawing,
+  restyleDrawings,
   retextDrawing,
   setDrawingFlags,
   setDrawingInputs,
+  setDrawingsFlags,
+  showsEveryInterval,
+  describeIntervals,
   type DrawingStore,
   type ToolInput,
   type ZOrderMove,
 } from '@joseph/drawing-core';
+import {lookOfDrawing} from '@joseph/terminal-shell';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
   Eye,
   EyeOff,
+  LayoutTemplate,
   Lock,
   LockOpen,
-  Trash2,
   Settings,
+  SlidersHorizontal,
+  Star,
+  Trash2,
 } from 'lucide-react';
 import {useEffect, useState, type ReactElement} from 'react';
+import type {TerminalRuntime} from '../composition/runtime';
+import {sessionBreakTimeZone} from './chart-pane-hooks';
+import {
+  DrawingSettings,
+  PriceField,
+  type DrawingSettingsTab,
+} from './drawing-settings';
+import {optionsFor, readOptions, withOptions} from './drawing-options';
+import {selectedIdsOn} from './drawing-session';
+import {DrawingTemplateMenu} from './drawing-templates-menu';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {ReferenceSettings} from './reference-settings';
@@ -53,9 +82,6 @@ export const SWATCHES: readonly string[] = [
   '#b49cff',
   '#e8eef2',
 ];
-
-/** Tools whose drawings carry editable text. */
-const TEXT_TOOLS: ReadonlySet<string> = new Set(['text', 'zone-box']);
 
 /**
  * Returns the translucent fill for a stroke color (alpha 0x26, about 15%).
@@ -73,7 +99,127 @@ interface StyleBarProps {
 }
 
 /**
- * Renders the floating style editor of the drawing selected on this chart.
+ * Renders colour swatches and a custom colour picker.
+ * @param props Current colour, lock and callback.
+ * @return Swatch group.
+ */
+function Swatches({
+  color,
+  disabled,
+  onPick,
+}: {
+  color: string;
+  disabled: boolean;
+  onPick: (color: string) => void;
+}): ReactElement {
+  return (
+    <div className="style-bar__swatches" role="group" aria-label="Color">
+      {SWATCHES.map(swatch => (
+        <button
+          key={swatch}
+          type="button"
+          className="style-bar__swatch"
+          style={{background: swatch}}
+          aria-label={`Color ${swatch}`}
+          aria-pressed={color.toLowerCase() === swatch}
+          disabled={disabled}
+          onClick={() => void onPick(swatch)}
+        />
+      ))}
+      <label className="style-bar__custom" title="Custom color">
+        <span className="sr-only">Custom color</span>
+        <input
+          type="color"
+          value={color.slice(0, 7)}
+          disabled={disabled}
+          onChange={event => void onPick(event.target.value)}
+        />
+      </label>
+    </div>
+  );
+}
+
+/**
+ * Renders the bar for several selected drawings: their count, one colour
+ * for all, lock and delete, each one undo entry.
+ * @param props Runtime, chart, store and selected ids.
+ * @return Toolbar.
+ */
+function GroupBar({
+  runtime,
+  chartId,
+  store,
+  ids,
+}: {
+  runtime: TerminalRuntime;
+  chartId: string;
+  store: DrawingStore;
+  ids: readonly string[];
+}): ReactElement {
+  const docs = ids
+    .map(id => store.find(id))
+    .filter((doc): doc is DrawingDocument => doc !== undefined);
+  const allLocked = docs.length > 0 && docs.every(doc => doc.locked);
+  const bump = () => void runtime.drawing.revision.update(n => n + 1);
+  return (
+    <div
+      className="style-bar"
+      role="toolbar"
+      aria-label={`Style of ${docs.length} drawings`}
+      data-testid="drawing-group-bar"
+      onPointerDown={event => void event.stopPropagation()}
+    >
+      <span className="style-bar__name" data-testid="drawing-group-count">
+        {docs.length} drawings
+      </span>
+      <Swatches
+        color={docs.at(-1)?.style.color ?? SWATCHES[0] ?? '#e66fd2'}
+        disabled={allLocked}
+        onPick={color => {
+          restyleDrawings(store, ids, {color}, Date.now());
+          bump();
+        }}
+      />
+      <span className="style-bar__sep" aria-hidden="true" />
+      <button
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+        aria-label={allLocked ? 'Unlock drawings' : 'Lock drawings'}
+        aria-pressed={allLocked}
+        data-testid="group-lock"
+        onClick={() => {
+          setDrawingsFlags(store, ids, {locked: !allLocked}, Date.now());
+          bump();
+        }}
+      >
+        {allLocked ? (
+          <Lock size={14} aria-hidden="true" />
+        ) : (
+          <LockOpen size={14} aria-hidden="true" />
+        )}
+      </button>
+      <button
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+        aria-label="Delete drawings"
+        data-testid="group-delete"
+        disabled={allLocked || runtime.drawing.lockAll.get()}
+        onClick={() => {
+          const removed = store.removeMany(ids);
+          const controller = runtime.drawing.controllers.get(chartId);
+          controller?.setSelection(ids.filter(id => !removed.includes(id)));
+          bump();
+        }}
+      >
+        <Trash2 size={14} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Renders the floating style editor of the drawings selected on this
+ * chart.
  * @param props Props.
  * @return Toolbar, or null without a selection on this chart.
  */
@@ -81,34 +227,88 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
   const runtime = useRuntime();
   const selection = useStore(runtime.drawing.selection);
   useStore(runtime.drawing.revision);
+  const lockAll = useStore(runtime.drawing.lockAll);
+  const calendars = useStore(runtime.chartCalendars);
   const store: DrawingStore | undefined = runtime.drawing.stores.get(chartId);
+  const ids = selectedIdsOn(selection, chartId);
   const doc: DrawingDocument | undefined =
-    selection?.chartId === chartId
+    ids.length === 1 && selection
       ? store?.find(selection.drawingId)
       : undefined;
   const [text, setText] = useState(doc?.text ?? '');
-  const [settings, setSettings] = useState(false);
-  useEffect(() => void setSettings(false), [doc?.drawing_id]);
+  const [price, setPrice] = useState(doc?.anchors[0]?.price ?? '');
+  const [settings, setSettings] = useState<DrawingSettingsTab | null>(null);
+  const [advanced, setAdvanced] = useState(false);
+  const [templates, setTemplates] = useState(false);
+  useEffect(() => {
+    setSettings(null);
+    setAdvanced(false);
+    setTemplates(false);
+  }, [doc?.drawing_id]);
   useEffect(() => void setText(doc?.text ?? ''), [doc?.drawing_id, doc?.text]);
-  if (!store || !doc) return null;
+  useEffect(
+    () => void setPrice(doc?.anchors[0]?.price ?? ''),
+    [doc?.drawing_id, doc?.anchors]
+  );
+  if (!store) return null;
+  if (ids.length > 1) {
+    return (
+      <GroupBar runtime={runtime} chartId={chartId} store={store} ids={ids} />
+    );
+  }
+  if (!doc) return null;
   const tool = runtime.tools.get(doc.tool_id);
+  const controller = runtime.drawing.controllers.get(chartId);
+  // Without a mounted chart (a pane being rebuilt) the chart state stands in.
+  const timeframeOfChart =
+    runtime.workspace.get().charts.find(chart => chart.chart_id === chartId)
+      ?.timeframe ?? '1m';
+  const context = controller?.chartContext() ?? {
+    timeframe: timeframeOfChart,
+    tickSize: null,
+    barTimes: [],
+    durationMs: TIMEFRAME_MS[timeframeOfChart],
+  };
+  const tickSize = context?.tickSize ?? null;
   const now = () => Date.now();
   const bump = () => void runtime.drawing.revision.update(n => n + 1);
+  const refused = (what: string) =>
+    void runtime.notifier.notify(
+      `Unlock the drawing to change its ${what}.`,
+      'warning'
+    );
   const restyle = (patch: Partial<DrawingStyle>) => {
-    if (!restyleDrawing(store, doc.drawing_id, patch, now())) {
-      runtime.notifier.notify(
-        'Unlock the drawing to change its style.',
-        'warning'
-      );
-    }
+    if (!restyleDrawing(store, doc.drawing_id, patch, now())) refused('style');
+    bump();
+  };
+  const setOption = (patch: Parameters<typeof withOptions>[1]) => {
+    const changed = store.update(
+      doc.drawing_id,
+      current => ({...withOptions(current, patch), updated_at_ms: now()}),
+      'Change drawing style'
+    );
+    if (!changed) refused('style');
     bump();
   };
   const setInput = (input: ToolInput, value: string | boolean) => {
     if (!setDrawingInputs(store, doc.drawing_id, {[input.key]: value}, now())) {
-      runtime.notifier.notify(
-        'Unlock the drawing to change its inputs.',
-        'warning'
-      );
+      refused('inputs');
+    }
+    bump();
+  };
+  const movePrice = (next: string) => {
+    const anchors = doc.anchors.map((anchor, i) =>
+      i === 0 ? {...anchor, price: next} : anchor
+    );
+    if (next === doc.anchors[0]?.price) return;
+    if (
+      !store.update(
+        doc.drawing_id,
+        current => ({...current, anchors, updated_at_ms: now()}),
+        'Move drawing'
+      )
+    ) {
+      refused('price');
     }
     bump();
   };
@@ -117,71 +317,102 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
     bump();
   };
   const style = doc.style;
-  // Tools with a fill keep the key (null = fill off).
-  const fillable = style.fill_color !== undefined;
+  const options = optionsFor(doc.tool_id);
+  const values = readOptions(doc);
   const hasFill = Boolean(style.fill_color);
-  const locked = doc.locked;
+  const fillTracks =
+    hasFill &&
+    (!options.secondColor ||
+      style.fill_color?.toLowerCase() === fillFor(style.color).toLowerCase());
+  const locked = doc.locked || lockAll;
+  const name = tool?.manifest.displayName ?? 'Unsupported drawing';
+  const restricted = !showsEveryInterval(doc.intervals);
+  const isDefault =
+    JSON.stringify(runtime.drawing.templates.defaultFor(doc.tool_id)) ===
+    JSON.stringify(lookOfDrawing(doc, false));
+  const calendarId: CalendarId | undefined = calendars[chartId];
+  const timeZone = calendarId ? sessionBreakTimeZone(calendarId) : 'UTC';
   return (
     <div
       className="style-bar"
       role="toolbar"
-      aria-label={`Style of ${tool?.manifest.displayName ?? doc.tool_id}`}
+      aria-label={`Style of ${name}`}
       data-testid="drawing-style-bar"
       onPointerDown={event => void event.stopPropagation()}
     >
       {settings && (
+        <DrawingSettings
+          key={doc.drawing_id}
+          doc={doc}
+          store={store}
+          toolName={name}
+          initialTab={settings}
+          timeframe={context.timeframe}
+          timeZone={timeZone}
+          tickSize={tickSize}
+          barTimes={context.barTimes}
+          durationMs={context.durationMs || TIMEFRAME_MS[context.timeframe]}
+          onChange={bump}
+          onClose={() => void setSettings(null)}
+        />
+      )}
+      {advanced && (
         <ReferenceSettings
           key={doc.drawing_id}
           doc={doc}
           store={store}
-          onClose={() => void setSettings(false)}
+          onClose={() => void setAdvanced(false)}
           onChange={bump}
         />
       )}
+      <button
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+        aria-label="Drawing settings"
+        title="Drawing settings"
+        data-testid="drawing-settings"
+        onClick={() => void setSettings('Style')}
+      >
+        <Settings size={14} aria-hidden="true" />
+      </button>
       {doc.tool_id.startsWith('reference.') && (
         <button
+          type="button"
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-          aria-label="Drawing settings"
-          title="Drawing settings"
+          aria-label="Advanced drawing settings"
+          title="Advanced settings (tables, images, every tool property)"
           disabled={locked}
-          onClick={() => void setSettings(true)}
+          onClick={() => void setAdvanced(true)}
         >
-          <Settings size={14} aria-hidden="true" />
+          <SlidersHorizontal size={14} aria-hidden="true" />
         </button>
       )}
-      <span className="style-bar__name">
-        {tool?.manifest.displayName ?? 'Unsupported drawing'}
-      </span>
-      <div className="style-bar__swatches" role="group" aria-label="Color">
-        {SWATCHES.map(color => (
-          <button
-            key={color}
-            type="button"
-            className="style-bar__swatch"
-            style={{background: color}}
-            aria-label={`Color ${color}`}
-            aria-pressed={style.color.toLowerCase() === color}
-            disabled={locked}
-            onClick={() =>
-              void restyle(
-                hasFill ? {color, fill_color: fillFor(color)} : {color}
-              )
-            }
-          />
-        ))}
-        <label className="style-bar__custom" title="Custom color">
-          <span className="sr-only">Custom color</span>
+      <span className="style-bar__name">{name}</span>
+      <Swatches
+        color={style.color}
+        disabled={locked}
+        onPick={color =>
+          // A fill derived from the line colour follows it; a second
+          // colour the user picked stays.
+          void restyle(
+            fillTracks ? {color, fill_color: fillFor(color)} : {color}
+          )
+        }
+      />
+      {options.secondColor && (
+        <label className="style-bar__custom" title="Second colour (fill)">
+          <span className="sr-only">Second colour</span>
           <input
             type="color"
-            value={style.color.slice(0, 7)}
+            aria-label="Second colour"
+            value={values.secondColor ?? style.color.slice(0, 7)}
             disabled={locked}
-            onChange={event => {
-              const color = event.target.value;
-              restyle(hasFill ? {color, fill_color: fillFor(color)} : {color});
-            }}
+            onChange={event =>
+              void setOption({secondColor: event.target.value})
+            }
           />
         </label>
-      </div>
+      )}
       <label className="style-bar__field">
         <span className="sr-only">Line width</span>
         <select
@@ -219,6 +450,20 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
           <option value="dotted">Dotted</option>
         </select>
       </label>
+      {options.inlinePrice && (
+        <PriceField
+          label="Price"
+          value={price}
+          tickSize={tickSize}
+          disabled={locked}
+          testId="drawing-inline-price"
+          onChange={setPrice}
+          onCommit={next => {
+            if (/^-?\d+(\.\d+)?$/.test(next.trim())) movePrice(next.trim());
+            else setPrice(doc.anchors[0]?.price ?? '');
+          }}
+        />
+      )}
       {tool?.inputs && tool.inputs.length > 0 && (
         <span
           className="style-bar__inputs"
@@ -258,11 +503,28 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
           )}
         </span>
       )}
-      {fillable && (
+      {options.secondColor && (
         <label className="j-check">
           <input
             type="checkbox"
-            checked={Boolean(style.fill_color)}
+            checked={values.secondColor !== null}
+            disabled={locked}
+            onChange={event =>
+              void setOption({
+                secondColor: event.target.checked
+                  ? style.color.slice(0, 7)
+                  : null,
+              })
+            }
+          />
+          Fill
+        </label>
+      )}
+      {!options.secondColor && style.fill_color !== undefined && (
+        <label className="j-check">
+          <input
+            type="checkbox"
+            checked={hasFill}
             disabled={locked}
             onChange={event =>
               void restyle({
@@ -273,36 +535,58 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
           Fill
         </label>
       )}
-      {style.extend_right !== undefined && (
+      {(options.extend || style.extend_left !== undefined) && (
         <label className="j-check">
           <input
             type="checkbox"
-            checked={style.extend_right === true}
+            checked={values.extendLeft}
             disabled={locked}
             onChange={event =>
-              void restyle({extend_right: event.target.checked})
-            }
-          />
-          Extend right
-        </label>
-      )}
-      {style.extend_left !== undefined && (
-        <label className="j-check">
-          <input
-            type="checkbox"
-            checked={style.extend_left === true}
-            disabled={locked}
-            onChange={event =>
-              void restyle({extend_left: event.target.checked})
+              void setOption({extendLeft: event.target.checked})
             }
           />
           Extend left
         </label>
       )}
-      {(TEXT_TOOLS.has(doc.tool_id) ||
-        /^reference\.(text|note|pin|comment|price-note|signpost|callout|font-icon|price-label)$/.test(
-          doc.tool_id
-        )) && (
+      {(options.extend || style.extend_right !== undefined) && (
+        <label className="j-check">
+          <input
+            type="checkbox"
+            checked={values.extendRight}
+            disabled={locked}
+            onChange={event =>
+              void setOption({extendRight: event.target.checked})
+            }
+          />
+          Extend right
+        </label>
+      )}
+      {options.stats && (
+        <label className="j-check">
+          <input
+            type="checkbox"
+            checked={values.stats}
+            disabled={locked}
+            data-testid="drawing-stats"
+            onChange={event => void setOption({stats: event.target.checked})}
+          />
+          {options.position ? 'Always show stats' : 'Stats'}
+        </label>
+      )}
+      {options.priceLabels && (
+        <label className="j-check">
+          <input
+            type="checkbox"
+            checked={values.priceLabels}
+            disabled={locked}
+            onChange={event =>
+              void setOption({priceLabels: event.target.checked})
+            }
+          />
+          Price labels
+        </label>
+      )}
+      {options.text && (
         <input
           className="j-input style-bar__text"
           aria-label="Drawing text"
@@ -328,6 +612,75 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+        aria-label="Use for new drawings"
+        title={`Use this look for new ${name.toLowerCase()} drawings`}
+        aria-pressed={isDefault}
+        data-testid="drawing-default-star"
+        onClick={() => {
+          runtime.drawing.templates.setDefault(
+            doc.tool_id,
+            lookOfDrawing(doc, false)
+          );
+          runtime.notifier.notify(
+            `New ${name.toLowerCase()} drawings use this look.`,
+            'info'
+          );
+          bump();
+        }}
+      >
+        <Star
+          size={14}
+          aria-hidden="true"
+          fill={isDefault ? 'currentColor' : 'none'}
+        />
+      </button>
+      <div className="style-bar__templates">
+        <button
+          type="button"
+          className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+          aria-label="Templates"
+          title="Templates"
+          aria-haspopup="menu"
+          aria-expanded={templates}
+          data-testid="drawing-templates"
+          onClick={() => void setTemplates(open => !open)}
+        >
+          <LayoutTemplate size={14} aria-hidden="true" />
+        </button>
+        {templates && tool && (
+          <DrawingTemplateMenu
+            runtime={runtime}
+            doc={doc}
+            tool={tool}
+            locked={locked}
+            onApply={look => {
+              if (
+                applyDrawingLook(store, [doc.drawing_id], look, now())
+                  .length === 0
+              ) {
+                refused('style');
+              }
+              bump();
+            }}
+            onClose={() => void setTemplates(false)}
+          />
+        )}
+      </div>
+      <button
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+        aria-label="Visibility on intervals"
+        title={`Visibility on intervals: ${describeIntervals(doc.intervals)}`}
+        aria-pressed={restricted}
+        data-testid="drawing-visibility"
+        onClick={() => void setSettings('Visibility')}
+      >
+        <Eye size={14} aria-hidden="true" />
+      </button>
+      <span className="style-bar__sep" aria-hidden="true" />
+      <button
+        type="button"
+        className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
         aria-label="Bring to front"
         title="Bring to front"
         onClick={() => void move('front')}
@@ -346,15 +699,15 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label={locked ? 'Unlock drawing' : 'Lock drawing'}
-        aria-pressed={locked}
+        aria-label={doc.locked ? 'Unlock drawing' : 'Lock drawing'}
+        aria-pressed={doc.locked}
         data-testid="style-lock"
         onClick={() => {
-          setDrawingFlags(store, doc.drawing_id, {locked: !locked}, now());
+          setDrawingFlags(store, doc.drawing_id, {locked: !doc.locked}, now());
           bump();
         }}
       >
-        {locked ? (
+        {doc.locked ? (
           <Lock size={14} aria-hidden="true" />
         ) : (
           <LockOpen size={14} aria-hidden="true" />
@@ -370,11 +723,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
           bump();
         }}
       >
-        {doc.visible ? (
-          <Eye size={14} aria-hidden="true" />
-        ) : (
-          <EyeOff size={14} aria-hidden="true" />
-        )}
+        <EyeOff size={14} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -383,7 +732,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         disabled={locked}
         onClick={() => {
           if (store.remove(doc.drawing_id)) {
-            runtime.drawing.controllers.get(chartId)?.select(null);
+            controller?.select(null);
             runtime.drawing.selection.set(null);
           }
           bump();

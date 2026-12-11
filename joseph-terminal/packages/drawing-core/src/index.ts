@@ -15,6 +15,7 @@ export * from './controller';
 export * from './document';
 export * from './editing';
 export * from './geometry';
+export * from './intervals';
 export * from './measure';
 export * from './migrations';
 export * from './patterns';

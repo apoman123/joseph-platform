@@ -70,6 +70,12 @@ export interface ToolManifest {
   creation?: 'anchors' | 'multi-click' | 'freehand';
   /** Anchor cap for multi-click and freehand tools (schema maximum 64). */
   maxAnchors?: number;
+  /**
+   * Registered only to read stored documents (a legacy tool id kept for
+   * drawings saved under it): the toolbar, favourites and command palette
+   * skip it, but its drawings render, hit-test and edit as usual.
+   */
+  hidden?: boolean;
 }
 
 /** Schema maximum of anchors per drawing. */
@@ -248,6 +254,12 @@ export interface ToolPlugin {
    * @return Props stored in `DrawingDocument.props`.
    */
   defaultProps?(): Record<string, unknown>;
+  /**
+   * Returns the text of a new drawing (text-bearing tools such as a text
+   * note or a callout); without it new drawings have no text.
+   * @return Text, or null.
+   */
+  defaultText?(): string | null;
   /**
    * Paints a drawing; called on every frame.
    * @param ctx 2D context in CSS-pixel space.

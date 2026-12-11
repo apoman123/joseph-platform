@@ -13,6 +13,8 @@
 'use client';
 import type {DrawingDocument} from '@joseph/contracts';
 import {
+  appliesToTimeframe,
+  describeIntervals,
   reorderDrawing,
   setDrawingFlags,
   type DrawingStore,
@@ -28,6 +30,7 @@ import {
 } from 'lucide-react';
 import type {ReactElement} from 'react';
 import type {TerminalRuntime} from '../../composition/runtime';
+import {selectedIdsOn} from '../../shell/drawing-session';
 import {Icon} from '../../shell/icons';
 import {useStore} from '../../shell/react-bindings';
 
@@ -88,8 +91,17 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
     .reverse();
   const bump = () => void runtime.drawing.revision.update(n => n + 1);
   const now = () => Date.now();
-  const select = (doc: DrawingDocument) => {
-    runtime.drawing.controllers.get(selection.chartId)?.select(doc.drawing_id);
+  const hideAll = useStore(runtime.drawing.hideAll);
+  const controller = runtime.drawing.controllers.get(selection.chartId);
+  const timeframe = controller?.chartContext().timeframe;
+  const selectedIds = selectedIdsOn(selected, selection.chartId);
+  const select = (doc: DrawingDocument, add: boolean) => {
+    if (add && controller) {
+      // Ctrl/Cmd + click adds to (or removes from) the selection.
+      controller.toggleSelection(doc.drawing_id);
+      return;
+    }
+    controller?.select(doc.drawing_id);
     runtime.drawing.selection.set({
       chartId: selection.chartId,
       drawingId: doc.drawing_id,
@@ -118,19 +130,35 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                 doc,
                 selection.chartId
               );
-              const isSelected = selected?.drawingId === doc.drawing_id;
+              const isSelected = selectedIds.includes(doc.drawing_id);
               const tool = runtime.tools.get(doc.tool_id);
+              // Drawings this chart does not show (off its interval, or
+              // every drawing in the hide-all mode) are dimmed.
+              const dimmed =
+                hideAll ||
+                (timeframe !== undefined &&
+                  !appliesToTimeframe(doc, timeframe));
               return (
                 <li
                   key={doc.drawing_id}
-                  className="objects__row"
+                  className={`objects__row${dimmed ? ' objects__row--dim' : ''}`}
                   aria-current={isSelected ? 'true' : undefined}
                   data-testid={`object-${doc.tool_id}`}
+                  data-dimmed={dimmed ? 'true' : undefined}
+                  title={
+                    dimmed
+                      ? hideAll
+                        ? 'All drawings are hidden'
+                        : `Not shown on ${timeframe ?? 'this interval'}: ${describeIntervals(doc.intervals)}`
+                      : undefined
+                  }
                 >
                   <button
                     type="button"
                     className="objects__select"
-                    onClick={() => void select(doc)}
+                    onClick={event =>
+                      void select(doc, event.ctrlKey || event.metaKey)
+                    }
                   >
                     <span
                       className="objects__swatch"

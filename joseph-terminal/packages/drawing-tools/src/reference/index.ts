@@ -529,9 +529,61 @@ function referenceTool(kind: DrawingKind): ToolPlugin {
   };
 }
 
-/** Complete upstream drawing catalog, grouped for the existing left toolbar. */
+/**
+ * Reference kinds that first-party tools replace (reference id to
+ * first-party id). The bridge no longer registers them: their stored
+ * documents open with hidden first-party aliases (`LEGACY_ALIAS_TOOLS`)
+ * that need no upstream package.
+ */
+export const REPLACED_REFERENCE_KINDS: Readonly<Record<string, string>> = {
+  'reference.cross-line': 'cross-line',
+  'reference.flat-top-bottom': 'flat-top-bottom',
+  'reference.schiff-pitchfork': 'schiff-pitchfork',
+  'reference.modified-schiff-pitchfork': 'modified-schiff-pitchfork',
+  'reference.info-line': 'info-line',
+  'reference.elliott-triangle': 'elliott-triangle',
+  'reference.fixed-range-volume-profile': 'fixed-range-volume-profile',
+  'reference.anchored-volume-profile': 'anchored-volume-profile',
+  'reference.date-range': 'date-range',
+  'reference.date-and-price-range': 'date-price-range',
+  'reference.highlighter': 'highlighter',
+  'reference.callout': 'callout',
+  'reference.price-label': 'price-label',
+  'reference.arrow-mark-up': 'arrow-mark-up',
+  'reference.arrow-mark-down': 'arrow-mark-down',
+};
+
+/**
+ * Upstream drawing catalog less the replaced kinds, grouped for the
+ * existing left toolbar.
+ */
 export const REFERENCE_TOOLS: readonly ToolPlugin[] = (
   Object.keys(OVERLAY_SPECS) as DrawingKind[]
 )
+  .filter(
+    kind => !Object.hasOwn(REPLACED_REFERENCE_KINDS, REFERENCE_PREFIX + kind)
+  )
   .map(referenceTool)
   .sort((a, b) => a.manifest.group.localeCompare(b.manifest.group));
+
+/**
+ * Returns the upstream default style of a `reference.*` tool: the settings
+ * a stored drawing falls back to for keys its `props.reference_style`
+ * lacks (Fibonacci `levels`, position `stopLevel` and `accountSize`, text
+ * placement...), for settings panels.
+ * @param toolId Stored tool id.
+ * @return A fresh copy of the style, or null for other ids and unknown
+ *     kinds.
+ */
+export function referenceFactoryStyle(
+  toolId: string
+): Record<string, unknown> | null {
+  const kind = toolId.slice(REFERENCE_PREFIX.length);
+  if (
+    !toolId.startsWith(REFERENCE_PREFIX) ||
+    !Object.hasOwn(OVERLAY_SPECS, kind)
+  ) {
+    return null;
+  }
+  return structuredClone(defaultStyleFor(kind as DrawingKind));
+}

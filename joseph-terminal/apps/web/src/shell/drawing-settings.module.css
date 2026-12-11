@@ -1,0 +1,73 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Drawing settings dialog: tabs of structured fields. */
+.tabs {
+  border-bottom: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: var(--space-3);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-3);
+  min-height: 180px;
+}
+
+.row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--haze);
+  font-size: var(--text-xs);
+}
+
+.levels {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.levels td,
+.levels th {
+  font-size: var(--text-sm);
+  padding: 2px 4px;
+  text-align: left;
+}
+
+.levels input[type='text'] {
+  width: 90px;
+}
+
+.units {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: 110px 80px 80px;
+}
+
+.dimmed {
+  opacity: 0.5;
+}
+
+.notice {
+  color: var(--haze);
+  font-size: var(--text-xs);
+}
+
+.price {
+  font-variant-numeric: tabular-nums;
+  height: 24px;
+  width: 110px;
+}

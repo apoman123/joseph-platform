@@ -118,6 +118,29 @@ export function updateCommand(
   };
 }
 
+/**
+ * Builds one command from several (a group edit): applied in order and
+ * reverted in reverse order, so it undoes as one history entry.
+ * @param commands Commands to combine.
+ * @param label History label.
+ * @param mergeKey Merge key shared by the batches of one gesture, or null.
+ * @return Command.
+ */
+export function batchCommand(
+  commands: readonly DrawingCommand[],
+  label: string,
+  mergeKey: string | null = null
+): DrawingCommand {
+  const parts = [...commands];
+  return {
+    label,
+    mergeKey,
+    apply: state => parts.reduce((next, part) => part.apply(next), state),
+    revert: state =>
+      parts.reduceRight((next, part) => part.revert(next), state),
+  };
+}
+
 /** History entry, possibly merged from several commands. */
 interface Entry {
   /** Commands in application order. */
@@ -241,6 +264,41 @@ export class DrawingStore {
   }
 
   /**
+   * Updates several drawings as one history entry (a group edit). Each
+   * drawing follows the lock rule of `update`; refused and unknown ones are
+   * skipped.
+   * @param ids Drawing ids.
+   * @param change Produces each replacement document from the current one.
+   * @param label History label.
+   * @param mergeKey Merge key shared by the batches of one gesture, or null.
+   * @return Ids of the drawings changed (nothing is recorded when empty).
+   */
+  updateMany(
+    ids: readonly string[],
+    change: (doc: DrawingDocument) => DrawingDocument,
+    label: string,
+    mergeKey: string | null = null
+  ): string[] {
+    const commands: DrawingCommand[] = [];
+    const changed: string[] = [];
+    for (const id of new Set(ids)) {
+      const before = this.find(id);
+      if (!before) continue;
+      const after = change(before);
+      const unlocking = before.locked && !after.locked;
+      if (before.locked && !unlocking && !onlyFlagsChanged(before, after)) {
+        continue;
+      }
+      commands.push(updateCommand(before, after, label));
+      changed.push(id);
+    }
+    if (commands.length > 0) {
+      this.execute(batchCommand(commands, label, mergeKey));
+    }
+    return changed;
+  }
+
+  /**
    * Deletes a drawing unless it is locked.
    * @param id Drawing id.
    * @return True when deleted; false for an unknown id or a locked drawing.
@@ -250,6 +308,25 @@ export class DrawingStore {
     if (!doc || doc.locked) return false;
     this.execute(deleteCommand(doc));
     return true;
+  }
+
+  /**
+   * Deletes several drawings as one history entry, skipping locked and
+   * unknown ones.
+   * @param ids Drawing ids.
+   * @param label History label.
+   * @return Ids of the drawings deleted (nothing is recorded when empty).
+   */
+  removeMany(ids: readonly string[], label = 'Delete drawings'): string[] {
+    const docs = [...new Set(ids)]
+      .map(id => this.find(id))
+      .filter(
+        (doc): doc is DrawingDocument => doc !== undefined && !doc.locked
+      );
+    if (docs.length > 0) {
+      this.execute(batchCommand(docs.map(deleteCommand), label));
+    }
+    return docs.map(doc => doc.drawing_id);
   }
 
   /**
@@ -318,7 +395,8 @@ export class DrawingStore {
  * drawings).
  * @param before Document before the update.
  * @param after Document after the update.
- * @return True when anchors, style, text and props are unchanged.
+ * @return True when anchors, style, text, props and interval visibility
+ *     are unchanged.
  */
 function onlyFlagsChanged(
   before: DrawingDocument,
@@ -330,6 +408,8 @@ function onlyFlagsChanged(
     JSON.stringify(before.anchors) === JSON.stringify(after.anchors) &&
     JSON.stringify(before.style) === JSON.stringify(after.style) &&
     before.text === after.text &&
-    JSON.stringify(before.props ?? {}) === JSON.stringify(after.props ?? {})
+    JSON.stringify(before.props ?? {}) === JSON.stringify(after.props ?? {}) &&
+    JSON.stringify(before.intervals ?? null) ===
+      JSON.stringify(after.intervals ?? null)
   );
 }

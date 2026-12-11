@@ -11,6 +11,7 @@
 export * from './chart-settings';
 export * from './commands';
 export * from './detach';
+export * from './drawing-templates';
 export * from './keymap';
 export * from './layout-sizes';
 export * from './persistence';

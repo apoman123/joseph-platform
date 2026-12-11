@@ -30,11 +30,13 @@ import {
   Decimal,
   type DrawingAnchor,
   type DrawingDocument,
+  type DrawingStyle,
   type InstrumentId,
   type Timeframe,
 } from '@joseph/contracts';
 import {
   anchorFromPoint,
+  anchorToPoint,
   anchorPoints,
   appliesToTimeframe,
   createDrawing,
@@ -142,7 +144,7 @@ export interface DrawingControllerOptions {
    * bars); UTC bars when absent.
    */
   calendar?: () => BarCalendar;
-  /** Whether magnet snapping is on (Ctrl/Meta inverts it per gesture). */
+  /** Whether magnet snapping is on (Alt inverts it per gesture). */
   magnet: () => boolean;
   /** Theme palette. */
   palette: () => ToolPalette;
@@ -159,15 +161,69 @@ export interface DrawingControllerOptions {
   onZoom?: (range: ZoomRange) => void;
   /** Called whenever the quick measure changes (null when it goes). */
   onMeasure?: (stats: MeasureStats | null) => void;
-  /** Called when the selection changes. */
-  onSelectionChange?: (drawingId: string | null) => void;
+  /**
+   * Called when the selection changes, with the primary (last selected)
+   * drawing and every selected id in selection order.
+   */
+  onSelectionChange?: (
+    drawingId: string | null,
+    ids: readonly string[]
+  ) => void;
   /** Whether the armed tool stays armed after a drawing (default false). */
   stickyTools?: () => boolean;
+  /**
+   * Whether every drawing is hidden (the hide-all mode): nothing is drawn,
+   * hit or selected, and each drawing keeps its own `visible` flag.
+   */
+  hideAll?: () => boolean;
+  /**
+   * Whether every drawing is locked (the lock-all mode): drawings can be
+   * selected but not moved, resized, erased or deleted, and each keeps its
+   * own `locked` flag.
+   */
+  lockAll?: () => boolean;
+  /**
+   * Returns the look a new drawing of a tool starts with (the user's
+   * default for the tool), or null for the tool's own defaults.
+   */
+  newDrawingDefaults?: (toolId: string) => NewDrawingDefaults | null;
   /**
    * Engine series of a drawing (engine-backed tools), usually from a
    * `DrawingSeriesSync`.
    */
   series?: (doc: DrawingDocument) => DrawingSeriesState | null;
+}
+
+/** The user's look for new drawings of a tool. */
+export interface NewDrawingDefaults {
+  /** Style fields over the tool's default style. */
+  style?: Partial<DrawingStyle>;
+  /** Props over the tool's default props. */
+  props?: Record<string, unknown>;
+  /** Text of new drawings (when the template keeps text). */
+  text?: string | null;
+}
+
+/** In-progress group move of several selected drawings. */
+interface GroupDrag {
+  /** Documents at press time by id (every move starts from them). */
+  originals: Map<string, DrawingDocument>;
+  /** Anchor under the pointer at press time. */
+  origin: DrawingAnchor;
+  /** Merge key shared by every batch of this drag (one undo entry). */
+  gesture: string;
+  /** Whether the pointer moved beyond the slop. */
+  moved: boolean;
+  /** Press position in CSS pixels. */
+  pressPoint: Point;
+}
+
+/** In-progress selection box (Ctrl/Cmd + drag from an empty spot). */
+interface SelectionBox {
+  /** Press position in CSS pixels. */
+  from: Point;
+  /** Current pointer position in CSS pixels. */
+  to: Point;
 }
 
 /** In-progress creation. */
@@ -219,9 +275,12 @@ interface EditDrag {
 /** Drawing interaction controller for one chart surface. */
 export class DrawingController {
   private toolId: string | null = null;
-  private selectedId: string | null = null;
+  /** Selected drawing ids in selection order; the last is the primary. */
+  private selected: string[] = [];
   private draft: Draft | null = null;
   private edit: EditDrag | null = null;
+  private group: GroupDrag | null = null;
+  private box: SelectionBox | null = null;
   private measure: Measure | null = null;
   private zoom: {from: Point; to: Point} | null = null;
   private gestureSeq = 0;
@@ -249,7 +308,12 @@ export class DrawingController {
         zIndex: 100,
         draw: (ctx, transform) => void this.render(ctx, transform),
       }),
-      store.subscribe(() => void surface.invalidate()),
+      store.subscribe(() => {
+        // Another chart of the instrument may delete, hide or restrict a
+        // selected drawing: the selection keeps only shown drawings.
+        this.pruneSelection();
+        surface.invalidate();
+      }),
       tools.subscribe(() => void surface.invalidate())
     );
   }
@@ -263,11 +327,19 @@ export class DrawingController {
   }
 
   /**
-   * Returns the selected drawing id.
+   * Returns the primary selected drawing id (the last one selected).
    * @return Drawing id, or null when nothing is selected.
    */
   get selection(): string | null {
-    return this.selectedId;
+    return this.selected.at(-1) ?? null;
+  }
+
+  /**
+   * Returns every selected drawing id.
+   * @return Ids in selection order (the primary last).
+   */
+  get selectionIds(): readonly string[] {
+    return [...this.selected];
   }
 
   /**
@@ -324,28 +396,105 @@ export class DrawingController {
   }
 
   /**
-   * Selects a drawing.
+   * Selects one drawing.
    * @param id Drawing id, or null to clear the selection.
    */
   select(id: string | null): void {
-    if (this.selectedId === id) return;
-    this.selectedId = id;
-    this.options.onSelectionChange?.(id);
+    this.setSelection(id === null ? [] : [id]);
+  }
+
+  /**
+   * Replaces the selection.
+   * @param ids Drawing ids in selection order (the primary last); repeats
+   *     keep their last position.
+   */
+  setSelection(ids: readonly string[]): void {
+    const next = [...new Set([...ids].reverse())].reverse();
+    if (
+      next.length === this.selected.length &&
+      next.every((id, i) => id === this.selected[i])
+    ) {
+      return;
+    }
+    this.selected = next;
+    this.options.onSelectionChange?.(this.selection, this.selectionIds);
     this.surface.invalidate();
+  }
+
+  /**
+   * Adds a drawing to the selection, or removes it when selected
+   * (Ctrl/Cmd + click).
+   * @param id Drawing id.
+   */
+  toggleSelection(id: string): void {
+    this.setSelection(
+      this.selected.includes(id)
+        ? this.selected.filter(selected => selected !== id)
+        : [...this.selected, id]
+    );
+  }
+
+  /**
+   * Drops selected ids whose drawing is gone, hidden or not shown on this
+   * chart's interval.
+   */
+  private pruneSelection(): void {
+    if (this.selected.length === 0) return;
+    const shown = new Set(this.visibleDrawings().map(d => d.drawing_id));
+    const kept = this.selected.filter(id => shown.has(id));
+    if (kept.length !== this.selected.length) this.setSelection(kept);
+  }
+
+  /**
+   * Returns the chart environment the controller reads (for settings
+   * panels: quick picks, tick steps and bar-open snapping).
+   * @return Timeframe, tick size, bar start times and bar duration.
+   */
+  chartContext(): {
+    timeframe: Timeframe;
+    tickSize: string | null;
+    barTimes: number[];
+    durationMs: number;
+  } {
+    return {
+      timeframe: this.options.timeframe(),
+      tickSize: this.options.tickSize(),
+      barTimes: this.options.bars().map(bar => bar.timeMs),
+      durationMs: this.options.durationMs(),
+    };
+  }
+
+  /**
+   * Re-reads the environment (hide-all mode, timeframe, interval
+   * visibility): drops selected drawings no longer shown and repaints.
+   */
+  refresh(): void {
+    this.pruneSelection();
+    this.surface.invalidate();
+  }
+
+  /**
+   * Returns whether the lock-all mode is on.
+   * @return True when every drawing is treated as locked.
+   */
+  private allLocked(): boolean {
+    return this.options.lockAll?.() ?? false;
   }
 
   /**
    * Handles a keyboard key: Escape finishes or cancels a draft, then
    * disarms the tool, then clears the selection; Delete and Backspace
-   * delete the selected drawing unless it is locked.
+   * delete the selected drawings (one undo entry) except locked ones.
    * @param key `KeyboardEvent.key`.
    * @return True when the key was consumed.
    */
   handleKey(key: string): boolean {
     if (key === 'Escape') {
-      if (this.measure || this.zoom) {
+      if (this.measure || this.zoom || this.box) {
         this.zoom = null;
+        this.box = null;
         this.setMeasure(null);
+        this.surface.invalidate();
         return true;
       }
       if (this.draft) {
@@ -363,10 +512,19 @@ export class DrawingController {
       this.select(null);
       return true;
     }
-    if ((key === 'Delete' || key === 'Backspace') && this.selectedId) {
-      const removed = this.store.remove(this.selectedId);
-      if (removed) this.select(null);
-      return removed;
+    if (
+      (key === 'Delete' || key === 'Backspace') &&
+      this.selected.length > 0 &&
+      !this.allLocked()
+    ) {
+      const removed = this.store.removeMany(
+        this.selected,
+        this.selected.length > 1 ? 'Delete drawings' : 'Delete drawing'
+      );
+      if (removed.length > 0) {
+        this.setSelection(this.selected.filter(id => !removed.includes(id)));
+      }
+      return removed.length > 0;
     }
     return false;
   }
@@ -405,8 +563,9 @@ export class DrawingController {
     const transform = this.surface.transform();
     if (!transform) return null;
     let point: Point = {x: event.x, y: event.y};
-    // Holding Ctrl/Meta inverts the magnet setting for this gesture.
-    if (this.options.magnet() !== event.modKey) {
+    // Holding Alt inverts the magnet setting for this gesture (Ctrl/Cmd
+    // selects several drawings).
+    if (this.options.magnet() !== (event.altKey ?? false)) {
       point = magnetSnap(
         point,
         this.options.bars(),
@@ -431,7 +590,16 @@ export class DrawingController {
       this.startOrAdvanceDraft(event);
       return;
     }
-    const hit = this.hitTest({x: event.x, y: event.y});
+    const point = {x: event.x, y: event.y};
+    const hit = this.hitTest(point);
+    if (event.modKey) {
+      // Ctrl/Cmd + click toggles a drawing in the selection; from an empty
+      // spot Ctrl/Cmd + drag draws a box that adds what it covers.
+      event.preventDefault();
+      if (hit) this.toggleSelection(hit.doc.drawing_id);
+      else this.box = {from: point, to: point};
+      return;
+    }
     if (!hit && event.shiftKey) {
       this.startMeasure(event, false);
       return;
@@ -440,8 +608,24 @@ export class DrawingController {
       this.select(null);
       return;
     }
-    this.select(hit.doc.drawing_id);
-    if (hit.doc.locked || !this.tools.get(hit.doc.tool_id)) return;
+    const id = hit.doc.drawing_id;
+    if (
+      this.selected.length > 1 &&
+      this.selected.includes(id) &&
+      hit.handleIndex === null
+    ) {
+      // Dragging one of several selected drawings moves them all.
+      this.startGroupDrag(event);
+      return;
+    }
+    this.select(id);
+    if (
+      hit.doc.locked ||
+      this.allLocked() ||
+      !this.tools.get(hit.doc.tool_id)
+    ) {
+      return;
+    }
     const origin = this.anchorFor(event);
     if (!origin) return;
     event.preventDefault();
@@ -455,6 +639,91 @@ export class DrawingController {
       moved: false,
       pressPoint: {x: event.x, y: event.y},
     };
+  }
+
+  /**
+   * Starts moving every selected drawing that can move (unlocked, with an
+   * installed tool); the whole drag is one undo entry.
+   * @param event Pointer event.
+   */
+  private startGroupDrag(event: SurfacePointerEvent): void {
+    if (this.allLocked()) return;
+    const origin = this.anchorFor(event);
+    if (!origin) return;
+    const originals = new Map<string, DrawingDocument>();
+    for (const id of this.selected) {
+      const doc = this.store.find(id);
+      if (doc && !doc.locked && this.tools.get(doc.tool_id)) {
+        originals.set(id, doc);
+      }
+    }
+    if (originals.size === 0) return;
+    event.preventDefault();
+    this.gestureSeq += 1;
+    this.group = {
+      originals,
+      origin,
+      gesture: `group:${this.gestureSeq}`,
+      moved: false,
+      pressPoint: {x: event.x, y: event.y},
+    };
+  }
+
+  /**
+   * Moves a group drag to the pointer: every drawing shifts by the same
+   * time and price from where it was at the press.
+   * @param group Group drag.
+   * @param event Pointer event.
+   */
+  private moveGroup(group: GroupDrag, event: SurfacePointerEvent): void {
+    if (!group.moved && distance(group.pressPoint, event) < DRAG_SLOP_PX) {
+      return;
+    }
+    group.moved = true;
+    const anchor = this.anchorFor(event);
+    if (!anchor) return;
+    const now = this.options.now();
+    const deltaMs = anchor.time_ms - group.origin.time_ms;
+    const deltaPrice = Decimal.parse(anchor.price)
+      .sub(Decimal.parse(group.origin.price))
+      .toString();
+    this.store.updateMany(
+      [...group.originals.keys()],
+      doc =>
+        translateDrawing(
+          group.originals.get(doc.drawing_id) ?? doc,
+          deltaMs,
+          deltaPrice,
+          now
+        ),
+      'Move drawings',
+      group.gesture
+    );
+  }
+
+  /**
+   * Ends a selection box: adds every shown drawing with an anchor or
+   * handle inside the box to the selection.
+   * @param box Selection box.
+   */
+  private finishBox(box: SelectionBox): void {
+    const transform = this.surface.transform();
+    if (!transform) return;
+    const left = Math.min(box.from.x, box.to.x);
+    const right = Math.max(box.from.x, box.to.x);
+    const top = Math.min(box.from.y, box.to.y);
+    const bottom = Math.max(box.from.y, box.to.y);
+    const inside = (p: Point) =>
+      p.x >= left && p.x <= right && p.y >= top && p.y <= bottom;
+    const covered = this.visibleDrawings()
+      .filter(doc =>
+        doc.anchors.some(anchor => {
+          const p = anchorToPoint(transform, anchor);
+          return p !== null && inside(p);
+        })
+      )
+      .map(doc => doc.drawing_id);
+    if (covered.length > 0) this.setSelection([...this.selected, ...covered]);
   }
 
   /**
@@ -493,8 +762,10 @@ export class DrawingController {
     if (this.toolId === ERASER_MODE) {
       event.preventDefault();
       const hit = this.hitTest({x: event.x, y: event.y});
-      if (hit && this.store.remove(hit.doc.drawing_id)) {
-        if (this.selectedId === hit.doc.drawing_id) this.select(null);
+      if (hit && !this.allLocked() && this.store.remove(hit.doc.drawing_id)) {
+        this.setSelection(
+          this.selected.filter(id => id !== hit.doc.drawing_id)
+        );
       }
       return true;
     }
@@ -637,6 +908,15 @@ export class DrawingController {
    * @param event Pointer event.
    */
   private onPointerMove(event: SurfacePointerEvent): void {
+    if (this.box) {
+      this.box = {...this.box, to: {x: event.x, y: event.y}};
+      this.surface.invalidate();
+      return;
+    }
+    if (this.group) {
+      this.moveGroup(this.group, event);
+      return;
+    }
     if (this.zoom) {
       this.zoom = {...this.zoom, to: {x: event.x, y: event.y}};
       this.surface.invalidate();
@@ -727,6 +1007,19 @@ export class DrawingController {
    * @param event Pointer event.
    */
   private onPointerUp(event: SurfacePointerEvent): void {
+    const box = this.box;
+    if (box) {
+      this.box = null;
+      this.finishBox({...box, to: {x: event.x, y: event.y}});
+      this.surface.setInteractive(this.toolId === null);
+      this.surface.invalidate();
+      return;
+    }
+    if (this.group) {
+      this.group = null;
+      this.surface.setInteractive(this.toolId === null);
+      return;
+    }
     const zoom = this.zoom;
     if (zoom) {
       this.zoom = null;
@@ -807,15 +1100,16 @@ export class DrawingController {
       }) ?? anchors;
     const drawings = this.store.get().drawings;
     const zIndex = drawings.reduce((max, d) => Math.max(max, d.z_index), 0) + 1;
+    const look = this.newLook(tool);
     const doc = createDrawing({
       toolId,
       toolVersion: tool.manifest.version,
       instrumentId: this.options.instrumentId(),
       timeframe: null,
       anchors: complete,
-      style: tool.defaultStyle(this.options.palette()),
-      props: tool.defaultProps?.(),
-      text: toolId === 'text' ? 'Note' : null,
+      style: look.style,
+      props: look.props,
+      text: look.text,
       zIndex,
       nowMs: this.options.now(),
       newId: this.options.newId,
@@ -827,9 +1121,50 @@ export class DrawingController {
       tickSize: this.options.tickSize(),
     });
     if (tool.place && !geometry) return;
-    this.store.execute(createCommand({...doc, ...geometry}));
+    // A placement adapter computes geometry and its own settings; the
+    // user's default look still wins for the fields it sets.
+    const placed = {...doc, ...geometry};
+    const created = geometry
+      ? {
+          ...placed,
+          style: {...placed.style, ...look.overrides.style},
+          props: {
+            ...(placed.props as Record<string, unknown> | undefined),
+            ...look.overrides.props,
+          },
+        }
+      : placed;
+    this.store.execute(createCommand(created));
     this.select(doc.drawing_id);
     if (!this.options.stickyTools?.()) this.setTool(null);
+  }
+
+  /**
+   * Returns the style, props and text a new drawing of a tool starts with:
+   * the tool's defaults overlaid with the user's default look.
+   * @param tool Tool plugin.
+   * @return Look, and the user's overrides alone.
+   */
+  private newLook(tool: ToolPlugin): {
+    style: DrawingStyle;
+    props: Record<string, unknown> | undefined;
+    text: string | null;
+    overrides: {style: Partial<DrawingStyle>; props: Record<string, unknown>};
+  } {
+    const user = this.options.newDrawingDefaults?.(tool.manifest.id) ?? null;
+    const baseProps = tool.defaultProps?.();
+    const text =
+      user?.text !== undefined
+        ? user.text
+        : (tool.defaultText?.() ??
+          (tool.manifest.id === 'text' ? 'Note' : null));
+    return {
+      style: {...tool.defaultStyle(this.options.palette()), ...user?.style},
+      props:
+        baseProps || user?.props ? {...baseProps, ...user?.props} : undefined,
+      text,
+      overrides: {style: {...user?.style}, props: {...user?.props}},
+    };
   }
 
   /**
@@ -877,6 +1212,7 @@ export class DrawingController {
    * @return Visible drawings in z order (ascending).
    */
   visibleDrawings(): DrawingDocument[] {
+    if (this.options.hideAll?.()) return [];
     const instrumentId = this.options.instrumentId();
     const timeframe = this.options.timeframe();
     return this.store
@@ -907,12 +1243,13 @@ export class DrawingController {
       timeframe: this.options.timeframe(),
       calendar: this.options.calendar?.(),
     };
+    const selected = new Set(this.selected);
     for (const doc of this.visibleDrawings()) {
       ctx.save();
       const tool = this.tools.get(doc.tool_id);
       const state: RenderState = {
         ...base,
-        selected: doc.drawing_id === this.selectedId,
+        selected: selected.has(doc.drawing_id),
         preview: false,
         series: this.options.series?.(doc) ?? null,
       };
@@ -936,6 +1273,21 @@ export class DrawingController {
         base.palette.fontFamily
       );
     }
+    if (this.box) {
+      const {from, to} = this.box;
+      ctx.save();
+      ctx.strokeStyle = base.palette.text;
+      ctx.fillStyle = `${base.palette.user.slice(0, 7)}1a`;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      const x = Math.min(from.x, to.x);
+      const y = Math.min(from.y, to.y);
+      const w = Math.abs(to.x - from.x);
+      const h = Math.abs(to.y - from.y);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      ctx.restore();
+    }
     if (this.zoom) {
       const left = Math.min(this.zoom.from.x, this.zoom.to.x);
       const width = Math.abs(this.zoom.to.x - this.zoom.from.x);
@@ -951,14 +1303,16 @@ export class DrawingController {
     const draft = this.draft;
     const tool = draft ? this.tools.get(draft.toolId) : undefined;
     if (draft && tool) {
+      const look = this.newLook(tool);
       const preview = createDrawing({
         toolId: draft.toolId,
         toolVersion: tool.manifest.version,
         instrumentId: this.options.instrumentId(),
         timeframe: null,
         anchors: draft.anchors,
-        style: tool.defaultStyle(base.palette),
-        props: tool.defaultProps?.(),
+        style: look.style,
+        props: look.props,
+        text: look.text,
         zIndex: 0,
         nowMs: 0,
         newId: () => 'draft',

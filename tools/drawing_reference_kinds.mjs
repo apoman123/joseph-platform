@@ -96,15 +96,19 @@ function firstPartyTools() {
     const file = join(src, name, 'index.ts');
     if (name === 'reference' || !existsSync(file)) continue;
     const text = readFileSync(file, 'utf8');
-    const id = /\n\s*id: '([^']+)',/.exec(text)?.[1];
-    const count = /\n\s*anchorCount: (\d+),/.exec(text)?.[1];
-    if (!id || !count) continue;
-    const creation = /\n\s*creation: '([^']+)'/.exec(text)?.[1] ?? 'clicks';
-    tools.push({
-      tool_id: id,
-      anchor_count: Number(count),
-      creation,
-    });
+    // A directory may declare several tools (variants such as the Schiff
+    // pitchforks): each manifest runs from its `id` to its `anchorCount`.
+    const manifest =
+      /\n\s*id: '([^']+)',((?:\n(?!\s*id: ')[^\n]*)*?)\n\s*anchorCount: (\d+),((?:\n\s*(?:creation|maxAnchors|hotkey|hidden): [^\n]*)*)/g;
+    for (const match of text.matchAll(manifest)) {
+      const [, id, , count, rest] = match;
+      const creation = /creation: '([^']+)'/.exec(rest ?? '')?.[1] ?? 'clicks';
+      tools.push({
+        tool_id: id,
+        anchor_count: Number(count),
+        creation,
+      });
+    }
   }
   return tools.sort((a, b) => a.tool_id.localeCompare(b.tool_id));
 }

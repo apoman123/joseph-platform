@@ -13,8 +13,13 @@
  * unchanged, never deleted.
  */
 
-import type {DrawingDocument} from '@joseph/contracts';
+import {
+  TIMEFRAMES,
+  type DrawingDocument,
+  type Timeframe,
+} from '@joseph/contracts';
 import {DRAWING_SCHEMA_VERSION} from './document';
+import {onlyTimeframe} from './intervals';
 
 /**
  * Migrates a raw document from one schema version to the next. May throw on
@@ -91,10 +96,37 @@ export const migrateV0ToV1: SchemaMigration = raw => {
   };
 };
 
+/** Timeframes a schema-1 `timeframe` may name. */
+const TIMEFRAME_SET: ReadonlySet<string> = new Set(TIMEFRAMES);
+
+/**
+ * Migrates v1 to v2 (interval visibility): a drawing scoped to one
+ * timeframe (`timeframe` set) gets `intervals` showing only that timeframe
+ * and `timeframe` null; other fields are kept as they are. A null or
+ * unknown `timeframe` is left alone (an unknown one then fails the import
+ * checks, as in schema 1).
+ * @param raw v1 document.
+ * @return v2 document.
+ */
+export const migrateV1ToV2: SchemaMigration = raw => {
+  const timeframe = raw.timeframe;
+  if (typeof timeframe === 'string' && TIMEFRAME_SET.has(timeframe)) {
+    return {
+      ...raw,
+      schema_version: 2,
+      // Checked against the timeframe list above.
+      timeframe: null,
+      intervals: onlyTimeframe(timeframe as Timeframe),
+    };
+  }
+  return {...raw, schema_version: 2};
+};
+
 /** Ordered schema migrations keyed by source version. */
 export class MigrationRegistry {
   private readonly steps = new Map<number, SchemaMigration>([
     [0, migrateV0ToV1],
+    [1, migrateV1ToV2],
   ]);
 
   /**
@@ -160,7 +192,7 @@ export class MigrationRegistry {
 }
 
 /**
- * Checks whether a value is structurally a v1 drawing document.
+ * Checks whether a value is structurally a current-schema drawing document.
  * @param value Candidate.
  * @return True when every required field has the right JSON type (values
  *     are not range-checked; see `isImportableDrawing` for that).
@@ -170,7 +202,7 @@ export function isDrawingDocument(value: unknown): value is DrawingDocument {
   // Partial: each field is type-checked before the guard succeeds.
   const doc = value as Partial<DrawingDocument>;
   return (
-    doc.schema_version === 1 &&
+    doc.schema_version === DRAWING_SCHEMA_VERSION &&
     typeof doc.drawing_id === 'string' &&
     typeof doc.tool_id === 'string' &&
     typeof doc.tool_version === 'number' &&
