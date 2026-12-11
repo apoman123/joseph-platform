@@ -267,7 +267,12 @@ export function renderStudy(
     void hits.set(layerId, found);
   const background = hasBackground(result);
   if (result.overlay) {
-    add(pythonCanvas(id, result, colors, null, labels, {onHits: report(id)}));
+    add(
+      pythonCanvas(id, result, colors, null, labels, {
+        background: false,
+        onHits: report(id),
+      })
+    );
     if (background) {
       add(
         pythonCanvas(`${id}:bg`, result, colors, null, labels, {
@@ -309,7 +314,10 @@ export function renderStudy(
     caption: result.data_source,
     range: paneRange(result),
     ...(precision !== null ? {precision} : {}),
-    canvas: pythonCanvas(id, result, colors, native, labels, {part: 'pane'}),
+    canvas: pythonCanvas(id, result, colors, native, labels, {
+      part: 'pane',
+      background: false,
+    }),
     ...(background
       ? {
           background: pythonCanvas(`${id}:bg`, result, colors, null, labels, {
@@ -323,6 +331,7 @@ export function renderStudy(
     add(
       pythonCanvas(`${id}:forced`, result, colors, null, labels, {
         part: 'forced',
+        background: false,
         onHits: report(`${id}:forced`),
       })
     );

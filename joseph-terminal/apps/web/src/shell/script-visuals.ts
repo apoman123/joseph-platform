@@ -66,6 +66,11 @@ export interface VisualFrame {
   result: ScriptResult;
   /** Collected hover areas. */
   hits: ScriptHit[];
+  /**
+   * Whether the frame is a study's own pane, whose scale is not the
+   * chart's prices: shapes above or below the bar go to its top or bottom.
+   */
+  ownPane?: boolean;
 }
 
 /** Most table rows painted (the engine's `joseph_script.TABLE_MAX_ROWS`). */
@@ -250,7 +255,7 @@ function paintShape(frame: VisualFrame, data: VisualData): void {
   const {ctx, transform} = frame;
   if (x < -40 || x > transform.width + 40) return;
   const size = textSizePx(data.size, SCRIPT_SHAPE_SIZES);
-  const location =
+  const placement =
     typeof data.location === 'string'
       ? data.location
       : data.position === 'above'
@@ -260,6 +265,12 @@ function paintShape(frame: VisualFrame, data: VisualData): void {
           : data.position === 'top' || data.position === 'bottom'
             ? data.position
             : 'absolute';
+  const location =
+    frame.ownPane && placement === 'abovebar'
+      ? 'top'
+      : frame.ownPane && placement === 'belowbar'
+        ? 'bottom'
+        : placement;
   const textColor = scriptColor(data.textcolor) ?? color;
   const lines = textLines(plainText(data.text, 500));
   const minHeight = numeric(data.arrow_min_height);

@@ -68,7 +68,8 @@ export interface ScriptCanvasOptions {
   part?: ScriptPart;
   /**
    * Paints only the `bgcolor` bands (a layer behind the price series)
-   * when true, everything else when false (default).
+   * when true, everything but them when false, and everything when left
+   * out.
    */
   background?: boolean;
   /** Receives the tooltip areas of each frame. */
@@ -121,7 +122,9 @@ export function hasForcedOutputs(result: ScriptResult): boolean {
  * @return True when a background layer is needed.
  */
 export function hasBackground(result: ScriptResult): boolean {
-  return (result.bar_visuals ?? []).some(visual => visual.kind === 'bgcolor');
+  return [...(result.visuals ?? []), ...(result.bar_visuals ?? [])].some(
+    visual => visual.kind === 'bgcolor'
+  );
 }
 
 /**
@@ -213,9 +216,10 @@ export function pythonCanvas(
 ): CanvasLayer {
   const part = options.part ?? 'all';
   const background = options.background === true;
+  const split = options.background !== undefined;
   const visuals = [...(result.visuals ?? []), ...(result.bar_visuals ?? [])]
     .filter(visual => inPart(visual.data.force_overlay === true, part))
-    .filter(visual => (visual.kind === 'bgcolor') === background);
+    .filter(visual => !split || (visual.kind === 'bgcolor') === background);
   const byKind = new Map<string, ScriptVisual[]>();
   for (const visual of visuals) {
     const list = byKind.get(visual.kind) ?? [];
@@ -248,6 +252,7 @@ export function pythonCanvas(
         grid: barGrid(result, transform),
         result,
         hits: [],
+        ownPane: part === 'pane',
       };
       const paint = (list: readonly ScriptVisual[]) => {
         for (const visual of list) {

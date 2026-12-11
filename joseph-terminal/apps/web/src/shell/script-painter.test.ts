@@ -361,7 +361,11 @@ describe('fills, levels and per-bar visuals', () => {
     };
     const result = pine({A: [1, 2, 3, 4, 5]}, {}, [], [band]);
     expect(hasBackground(result)).toBe(true);
-    expect(args(paint(result).calls, 'fillRect')).toEqual([]);
+    expect(args(paint(result, {background: false}).calls, 'fillRect')).toEqual(
+      []
+    );
+    // A single layer (strategy previews) paints the bands too.
+    expect(args(paint(result).calls, 'fillRect')).toHaveLength(1);
     const back = paint(result, {background: true});
     expect(args(back.calls, 'fillRect')).toEqual([[25, 0, 10.5, 500]]);
     expect(
@@ -687,5 +691,32 @@ describe('force_overlay', () => {
     expect(args(pane.calls, 'moveTo')).not.toContainEqual([10, 497]);
     expect(args(forced.calls, 'moveTo')).toContainEqual([10, 497]);
     expect(sets(forced.calls, 'strokeStyle')).toContain('#f23645');
+  });
+});
+
+describe('shapes in a study pane', () => {
+  it('puts shapes above or below the bar at the pane top or bottom', () => {
+    const shape = (location: string): ScriptVisual => ({
+      id: location,
+      kind: 'shape',
+      data: {
+        time_ms: TIMES[0],
+        high: 99_000,
+        low: 98_000,
+        color: '#089981',
+        shape: 'circle',
+        location,
+        size: 10,
+      },
+    });
+    const result = {
+      ...pine({}, {}, [], [shape('abovebar'), shape('belowbar')]),
+      overlay: false,
+    };
+    const {calls} = paint(result, {part: 'pane'});
+    expect(args(calls, 'arc').map(([x, y]) => [x, y])).toEqual([
+      [10, 9],
+      [10, 491],
+    ]);
   });
 });
