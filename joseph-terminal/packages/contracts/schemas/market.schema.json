@@ -281,6 +281,43 @@
         }
       }
     },
+    "TextSpan": {
+      "title": "TextSpan",
+      "description": "Half-open `[start, end)` span of a text in Unicode code points.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "InstrumentHighlight": {
+      "title": "InstrumentHighlight",
+      "description": "Spans of an instrument's display symbol, name and local name that matched the search text, in order and without overlaps. A field without a match is left out.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "display_symbol": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        },
+        "name": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        },
+        "local_name": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        }
+      }
+    },
     "InstrumentList": {
       "title": "InstrumentList",
       "type": "object",
@@ -298,8 +335,15 @@
         },
         "as_of_ms": {
           "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "highlights": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/InstrumentHighlight"
+          }
         }
-      }
+      },
+      "description": "Instrument search results, best match first. `highlights` is present when the search had text: for each listed instrument whose display symbol, name or local name matched, the matched spans."
     },
     "Candle": {
       "title": "Candle",
@@ -873,6 +917,62 @@
         },
         "stale": {
           "type": "boolean"
+        }
+      }
+    },
+    "SnapshotFailure": {
+      "title": "SnapshotFailure",
+      "description": "Why one instrument of a batch has no snapshot: the error `GET /v1/market/snapshot` answers for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "status",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "instrument_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "$ref": "common.schema.json#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "MarketSnapshotList": {
+      "title": "MarketSnapshotList",
+      "description": "Snapshots of up to 50 instruments in one request (`GET /v1/market/snapshots`), in request order; an instrument without one is listed under `failures` instead.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshots",
+        "failures",
+        "as_of_ms"
+      ],
+      "properties": {
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MarketSnapshot"
+          }
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotFailure"
+          }
+        },
+        "as_of_ms": {
+          "$ref": "common.schema.json#/$defs/TimestampMs"
         }
       }
     },

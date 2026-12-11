@@ -96,39 +96,6 @@
         "body": {
           "instruments": [
             {
-              "instrument_id": "mock:stock:ACME",
-              "key": {
-                "venue": "mock",
-                "market_type": "stock",
-                "venue_market_id": "ACME",
-                "canonical_base": "ACME",
-                "quote": "USD",
-                "settlement": "USD",
-                "instrument_version": 1
-              },
-              "display_symbol": "ACME DEMO",
-              "tick_size": "0.01",
-              "lot_size": "1",
-              "min_qty": "1",
-              "max_qty": null,
-              "min_notional": null,
-              "contract_multiplier": "1",
-              "linear": true,
-              "status": "TRADING",
-              "funding_interval_hours": null,
-              "max_leverage": null,
-              "asset_class": "EQUITY",
-              "source": "mock",
-              "as_of_ms": 1795538833250,
-              "calendar": "XNYS",
-              "listing_exchange": "DEMO",
-              "tick_ladder": [],
-              "price_limit_pct": null,
-              "board_lot": null,
-              "name": null,
-              "local_name": null
-            },
-            {
               "instrument_id": "mock:perp:BTCUSD",
               "key": {
                 "venue": "mock",
@@ -226,6 +193,39 @@
               "board_lot": null,
               "name": null,
               "local_name": null
+            },
+            {
+              "instrument_id": "mock:stock:ACME",
+              "key": {
+                "venue": "mock",
+                "market_type": "stock",
+                "venue_market_id": "ACME",
+                "canonical_base": "ACME",
+                "quote": "USD",
+                "settlement": "USD",
+                "instrument_version": 1
+              },
+              "display_symbol": "ACME DEMO",
+              "tick_size": "0.01",
+              "lot_size": "1",
+              "min_qty": "1",
+              "max_qty": null,
+              "min_notional": null,
+              "contract_multiplier": "1",
+              "linear": true,
+              "status": "TRADING",
+              "funding_interval_hours": null,
+              "max_leverage": null,
+              "asset_class": "EQUITY",
+              "source": "mock",
+              "as_of_ms": 1795538833250,
+              "calendar": "XNYS",
+              "listing_exchange": "DEMO",
+              "tick_ladder": [],
+              "price_limit_pct": null,
+              "board_lot": null,
+              "name": null,
+              "local_name": null
             }
           ],
           "as_of_ms": 1795538833250
@@ -273,7 +273,17 @@
               "local_name": null
             }
           ],
-          "as_of_ms": 1795538833250
+          "as_of_ms": 1795538833250,
+          "highlights": {
+            "mock:perp:BTCUSD": {
+              "display_symbol": [
+                [
+                  0,
+                  3
+                ]
+              ]
+            }
+          }
         }
       },
       {
@@ -17800,39 +17810,6 @@
         "body": {
           "instruments": [
             {
-              "instrument_id": "mock:stock:ACME",
-              "key": {
-                "venue": "mock",
-                "market_type": "stock",
-                "venue_market_id": "ACME",
-                "canonical_base": "ACME",
-                "quote": "USD",
-                "settlement": "USD",
-                "instrument_version": 1
-              },
-              "display_symbol": "ACME DEMO",
-              "tick_size": "0.01",
-              "lot_size": "1",
-              "min_qty": "1",
-              "max_qty": null,
-              "min_notional": null,
-              "contract_multiplier": "1",
-              "linear": true,
-              "status": "TRADING",
-              "funding_interval_hours": null,
-              "max_leverage": null,
-              "asset_class": "EQUITY",
-              "source": "mock",
-              "as_of_ms": 1795878000500,
-              "calendar": "XNYS",
-              "listing_exchange": "DEMO",
-              "tick_ladder": [],
-              "price_limit_pct": null,
-              "board_lot": null,
-              "name": null,
-              "local_name": null
-            },
-            {
               "instrument_id": "mock:perp:BTCUSD",
               "key": {
                 "venue": "mock",
@@ -17930,6 +17907,39 @@
               "board_lot": null,
               "name": null,
               "local_name": null
+            },
+            {
+              "instrument_id": "mock:stock:ACME",
+              "key": {
+                "venue": "mock",
+                "market_type": "stock",
+                "venue_market_id": "ACME",
+                "canonical_base": "ACME",
+                "quote": "USD",
+                "settlement": "USD",
+                "instrument_version": 1
+              },
+              "display_symbol": "ACME DEMO",
+              "tick_size": "0.01",
+              "lot_size": "1",
+              "min_qty": "1",
+              "max_qty": null,
+              "min_notional": null,
+              "contract_multiplier": "1",
+              "linear": true,
+              "status": "TRADING",
+              "funding_interval_hours": null,
+              "max_leverage": null,
+              "asset_class": "EQUITY",
+              "source": "mock",
+              "as_of_ms": 1795878000500,
+              "calendar": "XNYS",
+              "listing_exchange": "DEMO",
+              "tick_ladder": [],
+              "price_limit_pct": null,
+              "board_lot": null,
+              "name": null,
+              "local_name": null
             }
           ],
           "as_of_ms": 1795878000500
@@ -17977,7 +17987,17 @@
               "local_name": null
             }
           ],
-          "as_of_ms": 1795878000500
+          "as_of_ms": 1795878000500,
+          "highlights": {
+            "mock:perp:BTCUSD": {
+              "display_symbol": [
+                [
+                  0,
+                  3
+                ]
+              ]
+            }
+          }
         }
       },
       {

@@ -96,3 +96,72 @@
   margin: 0;
   padding: var(--space-2);
 }
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.tab {
+  background: transparent;
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  color: var(--haze);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: 2px var(--space-2);
+}
+
+.tab[aria-selected='true'] {
+  border-color: var(--fathom);
+  color: var(--chalk);
+}
+
+.nameForm {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.menuAnchor {
+  display: inline-block;
+  position: relative;
+}
+
+.menu {
+  min-width: 160px;
+  position: absolute;
+  right: 0;
+  text-align: left;
+  top: 100%;
+  z-index: 6;
+}
+
+.sectionRow td {
+  background: var(--hull);
+  padding-bottom: 2px;
+  padding-top: 2px;
+}
+
+.sectionToggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--chalk);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  gap: var(--space-1);
+  padding: 0;
+}
+
+.sectionActions {
+  float: right;
+}
+
+.dragging {
+  opacity: 0.5;
+}

@@ -1,0 +1,2401 @@
+{
+ "venue_order": [
+  "binance",
+  "okx",
+  "hyperliquid",
+  "bitget",
+  "nasdaq",
+  "nyse",
+  "cboe",
+  "twse",
+  "tpex",
+  "treasury",
+  "mock"
+ ],
+ "catalogue": [
+  {
+   "instrument_id": "binance:perp:BTCUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "BTCUSDT",
+   "canonical_base": "BTC",
+   "quote": "USDT",
+   "display_symbol": "BTCUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:spot:BTCUSDT",
+   "venue": "binance",
+   "market_type": "spot",
+   "venue_market_id": "BTCUSDT",
+   "canonical_base": "BTC",
+   "quote": "USDT",
+   "display_symbol": "BTCUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:spot:BTCUSDC",
+   "venue": "binance",
+   "market_type": "spot",
+   "venue_market_id": "BTCUSDC",
+   "canonical_base": "BTC",
+   "quote": "USDC",
+   "display_symbol": "BTCUSDC",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:spot:BTCEUR",
+   "venue": "binance",
+   "market_type": "spot",
+   "venue_market_id": "BTCEUR",
+   "canonical_base": "BTC",
+   "quote": "EUR",
+   "display_symbol": "BTCEUR",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:BTCDOMUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "BTCDOMUSDT",
+   "canonical_base": "BTCDOM",
+   "quote": "USDT",
+   "display_symbol": "BTCDOMUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:spot:WBTCUSDT",
+   "venue": "binance",
+   "market_type": "spot",
+   "venue_market_id": "WBTCUSDT",
+   "canonical_base": "WBTC",
+   "quote": "USDT",
+   "display_symbol": "WBTCUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:ETHUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "ETHUSDT",
+   "canonical_base": "ETH",
+   "quote": "USDT",
+   "display_symbol": "ETHUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:spot:ETHBTC",
+   "venue": "binance",
+   "market_type": "spot",
+   "venue_market_id": "ETHBTC",
+   "canonical_base": "ETH",
+   "quote": "BTC",
+   "display_symbol": "ETHBTC",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:SOLUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "SOLUSDT",
+   "canonical_base": "SOL",
+   "quote": "USDT",
+   "display_symbol": "SOLUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:BCHUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "BCHUSDT",
+   "canonical_base": "BCH",
+   "quote": "USDT",
+   "display_symbol": "BCHUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:ETCUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "ETCUSDT",
+   "canonical_base": "ETC",
+   "quote": "USDT",
+   "display_symbol": "ETCUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:DOGEUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "DOGEUSDT",
+   "canonical_base": "DOGE",
+   "quote": "USDT",
+   "display_symbol": "DOGEUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:1000PEPEUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "1000PEPEUSDT",
+   "canonical_base": "1000PEPE",
+   "quote": "USDT",
+   "display_symbol": "1000PEPEUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:LINKUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "LINKUSDT",
+   "canonical_base": "LINK",
+   "quote": "USDT",
+   "display_symbol": "LINKUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:spot:LUNAUSDT",
+   "venue": "binance",
+   "market_type": "spot",
+   "venue_market_id": "LUNAUSDT",
+   "canonical_base": "LUNA",
+   "quote": "USDT",
+   "display_symbol": "LUNAUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "DELISTED",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "binance:perp:XAUUSDT",
+   "venue": "binance",
+   "market_type": "perp",
+   "venue_market_id": "XAUUSDT",
+   "canonical_base": "XAU",
+   "quote": "USDT",
+   "display_symbol": "XAUUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "RWA",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "okx:spot:BTC-USDT",
+   "venue": "okx",
+   "market_type": "spot",
+   "venue_market_id": "BTC-USDT",
+   "canonical_base": "BTC",
+   "quote": "USDT",
+   "display_symbol": "BTC-USDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "okx:perp:BTC-USDT-SWAP",
+   "venue": "okx",
+   "market_type": "perp",
+   "venue_market_id": "BTC-USDT-SWAP",
+   "canonical_base": "BTC",
+   "quote": "USDT",
+   "display_symbol": "BTC-USDT-SWAP",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "okx:spot:ETH-USDT",
+   "venue": "okx",
+   "market_type": "spot",
+   "venue_market_id": "ETH-USDT",
+   "canonical_base": "ETH",
+   "quote": "USDT",
+   "display_symbol": "ETH-USDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "okx:spot:SUI-USDT",
+   "venue": "okx",
+   "market_type": "spot",
+   "venue_market_id": "SUI-USDT",
+   "canonical_base": "SUI",
+   "quote": "USDT",
+   "display_symbol": "SUI-USDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "hyperliquid:perp:BTC",
+   "venue": "hyperliquid",
+   "market_type": "perp",
+   "venue_market_id": "BTC",
+   "canonical_base": "BTC",
+   "quote": "USDC",
+   "display_symbol": "BTC",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "hyperliquid:perp:ETH",
+   "venue": "hyperliquid",
+   "market_type": "perp",
+   "venue_market_id": "ETH",
+   "canonical_base": "ETH",
+   "quote": "USDC",
+   "display_symbol": "ETH",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "hyperliquid:perp:HYPE",
+   "venue": "hyperliquid",
+   "market_type": "perp",
+   "venue_market_id": "HYPE",
+   "canonical_base": "HYPE",
+   "quote": "USDC",
+   "display_symbol": "HYPE",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "hyperliquid:perp:kPEPE",
+   "venue": "hyperliquid",
+   "market_type": "perp",
+   "venue_market_id": "kPEPE",
+   "canonical_base": "kPEPE",
+   "quote": "USDC",
+   "display_symbol": "kPEPE",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "hyperliquid:perp:xyz/TSLA",
+   "venue": "hyperliquid",
+   "market_type": "perp",
+   "venue_market_id": "xyz/TSLA",
+   "canonical_base": "TSLA",
+   "quote": "USDC",
+   "display_symbol": "xyz/TSLA",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "RWA",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "bitget:perp:SOLUSDT",
+   "venue": "bitget",
+   "market_type": "perp",
+   "venue_market_id": "SOLUSDT",
+   "canonical_base": "SOL",
+   "quote": "USDT",
+   "display_symbol": "SOLUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "bitget:perp:PEPEUSDT",
+   "venue": "bitget",
+   "market_type": "perp",
+   "venue_market_id": "PEPEUSDT",
+   "canonical_base": "PEPE",
+   "quote": "USDT",
+   "display_symbol": "PEPEUSDT",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "nasdaq:stock:AAPL",
+   "venue": "nasdaq",
+   "market_type": "stock",
+   "venue_market_id": "AAPL",
+   "canonical_base": "AAPL",
+   "quote": "USD",
+   "display_symbol": "AAPL",
+   "name": "Apple Inc.",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NASDAQ"
+  },
+  {
+   "instrument_id": "nasdaq:stock:TSLA",
+   "venue": "nasdaq",
+   "market_type": "stock",
+   "venue_market_id": "TSLA",
+   "canonical_base": "TSLA",
+   "quote": "USD",
+   "display_symbol": "TSLA",
+   "name": "Tesla, Inc.",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NASDAQ"
+  },
+  {
+   "instrument_id": "nasdaq:etf:QQQ",
+   "venue": "nasdaq",
+   "market_type": "etf",
+   "venue_market_id": "QQQ",
+   "canonical_base": "QQQ",
+   "quote": "USD",
+   "display_symbol": "QQQ",
+   "name": "Invesco QQQ Trust, Series 1",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NASDAQ"
+  },
+  {
+   "instrument_id": "nyse:stock:ITUB",
+   "venue": "nyse",
+   "market_type": "stock",
+   "venue_market_id": "ITUB",
+   "canonical_base": "ITUB",
+   "quote": "USD",
+   "display_symbol": "ITUB",
+   "name": "Itaú Unibanco Holding S.A.",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NYSE"
+  },
+  {
+   "instrument_id": "nyse:stock:RS",
+   "venue": "nyse",
+   "market_type": "stock",
+   "venue_market_id": "RS",
+   "canonical_base": "RS",
+   "quote": "USD",
+   "display_symbol": "RS",
+   "name": "Reliance, Inc.",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NYSE"
+  },
+  {
+   "instrument_id": "nyse:stock:BRK.B",
+   "venue": "nyse",
+   "market_type": "stock",
+   "venue_market_id": "BRK.B",
+   "canonical_base": "BRK.B",
+   "quote": "USD",
+   "display_symbol": "BRK.B",
+   "name": "Berkshire Hathaway Inc. Class B",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NYSE"
+  },
+  {
+   "instrument_id": "nyse:stock:KB",
+   "venue": "nyse",
+   "market_type": "stock",
+   "venue_market_id": "KB",
+   "canonical_base": "KB",
+   "quote": "USD",
+   "display_symbol": "KB",
+   "name": "KB Financial Group Inc.",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NYSE"
+  },
+  {
+   "instrument_id": "cboe:etf:SPLG",
+   "venue": "cboe",
+   "market_type": "etf",
+   "venue_market_id": "SPLG",
+   "canonical_base": "SPLG",
+   "quote": "USD",
+   "display_symbol": "SPLG",
+   "name": "SPDR Portfolio S&P 500 ETF",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "NYSE ARCA"
+  },
+  {
+   "instrument_id": "twse:stock:2330",
+   "venue": "twse",
+   "market_type": "stock",
+   "venue_market_id": "2330",
+   "canonical_base": "2330",
+   "quote": "TWD",
+   "display_symbol": "2330",
+   "name": "TSMC",
+   "local_name": "台積電",
+   "status": "TRADING",
+   "asset_class": "EQUITY",
+   "listing_exchange": "TWSE"
+  },
+  {
+   "instrument_id": "tpex:etf:00679B",
+   "venue": "tpex",
+   "market_type": "etf",
+   "venue_market_id": "00679B",
+   "canonical_base": "00679B",
+   "quote": "TWD",
+   "display_symbol": "00679B",
+   "name": "Yuanta U.S. Treasury 20+ Year Bond ETF",
+   "local_name": "元大美債20年",
+   "status": "TRADING",
+   "asset_class": "BOND",
+   "listing_exchange": "TPEx"
+  },
+  {
+   "instrument_id": "treasury:rate:UST10Y",
+   "venue": "treasury",
+   "market_type": "rate",
+   "venue_market_id": "UST10Y",
+   "canonical_base": "UST10Y",
+   "quote": "PCT",
+   "display_symbol": "UST10Y",
+   "name": "10-Year Treasury Par Yield",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "BOND",
+   "listing_exchange": ""
+  },
+  {
+   "instrument_id": "mock:perp:BTCUSD",
+   "venue": "mock",
+   "market_type": "perp",
+   "venue_market_id": "BTCUSD",
+   "canonical_base": "BTC",
+   "quote": "USD",
+   "display_symbol": "BTCUSD",
+   "name": "",
+   "local_name": "",
+   "status": "TRADING",
+   "asset_class": "CRYPTO",
+   "listing_exchange": ""
+  }
+ ],
+ "cases": [
+  {
+   "q": "",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "hyperliquid:perp:ETH",
+    "binance:spot:ETHBTC",
+    "binance:perp:SOLUSDT",
+    "bitget:perp:SOLUSDT",
+    "binance:perp:DOGEUSDT",
+    "hyperliquid:perp:HYPE",
+    "binance:perp:LINKUSDT",
+    "binance:perp:BCHUSDT",
+    "okx:spot:SUI-USDT",
+    "bitget:perp:PEPEUSDT",
+    "binance:perp:ETCUSDT",
+    "binance:perp:1000PEPEUSDT",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:WBTCUSDT",
+    "binance:perp:XAUUSDT",
+    "hyperliquid:perp:kPEPE",
+    "hyperliquid:perp:xyz/TSLA",
+    "nasdaq:stock:AAPL",
+    "nasdaq:etf:QQQ",
+    "nasdaq:stock:TSLA",
+    "nyse:stock:BRK.B",
+    "nyse:stock:ITUB",
+    "nyse:stock:KB",
+    "nyse:stock:RS",
+    "cboe:etf:SPLG",
+    "twse:stock:2330",
+    "tpex:etf:00679B",
+    "treasury:rate:UST10Y",
+    "binance:spot:LUNAUSDT"
+   ],
+   "highlights": null
+  },
+  {
+   "q": "btc",
+   "ids": [
+    "hyperliquid:perp:BTC",
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "hyperliquid:perp:BTC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCEUR": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       3,
+       6
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "  BTC ",
+   "ids": [
+    "hyperliquid:perp:BTC",
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "hyperliquid:perp:BTC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCEUR": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       3,
+       6
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "btc",
+   "limit": 3,
+   "ids": [
+    "hyperliquid:perp:BTC",
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT"
+   ],
+   "highlights": {
+    "hyperliquid:perp:BTC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "btc",
+   "market_type": "spot",
+   "ids": [
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "binance:spot:BTCUSDC",
+    "binance:spot:BTCEUR",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCEUR": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       3,
+       6
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "bt",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "hyperliquid:perp:BTC": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "binance:spot:BTCEUR": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       3,
+       5
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "bitcoin",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:BCHUSDT",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "bitc",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:BCHUSDT",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "Bitcoin Cash",
+   "ids": [
+    "binance:perp:BCHUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "bitcon",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:BCHUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "eth",
+   "ids": [
+    "hyperliquid:perp:ETH",
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "binance:spot:ETHBTC",
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {
+    "hyperliquid:perp:ETH": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:ETHUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:spot:ETH-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "ethereum",
+   "ids": [
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "hyperliquid:perp:ETH",
+    "binance:spot:ETHBTC",
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "ether",
+   "ids": [
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "hyperliquid:perp:ETH",
+    "binance:spot:ETHBTC",
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "ethereum classic",
+   "ids": [
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "usdt btc",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ],
+      [
+       4,
+       8
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ],
+      [
+       4,
+       8
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ],
+      [
+       6,
+       10
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       8
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "btc/usdt",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:WBTCUSDT",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:BTCUSDC",
+    "mock:perp:BTCUSD",
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "binance:perp:BCHUSDT",
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       8
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       8
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       8
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ],
+      [
+       6,
+       10
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:ETHUSDT": {
+     "display_symbol": [
+      [
+       3,
+       7
+      ]
+     ]
+    },
+    "okx:spot:ETH-USDT": {
+     "display_symbol": [
+      [
+       4,
+       8
+      ]
+     ]
+    },
+    "binance:perp:BCHUSDT": {
+     "display_symbol": [
+      [
+       3,
+       7
+      ]
+     ]
+    },
+    "binance:perp:ETCUSDT": {
+     "display_symbol": [
+      [
+       3,
+       7
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "BTC-USDT",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:WBTCUSDT",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:BTCUSDC",
+    "mock:perp:BTCUSD",
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "binance:perp:BCHUSDT",
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    },
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       8
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       8
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       8
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ],
+      [
+       6,
+       10
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:ETHUSDT": {
+     "display_symbol": [
+      [
+       3,
+       7
+      ]
+     ]
+    },
+    "okx:spot:ETH-USDT": {
+     "display_symbol": [
+      [
+       4,
+       8
+      ]
+     ]
+    },
+    "binance:perp:BCHUSDT": {
+     "display_symbol": [
+      [
+       3,
+       7
+      ]
+     ]
+    },
+    "binance:perp:ETCUSDT": {
+     "display_symbol": [
+      [
+       3,
+       7
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "btc usdt swap",
+   "ids": [
+    "okx:perp:BTC-USDT-SWAP"
+   ],
+   "highlights": {
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       13
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "binance:",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "binance:spot:BTCUSDC",
+    "binance:spot:BTCEUR",
+    "binance:perp:ETHUSDT",
+    "binance:spot:ETHBTC",
+    "binance:perp:SOLUSDT",
+    "binance:perp:DOGEUSDT",
+    "binance:perp:LINKUSDT",
+    "binance:perp:BCHUSDT",
+    "binance:perp:ETCUSDT",
+    "binance:perp:1000PEPEUSDT",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:WBTCUSDT",
+    "binance:perp:XAUUSDT",
+    "binance:spot:LUNAUSDT"
+   ],
+   "highlights": null
+  },
+  {
+   "q": "binance:btc",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "binance:spot:BTCUSDC",
+    "binance:spot:BTCEUR",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCEUR": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       3,
+       6
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "OKX: eth",
+   "ids": [
+    "okx:spot:ETH-USDT"
+   ],
+   "highlights": {
+    "okx:spot:ETH-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "binance:perp:BTCUSDT",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "binance:perp:ETHUSDT",
+    "binance:perp:BCHUSDT",
+    "binance:perp:ETCUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       7
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "binance:spot:",
+   "ids": [
+    "binance:spot:BTCUSDT",
+    "binance:spot:BTCUSDC",
+    "binance:spot:BTCEUR",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT",
+    "binance:spot:LUNAUSDT"
+   ],
+   "highlights": null
+  },
+  {
+   "q": "nasdaq:",
+   "ids": [
+    "nasdaq:stock:AAPL",
+    "nasdaq:etf:QQQ",
+    "nasdaq:stock:TSLA"
+   ],
+   "highlights": null
+  },
+  {
+   "q": "nowhere:btc",
+   "ids": [],
+   "highlights": {}
+  },
+  {
+   "q": "apple",
+   "ids": [
+    "nasdaq:stock:AAPL"
+   ],
+   "highlights": {
+    "nasdaq:stock:AAPL": {
+     "name": [
+      [
+       0,
+       5
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "apple nasdaq",
+   "ids": [
+    "nasdaq:stock:AAPL"
+   ],
+   "highlights": {
+    "nasdaq:stock:AAPL": {
+     "name": [
+      [
+       0,
+       5
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "tesla",
+   "ids": [
+    "nasdaq:stock:TSLA",
+    "hyperliquid:perp:xyz/TSLA"
+   ],
+   "highlights": {
+    "nasdaq:stock:TSLA": {
+     "name": [
+      [
+       0,
+       5
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "teslaa",
+   "ids": [
+    "nasdaq:stock:TSLA"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "tsla",
+   "ids": [
+    "hyperliquid:perp:xyz/TSLA",
+    "nasdaq:stock:TSLA"
+   ],
+   "highlights": {
+    "hyperliquid:perp:xyz/TSLA": {
+     "display_symbol": [
+      [
+       4,
+       8
+      ]
+     ]
+    },
+    "nasdaq:stock:TSLA": {
+     "display_symbol": [
+      [
+       0,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "xyz:tsla",
+   "ids": [
+    "hyperliquid:perp:xyz/TSLA"
+   ],
+   "highlights": {
+    "hyperliquid:perp:xyz/TSLA": {
+     "display_symbol": [
+      [
+       0,
+       8
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "itau",
+   "ids": [
+    "nyse:stock:ITUB"
+   ],
+   "highlights": {
+    "nyse:stock:ITUB": {
+     "name": [
+      [
+       0,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "ITAÚ UNIBANCO",
+   "ids": [
+    "nyse:stock:ITUB"
+   ],
+   "highlights": {
+    "nyse:stock:ITUB": {
+     "name": [
+      [
+       0,
+       13
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "unibanco",
+   "ids": [
+    "nyse:stock:ITUB"
+   ],
+   "highlights": {
+    "nyse:stock:ITUB": {
+     "name": [
+      [
+       5,
+       13
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "relaince",
+   "ids": [
+    "nyse:stock:RS"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "relian",
+   "ids": [
+    "nyse:stock:RS"
+   ],
+   "highlights": {
+    "nyse:stock:RS": {
+     "name": [
+      [
+       0,
+       6
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "brk b",
+   "ids": [
+    "nyse:stock:BRK.B"
+   ],
+   "highlights": {
+    "nyse:stock:BRK.B": {
+     "display_symbol": [
+      [
+       0,
+       5
+      ]
+     ],
+     "name": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "brk.b",
+   "ids": [
+    "nyse:stock:BRK.B"
+   ],
+   "highlights": {
+    "nyse:stock:BRK.B": {
+     "display_symbol": [
+      [
+       0,
+       5
+      ]
+     ],
+     "name": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "s&p 500",
+   "ids": [
+    "cboe:etf:SPLG"
+   ],
+   "highlights": {
+    "cboe:etf:SPLG": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ],
+     "name": [
+      [
+       15,
+       22
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "sp500",
+   "ids": [
+    "cboe:etf:SPLG"
+   ],
+   "highlights": {
+    "cboe:etf:SPLG": {
+     "name": [
+      [
+       15,
+       22
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "台積電",
+   "ids": [
+    "twse:stock:2330"
+   ],
+   "highlights": {
+    "twse:stock:2330": {
+     "local_name": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "2330",
+   "ids": [
+    "twse:stock:2330"
+   ],
+   "highlights": {
+    "twse:stock:2330": {
+     "display_symbol": [
+      [
+       0,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "treasury 20",
+   "ids": [
+    "tpex:etf:00679B"
+   ],
+   "highlights": {
+    "tpex:etf:00679B": {
+     "name": [
+      [
+       12,
+       23
+      ]
+     ],
+     "local_name": [
+      [
+       4,
+       6
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "10-year",
+   "ids": [
+    "treasury:rate:UST10Y"
+   ],
+   "highlights": {
+    "treasury:rate:UST10Y": {
+     "display_symbol": [
+      [
+       3,
+       5
+      ]
+     ],
+     "name": [
+      [
+       0,
+       7
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "pepe",
+   "ids": [
+    "bitget:perp:PEPEUSDT",
+    "hyperliquid:perp:kPEPE",
+    "binance:perp:1000PEPEUSDT"
+   ],
+   "highlights": {
+    "bitget:perp:PEPEUSDT": {
+     "display_symbol": [
+      [
+       0,
+       4
+      ]
+     ]
+    },
+    "hyperliquid:perp:kPEPE": {
+     "display_symbol": [
+      [
+       1,
+       5
+      ]
+     ]
+    },
+    "binance:perp:1000PEPEUSDT": {
+     "display_symbol": [
+      [
+       4,
+       8
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "hype",
+   "ids": [
+    "hyperliquid:perp:HYPE"
+   ],
+   "highlights": {
+    "hyperliquid:perp:HYPE": {
+     "display_symbol": [
+      [
+       0,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "hyperliquid",
+   "ids": [
+    "hyperliquid:perp:HYPE"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "luna",
+   "ids": [
+    "binance:spot:LUNAUSDT"
+   ],
+   "highlights": {
+    "binance:spot:LUNAUSDT": {
+     "display_symbol": [
+      [
+       0,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "sol",
+   "ids": [
+    "binance:perp:SOLUSDT",
+    "bitget:perp:SOLUSDT"
+   ],
+   "highlights": {
+    "binance:perp:SOLUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "bitget:perp:SOLUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "sol",
+   "prefer": [
+    "bitget:perp:SOLUSDT"
+   ],
+   "ids": [
+    "bitget:perp:SOLUSDT",
+    "binance:perp:SOLUSDT"
+   ],
+   "highlights": {
+    "bitget:perp:SOLUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:SOLUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "btc",
+   "prefer": [
+    "binance:perp:BTCDOMUSDT",
+    "okx:spot:BTC-USDT"
+   ],
+   "ids": [
+    "okx:spot:BTC-USDT",
+    "binance:perp:BTCDOMUSDT",
+    "hyperliquid:perp:BTC",
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:spot:ETHBTC",
+    "binance:spot:WBTCUSDT"
+   ],
+   "highlights": {
+    "okx:spot:BTC-USDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "hyperliquid:perp:BTC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCUSDC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:BTCEUR": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:spot:ETHBTC": {
+     "display_symbol": [
+      [
+       3,
+       6
+      ]
+     ]
+    },
+    "binance:spot:WBTCUSDT": {
+     "display_symbol": [
+      [
+       1,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "",
+   "prefer": [
+    "nyse:stock:KB"
+   ],
+   "ids": [
+    "nyse:stock:KB",
+    "binance:perp:BTCUSDT",
+    "binance:spot:BTCUSDT",
+    "okx:spot:BTC-USDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "binance:spot:BTCUSDC",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:spot:BTCEUR",
+    "binance:perp:ETHUSDT",
+    "okx:spot:ETH-USDT",
+    "hyperliquid:perp:ETH",
+    "binance:spot:ETHBTC",
+    "binance:perp:SOLUSDT",
+    "bitget:perp:SOLUSDT",
+    "binance:perp:DOGEUSDT",
+    "hyperliquid:perp:HYPE",
+    "binance:perp:LINKUSDT",
+    "binance:perp:BCHUSDT",
+    "okx:spot:SUI-USDT",
+    "bitget:perp:PEPEUSDT",
+    "binance:perp:ETCUSDT",
+    "binance:perp:1000PEPEUSDT",
+    "binance:perp:BTCDOMUSDT",
+    "binance:spot:WBTCUSDT",
+    "binance:perp:XAUUSDT",
+    "hyperliquid:perp:kPEPE",
+    "hyperliquid:perp:xyz/TSLA",
+    "nasdaq:stock:AAPL",
+    "nasdaq:etf:QQQ",
+    "nasdaq:stock:TSLA",
+    "nyse:stock:BRK.B",
+    "nyse:stock:ITUB",
+    "nyse:stock:RS",
+    "cboe:etf:SPLG",
+    "twse:stock:2330",
+    "tpex:etf:00679B",
+    "treasury:rate:UST10Y",
+    "binance:spot:LUNAUSDT"
+   ],
+   "highlights": null
+  },
+  {
+   "q": "kb",
+   "ids": [
+    "nyse:stock:KB",
+    "nyse:stock:BRK.B"
+   ],
+   "highlights": {
+    "nyse:stock:KB": {
+     "display_symbol": [
+      [
+       0,
+       2
+      ]
+     ],
+     "name": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "nyse:stock:BRK.B": {
+     "display_symbol": [
+      [
+       2,
+       5
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "gold",
+   "ids": [
+    "nyse:stock:ITUB"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "dom",
+   "ids": [
+    "binance:perp:BTCDOMUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       3,
+       6
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "perp btc",
+   "ids": [
+    "binance:perp:BTCUSDT",
+    "okx:perp:BTC-USDT-SWAP",
+    "hyperliquid:perp:BTC",
+    "mock:perp:BTCUSD",
+    "binance:perp:BTCDOMUSDT"
+   ],
+   "highlights": {
+    "binance:perp:BTCUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "okx:perp:BTC-USDT-SWAP": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "hyperliquid:perp:BTC": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "mock:perp:BTCUSD": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "binance:perp:BTCDOMUSDT": {
+     "display_symbol": [
+      [
+       0,
+       3
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "spot",
+   "ids": [],
+   "highlights": {}
+  },
+  {
+   "q": "x",
+   "ids": [
+    "binance:perp:XAUUSDT",
+    "hyperliquid:perp:xyz/TSLA"
+   ],
+   "highlights": {
+    "binance:perp:XAUUSDT": {
+     "display_symbol": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "hyperliquid:perp:xyz/TSLA": {
+     "display_symbol": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "q": "chainlink",
+   "ids": [
+    "binance:perp:LINKUSDT"
+   ],
+   "highlights": {}
+  },
+  {
+   "q": "link",
+   "ids": [
+    "binance:perp:LINKUSDT"
+   ],
+   "highlights": {
+    "binance:perp:LINKUSDT": {
+     "display_symbol": [
+      [
+       0,
+       4
+      ]
+     ]
+    }
+   }
+  }
+ ]
+}

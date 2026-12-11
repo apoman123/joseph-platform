@@ -12,24 +12,57 @@ and never merges them. A venue that cannot be reached is reported in
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 from collections.abc import Mapping
+from collections.abc import Sequence
 
 from joseph.domain import errors as domain_errors
 from joseph.domain import instruments
 from joseph.market_data.app import ports
+from joseph.market_data.domain import search
 
 _LOG = logging.getLogger(__name__)
 
-# Search rank of each status: tradable instruments first, delisted last.
-_STATUS_ORDER = {
-    instruments.InstrumentStatus.TRADING: 0,
-    instruments.InstrumentStatus.PRE_LAUNCH: 1,
-    instruments.InstrumentStatus.HALTED: 2,
-    instruments.InstrumentStatus.UNKNOWN: 3,
-    instruments.InstrumentStatus.DELISTED: 4,
-}
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class SearchHits:
+    """Ranked search results.
+
+    Attributes:
+        instruments: Matching instruments, best first.
+        highlights: Matched spans of each instrument's displayed fields by
+            instrument id, or None when the query had no text.
+    """
+
+    instruments: list[instruments.Instrument]
+    highlights: dict[str, search.Highlight] | None
+
+
+def search_row(row: instruments.Instrument) -> search.SearchRow:
+    """Returns the searchable fields of an instrument.
+
+    Args:
+        row: Instrument.
+
+    Returns:
+        Its search row.
+    """
+    return search.SearchRow(
+        instrument_id=str(row.instrument_id),
+        venue=row.instrument_id.venue.value,
+        market_type=row.instrument_id.market_type.value,
+        venue_market_id=row.instrument_id.venue_market_id,
+        canonical_base=row.key.canonical_base,
+        quote=row.key.quote,
+        display_symbol=row.display_symbol,
+        name=row.name or "",
+        local_name=row.local_name or "",
+        status=row.status.value,
+        asset_class=row.asset_class.value,
+        listing_exchange=row.listing_exchange or "",
+    )
 
 
 class InstrumentRegistry:
@@ -280,11 +313,55 @@ class InstrumentRegistry:
                 background. Authoritative universe scans leave this false.
 
         Returns:
-            Exact-venue instruments, best matches first: an exact base or
-            native id match, then a base prefix match, then by status,
-            venue order and native id. An alias such as
-            ``HYPERLIQUID:xyz:TSLA`` (``instruments.resolve_alias``) matches
-            only the instrument it names.
+            Exact-venue instruments, best matches first (see ``rank``).
+
+        Raises:
+            domain_errors.NotFoundError: If ``venue`` is not configured.
+            domain_errors.JosephError: If ``venue`` is given and its adapter
+                fails.
+        """
+        hits = await self.rank(
+            query,
+            venue,
+            market_type,
+            limit,
+            interactive=interactive,
+        )
+        return hits.instruments
+
+    async def rank(
+        self,
+        query: str | None = None,
+        venue: instruments.Venue | None = None,
+        market_type: instruments.MarketType | None = None,
+        limit: int = 200,
+        *,
+        interactive: bool = False,
+        prefer: Sequence[str] = (),
+    ) -> SearchHits:
+        """Searches and returns the matches with their highlighted spans.
+
+        Ranking follows ``search.search``: word order, punctuation, accents
+        and small typos do not matter, coin names find their coins, an
+        ``EXCHANGE:`` prefix keeps one venue and the caller's own symbols
+        come first.
+
+        Args:
+            query: Search text; ``None`` or blank matches every instrument.
+            venue: Optional venue filter.
+            market_type: Optional market-type filter.
+            limit: Maximum results.
+            interactive: If true for an unfiltered venue search, return ready
+                metadata within one second while other sources load in the
+                background.
+            prefer: The caller's own instrument ids, ranked first among
+                equally good matches' tiers.
+
+        Returns:
+            Exact-venue instruments, best first, and their highlights (None
+            without query text). An alias such as ``HYPERLIQUID:xyz:TSLA``
+            (``instruments.resolve_alias``) matches only the instrument it
+            names, without highlights.
 
         Raises:
             domain_errors.NotFoundError: If ``venue`` is not configured.
@@ -293,10 +370,9 @@ class InstrumentRegistry:
         """
         alias = instruments.resolve_alias(query or "")
         if alias is not None:
-            return await self._search_alias(alias, venue, market_type)
-        needle = (query or "").strip().upper()
-        venue_rank = {v: i for i, v in enumerate(self._adapters)}
-        matches = []
+            found = await self._search_alias(alias, venue, market_type)
+            return SearchHits(found[:limit], None)
+        parsed = search.parse_query(query)
         if interactive and venue is None:
             self.start_warmup()
             if self._warmup is not None and not self._warmup.done():
@@ -306,37 +382,17 @@ class InstrumentRegistry:
                 rows.extend(available)
         else:
             rows = await self.all_instruments(venue)
-        for row in rows:
-            if market_type is not None and (
-                row.instrument_id.market_type is not market_type
-            ):
-                continue
-            base = row.key.canonical_base.upper()
-            native = row.instrument_id.venue_market_id.upper()
-            names = (row.display_symbol, row.name or "", row.local_name or "")
-            if (
-                needle
-                and needle not in base
-                and needle not in native
-                and not any(needle in text.upper() for text in names)
-            ):
-                continue
-            exact = 0 if needle in (base, native) else 1
-            prefix = 0 if base.startswith(needle) else 1
-            matches.append(
-                (
-                    (
-                        exact,
-                        prefix,
-                        _STATUS_ORDER[row.status],
-                        venue_rank[row.instrument_id.venue],
-                        native,
-                    ),
-                    row,
-                )
-            )
-        matches.sort(key=lambda item: item[0])
-        return [row for _, row in matches[:limit]]
+        result = search.search(
+            [search_row(row) for row in rows],
+            parsed,
+            venue_order=[item.value for item in self._adapters],
+            market_type=None if market_type is None else market_type.value,
+            prefer=prefer,
+            limit=limit,
+        )
+        return SearchHits(
+            [rows[index] for index in result.indices], result.highlights
+        )
 
     async def _search_alias(
         self,

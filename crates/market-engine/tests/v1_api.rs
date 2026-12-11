@@ -202,6 +202,19 @@ async fn snapshots_match_python_goldens() {
     .await;
 }
 
+/// Answers snapshot batches, their failures and refusals like Python.
+#[tokio::test]
+async fn snapshot_batches_match_python_goldens() {
+    let (base, _) = start(AuthPolicy::default()).await;
+    assert_cases(
+        &base,
+        "/v1/market/snapshots",
+        "snapshots-cases.json",
+        "MarketSnapshotList",
+    )
+    .await;
+}
+
 /// Rejects malformed candle requests with the Python codes and messages.
 #[tokio::test]
 async fn candle_errors_match_python_goldens() {
