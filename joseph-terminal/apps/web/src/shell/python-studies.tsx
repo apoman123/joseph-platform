@@ -205,7 +205,7 @@ export function paneRange(result: ScriptResult): {min: number; max: number} {
 }
 
 /** What one study put on a chart. */
-interface StudyDrawing {
+export interface StudyDrawing {
   /** Canvas layers by id, with their disposers. */
   layers: Map<string, () => void>;
   /** Study pane id, or null for a study on the price pane. */
@@ -220,7 +220,7 @@ interface StudyDrawing {
  * @param previous The study's earlier drawing.
  * @param next Its new drawing, or null to remove everything.
  */
-function retire(
+export function retire(
   port: ChartPort,
   previous: StudyDrawing | undefined,
   next: StudyDrawing | null
@@ -246,7 +246,7 @@ function retire(
  * @param study The study, whose colors and style apply.
  * @return What was added; layers keep their ids between repaints.
  */
-function renderStudy(
+export function renderStudy(
   port: ChartPort,
   id: string,
   title: string,

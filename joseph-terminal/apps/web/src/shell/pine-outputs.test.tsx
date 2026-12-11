@@ -15,11 +15,13 @@
 import type {ChartState, PlotStyleSpec, ScriptResult} from '@joseph/contracts';
 import {defaultStudyStyle, type StudyState} from '@joseph/terminal-shell';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {describe, expect, it} from 'vitest';
+import {FakeChartPort} from '@joseph/chart-core';
+import {describe, expect, it, vi} from 'vitest';
 import {createRuntime} from '../composition/runtime';
 import {studyDataRows} from './data-window';
 import {PineLogsPanel, filterLogs, logRows, LOG_LEVELS} from './pine-logs';
 import {pythonState} from './python-state';
+import {renderStudy, retire} from './python-studies';
 import {studyIssues} from './study-issues';
 import {
   formatPlotValue,
@@ -339,5 +341,47 @@ describe('Pine Logs', () => {
     fireEvent.click(screen.getByLabelText('Show info'));
     expect(screen.getAllByTestId('pine-log-row')).toHaveLength(1);
     expect(screen.getByTestId('pine-logs-count')).toHaveTextContent('1 of 2');
+  });
+});
+
+describe('repainting a study in place', () => {
+  it('replaces a pane study and its layers without removing them', () => {
+    const port = new FakeChartPort();
+    const removed = vi.spyOn(port, 'removeStudyPane');
+    const paneResult: ScriptResult = {
+      ...RESULT,
+      overlay: false,
+      bar_visuals: [
+        {
+          id: 'bg:3',
+          kind: 'bgcolor',
+          data: {time_ms: 3, color: '#f2364514', force_overlay: true},
+        },
+      ],
+    };
+    const look = {colors: {}, style: defaultStudyStyle()};
+    const first = renderStudy(port, 'study:c:osc', 'Osc', paneResult, look);
+    expect(port.studyPanes.has('study:c:osc')).toBe(true);
+    expect([...first.layers.keys()]).toEqual([
+      'study:c:osc:forced',
+      'study:c:osc:forced:bg',
+    ]);
+    expect(port.canvasLayers.get('study:c:osc:forced:bg')?.behind).toBe(true);
+    // The forming bar's new value: same pane and layers, new contents.
+    const next = renderStudy(
+      port,
+      'study:c:osc',
+      'Osc',
+      {...paneResult, bar_visuals: []},
+      look
+    );
+    retire(port, first, next);
+    expect(removed).not.toHaveBeenCalled();
+    expect(port.studyPanes.has('study:c:osc')).toBe(true);
+    // Outputs that are gone take their layers with them.
+    expect(port.canvasLayers.has('study:c:osc:forced:bg')).toBe(false);
+    retire(port, next, null);
+    expect(removed).toHaveBeenCalledWith('study:c:osc');
+    expect(port.canvasLayers.size).toBe(0);
   });
 });
