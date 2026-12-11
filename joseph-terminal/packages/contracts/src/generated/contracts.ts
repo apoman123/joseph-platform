@@ -474,6 +474,9 @@ export type ShortTitle = string;
 export type Source1 = string | null;
 export type SourceAvailable = boolean;
 export type SourceHash1 = string;
+export type Strategy = {
+  [k: string]: JsonValue | undefined;
+} | null;
 export type Title2 = string;
 export type Scripts = CatalogScript[];
 export type Bottom = string;
@@ -594,7 +597,7 @@ export type Count = number;
 export type Unit = 'Second' | 'Minute' | 'Hour' | 'Day' | 'Week' | 'Month';
 export type Requests1 = PineRequest[];
 export type ShortTitle1 = string;
-export type Strategy = {
+export type Strategy1 = {
   [k: string]: JsonValue | undefined;
 } | null;
 export type Title5 = string;
@@ -614,7 +617,7 @@ export type Logs = PineLog[];
 export type Notes = string[];
 export type Precision1 = number | null;
 export type Requests2 = PineRequest[];
-export type Strategy1 = {
+export type Strategy2 = {
   [k: string]: JsonValue | undefined;
 } | null;
 export type Version5 = number;
@@ -1165,6 +1168,9 @@ export type Plots2 = PlotSeries[];
 export type PositionSize = number;
 export type ScriptId9 = string;
 export type SourceHash4 = string;
+export type Strategy3 = {
+  [k: string]: JsonValue | undefined;
+} | null;
 export type Tf1 = string;
 export type Direction2 = 'LONG' | 'SHORT';
 export type EntryPrice = number;
@@ -3643,6 +3649,8 @@ export interface Aliases {
  *     enabled: False when disabled by configuration.
  *     source: Public source text on the single-script route, else None.
  *     metrics: Market data a filter loads beyond the snapshot.
+ *     strategy: A strategy's declared ``PROPERTIES`` (Pine
+ *         ``strategy()`` argument names); left out when it declares none.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "CatalogScript".
@@ -3664,6 +3672,7 @@ export interface CatalogScript {
   source?: Source1;
   source_available: SourceAvailable;
   source_hash: SourceHash1;
+  strategy?: Strategy;
   title: Title2;
 }
 export interface Inputs3 {
@@ -4036,7 +4045,7 @@ export interface PineDeclaration {
   precision?: Precision;
   requests?: Requests1;
   short_title: ShortTitle1;
-  strategy?: Strategy;
+  strategy?: Strategy1;
   title: Title5;
   version: Version4;
 }
@@ -4127,7 +4136,7 @@ export interface PineResult {
   notes?: Notes;
   precision?: Precision1;
   requests?: Requests2;
-  strategy?: Strategy1;
+  strategy?: Strategy2;
   version: Version5;
 }
 /**
@@ -4461,14 +4470,18 @@ export interface ScriptBatchEntry {
  *     complete: Whether the requested history has no closed-bar gaps.
  *     overlay: Whether plots share the main price pane.
  *     plots: At most sixty-four scalar output series.
- *     fills: Simulated next-bar-open fills; empty for indicators.
- *     orders: Queued strategy orders and their simulated outcomes; empty
- *         for other roles.
- *     trades: Round trips reconstructed by the host from verified fills.
+ *     fills: The broker emulator's fills, as the host replayed them;
+ *         empty for other roles.
+ *     orders: Market orders still waiting after the last closed bar,
+ *         which strategy activations turn into signals; empty for other
+ *         roles.
+ *     trades: Closed trades, then open ones, from the host's replay.
  *     position_size: Signed simulated position after the last bar.
- *     equity_curve: Marked simulated quote equity; empty for indicators.
- *     metrics: Finite numeric simulation statistics, including fees and
- *         unfilled final-bar intents; no performance is fabricated.
+ *     equity_curve: Equity at each bar's close; empty for indicators.
+ *     metrics: Finite headline numbers of the Strategy Report (its top
+ *         level and All tab by field name) plus ``initial_equity``,
+ *         ``final_equity``, ``return_pct``, ``fill_count``, ``fees``,
+ *         ``trade_count``, ``win_rate_pct`` and ``unfilled_intents``.
  *     matched: Boolean decision for a filter, otherwise None.
  *     alerts: Previewed alert events; delivery requires an enabled alert job.
  *     visuals: Bounded declarative drawings, fills, coloring and tables.
@@ -4482,6 +4495,10 @@ export interface ScriptBatchEntry {
  *         bars, bounded by the runner; None for catalog scripts.
  *     pine: Pine-only output (logs, declared alert conditions, requests,
  *         the strategy report); left out for Python scripts.
+ *     strategy: The Strategy Report contract of a strategy run
+ *         (``report`` with every tab, ``fills`` and ``pending`` orders),
+ *         for Pine, Python and Rust strategies alike; left out for other
+ *         roles.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptResult".
@@ -4509,6 +4526,7 @@ export interface ScriptResult {
   position_size?: PositionSize;
   script_id: ScriptId9;
   source_hash: SourceHash4;
+  strategy?: Strategy3;
   tf: Tf1;
   trades?: Trades;
   version: Version10;
@@ -5063,16 +5081,24 @@ export interface SeriesRequest {
  *     include_open: Evaluate the provisional last bar for indicators only;
  *         alerts and simulated orders always require closed bars.
  *     inputs: JSON input values overriding the version's defaults.
- *     initial_equity: Positive initial simulated cash in quote units.
- *     commission_bps: Commission in basis points per simulated fill.
- *     slippage_bps: Adverse simulated slippage in basis points per fill.
- *     strategy_properties: A Pine strategy's ``strategy()`` properties to
+ *     initial_equity: Positive initial simulated cash in quote units; a
+ *         Python strategy's ``initial_capital`` unless it is 10,000.
+ *     commission_bps: Commission in basis points per simulated fill; a
+ *         Python strategy's percent commission when above zero.
+ *     slippage_bps: Adverse simulated slippage in basis points per fill;
+ *         for a Python strategy, ticks at the first bar's open when
+ *         above zero.
+ *     strategy_properties: A strategy's ``strategy()`` properties to
  *         replace for this run, as the Strategy Tester's Properties
  *         (``initial_capital``, ``commission_type``, ``commission_value``,
  *         ``slippage``, ``default_qty_type``, ``default_qty_value``,
  *         ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,
  *         ``process_orders_on_close``, ``use_bar_magnifier`` and the
- *         other ``strategy()`` arguments); ignored for other scripts.
+ *         other ``strategy()`` arguments), over a Pine strategy's
+ *         declaration or a Python strategy's ``PROPERTIES`` (which
+ *         refuse the Pine-only ``calc_on_order_fills``,
+ *         ``calc_on_every_tick``, ``use_bar_magnifier`` and
+ *         ``currency``); ignored for other scripts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptRun".
@@ -6445,6 +6471,10 @@ export interface BacktestFill {
    * For an exit, the leg of the bracket that filled.
    */
   leg?: 'target' | 'stop' | 'trail';
+  /**
+   * Commission charged on this fill, in the account currency; left out by hosts that predate it.
+   */
+  commission?: number;
 }
 /**
  * An order still waiting to fill at the end of the run.

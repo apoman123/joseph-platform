@@ -350,5 +350,13 @@ async fn wasm_strategies_simulate_and_required_ids_must_load() {
         result["metrics"]["fill_count"].as_f64(),
         result["fills"].as_array().map(|fills| fills.len() as f64)
     );
+    assert!(
+        result["strategy"]["report"]["all"]["total_trades"].is_u64(),
+        "the host returns the Strategy Report: {result}"
+    );
+    assert!(
+        result.get("backtest").is_none(),
+        "the record stays internal"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

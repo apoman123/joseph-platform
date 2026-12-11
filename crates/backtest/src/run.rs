@@ -19,6 +19,7 @@
 use crate::bar::BarInput;
 use crate::broker::Broker;
 use crate::props::Props;
+use crate::session::Session;
 use crate::strategy::Command;
 use serde::{Deserialize, Serialize};
 
@@ -54,23 +55,21 @@ pub struct Tape {
 
 /// What the script sees and does during one execution.
 pub struct Ctx<'a> {
-    /// The broker; read it freely, change it only through [`Ctx::send`] so
-    /// the tape stays complete.
-    broker: &'a mut Broker,
+    /// The session; the script reads its broker and changes it only
+    /// through [`Ctx::send`], so the tape stays complete.
+    session: &'a mut Session,
     /// The bar being calculated.
     input: &'a BarInput,
     /// The bar index.
     index: usize,
     /// Where in the bar the script runs.
     stage: Stage,
-    /// The commands sent so far.
-    commands: Vec<Command>,
 }
 
 impl Ctx<'_> {
     /// Returns the broker as it stands.
     pub fn broker(&self) -> &Broker {
-        self.broker
+        self.session.broker()
     }
 
     /// Returns the bar being calculated.
@@ -90,8 +89,7 @@ impl Ctx<'_> {
 
     /// Applies `command` and records it.
     pub fn send(&mut self, command: Command) {
-        self.broker.apply(&command);
-        self.commands.push(command);
+        self.session.send(command);
     }
 }
 
@@ -108,16 +106,14 @@ pub struct Run {
 /// tape. `script` runs on each bar's close and, with
 /// `calc_on_order_fills`, after each group of fills.
 pub fn run(props: Props, bars: &[BarInput], mut script: impl FnMut(&mut Ctx<'_>)) -> Run {
-    drive(props, bars, |broker, input, index, stage| {
+    drive(props, bars, |session, input, index, stage| {
         let mut ctx = Ctx {
-            broker,
+            session,
             input,
             index,
             stage,
-            commands: Vec::new(),
         };
         script(&mut ctx);
-        ctx.commands
     })
 }
 
@@ -125,64 +121,30 @@ pub fn run(props: Props, bars: &[BarInput], mut script: impl FnMut(&mut Ctx<'_>)
 /// reproduces.
 pub fn replay(props: Props, bars: &[BarInput], tape: &Tape) -> Run {
     let mut steps = tape.steps.iter().peekable();
-    drive(props, bars, |broker, _, index, stage| {
-        let Some(step) = steps.next_if(|step| step.bar == index && step.stage == stage) else {
-            return Vec::new();
-        };
-        for command in &step.commands {
-            broker.apply(command);
+    drive(props, bars, |session, _, index, stage| {
+        if let Some(step) = steps.next_if(|step| step.bar == index && step.stage == stage) {
+            for command in &step.commands {
+                session.send(command.clone());
+            }
         }
-        step.commands.clone()
     })
 }
 
-/// Drives a broker over `bars`, calling `execute` wherever the script runs;
-/// `execute` returns the commands it sent.
+/// Drives a [`Session`] over `bars`, calling `execute` wherever the script
+/// runs.
 fn drive(
     props: Props,
     bars: &[BarInput],
-    mut execute: impl FnMut(&mut Broker, &BarInput, usize, Stage) -> Vec<Command>,
+    mut execute: impl FnMut(&mut Session, &BarInput, usize, Stage),
 ) -> Run {
-    let magnify = props.use_bar_magnifier;
-    let mut broker = Broker::new(props);
-    let mut tape = Tape::default();
-    let mut record = |index: usize, stage: Stage, commands: Vec<Command>| {
-        if !commands.is_empty() {
-            tape.steps.push(Step {
-                bar: index,
-                stage,
-                commands,
-            });
-        }
-    };
+    let mut session = Session::new(props);
     for (index, input) in bars.iter().enumerate() {
-        broker.set_fx_rate(input.fx_rate);
-        if input.new_session {
-            broker.new_day();
-        }
-        let intrabar: &[crate::Bar] = if magnify { &input.intrabar } else { &[] };
-        if broker.props.calc_on_order_fills {
-            broker.begin_fill_bar_magnified(index, &input.bar, intrabar);
-            let mut group = 0;
-            while broker.next_bar_fill_group() {
-                let commands = execute(&mut broker, input, index, Stage::Fill(group));
-                record(index, Stage::Fill(group), commands);
-                group += 1;
-            }
-            let commands = execute(&mut broker, input, index, Stage::Close);
-            record(index, Stage::Close, commands);
-            // Orders filled at the close show on the next bar.
-            broker.begin_close_fills();
-            while broker.next_bar_fill_group() {}
-            broker.finish_fill_bar(&input.bar);
-        } else {
-            broker.open_bar_magnified(index, &input.bar, intrabar);
-            let commands = execute(&mut broker, input, index, Stage::Close);
-            record(index, Stage::Close, commands);
-            broker.close_bar(&input.bar);
+        session.begin_bar(index, input);
+        while let Some(stage) = session.next_stage() {
+            execute(&mut session, input, index, stage);
         }
     }
-    Run { broker, tape }
+    session.finish()
 }
 
 #[cfg(test)]

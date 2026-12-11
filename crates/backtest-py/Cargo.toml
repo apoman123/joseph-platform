@@ -1,0 +1,27 @@
+[package]
+name = "joseph-backtest-py"
+version = "0.1.0"
+description = "Python bindings that run Joseph's TradingView-style broker emulator for Python strategies and the Python Market service."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+# The Python module is `joseph_backtest`; the Rust library keeps another name
+# so it can depend on the `joseph-backtest` crate.
+name = "joseph_backtest_py"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The PyO3 glue. Off by default, so `cargo test --workspace` builds and tests
+# the JSON functions without a Python interpreter or libpython.
+python = ["dep:pyo3"]
+# Enabled only by maturin (pyproject.toml): links the extension module
+# against the importing interpreter instead of libpython.
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+joseph-backtest = { path = "../backtest" }
+pyo3 = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true

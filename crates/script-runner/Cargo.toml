@@ -15,4 +15,7 @@ thiserror.workspace = true
 wasmtime.workspace = true
 
 [dev-dependencies]
+joseph-backtest = { path = "../backtest" }
 joseph-indicators = { path = "../indicators" }
+jsonschema = { workspace = true, features = ["arbitrary-precision"] }
+joseph-pine-host = { path = "../pine-host" }

@@ -167,7 +167,17 @@ fn describe(file: &str, script: WasmScript, disabled: &HashSet<String>) -> Catal
         text(&json!(source_hash)),
         enabled
     );
-    let metrics_text = text(&json!(metrics));
+    // A strategy lists its declared properties last, as the Python
+    // catalog does, and only when it declares any.
+    let metrics_text = if declaration.properties.is_empty() {
+        text(&json!(metrics))
+    } else {
+        format!(
+            "{},\"strategy\":{}",
+            text(&json!(metrics)),
+            text(&Value::Object(declaration.properties.clone()))
+        )
+    };
     let listed = format!("{{{head},\"inputs\":{inputs_text},{tail},\"metrics\":{metrics_text}}}");
     let detail = format!(
         "{{{head},\"inputs\":{inputs_text},{tail},\"source\":null,\"metrics\":{metrics_text}}}"
@@ -335,6 +345,13 @@ fn job(entry: &Identity, script: &WasmScript, data: &Value) -> Result<Job, Strin
         initial_equity: data["initial_equity"].as_f64().unwrap_or(10_000.0),
         commission_bps: data["commission_bps"].as_f64().unwrap_or_default(),
         slippage_bps: data["slippage_bps"].as_f64().unwrap_or_default(),
+    };
+    job.strategy_settings = match data.get("strategy_settings") {
+        Some(settings) if !settings.is_null() => Some(
+            serde_json::from_value(settings.clone())
+                .map_err(|err| format!("ValueError: invalid strategy settings: {err}"))?,
+        ),
+        _ => None,
     };
     Ok(job)
 }

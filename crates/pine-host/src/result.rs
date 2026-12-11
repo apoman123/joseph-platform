@@ -28,8 +28,8 @@
 //! Market services.
 
 use crate::inputs::clip;
+use joseph_backtest::{LastBar, StrategyReport, summarize};
 use joseph_pine::drawings::NO_X;
-use joseph_pine::strategy::StrategyReport;
 use joseph_pine::study::{
     Display, FillBetween, Format, LineStyle, Location, PlotSpec, PlotStyle, ShapeKind,
 };
@@ -966,101 +966,6 @@ fn logs(instance: &Instance) -> Vec<Value> {
         .collect()
 }
 
-/// Returns the `metrics` of a strategy report: the finite numbers of its
-/// top level and of its All tab (`net_profit`, `max_drawdown`, `sharpe`, …),
-/// by the report's field names.
-fn report_metrics(report: &Value) -> Map<String, Value> {
-    let mut metrics = Map::new();
-    let numbers = [&report["report"], &report["report"]["all"]];
-    for section in numbers {
-        for (key, value) in section.as_object().into_iter().flatten() {
-            if let Some(number) = value.as_f64().filter(|n| n.is_finite())
-                && !metrics.contains_key(key)
-            {
-                metrics.insert(key.clone(), json!(number));
-            }
-        }
-    }
-    metrics
-}
-
-/// Returns a strategy report's market orders still waiting after the last
-/// closed bar as Joseph's pending `orders`, and the signed position from its
-/// fills: what strategy activations turn into entry and exit signals.
-///
-/// `strategy.entry` and `strategy.order` give `long` or `short`,
-/// `strategy.close` gives `close`; each is queued on the last bar at its
-/// close, like a Python strategy's order. Limit and stop orders and
-/// `strategy.exit` brackets stay in the report only, because activations
-/// forward market orders.
-fn report_orders(report: &Value, ctx: &Context<'_>) -> (Vec<Value>, f64) {
-    let position: f64 = report["fills"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|fill| fill["qty"].as_f64())
-        .sum();
-    let position = if position.abs() < 1e-12 {
-        0.0
-    } else {
-        position
-    };
-    let Some(last) = ctx
-        .bars
-        .last()
-        .filter(|bar| bar.close.is_finite() && bar.close > 0.0)
-    else {
-        return (Vec::new(), position);
-    };
-    if ctx.forming {
-        return (Vec::new(), position);
-    }
-    let orders = report["pending"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|order| order["limit"].is_null() && order["stop"].is_null())
-        .filter_map(|order| {
-            let action = match order["kind"].as_str()? {
-                "entry" | "order" if order["long"] == true => "long",
-                "entry" | "order" => "short",
-                "close" => "close",
-                _ => return None,
-            };
-            let quantity = order["qty"]
-                .as_f64()
-                .filter(|q| q.is_finite())
-                .unwrap_or(0.0)
-                .abs();
-            let comment = [order["comment"].as_str(), order["id"].as_str()]
-                .into_iter()
-                .flatten()
-                .find(|text| !text.is_empty())
-                .unwrap_or_default();
-            Some(json!({
-                "time_ms": last.time, "action": action, "quantity": quantity,
-                "reference": last.close, "stop": Value::Null, "target": Value::Null,
-                "comment": clip(comment, 120), "status": "pending",
-                "fill_time_ms": Value::Null,
-            }))
-        })
-        .collect();
-    (orders, position)
-}
-
-/// Returns the equity curve of a strategy report as plot points.
-fn report_equity(report: &Value) -> Vec<Value> {
-    report["report"]["equity"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|point| {
-            let equity = point["equity"].as_f64().filter(|e| e.is_finite())?;
-            Some(json!({"time_ms": point["time_ms"], "value": equity, "color": Value::Null}))
-        })
-        .collect()
-}
-
 /// Returns the worker-shaped reply of a finished run (the `ScriptResult`
 /// fields a worker returns), with `pine` holding the Pine-only details;
 /// `requests` describes the series the script asked for and `report` is a
@@ -1130,16 +1035,38 @@ pub fn reply(
     if let Some(precision) = precision {
         pine["precision"] = json!(precision);
     }
+    let summary = match (report, instance.broker()) {
+        (Some(report), Some(broker)) => {
+            let last = ctx.bars.last().map(|bar| LastBar {
+                index: ctx.bars.len() - 1,
+                time_ms: bar.time,
+                close: bar.close,
+                forming: ctx.forming,
+            });
+            Some(summarize(broker, report, last, &[]))
+        }
+        _ => None,
+    };
     let report = report.and_then(|report| serde_json::to_value(report).ok());
-    let (metrics, equity) = match &report {
-        Some(report) => (report_metrics(report), report_equity(report)),
-        None => (Map::new(), Vec::new()),
-    };
-    let (orders, position) = match &report {
-        Some(report) if ctx.role == "strategy" => report_orders(report, ctx),
-        _ => (Vec::new(), 0.0),
-    };
+    let strategy = ctx.role == "strategy";
+    let mut fields = json!({
+        "fills": [], "orders": [], "position_size": 0.0, "equity_curve": [], "metrics": {},
+    });
+    if let Some(summary) = summary {
+        fields["equity_curve"] = json!(summary.equity_curve);
+        fields["metrics"] = json!(summary.metrics);
+        if strategy {
+            fields["fills"] = json!(summary.fills);
+            fields["trades"] = json!(summary.trades);
+            fields["orders"] = json!(summary.orders);
+            fields["position_size"] = json!(summary.position_size);
+        }
+    }
     if let Some(report) = report {
+        if strategy {
+            fields["strategy"] = report.clone();
+        }
+        // Kept for clients that read the report under `pine`.
         pine["strategy"] = report;
     }
     let matched = (ctx.role == "filter").then(|| matched(script, instance, ctx));
@@ -1148,20 +1075,19 @@ pub fn reply(
     } else {
         alerts(instance, ctx.provisional_alerts)
     };
-    json!({
+    let mut reply = json!({
         "plots": plots.series,
-        "fills": [],
-        "orders": orders,
-        "position_size": position,
         "matched": matched,
         "alerts": events,
         "visuals": visuals,
         "bar_visuals": bar_visuals,
         "plot_styles": plots.styles,
-        "equity_curve": equity,
-        "metrics": metrics,
         "pine": pine,
-    })
+    });
+    if let (Some(reply), Some(fields)) = (reply.as_object_mut(), fields.as_object()) {
+        reply.extend(fields.clone());
+    }
+    reply
 }
 
 /// Tests the colour helpers.

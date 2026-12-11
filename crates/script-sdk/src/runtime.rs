@@ -73,6 +73,11 @@ fn prepare<T: Script>(role: Role, input: GuestInput) -> Result<(T, Context), Scr
     }
     let declaration = T::declaration();
     declaration.validate()?;
+    if role != Role::Strategy && !declaration.properties.is_empty() {
+        return Err(ScriptError::InvalidDeclaration(
+            "only strategies declare strategy properties".to_owned(),
+        ));
+    }
     let inputs = Inputs::resolve(&declaration, &input.params)?;
     let mut script = T::default();
     script.start(&inputs)?;
@@ -92,7 +97,6 @@ impl<T: Indicator> Entrypoint for IndicatorEntry<T> {
         let (mut script, mut ctx) = prepare::<T>(Self::ROLE, input)?;
         while ctx.advance() {
             script.on_bar(&mut ctx)?;
-            ctx.mark()?;
         }
         Ok(ctx.finish(None, None))
     }
@@ -111,7 +115,6 @@ impl<T: Alert> Entrypoint for AlertEntry<T> {
         let (mut script, mut ctx) = prepare::<T>(Self::ROLE, input)?;
         while ctx.advance() {
             script.on_bar(&mut ctx)?;
-            ctx.mark()?;
         }
         Ok(ctx.finish(None, None))
     }
@@ -125,16 +128,18 @@ impl<T: Strategy> Entrypoint for StrategyEntry<T> {
         T::declaration()
     }
 
-    /// Fills intents at each next open and calls `on_bar` once per bar of
-    /// `input`, oldest first.
+    /// Runs the strategy on the broker emulator: each bar fills what was
+    /// ordered before it, then `on_bar` runs on its close, oldest first.
+    /// The result carries the record the host verifies.
     fn evaluate(input: GuestInput) -> Result<RunResult, ScriptError> {
         let (mut script, ctx) = prepare::<T>(Self::ROLE, input)?;
-        let mut ctx = StrategyContext::new(ctx);
+        let mut ctx = StrategyContext::new(ctx, T::declaration().properties)?;
         while ctx.advance() {
-            script.on_bar(&mut ctx)?;
-            ctx.mark()?;
+            while ctx.next_stage() {
+                script.on_bar(&mut ctx)?;
+            }
         }
-        Ok(ctx.into_inner().finish(None, None))
+        Ok(ctx.finish())
     }
 }
 
@@ -151,7 +156,6 @@ impl<T: Filter> Entrypoint for FilterEntry<T> {
         let (mut script, mut ctx) = prepare::<T>(Self::ROLE, input)?;
         while ctx.advance() {
             script.on_bar(&mut ctx)?;
-            ctx.mark()?;
         }
         let (matched, unavailable) = match script.matches(&ctx)? {
             Decision::Match => (true, None),
@@ -314,6 +318,7 @@ mod tests {
             timeframe: "1s".into(),
             snapshot: Map::new(),
             simulation: Simulation::default(),
+            strategy_settings: None,
         }
     }
 
@@ -364,12 +369,12 @@ mod tests {
     #[test]
     fn strategy_runs_simulate_the_account() {
         let result = StrategyEntry::<BuyHold>::evaluate(job(Role::Strategy, "{}")).expect("runs");
-        assert_eq!(result.fills.len(), 2);
-        assert_eq!(result.fills[0].price, 101.0);
-        assert_eq!(result.fills[1].price, 103.0);
-        assert_eq!(result.metrics.net_profit, 2.0);
-        assert_eq!(result.equity_curve.len(), 5);
-        assert_eq!(result.position_size, 0.0);
+        let record = result.backtest.expect("strategies report their record");
+        assert_eq!(record.fills.len(), 2);
+        assert_eq!(record.fills[0].price, 101.0);
+        assert_eq!(record.fills[1].price, 103.0);
+        assert_eq!(record.tape.steps.len(), 2);
+        assert!(result.fills.is_empty() && result.equity_curve.is_empty());
     }
 
     /// Checks the three filter decisions.

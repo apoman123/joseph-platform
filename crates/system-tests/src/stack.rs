@@ -26,8 +26,8 @@ use crate::engine::{EngineProcess, EngineSpec, free_port, wait_for_health};
 use crate::error::HarnessError;
 use crate::postgres::{PYTHON_DRIVER, Schemas};
 use crate::{
-    MAX_ANCHORED_BARS, PROBE_SOURCE, SERVICE_TOKEN, STEP_UP_SECRET, TENANT_A, TENANT_B, TOKEN_A,
-    TOKEN_B,
+    MAX_ANCHORED_BARS, ORDERS_PROBE_SOURCE, PROBE_SOURCE, SERVICE_TOKEN, STEP_UP_SECRET, TENANT_A,
+    TENANT_B, TOKEN_A, TOKEN_B,
 };
 
 /// Market engine project directory.
@@ -243,9 +243,10 @@ fn python_driver(spawn: &SpawnConfig) -> Vec<String> {
 /// `port`: the Python instance's `market_env` (database, execution URL,
 /// tokens, strategy loop settings, probe plugin path) plus the bind
 /// address, the deterministic DEMO venue (`mock`), the harness tokens under
-/// the Rust service's names and the Python script worker: the market
-/// engine's environment of `spawn` (`uv run`, or the pre-synced `.venv` with
-/// this checkout's sources first on `PYTHONPATH`).
+/// the Rust service's names, the Python script worker (the market
+/// engine's environment of `spawn`: `uv run`, or the pre-synced `.venv` with
+/// this checkout's sources first on `PYTHONPATH`) and the directory of
+/// the Rust strategy guest ([`wasm_guests`]).
 fn rust_market_env(
     spawn: &SpawnConfig,
     port: u16,
@@ -296,6 +297,12 @@ fn rust_market_env(
             format!("{TOKEN_A}:{TENANT_A}:user-a,{TOKEN_B}:{TENANT_B}:user-b"),
         ),
     ]);
+    // The Rust strategy guest; without it, the SDK strategy system test
+    // reports that the module is missing from the catalog.
+    match wasm_guests(spawn) {
+        Ok(dir) => env.push(("JOSEPH_SCRIPT_WASM_DIR".into(), dir.display().to_string())),
+        Err(err) => eprintln!("the Rust strategy guest is not available: {err}"),
+    }
     env
 }
 
@@ -318,13 +325,73 @@ pub fn install_probe(dir: &Path) -> Result<(), HarnessError> {
         .map_err(|err| HarnessError::io(format!("creating {}", info.display()), err))?;
     write(dir.join("joseph_system_probe.py"), PROBE_SOURCE)?;
     write(
+        dir.join("joseph_system_probe_orders.py"),
+        ORDERS_PROBE_SOURCE,
+    )?;
+    write(
         info.join("METADATA"),
         "Metadata-Version: 2.1\nName: joseph-system-probe\nVersion: 1.0\n",
     )?;
     write(
         info.join("entry_points.txt"),
-        "[joseph.scripts]\nsystem-probe = joseph_system_probe:ProbeLong\n",
+        "[joseph.scripts]\nsystem-probe = joseph_system_probe:ProbeLong\n\
+         system-probe-orders = joseph_system_probe_orders:OrdersStrategy\n",
     )
+}
+
+/// The Rust strategy guest the Rust Market service loads: built once per
+/// test process into the work directory, or the build error.
+static WASM_GUESTS: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+
+/// Builds the Rust strategy guest `guest-strategy-orders` for Wasm (release,
+/// locked, offline, as `joseph_script_runner::guest_build` does) once, and
+/// returns the directory holding only its module, for
+/// `JOSEPH_SCRIPT_WASM_DIR`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when the build fails (no
+/// `wasm32-unknown-unknown` target, or dependencies missing offline).
+pub fn wasm_guests(spawn: &SpawnConfig) -> Result<PathBuf, HarnessError> {
+    WASM_GUESTS
+        .get_or_init(|| {
+            let target = spawn.work_dir.join("wasm-target");
+            let out = spawn.work_dir.join("wasm-guests");
+            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+            let status = Command::new(cargo)
+                .current_dir(&spawn.root)
+                .env_remove("RUSTFLAGS")
+                .env_remove("CARGO_ENCODED_RUSTFLAGS")
+                .args([
+                    "build",
+                    "--release",
+                    "--locked",
+                    "--offline",
+                    "--target",
+                    "wasm32-unknown-unknown",
+                    "-p",
+                    "guest-strategy-orders",
+                    "--manifest-path",
+                ])
+                .arg(spawn.root.join("crates/script-sdk/guests/Cargo.toml"))
+                .arg("--target-dir")
+                .arg(&target)
+                .status()
+                .map_err(|err| format!("running cargo build of the Wasm guest: {err}"))?;
+            if !status.success() {
+                return Err(format!("cargo build of the Wasm guest failed ({status})"));
+            }
+            fs::create_dir_all(&out).map_err(|err| format!("creating {}: {err}", out.display()))?;
+            let module = "guest_strategy_orders.wasm";
+            fs::copy(
+                target.join("wasm32-unknown-unknown/release").join(module),
+                out.join(module),
+            )
+            .map_err(|err| format!("copying {module}: {err}"))?;
+            Ok(out)
+        })
+        .clone()
+        .map_err(HarnessError::Config)
 }
 
 /// Joins `first` with the inherited `PYTHONPATH`, if any.
@@ -890,12 +957,15 @@ mod tests {
         install_probe(&dir).expect("probe installs");
         let module = fs::read_to_string(dir.join("joseph_system_probe.py")).expect("module");
         assert!(module.contains("class ProbeLong(joseph_script.Strategy):"));
+        let orders = fs::read_to_string(dir.join("joseph_system_probe_orders.py")).expect("module");
+        assert!(orders.contains("class OrdersStrategy(joseph_script.Strategy):"));
         let entry =
             fs::read_to_string(dir.join("joseph_system_probe-1.0.dist-info/entry_points.txt"))
                 .expect("entry points");
         assert_eq!(
             entry,
-            "[joseph.scripts]\nsystem-probe = joseph_system_probe:ProbeLong\n"
+            "[joseph.scripts]\nsystem-probe = joseph_system_probe:ProbeLong\n\
+             system-probe-orders = joseph_system_probe_orders:OrdersStrategy\n"
         );
         let _ = fs::remove_dir_all(&dir);
     }

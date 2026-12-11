@@ -34,6 +34,7 @@ use crate::api::{V1, auth::Principal, error::V1Error, snapshot::format_decimal};
 use catalog::{Catalog, CatalogEntry, is_catalog_id};
 use docker::{DockerRunner, DockerSettings};
 use futures_util::{Stream, StreamExt, stream::FuturesUnordered};
+use joseph_backtest::RunSettings;
 use joseph_contracts::{CandleBatch, Instrument, Timeframe};
 use joseph_market_core::{HistoryQuery, Series, calendar};
 use models::{ScriptBatchEntry, ScriptBatchRun, ScriptResult, ScriptRun, SeriesRequest};
@@ -649,25 +650,27 @@ impl ScriptsHost {
         object.insert("commission_bps".into(), json!(request.commission_bps));
         object.insert("slippage_bps".into(), json!(request.slippage_bps));
         object.insert("overlay".into(), json!(entry.overlay));
-        if let Some(properties) = request
-            .strategy_properties
-            .as_ref()
-            .filter(|_| pine::is_pine(&entry))
-        {
+        let pine = pine::is_pine(&entry);
+        if let Some(properties) = request.strategy_properties.as_ref().filter(|_| pine) {
             object.insert(
                 "strategy_properties".into(),
                 Value::Object(properties.clone()),
             );
         }
+        let settings = (entry.kind == "strategy" && !pine).then(|| {
+            let settings = accounting::run_settings(&body, request);
+            object.insert("strategy_settings".into(), json!(settings));
+            settings
+        });
         if provisional_alerts {
             object.insert("provisional_alerts".into(), json!(true));
         }
-        let result = if pine::is_pine(&entry) {
+        let result = if pine {
             pine::execute(self, v1, tenant_id, &entry, data).await?
         } else {
             self.execute(tenant_id, &entry, data, true).await?
         };
-        shape(&entry, result, &prepared, request, batch)
+        shape(&entry, result, &prepared, request, batch, settings.as_ref())
     }
 
     /// Fetches the candles every study of a batch `request` shares.
@@ -1087,6 +1090,7 @@ fn shape(
     prepared: &SourceBars,
     request: &ScriptRun,
     batch: &CandleBatch,
+    settings: Option<&RunSettings>,
 ) -> Result<ScriptResult, V1Error> {
     let nonempty = |key: &str| {
         result[key]
@@ -1115,6 +1119,9 @@ fn shape(
     let Some(object) = result.as_object_mut() else {
         return Err(contract_error());
     };
+    // A Python or Rust strategy reports its orders as a broker record,
+    // which the host verifies below; it is not part of the result.
+    let record = object.remove("backtest");
     for (key, value) in [
         ("script_id", json!(entry.script_id)),
         ("version", json!(entry.version)),
@@ -1140,7 +1147,12 @@ fn shape(
         // Report stands as computed.
         return Ok(output);
     }
-    accounting::reconcile(output, &prepared.bars, request)
+    let Some(settings) = settings.filter(|_| entry.kind == "strategy") else {
+        return Ok(output);
+    };
+    let mut inputs = entry.defaults.clone();
+    inputs.extend(request.inputs.clone());
+    accounting::reconcile(output, record, &prepared.bars, request, settings, &inputs)
 }
 
 /// The error of a worker result that breaks the result contract.

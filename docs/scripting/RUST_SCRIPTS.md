@@ -94,7 +94,8 @@ joseph-script-sdk = { path = "../crates/script-sdk" }
 `Declaration` holds the Python class attributes: `id`, `title`,
 `short_title`, `description`, `category`, `overlay` and the inputs in
 display order. Filters may add `metric(FilterMetric::OrderBook)` and the
-other metrics. The manifest serializes it in the same JSON shape as
+other metrics, and strategies `property(name, value)` (see
+[Strategies](#strategies)). The manifest serializes it in the same JSON shape as
 `joseph_script.declarations`, so one catalog schema and settings dialog
 serve both languages.
 
@@ -130,33 +131,74 @@ Python-only for now.
 
 ## Strategies
 
-`StrategyContext` dereferences to `Context` and adds the simulated account:
+`StrategyContext` dereferences to `Context` and adds the broker emulator
+that Python and Pine strategies run on too (`joseph-backtest`, re-exported
+as `joseph_script_sdk::backtest`). Orders, fills, properties and the
+Strategy Report follow [Strategies](STRATEGIES.md); this section gives the
+Rust spelling.
 
 ```rust
+use joseph_script_sdk::{CloseArgs, Direction, EntryArgs, ExitArgs};
+
 fn on_bar(&mut self, ctx: &mut StrategyContext) -> Result<(), ScriptError> {
-    let close = ctx.bar().close;
-    if ctx.position_size() <= 0.0 && go_long {
-        ctx.entry_with(Entry::long(1.0).stop(close * 0.98).comment("breakout"))?;
-    } else if ctx.position_size() > 0.0 && exit {
-        ctx.close("exit")?;
+    if crossed_up && ctx.position_size() <= 0.0 {
+        ctx.strategy().entry(EntryArgs::new("Long", Direction::Long))?;
+        ctx.strategy().exit(ExitArgs::new("Bracket", "Long").profit(400.0).loss(200.0))?;
+    } else if crossed_down {
+        ctx.strategy().close(CloseArgs::new("Long"))?;
     }
     Ok(())
 }
 ```
 
+`ctx.strategy()` has one method per Pine `strategy.*` call, each taking the
+argument struct `joseph-backtest` defines (with builder methods) and
+returning `Result<(), ScriptError>`:
+
+| Call | Pine |
+| --- | --- |
+| `entry(EntryArgs::new(id, Direction::Long).qty(q).limit(p).stop(p).oca(name, OcaType::Cancel).comment(c))` | `strategy.entry` |
+| `order(EntryArgs::new(...))` | `strategy.order` |
+| `exit(ExitArgs::new(id, from_entry).profit(ticks).loss(ticks).limit(p).stop(p).trail_points(points, offset).trail_price(p, offset).qty_percent(pct))` | `strategy.exit` |
+| `close(CloseArgs::new(id))`, `close_all(CloseAllArgs::default())` | `strategy.close`, `strategy.close_all` |
+| `cancel(id)`, `cancel_all()` | `strategy.cancel`, `strategy.cancel_all` |
+| `risk(RiskRule::MaxDrawdown { limit: LossLimit { value, percent } })` and the other rules | `strategy.risk.*` |
+| `send(Command)` | any of the above as a value |
+
+A call out of the SDK's bounds (an empty or long id, a quantity or price
+that is not finite and above zero, …) returns an `invalid_input` error.
+`ctx.broker()` returns the `Broker` for reading: `position_size()`,
+`position_avg_price()`, `equity_at(close)`, `open_profit(close)`,
+`net_profit`, `commission_paid`, `lots` (open trades), `trades` (closed
+trades), `pending` and `fills`.
+
+Properties are part of the declaration, with Pine's argument names; a run's
+`strategy_properties` replace them:
+
+```rust
+Declaration::new("ma_cross")
+    .property("initial_capital", 10_000)
+    .property("pyramiding", 2)
+    .property("commission_type", "percent")
+    .property("commission_value", 0.05)
+```
+
+The original calls keep working on the same broker:
+
 | Call | Meaning |
 | --- | --- |
-| `ctx.entry(Side::Long, quantity)`, `ctx.entry_with(Entry::short(q).stop(s).target(t).comment(c))` | Entry intent for the next bar's open |
-| `ctx.close(comment)` | Exit intent for the next bar's open |
-| `ctx.cancel()` | Withdraws this bar's intent; the order is reported `cancelled` |
-| `ctx.position_size()`, `ctx.position_stop()`, `ctx.position_target()`, `ctx.cash()`, `ctx.equity()` | Simulated account |
+| `ctx.entry(Side::Long, quantity)`, `ctx.entry_with(Entry::short(q).stop(s).target(t).comment(c))` | A market entry named `"long"` or `"short"`; `stop` and `target` are protective levels for live signals |
+| `ctx.close(comment)` | `close_all` |
+| `ctx.cancel()` | Cancels the `"long"` or `"short"` entry still waiting; returns whether there was one |
+| `ctx.position_size()`, `ctx.position_stop()`, `ctx.position_target()`, `ctx.cash()`, `ctx.equity()` | The position, the open entry's protective levels, equity minus the marked position, and equity at the close |
 
-The simulator follows the [Strategies](STRATEGIES.md) rules exactly. Intents
-fill at the next open with slippage and commission. A newer intent on the
-same bar replaces the older one, and the account rejects an intent it cannot
-pay for. Results carry `orders`, `fills`, `equity_curve` and `metrics` in the
-Python runner's shape. Only `Strategy` gets a `StrategyContext`, so other
-roles cannot queue orders.
+The run returns the record the host verifies (declared properties, the tape
+of order calls, the fills seen and the protective levels) in the result's
+`backtest` field. The host replays it over its own bars and returns the
+Strategy Report and the other strategy fields
+([How the host checks a run](STRATEGIES.md#how-the-host-checks-a-run)).
+Only `Strategy` gets a `StrategyContext`, so other roles cannot place
+orders.
 
 ## Filters
 
@@ -275,8 +317,9 @@ new store and instance, so no state survives between jobs or tenants.
 - `NaN` passed to `plot` is a gap, like `None`, so values from
   `joseph-indicators` (which use `NaN` for "missing") plot directly. Infinite
   values are still refused.
-- Strategy intents are a separate context type instead of a run-time role
-  check, and `cancel()` exists only in Rust.
+- Strategy orders are a separate context type instead of a run-time role
+  check, and the original `cancel()` exists only in Rust (Python has
+  `ctx.strategy.cancel(id)`, as Rust has `ctx.strategy().cancel(id)`).
 - `joseph-indicators` `ema` seeds with the simple average of the first
   `length` values. The Python built-in `builtin:ema` seeds with the first
   value. Results differ during warm-up and converge afterwards.
@@ -284,7 +327,9 @@ new store and instance, so no state survives between jobs or tenants.
 ## Examples and tests
 
 `crates/script-sdk/guests/` is a separate workspace with one example per
-role: `indicator-ema`, `alert-cross`, `strategy-cross` and `filter-trend`.
+role: `indicator-ema`, `alert-cross`, `strategy-cross` (the original
+entry and close calls), `strategy-orders` (the order API: a limit entry, an
+exit bracket with a trailing stop, declared properties) and `filter-trend`.
 It also has `limits-probe`, which breaks each limit on purpose. The
 integration tests in `crates/script-runner/tests/guests.rs` build these
 guests and check:

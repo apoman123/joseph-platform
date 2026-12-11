@@ -11,6 +11,7 @@
 use joseph_indicators::{Context as StudyContext, Value as StudyValue, by_id, run_batch};
 use joseph_script_runner::guest_build::{GuestBuild, Toolchain, build_guests};
 use joseph_script_runner::{GuestModule, Job, JobOutput, Language, Limits, RunError, Runner};
+use joseph_script_sdk::backtest::RunSettings;
 use joseph_script_sdk::wire::{Bar, RunResult, Simulation};
 use joseph_script_sdk::{ABI_VERSION, Decision, ErrorKind, Role, SDK_VERSION};
 use serde::Deserialize;
@@ -46,6 +47,9 @@ struct Case {
     /// Simulated account settings.
     #[serde(default)]
     simulation: Simulation,
+    /// Strategies: broker settings of the run, when the case gives them.
+    #[serde(default)]
+    strategy_settings: Option<RunSettings>,
     /// SHA-256 of the Python twin the outputs came from.
     script_sha256: String,
     /// Python outputs by series name.
@@ -248,34 +252,67 @@ fn assert_same_outputs(label: &str, actual: &RunResult, expected: &RunResult) {
             left.time_ms
         );
     }
-    let (rust, python) = (&actual.metrics, &expected.metrics);
-    for (name, left, right) in [
-        ("initial_equity", rust.initial_equity, python.initial_equity),
-        ("final_equity", rust.final_equity, python.final_equity),
-        ("net_profit", rust.net_profit, python.net_profit),
-        ("return_pct", rust.return_pct, python.return_pct),
-        (
-            "max_drawdown_pct",
-            rust.max_drawdown_pct,
-            python.max_drawdown_pct,
-        ),
-        ("fees", rust.fees, python.fees),
-    ] {
-        assert!(
-            close_to(left, right),
-            "{label}: metric {name}: {left} != {right}"
+    assert_eq!(actual.matched, expected.matched, "{label}: matched");
+    assert_same_backtests(label, actual, expected);
+}
+
+/// Asserts that a strategy's broker records agree: the same declared
+/// properties and orders on every bar, the same fills and the same
+/// protective levels.
+fn assert_same_backtests(label: &str, actual: &RunResult, expected: &RunResult) {
+    let (rust, python) = match (&actual.backtest, &expected.backtest) {
+        (Some(rust), Some(python)) => (rust, python),
+        (rust, python) => {
+            assert_eq!(rust.is_some(), python.is_some(), "{label}: broker record");
+            return;
+        }
+    };
+    assert_eq!(
+        rust.declared, python.declared,
+        "{label}: declared properties"
+    );
+    assert_eq!(rust.tape, python.tape, "{label}: orders");
+    assert_eq!(rust.fills.len(), python.fills.len(), "{label}: fill count");
+    for (left, right) in rust.fills.iter().zip(&python.fills) {
+        let what = format!("{label}: fill on bar {}", left.bar);
+        assert_eq!(
+            (
+                left.bar,
+                left.time_ms,
+                &left.id,
+                left.exit,
+                left.kind,
+                left.leg
+            ),
+            (
+                right.bar,
+                right.time_ms,
+                &right.id,
+                right.exit,
+                right.kind,
+                right.leg
+            ),
+            "{what}"
         );
+        for (rust, python) in [
+            (left.price, right.price),
+            (left.qty, right.qty),
+            (left.commission, right.commission),
+        ] {
+            assert!(close_to(rust, python), "{what}: {rust} != {python}");
+        }
     }
     assert_eq!(
-        (rust.fill_count, rust.unfilled_intents, rust.rejected_orders),
-        (
-            python.fill_count,
-            python.unfilled_intents,
-            python.rejected_orders
-        ),
-        "{label}: metric counts"
+        rust.protections.len(),
+        python.protections.len(),
+        "{label}: protective levels"
     );
-    assert_eq!(actual.matched, expected.matched, "{label}: matched");
+    for (left, right) in rust.protections.iter().zip(&python.protections) {
+        let what = format!("{label}: levels on bar {}", left.bar);
+        assert_eq!((left.bar, &left.id), (right.bar, &right.id), "{what}");
+        assert_option_close(left.stop, right.stop, &what);
+        assert_option_close(left.target, right.target, &what);
+    }
 }
 
 /// Checks that the Rust EMA guest equals `joseph_indicators::run_batch`
@@ -351,6 +388,12 @@ fn guests_describe_their_role_and_inputs() {
             vec!["fast", "slow", "quantity", "stop_pct"],
         ),
         (
+            "guest_strategy_orders",
+            Role::Strategy,
+            "rust_orders_strategy",
+            vec!["fast", "slow"],
+        ),
+        (
             "guest_filter_trend",
             Role::Filter,
             "rust_above_average",
@@ -373,6 +416,12 @@ fn guests_describe_their_role_and_inputs() {
             .map(|(name, _)| name.as_str())
             .collect();
         assert_eq!(names, inputs, "{guest}");
+        let declared = &manifest.declaration.properties;
+        assert_eq!(
+            declared.is_empty(),
+            guest != "guest_strategy_orders",
+            "{guest}: strategy properties"
+        );
         assert!(module.digest().starts_with("sha256:") && module.digest().len() == 71);
     }
 }
@@ -406,6 +455,7 @@ fn rust_and_python_scripts_agree_for_every_role() {
                 .with_bars(fixture.series[series].clone());
             job.params = case.params.clone();
             job.simulation = case.simulation;
+            job.strategy_settings.clone_from(&case.strategy_settings);
             job.instrument_id = format!("parity:spot:{series}");
             job.timeframe = "1h".to_owned();
             let output = runner

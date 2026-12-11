@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/backtest",
+    "crates/backtest-py",
     "crates/candles-client",
     "crates/chart-core",
     "crates/contracts",

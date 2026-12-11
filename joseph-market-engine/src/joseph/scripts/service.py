@@ -443,50 +443,89 @@ def imported_script(
 
 
 def _strategy_overrides(
-    script: ResolvedScript, request: models.ScriptRun
+    script: ResolvedScript,
+    request: models.ScriptRun,
+    instrument: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Returns the bundle fields of a run's Pine strategy properties.
+    """Returns the bundle fields of a run's strategy properties.
 
     Args:
         script: The resolved script.
         request: The run request.
+        instrument: Contract instrument of the run.
 
     Returns:
         ``{"strategy_properties": ...}`` for a Pine version run with
-        properties, otherwise nothing.
+        properties; ``{"strategy_settings": ...}`` (the broker settings
+        ``accounting.run_settings`` resolves) for a Python strategy;
+        otherwise nothing.
     """
-    pine_version = (
-        script.tenant is not None and script.tenant.language == "pine"
-    )
-    if not pine_version or request.strategy_properties is None:
+    if _is_pine(script):
+        if request.strategy_properties is None:
+            return {}
+        return {"strategy_properties": request.strategy_properties}
+    if script.kind != "strategy":
         return {}
-    return {"strategy_properties": request.strategy_properties}
+    return {"strategy_settings": accounting.run_settings(instrument, request)}
+
+
+def _is_pine(script: ResolvedScript) -> bool:
+    """Tells whether a script is a Pine version.
+
+    Args:
+        script: The resolved script.
+
+    Returns:
+        True for a tenant Pine version.
+    """
+    return script.tenant is not None and script.tenant.language == "pine"
 
 
 def _accounted(
     script: ResolvedScript,
     output: models.ScriptResult,
+    *,
+    record: object,
     bars: list[dict[str, Any]],
     request: models.ScriptRun,
+    data: Mapping[str, Any],
 ) -> models.ScriptResult:
-    """Recomputes a strategy's performance from its fills.
+    """Replays a strategy's orders on the host's bars.
 
     A Pine strategy's broker emulator is trusted host code, so its Strategy
-    Report stands as computed; other results go through
-    ``accounting.reconcile``.
+    Report stands as computed; Python strategies report the record of their
+    orders, which ``accounting.reconcile`` verifies and replays.
 
     Args:
         script: The resolved script.
         output: Its validated result.
+        record: The ``backtest`` record the script reported, if any.
         bars: Source bars of the run.
         request: The run request.
+        data: The bundle fields the script ran with.
 
     Returns:
         The result to return.
+
+    Raises:
+        errors.ValidationFailedError: If a non-strategy reported orders.
     """
-    if script.tenant is not None and script.tenant.language == "pine":
+    if _is_pine(script):
         return output
-    return accounting.reconcile(output, bars, request)
+    if script.kind != "strategy":
+        if record is not None:
+            raise errors.ValidationFailedError(
+                "only strategies can publish simulated fills"
+            )
+        return output
+    return accounting.reconcile(
+        output,
+        record,
+        bars,
+        request,
+        settings=data.get("strategy_settings") or {},
+        inputs=data.get("inputs") or {},
+    )
 
 
 class ScriptService:
@@ -1829,10 +1868,11 @@ class ScriptService:
                 "overlay": script.overlay,
             }
         )
-        data.update(_strategy_overrides(script, request))
+        data.update(_strategy_overrides(script, request, data["instrument"]))
         if provisional_alerts:
             data["provisional_alerts"] = True
-        result = await self.execute(principal.tenant_id, script, data)
+        result = dict(await self.execute(principal.tenant_id, script, data))
+        record = result.pop("backtest", None)
         if script.kind != "strategy" and (
             result.get("fills") or result.get("orders")
         ):
@@ -1866,7 +1906,14 @@ class ScriptService:
         }
         try:
             output = models.ScriptResult.model_validate({**result, **metadata})
-            return _accounted(script, output, bars, request)
+            return _accounted(
+                script,
+                output,
+                record=record,
+                bars=bars,
+                request=request,
+                data=data,
+            )
         except pydantic.ValidationError:
             raise errors.ValidationFailedError(
                 "script output does not match the plot/simulation contract"

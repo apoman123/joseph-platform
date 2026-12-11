@@ -1115,6 +1115,11 @@ wheels = [
 ]
 
 [[package]]
+name = "joseph-backtest"
+version = "0.1.0"
+source = { directory = "../crates/backtest-py" }
+
+[[package]]
 name = "joseph-indicators"
 version = "0.1.0"
 source = { directory = "../crates/indicators-py" }
@@ -1146,6 +1151,7 @@ dependencies = [
 
 [package.optional-dependencies]
 rust = [
+    { name = "joseph-backtest" },
     { name = "joseph-indicators" },
     { name = "joseph-pine" },
 ]
@@ -1175,6 +1181,7 @@ requires-dist = [
     { name = "docker", specifier = ">=7,<9" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "joseph-backtest", marker = "extra == 'rust'", directory = "../crates/backtest-py" },
     { name = "joseph-indicators", marker = "extra == 'rust'", directory = "../crates/indicators-py" },
     { name = "joseph-pine", marker = "extra == 'rust'", directory = "../crates/pine-py" },
     { name = "mcp", specifier = ">=2,<3" },

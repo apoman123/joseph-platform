@@ -28,11 +28,14 @@ pub mod csv;
 pub mod fills;
 pub mod ledger;
 pub mod order;
+pub mod outcome;
 mod path;
 pub mod props;
 pub mod report;
 pub mod risk;
 pub mod run;
+pub mod script;
+pub mod session;
 pub mod strategy;
 pub mod time;
 
@@ -41,10 +44,20 @@ pub use broker::{Broker, ExitLeg, MARGIN_CALL, RISK_MANAGEMENT};
 pub use csv::trades_csv;
 pub use ledger::{Fill, Lot, Trade};
 pub use order::{Direction, OcaType, Order, OrderKind};
+pub use outcome::{
+    CurvePoint, FillEffect, FillSide, LastBar, OrderAction, Protection, RoundTrip, SignalOrder,
+    SimulatedFill, StrategyReport, Summary, report_metrics, summarize,
+};
 pub use props::{
     CloseEntriesRule, CommissionType, Props, PropsError, QtyType, merge_json, min_qty_for,
 };
 pub use report::{EquityPoint, InputValue, Properties, Report, ReportContext, SideStats, TradeRow};
 pub use risk::{LossLimit, Risk, RiskHalt, RiskRule, RiskRules};
 pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
+pub use script::{
+    Backtest, HostOutcome, HostRun, RunRequest, RunSettings, ScriptError, ScriptSession, Verified,
+    bar_inputs, check_command, new_sessions, run_settings_json, script_props, target_commands,
+    verify, verify_json, verify_run,
+};
+pub use session::Session;
 pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};

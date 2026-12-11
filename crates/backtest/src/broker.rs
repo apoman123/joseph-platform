@@ -601,6 +601,7 @@ impl Broker {
             reversal_close,
             kind: Some(order.kind),
             leg: None,
+            commission,
         });
         qty
     }
@@ -620,6 +621,7 @@ impl Broker {
         let mut left = qty;
         let mut i = 0;
         let mut sold = 0.0;
+        let mut charged = 0.0;
         let mut long = true;
         while i < self.lots.len() && left > EPS {
             if any && !from.is_empty() && self.lots[i].id != from {
@@ -633,6 +635,7 @@ impl Broker {
             let entry_value = lot.entry_value * share;
             let exit_commission = self.commission(q, price);
             self.commission_paid += exit_commission;
+            charged += exit_commission;
             let dir = sign(lot.long);
             let gross = (price - lot.price) * q * dir * self.fx;
             let pnl = gross - entry_commission - exit_commission;
@@ -685,6 +688,7 @@ impl Broker {
                 reversal_close: None,
                 kind: None,
                 leg: None,
+                commission: charged,
             });
         }
         sold

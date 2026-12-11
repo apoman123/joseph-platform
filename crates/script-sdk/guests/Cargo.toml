@@ -9,6 +9,7 @@ members = [
     "indicator-ema",
     "limits-probe",
     "strategy-cross",
+    "strategy-orders",
 ]
 resolver = "2"
 

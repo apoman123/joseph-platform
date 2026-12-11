@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 jiff.workspace = true
+joseph-backtest = { path = "../backtest" }
 joseph-market-core = { path = "../market-core" }
 joseph-pine = { path = "../pine" }
 serde.workspace = true

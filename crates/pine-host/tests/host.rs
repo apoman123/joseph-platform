@@ -382,6 +382,25 @@ fn runs_strategies_with_their_report() {
             > 0
     );
     assert_eq!(result["metrics"]["initial_capital"], 1000.0);
+    assert_eq!(result["metrics"]["initial_equity"], 1000.0);
+    assert_eq!(
+        &result["strategy"], report,
+        "every strategy carries the Strategy Report at the top level"
+    );
+    let fills = result["fills"].as_array().expect("fills");
+    assert_eq!(
+        fills.len(),
+        report["fills"].as_array().expect("report fills").len()
+    );
+    assert!(fills.iter().any(|fill| fill["effect"] == "exit"));
+    let trades = result["trades"].as_array().expect("trades");
+    assert!(trades.iter().any(|trade| trade["pnl"].is_number()));
+    assert_eq!(
+        result["metrics"]["trade_count"],
+        report["report"]["all"]["total_trades"]
+            .as_f64()
+            .expect("count")
+    );
     assert_eq!(
         result["equity_curve"].as_array().expect("equity").len(),
         60,

@@ -1,32 +1,86 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Trusted reconciliation rejects fabricated financial simulation outputs."""
+"""The host replays strategy records and refuses forged ones."""
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
 
+import joseph_script
 from joseph.domain import errors
 from joseph.domain import timeframes
 from joseph.scripts import accounting
 from joseph.scripts import models
+from joseph.scripts import worker
+
+HOUR = 3_600_000
+"""One hour in milliseconds."""
 
 BARS = [
-    {"time_ms": 0.0, "open": 100.0, "close": 100.0},
-    {"time_ms": 1000.0, "open": 110.0, "close": 120.0},
-    {"time_ms": 2000.0, "open": 115.0, "close": 115.0},
+    {
+        "time_ms": index * HOUR,
+        "open": 100.0 + index,
+        "high": 102.0 + index,
+        "low": 98.0 + index,
+        "close": 100.5 + index,
+        "volume": 1.0,
+    }
+    for index in range(8)
 ]
 """Authoritative source prices, independent of the user-code output."""
 
+SETTINGS = {"mintick": 0.01, "min_qty": 0.0}
+"""Broker settings of the runs."""
 
-def _result() -> models.ScriptResult:
-    """Constructs a valid fill ledger with intentionally fabricated balances.
+
+class Cross(joseph_script.Strategy):
+    """Buys on the second bar and closes on the fifth."""
+
+    ID = "cross"
+
+    def on_bar(self, ctx: Any) -> None:
+        """Enters long, then closes.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == 1:
+            ctx.entry("long", 2, stop=90, comment="up")
+        if ctx.bar_index == 4:
+            ctx.close("down")
+
+
+def _record(cls: type = Cross) -> dict[str, Any]:
+    """Runs a strategy in the worker and returns its record.
+
+    Args:
+        cls: Strategy class.
 
     Returns:
-        Two source-bar fills and untrusted performance claiming excess profit.
+        The ``backtest`` record.
+    """
+    result = worker.run_class(
+        cls,
+        {
+            "kind": "strategy",
+            "bars": BARS,
+            "timeframe": "1h",
+            "inputs": {},
+            "strategy_settings": SETTINGS,
+        },
+    )
+    return dict(result["backtest"])
+
+
+def _result() -> models.ScriptResult:
+    """Returns a worker result with fabricated balances.
+
+    Returns:
+        A strategy result claiming excess profit.
     """
     return models.ScriptResult(
         script_id="audit",
@@ -34,118 +88,183 @@ def _result() -> models.ScriptResult:
         kind="strategy",
         source_hash="test",
         instrument_id="mock:perp:BTCUSD",
-        tf="1s",
-        bars_count=3,
+        tf="1h",
+        bars_count=len(BARS),
         feed_state="DEMO",
         data_source="mock",
         complete=True,
         overlay=True,
         plots=[],
-        fills=[
-            models.SimulatedFill(
-                time_ms=1000,
-                side="buy",
-                quantity=1,
-                price=110,
-                fee=0,
-                effect="entry",
-            ),
-            models.SimulatedFill(
-                time_ms=2000,
-                side="sell",
-                quantity=1,
-                price=115,
-                fee=0,
-                effect="exit",
-            ),
-        ],
+        fills=[],
         equity_curve=[],
         metrics={"final_equity": 1e9},
     )
 
 
-def test_reconciles_performance_from_source_prices() -> None:
-    """Recomputes profit and equity from authoritative fill data."""
-    request = models.ScriptRun(
-        instrument_id="mock:perp:BTCUSD", tf=timeframes.Timeframe.S1
+def _verify(record: object) -> dict[str, Any]:
+    """Verifies a record over the test bars.
+
+    Args:
+        record: The record.
+
+    Returns:
+        The host outcome.
+    """
+    return accounting.verify(
+        record,
+        settings=SETTINGS,
+        bars=BARS,
+        timeframe="1h",
+        symbol="mock:perp:BTCUSD",
+        inputs={"length": 5, "source": "close"},
     )
-    result = accounting.reconcile(_result(), BARS, request)
-    assert result.metrics["final_equity"] == 10005
-    assert result.metrics["net_profit"] == 5
-    assert [point.value for point in result.equity_curve] == [
-        10000,
-        10010,
-        10005,
+
+
+def test_reconcile_replaces_claimed_performance() -> None:
+    """The result carries the host's replay, never the claimed numbers."""
+    request = models.ScriptRun(
+        instrument_id="mock:perp:BTCUSD", tf=timeframes.Timeframe.H1
+    )
+    result = accounting.reconcile(
+        _result(),
+        _record(),
+        BARS,
+        request,
+        settings=SETTINGS,
+        inputs={},
+    )
+    assert result.metrics["final_equity"] == pytest.approx(10006.0)
+    assert result.metrics["net_profit"] == pytest.approx(6.0)
+    assert [(fill.side, fill.price) for fill in result.fills] == [
+        ("buy", 102.0),
+        ("sell", 105.0),
+    ]
+    assert result.trades[0].pnl == pytest.approx(6.0)
+    assert len(result.equity_curve) == len(BARS)
+    assert result.strategy is not None
+    report: Any = result.strategy
+    assert report["report"]["all"]["total_trades"] == 1
+
+
+def test_the_report_names_the_run() -> None:
+    """The Properties tab carries the symbol, timeframe and inputs."""
+    properties = _verify(_record())["strategy"]["report"]["properties"]
+    assert properties["symbol"] == "mock:perp:BTCUSD"
+    assert properties["inputs"] == [
+        {"name": "length", "value": "5"},
+        {"name": "source", "value": "close"},
+    ]
+
+
+class _Late(joseph_script.Strategy):
+    """Enters on the last bar."""
+
+    ID = "late"
+
+    def on_bar(self, ctx: Any) -> None:
+        """Enters with a stop on the last bar.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.is_last:
+            ctx.entry("long", 3, stop=100, target=120)
+
+
+def test_pending_entries_become_activation_orders() -> None:
+    """An entry on the last bar is a pending order with its levels."""
+    summary = _verify(_record(_Late))["summary"]
+    assert summary["orders"] == [
+        {
+            "time_ms": BARS[-1]["time_ms"],
+            "action": "long",
+            "quantity": 3.0,
+            "reference": BARS[-1]["close"],
+            "stop": 100.0,
+            "target": 120.0,
+            "comment": "long",
+            "status": "pending",
+            "fill_time_ms": None,
+        }
     ]
 
 
 @pytest.mark.parametrize(
-    "change", ["price", "fee", "first_bar", "effect", "insolvent"]
+    "forge",
+    [
+        lambda r: r["fills"][0].update(price=r["fills"][0]["price"] - 1),
+        lambda r: r["fills"].pop(),
+        lambda r: r["fills"].append(copy.deepcopy(r["fills"][0])),
+        lambda r: r["tape"]["steps"][0].update(bar=99),
+        lambda r: r["tape"]["steps"][0].update(stage={"fill": 0}),
+        lambda r: r["tape"]["steps"][0]["commands"].append(
+            {"entry": {"id": "x" * 65, "direction": "long"}}
+        ),
+        lambda r: r["declared"].update(title="x"),
+        lambda r: r["declared"].update(calc_on_order_fills=True),
+        lambda r: r["protections"].append({"bar": 0, "id": "long", "stop": -1}),
+    ],
+    ids=[
+        "fill-price",
+        "missing-fill",
+        "extra-fill",
+        "bar-out-of-range",
+        "fill-stage",
+        "long-id",
+        "unknown-property",
+        "pine-only-property",
+        "bad-level",
+    ],
 )
-def test_rejects_impossible_fill_ledgers(change: str) -> None:
-    """Rejects invented fills before presenting a financial performance report.
-
-    Args:
-        change: Fabricated price, cost, execution bar, effect or buying power.
-    """
-    result = _result()
-    request = models.ScriptRun(
-        instrument_id="mock:perp:BTCUSD", tf=timeframes.Timeframe.S1
-    )
-    if change == "price":
-        result.fills[0].price = 1
-    elif change == "fee":
-        result.fills[0].fee = 999
-    elif change == "first_bar":
-        result.fills[0].time_ms = 0
-    elif change == "effect":
-        result.fills[0].effect = "exit"
-    else:
-        request.initial_equity = 1
+def test_forged_records_are_refused(forge: Any) -> None:
+    """Any record the host's replay does not reproduce is refused."""
+    record = _record()
+    forge(record)
     with pytest.raises(errors.ValidationFailedError):
-        accounting.reconcile(result, BARS, request)
+        _verify(record)
 
 
-def _fill(time_ms: int, side: str, quantity: float, price: float) -> Any:
-    """Builds a fill with a one-unit fee.
+def test_missing_and_malformed_records_are_refused() -> None:
+    """A strategy result without a record cannot be trusted."""
+    records: tuple[object, ...] = (None, [], {"tape": {"steps": "x"}})
+    for record in records:
+        with pytest.raises(errors.ValidationFailedError):
+            _verify(record)
 
-    Args:
-        time_ms: Bar start.
-        side: buy or sell.
-        quantity: Base quantity.
-        price: Fill price.
 
-    Returns:
-        Simulated fill.
-    """
-    return models.SimulatedFill.model_validate(
-        {
-            "time_ms": time_ms,
-            "side": side,
-            "quantity": quantity,
-            "price": price,
-            "fee": 1.0,
-        }
+def test_other_roles_pass_through() -> None:
+    """Indicators keep their output; reconcile only touches strategies."""
+    request = models.ScriptRun(
+        instrument_id="mock:perp:BTCUSD", tf=timeframes.Timeframe.H1
+    )
+    indicator = _result().model_copy(update={"kind": "indicator"})
+    assert (
+        accounting.reconcile(
+            indicator, None, BARS, request, settings={}, inputs={}
+        )
+        is indicator
     )
 
 
-def test_round_trips_pair_entries_exits_and_reversals() -> None:
-    """A long closes into profit; a reversal splits into two trades."""
-    trades = accounting.round_trips(
-        [
-            _fill(1, "buy", 2, 100),
-            _fill(2, "sell", 2, 110),
-            _fill(3, "buy", 1, 100),
-            _fill(4, "sell", 2, 90),
-            _fill(5, "buy", 1, 80),
-        ]
+def test_run_settings_take_the_instruments_terms() -> None:
+    """Tick size and lot size come from the instrument, costs from the run."""
+    request = models.ScriptRun(
+        instrument_id="mock:perp:BTCUSD",
+        tf=timeframes.Timeframe.H1,
+        commission_bps=5,
+        strategy_properties={"pyramiding": 2},
     )
-    assert [t.direction for t in trades] == ["LONG", "LONG", "SHORT"]
-    first, second, third = trades
-    assert first.pnl == pytest.approx(20 - 2)
-    assert first.return_pct == pytest.approx(18 / 200 * 100)
-    assert second.exit_time_ms == 4
-    assert second.pnl == pytest.approx(-10 - 1.5)
-    assert third.entry_time_ms == 4
-    assert third.pnl == pytest.approx(10 - 1.5)
-    assert accounting.round_trips([_fill(1, "sell", 1, 50)])[0].pnl is None
+    settings = accounting.run_settings(
+        {"tick_size": "0.5", "lot_size": "0.001"}, request
+    )
+    assert settings["mintick"] == 0.5
+    assert settings["min_qty"] == 0.001
+    assert settings["commission_bps"] == 5
+    assert settings["strategy_properties"] == {"pyramiding": 2}
+
+
+def test_input_text_is_compact_json() -> None:
+    """Strings stay; other values become compact JSON."""
+    assert accounting.input_text("ema") == "ema"
+    assert accounting.input_text(True) == "true"
+    assert accounting.input_text([1, 2]) == "[1,2]"

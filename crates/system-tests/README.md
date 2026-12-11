@@ -16,7 +16,7 @@ Same as `system-tests/tests/conftest.py`, started with the same commands:
 
 | Instance | Command (from the engine's project directory) | Notes |
 |---|---|---|
-| market | `uv run --frozen uvicorn joseph.bootstrap:create_application --factory` | `JOSEPH_ENABLED_VENUES=mock`, `JOSEPH_DEMO_ONLY=true`, probe plugin on `PYTHONPATH`, `JOSEPH_STRATEGY_INTERVAL_S=2`, `JOSEPH_MAX_ANCHORED_BARS=2000` |
+| market | `uv run --frozen uvicorn joseph.bootstrap:create_application --factory` | `JOSEPH_ENABLED_VENUES=mock`, `JOSEPH_DEMO_ONLY=true`, probe plugins on `PYTHONPATH` (`system-probe`, and `system-probe-orders`, the order-API strategy of `crates/script-runner/tests/parity/strategy_orders.py`), `JOSEPH_STRATEGY_INTERVAL_S=2`, `JOSEPH_MAX_ANCHORED_BARS=2000` |
 | execution | `uv run --frozen uvicorn joseph_execution.bootstrap:create_application --factory` | LIVE off, HTTP market gateway, paper simulator, background jobs every 500 ms |
 | execution-clocked (on first use) | `uv run --frozen uvicorn clocked_execution:create_application --factory --app-dir system-tests/launchers` | settable clock (`PUT /system-test/clock`); closed markets `reject` |
 | execution-queue (on first use) | as above | `JOSEPH_EQUITY_CLOSED_MARKET_ORDERS=queue` |
@@ -38,7 +38,7 @@ replace a service by its Rust binary; any mix works:
 
 | Instance | Rust command (from the repository root) | Environment |
 |---|---|---|
-| market | `target/<profile>/joseph-market-engine` | the Python instance's `JOSEPH_*` variables plus `JOSEPH_RUST_BIND`, `JOSEPH_RUST_SOURCE=mock` (the deterministic DEMO venue), `JOSEPH_RUST_DATABASE_URL` (the instance's database URL), `JOSEPH_RUST_DEV_TOKENS` with the harness tokens and `JOSEPH_RUST_PYTHON_WORKER` (the market engine's Python: `uv run --frozen --project joseph-market-engine python`, or `<venvs>/joseph-market-engine/.venv/bin/python` with this checkout's sources first on `PYTHONPATH`) for the catalog scripts and the probe plugin |
+| market | `target/<profile>/joseph-market-engine` | the Python instance's `JOSEPH_*` variables plus `JOSEPH_RUST_BIND`, `JOSEPH_RUST_SOURCE=mock` (the deterministic DEMO venue), `JOSEPH_RUST_DATABASE_URL` (the instance's database URL), `JOSEPH_RUST_DEV_TOKENS` with the harness tokens and `JOSEPH_RUST_PYTHON_WORKER` (the market engine's Python: `uv run --frozen --project joseph-market-engine python`, or `<venvs>/joseph-market-engine/.venv/bin/python` with this checkout's sources first on `PYTHONPATH`) for the catalog scripts and the probe plugin, and `JOSEPH_SCRIPT_WASM_DIR`: a directory holding the Rust strategy guest `guest-strategy-orders`, which the harness builds once (`cargo build --release --locked --offline --target wasm32-unknown-unknown` of `crates/script-sdk/guests`; needs the `wasm32-unknown-unknown` target) |
 | execution, execution-live | `target/<profile>/joseph-execution-engine` (`serve`) | the Python instance's `JOSEPH_*` variables (HTTP market gateway, same database URL form) plus `JOSEPH_EXECUTION_BIND` |
 | execution-clocked, execution-queue | `target/<profile>/joseph-system-clocked-execution` (this crate) | as above plus `JOSEPH_SYSTEM_TEST_CLOCK_MS`; the Rust counterpart of `system-tests/launchers/clocked_execution.py` (same `GET`/`PUT /system-test/clock`, service token, writer lock and background loops) |
 
@@ -246,6 +246,18 @@ given.
 | `test_compose_launcher.py::test_readme_initialization_preserves_existing_configuration[*]` (2 cases) | — | not ported: tests the README `.env` bootstrap script |
 | `test_compose_launcher.py::test_compose_selects_runner_and_socket_permissions[*]` (5 cases) | — | not ported: tests `make compose-up` against a fake `docker` binary |
 | `test_code_standards.py` (4 tests) | — | not ported: Python style checks of the Python suite (GPY rules); Rust style is `rustfmt`/Clippy |
+
+SDK strategies have no Python system test to port;
+`sdk_strategies_system::test_sdk_strategies_share_the_broker_and_report`
+runs the order-API probe plugin (Python), its Pine twin saved as a tenant
+script and, on the Rust Market service, its Rust twin `plugin:wasm:rust_orders_strategy`
+over the same closed DEMO bars, and checks that they fill and report alike
+(fills, waiting orders, the Strategy Report but its Properties tab, trades,
+orders and metrics). It also checks declared properties and
+`strategy_properties` overrides in the Report, the refusal of a Pine-only
+property and the Report of a built-in strategy written for the original
+order calls. The Python Market service does not load Wasm modules, so the
+Rust leg needs `JOSEPH_SYSTEM_MARKET_ENGINE=rust`.
 
 Restart recovery has no Python system test to port; this crate adds one,
 `crash_recovery_system::test_paper_state_survives_killing_both_services`.

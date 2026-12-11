@@ -7,6 +7,7 @@
 //! the same `ScriptResult` contract. Every document carries the ABI version.
 
 use crate::{Declaration, ErrorKind, Role};
+use joseph_backtest::{Backtest, RunSettings};
 use joseph_indicators::PriceSource;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -138,9 +139,30 @@ pub struct GuestInput {
     /// Filters: the instrument's market snapshot.
     #[serde(default)]
     pub snapshot: Map<String, Value>,
-    /// Strategies: simulated account settings.
+    /// Strategies: the original simulated account settings, used when
+    /// `strategy_settings` is absent.
     #[serde(default)]
     pub simulation: Simulation,
+    /// Strategies: the run's settings for the broker emulator (the
+    /// instrument's tick size and minimum quantity, `strategy_properties`
+    /// and the original settings), as the host resolved them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy_settings: Option<RunSettings>,
+}
+
+impl GuestInput {
+    /// Returns the strategy settings of the job: `strategy_settings`, or
+    /// the original `simulation` with a 0.01 tick and fractional quantities.
+    pub fn settings(&self) -> RunSettings {
+        self.strategy_settings.clone().unwrap_or(RunSettings {
+            strategy_properties: None,
+            initial_equity: Some(self.simulation.initial_equity),
+            commission_bps: Some(self.simulation.commission_bps),
+            slippage_bps: Some(self.simulation.slippage_bps),
+            mintick: 0.01,
+            min_qty: 0.0,
+        })
+    }
 }
 
 /// The reply a guest leaves in its memory for the host.
@@ -377,6 +399,7 @@ pub struct EquityPoint {
 
 /// Simulation statistics, as in the Python runner.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Metrics {
     /// Starting cash.
     pub initial_equity: f64,
@@ -431,6 +454,13 @@ pub struct RunResult {
     /// Filters: why the data was insufficient to decide, if it was.
     #[serde(default)]
     pub unavailable: Option<String>,
+    /// Strategies: the record of the run on the broker emulator (declared
+    /// properties, command tape, fills seen, protective levels), which the
+    /// host verifies and turns into the orders, fills, equity, metrics and
+    /// Strategy Report it returns. The fields above stay empty for
+    /// strategies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backtest: Option<Backtest>,
 }
 
 impl RunResult {

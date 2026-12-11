@@ -42,13 +42,13 @@ An indicator is a concrete `joseph_script.Indicator` subclass ([ADR 0011](adr/00
 
 A strategy is a concrete `joseph_script.Strategy` subclass ([ADR 0010](adr/0010-python-strategy-scripts.md)); there is no other strategy format.
 
-1. **Implement** `on_bar(ctx)`: read closed bars, `INPUTS` and declared `REQUESTS`, plot what the rules use and queue orders with `ctx.entry(side, quantity, stop=..., target=..., comment=...)` or `ctx.close(comment)`. Keep state incremental on the instance (one pass per run, O(n)); manage simulated exits through `ctx.position_stop` and `ctx.position_target`.
-2. **Declare** every parameter as a `joseph_script.Input` (bounds, options, groups), including stop and target settings, plus `ID`, `TITLE`, `DESCRIPTION` and `CATEGORY`.
+1. **Implement** `on_bar(ctx)`: read closed bars, `INPUTS` and declared `REQUESTS`, plot what the rules use and place orders on the broker emulator with `ctx.strategy.entry(...)`, `.exit(...)` (brackets), `.close(...)` and the other `strategy.*` calls ([Strategies](scripting/STRATEGIES.md#order-api)); the original `ctx.entry(side, quantity, stop=..., target=..., comment=...)` and `ctx.close(comment)` still work. Keep state incremental on the instance (one pass per run, O(n)).
+2. **Declare** every parameter as a `joseph_script.Input` (bounds, options, groups), including stop and target settings, plus `ID`, `TITLE`, `DESCRIPTION` and `CATEGORY`, and the account settings (capital, sizing, pyramiding, commission, slippage, margin) as `PROPERTIES`.
 3. **Ship** it:
    - **Built-in:** one module in `joseph/scripts/builtin/strategies/` registered in `MODULES["strategies"]` (`joseph/scripts/builtin/__init__.py`). It imports only `joseph_script` and the standard library (helpers such as moving averages are duplicated in the module), so its public source is valid tenant source; `tests/unit/scripts/test_catalog.py` checks this.
    - **Plugin package:** a distribution that declares an entry point in the `joseph.scripts` group naming the class or a zero-argument factory returning classes; its catalog id is `plugin:<entry point>:<ID>`. `uv run python -m joseph.scripts.catalog --check` lists what loads.
    - **Tenant script:** saved through `/v1/scripts`; it runs only in the isolated Docker runner.
-4. **Test:** deterministic bars through `worker.run_class` with the declared input defaults; assert orders (bar, stop, target), fills at the next open and exits (see `tests/unit/scripts/test_builtin_strategies.py`).
+4. **Test:** deterministic bars through `worker.run_class` and the host check (`accounting.reconcile`); assert the Report's fills, trades and waiting orders (see `tests/unit/scripts/test_builtin_strategies.py`).
 
 Activations (`/v1/strategy-activations`) and backtests (`/v1/scripts/{id}/run`) need no change for a new strategy.
 

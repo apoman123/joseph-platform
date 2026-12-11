@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 import joseph_script
+from joseph.scripts import accounting
 from joseph.scripts import worker
 from joseph.scripts.builtin.strategies import ema_trend_long
 from joseph.scripts.builtin.strategies import pivot_bounce_long
@@ -20,6 +21,9 @@ MINUTE = 60_000
 
 START = 1_793_000_000_000
 """Arbitrary aligned UTC start of the chart bars."""
+
+SETTINGS = {"initial_equity": 10000.0, "mintick": 0.01, "min_qty": 0.0}
+"""Broker settings of the runs."""
 
 
 def _bar(
@@ -69,19 +73,54 @@ def _run(
         **extra: Extra bundle fields such as extra_series.
 
     Returns:
-        Worker result.
+        The worker's plots with the host's replay: ``fills``, ``orders``
+        (waiting after the last bar), ``position_size`` and ``strategy``.
     """
     defaults = {name: spec.default for name, spec in cls.INPUTS.items()}
-    return worker.run_class(
+    result = worker.run_class(
         cls,
         {
             "kind": "strategy",
             "bars": bars,
-            "initial_equity": 10000,
+            "timeframe": "1m",
+            "strategy_settings": SETTINGS,
             "inputs": defaults | (inputs or {}),
             **extra,
         },
     )
+    outcome = accounting.verify(
+        result["backtest"],
+        settings=SETTINGS,
+        bars=bars,
+        timeframe="1m",
+        symbol="test:perp:AAA",
+        inputs={},
+    )
+    return {
+        "plots": result["plots"],
+        **outcome["summary"],
+        "strategy": outcome["strategy"],
+    }
+
+
+def _plot(result: dict[str, Any], name: str, time_ms: int) -> float | None:
+    """Reads one plotted value.
+
+    Args:
+        result: Run result.
+        name: Plot name.
+        time_ms: Bar start.
+
+    Returns:
+        The value plotted on that bar.
+    """
+    for plot in result["plots"]:
+        if plot["name"] == name:
+            for point in plot["points"]:
+                if point["time_ms"] == time_ms:
+                    value: float | None = point["value"]
+                    return value
+    raise AssertionError(f"no {name} at {time_ms}")
 
 
 def _trend_bars(taker: float | None = 8.0) -> list[dict[str, Any]]:
@@ -136,19 +175,17 @@ def test_ema_trend_long_enters_on_cross_and_exits_at_target() -> None:
         bars,
         extra_series={"htf": _rising_hours()},
     )
-    orders = result["orders"]
-    assert [order["action"] for order in orders] == ["long", "close"]
-    entry, exit_ = orders
-    assert entry["time_ms"] == bars[30]["time_ms"]
-    assert entry["status"] == "filled"
-    assert entry["fill_time_ms"] == bars[31]["time_ms"]
-    assert entry["reference"] == 101
-    risk = 101 - entry["stop"]
+    (trade,) = result["strategy"]["report"]["trades"]
+    assert trade["entry_time_ms"] == bars[31]["time_ms"]
+    assert trade["exit_signal"] == "target reached"
+    assert trade["exit_time_ms"] == bars[33]["time_ms"]
+    stop = _plot(result, "Stop", bars[31]["time_ms"])
+    target = _plot(result, "Target", bars[31]["time_ms"])
+    assert stop is not None and target is not None
+    risk = 101 - stop
     assert risk == pytest.approx(1.5 * _atr(bars[:31], 14))
-    assert entry["target"] == pytest.approx(101 + 3 * risk)
-    assert exit_["time_ms"] == bars[32]["time_ms"]
-    assert exit_["comment"] == "target reached"
-    assert exit_["fill_time_ms"] == bars[33]["time_ms"]
+    assert target == pytest.approx(101 + 3 * risk)
+    assert result["orders"] == []
     assert [fill["effect"] for fill in result["fills"]] == ["entry", "exit"]
     assert result["fills"][0]["price"] == bars[31]["open"]
     assert result["position_size"] == 0
@@ -162,21 +199,21 @@ def test_ema_trend_long_requires_published_flow_and_higher_rsi() -> None:
         _trend_bars(taker=None),
         extra_series={"htf": _rising_hours()},
     )
-    assert no_flow["orders"] == []
+    assert no_flow["fills"] == []
     falling = [{**bar, "close": 200 - bar["close"]} for bar in _rising_hours()]
     weak = _run(
         ema_trend_long.EmaTrendLong,
         _trend_bars(),
         extra_series={"htf": falling},
     )
-    assert weak["orders"] == []
+    assert weak["fills"] == []
     allowed = _run(
         ema_trend_long.EmaTrendLong,
         _trend_bars(taker=None),
         extra_series={"htf": _rising_hours()},
         inputs={"require_flow": False},
     )
-    assert allowed["orders"][0]["action"] == "long"
+    assert allowed["fills"][0]["side"] == "buy"
 
 
 def _atr(bars: list[dict[str, Any]], length: int) -> float:
@@ -236,16 +273,16 @@ def test_rsi_reversion_short_enters_after_band_close() -> None:
     """A cross below 70 within three bars of a band close sells short."""
     bars = _reversion_bars()
     result = _run(rsi_reversion_short.RsiReversionShort, bars)
-    orders = result["orders"]
-    assert len(orders) == 1
-    order = orders[0]
-    assert order["action"] == "short"
-    assert order["time_ms"] == bars[33]["time_ms"]
+    (fill,) = result["fills"]
+    assert fill["side"] == "sell"
+    assert fill["time_ms"] == bars[34]["time_ms"]
+    stop = _plot(result, "Stop", bars[34]["time_ms"])
+    target = _plot(result, "Target", bars[34]["time_ms"])
+    assert stop is not None and target is not None
     highest = max(bar["high"] for bar in bars[24:34])
-    assert order["stop"] == pytest.approx(highest + 0.5 * _atr(bars[:34], 14))
-    risk = order["stop"] - 103.2
-    assert order["target"] == pytest.approx(103.2 - 2 * risk)
-    assert result["fills"][0]["side"] == "sell"
+    assert stop == pytest.approx(highest + 0.5 * _atr(bars[:34], 14))
+    risk = stop - 103.2
+    assert target == pytest.approx(103.2 - 2 * risk)
     assert result["position_size"] < 0
 
 
@@ -257,7 +294,7 @@ def test_rsi_reversion_short_needs_a_recent_band_close() -> None:
         bars,
         inputs={"within_bars": 1},
     )
-    assert result["orders"] == []
+    assert result["fills"] == []
 
 
 NOV_2_2026_0920_NY = 1_793_629_200_000
@@ -303,12 +340,13 @@ def test_pivot_bounce_long_buys_s1_touch_in_the_morning_window() -> None:
         bars,
         extra_series={"daily": _daily()},
     )
-    order = result["orders"][0]
-    assert order["action"] == "long"
-    assert order["time_ms"] == bars[20]["time_ms"]
-    assert order["target"] == pytest.approx(100)
-    assert order["stop"] == pytest.approx(90 - 0.2 * _atr(bars[:21], 14))
-    assert "S1" in order["comment"]
+    trade = result["strategy"]["report"]["trades"][0]
+    assert trade["long"]
+    assert trade["entry_time_ms"] == bars[21]["time_ms"]
+    assert "S1" in trade["entry_signal"]
+    stop = _plot(result, "Stop", bars[21]["time_ms"])
+    assert _plot(result, "Target", bars[21]["time_ms"]) == pytest.approx(100)
+    assert stop == pytest.approx(90 - 0.2 * _atr(bars[:21], 14))
 
 
 def test_pivot_bounce_long_ignores_touches_outside_the_window() -> None:
@@ -320,7 +358,7 @@ def test_pivot_bounce_long_ignores_touches_outside_the_window() -> None:
         extra_series={"daily": _daily()},
         inputs={"touch_bars": 1},
     )
-    assert result["orders"] == []
+    assert result["fills"] == []
 
 
 def test_new_york_time_follows_daylight_saving() -> None:
@@ -334,9 +372,10 @@ def test_entry_rejects_levels_on_the_wrong_side() -> None:
     """A long stop above the close is a script error."""
     context = worker.Context({"kind": "strategy", "bars": []})
     context.advance(_bar(START, MINUTE, (100, 101, 99, 100)))
+    assert context.next_stage() == "close"
     with pytest.raises(ValueError, match="wrong side"):
         context.entry("long", 1, stop=101)
     with pytest.raises(ValueError, match="wrong side"):
         context.entry("short", 1, target=101)
     context.entry("short", 1, stop=101, target=99)
-    assert context.orders[-1]["status"] == "pending"
+    assert [order["id"] for order in context.pending] == ["short"]

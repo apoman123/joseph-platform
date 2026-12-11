@@ -22,16 +22,17 @@ import {
 } from '@joseph/contracts';
 
 /**
- * Returns a run's Strategy Report when it carries a valid one. Pine
- * strategies return it in `pine.strategy`; a result without a report
- * (Python strategies that do not use the shared broker yet) gives null.
+ * Returns a run's Strategy Report when it carries a valid one. Every
+ * strategy (Pine, Python or Rust) returns it in `strategy`; Pine results
+ * from before that field also had it in `pine.strategy`, which is read
+ * when `strategy` is absent. A result without a report gives null.
  * @param result Run result, or null.
  * @return The validated report, or null.
  */
 export function strategyReportOf(
   result: ScriptResult | null | undefined
 ): StrategyReportOutput | null {
-  const candidate = result?.pine?.strategy;
+  const candidate = result?.strategy ?? result?.pine?.strategy;
   return isStrategyReport(candidate) ? candidate : null;
 }
 
