@@ -863,8 +863,6 @@ function InstrumentSearch({
           className="j-input"
           placeholder="Symbol, coin or name, e.g. BTC, bitcoin, binance:eth, 台積電"
           aria-label="Search instruments"
-          role="combobox"
-          aria-expanded={rows.length > 0}
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={

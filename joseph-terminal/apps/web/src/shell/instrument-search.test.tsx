@@ -141,7 +141,7 @@ describe('symbol search box', () => {
   it('moves with the arrow keys and opens the row with Enter', async () => {
     const runtime = await demoRuntime();
     const listbox = await openSearch(runtime);
-    const box = screen.getByRole('combobox', {name: 'Search instruments'});
+    const box = screen.getByRole('textbox', {name: 'Search instruments'});
     fireEvent.change(box, {target: {value: 'usd'}});
     await waitFor(
       () =>
