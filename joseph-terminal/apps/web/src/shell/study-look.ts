@@ -129,6 +129,33 @@ export function styledResult(
     }
     return visual;
   }
+  /**
+   * Applies the overrides of the series a per-bar shape or candle belongs
+   * to (Pine `plotshape`, `plotchar`, `plotarrow`, `plotcandle`, `plotbar`).
+   * @param visual Per-bar visual.
+   * @return The styled visual, or null when its series is hidden.
+   */
+  function restyleBar(visual: ScriptVisual): ScriptVisual | null {
+    const series =
+      visual.kind === 'shape'
+        ? visual.data.plot
+        : visual.kind === 'candle' || visual.kind === 'bar'
+          ? visual.data.name
+          : undefined;
+    if (typeof series !== 'string') return visual;
+    if (style.plots[series]?.visible === false) return null;
+    const color = colors[series];
+    return color
+      ? {
+          ...visual,
+          data: {
+            ...visual.data,
+            color,
+            ...(visual.kind === 'shape' ? {} : {wickcolor: color}),
+          },
+        }
+      : visual;
+  }
   return {
     ...result,
     plot_styles: plotStyles,
@@ -136,7 +163,53 @@ export function styledResult(
       const styled = restyle(visual);
       return styled ? [styled] : [];
     }),
+    bar_visuals: (result.bar_visuals ?? []).flatMap(visual => {
+      const styled = restyleBar(visual);
+      return styled ? [styled] : [];
+    }),
   };
+}
+
+/**
+ * Lists the series the Style tab offers: drawn plots, and the shapes and
+ * candles a Pine script draws per bar (one row per candle, under its open
+ * series). Series a script lists only in the data window, keeps hidden or
+ * declares `editable=false` are left out.
+ * @param result Run result.
+ * @return Series in declaration order.
+ */
+export function stylePlots(result: ScriptResult): PlotSeries[] {
+  return result.plots.filter(plot => {
+    const style = result.plot_styles?.[plot.name] ?? {};
+    if (typeof style.pine_style !== 'string') {
+      return style.display !== 'data_window';
+    }
+    if (style.editable === false || style.pine_style === 'hidden') {
+      return false;
+    }
+    const pane =
+      !Array.isArray(style.display_flags) ||
+      style.display_flags.includes('pane');
+    if (!pane) return false;
+    if (style.pine_style === 'shape') return true;
+    if (style.pine_style === 'candle' || style.pine_style === 'bar') {
+      return style.role === 'open';
+    }
+    return style.display !== 'data_window' && style.hidden !== true;
+  });
+}
+
+/**
+ * Returns whether the Style tab offers plot types for a series (not for
+ * Pine shapes and candles).
+ * @param style Series style.
+ * @return True for line-like series.
+ */
+export function hasPlotType(style: PlotStyleSpec): boolean {
+  return (
+    typeof style.pine_style !== 'string' ||
+    !['shape', 'candle', 'bar'].includes(style.pine_style)
+  );
 }
 
 /**
