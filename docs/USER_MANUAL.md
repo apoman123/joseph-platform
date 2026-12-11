@@ -58,7 +58,9 @@ Click **Indicators** to open the searchable picker:
 
 - **Built-ins** lists the engine's built-in indicators.
 - **Plugins** lists indicators from plugin packages the operator installed.
-- **My scripts** lists your own Python indicator, strategy and alert scripts.
+- **My scripts** lists your own Python and Pine indicator, strategy and alert
+  scripts. *Import* (or dropping files on the picker) saves `.py` and `.pine`
+  files as your own scripts; see [Script editor](#script-editor).
 - **My collection** lists indicators saved with the star button. The collection
   is saved with the workspace and shared by its chart tabs.
 
@@ -168,7 +170,7 @@ DEMO mode, which has no engine, offers the nine indicators below.
 The **legend** at the chart's top left lists each study with its inputs and its plot values (the status line, e.g. *EMA 20 close 0 101,234.50*): the values of the bar under the crosshair, else of the latest bar, in each plot's colour.
 
 - ⚙ opens its settings in three tabs. Every change shows on the chart at once; **Save** keeps it, **Cancel** (or Escape, ✕ or a click outside) puts back the settings the dialog opened with, and *Reset to defaults* restores the script's defaults. Settings apply to this chart only.
-  - *Inputs*: the inputs the script declares, by group.
+  - *Inputs*: the inputs the script declares, by group; inputs a Pine script puts on one `inline` row share a row, and ⓘ shows an input's tooltip. Each Pine input type has its control: numbers step by the script's `step` within `minval`/`maxval` (also with ↑/↓), `options` and enums are lists, a source lists the bar sources, a timeframe lists the intervals (*Chart* is the chart's own), colours have a picker and an opacity, a time is a date and time in UTC, a session is `HHMM-HHMM` (with optional `:days`), a text area is several lines, and a symbol is typed as `EXCHANGE:SYMBOL`. A script whose inputs ask for confirmation (`confirm = true`) opens this tab as soon as it is added to a chart. The study runs again with every change.
   - *Style*: the script's style inputs; each plot (show or hide, colour, width, plot type — line, step line, area, histogram, columns, circles or cross — and line style); each level (show or hide, value, colour, line style); each fill (show or hide, colour, opacity); and the outputs: *Precision* (default or 0–8 decimals of the legend, data window and scale values), *Labels on price scale* (each plot's last value at the right edge), *Values in status line* and *Inputs in status line*.
   - *Visibility*: the chart intervals the study shows on — seconds, minutes, hours, days, weeks and months, each on or off with a from–to range. On an interval it is hidden on, the study is neither run nor drawn and its legend row is dimmed.
 - `{}` shows the public Python source of a built-in (plugin source stays protected) or opens your own script in the editor.
@@ -191,6 +193,19 @@ The *Delta %* pane shows each bar's buy minus sell volume as a share of its volu
 | US stocks | Last 30 minutes |
 
 Unrecorded time shows as a gap, never as invented bars.
+
+### Script editor
+
+The *Python editor* panel edits your own scripts in Python or Pine Script® v6.
+
+- **New scripts.** Pick the *Language* (Python or Pine Script v6), then *New indicator*, *New strategy*, *New library*, *New filter* or *New alert*; each starts from a generic template of that role. A Pine script's name, overlay and inputs come from its `indicator()`, `strategy()` or `library()` declaration and its `input.*` calls, so those fields are read-only in a Pine tab.
+- **Writing Pine.** The code view highlights keywords, types and qualifiers, built-in namespaces, functions, variables and constants, your own types and the `//@` annotations, and indents the bodies of `if`, `for`, `while`, `switch`, `type`, `enum` and functions. Completion offers every built-in of the v6 reference with its parameters, a namespace's members after its dot (`ta.`, `input.`, `chart.point.`), your functions, variables, types, enum members and the fields of a value of your type, the methods of a value's type (`levels.push`), the named arguments of the call you are in (`title = `) and the annotations after `//@`. Inside a call, signature help shows the parameters with the current one underlined and its type; hovering a name shows its signatures or type and links the reference manual (your functions show their `//@function` and `//@param` notes).
+- **Problems as you type.** A short pause after typing checks the Pine script with the market engine's compiler. Errors and warnings are underlined in the code and marked in the gutter, listed under *Problems* with their line, column and code (TradingView's code such as `CE10101` where there is one), and counted in the status bar; click one to jump to it.
+- **Saving and running.** ⌘S saves a new immutable version; *Version* and *Load version* open an earlier one. ⌘Enter saves if needed, runs the script on the chart's closed bars and puts or updates it on the chart. Pine needs no isolated Python runtime; a Pine strategy's properties are its own.
+- **Importing `.pine` files.** *Import .pine* in the editor, or dropping `.pine` files on the editor, saves them as your scripts; so does *Import* in the indicator picker, which also takes `.py` files. Each file's role comes from its declaration and its id from its file name (a library's from its `library()` title, so `import me/<title>/1` finds it). Libraries are saved first; a second file for the same id is left out; a file whose id is already one of your scripts adds a new version only after you confirm, otherwise it is skipped. The report lists each file as *created*, *updated*, *unchanged*, *failed* or skipped with the reason.
+- **DEMO mode** keeps Pine scripts for the session. It checks them for unknown functions and arguments and reads their declarations and inputs, and can put them on the chart, but it cannot compile them fully or run them: connect a market engine for that, and for Python scripts.
+
+See [Pine scripts](scripting/PINE_SCRIPTS.md) for what Joseph runs.
 
 ## Watchlist and screener
 
@@ -323,6 +338,8 @@ In the script editor's code (fixed keys, from the keymap's editor contexts; glob
 | Keys | Action |
 |---|---|
 | ⌘S | Save a new version of the script |
+| Ctrl+Space | Show completions |
+| Escape | Close completions |
 | ⌘Enter | Save if changed, run on the chart's closed bars and update the script's study on the chart |
 | ⌘/ | Comment or uncomment the selected lines |
 | Tab / ⇧Tab | Indent / outdent |

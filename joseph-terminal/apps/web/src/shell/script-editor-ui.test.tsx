@@ -20,6 +20,7 @@ import {
 } from '@joseph/contracts';
 import {activeChart} from '@joseph/terminal-shell';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -350,6 +351,40 @@ describe('script editor', () => {
     const body = client.run.mock.calls[0]?.[1];
     expect(body).not.toHaveProperty('initial_equity');
     expect(body).not.toHaveProperty('commission_bps');
+  });
+
+  it('opens saved Pine versions in Pine tabs and loads earlier ones', async () => {
+    const runtime = connectedRuntime();
+    const client = mockClient(runtime);
+    client.validate.mockResolvedValue({
+      valid: true,
+      kind: 'indicator',
+      executed: false,
+      language: 'pine',
+    });
+    const pine = (number: number): ScriptVersion => ({
+      ...saved(`//@version=6\nindicator("Bands v${number}")\n`, number),
+      script_id: 'bands',
+      name: 'Bands',
+      language: 'pine',
+    });
+    const get = vi
+      .spyOn(pythonState(runtime).client, 'get')
+      .mockImplementation(async (_id, number) => pine(number));
+    render(<PythonEditor runtime={runtime} />);
+    act(() => void pythonState(runtime).editing.set(pine(3)));
+    const source = await screen.findByLabelText('Pine source');
+    expect(source).toHaveValue('//@version=6\nindicator("Bands v3")\n');
+    expect(screen.getByTestId('save-state')).toHaveTextContent('Saved v3');
+    fireEvent.change(screen.getByRole('spinbutton', {name: 'Version'}), {
+      target: {value: '2'},
+    });
+    fireEvent.click(screen.getByRole('button', {name: 'Load version'}));
+    await waitFor(() => void expect(get).toHaveBeenCalledWith('bands', 2));
+    expect(await screen.findByLabelText('Pine source')).toHaveValue(
+      '//@version=6\nindicator("Bands v2")\n'
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
   });
 
   it('treats settings that do not parse as unsaved', () => {
