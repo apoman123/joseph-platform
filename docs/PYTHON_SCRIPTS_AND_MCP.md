@@ -198,7 +198,8 @@ rejected. Each filter candidate gets fresh script and library instances.
 ## Indicator API and legend
 
 This is a Python API, not a Pine Script interpreter or a drop-in implementation
-of every Pine built-in function. Python and reusable libraries supply the
+of every Pine built-in function. Pine Script itself is a separate script
+language: see [Pine scripts](scripting/PINE_SCRIPTS.md). Python and reusable libraries supply the
 calculation language. The visual categories from TradingView's indicator model
 are available through the following context operations:
 

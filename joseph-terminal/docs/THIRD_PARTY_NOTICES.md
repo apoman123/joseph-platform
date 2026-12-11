@@ -26,9 +26,12 @@ permissions and the Python-authoritative trading pipeline.
 
 ## Script runtime and source
 
-No Pine source or bundles ship with Joseph. No Pine editor, PineTS runtime,
+Joseph runs Pine Script v5/v6 on its own Rust engine (`crates/pine`, ported
+from OpenTern under MIT; its bundled TradingView libraries are MPL-2.0, see the
+repository `NOTICE`) inside the Market services, next to Python scripts. No
+PineTS or other JavaScript Pine runtime ships in the Terminal, and no
 TradingView script scraping, external account service, remote installer or SSH
-restart endpoint is enabled. Python remains the only user script language.
+restart endpoint is enabled.
 
 Joseph Terminal is distributed under the MIT license in `LICENSE`; the original
 Joseph MIT text is preserved in `licenses/MIT-joseph-original.txt`. Releases from

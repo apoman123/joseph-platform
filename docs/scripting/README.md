@@ -14,6 +14,7 @@ plugin packages. There is no other way to define these four things.
 | [Filters](FILTERS.md) | `joseph_script.Filter` | `matches(self, ctx) -> bool` |
 | [Plugin packages](PLUGIN_PACKAGES.md) | any of the above | ship scripts as an installable package |
 | [Rust scripts](RUST_SCRIPTS.md) | `joseph_script_sdk` traits | the same four roles in Rust, run as sandboxed Wasm (SDK and runner crates; not yet in the API) |
+| [Pine scripts](PINE_SCRIPTS.md) | `indicator()`, `strategy()`, `library()` | Pine Script v5/v6 source with `language: "pine"`, run by Joseph's Rust engine |
 
 A fifth base class, `joseph_script.Library`, shares code between your own
 scripts (see [Libraries](#libraries)).

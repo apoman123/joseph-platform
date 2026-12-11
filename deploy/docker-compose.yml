@@ -72,7 +72,7 @@ services:
         UV_EXTRAS: ${MARKET_UV_EXTRAS:-}
         # Indicator plugin packages (pip requirements); empty: built-ins.
         PLUGIN_REQUIREMENTS: ${MARKET_PLUGIN_REQUIREMENTS:-}
-        IMAGE_LICENSES: ${MARKET_IMAGE_LICENSES:-MIT}
+        IMAGE_LICENSES: ${MARKET_IMAGE_LICENSES:-MIT AND MPL-2.0}
     restart: unless-stopped
     depends_on:
       postgres: {condition: service_healthy}

@@ -45,6 +45,10 @@ releases from `f446765` up to the last AGPL tag.
 - Python remains the only user script language. Indicator, strategy, library,
   filter and alert scripts retain their separate abstract classes and isolated
   server-side runtime. No Pine editor, PineTS engine or script scraping is enabled.
+  *(2026-12-07: this describes the TradeX integration as released. `main`
+  now also accepts Pine Script, run by Joseph's own Rust engine in the Market
+  services; see [Pine scripts](scripting/PINE_SCRIPTS.md). PineTS and script
+  scraping remain excluded.)*
 - Market sources are Joseph adapters that implement the existing `MarketDataPort`. Candle stores, source
   provenance, session calendars, aggregation, recovery and the existing market
   WebSocket stay in the market engine. The browser does not connect to exchanges.
@@ -172,8 +176,9 @@ Joseph branding. The source and build instructions are available in
 [the Joseph repository](https://github.com/apoman123/joseph-platform).
 Container images preserve the applicable license and notice files. CI verifies
 the approved aggregate license and notices, including the preserved upstream
-notices in `joseph-terminal/licenses/tradex/`, and rejects Pine runtimes in
-production dependencies.
+notices in `joseph-terminal/licenses/tradex/`, and rejects the JavaScript Pine
+runtimes (`pinets`, `@luxalgo/vela-pinets`) in production dependencies; Pine
+Script runs on Joseph's Rust engine instead.
 
 Historical Taiwan price adjustment, intraday limits and cache behavior are
 documented in [Market data scope](MARKET_DATA_SCOPE.md#corporate-action-price-basis).

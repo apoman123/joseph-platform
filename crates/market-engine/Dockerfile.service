@@ -81,7 +81,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     fi
 
 FROM python:${PYTHON_VERSION}-slim-bookworm
-ARG IMAGE_LICENSES=MIT
+# The Pine engine's bundled TradingView libraries are MPL-2.0.
+ARG IMAGE_LICENSES="MIT AND MPL-2.0"
 LABEL org.opencontainers.image.title="joseph-rust-market-engine" \
       org.opencontainers.image.description="Joseph Rust Market service: market data, candle cache, scripts API, activations, signals and alerts" \
       org.opencontainers.image.licenses="${IMAGE_LICENSES}"
