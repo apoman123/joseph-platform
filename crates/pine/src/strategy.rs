@@ -9,32 +9,9 @@
 //! the report holds every tab TradingView's Strategy Tester shows
 //! (Overview with the equity series, Performance, Trades analysis,
 //! Risk/performance ratios, the List of trades and Properties).
+//!
+//! [`StrategyReport`] is `joseph-backtest`'s: Python and Rust SDK
+//! strategies return the same contract, so one Strategy Report serves
+//! every strategy.
 
-use crate::bar::Bar;
-use joseph_backtest::{Broker, Fill, Order, Report, ReportContext};
-use serde::{Deserialize, Serialize};
-
-/// A strategy's results after a run.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct StrategyReport {
-    /// The Strategy Report: every tab, the List of trades and the equity
-    /// series.
-    pub report: Report,
-    /// Every fill in order, for chart marks.
-    pub fills: Vec<Fill>,
-    /// The orders still waiting to fill.
-    pub pending: Vec<Order>,
-}
-
-impl StrategyReport {
-    /// Returns the report of `broker` after running on `bars` (oldest
-    /// first), with the host's `context` on the Properties tab.
-    pub fn new(broker: &Broker, bars: &[Bar], context: &ReportContext) -> Self {
-        let bars: Vec<joseph_backtest::Bar> = bars.iter().map(crate::natives::bt).collect();
-        StrategyReport {
-            report: Report::with_context(broker, &bars, context),
-            fills: broker.fills.clone(),
-            pending: broker.pending.clone(),
-        }
-    }
-}
+pub use joseph_backtest::StrategyReport;

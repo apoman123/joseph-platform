@@ -3527,6 +3527,7 @@ name = "joseph-pine-host"
 version = "0.1.0"
 dependencies = [
  "jiff 0.2.46",
+ "joseph-backtest",
  "joseph-market-core",
  "joseph-pine",
  "serde",
