@@ -71,3 +71,10 @@ Packages keep the IDs of the feature-gap study.
 Packages that need a provider key the maintainer has not supplied (OANDA,
 Upstox, IBKR market data) are built against fixtures and listed as waiting
 for credentials. F&O feeds stay deferred (decision 2026-11-23).
+
+## Status
+
+Work paused on 2026-12-11 so development can continue on another computer.
+[The continuation plan](CONTINUATION_PLAN.md) records what is on `main`,
+the four branches waiting to merge and how to finish each, the next work
+packages in order, and the decisions waiting on the maintainer.
