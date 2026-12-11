@@ -401,6 +401,12 @@ def test_market_copy_includes_rust_tables(
     conn.execute("INSERT INTO operator_notes VALUES ('kept')")
     conn.commit()
     conn.close()
+    # Sources are copied at this release's version: the service migrates
+    # the old database (adopting its tables) before the copy.
+    db = pytest.importorskip("joseph.platform.db")
+    engine = sa.create_engine(f"sqlite:///{source}")
+    assert db.migrate(engine).stamped
+    engine.dispose()
 
     report = tool.migrate(_options("market", source, target))
 
@@ -416,9 +422,8 @@ def test_market_copy_includes_rust_tables(
     # carries the PostgreSQL checksums, so the service starts on the copy.
     assert _count(target, "strategy_activations") == 0
     assert _count(target, "instrument_catalog") == 0
-    db = pytest.importorskip("joseph.platform.db")
     engine = sa.create_engine(target, poolclass=sa_pool.NullPool)
-    assert db.migrate(engine).from_version == 1
+    assert db.migrate(engine).from_version == db.migrations().latest
     engine.dispose()
 
 
@@ -428,6 +433,7 @@ def test_versioned_sources_must_be_at_this_release(
 ) -> None:
     """A migrated source copies; a newer or edited one is refused."""
     db = pytest.importorskip("joseph.platform.db")
+    latest = db.migrations().latest
     source = _sqlite(tmp_path / "market.db", MARKET_SQL)
     engine = sa.create_engine(f"sqlite:///{source}")
     assert db.migrate(engine).stamped
@@ -436,8 +442,8 @@ def test_versioned_sources_must_be_at_this_release(
     report = tool.migrate(_options("market", source, target))
     assert report["passed"] and report["committed"]
     assert LEDGER not in report["tables"]
-    assert report["checks"]["schema_version"]["target"] == 1
-    assert _count(target, LEDGER) == 1
+    assert report["checks"]["schema_version"]["target"] == latest
+    assert _count(target, LEDGER) == latest
 
     conn = sqlite3.connect(source)
     conn.execute("UPDATE joseph_schema_migrations SET checksum = 'edited'")
@@ -445,14 +451,17 @@ def test_versioned_sources_must_be_at_this_release(
     with pytest.raises(tool.MigrationError, match="must never change"):
         tool.migrate(_options("market", source, target, replace=True))
     conn.execute("DELETE FROM joseph_schema_migrations")
-    conn.execute(
+    # A complete ledger one version past this release.
+    conn.executemany(
         "INSERT INTO joseph_schema_migrations VALUES "
-        "('market', 1, 'baseline', 'x', 'applied', 1, 't'), "
-        "('market', 2, 'future', 'x', 'applied', 1, 't')"
+        "('market', ?, ?, 'x', 'applied', 1, 't')",
+        [(version, f"v{version}") for version in range(1, latest + 2)],
     )
     conn.commit()
     conn.close()
-    with pytest.raises(tool.MigrationError, match="newer than version 1"):
+    with pytest.raises(
+        tool.MigrationError, match=f"newer than version {latest}"
+    ):
         tool.migrate(_options("market", source, target, replace=True))
 
 
