@@ -461,7 +461,8 @@ declarations. A job's `frequency` is TradingView's: once per bar close (the
 default) polls every ten seconds and delivers only future confirmed bars;
 only once, once per bar and every time (at most once a second) are evaluated
 on the live stream. A job can also be a quick price alert (`"condition":
-"price"`), expire (`expires_ms`) and carry a message with `{{ticker}}`,
+"price"`), fire on one plot, alert condition or `alert()` call of its study
+(`study`), expire (`expires_ms`) and carry a message with `{{ticker}}`,
 `{{close}}` and other placeholders; see [Developing alerts](scripting/ALERTS.md)
 for the fields, the states (active, triggered, expired) and what live
 evaluation costs. Deliveries go through the durable outbox. The checkpoint is based on the exact evaluated

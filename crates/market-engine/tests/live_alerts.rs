@@ -537,6 +537,115 @@ async fn script_rounds_coalesce_updates_and_share_runs() {
     assert_eq!(harness.signals().await.len(), 3);
 }
 
+/// Returns the fields of a script alert on the built-in anchored VWAP (plot `VWAP`)
+/// with study condition `study`.
+fn vwap(study: Value) -> Value {
+    json!({
+        "script_id": "builtin:anchored_vwap",
+        "version": 0,
+        "history_bars": 20,
+        "inputs": {},
+        "study": study,
+    })
+}
+
+/// Checks that a study plot compared with a value fires once per closed
+/// bar, and that the job keeps its title, study and sound.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn plot_condition_fires_on_closed_bars() {
+    let Some(harness) = Harness::start().await else {
+        return;
+    };
+    let mut fields = vwap(
+        json!({"kind": "plot", "plot": "VWAP", "operator": "greater_than",
+                                "value": "0"}),
+    );
+    fields["sound"] = json!({"tone": "harp", "repeat": 2});
+    let job = harness.save(fields).await;
+    assert_eq!(job.title, "Anchored VWAP: VWAP greater than 0");
+    let stored = serde_json::to_value(&job).unwrap();
+    assert_eq!(
+        stored["study"],
+        json!({"kind": "plot", "plot": "VWAP", "operator": "greater_than", "value": "0"})
+    );
+    assert_eq!(stored["sound"], json!({"tone": "harp", "repeat": 2}));
+    let never = harness
+        .save(vwap(
+            json!({"kind": "plot", "plot": "VWAP", "operator": "less_than",
+                         "other_plot": "VWAP"}),
+        ))
+        .await;
+    harness.advance(180_000);
+    assert_eq!(jobs::run_once(&harness.v1).await, 3);
+    let fired = harness.signals().await;
+    assert_eq!(fired.len(), 3);
+    for signal in &fired {
+        assert_eq!(signal["condition"], "greater_than");
+        assert_eq!(signal["message"], "VWAP greater than 0");
+    }
+    assert_eq!(harness.job(&job.job_id).await.emitted, 3);
+    assert_eq!(harness.job(&never.job_id).await.emitted, 0);
+}
+
+/// Checks that a plot the study does not draw shows as the job's error,
+/// on closed bars and live.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn missing_plot_is_the_jobs_error() {
+    let Some(harness) = Harness::start().await else {
+        return;
+    };
+    let study = json!({"kind": "plot", "plot": "EMA", "operator": "crossing", "value": "1"});
+    let job = harness.save(vwap(study.clone())).await;
+    harness.advance(120_000);
+    assert_eq!(jobs::run_once(&harness.v1).await, 0);
+    let stored = harness.job(&job.job_id).await;
+    assert_eq!(
+        stored.last_error.as_deref(),
+        Some("the script has no plot named \"EMA\"")
+    );
+    assert_eq!(stored.emitted, 0);
+    let mut fields = vwap(study);
+    fields["frequency"] = json!("every_time");
+    let live = harness.save(fields).await;
+    let sender = harness.feed.stream();
+    let engine = harness.engine();
+    engine.refresh().await;
+    push(&engine, &sender, &[candle("123.5", START_MS + 120_000)]).await;
+    reach(&engine.stats.script_checks, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        harness.job(&live.job_id).await.last_error.as_deref(),
+        Some("the script has no plot named \"EMA\"")
+    );
+}
+
+/// Checks that, live, an indicator's plot point on the forming bar counts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn plot_condition_fires_on_the_forming_bar() {
+    let Some(harness) = Harness::start().await else {
+        return;
+    };
+    let mut fields = vwap(
+        json!({"kind": "plot", "plot": "VWAP", "operator": "greater_than",
+                                "value": "0"}),
+    );
+    fields["frequency"] = json!("once_per_bar");
+    harness.save(fields).await;
+    let sender = harness.feed.stream();
+    let engine = harness.engine();
+    engine.refresh().await;
+    push(&engine, &sender, &[candle("123.5", START_MS)]).await;
+    reach(&engine.stats.script_checks, 1).await;
+    let fired = harness.signals().await;
+    assert_eq!(fired.len(), 1, "{fired:?}");
+    assert_eq!(fired[0]["bar_start_ms"], START_MS);
+    assert_eq!(fired[0]["message"], "VWAP greater than 0");
+    harness.advance(1_000);
+    push(&engine, &sender, &[candle("124", START_MS)]).await;
+    reach(&engine.stats.script_checks, 2).await;
+    assert_eq!(harness.signals().await.len(), 1);
+}
+
 /// Measures price checks per update and the script runs of a hot series,
 /// as recorded in docs/scripting/ALERTS.md (run with `--ignored
 /// --nocapture`).

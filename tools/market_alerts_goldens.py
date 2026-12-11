@@ -328,6 +328,132 @@ CASES: list[tuple[str, str, str | None, Any]] = [
         },
     ),
     ("GET", "/v1/script-alerts", "t1", None),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_ALERT,
+            "study": {
+                "kind": "plot",
+                "plot": "Upper",
+                "operator": "crossing_up",
+                "value": "64000.50",
+            },
+            "sound": {"tone": "harp", "repeat": 3},
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_ALERT,
+            "study": {
+                "kind": "plot",
+                "plot": "Upper",
+                "operator": "crossing",
+                "other_plot": "Lower",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alertcondition", "name": "Inside"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert"}, "sound": {"repeat": 0}},
+    ),
+    (
+        "PUT",
+        "/v1/script-alerts/{job:5}",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert"}, "sound": {"tone": "alarm"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "sound": {"tone": "ping"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_PRICE, "study": {"kind": "alert"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "plot", "plot": "Upper", "value": "1"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_ALERT,
+            "study": {
+                "kind": "plot",
+                "plot": "Upper",
+                "operator": "crossing",
+                "value": "1",
+                "other_plot": "Lower",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alertcondition"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert", "plot": "Upper"}},
+    ),
+    ("POST", "/v1/script-alerts", "t1", {**_ALERT, "study": {"kind": "x"}}),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "study": {"kind": "alert", "extra": 1}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {
+            **_ALERT,
+            "study": {
+                "kind": "plot",
+                "plot": "Upper",
+                "operator": "crossing",
+                "value": "1e3",
+            },
+        },
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "sound": {"tone": "bell"}},
+    ),
+    (
+        "POST",
+        "/v1/script-alerts",
+        "t1",
+        {**_ALERT, "sound": {"repeat": 101}},
+    ),
+    ("GET", "/v1/script-alerts", "t1", None),
 ]
 """Requests in order: method, path (with placeholders), tenant, body."""
 

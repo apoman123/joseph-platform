@@ -22,6 +22,7 @@ Alerts never place orders. Read the [overview](README.md) first.
 - [A script's own frequency (Pine `alert()`)](#a-scripts-own-frequency-pine-alert)
 - [Delivery and deduplication](#delivery-and-deduplication)
 - [Alerts from indicators and strategies](#alerts-from-indicators-and-strategies)
+- [Alerts from a study's plots and alert conditions](#alerts-from-a-studys-plots-and-alert-conditions)
 - [Checklist](#checklist)
 
 ## Minimal alert
@@ -118,7 +119,11 @@ POST /v1/script-alerts
 ```
 
 Older clients that send only these fields get a script alert that fires once
-per bar close, never expires and uses the script's message.
+per bar close, never expires and uses the script's message. Optional fields
+add a [frequency](#frequencies), an [expiry](#expiry-and-states), a
+[message](#alert-messages-and-placeholders), a
+[study condition](#alerts-from-a-studys-plots-and-alert-conditions) and a
+[sound](#per-alert-sound).
 
 `version` pins your own scripts to an immutable version. Use `0` for built-in
 and plugin scripts, which are pinned to their installed source hash instead.
@@ -316,6 +321,75 @@ bar.
 Indicators and strategies can call `ctx.alert` and `ctx.alertcondition` too.
 An alert job can run them, so a study's conditions can notify you without a
 separate alert script.
+
+## Alerts from a study's plots and alert conditions
+
+A script alert job may carry a `study` condition that chooses which outputs
+of its script fire it. Without one, every alert event of the script fires
+(the behaviour above). Send it next to `script_id`, `version` and `inputs`
+(the inputs snapshot of the study on your chart):
+
+```http
+POST /v1/script-alerts
+{"script_id": "builtin:rsi", "version": 0,
+ "inputs": {"length": 14},
+ "study": {"kind": "plot", "plot": "RSI", "operator": "crossing_up",
+           "value": "70"},
+ "instrument_id": "binance:perp:BTCUSDT", "tf": "15m",
+ "frequency": "once_per_bar_close", "enabled": true}
+```
+
+| `kind` | Fields | Fires on |
+| --- | --- | --- |
+| `plot` | `plot`, `operator`, and either `value` or `other_plot` | Each bar where the plot compared with the value (or with the other plot on the same bar) meets the operator |
+| `alertcondition` | `name` | The events of the alert condition titled `name` |
+| `alert` | none | Any `alert()` call |
+
+- `plot` and `other_plot` are plot names as the run reports them
+  (`PlotSeries.name`, 1–64 characters); `value` is a decimal string;
+  `operator` is one of the [price alert operators](#quick-price-alerts),
+  with the same rules: a crossing needs the plot to come from the other
+  side, and touching the level does not count.
+- A bar where the plot, or the other plot, has no value (warm-up, `na`) is
+  skipped without forgetting which side the plot was on.
+- A plot event's condition name is the operator (`crossing_up`), and its
+  message the condition's summary (`RSI crossing up 70`), which your own
+  `message` replaces as usual.
+- `alertcondition` matches the events with that name whose source is a
+  Pine `alertcondition()` or a Python `ctx.alertcondition`/`ctx.alert`.
+  `alert` matches Pine `alert()` events and Python events (Python events
+  carry no source). Strategy order fills fire only without a `study`.
+- A plot that the script does not draw is reported as the job's error
+  (`the script has no plot named "EMA"`) until you save it again.
+- Live jobs of indicators and alert scripts see the plot's value on the
+  forming bar; strategies, closed bars only (see
+  [Frequencies](#frequencies)).
+
+The job's `title` is the script's name and the condition's summary:
+`Relative Strength Index: RSI crossing up 70`,
+`My study: Fast crossing Slow`, `My study: Long entry` or
+`My study: Any alert() call`.
+
+A save is refused (`422`) when a price alert carries a `study` (`a price
+alert takes no study condition`) or when a condition lacks or adds fields:
+`a plot condition needs a plot, an operator and either a value or another
+plot`, `an alertcondition condition needs only the condition's name`,
+`an alert() condition takes no plot, operator, value or name`.
+
+### Per-alert sound
+
+Any job may also carry `sound`, which the Market services store and return
+but never use: the Terminal plays it when the alert fires.
+
+```json
+"sound": {"tone": "harp", "repeat": 3}
+```
+
+`tone` is `chime`, `marimba`, `harp`, `ping`, `beep` or `alarm`; `repeat` is
+how many times the tone plays, 0 to 100, where 0 means until you stop it.
+Either may be left out to use the Terminal's default. `study` and `sound`
+are left out of a job that does not set them, so jobs saved before they
+existed keep their stored JSON exactly.
 
 ## Checklist
 

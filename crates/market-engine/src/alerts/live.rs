@@ -33,7 +33,7 @@ use super::{
     triggers::{self, Bar, PriceWatch},
 };
 use crate::{
-    api::V1,
+    api::{V1, error::V1Error},
     scripts::{catalog::is_catalog_id, models::ScriptResult},
 };
 use futures_util::StreamExt;
@@ -537,17 +537,24 @@ impl LiveAlerts {
             else {
                 continue;
             };
-            match &run {
-                Err(err) => {
-                    let error = Some(model_clip(err.message()));
+            // A plot condition naming a plot the script lacks fails the
+            // job, not the run its group shares.
+            let outcome = run
+                .as_ref()
+                .map_err(|err| err.message().to_owned())
+                .and_then(|run| {
+                    Stats::add(&self.stats.script_checks, 1);
+                    script_fires(live, run, now).map_err(|err| err.message().to_owned())
+                });
+            match outcome {
+                Err(message) => {
+                    let error = Some(model_clip(&message));
                     if live.job.last_error != error {
                         jobs::report(&store, now, tenant_id, &live.job, error.clone()).await;
                         live.job.last_error = error;
                     }
                 }
-                Ok(run) => {
-                    Stats::add(&self.stats.script_checks, 1);
-                    let fires = script_fires(live, run, now);
+                Ok(fires) => {
                     if !fires.is_empty() {
                         self.commit(live, fires).await;
                     } else if live.job.last_error.is_some() {
@@ -614,9 +621,9 @@ fn model_clip(text: &str) -> String {
 
 /// Selects the events of live `run` that fire for script job `live` at
 /// `now` (Python `_script_fires`).
-fn script_fires(live: &mut LiveJob, run: &LiveRun, now: i64) -> Vec<Fire> {
+fn script_fires(live: &mut LiveJob, run: &LiveRun, now: i64) -> Result<Vec<Fire>, V1Error> {
     let Some(&newest) = run.bars.keys().next_back() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let floor = live.floor_ms.unwrap_or(newest);
     live.floor_ms = Some(newest);
@@ -628,7 +635,7 @@ fn script_fires(live: &mut LiveJob, run: &LiveRun, now: i64) -> Vec<Fire> {
         job.version.to_string()
     };
     let mut fires = Vec::new();
-    for event in &run.result.alerts {
+    for event in &triggers::study_events(job.study.as_ref(), &run.result)? {
         let Some(bar) = run.bars.get(&event.time_ms) else {
             continue;
         };
@@ -674,7 +681,7 @@ fn script_fires(live: &mut LiveJob, run: &LiveRun, now: i64) -> Vec<Fire> {
             break;
         }
     }
-    fires
+    Ok(fires)
 }
 
 /// Tests how script events fire on the live edge.
@@ -742,8 +749,12 @@ mod tests {
     /// the bar to close.
     #[test]
     fn pine_alert_frequency_overrides_the_job() {
-        assert!(script_fires(&mut live_job(), &run(None), 70_000).is_empty());
-        let fires = script_fires(&mut live_job(), &run(Some("all")), 70_000);
+        assert!(
+            script_fires(&mut live_job(), &run(None), 70_000)
+                .expect("fires")
+                .is_empty()
+        );
+        let fires = script_fires(&mut live_job(), &run(Some("all")), 70_000).expect("fires");
         assert_eq!(fires.len(), 1);
         assert!(fires[0].key.contains("|tick:70000"), "{}", fires[0].key);
     }
