@@ -409,6 +409,27 @@ describe('alerts runtime', () => {
     runtime.dispose();
   });
 
+  it('leaves pop-ups and sounds to the main window in a pop-out', () => {
+    const played: number[] = [];
+    const runtime = createAlertsRuntime(createFakeContext(), {
+      announce: false,
+      audio: () => ({
+        currentTime: 0,
+        sampleRate: 8000,
+        play: samples => {
+          played.push(samples.length);
+          return () => undefined;
+        },
+        resume: () => undefined,
+      }),
+    });
+    runtime.notice([signal('popout', 'job-1')], {live: true});
+    expect(runtime.popups.get()).toEqual([]);
+    expect(runtime.player.isRinging('popout')).toBe(false);
+    expect(played).toEqual([]);
+    runtime.dispose();
+  });
+
   it('maps signals to jobs and reads settings defensively', () => {
     expect(
       jobOfSignal(signal('s', 'job-2'), [stubJob('job-1'), stubJob('job-2')])
