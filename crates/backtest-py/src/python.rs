@@ -1,0 +1,206 @@
+// Copyright 2026 apoman123
+// SPDX-License-Identifier: MIT
+//! PyO3 glue of the `joseph_backtest` extension module: the `Session` class
+//! a Python strategy run drives, and functions over JSON text.
+
+use joseph_backtest::{Bar, new_sessions};
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::prelude::*;
+
+/// Returns `message` as a Python `ValueError`.
+fn invalid(message: String) -> PyErr {
+    PyValueError::new_err(message)
+}
+
+/// A Python strategy's run on the broker emulator.
+#[pyclass(module = "joseph_backtest", name = "Session")]
+struct Session {
+    /// The run; `None` once finished.
+    run: Option<crate::StrategyRun>,
+}
+
+impl Session {
+    /// Returns the run, or an error once it has finished.
+    fn run(&self) -> PyResult<&crate::StrategyRun> {
+        self.run
+            .as_ref()
+            .ok_or_else(|| PyRuntimeError::new_err("the session has finished"))
+    }
+
+    /// Returns the run mutably, or an error once it has finished.
+    fn run_mut(&mut self) -> PyResult<&mut crate::StrategyRun> {
+        self.run
+            .as_mut()
+            .ok_or_else(|| PyRuntimeError::new_err("the session has finished"))
+    }
+}
+
+#[pymethods]
+impl Session {
+    /// Starts a run with the `Props` JSON `props` of a strategy that
+    /// declared the JSON object `declared`.
+    #[new]
+    fn new(props: &str, declared: &str) -> PyResult<Self> {
+        Ok(Self {
+            run: Some(crate::StrategyRun::new(props, declared).map_err(invalid)?),
+        })
+    }
+
+    /// Starts bar `index` and fills what was ordered before it.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (index, time_ms, open, high, low, close, volume, new_session))]
+    fn begin_bar(
+        &mut self,
+        index: usize,
+        time_ms: i64,
+        open: f64,
+        high: f64,
+        low: f64,
+        close: f64,
+        volume: f64,
+        new_session: bool,
+    ) -> PyResult<()> {
+        let bar = Bar::new(time_ms, open, high, low, close, volume);
+        self.run_mut()?.begin_bar(index, bar, new_session);
+        Ok(())
+    }
+
+    /// Returns where the strategy runs next on this bar, or None once the
+    /// bar has closed.
+    fn next_stage(&mut self) -> PyResult<Option<String>> {
+        Ok(self.run_mut()?.next_stage())
+    }
+
+    /// Checks and sends a JSON command.
+    fn send(&mut self, command: &str) -> PyResult<()> {
+        self.run_mut()?.send(command).map_err(invalid)
+    }
+
+    /// Sends an original `entry(side, quantity)` (side None: `close()`).
+    #[pyo3(signature = (side, quantity, comment, stop = None, target = None))]
+    fn send_target(
+        &mut self,
+        side: Option<&str>,
+        quantity: f64,
+        comment: &str,
+        stop: Option<f64>,
+        target: Option<f64>,
+    ) -> PyResult<()> {
+        self.run_mut()?
+            .send_target(side, quantity, comment, stop, target)
+            .map_err(invalid)
+    }
+
+    /// Signed position.
+    #[getter]
+    fn position_size(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().position_size())
+    }
+
+    /// Average entry price of the position, or None when flat.
+    #[getter]
+    fn position_avg_price(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().position_avg_price())
+    }
+
+    /// Equity marked at the current bar's close.
+    #[getter]
+    fn equity(&self) -> PyResult<f64> {
+        Ok(self.run()?.equity())
+    }
+
+    /// Open profit marked at the current bar's close.
+    #[getter]
+    fn open_profit(&self) -> PyResult<f64> {
+        Ok(self.run()?.open_profit())
+    }
+
+    /// Profit of the closed trades.
+    #[getter]
+    fn net_profit(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().net_profit)
+    }
+
+    /// Commission paid so far.
+    #[getter]
+    fn commission_paid(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().commission_paid)
+    }
+
+    /// Starting capital.
+    #[getter]
+    fn initial_capital(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().props.initial_capital)
+    }
+
+    /// Number of open trades.
+    #[getter]
+    fn open_trades(&self) -> PyResult<usize> {
+        Ok(self.run()?.broker().lots.len())
+    }
+
+    /// Number of closed trades.
+    #[getter]
+    fn closed_trades(&self) -> PyResult<usize> {
+        Ok(self.run()?.broker().trades.len())
+    }
+
+    /// The default order size if an order filled at `price`.
+    fn default_qty(&self, price: f64) -> PyResult<f64> {
+        Ok(self.run()?.broker().default_qty(price))
+    }
+
+    /// Returns the JSON of `pending`, `lots`, `trades`, `fills` or
+    /// `props`.
+    fn read(&self, field: &str) -> PyResult<String> {
+        self.run()?
+            .read(field)
+            .ok_or_else(|| invalid(format!("unknown broker field {field:?}")))
+    }
+
+    /// Finishes the run and returns the JSON record the host verifies.
+    fn finish(&mut self) -> PyResult<String> {
+        let run = self
+            .run
+            .take()
+            .ok_or_else(|| PyRuntimeError::new_err("the session has finished"))?;
+        Ok(run.finish())
+    }
+}
+
+/// Returns the `Props` JSON of a strategy run.
+#[pyfunction]
+fn script_props(declared: &str, settings: &str, first_open: f64) -> PyResult<String> {
+    crate::script_props(declared, settings, first_open).map_err(invalid)
+}
+
+/// Verifies a strategy's record and returns the host's outcome as JSON.
+#[pyfunction]
+fn verify(py: Python<'_>, request: String) -> PyResult<String> {
+    py.detach(move || crate::verify(&request)).map_err(invalid)
+}
+
+/// Checks a JSON command against the SDK bounds.
+#[pyfunction]
+fn check_command(command: &str) -> PyResult<()> {
+    crate::check(command).map_err(invalid)
+}
+
+/// Marks the bars starting at `times_ms` that open a trading session.
+#[pyfunction(name = "new_sessions")]
+fn sessions(times_ms: Vec<i64>, timeframe: &str) -> Vec<bool> {
+    new_sessions(&times_ms, timeframe)
+}
+
+/// The `joseph_backtest` module.
+#[pymodule]
+#[pyo3(name = "joseph_backtest")]
+fn joseph_backtest_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    module.add_class::<Session>()?;
+    module.add_function(wrap_pyfunction!(script_props, module)?)?;
+    module.add_function(wrap_pyfunction!(verify, module)?)?;
+    module.add_function(wrap_pyfunction!(check_command, module)?)?;
+    module.add_function(wrap_pyfunction!(sessions, module)?)?;
+    Ok(())
+}

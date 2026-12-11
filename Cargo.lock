@@ -3263,6 +3263,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-backtest-py"
+version = "0.1.0"
+dependencies = [
+ "joseph-backtest",
+ "pyo3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "joseph-candles-client"
 version = "0.1.0"
 dependencies = [

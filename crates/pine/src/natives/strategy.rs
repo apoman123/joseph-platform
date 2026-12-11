@@ -1065,6 +1065,7 @@ mod tests {
             reversal_close: None,
             kind,
             leg: None,
+            commission: 0.0,
         };
         assert_eq!(
             order_id(&fill("Close entry(s) order L", Some(OrderKind::Close))),
