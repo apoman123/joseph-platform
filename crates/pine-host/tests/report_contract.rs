@@ -98,13 +98,26 @@ fn strategy_report_matches_the_terminal_contract() {
     let output = report(None);
     assert_valid(&output);
     let report = &output["report"];
-    assert!(report["long"]["total_trades"].as_u64() > Some(0), "{report}");
-    assert!(report["short"]["total_trades"].as_u64() > Some(0), "{report}");
+    assert!(
+        report["long"]["total_trades"].as_u64() > Some(0),
+        "{report}"
+    );
+    assert!(
+        report["short"]["total_trades"].as_u64() > Some(0),
+        "{report}"
+    );
     assert_eq!(report["equity"].as_array().map(Vec::len), Some(240));
     assert!(report["sharpe"].is_number(), "{}", report["sharpe"]);
-    assert_eq!(report["properties"]["props"]["qty_type"], "percent_of_equity");
+    assert_eq!(
+        report["properties"]["props"]["qty_type"],
+        "percent_of_equity"
+    );
     let fills = output["fills"].as_array().expect("fills");
-    assert!(fills.iter().any(|fill| fill.get("reversal_close").is_some()));
+    assert!(
+        fills
+            .iter()
+            .any(|fill| fill.get("reversal_close").is_some())
+    );
     assert!(fills.iter().any(|fill| fill["comment"] == "Go short"));
 }
 
