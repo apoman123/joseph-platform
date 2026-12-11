@@ -71,12 +71,19 @@ export function PriceScalePlus({
   const hovered = useRef(false);
   useEffect(() => {
     if (!port) return;
-    return port.on('crosshairMove', point => {
+    let hide: ReturnType<typeof setTimeout> | null = null;
+    const off = port.on('crosshairMove', point => {
       const transform = port.transform();
       const element = host.current;
+      if (hide) clearTimeout(hide);
+      hide = null;
       if (!point || point.price === null || !transform || !element) {
-        // Moving onto the button leaves the plot: keep it there.
-        if (!hovered.current) setAt(null);
+        // Moving onto the button leaves the plot first: give the pointer a
+        // moment to arrive before hiding it.
+        hide = setTimeout(() => {
+          hide = null;
+          if (!hovered.current) setAt(null);
+        }, 200);
         return;
       }
       setAt({
@@ -90,6 +97,10 @@ export function PriceScalePlus({
         price: point.price,
       });
     });
+    return () => {
+      off();
+      if (hide) clearTimeout(hide);
+    };
   }, [port, host]);
   const offered = runtime.commands.list().some(c => c.id === 'alert.create');
   if (!at || replay || !offered) return null;

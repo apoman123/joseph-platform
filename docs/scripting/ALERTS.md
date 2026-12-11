@@ -105,7 +105,9 @@ alert**:
    Push and others). The in-app alert log always receives the event.
 6. **Trigger** (the [frequency](#frequencies)), **Expires** and **Message**
    (see below).
-7. **Enabled**.
+7. **Sound** and **Repeat**: this alert's own tone and repeat in the app,
+   or *Default* (see [per-alert sound](#per-alert-sound)).
+8. **Enabled**.
 
 The same through the API:
 
@@ -321,6 +323,19 @@ bar.
 Indicators and strategies can call `ctx.alert` and `ctx.alertcondition` too.
 An alert job can run them, so a study's conditions can notify you without a
 separate alert script.
+
+In the Terminal, the bell in an indicator's legend row creates such a job
+from the study on the chart: its script, version and the inputs it runs
+with there, on the chart's symbol and timeframe, watching one of its plots,
+one of its alert conditions or any `alert()` call (next section). Price
+alerts are created on the chart too: **Alt+A** at the pointer's price, the
+top bar's **Alert** button, the chart's right-click *Add alert at …* and
+the **+** beside the price scale. Each active price alert shows as a line
+with a tag on the price scale; dragging it saves the new `price.value`
+(`PUT /v1/script-alerts/{job_id}` with the job's other fields unchanged,
+which re-arms it), and **Ctrl+Z** undoes the move the same way. See the
+[user manual](../USER_MANUAL.md#alerts-on-the-chart) for the pop-up card,
+the sound and the Stop button of device notifications.
 
 ## Alerts from a study's plots and alert conditions
 

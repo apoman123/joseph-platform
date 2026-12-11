@@ -18,9 +18,12 @@ function worker() {
   const listeners = new Map<string, (event: unknown) => void>();
   const showNotification = vi.fn().mockResolvedValue(undefined);
   const focus = vi.fn().mockResolvedValue(undefined);
+  const postMessage = vi.fn();
   const matchAll = vi
     .fn()
-    .mockResolvedValue([{url: 'https://terminal.example/', focus}]);
+    .mockResolvedValue([
+      {url: 'https://terminal.example/', focus, postMessage},
+    ]);
   const openWindow = vi.fn().mockResolvedValue(undefined);
   const scope = {
     addEventListener: (name: string, listener: (event: unknown) => void) =>
@@ -33,7 +36,14 @@ function worker() {
     readFileSync('apps/web/public/alerts-sw.js', 'utf8'),
     createContext({self: scope, URL})
   );
-  return {listeners, showNotification, focus, matchAll, openWindow};
+  return {
+    listeners,
+    showNotification,
+    focus,
+    matchAll,
+    openWindow,
+    postMessage,
+  };
 }
 
 describe('alert service worker', () => {
@@ -58,6 +68,7 @@ describe('alert service worker', () => {
         body: 'price signal',
         tag: 'delivery-1',
         data: {url: '/'},
+        actions: [{action: 'stop', title: 'Stop sound'}],
       })
     );
   });
@@ -99,5 +110,25 @@ describe('alert service worker', () => {
     });
     await waitUntil.mock.calls[1]?.[0];
     expect(api.openWindow).toHaveBeenCalledWith('/');
+  });
+
+  it('stops alert sounds from the Stop button or a cleared notification', async () => {
+    const api = worker();
+    const waitUntil = vi.fn();
+    const close = vi.fn();
+    api.listeners.get('notificationclick')?.({
+      action: 'stop',
+      notification: {close},
+      waitUntil,
+    });
+    await waitUntil.mock.calls[0]?.[0];
+    expect(close).toHaveBeenCalledOnce();
+    expect(api.postMessage).toHaveBeenCalledWith({
+      type: 'joseph-alert-sound-stop',
+    });
+    expect(api.focus).not.toHaveBeenCalled();
+    api.listeners.get('notificationclose')?.({waitUntil});
+    await waitUntil.mock.calls[1]?.[0];
+    expect(api.postMessage).toHaveBeenCalledTimes(2);
   });
 });
