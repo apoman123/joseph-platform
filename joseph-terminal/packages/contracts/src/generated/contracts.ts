@@ -1969,10 +1969,12 @@ export type WatchlistSectionId = string;
  */
 export type ChartType = 'candles' | 'bars' | 'line' | 'area' | 'heikin_ashi';
 /**
+ * Price axis mode: linear, logarithmic, percent from the first visible bar, or indexed to 100 at the first visible bar.
+ *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "PriceScaleMode".
  */
-export type PriceScaleMode = 'linear' | 'log' | 'percent';
+export type PriceScaleMode = 'linear' | 'log' | 'percent' | 'indexed';
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "LayoutId".
@@ -6446,6 +6448,286 @@ export interface StudyState {
   strategy?: StudyStrategySettings;
 }
 /**
+ * User colours of a chart for one theme; an omitted colour follows the theme.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ChartColors".
+ */
+export interface ChartColors {
+  /**
+   * Body of rising bars (candles, bars, Heikin Ashi).
+   */
+  up?: string;
+  /**
+   * Body of falling bars.
+   */
+  down?: string;
+  /**
+   * Border of rising candles.
+   */
+  border_up?: string;
+  /**
+   * Border of falling candles.
+   */
+  border_down?: string;
+  /**
+   * Wick of rising candles.
+   */
+  wick_up?: string;
+  /**
+   * Wick of falling candles.
+   */
+  wick_down?: string;
+  /**
+   * Line and area charts.
+   */
+  line?: string;
+  /**
+   * Canvas background (the top colour of a gradient).
+   */
+  background?: string;
+  /**
+   * Bottom colour of a gradient background.
+   */
+  background_bottom?: string;
+  /**
+   * Vertical grid lines.
+   */
+  grid_vert?: string;
+  /**
+   * Horizontal grid lines.
+   */
+  grid_horz?: string;
+  /**
+   * Crosshair lines.
+   */
+  crosshair?: string;
+  /**
+   * Scale text.
+   */
+  scale_text?: string;
+  /**
+   * Scale borders and pane separators.
+   */
+  scale_lines?: string;
+  /**
+   * Symbol watermark.
+   */
+  watermark?: string;
+}
+/**
+ * Chart settings dialog values. Every field is optional: an omitted one keeps its default, so older workspaces and templates need no migration.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ChartSettings".
+ */
+export interface ChartSettings {
+  /**
+   * Symbol tab: bars, precision and time zone.
+   */
+  symbol?: {
+    /**
+     * Paint candle bodies.
+     */
+    body_visible?: boolean;
+    /**
+     * Paint candle borders.
+     */
+    borders_visible?: boolean;
+    /**
+     * Paint candle wicks.
+     */
+    wicks_visible?: boolean;
+    /**
+     * Colour bars up or down against the previous close instead of their own open.
+     */
+    color_on_previous_close?: boolean;
+    /**
+     * Width of line and area charts, in pixels.
+     */
+    line_width?: number;
+    /**
+     * Decimals of prices on the scale; null derives them from the tick size.
+     */
+    precision?: number | null;
+    /**
+     * Time zone of the time axis and crosshair: `exchange` (the venue's time for session markets, else UTC), `UTC`, `local` (the browser's), or an IANA zone such as `Asia/Kolkata`.
+     */
+    time_zone?: string;
+  };
+  /**
+   * Status line (legend) contents.
+   */
+  status_line?: {
+    /**
+     * Show the symbol title and venue.
+     */
+    title?: boolean;
+    /**
+     * Show open, high, low and close.
+     */
+    ohlc?: boolean;
+    /**
+     * Show the bar's change against the previous close.
+     */
+    change?: boolean;
+    /**
+     * Show the bar's volume.
+     */
+    volume?: boolean;
+    /**
+     * Show the indicator rows of the legend.
+     */
+    indicator_titles?: boolean;
+    /**
+     * Show indicator input values (each study may hide its own).
+     */
+    indicator_inputs?: boolean;
+    /**
+     * Show indicator plot values (each study may hide its own).
+     */
+    indicator_values?: boolean;
+  };
+  /**
+   * Price scale behaviour, placement and labels.
+   */
+  scales?: {
+    /**
+     * Fit the price scale to the bars in view.
+     */
+    auto?: boolean;
+    /**
+     * Invert the price scale (high at the bottom).
+     */
+    invert?: boolean;
+    /**
+     * Keep the price-to-bar ratio while zooming the time scale.
+     */
+    lock_ratio?: boolean;
+    /**
+     * Autoscale fits the price series only, not the indicators on its pane.
+     */
+    price_only?: boolean;
+    /**
+     * Side of the main price scale.
+     */
+    placement?: 'right' | 'left';
+    /**
+     * Put compared symbols on the main price scale (shown in percent) instead of their own scale.
+     */
+    merge_compare?: boolean;
+    /**
+     * Labels on the price scale.
+     */
+    labels?: {
+      /**
+       * Label of the last price on the scale.
+       */
+      symbol_last?: boolean;
+      /**
+       * Draw the last price line across the chart.
+       */
+      symbol_last_line?: boolean;
+      /**
+       * Label and line of the previous session's close.
+       */
+      previous_close?: boolean;
+      /**
+       * Labels of the highest and lowest price in view.
+       */
+      high_low?: boolean;
+      /**
+       * Labels and lines of the best bid and ask, where the venue reports them.
+       */
+      bid_ask?: boolean;
+      /**
+       * Countdown to the bar close under the last price label.
+       */
+      countdown?: boolean;
+      /**
+       * Last values of indicators on their scales.
+       */
+      indicator_values?: boolean;
+    };
+  };
+  /**
+   * Grid, crosshair, watermark and scale text.
+   */
+  lines?: {
+    /**
+     * Show vertical grid lines.
+     */
+    grid_vert?: boolean;
+    /**
+     * Show horizontal grid lines.
+     */
+    grid_horz?: boolean;
+    /**
+     * Dash style of the crosshair.
+     */
+    crosshair_style?: 'solid' | 'dashed' | 'dotted';
+    /**
+     * Show the symbol and interval as a watermark.
+     */
+    watermark?: boolean;
+    /**
+     * Scale text size in pixels.
+     */
+    text_size?: number;
+  };
+  /**
+   * Background and margins.
+   */
+  canvas?: {
+    /**
+     * Solid background, or a vertical gradient from `background` to `background_bottom`.
+     */
+    background?: 'solid' | 'gradient';
+    /**
+     * Space above the highest price, in percent of the pane.
+     */
+    margin_top?: number;
+    /**
+     * Space below the lowest price, in percent of the pane.
+     */
+    margin_bottom?: number;
+    /**
+     * Empty bars right of the last bar.
+     */
+    margin_right?: number;
+  };
+  /**
+   * Trading overlay options. `positions` and `orders` show or hide their lines; trading features may add their own keys (booleans, strings or numbers).
+   */
+  trading?: {
+    /**
+     * Show position lines.
+     */
+    positions?: boolean;
+    /**
+     * Show order lines.
+     */
+    orders?: boolean;
+    [k: string]: boolean | string | number | undefined;
+  };
+  /**
+   * Event marks on the chart.
+   */
+  events?: {
+    /**
+     * Show strategy execution marks.
+     */
+    executions?: boolean;
+  };
+  /**
+   * Colours per theme: each theme keeps its own, so switching back restores them.
+   */
+  colors?: {
+    dark?: ChartColors;
+    light?: ChartColors;
+  };
+}
+/**
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ChartState".
  */
@@ -6486,6 +6768,7 @@ export interface ChartState {
    * Tab content; omitted means candles for existing workspaces.
    */
   view_type?: 'candles' | 'heatmap';
+  settings?: ChartSettings;
 }
 /**
  * This interface was referenced by `JosephContracts`'s JSON-Schema

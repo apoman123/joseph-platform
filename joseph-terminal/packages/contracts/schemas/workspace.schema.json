@@ -208,8 +208,10 @@
       "enum": [
         "linear",
         "log",
-        "percent"
-      ]
+        "percent",
+        "indexed"
+      ],
+      "description": "Price axis mode: linear, logarithmic, percent from the first visible bar, or indexed to 100 at the first visible bar."
     },
     "StudyPlotStyle": {
       "title": "StudyPlotStyle",
@@ -593,6 +595,358 @@
         }
       }
     },
+    "ChartColors": {
+      "title": "ChartColors",
+      "description": "User colours of a chart for one theme; an omitted colour follows the theme.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "up": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Body of rising bars (candles, bars, Heikin Ashi)."
+        },
+        "down": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Body of falling bars."
+        },
+        "border_up": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Border of rising candles."
+        },
+        "border_down": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Border of falling candles."
+        },
+        "wick_up": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Wick of rising candles."
+        },
+        "wick_down": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Wick of falling candles."
+        },
+        "line": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Line and area charts."
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Canvas background (the top colour of a gradient)."
+        },
+        "background_bottom": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Bottom colour of a gradient background."
+        },
+        "grid_vert": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Vertical grid lines."
+        },
+        "grid_horz": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Horizontal grid lines."
+        },
+        "crosshair": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Crosshair lines."
+        },
+        "scale_text": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Scale text."
+        },
+        "scale_lines": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Scale borders and pane separators."
+        },
+        "watermark": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+          "description": "Symbol watermark."
+        }
+      }
+    },
+    "ChartSettings": {
+      "title": "ChartSettings",
+      "description": "Chart settings dialog values. Every field is optional: an omitted one keeps its default, so older workspaces and templates need no migration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "symbol": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Symbol tab: bars, precision and time zone.",
+          "properties": {
+            "body_visible": {
+              "type": "boolean",
+              "description": "Paint candle bodies."
+            },
+            "borders_visible": {
+              "type": "boolean",
+              "description": "Paint candle borders."
+            },
+            "wicks_visible": {
+              "type": "boolean",
+              "description": "Paint candle wicks."
+            },
+            "color_on_previous_close": {
+              "type": "boolean",
+              "description": "Colour bars up or down against the previous close instead of their own open."
+            },
+            "line_width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "Width of line and area charts, in pixels."
+            },
+            "precision": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Decimals of prices on the scale; null derives them from the tick size."
+            },
+            "time_zone": {
+              "type": "string",
+              "pattern": "^(exchange|local|UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+){1,2})$",
+              "description": "Time zone of the time axis and crosshair: `exchange` (the venue's time for session markets, else UTC), `UTC`, `local` (the browser's), or an IANA zone such as `Asia/Kolkata`."
+            }
+          }
+        },
+        "status_line": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Status line (legend) contents.",
+          "properties": {
+            "title": {
+              "type": "boolean",
+              "description": "Show the symbol title and venue."
+            },
+            "ohlc": {
+              "type": "boolean",
+              "description": "Show open, high, low and close."
+            },
+            "change": {
+              "type": "boolean",
+              "description": "Show the bar's change against the previous close."
+            },
+            "volume": {
+              "type": "boolean",
+              "description": "Show the bar's volume."
+            },
+            "indicator_titles": {
+              "type": "boolean",
+              "description": "Show the indicator rows of the legend."
+            },
+            "indicator_inputs": {
+              "type": "boolean",
+              "description": "Show indicator input values (each study may hide its own)."
+            },
+            "indicator_values": {
+              "type": "boolean",
+              "description": "Show indicator plot values (each study may hide its own)."
+            }
+          }
+        },
+        "scales": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Price scale behaviour, placement and labels.",
+          "properties": {
+            "auto": {
+              "type": "boolean",
+              "description": "Fit the price scale to the bars in view."
+            },
+            "invert": {
+              "type": "boolean",
+              "description": "Invert the price scale (high at the bottom)."
+            },
+            "lock_ratio": {
+              "type": "boolean",
+              "description": "Keep the price-to-bar ratio while zooming the time scale."
+            },
+            "price_only": {
+              "type": "boolean",
+              "description": "Autoscale fits the price series only, not the indicators on its pane."
+            },
+            "placement": {
+              "type": "string",
+              "enum": [
+                "right",
+                "left"
+              ],
+              "description": "Side of the main price scale."
+            },
+            "merge_compare": {
+              "type": "boolean",
+              "description": "Put compared symbols on the main price scale (shown in percent) instead of their own scale."
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Labels on the price scale.",
+              "properties": {
+                "symbol_last": {
+                  "type": "boolean",
+                  "description": "Label of the last price on the scale."
+                },
+                "symbol_last_line": {
+                  "type": "boolean",
+                  "description": "Draw the last price line across the chart."
+                },
+                "previous_close": {
+                  "type": "boolean",
+                  "description": "Label and line of the previous session's close."
+                },
+                "high_low": {
+                  "type": "boolean",
+                  "description": "Labels of the highest and lowest price in view."
+                },
+                "bid_ask": {
+                  "type": "boolean",
+                  "description": "Labels and lines of the best bid and ask, where the venue reports them."
+                },
+                "countdown": {
+                  "type": "boolean",
+                  "description": "Countdown to the bar close under the last price label."
+                },
+                "indicator_values": {
+                  "type": "boolean",
+                  "description": "Last values of indicators on their scales."
+                }
+              }
+            }
+          }
+        },
+        "lines": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Grid, crosshair, watermark and scale text.",
+          "properties": {
+            "grid_vert": {
+              "type": "boolean",
+              "description": "Show vertical grid lines."
+            },
+            "grid_horz": {
+              "type": "boolean",
+              "description": "Show horizontal grid lines."
+            },
+            "crosshair_style": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "dashed",
+                "dotted"
+              ],
+              "description": "Dash style of the crosshair."
+            },
+            "watermark": {
+              "type": "boolean",
+              "description": "Show the symbol and interval as a watermark."
+            },
+            "text_size": {
+              "type": "integer",
+              "minimum": 9,
+              "maximum": 16,
+              "description": "Scale text size in pixels."
+            }
+          }
+        },
+        "canvas": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Background and margins.",
+          "properties": {
+            "background": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "gradient"
+              ],
+              "description": "Solid background, or a vertical gradient from `background` to `background_bottom`."
+            },
+            "margin_top": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 40,
+              "description": "Space above the highest price, in percent of the pane."
+            },
+            "margin_bottom": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 40,
+              "description": "Space below the lowest price, in percent of the pane."
+            },
+            "margin_right": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "Empty bars right of the last bar."
+            }
+          }
+        },
+        "trading": {
+          "type": "object",
+          "description": "Trading overlay options. `positions` and `orders` show or hide their lines; trading features may add their own keys (booleans, strings or numbers).",
+          "maxProperties": 32,
+          "properties": {
+            "positions": {
+              "type": "boolean",
+              "description": "Show position lines."
+            },
+            "orders": {
+              "type": "boolean",
+              "description": "Show order lines."
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "boolean",
+              "string",
+              "number"
+            ]
+          }
+        },
+        "events": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Event marks on the chart.",
+          "properties": {
+            "executions": {
+              "type": "boolean",
+              "description": "Show strategy execution marks."
+            }
+          }
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Colours per theme: each theme keeps its own, so switching back restores them.",
+          "properties": {
+            "dark": {
+              "$ref": "#/$defs/ChartColors"
+            },
+            "light": {
+              "$ref": "#/$defs/ChartColors"
+            }
+          }
+        }
+      }
+    },
     "ChartState": {
       "title": "ChartState",
       "type": "object",
@@ -693,6 +1047,10 @@
           ],
           "type": "string",
           "description": "Tab content; omitted means candles for existing workspaces."
+        },
+        "settings": {
+          "$ref": "#/$defs/ChartSettings",
+          "description": "Chart settings (style, scales, status line, canvas, colours per theme); omitted means the defaults."
         }
       }
     },
