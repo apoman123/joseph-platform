@@ -28,7 +28,6 @@ import {
 } from '@joseph/terminal-shell';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 import {localTimeZone, timeZoneChoices} from './chart-appearance';
-import {Popover} from './popover';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {isMacPlatform} from './shortcuts';
@@ -57,10 +56,27 @@ function ChartClock(): ReactElement {
   const workspace = useStore(runtime.workspace);
   const calendars = useStore(runtime.chartCalendars);
   const [now, setNow] = useState(() => Date.now());
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const timer = setInterval(() => void setNow(Date.now()), 1000);
     return () => void clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   const chart = activeChart(workspace);
   const setting = resolveChartSettings(chart.settings).symbol.time_zone;
   const calendarId = calendars[chart.chart_id];
@@ -79,18 +95,24 @@ function ChartClock(): ReactElement {
       ? `Exchange (${zoneAbbreviation(exchangeZone)})`
       : 'Exchange (UTC)'
   );
+  const close = () => void setOpen(false);
   return (
-    <Popover
-      ariaLabel="Time zone"
-      triggerLabel={`Time zone: ${formatClock(now, zone)}`}
-      testId="clock"
-      className="statusbar__item statusbar__clock j-tabular"
-      alignRight
-      label={formatClock(now, zone)}
-    >
-      {close => (
+    <span className="statusbar__item" ref={root}>
+      <button
+        type="button"
+        className="statusbar__clock j-tabular"
+        aria-label={`Time zone: ${formatClock(now, zone)}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-testid="clock"
+        onClick={() => void setOpen(value => !value)}
+      >
+        {formatClock(now, zone)}
+      </button>
+      {open && (
+        // Fixed, because the status bar clips what overflows it.
         <div
-          className="clock-menu"
+          className="clock-menu j-menu"
           role="listbox"
           aria-label="Chart time zone"
           data-testid="time-zone-menu"
@@ -117,7 +139,7 @@ function ChartClock(): ReactElement {
           ))}
         </div>
       )}
-    </Popover>
+    </span>
   );
 }
 

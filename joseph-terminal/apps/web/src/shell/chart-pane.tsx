@@ -1424,10 +1424,6 @@ export function ChartPane({
         ref={hostRef}
         data-testid="chart-canvas"
         data-replay={replay?.phase ?? 'off'}
-        data-price-scale={chart.price_scale}
-        data-auto-scale={settings.scales.auto}
-        data-invert-scale={settings.scales.invert}
-        data-scale-placement={settings.scales.placement}
         data-time-zone={settings.symbol.time_zone}
       />
       {status.phase === 'ready' && !replay && (
@@ -1449,6 +1445,7 @@ export function ChartPane({
           errors={studyErrors}
           barMs={hover?.timeMs ?? null}
           statusLine={settings.status_line}
+          scaleLeft={settings.scales.placement === 'left'}
         />
       )}
       <ScriptTooltip port={port} host={hostRef} />

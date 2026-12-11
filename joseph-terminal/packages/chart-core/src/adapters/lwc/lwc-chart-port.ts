@@ -825,6 +825,30 @@ export class LwcChartPort implements ChartPort {
       borderColor: look.colors.border,
     });
     this.lastAutoScale = chart.priceScale(main).options().autoScale;
+    this.reflectScale();
+  }
+
+  /**
+   * Mirrors the price scale the library uses onto the container's data
+   * attributes (`data-scale-mode`, `data-scale-invert`, `data-scale-auto`,
+   * `data-scale-side`), read back from the library, so browser tests and
+   * tools can check what is drawn.
+   */
+  private reflectScale(): void {
+    const chart = this.chart;
+    const container = this.container;
+    if (!chart || !container) return;
+    const options = chart.priceScale(this.mainScaleId()).options();
+    const modes: Record<number, string> = {
+      [PriceScaleMode.Normal]: 'linear',
+      [PriceScaleMode.Logarithmic]: 'log',
+      [PriceScaleMode.Percentage]: 'percent',
+      [PriceScaleMode.IndexedTo100]: 'indexed',
+    };
+    container.dataset.scaleMode = modes[options.mode] ?? 'linear';
+    container.dataset.scaleInvert = String(options.invertScale);
+    container.dataset.scaleAuto = String(options.autoScale);
+    container.dataset.scaleSide = this.mainScaleId();
   }
 
   /**
@@ -861,23 +885,28 @@ export class LwcChartPort implements ChartPort {
     const auto = chart.priceScale(this.mainScaleId()).options().autoScale;
     if (auto !== this.lastAutoScale && !this.look().lockRatio) {
       this.lastAutoScale = auto;
+      this.reflectScale();
       this.emit('autoScaleChange', {autoScale: auto});
     }
-    const panes = chart.panes();
-    if (panes.length > 1) {
-      const factors = panes.map(pane => pane.getStretchFactor());
-      const total = factors.reduce((sum, value) => sum + value, 0);
-      if (total > 0) {
-        const shares = factors.map(
-          value => Math.round((value / total) * 1000) / 1000
-        );
-        const key = JSON.stringify(shares);
-        if (key !== this.appliedShares) {
-          this.appliedShares = key;
-          this.emit('paneResize', {shares});
-        }
-      }
+    const shares = this.currentShares();
+    const key = JSON.stringify(shares);
+    if (shares && key !== this.appliedShares) {
+      this.appliedShares = key;
+      this.emit('paneResize', {shares});
     }
+  }
+
+  /**
+   * Returns each pane's share of the height, rounded to 0.001.
+   * @return Shares, price pane first, or null with a single pane.
+   */
+  private currentShares(): number[] | null {
+    const panes = this.chart?.panes() ?? [];
+    if (panes.length <= 1) return null;
+    const factors = panes.map(pane => pane.getStretchFactor());
+    const total = factors.reduce((sum, value) => sum + value, 0);
+    if (!(total > 0)) return null;
+    return factors.map(value => Math.round((value / total) * 1000) / 1000);
   }
 
   /**
@@ -1245,7 +1274,7 @@ export class LwcChartPort implements ChartPort {
       saved.every(share => Number.isFinite(share) && share > 0)
     ) {
       saved.forEach((share, i) => void panes[i]?.setStretchFactor(share));
-      this.appliedShares = JSON.stringify(saved);
+      this.appliedShares = JSON.stringify(this.currentShares());
       return;
     }
     const shares = panes
@@ -1268,6 +1297,8 @@ export class LwcChartPort implements ChartPort {
         i === 0 && this.volume ? share : share * scale
       );
     });
+    // Only a user's drag away from these sizes is reported.
+    this.appliedShares = JSON.stringify(this.currentShares());
   }
 
   /**
@@ -1488,6 +1519,7 @@ export class LwcChartPort implements ChartPort {
     // defaults). LWC passes times in seconds, hence the `* 1000`.
     const timeframe = config.timeframe;
     const zone = labelTimeZone(timeframe, config.calendar, config.timeZone);
+    if (this.container) this.container.dataset.labelZone = zone ?? 'UTC';
     this.chart.applyOptions({
       localization: {
         locale: 'en-US',

@@ -49,7 +49,7 @@ import {
   type LargeNumberStyle,
 } from './chart-appearance';
 import {marketGroupOf, type MarketGroup} from './markets';
-import {SCALE_LABELS, toggleAutoScale} from './price-scale-menu';
+import {SCALE_LABELS, autoForced, toggleAutoScale} from './price-scale-menu';
 import {useStore, type WebFeature} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {SlotInline} from './slot-host';
@@ -490,7 +490,7 @@ function ChartSettingsDialogBody({
                   <legend>Price scale</legend>
                   <Check
                     label="Auto (fits data to screen)"
-                    checked={s.scales.auto}
+                    checked={s.scales.auto || autoForced(chart.price_scale)}
                     testId="chart-setting-auto"
                     onChange={() => void toggleAutoScale(runtime, chartId, s)}
                   />

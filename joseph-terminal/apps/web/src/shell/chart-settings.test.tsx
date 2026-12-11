@@ -186,11 +186,13 @@ describe('large numbers', () => {
     expect(compactNumber(12_500_000, 'indian')).toBe('1.3Cr');
     expect(compactNumber(250_000, 'indian')).toBe('2.5L');
     expect(compactNumber(12_500_000, 'western')).toBe('12.5M');
-    const stock = {
+    // Only the fields the formatter reads.
+    const raw: unknown = {
       instrument_id: 'nse:stock:RELIANCE',
       tick_size: '0.05',
       key: {market_type: 'stock'},
-    } as Parameters<typeof formatVolume>[1];
+    };
+    const stock = raw as Parameters<typeof formatVolume>[1];
     expect(formatVolume(12345678, stock, 'indian')).toBe('1,23,45,678 sh');
     expect(formatVolume(12345678, stock)).toBe('12,345,678 sh');
   });

@@ -301,3 +301,8 @@
   position: relative;
   z-index: 6;
 }
+
+/* Right of a price scale placed on the left. */
+.legendScaleLeft {
+  left: 76px;
+}

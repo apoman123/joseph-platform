@@ -798,8 +798,10 @@ export function legendCollapsed(panels: unknown, chartId: string): boolean {
  * Each row shows the study's inputs and plot values (the status line) as
  * its style allows: values of the bar under the crosshair, else of the
  * latest bar.
- * @param props Current chart, study errors by study id and the bar under
- *     the crosshair (null for the latest bar).
+ * @param props Current chart, study errors by study id, the bar under the
+ *     crosshair (null for the latest bar), the status-line switches and
+ *     whether the price scale is on the left (the legend then starts right
+ *     of it).
  * @return Legend rows and the source dialog.
  */
 export function StudyLegend({
@@ -807,11 +809,13 @@ export function StudyLegend({
   errors,
   barMs = null,
   statusLine = {indicator_inputs: true, indicator_values: true},
+  scaleLeft = false,
 }: {
   chart: ChartState;
   errors: Readonly<Record<string, string>>;
   barMs?: number | null;
   statusLine?: {indicator_inputs: boolean; indicator_values: boolean};
+  scaleLeft?: boolean;
 }): ReactElement {
   const runtime = useRuntime();
   const workspace = useStore(runtime.workspace);
@@ -850,7 +854,7 @@ export function StudyLegend({
   return (
     <>
       <div
-        className={styles.legend}
+        className={`${styles.legend} ${scaleLeft ? styles.legendScaleLeft : ''}`}
         role="region"
         tabIndex={0}
         aria-label="Active indicators"

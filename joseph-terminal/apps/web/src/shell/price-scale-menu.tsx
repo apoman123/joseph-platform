@@ -76,6 +76,17 @@ export function toggleScaleMode(
 }
 
 /**
+ * Returns whether a scale mode always fits the data: percent and indexed
+ * scales are relative to the first bar in view, so the chart library keeps
+ * them on auto.
+ * @param mode Scale mode.
+ * @return True for percent and indexed to 100.
+ */
+export function autoForced(mode: PriceScaleMode): boolean {
+  return mode === 'percent' || mode === 'indexed';
+}
+
+/**
  * Turns automatic price scaling on or off. Turning it on also unlocks the
  * price-to-bar ratio, which would fix the scale again.
  * @param runtime Runtime.
@@ -118,8 +129,13 @@ export function ScaleButtons({
       <button
         type="button"
         className="scale-buttons__btn"
-        aria-pressed={settings.scales.auto}
-        title="Auto (fits data to screen)"
+        aria-pressed={settings.scales.auto || autoForced(chart.price_scale)}
+        disabled={autoForced(chart.price_scale)}
+        title={
+          autoForced(chart.price_scale)
+            ? 'Percent and indexed scales always fit the data'
+            : 'Auto (fits data to screen)'
+        }
         data-testid="scale-btn-auto"
         onClick={() => void toggleAutoScale(runtime, chart.chart_id, settings)}
       >
@@ -159,11 +175,13 @@ function CheckItem({
   checked,
   testId,
   onToggle,
+  disabled = false,
 }: {
   label: string;
   checked: boolean;
   testId: string;
   onToggle: () => void;
+  disabled?: boolean;
 }): ReactElement {
   return (
     <button
@@ -172,6 +190,7 @@ function CheckItem({
       aria-checked={checked}
       className="j-menu__item scale-menu__item"
       data-testid={testId}
+      disabled={disabled}
       onClick={onToggle}
     >
       <span className="scale-menu__check" aria-hidden="true">
@@ -225,7 +244,8 @@ export function ScaleContextMenu({
     >
       <CheckItem
         label="Auto (fits data to screen)"
-        checked={scales.auto}
+        checked={scales.auto || autoForced(chart.price_scale)}
+        disabled={autoForced(chart.price_scale)}
         testId="scale-menu-auto"
         onToggle={() => {
           toggleAutoScale(runtime, chartId, settings);
