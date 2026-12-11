@@ -30,6 +30,10 @@ import type {TerminalRuntime} from '../composition/runtime';
 import {pythonCanvas} from './python-painter';
 import {editPython, pythonState} from './python-state';
 import {useStore} from './react-bindings';
+import {
+  runFieldsOf,
+  type StrategyRunFields,
+} from '../features/strategy/strategy-properties';
 import {ScriptDialog} from './script-dialog';
 import {useRuntime} from './runtime-context';
 import styles from './script-ui.module.css';
@@ -78,7 +82,10 @@ const PRICE_FIELDS = [
 type RunRow = Pick<
   StudyState,
   'study_id' | 'script_id' | 'version' | 'kind' | 'name' | 'inputs'
->;
+> & {
+  /** A strategy study's Strategy Properties and backtest range. */
+  run?: StrategyRunFields;
+};
 
 /**
  * Returns the results-store key of a study.
@@ -282,6 +289,7 @@ export function useStudyRuns(
       kind: study.kind,
       name: study.name,
       inputs: study.inputs,
+      ...(study.kind === 'strategy' ? {run: runFieldsOf(study.strategy)} : {}),
     }));
   // Runs depend on what is computed; styles only repaint the last result.
   const fingerprint = JSON.stringify(rows);
@@ -384,8 +392,14 @@ export function useStudyRuns(
       const group = studies.filter(
         row => (row.kind === 'indicator') === includeOpen
       );
-      for (let start = 0; start < group.length; start += BATCH_SIZE) {
-        groups.push(group.slice(start, start + BATCH_SIZE));
+      // A batch shares its strategy properties and range, so strategies
+      // with different ones run in separate batches.
+      const keys = new Set(group.map(row => JSON.stringify(row.run ?? {})));
+      for (const key of keys) {
+        const same = group.filter(row => JSON.stringify(row.run ?? {}) === key);
+        for (let start = 0; start < same.length; start += BATCH_SIZE) {
+          groups.push(same.slice(start, start + BATCH_SIZE));
+        }
       }
     }
     const apply = (row: RunRow, result: ScriptResult) => {
@@ -414,6 +428,7 @@ export function useStudyRuns(
         limit,
         include_open: group[0]?.kind === 'indicator',
         ...(windowFrom !== undefined ? {window_from_ms: windowFrom} : {}),
+        ...(group[0]?.run ?? {}),
         // Groups hold at most BATCH_SIZE studies, the contract's bound.
         runs: group.map(row => ({
           script_id: row.script_id,

@@ -9,7 +9,9 @@
  * label everything they produce as DEMO.
  */
 
+export * from './demo-sample-strategy';
 export * from './demo-signals';
 export * from './demo-strategy-catalog';
 export * from './demo-strategy-client';
+export * from './demo-strategy-report';
 export * from './sha256';

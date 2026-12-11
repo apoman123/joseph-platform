@@ -30,7 +30,17 @@ import {
   type StrategyScript,
   type StrategyScriptList,
 } from '@joseph/contracts';
-import {DEMO_BUILTIN_STRATEGIES, demoBacktest} from './demo-strategy-catalog';
+import {
+  DEMO_BUILTIN_STRATEGIES,
+  demoBacktest,
+  demoStrategyCandles,
+} from './demo-strategy-catalog';
+import {
+  DEMO_SAMPLE_STRATEGY,
+  DEMO_SAMPLE_STRATEGY_ID,
+  demoMintick,
+  runDemoSample,
+} from './demo-sample-strategy';
 import {createDemoSignals} from './demo-signals';
 
 /** Options of the DEMO strategy client. */
@@ -117,6 +127,7 @@ export class DemoStrategyClient implements StrategyClient {
   private strategy(scriptId: string): StrategyScript {
     const found =
       DEMO_BUILTIN_STRATEGIES.find(s => s.script_id === scriptId) ??
+      (scriptId === DEMO_SAMPLE_STRATEGY_ID ? DEMO_SAMPLE_STRATEGY : null) ??
       this.owned.get(scriptId);
     if (!found) {
       throw apiError(404, 'NOT_FOUND', `strategy ${scriptId} not found`);
@@ -130,7 +141,11 @@ export class DemoStrategyClient implements StrategyClient {
    */
   async listStrategyScripts(): Promise<StrategyScriptList> {
     return {
-      scripts: [...DEMO_BUILTIN_STRATEGIES, ...this.owned.values()],
+      scripts: [
+        ...DEMO_BUILTIN_STRATEGIES,
+        DEMO_SAMPLE_STRATEGY,
+        ...this.owned.values(),
+      ],
       runtime_enabled: false,
     };
   }
@@ -189,9 +204,10 @@ export class DemoStrategyClient implements StrategyClient {
   }
 
   /**
-   * Builds a synthetic DEMO backtest; it says nothing about the strategy.
+   * Runs the DEMO sample strategy, with its Strategy Report, or builds a
+   * synthetic DEMO backtest of a built-in, which says nothing about it.
    * @param scriptId Strategy id.
-   * @param request Instrument, timeframe and bar count.
+   * @param request Instrument, timeframe, bar count, range and properties.
    * @return DEMO-labelled result.
    */
   async backtestStrategy(
@@ -199,6 +215,16 @@ export class DemoStrategyClient implements StrategyClient {
     request: ScriptRun
   ): Promise<ScriptResult> {
     this.strategy(scriptId);
+    if (scriptId === DEMO_SAMPLE_STRATEGY_ID) {
+      return runDemoSample({
+        instrumentId: request.instrument_id,
+        tf: request.tf,
+        candles: demoStrategyCandles(request, this.now()),
+        inputs: request.inputs ?? {},
+        properties: request.strategy_properties,
+        mintick: demoMintick(request.instrument_id),
+      });
+    }
     return demoBacktest(scriptId, request, this.now());
   }
 

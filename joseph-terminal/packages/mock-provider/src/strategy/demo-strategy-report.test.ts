@@ -1,0 +1,243 @@
+/**
+ * @license
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview Tests for the DEMO broker, its Strategy Report and the DEMO
+ * sample strategy: hand-worked fills and metrics, the properties they read,
+ * and the report contract the Terminal validates.
+ */
+
+import {isStrategyReport, type Candle} from '@joseph/contracts';
+import {describe, expect, it} from 'vitest';
+import {DEMO_SAMPLE_STRATEGY_ID, runDemoSample} from './demo-sample-strategy';
+import {DemoStrategyClient} from './demo-strategy-client';
+import {
+  demoProps,
+  runDemoStrategy,
+  type DemoOrder,
+  type DemoStrategyBar,
+} from './demo-strategy-report';
+
+const DAY = 86_400_000;
+
+/**
+ * Returns a flat bar on day `day`.
+ * @param day Day index.
+ * @param open Open.
+ * @param close Close.
+ * @return Bar with high and low one away from the body.
+ */
+function bar(day: number, open: number, close: number): DemoStrategyBar {
+  return {
+    time_ms: day * DAY,
+    open,
+    high: Math.max(open, close) + 1,
+    low: Math.min(open, close) - 1,
+    close,
+  };
+}
+
+/** Context of the hand-worked runs. */
+const CONTEXT = {symbol: 'TEST', timeframe: '1d', inputs: []};
+
+describe('runDemoStrategy', () => {
+  const bars = [
+    bar(0, 100, 100),
+    bar(1, 100, 104),
+    bar(2, 110, 110),
+    bar(3, 110, 106),
+    bar(4, 106, 106),
+  ];
+  /**
+   * Places a long on day 0, a short reversal on day 1 and a close on day 3.
+   * @param i Bar index.
+   * @return Orders.
+   */
+  function script(i: number): DemoOrder[] {
+    if (i === 0) return [{action: 'long', id: 'L'}];
+    if (i === 1) return [{action: 'short', id: 'S', comment: 'Flip'}];
+    if (i === 3) return [{action: 'close', id: 'X'}];
+    return [];
+  }
+
+  it('fills market orders at the next open and reverses', () => {
+    const props = demoProps({initial_capital: 1000}, 0.01);
+    const out = runDemoStrategy(bars, props, script, CONTEXT);
+    expect(out.fills.map(f => [f.bar, f.price, f.qty, f.exit])).toEqual([
+      [1, 100, 1, false],
+      [2, 110, -1, true],
+      [2, 110, -1, false],
+      [4, 106, 1, true],
+    ]);
+    expect(out.fills[2]?.reversal_close).toBe(1);
+    const {report} = out;
+    expect(report.all.total_trades).toBe(2);
+    expect(report.all.net_profit).toBe(14);
+    expect(report.long.net_profit).toBe(10);
+    expect(report.short.net_profit).toBe(4);
+    expect(report.all.profit_factor).toBeNull();
+    expect(report.trades.map(t => [t.entry_signal, t.exit_signal])).toEqual([
+      ['L', 'Flip'],
+      ['Flip', 'X'],
+    ]);
+    expect(report.trades[1]?.cum_profit).toBe(14);
+    expect(report.buy_hold_pct).toBeCloseTo(6);
+    expect(report.equity.map(p => p.equity)).toEqual([
+      1000, 1004, 1010, 1014, 1014,
+    ]);
+    expect(isStrategyReport(out)).toBe(true);
+  });
+
+  it('charges commission and slippage and fills on the close', () => {
+    const props = demoProps(
+      {
+        initial_capital: 1000,
+        commission_type: 'strategy.commission.cash_per_order',
+        commission_value: 2,
+        slippage: 100,
+        process_orders_on_close: true,
+      },
+      0.01
+    );
+    const out = runDemoStrategy(bars, props, script, CONTEXT);
+    // Day 0's long fills at its close plus one point of slippage.
+    expect(out.fills[0]).toMatchObject({bar: 0, price: 101, qty: 1});
+    expect(out.report.all.commission).toBe(8);
+    expect(out.pending).toEqual([]);
+  });
+
+  it('sizes by percent of equity and keeps waiting orders', () => {
+    const props = demoProps(
+      {
+        initial_capital: 1000,
+        default_qty_type: 'percent_of_equity',
+        default_qty_value: 50,
+      },
+      0.01
+    );
+    const out = runDemoStrategy(
+      bars,
+      props,
+      i => (i === 4 ? [{action: 'long', id: 'Late'}] : []),
+      CONTEXT
+    );
+    expect(out.fills).toEqual([]);
+    expect(out.pending).toHaveLength(1);
+    expect(out.pending[0]).toMatchObject({id: 'Late', kind: 'entry'});
+    expect(out.pending[0]?.qty).toBeCloseTo(500 / 106);
+    expect(isStrategyReport(out)).toBe(true);
+  });
+
+  it('turns away entries beyond pyramiding and margin', () => {
+    const props = demoProps({initial_capital: 50, pyramiding: 1}, 0.01);
+    const out = runDemoStrategy(
+      bars,
+      props,
+      () => [{action: 'long', id: 'L'}],
+      CONTEXT
+    );
+    // One contract at 100 needs 100 of margin against 50 of equity.
+    expect(out.fills).toEqual([]);
+    const half = demoProps(
+      {initial_capital: 1000, margin_long: 50, pyramiding: 2},
+      0.01
+    );
+    const twice = runDemoStrategy(
+      bars,
+      half,
+      () => [{action: 'long', id: 'L'}],
+      CONTEXT
+    );
+    expect(twice.fills).toHaveLength(2);
+    expect(twice.report.max_margin_used).toBeGreaterThan(0);
+  });
+
+  it('reads Pine v5 and v6 defaults', () => {
+    expect(demoProps({}, 0.5)).toMatchObject({
+      initial_capital: 1_000_000,
+      qty_type: 'fixed',
+      margin_long: 100,
+      mintick: 0.5,
+      nearest_exit: true,
+    });
+    expect(demoProps({pine_version: 5, currency: 'currency.EUR'}, 0)).toEqual(
+      expect.objectContaining({margin_long: 0, mintick: 0.01, currency: 'EUR'})
+    );
+  });
+});
+
+/**
+ * Returns `n` DEMO-like daily candles of a wave.
+ * @param n Candles.
+ * @return Candles.
+ */
+function candles(n: number): Candle[] {
+  return Array.from({length: n}, (_, i) => {
+    const price = 100 + Math.sin(i / 6) * 10;
+    const candle: Candle = {
+      instrument_id: 'mock:perp:BTCUSD',
+      timeframe: '1d',
+      start_ms: i * DAY,
+      end_ms: (i + 1) * DAY,
+      open: (price - 0.5).toFixed(4),
+      high: (price + 2).toFixed(4),
+      low: (price - 2).toFixed(4),
+      close: price.toFixed(4),
+      base_volume: '1',
+      is_final: true,
+      revision: 0,
+      source: 'DEMO',
+      feed_state: 'DEMO',
+      received_at_ms: (i + 1) * DAY,
+    };
+    return candle;
+  });
+}
+
+describe('runDemoSample', () => {
+  it('crosses averages both ways and honours property overrides', () => {
+    const base = runDemoSample({
+      instrumentId: 'mock:perp:BTCUSD',
+      tf: '1d',
+      candles: candles(200),
+      inputs: {fast: 3, slow: 8},
+      properties: null,
+      mintick: 0.5,
+    });
+    const strategy = base.pine?.strategy;
+    expect(isStrategyReport(strategy)).toBe(true);
+    if (!isStrategyReport(strategy)) return;
+    expect(strategy.report.long.total_trades).toBeGreaterThan(0);
+    expect(strategy.report.short.total_trades).toBeGreaterThan(0);
+    expect(strategy.report.properties.props.initial_capital).toBe(10_000);
+    expect(base.plots.map(p => p.name)).toEqual(['Fast', 'Slow']);
+    const changed = runDemoSample({
+      instrumentId: 'mock:perp:BTCUSD',
+      tf: '1d',
+      candles: candles(200),
+      inputs: {fast: 3, slow: 8},
+      properties: {initial_capital: 5000, default_qty_type: 'fixed'},
+      mintick: 0.5,
+    }).pine?.strategy;
+    expect(isStrategyReport(changed)).toBe(true);
+    if (!isStrategyReport(changed)) return;
+    expect(changed.report.initial_capital).toBe(5000);
+    expect(changed.report.properties.props.qty_type).toBe('fixed');
+  });
+
+  it('runs through the DEMO strategy client', async () => {
+    const client = new DemoStrategyClient({now: () => 1_790_000_000_000});
+    const result = await client.backtestStrategy(DEMO_SAMPLE_STRATEGY_ID, {
+      instrument_id: 'mock:perp:BTCUSD',
+      tf: '1h',
+      limit: 300,
+      strategy_properties: {initial_capital: 2500},
+    });
+    expect(result.bars_count).toBe(300);
+    expect(isStrategyReport(result.pine?.strategy)).toBe(true);
+    expect(result.metrics.initial_capital).toBe(2500);
+  });
+});

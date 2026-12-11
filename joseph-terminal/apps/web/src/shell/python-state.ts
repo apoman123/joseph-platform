@@ -91,6 +91,7 @@ export function attachPython(
           visible: existing.visible,
           colors: existing.colors,
           inputs: {...study.inputs, ...existing.inputs},
+          ...(existing.strategy ? {strategy: existing.strategy} : {}),
         }
       : study,
   });

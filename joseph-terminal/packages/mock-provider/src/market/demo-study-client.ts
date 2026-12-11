@@ -28,9 +28,24 @@ import type {
 } from '@joseph/contracts';
 import {demoSpec, demoSpecCalendar} from './demo-market-client';
 import {evaluateBuiltin, studyPeriods, type StudyBar} from './demo-scripts';
+import {
+  DEMO_SAMPLE_CATALOG_SCRIPT,
+  DEMO_SAMPLE_STRATEGY_ID,
+  demoMintick,
+  runDemoSample,
+} from '../strategy/demo-sample-strategy';
 
-/** The built-in catalog as the engine lists it. */
-const CATALOG = builtinCatalog as unknown as CatalogList;
+/**
+ * The built-in catalog as the engine lists it, plus the DEMO sample
+ * strategy (DEMO has no Pine engine to run strategies of its own).
+ */
+const CATALOG: CatalogList = {
+  ...(builtinCatalog as unknown as CatalogList),
+  scripts: [
+    ...(builtinCatalog as unknown as CatalogList).scripts,
+    DEMO_SAMPLE_CATALOG_SCRIPT,
+  ],
+};
 
 /** Lower timeframe of `auto` intrabar requests by chart timeframe class. */
 const AUTO_INTRABARS: ReadonlyArray<readonly [number, Timeframe]> = [
@@ -139,12 +154,28 @@ export class DemoStudyClient implements StudyClient {
    * @return One result or error per study.
    */
   async runBatch(body: ScriptBatchRun): Promise<ScriptBatchResult> {
-    const bars = (await this.candles(body))
+    const candles = await this.candles(body);
+    const bars = candles
       .filter(candle => candle.is_final || body.include_open)
       .map(studyBar);
     const results: ScriptBatchEntry[] = [];
     for (const run of body.runs) {
       try {
+        if (run.script_id === DEMO_SAMPLE_STRATEGY_ID) {
+          results.push({
+            script_id: run.script_id,
+            result: runDemoSample({
+              instrumentId: body.instrument_id,
+              tf: body.tf,
+              candles: candles.filter(candle => candle.is_final),
+              inputs: {...(body.inputs ?? {}), ...(run.inputs ?? {})},
+              properties: body.strategy_properties,
+              mintick: demoMintick(body.instrument_id),
+            }),
+            error: null,
+          });
+          continue;
+        }
         results.push({
           script_id: run.script_id,
           result: await this.runOne(

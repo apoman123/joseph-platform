@@ -1,0 +1,982 @@
+/**
+ * @license
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview DEMO broker and Strategy Report: a small TypeScript
+ * stand-in for the engine's `joseph-backtest` crate so DEMO strategy runs
+ * return the same `StrategyReportOutput` contract the Market services
+ * return. It covers market orders only (entries that reverse, closes,
+ * pyramiding, the three sizing modes, the three commission modes, slippage
+ * in ticks, fills on the next open or on the close, margin checks and the
+ * metric formulas of `crates/backtest/README.md`). It is DEMO display data:
+ * the engine's emulator is the reference, and DEMO results are labelled as
+ * such.
+ */
+
+import type {
+  BacktestEquityPoint,
+  BacktestFill,
+  BacktestOrder,
+  BacktestProps,
+  BacktestReport,
+  BacktestSideStats,
+  BacktestTradeRow,
+  StrategyReportOutput,
+} from '@joseph/contracts';
+
+/** One bar a DEMO strategy runs on. */
+export interface DemoStrategyBar {
+  /** Bar start, UTC epoch ms. */
+  time_ms: number;
+  /** Open. */
+  open: number;
+  /** High. */
+  high: number;
+  /** Low. */
+  low: number;
+  /** Close. */
+  close: number;
+}
+
+/** A market order a DEMO strategy places on a bar's close. */
+export interface DemoOrder {
+  /** `long`/`short` enter (reversing an opposite position); `close` exits. */
+  action: 'long' | 'short' | 'close';
+  /** Order id (the entry's id, or the exit's). */
+  id: string;
+  /** Comment shown as the signal; empty uses the id. */
+  comment?: string;
+}
+
+/** What the host knows about a run besides the bars. */
+export interface DemoReportContext {
+  /** Symbol shown on the Properties tab. */
+  symbol: string;
+  /** Timeframe shown on the Properties tab. */
+  timeframe: string;
+  /** Script inputs as displayed. */
+  inputs: ReadonlyArray<{name: string; value: string}>;
+}
+
+/** An open entry. */
+interface Lot {
+  /** Entry id. */
+  id: string;
+  /** Entry signal. */
+  signal: string;
+  /** Whether long. */
+  long: boolean;
+  /** Contracts. */
+  qty: number;
+  /** Entry price. */
+  price: number;
+  /** Entry bar index. */
+  bar: number;
+  /** Entry bar start. */
+  time: number;
+  /** Entry commission still carried. */
+  commission: number;
+  /** Highest price while open. */
+  hi: number;
+  /** Lowest price while open. */
+  lo: number;
+}
+
+/** A closed trade. */
+interface Trade {
+  /** Whether long. */
+  long: boolean;
+  /** Contracts. */
+  qty: number;
+  /** Entry id and signal. */
+  entryId: string;
+  /** Entry signal. */
+  entrySignal: string;
+  /** Entry bar index. */
+  entryBar: number;
+  /** Entry bar start. */
+  entryTime: number;
+  /** Entry price. */
+  entryPrice: number;
+  /** Exit id. */
+  exitId: string;
+  /** Exit signal. */
+  exitSignal: string;
+  /** Exit bar index. */
+  exitBar: number;
+  /** Exit bar start. */
+  exitTime: number;
+  /** Exit price. */
+  exitPrice: number;
+  /** Profit after both commissions. */
+  pnl: number;
+  /** Both commissions. */
+  commission: number;
+  /** Entry commission. */
+  entryCommission: number;
+  /** Largest open profit. */
+  runup: number;
+  /** Largest open loss (zero or less). */
+  drawdown: number;
+}
+
+/**
+ * Reads a number from loosely typed `strategy()` arguments.
+ * @param args Arguments.
+ * @param key Argument name.
+ * @param fallback Value when missing or not finite.
+ * @return Number.
+ */
+function argNumber(
+  args: Readonly<Record<string, unknown>>,
+  key: string,
+  fallback: number
+): number {
+  const value = args[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Reads a string, dropping a Pine namespace such as `strategy.`.
+ * @param args Arguments.
+ * @param key Argument name.
+ * @return Text, or an empty string.
+ */
+function argText(args: Readonly<Record<string, unknown>>, key: string): string {
+  const value = args[key];
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * Returns the properties of `strategy()` arguments, as the engine's
+ * `Props::from_json` reads them (Pine v6 defaults).
+ * @param args `strategy()` arguments, overrides already applied.
+ * @param mintick Symbol tick size.
+ * @return Properties the run uses.
+ */
+export function demoProps(
+  args: Readonly<Record<string, unknown>>,
+  mintick: number
+): BacktestProps {
+  const count = (key: string) => {
+    const value = argNumber(args, key, 0);
+    return value > 0 ? Math.floor(value) : 0;
+  };
+  const qtyType = argText(args, 'default_qty_type').replace('strategy.', '');
+  const commission = argText(args, 'commission_type').replace(
+    'strategy.commission.',
+    ''
+  );
+  const currency = argText(args, 'currency').replace('currency.', '');
+  const v6 = argNumber(args, 'pine_version', 6) >= 6;
+  const margin = v6 ? 100 : 0;
+  return {
+    initial_capital: argNumber(args, 'initial_capital', 1_000_000),
+    qty_type:
+      qtyType === 'cash' || qtyType === 'percent_of_equity' ? qtyType : 'fixed',
+    qty_value: argNumber(args, 'default_qty_value', 1),
+    pyramiding: count('pyramiding'),
+    commission_type:
+      commission === 'cash_per_contract' || commission === 'cash_per_order'
+        ? commission
+        : 'percent',
+    commission_value: argNumber(args, 'commission_value', 0),
+    slippage: count('slippage'),
+    process_orders_on_close: args.process_orders_on_close === true,
+    calc_on_order_fills: args.calc_on_order_fills === true,
+    calc_on_every_tick: args.calc_on_every_tick === true,
+    mintick: mintick > 0 ? mintick : 0.01,
+    margin_long: argNumber(args, 'margin_long', margin),
+    margin_short: argNumber(args, 'margin_short', margin),
+    min_qty: 0,
+    nearest_exit: v6,
+    close_entries_rule:
+      argText(args, 'close_entries_rule').toLowerCase() === 'any'
+        ? 'any'
+        : 'fifo',
+    fill_limits_assumption: count('backtest_fill_limits_assumption'),
+    risk_free_rate: argNumber(args, 'risk_free_rate', 2),
+    use_bar_magnifier: args.use_bar_magnifier === true,
+    ...(currency && currency !== 'NONE' ? {currency} : {}),
+  };
+}
+
+/**
+ * Returns `part` in percent of `whole`, 0 when `whole` is 0.
+ * @param part Part.
+ * @param whole Whole.
+ * @return Percent.
+ */
+function percentOf(part: number, whole: number): number {
+  return whole === 0 ? 0 : (part / whole) * 100;
+}
+
+/**
+ * Returns `a / b`, null when `b` is 0.
+ * @param a Dividend.
+ * @param b Divisor.
+ * @return Ratio or null.
+ */
+function ratio(a: number, b: number): number | null {
+  return b === 0 ? null : a / b;
+}
+
+/**
+ * Returns the mean, null when empty.
+ * @param values Values.
+ * @return Mean or null.
+ */
+function mean(values: readonly number[]): number | null {
+  return values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : null;
+}
+
+/**
+ * Returns the commission of one fill.
+ * @param props Properties.
+ * @param qty Contracts.
+ * @param price Fill price.
+ * @return Commission in account currency.
+ */
+function commissionOf(props: BacktestProps, qty: number, price: number) {
+  switch (props.commission_type) {
+    case 'cash_per_contract':
+      return qty * props.commission_value;
+    case 'cash_per_order':
+      return props.commission_value;
+    default:
+      return (qty * price * props.commission_value) / 100;
+  }
+}
+
+/**
+ * Returns the profit of a lot at `price`, before its entry commission.
+ * @param lot Open entry.
+ * @param price Mark price.
+ * @return Profit.
+ */
+function lotProfit(lot: Lot, price: number): number {
+  return (lot.long ? price - lot.price : lot.price - price) * lot.qty;
+}
+
+/** Broker state of one DEMO run. */
+class DemoBroker {
+  readonly lots: Lot[] = [];
+  readonly trades: Trade[] = [];
+  readonly fills: BacktestFill[] = [];
+  readonly equity: number[] = [];
+  readonly equityHi: number[] = [];
+  readonly equityLo: number[] = [];
+  readonly position: number[] = [];
+  net = 0;
+
+  /**
+   * Creates a broker.
+   * @param props Properties.
+   */
+  constructor(readonly props: BacktestProps) {}
+
+  /**
+   * Returns the signed position.
+   * @return Contracts, positive long.
+   */
+  size(): number {
+    return this.lots.reduce(
+      (sum, lot) => sum + (lot.long ? lot.qty : -lot.qty),
+      0
+    );
+  }
+
+  /**
+   * Returns equity marked at `price`, entry commission left out of open
+   * profit as the engine does.
+   * @param price Mark price.
+   * @return Equity.
+   */
+  equityAt(price: number): number {
+    return (
+      this.props.initial_capital +
+      this.net +
+      this.lots.reduce((sum, lot) => sum + lotProfit(lot, price), 0)
+    );
+  }
+
+  /**
+   * Sizes an order without a quantity at the close it is placed on.
+   * @param close Placement close.
+   * @return Contracts.
+   */
+  defaultQty(close: number): number {
+    const {qty_type: type, qty_value: value} = this.props;
+    if (type === 'fixed') return value;
+    if (close <= 0) return 0;
+    if (type === 'cash') return value / close;
+    const room =
+      this.props.commission_type === 'percent'
+        ? 1 + this.props.commission_value / 100
+        : 1;
+    return (this.equityAt(close) * value) / 100 / close / room;
+  }
+
+  /**
+   * Closes every open lot at `price`.
+   * @param bar Bar index.
+   * @param time Bar start.
+   * @param price Fill price.
+   * @param id Exit id.
+   * @param signal Exit signal.
+   * @return Index of the closing fill, or null when flat.
+   */
+  closeAll(
+    bar: number,
+    time: number,
+    price: number,
+    id: string,
+    signal: string
+  ): number | null {
+    if (!this.lots.length) return null;
+    const qty = this.size();
+    const exitCommission = commissionOf(this.props, Math.abs(qty), price);
+    const total = Math.abs(qty);
+    for (const lot of this.lots.splice(0)) {
+      const share = total ? (exitCommission * lot.qty) / total : 0;
+      const gross = lotProfit(lot, price);
+      const pnl = gross - lot.commission - share;
+      this.net += pnl;
+      this.trades.push({
+        long: lot.long,
+        qty: lot.qty,
+        entryId: lot.id,
+        entrySignal: lot.signal,
+        entryBar: lot.bar,
+        entryTime: lot.time,
+        entryPrice: lot.price,
+        exitId: id,
+        exitSignal: signal,
+        exitBar: bar,
+        exitTime: time,
+        exitPrice: price,
+        pnl,
+        commission: lot.commission + share,
+        entryCommission: lot.commission,
+        runup: Math.max(0, lotProfit(lot, lot.long ? lot.hi : lot.lo)),
+        drawdown: Math.min(0, lotProfit(lot, lot.long ? lot.lo : lot.hi)),
+      });
+    }
+    this.fills.push({
+      bar,
+      time_ms: time,
+      price,
+      qty: -qty,
+      id,
+      comment: signal,
+      exit: true,
+      kind: 'close',
+    });
+    return this.fills.length - 1;
+  }
+
+  /**
+   * Fills one order.
+   * @param order Order.
+   * @param qty Contracts sized at placement.
+   * @param bar Bar index.
+   * @param time Bar start.
+   * @param price Unslipped fill price.
+   */
+  fill(
+    order: DemoOrder,
+    qty: number,
+    bar: number,
+    time: number,
+    price: number
+  ): void {
+    const signal = order.comment || order.id;
+    const slip = this.props.slippage * this.props.mintick;
+    if (order.action === 'close') {
+      const long = this.size() > 0;
+      this.closeAll(
+        bar,
+        time,
+        long ? price - slip : price + slip,
+        order.id,
+        signal
+      );
+      return;
+    }
+    const long = order.action === 'long';
+    const at = long ? price + slip : price - slip;
+    const size = this.size();
+    let reversal: number | null = null;
+    if ((long && size < 0) || (!long && size > 0)) {
+      reversal = this.closeAll(bar, time, at, order.id, signal);
+    } else if (this.lots.length >= Math.max(1, this.props.pyramiding)) {
+      return;
+    }
+    if (!(qty > 0)) return;
+    const margin = long ? this.props.margin_long : this.props.margin_short;
+    if ((qty * at * margin) / 100 > this.equityAt(at)) return;
+    const commission = commissionOf(this.props, qty, at);
+    this.lots.push({
+      id: order.id,
+      signal,
+      long,
+      qty,
+      price: at,
+      bar,
+      time,
+      commission,
+      hi: at,
+      lo: at,
+    });
+    this.fills.push({
+      bar,
+      time_ms: time,
+      price: at,
+      qty: long ? qty : -qty,
+      id: order.id,
+      comment: signal,
+      exit: false,
+      kind: 'entry',
+      ...(reversal === null ? {} : {reversal_close: reversal}),
+    });
+  }
+
+  /**
+   * Marks the bar: lot extremes, equity at the close and its range.
+   * @param bar Bar.
+   */
+  mark(bar: DemoStrategyBar): void {
+    for (const lot of this.lots) {
+      lot.hi = Math.max(lot.hi, bar.high);
+      lot.lo = Math.min(lot.lo, bar.low);
+    }
+    const close = this.equityAt(bar.close);
+    const a = this.equityAt(bar.high);
+    const b = this.equityAt(bar.low);
+    this.equity.push(close);
+    this.equityHi.push(Math.max(close, a, b));
+    this.equityLo.push(Math.min(close, a, b));
+    this.position.push(this.size());
+  }
+}
+
+/**
+ * Computes one side's metrics.
+ * @param trades Closed trades of the side.
+ * @param capital Initial capital.
+ * @param positions Signed positions at each close kept for the side.
+ * @param open Open profit and count of the side.
+ * @return Side metrics.
+ */
+function sideStats(
+  trades: readonly Trade[],
+  capital: number,
+  positions: readonly number[],
+  open: {pnl: number; count: number}
+): BacktestSideStats {
+  const pct = (t: Trade) => percentOf(t.pnl, t.qty * t.entryPrice);
+  const wins = trades.filter(t => t.pnl > 0);
+  const losses = trades.filter(t => t.pnl < 0);
+  const net = trades.reduce((sum, t) => sum + t.pnl, 0);
+  const grossProfit = wins.reduce((sum, t) => sum + t.pnl, 0);
+  const grossLoss = -losses.reduce((sum, t) => sum + t.pnl, 0);
+  const avgWin = mean(wins.map(t => t.pnl));
+  const avgLoss = mean(losses.map(t => t.pnl));
+  const bars = (set: readonly Trade[]) =>
+    mean(set.map(t => t.exitBar - t.entryBar));
+  const largestWin = wins.length ? Math.max(...wins.map(t => t.pnl)) : null;
+  const largestLoss = losses.length
+    ? Math.min(...losses.map(t => t.pnl))
+    : null;
+  return {
+    net_profit: net,
+    net_profit_pct: percentOf(net, capital),
+    gross_profit: grossProfit,
+    gross_profit_pct: percentOf(grossProfit, capital),
+    gross_loss: grossLoss,
+    gross_loss_pct: percentOf(grossLoss, capital),
+    profit_factor: ratio(grossProfit, grossLoss),
+    commission: trades.reduce((sum, t) => sum + t.commission, 0),
+    total_trades: trades.length,
+    winners: wins.length,
+    losers: losses.length,
+    even: trades.length - wins.length - losses.length,
+    percent_profitable: ratio(wins.length * 100, trades.length),
+    avg_trade: mean(trades.map(t => t.pnl)),
+    avg_trade_pct: mean(trades.map(pct)),
+    avg_win: avgWin,
+    avg_win_pct: mean(wins.map(pct)),
+    avg_loss: avgLoss,
+    avg_loss_pct: mean(losses.map(pct)),
+    win_loss_ratio:
+      avgWin !== null && avgLoss !== null
+        ? ratio(avgWin, Math.abs(avgLoss))
+        : null,
+    largest_win: largestWin,
+    largest_win_pct: wins.length ? Math.max(...wins.map(pct)) : null,
+    largest_win_pct_of_gross:
+      largestWin === null ? null : ratio(largestWin * 100, grossProfit),
+    largest_loss: largestLoss,
+    largest_loss_pct: losses.length ? Math.min(...losses.map(pct)) : null,
+    largest_loss_pct_of_gross:
+      largestLoss === null
+        ? null
+        : ratio(Math.abs(largestLoss) * 100, grossLoss),
+    avg_bars: bars(trades),
+    avg_bars_win: bars(wins),
+    avg_bars_loss: bars(losses),
+    max_contracts: positions.reduce((max, p) => Math.max(max, Math.abs(p)), 0),
+    open_pnl: open.pnl,
+    open_trades: open.count,
+  };
+}
+
+/**
+ * Returns the drawdowns (`down`) or run-ups of a curve: the largest, the
+ * average and the average length in bars, as the engine's `excursions`.
+ * @param curve Close equity.
+ * @param down Drawdowns when true, run-ups otherwise.
+ * @return Largest, average and average bars.
+ */
+function excursions(
+  curve: readonly number[],
+  down: boolean
+): {best: number; avg: number | null; bars: number | null} {
+  let best = 0;
+  const sizes: number[] = [];
+  const lengths: number[] = [];
+  let anchor = Number.NaN;
+  let start = 0;
+  let current = 0;
+  curve.forEach((value, i) => {
+    const fresh =
+      Number.isNaN(anchor) || (down ? value >= anchor : value <= anchor);
+    if (fresh) {
+      if (current > 0) {
+        sizes.push(current);
+        lengths.push(i - start);
+      }
+      anchor = value;
+      start = i;
+      current = 0;
+    } else {
+      const distance = down ? anchor - value : value - anchor;
+      current = Math.max(current, distance);
+      best = Math.max(best, distance);
+    }
+  });
+  if (current > 0) {
+    sizes.push(current);
+    lengths.push(curve.length - start);
+  }
+  return {best, avg: mean(sizes), bars: mean(lengths)};
+}
+
+/**
+ * Returns the percent size of the largest drawdown or run-up from
+ * `capital`, of the peak (trough) it started from.
+ * @param capital Initial capital.
+ * @param curve Close equity.
+ * @param down Drawdown when true.
+ * @return Percent.
+ */
+function largestMovePct(
+  capital: number,
+  curve: readonly number[],
+  down: boolean
+): number {
+  let anchor = capital;
+  let best = 0;
+  let pct = 0;
+  for (const value of curve) {
+    anchor = down ? Math.max(anchor, value) : Math.min(anchor, value);
+    const distance = down ? anchor - value : value - anchor;
+    if (distance > best && anchor > 0) {
+      best = distance;
+      pct = (distance / anchor) * 100;
+    }
+  }
+  return pct;
+}
+
+/**
+ * Returns the monthly returns of an equity curve (UTC calendar months).
+ * @param times Bar starts.
+ * @param equity Close equity.
+ * @return Returns as fractions.
+ */
+function monthlyReturns(
+  times: readonly number[],
+  equity: readonly number[]
+): number[] {
+  const ends: number[] = [];
+  let last: number | null = null;
+  times.forEach((time, i) => {
+    const date = new Date(time);
+    const month = date.getUTCFullYear() * 12 + date.getUTCMonth();
+    const value = equity[i] ?? 0;
+    if (month !== last) {
+      ends.push(value);
+      last = month;
+    } else {
+      ends[ends.length - 1] = value;
+    }
+  });
+  const out: number[] = [];
+  for (let i = 1; i < ends.length; i += 1) {
+    const before = ends[i - 1] ?? 0;
+    out.push(before !== 0 ? (ends[i] ?? 0) / before - 1 : 0);
+  }
+  return out;
+}
+
+/**
+ * Returns the Sharpe and Sortino ratios of monthly returns.
+ * @param returns Monthly returns.
+ * @param riskFreeRate Annual risk-free rate in percent.
+ * @return Sharpe and Sortino, null with fewer than two months.
+ */
+function sharpeSortino(
+  returns: readonly number[],
+  riskFreeRate: number
+): {sharpe: number | null; sortino: number | null} {
+  if (returns.length < 2) return {sharpe: null, sortino: null};
+  const rf = riskFreeRate / 100 / 12;
+  const n = returns.length;
+  const avg = returns.reduce((sum, x) => sum + x, 0) / n;
+  const deviation = Math.sqrt(
+    returns.reduce((sum, x) => sum + (x - avg) ** 2, 0) / n
+  );
+  const downside = Math.sqrt(
+    returns.reduce((sum, x) => sum + Math.min(0, x - rf) ** 2, 0) / n
+  );
+  const excess = avg - rf;
+  return {
+    sharpe: deviation > 0 ? excess / deviation : null,
+    sortino: downside > 0 ? excess / downside : null,
+  };
+}
+
+/**
+ * Builds the Strategy Report of a finished DEMO broker run.
+ * @param broker Broker after the last bar.
+ * @param bars Bars of the run.
+ * @param context Symbol, timeframe and inputs.
+ * @return Report.
+ */
+function buildReport(
+  broker: DemoBroker,
+  bars: readonly DemoStrategyBar[],
+  context: DemoReportContext
+): BacktestReport {
+  const props = broker.props;
+  const capital = props.initial_capital;
+  const n = Math.min(bars.length, broker.equity.length);
+  const lastClose = n ? (bars[n - 1]?.close ?? 0) : 0;
+  const trades = broker.trades;
+  const openOf = (long: boolean | null) =>
+    broker.lots
+      .filter(lot => long === null || lot.long === long)
+      .reduce(
+        (acc, lot) => ({
+          pnl: acc.pnl + lotProfit(lot, lastClose) - lot.commission,
+          count: acc.count + 1,
+        }),
+        {pnl: 0, count: 0}
+      );
+  const openAll = openOf(null);
+  const positions = broker.position.slice(0, n);
+  const all = sideStats(trades, capital, positions, openAll);
+  const net = all.net_profit;
+  // Intrabar drawdown and run-up from closed-trade equity's peak.
+  let closed = capital;
+  let peak = capital;
+  let trough = capital;
+  let dd = {value: 0, pct: 0};
+  let ru = {value: 0, pct: 0};
+  const see = (worst: number, best: number, commission: number) => {
+    const low = closed + worst - commission;
+    const high = closed + best - commission;
+    if (peak - low > dd.value && peak > 0) {
+      dd = {value: peak - low, pct: ((peak - low) / peak) * 100};
+    }
+    if (high - trough > ru.value && trough > 0) {
+      ru = {value: high - trough, pct: ((high - trough) / trough) * 100};
+    }
+  };
+  for (const trade of trades) {
+    see(trade.drawdown, trade.runup, trade.entryCommission);
+    closed += trade.pnl;
+    peak = Math.max(peak, closed);
+    trough = Math.min(trough, closed);
+  }
+  for (const lot of broker.lots) {
+    see(
+      Math.min(0, lotProfit(lot, lot.long ? lot.lo : lot.hi)),
+      Math.max(0, lotProfit(lot, lot.long ? lot.hi : lot.lo)),
+      lot.commission
+    );
+  }
+  const equity = broker.equity.slice(0, n);
+  const times = bars.slice(0, n).map(bar => bar.time_ms);
+  const firstOpen = bars[0]?.open ?? 0;
+  const buyHoldPct = firstOpen > 0 ? (lastClose / firstOpen - 1) * 100 : 0;
+  const buyHold = firstOpen > 0 ? capital * (lastClose / firstOpen - 1) : 0;
+  const {sharpe, sortino} = sharpeSortino(
+    monthlyReturns(times, equity),
+    props.risk_free_rate
+  );
+  const finalEquity = equity.at(-1) ?? capital;
+  const days = n > 1 ? ((times[n - 1] ?? 0) - (times[0] ?? 0)) / 86_400_000 : 0;
+  const down = excursions(equity, true);
+  const up = excursions(equity, false);
+  const margins = positions
+    .map(
+      (pos, i) =>
+        (Math.abs(pos) *
+          (bars[i]?.close ?? 0) *
+          (pos > 0 ? props.margin_long : props.margin_short)) /
+        100
+    )
+    .filter(margin => margin > 0);
+  const maxMargin = margins.reduce((max, m) => Math.max(max, m), 0);
+  const accountSize = dd.value + Math.min(maxMargin, capital);
+  const largestLoss = all.largest_loss;
+  let running = capital;
+  const equityPoints: BacktestEquityPoint[] = equity.map((value, i) => {
+    running = Math.max(running, value);
+    const drawdown = Math.max(0, running - value);
+    return {
+      time_ms: times[i] ?? 0,
+      equity: value,
+      equity_lo: broker.equityLo[i] ?? value,
+      equity_hi: broker.equityHi[i] ?? value,
+      drawdown,
+      drawdown_pct: percentOf(drawdown, running),
+      buy_hold_equity:
+        firstOpen > 0 ? (capital * (bars[i]?.close ?? 0)) / firstOpen : capital,
+      position: positions[i] ?? 0,
+    };
+  });
+  return {
+    initial_capital: capital,
+    all,
+    long: sideStats(
+      trades.filter(t => t.long),
+      capital,
+      positions.filter(p => p > 0),
+      openOf(true)
+    ),
+    short: sideStats(
+      trades.filter(t => !t.long),
+      capital,
+      positions.filter(p => p < 0),
+      openOf(false)
+    ),
+    open_pnl_pct: percentOf(openAll.pnl, capital),
+    buy_hold_pnl: buyHold,
+    buy_hold_pct: buyHoldPct,
+    outperformance: net - buyHold,
+    sharpe,
+    sortino,
+    cagr:
+      days > 0 && finalEquity > 0 && capital > 0
+        ? ((finalEquity / capital) ** (365 / days) - 1) * 100
+        : null,
+    account_size_required: accountSize,
+    return_on_account_size: ratio(net * 100, accountSize),
+    net_profit_pct_of_largest_loss:
+      largestLoss === null ? null : ratio(net * 100, Math.abs(largestLoss)),
+    avg_margin_used: mean(margins) ?? 0,
+    max_margin_used: maxMargin,
+    margin_efficiency: ratio(net * 100, maxMargin),
+    margin_calls: 0,
+    liquidated_volume: 0,
+    largest_liquidated_volume: 0,
+    max_drawdown: down.best,
+    max_drawdown_pct: largestMovePct(capital, equity, true),
+    max_drawdown_intrabar: dd.value,
+    max_drawdown_intrabar_pct: dd.pct,
+    avg_drawdown: down.avg,
+    avg_drawdown_bars: down.bars,
+    max_runup: up.best,
+    max_runup_pct: largestMovePct(capital, equity, false),
+    max_runup_intrabar: ru.value,
+    max_runup_intrabar_pct: ru.pct,
+    avg_runup: up.avg,
+    avg_runup_bars: up.bars,
+    return_of_max_drawdown: ratio(net, down.best),
+    equity: equityPoints,
+    trades: tradeRows(broker, lastClose, capital),
+    properties: {
+      symbol: context.symbol,
+      timeframe: context.timeframe,
+      bars: n,
+      first_bar_time_ms: times[0] ?? null,
+      last_bar_time_ms: times.at(-1) ?? null,
+      first_trade_time_ms: broker.fills[0]?.time_ms ?? null,
+      last_trade_time_ms: broker.fills.at(-1)?.time_ms ?? null,
+      inputs: context.inputs.map(input => ({...input})),
+      props: {...props},
+    },
+  };
+}
+
+/**
+ * Builds the List of trades: closed trades, then open ones at the last
+ * close, with cumulative profit.
+ * @param broker Broker after the last bar.
+ * @param lastClose Last close.
+ * @param capital Initial capital.
+ * @return Rows.
+ */
+function tradeRows(
+  broker: DemoBroker,
+  lastClose: number,
+  capital: number
+): BacktestTradeRow[] {
+  let cumulative = 0;
+  const rows: BacktestTradeRow[] = [];
+  const push = (
+    row: Omit<BacktestTradeRow, 'number' | 'cum_profit' | 'cum_profit_pct'>
+  ) => {
+    cumulative += row.profit;
+    rows.push({
+      ...row,
+      number: rows.length + 1,
+      cum_profit: cumulative,
+      cum_profit_pct: percentOf(cumulative, capital),
+    });
+  };
+  for (const t of broker.trades) {
+    const value = t.qty * t.entryPrice;
+    push({
+      long: t.long,
+      qty: t.qty,
+      entry_id: t.entryId,
+      entry_signal: t.entrySignal,
+      entry_bar: t.entryBar,
+      entry_time_ms: t.entryTime,
+      entry_price: t.entryPrice,
+      exit_id: t.exitId,
+      exit_signal: t.exitSignal,
+      exit_bar: t.exitBar,
+      exit_time_ms: t.exitTime,
+      exit_price: t.exitPrice,
+      profit: t.pnl,
+      profit_pct: percentOf(t.pnl, value),
+      runup: t.runup,
+      runup_pct: percentOf(t.runup, value),
+      drawdown: t.drawdown,
+      drawdown_pct: percentOf(t.drawdown, value),
+      open: false,
+    });
+  }
+  for (const lot of broker.lots) {
+    const value = lot.qty * lot.price;
+    const profit = lotProfit(lot, lastClose) - lot.commission;
+    const runup = Math.max(0, lotProfit(lot, lot.long ? lot.hi : lot.lo));
+    const drawdown = Math.min(0, lotProfit(lot, lot.long ? lot.lo : lot.hi));
+    push({
+      long: lot.long,
+      qty: lot.qty,
+      entry_id: lot.id,
+      entry_signal: lot.signal,
+      entry_bar: lot.bar,
+      entry_time_ms: lot.time,
+      entry_price: lot.price,
+      exit_id: null,
+      exit_signal: null,
+      exit_bar: null,
+      exit_time_ms: null,
+      exit_price: lastClose,
+      profit,
+      profit_pct: percentOf(profit, value),
+      runup,
+      runup_pct: percentOf(runup, value),
+      drawdown,
+      drawdown_pct: percentOf(drawdown, value),
+      open: true,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Returns a waiting market order in the contract's shape.
+ * @param order Order placed on the last bar.
+ * @param qty Contracts sized at placement.
+ * @return Waiting order.
+ */
+function pendingOrder(order: DemoOrder, qty: number): BacktestOrder {
+  return {
+    id: order.id,
+    kind: order.action === 'close' ? 'close' : 'entry',
+    long: order.action === 'long',
+    qty: order.action === 'close' ? null : qty,
+    limit: null,
+    stop: null,
+    from_entry: '',
+    qty_percent: 100,
+    profit_ticks: null,
+    loss_ticks: null,
+    comment: order.comment ?? '',
+    immediately: false,
+    trail_points: null,
+    trail_price: null,
+    trail_offset: null,
+    trail_best: null,
+    comment_profit: '',
+    comment_loss: '',
+    comment_trailing: '',
+    oca_name: '',
+    oca_type: 'none',
+    armed: false,
+  };
+}
+
+/**
+ * Runs a DEMO strategy over `bars` and returns its Strategy Report. The
+ * strategy places market orders on each bar's close; they fill at the next
+ * bar's open, or on that close with `process_orders_on_close`.
+ * @param bars Closed bars, oldest first.
+ * @param props Properties (see `demoProps`).
+ * @param decide Orders the strategy places on bar `i`'s close.
+ * @param context Symbol, timeframe and inputs for the Properties tab.
+ * @return The report, every fill and the orders left waiting.
+ */
+export function runDemoStrategy(
+  bars: readonly DemoStrategyBar[],
+  props: BacktestProps,
+  decide: (index: number) => readonly DemoOrder[],
+  context: DemoReportContext
+): StrategyReportOutput {
+  const broker = new DemoBroker(props);
+  let waiting: Array<{order: DemoOrder; qty: number}> = [];
+  bars.forEach((bar, i) => {
+    for (const {order, qty} of waiting) {
+      broker.fill(order, qty, i, bar.time_ms, bar.open);
+    }
+    waiting = [];
+    const placed = decide(i).map(order => ({
+      order,
+      qty: broker.defaultQty(bar.close),
+    }));
+    if (props.process_orders_on_close) {
+      for (const {order, qty} of placed) {
+        broker.fill(order, qty, i, bar.time_ms, bar.close);
+      }
+    } else waiting = placed;
+    broker.mark(bar);
+  });
+  return {
+    report: buildReport(broker, bars, context),
+    fills: broker.fills,
+    pending: waiting.map(({order, qty}) => pendingOrder(order, qty)),
+  };
+}
