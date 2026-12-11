@@ -12,6 +12,7 @@ import {
   ApiError,
   HttpExecutionClient,
   HttpMarketDataClient,
+  HttpScreenerClient,
   HttpStrategyClient,
   HttpWatchlistsClient,
   HttpWorkspaceSetClient,
@@ -24,9 +25,11 @@ import {
 } from '@joseph/contracts';
 import {
   DEMO_INSTRUMENT_SPECS,
+  DEMO_PINE_SCREENER_SCRIPT,
   DemoExecutionClient,
   DemoMarketDataClient,
   DemoMarketStream,
+  DemoScreenerClient,
   DemoScriptsClient,
   DemoStrategyClient,
   DemoStudyClient,
@@ -155,6 +158,10 @@ export function buildClients(
       liveRehearsal: demoLiveRehearsalRequested(),
     });
     const strategy = new DemoStrategyClient();
+    const studies = gate.studies(new DemoStudyClient(market));
+    const watchlists = new DemoWatchlistsClient({
+      storage: demoWatchlistStorage(),
+    });
     return {
       clients: {
         market,
@@ -162,9 +169,18 @@ export function buildClients(
         strategy,
         execution,
         userStream: new DemoUserStream(execution, strategy),
-        scripts: new DemoScriptsClient({market}),
-        studies: gate.studies(new DemoStudyClient(market)),
-        watchlists: new DemoWatchlistsClient({storage: demoWatchlistStorage()}),
+        scripts: new DemoScriptsClient({
+          market,
+          owned: [DEMO_PINE_SCREENER_SCRIPT],
+        }),
+        studies,
+        watchlists,
+        screener: new DemoScreenerClient({
+          market,
+          studies,
+          watchlists,
+          storage: demoWatchlistStorage(),
+        }),
         demo: true,
       },
       capabilities: [
@@ -219,6 +235,7 @@ export function buildClients(
         baseUrl: marketBase,
         getToken: token,
       }),
+      screener: new HttpScreenerClient({baseUrl: marketBase, getToken: token}),
       demo: false,
     },
     capabilities,

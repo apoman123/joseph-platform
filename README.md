@@ -299,7 +299,7 @@ These come from venues, data plans or law; code cannot remove them.
 
 ## Documentation
 
-- **Users:** [User manual](docs/USER_MANUAL.md) · [Heatmaps](docs/HEATMAPS.md)
+- **Users:** [User manual](docs/USER_MANUAL.md) · [Heatmaps](docs/HEATMAPS.md) · [Screener](docs/SCREENER.md) · [Watchlists and search](docs/WATCHLISTS_AND_SEARCH.md)
 - **Operators:** [Operations runbook](docs/OPERATIONS.md) · [Brokers](docs/BROKERS.md) · [CI/CD](docs/CI_CD.md)
 - **Script developers:** [Script development guides](docs/scripting/README.md): [indicators](docs/scripting/INDICATORS.md) · [strategies](docs/scripting/STRATEGIES.md) · [alerts](docs/scripting/ALERTS.md) · [filters](docs/scripting/FILTERS.md) · [plugin packages](docs/scripting/PLUGIN_PACKAGES.md)
 - **Contributors:** [Architecture](docs/architecture/INDEX.md) · [ADRs](docs/adr/) · [Extending](docs/EXTENDING.md) · [Database migrations](docs/DATABASE_MIGRATIONS.md) · [Coding standards](docs/standards/CODING_STANDARDS.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Feature status](docs/FEATURE_STATUS.md) · [Rust migration proposal](docs/migration/OPENTERN_RUST_MIGRATION_PROPOSAL.md) and [baseline](docs/migration/OPENTERN_RUST_BASELINE.md)

@@ -44,6 +44,7 @@ from joseph.api import app as api_app
 from joseph.api import deps
 from joseph.api.routers import alerts as alerts_router
 from joseph.api.routers import heatmap as heatmap_router
+from joseph.api.routers import screening as screening_router
 from joseph.api.routers import script_jobs as script_jobs_router
 from joseph.api.routers import scripts as scripts_router
 from joseph.api.routers import signals as signals_router
@@ -94,6 +95,8 @@ from joseph.platform import db
 from joseph.platform import metrics as metrics_lib
 from joseph.platform import redaction
 from joseph.platform import streaming
+from joseph.screening import service as screening_service
+from joseph.screening import setups as screener_setups
 from joseph.scripts import activations as strategy_activations
 from joseph.scripts import catalog as script_catalog
 from joseph.scripts import jobs as script_jobs
@@ -939,6 +942,17 @@ def create_application(
     routers.append(
         watchlists_router.build_router(watchlists, deps.get_principal)
     )
+    screens = screening_service.Screens(
+        scripts, universe, watchlists, built.engine
+    )
+    built.stoppers.append(screens.stop)
+    routers.append(
+        screening_router.build_router(
+            screens,
+            screener_setups.SetupService(built.engine, built.clock.now_ms),
+            deps.get_principal,
+        )
+    )
     terminal = terminal_control.TerminalHub(
         built.authenticator, built.settings.cors_origins
     )
@@ -956,6 +970,7 @@ def create_application(
     app.state.python_scripts = scripts
     app.state.terminal_hub = terminal
     app.state.watchlists = watchlists
+    app.state.screens = screens
     if built.signal_stack is not None:
         app.state.script_jobs = jobs
         app.state.strategy_activations = activations

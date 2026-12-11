@@ -196,6 +196,7 @@ impl Contracts {
             "python-scripts",
             "signal",
             "watchlist",
+            "screener",
         ] {
             let text = std::fs::read_to_string(format!("{dir}/{name}.schema.json")).unwrap();
             let schema: Value = serde_json::from_str(&text).unwrap();
@@ -208,8 +209,8 @@ impl Contracts {
     }
 
     /// Asserts that `value` is a valid `definition` of the `schema` file
-    /// (`common`, `market`, `stream`, `python-scripts`, `signal` or
-    /// `watchlist`),
+    /// (`common`, `market`, `stream`, `python-scripts`, `signal`,
+    /// `watchlist` or `screener`),
     /// reporting every violation.
     pub fn assert_valid(&self, schema: &str, definition: &str, value: &Value) {
         let reference =

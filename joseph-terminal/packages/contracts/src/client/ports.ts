@@ -74,6 +74,13 @@ import type {
   WatchlistList,
   WorkspaceSet,
   WorkspaceSetRecord,
+  ScreenInput,
+  ScreenJob,
+  ScreenPresetList,
+  ScreenSourceOutputs,
+  ScreenerSetup,
+  ScreenerSetupInput,
+  ScreenerSetupList,
 } from '../generated/contracts';
 import type {ExchangeCalendarId} from '../sessions';
 
@@ -310,6 +317,87 @@ export interface WatchlistsClient {
    * @return The list.
    */
   removeItem(watchlistId: string, instrumentId: string): Promise<Watchlist>;
+}
+
+/**
+ * The screener (`/v1/screens`, `/v1/screener/*`, `/v1/screener-setups`):
+ * background screens of a watchlist, a venue's preset list or a venue,
+ * the preset lists, what a script offers a value column, and the user's
+ * saved setups. Every method rejects with an `ApiError`-shaped error for a
+ * refusal: 404 for an unknown screen, setup, watchlist or preset, 409 for
+ * a running or stale one, 422 for a broken rule.
+ */
+export interface ScreenerClient {
+  /**
+   * Starts a screen.
+   * @param input Universe, value columns, filters and bounds.
+   * @return The pending job.
+   */
+  run(input: ScreenInput): Promise<ScreenJob>;
+  /**
+   * Reads a screen's progress and rows.
+   * @param jobId Screen job id.
+   * @return The job.
+   */
+  status(jobId: string): Promise<ScreenJob>;
+  /**
+   * Cancels a screen, keeping the rows found so far.
+   * @param jobId Screen job id.
+   * @return The cancelled or finished job.
+   */
+  cancel(jobId: string): Promise<ScreenJob>;
+  /**
+   * Evaluates a finished screen's unavailable and failed instruments again.
+   * @param jobId Screen job id.
+   * @return The running job, or the job unchanged when nothing failed.
+   */
+  retry(jobId: string): Promise<ScreenJob>;
+  /**
+   * Lists the preset instrument lists of the enabled venues.
+   * @return Presets.
+   */
+  presets(): Promise<ScreenPresetList>;
+  /**
+   * Describes what a script offers a value column.
+   * @param scriptId Catalog id or own script slug.
+   * @param version Own script version; latest when omitted.
+   * @return Inputs, plots, Pine Screener plots and alert conditions.
+   */
+  outputs(scriptId: string, version?: number): Promise<ScreenSourceOutputs>;
+  /**
+   * Lists the user's saved setups.
+   * @return Setups, oldest first.
+   */
+  listSetups(): Promise<ScreenerSetupList>;
+  /**
+   * Saves a new setup.
+   * @param input Name, screen and view.
+   * @return The setup at revision 1.
+   */
+  createSetup(input: ScreenerSetupInput): Promise<ScreenerSetup>;
+  /**
+   * Reads one saved setup.
+   * @param setupId Setup id.
+   * @return The setup.
+   */
+  getSetup(setupId: string): Promise<ScreenerSetup>;
+  /**
+   * Replaces a saved setup.
+   * @param setupId Setup id.
+   * @param input New name, screen and view, and the revision they were
+   *     made from.
+   * @return The setup at the next revision.
+   */
+  replaceSetup(
+    setupId: string,
+    input: ScreenerSetupInput
+  ): Promise<ScreenerSetup>;
+  /**
+   * Deletes a saved setup.
+   * @param setupId Setup id.
+   * @return Completion.
+   */
+  removeSetup(setupId: string): Promise<void>;
 }
 
 /** Where a Strategy script comes from. */
@@ -680,6 +768,8 @@ export interface BackendClients {
   studies: StudyClient;
   /** The user's saved watchlists. */
   watchlists: WatchlistsClient;
+  /** Screens, preset lists and saved screener setups. */
+  screener: ScreenerClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
 }

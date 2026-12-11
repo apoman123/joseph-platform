@@ -350,6 +350,17 @@ test.describe('keymap actions', () => {
     await page.keyboard.press('Alt+Shift+z');
     await dragOnChart(page, [0.3, 0.5], [0.6, 0.5]);
     await expect.poll(() => savedRange(page)).not.toBeNull();
+    // The zoom can save its range more than once; wait until it settles
+    // so the step is measured from the final view.
+    let settled = JSON.stringify(await savedRange(page));
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await savedRange(page));
+        const same = now === settled;
+        settled = now;
+        return same;
+      })
+      .toBe(true);
     const before = await savedRange(page);
     await blurControls(page);
     await page.keyboard.press('ArrowLeft');

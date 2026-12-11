@@ -137,6 +137,26 @@ pub async fn declaration(
     compile(script, libraries, None).await
 }
 
+/// Compiles a Pine version without an instrument and returns the engine's
+/// whole report (Python `pine.compile_source`): `valid`, `message`,
+/// `diagnostics`, `declaration`, `series_plots` and `screener_plots`.
+///
+/// # Errors
+///
+/// 422 when the version's library graph cannot be resolved.
+pub async fn report(host: &ScriptsHost, tenant_id: &str, script: &Value) -> Result<Value, V1Error> {
+    let request = joseph_pine_host::CompileRequest {
+        source: script["source"].as_str().unwrap_or_default().to_owned(),
+        script_id: script["script_id"].as_str().unwrap_or_default().to_owned(),
+        kind: script["kind"].as_str().map(str::to_owned),
+        libraries: libraries(host, tenant_id, script).await?,
+        instrument: None,
+    };
+    tokio::task::spawn_blocking(move || joseph_pine_host::compile(&request))
+        .await
+        .map_err(|_| V1Error::validation("RuntimeError: the Pine compiler stopped"))
+}
+
 /// Compiles a Pine version with `libraries`, for `instrument` when given,
 /// and returns its declaration.
 async fn compile(
