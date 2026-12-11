@@ -1282,6 +1282,21 @@ kbd {
   z-index: 4;
 }
 
+/* Tooltip of a script label or table cell under the crosshair. */
+.script-tooltip {
+  background: var(--hull);
+  border: 1px solid var(--fathom);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  font-size: var(--text-xs);
+  max-width: 320px;
+  padding: 4px 8px;
+  pointer-events: none;
+  position: absolute;
+  white-space: pre-wrap;
+  z-index: 6;
+}
+
 .data-window__time {
   color: var(--haze);
   margin: 0 0 4px;
