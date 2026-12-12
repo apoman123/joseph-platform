@@ -172,6 +172,11 @@ pub struct ScriptRun {
     /// `strategy_properties`); left out when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strategy_properties: Option<Map<String, Value>>,
+    /// The account currency's rate feed (Python `currency_rates`):
+    /// `(time each takes effect, rate)` pairs, the previous daily closes
+    /// of the pair; left out when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency_rates: Option<Vec<(i64, f64)>>,
 }
 
 impl ScriptRun {
@@ -208,17 +213,29 @@ impl ScriptRun {
         if let Some(properties) = &self.strategy_properties {
             check_inputs_size(properties)?;
         }
+        if let Some(rates) = &self.currency_rates {
+            if rates.is_empty()
+                || rates
+                    .iter()
+                    .any(|(time_ms, rate)| *time_ms < 0 || !(rate.is_finite() && *rate > 0.0))
+            {
+                return Err(V1Error::validation("The request is invalid.")
+                    .with_field("body.currency_rates", "List should have at least 1 item"));
+            }
+        }
         parse_tf(&self.tf, "body.tf")
     }
 
     /// True when the run carries backtest settings: non-default equity,
-    /// commission, slippage, or strategy properties. Only strategies may
-    /// set these; other kinds are refused at the run entry.
+    /// commission, slippage, strategy properties, or a currency rate feed.
+    /// Only strategies may set these; other kinds are refused at the run
+    /// entry.
     pub fn requests_backtest_settings(&self) -> bool {
         self.initial_equity != default_equity()
             || self.commission_bps != 0.0
             || self.slippage_bps != 0.0
             || self.strategy_properties.is_some()
+            || self.currency_rates.is_some()
     }
 }
 
@@ -281,6 +298,10 @@ pub struct ScriptBatchRun {
     /// `strategy_properties`); left out when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strategy_properties: Option<Map<String, Value>>,
+    /// The account currency's rate feed (Python `currency_rates`), shared
+    /// by the studies; left out when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency_rates: Option<Vec<(i64, f64)>>,
     /// One to sixteen studies.
     pub runs: Vec<ScriptBatchItem>,
 }
@@ -305,6 +326,7 @@ impl ScriptBatchRun {
             commission_bps: self.commission_bps,
             slippage_bps: self.slippage_bps,
             strategy_properties: self.strategy_properties.clone(),
+            currency_rates: self.currency_rates.clone(),
         }
     }
 

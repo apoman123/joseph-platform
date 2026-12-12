@@ -688,6 +688,22 @@ impl ScriptsHost {
                 Value::Array(intrabars.into_iter().map(Value::Array).collect()),
             );
         }
+        // The account currency's rate feed: when the run declares a
+        // `currency` other than the symbol's, TradingView converts at the
+        // pair's previous daily closes. The SDK guest reads the feed from
+        // its strategy settings (above); the Pine host gets it as a
+        // bundle field.
+        let currency = if entry.kind == "strategy" {
+            currency_feed(&body, &entry, request, &prepared.bars)?
+        } else {
+            None
+        };
+        if pine && let Some((from, to, rates)) = currency {
+            object.insert(
+                "currency_rates".into(),
+                json!({"from": from, "to": to, "closes": rates}),
+            );
+        }
         if provisional_alerts {
             object.insert("provisional_alerts".into(), json!(true));
         }
@@ -1002,6 +1018,68 @@ fn magnifier_on(entry: &Resolved<'_>, request: &ScriptRun) -> bool {
         .and_then(|properties| properties.get("use_bar_magnifier"))
         .and_then(Value::as_bool)
         .unwrap_or(declared)
+}
+
+/// Returns the account currency's rate feed of a strategy run: the
+/// `(symbol's quote, account currency, closes)` triple when the run
+/// declares a `currency` other than the symbol's, or `None` when it runs
+/// in the symbol's own currency (rate 1) or the symbol has no quote.
+///
+/// TradingView converts at the pair's previous daily closes; the platform
+/// has no FX feed yet, so such a run must carry the timeline as
+/// `currency_rates`, reaching the run's first bar, or it is refused.
+///
+/// # Errors
+///
+/// Returns [`V1Error::missing_data`] when the run converts but carries no
+/// rates reaching the window.
+fn currency_feed(
+    body: &Value,
+    entry: &Resolved<'_>,
+    request: &ScriptRun,
+    bars: &[Value],
+) -> Result<Option<(String, String, Vec<(i64, f64)>)>, V1Error> {
+    let quote = body
+        .get("key")
+        .and_then(|key| key.get("quote"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if quote.is_empty() {
+        return Ok(None);
+    }
+    let declared = entry
+        .strategy
+        .get("currency")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let currency = request
+        .strategy_properties
+        .as_ref()
+        .and_then(|properties| properties.get("currency"))
+        .and_then(Value::as_str)
+        .unwrap_or(declared);
+    if currency.is_empty() || currency.eq_ignore_ascii_case(quote) {
+        return Ok(None);
+    }
+    let rates = request
+        .currency_rates
+        .clone()
+        .filter(|rates| !rates.is_empty());
+    let Some(rates) = rates else {
+        return Err(V1Error::missing_data(format!(
+            "the strategy's account currency is {currency}, but the run carries no {quote} to {currency} rates; send currency_rates with the pair's previous daily closes"
+        )));
+    };
+    let first = bars
+        .first()
+        .and_then(|bar| bar.get("time_ms"))
+        .and_then(Value::as_i64);
+    if first.is_some_and(|time_ms| rates.first().is_none_or(|(start, _)| *start > time_ms)) {
+        return Err(V1Error::missing_data(format!(
+            "the {quote} to {currency} rates do not reach the run's first bar"
+        )));
+    }
+    Ok(Some((quote.to_owned(), currency.to_owned(), rates)))
 }
 
 /// Returns the contract timeframe the bar magnifier walks for a chart

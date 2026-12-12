@@ -319,6 +319,9 @@ pub async fn execute(
     if let Some(properties) = data.get("strategy_properties") {
         bundle["strategy_properties"] = properties.clone();
     }
+    if let Some(rates) = data.get("currency_rates") {
+        bundle["currency_rates"] = rates.clone();
+    }
     if data["provisional_alerts"] == true {
         bundle["provisional_alerts"] = json!(true);
     }

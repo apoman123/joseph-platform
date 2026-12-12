@@ -30,6 +30,7 @@ pub fn run_settings(instrument: &Value, request: &ScriptRun) -> RunSettings {
         initial_equity: Some(request.initial_equity),
         commission_bps: Some(request.commission_bps),
         slippage_bps: Some(request.slippage_bps),
+        currency_rates: request.currency_rates.clone(),
     })
 }
 

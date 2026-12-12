@@ -629,6 +629,8 @@ class Context:
         self._orders: StrategyOrders | None = None
         self._sessions: list[bool] = []
         self._intrabars: list[Any] = []
+        self._rates_json: str | None = None
+        self._fx_rate_at: Any = None
         self._levels: dict[str, tuple[float | None, float | None]] = {}
         self._held = 0.0
         if self.kind == "strategy":
@@ -669,6 +671,10 @@ class Context:
         self._session = backtest.Session(props, declared_json)
         self._orders = StrategyOrders(self._session)
         self._intrabars = list(bundle.get("intrabars") or [])
+        rates = settings.get("currency_rates")
+        if rates:
+            self._rates_json = json.dumps(rates)
+            self._fx_rate_at = backtest.fx_rate_at
 
     @property
     def bar(self) -> dict[str, Any]:
@@ -1824,7 +1830,9 @@ class Context:
 
         A strategy's broker first fills what was ordered before the bar,
         at its open and along its path; with the bar magnifier declared,
-        the path walks the bar's lower-timeframe rows too.
+        the path walks the bar's lower-timeframe rows too. A run whose
+        account currency differs from the symbol's converts at the rate
+        in effect at the bar's open.
 
         Args:
             bar: Next chronological closed OHLCV dictionary.
@@ -1852,7 +1860,12 @@ class Context:
         intrabar = (
             self._intrabars[index] if index < len(self._intrabars) else ()
         )
-        if intrabar:
+        if self._rates_json is not None and self._fx_rate_at is not None:
+            # Keep the intrabar slot filled so fx_rate stays in its place.
+            args.append(json.dumps(list(intrabar)) if intrabar else "[]")
+            rate = self._fx_rate_at(self._rates_json, int(bar["time_ms"]))
+            args.append(1.0 if rate is None else rate)
+        elif intrabar:
             args.append(json.dumps(list(intrabar)))
         self._session.begin_bar(*args)
         self._track_levels(index)

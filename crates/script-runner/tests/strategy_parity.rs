@@ -403,6 +403,123 @@ fn magnifier_runs_fill_alike_on_both_engines() {
     );
 }
 
+/// The parity instrument with its quote currency, as a symbol quoted in
+/// USD carries one: the Pine twin's `syminfo.currency` reads it.
+fn quoted_instrument() -> Value {
+    json!({
+        "instrument_id": "parity:perp:MAIN",
+        "tick_size": "0.01",
+        "key": {
+            "venue": "parity",
+            "market_type": "perp",
+            "venue_market_id": "MAIN",
+            "quote": "USD",
+        },
+    })
+}
+
+/// The account currency's rate feed of `bars`: EUR over USD, 1.10 from
+/// the first bar and 1.20 from the second day's first bar — the previous
+/// daily closes TradingView converts at, and the one the Pine host's rate
+/// feed and the SDK runs' `currency_rates` both take.
+fn currency_rates(bars: &[Bar]) -> Vec<(i64, f64)> {
+    let day = bars[1..]
+        .iter()
+        .find(|bar| bar.time_ms >= bars[0].time_ms + 86_400_000)
+        .map_or(bars[0].time_ms, |bar| bar.time_ms);
+    vec![(bars[0].time_ms, 1.10), (day, 1.20)]
+}
+
+/// The run settings of the currency parity run: the EUR account currency
+/// the strategies declare over their own and the parity run's rate feed.
+fn currency_settings(bars: &[Bar]) -> RunSettings {
+    RunSettings::from_request(&RunRequest {
+        instrument: quoted_instrument(),
+        initial_equity: Some(10_000.0),
+        commission_bps: Some(0.0),
+        slippage_bps: Some(0.0),
+        strategy_properties: Some(serde_json::Map::from_iter([(
+            "currency".to_owned(),
+            json!("EUR"),
+        )])),
+        currency_rates: Some(currency_rates(bars)),
+    })
+}
+
+/// Runs the Pine twin in the EUR account currency on `bars` with the rate
+/// feed, and returns its result.
+fn pine_currency_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_orders.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-orders",
+        "kind": "strategy",
+        "instrument": quoted_instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+        "strategy_properties": {"currency": "EUR"},
+        "currency_rates": {
+            "from": "USD",
+            "to": "EUR",
+            "closes": currency_rates(bars),
+        },
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that a run in a different account currency converts alike on
+/// both engines: the same strategy declaring a EUR account currency and
+/// the same rate feed, and that the conversion really happens, so the
+/// feed is consumed.
+#[test]
+fn currency_runs_convert_alike_on_both_engines() {
+    let (bars, _) = python_case();
+    let settings = currency_settings(&bars);
+    let sdk = host_outcome_with(
+        &bars,
+        &[],
+        guest_record(&bars, &[], Some(settings.clone())),
+        settings,
+    );
+    let pine = pine_currency_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    assert_eq!(
+        sdk["strategy"]["fills"], pine_strategy["fills"],
+        "currency fills differ from Pine's"
+    );
+    assert_eq!(
+        without_properties(&sdk["strategy"]["report"]),
+        without_properties(&pine_strategy["report"]),
+        "currency Strategy Report differs from Pine's"
+    );
+    for field in [
+        "fills",
+        "trades",
+        "orders",
+        "position_size",
+        "equity_curve",
+        "metrics",
+    ] {
+        assert_eq!(
+            sdk["summary"][field], pine[field],
+            "{field} differs from Pine's"
+        );
+    }
+    let plain = host_outcome(&bars, rust_record(&bars));
+    assert_ne!(
+        sdk["summary"]["metrics"]["net_profit"], plain["summary"]["metrics"]["net_profit"],
+        "the account currency should convert the net profit"
+    );
+}
+
 /// Returns the compiled validator of the Terminal's Strategy Report
 /// contract, `StrategyReportOutput` in
 /// `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`.

@@ -594,6 +594,12 @@ class ScriptRun(pydantic.BaseModel):
             other ``strategy()`` arguments), over a Pine strategy's
             declaration or a Python strategy's ``PROPERTIES``; ignored for
             other scripts.
+        currency_rates: The account currency's rate feed — ``(time each
+            takes effect, rate)`` pairs, the previous daily closes of the
+            pair in units of the account currency per unit of the symbol's
+            quote currency, as TradingView takes them. A strategy whose
+            ``currency`` differs from the symbol's quote converts at it;
+            such a run without a feed reaching the window is refused.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -616,6 +622,18 @@ class ScriptRun(pydantic.BaseModel):
         float, pydantic.Field(ge=0, le=1000, allow_inf_nan=False)
     ] = 0.0
     strategy_properties: JsonInputs | None = _sparse()
+    currency_rates: (
+        Annotated[
+            list[
+                tuple[
+                    Annotated[int, pydantic.Field(ge=0)],
+                    Annotated[float, pydantic.Field(gt=0, allow_inf_nan=False)],
+                ]
+            ],
+            pydantic.Field(min_length=1),
+        ]
+        | None
+    ) = None
 
 
 class ScriptBatchItem(pydantic.BaseModel):

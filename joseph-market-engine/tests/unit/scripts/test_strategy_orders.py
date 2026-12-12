@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from collections.abc import Mapping
+from collections.abc import Sequence
 from typing import Any
 from typing import ClassVar
 from typing import TypeAlias
@@ -95,6 +96,7 @@ def _run(
     properties: Mapping[str, Any] | None = None,
     overrides: Mapping[str, Any] | None = None,
     mintick: float = 0.01,
+    rates: Sequence[tuple[int, float]] | None = None,
 ) -> dict[str, Any]:
     """Runs a strategy body in the worker and verifies it as the host does.
 
@@ -104,15 +106,19 @@ def _run(
         properties: Declared ``PROPERTIES``.
         overrides: The run's ``strategy_properties``.
         mintick: Instrument tick size.
+        rates: Account currency rate feed: ``(time_ms, rate)`` pairs of the
+            pair's previous daily closes, as the host's ``currency_rates``.
 
     Returns:
         The host's outcome: ``strategy`` and ``summary``.
     """
-    settings = {
+    settings: dict[str, Any] = {
         "strategy_properties": dict(overrides) if overrides else None,
         "mintick": mintick,
         "min_qty": 0.0,
     }
+    if rates is not None:
+        settings["currency_rates"] = [list(pair) for pair in rates]
     bundle = {
         "kind": "strategy",
         "bars": bars,
@@ -168,6 +174,18 @@ def _on(index: int, action: Script) -> Script:
             action(ctx)
 
     return body
+
+
+def _enter_then_close(ctx: Any) -> None:
+    """Enters long on the first bar and closes on the second.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        ctx.strategy.entry("L", "long", 2)
+    elif ctx.bar_index == 1:
+        ctx.strategy.close("L")
 
 
 def _limit_stop_entries(ctx: Any) -> None:
@@ -435,6 +453,35 @@ def test_run_properties_override_the_declared_ones() -> None:
     assert _fills(outcome) == [(1, 100.0, 7.0)]
     props = outcome["strategy"]["report"]["properties"]["props"]
     assert props["qty_value"] == 7
+
+
+def test_currency_rates_convert_the_runs_account() -> None:
+    """A converted run converts its account numbers; fills stay price-based."""
+    bars = _bars(FLAT, (100, 101, 99, 100), (110, 111, 109, 110))
+    rates = [(START, 1.1), (START + 2 * HOUR, 1.2)]
+    converted = _run(
+        _enter_then_close, bars, overrides={"currency": "EUR"}, rates=rates
+    )
+    plain = _run(_enter_then_close, bars)
+    # The entry fills on bar 1 and the close on bar 2, both at the open:
+    # the fills are prices, the same in every currency.
+    assert (
+        _fills(converted)
+        == _fills(plain)
+        == [(1, 100.0, 2.0), (2, 110.0, -2.0)]
+    )
+    # The close realizes on bar 2 at the 1.2 rate: (110 - 100) * 2 * 1.2.
+    assert converted["summary"]["trades"][0]["pnl"] == pytest.approx(24.0)
+    assert plain["summary"]["trades"][0]["pnl"] == pytest.approx(20.0)
+    props = converted["strategy"]["report"]["properties"]["props"]
+    assert props["currency"] == "EUR"
+
+
+def test_a_converted_run_without_rates_stays_in_the_symbol_currency() -> None:
+    """Without a feed the worker falls back to a rate of one."""
+    bars = _bars(FLAT, (100, 101, 99, 100), (110, 111, 109, 110))
+    outcome = _run(_enter_then_close, bars, overrides={"currency": "EUR"})
+    assert outcome["summary"]["trades"][0]["pnl"] == pytest.approx(20.0)
 
 
 def test_malformed_orders_are_refused() -> None:

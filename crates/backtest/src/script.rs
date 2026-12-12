@@ -112,6 +112,14 @@ pub struct RunSettings {
     pub mintick: f64,
     /// The symbol's smallest tradable quantity; 0 for fractional.
     pub min_qty: f64,
+    /// The account currency's rate feed: `(time each takes effect, rate)`
+    /// pairs — the previous daily closes of the pair, in units of the
+    /// account currency per unit of the symbol's currency, as TradingView
+    /// takes them. `None` when the strategy runs in the symbol's own
+    /// currency (rate 1); the host resolves it when the run declares a
+    /// different `currency`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency_rates: Option<Vec<(i64, f64)>>,
 }
 
 /// Returns the decimal-text or number field `name` of `body`, when finite.
@@ -157,6 +165,11 @@ pub struct RunRequest {
     pub commission_bps: Option<f64>,
     /// The run's `slippage_bps`.
     pub slippage_bps: Option<f64>,
+    /// The account currency's rate feed, as [`RunSettings::currency_rates`];
+    /// the host resolves it from the pair's previous daily closes when the
+    /// run declares a `currency` other than the symbol's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency_rates: Option<Vec<(i64, f64)>>,
 }
 
 impl RunSettings {
@@ -182,6 +195,7 @@ impl RunSettings {
                 .filter(|tick| *tick > 0.0)
                 .unwrap_or(0.01),
             min_qty,
+            currency_rates: request.currency_rates.clone(),
         }
     }
 }
@@ -305,6 +319,37 @@ pub fn bar_inputs_with(bars: &[Bar], timeframe: &str, intrabars: &[Vec<Bar>]) ->
         .map(|(index, (bar, new_session))| BarInput {
             intrabar: intrabars.get(index).cloned().unwrap_or_default(),
             new_session,
+            ..BarInput::from(*bar)
+        })
+        .collect()
+}
+
+/// Returns the account currency's rate in effect at `time_ms`: the last
+/// `(time, rate)` of `rates` whose time is at or before `time_ms`, or
+/// `None` when the feed has none — the lookup TradingView's previous
+/// daily close takes, and the one the Pine host's rate feed makes.
+pub fn fx_rate_at(rates: &[(i64, f64)], time_ms: i64) -> Option<f64> {
+    let at = rates.partition_point(|rate| rate.0 <= time_ms);
+    at.checked_sub(1).map(|index| rates[index].1)
+}
+
+/// [`bar_inputs_with`] with the account currency's `rates`: every bar's
+/// `fx_rate` is the rate in effect at its open, or 1 when the feed has no
+/// rate yet (the run's own currency, or bars before the first close).
+pub fn bar_inputs_with_rates(
+    bars: &[Bar],
+    timeframe: &str,
+    intrabars: &[Vec<Bar>],
+    rates: &[(i64, f64)],
+) -> Vec<BarInput> {
+    let times: Vec<i64> = bars.iter().map(|bar| bar.time_ms).collect();
+    bars.iter()
+        .zip(new_sessions(&times, timeframe))
+        .enumerate()
+        .map(|(index, (bar, new_session))| BarInput {
+            intrabar: intrabars.get(index).cloned().unwrap_or_default(),
+            new_session,
+            fx_rate: fx_rate_at(rates, bar.time_ms).unwrap_or(1.0),
             ..BarInput::from(*bar)
         })
         .collect()
@@ -642,10 +687,29 @@ pub fn verify_with_intrabars(
     context: &ReportContext,
     intrabars: &[Vec<Bar>],
 ) -> Result<Verified, ScriptError> {
+    verify_with_rates(props, bars, timeframe, record, context, intrabars, &[])
+}
+
+/// [`verify_with_intrabars`] with the account currency's `rates`: the
+/// replay feeds every bar the rate in effect at its open — the same feed
+/// the script's session got — so the converted report reconciles too.
+///
+/// # Errors
+///
+/// As [`verify`].
+pub fn verify_with_rates(
+    props: Props,
+    bars: &[Bar],
+    timeframe: &str,
+    record: &Backtest,
+    context: &ReportContext,
+    intrabars: &[Vec<Bar>],
+    rates: &[(i64, f64)],
+) -> Result<Verified, ScriptError> {
     check_record(record, bars.len(), props.calc_on_order_fills)?;
     let run = replay(
         props,
-        &bar_inputs_with(bars, timeframe, intrabars),
+        &bar_inputs_with_rates(bars, timeframe, intrabars, rates),
         &record.tape,
     );
     if !same_fills(&record.fills, &run.broker.fills) {
@@ -708,13 +772,15 @@ pub struct HostOutcome {
 pub fn verify_run(run: &HostRun) -> Result<Verified, ScriptError> {
     let first_open = run.bars.first().map_or(f64::NAN, |bar| bar.open);
     let props = script_props(&run.record.declared, &run.settings, first_open)?;
-    verify_with_intrabars(
+    let rates = run.settings.currency_rates.clone().unwrap_or_default();
+    verify_with_rates(
         props,
         &run.bars,
         &run.timeframe,
         &run.record,
         &run.context,
         &run.intrabars,
+        &rates,
     )
 }
 
@@ -809,7 +875,7 @@ impl ScriptSession {
 mod tests {
     use super::*;
     use crate::run::run;
-    use crate::strategy::ExitArgs;
+    use crate::strategy::{CloseArgs, ExitArgs};
 
     /// Returns oscillating bars.
     fn bars() -> Vec<Bar> {
@@ -972,6 +1038,19 @@ mod tests {
         }
     }
 
+    /// Goes long the default quantity on the first bar and closes it on
+    /// the second-to-last one (a market order fills on the next bar's
+    /// open), so the run realizes a profit to convert.
+    fn entry_script(index: usize, _stage: Stage, _broker: &Broker) -> Vec<Command> {
+        if index == 0 {
+            vec![Command::Entry(EntryArgs::new("A", Direction::Long))]
+        } else if index == 28 {
+            vec![Command::Close(CloseArgs::new("A"))]
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Goes long on the first bar, then reverses to short once the position
     /// is long; the reversal is one command but fills an exit and an entry.
     fn reversal_script(index: usize, _stage: Stage, broker: &Broker) -> Vec<Command> {
@@ -1043,6 +1122,54 @@ mod tests {
             fills_match_both_ways(Props::default(), &bar_inputs(&bars, "1m"), buy_limit_script);
         assert_eq!(broker.fills.len(), 1);
         assert_eq!(broker.fills[0].price, 95.0);
+    }
+
+    /// Checks the rate lookup takes the previous close, like TradingView
+    /// and the Pine host's rate feed do.
+    #[test]
+    fn fx_rate_lookup_takes_the_previous_close() {
+        let rates = [(0, 1.10), (86_400_000, 1.20)];
+        assert_eq!(fx_rate_at(&rates, -1), None, "before the first close");
+        assert_eq!(fx_rate_at(&rates, 0), Some(1.10));
+        assert_eq!(fx_rate_at(&rates, 86_399_999), Some(1.10));
+        assert_eq!(
+            fx_rate_at(&rates, 86_400_000),
+            Some(1.20),
+            "the close in effect at the bar's open"
+        );
+        assert_eq!(fx_rate_at(&[], 5), None, "an empty feed has no rate");
+    }
+
+    /// Checks the rates reach the broker and the host's replay converts
+    /// the report along, while bars before the first close keep rate 1.
+    #[test]
+    fn rates_reach_the_broker_and_the_replay_converts() {
+        let bars = bars();
+        let rates = [(0, 1.10), (43_200_000, 1.20)];
+        let inputs = bar_inputs_with_rates(&bars, "1h", &[], &rates);
+        assert_eq!(inputs[0].fx_rate, 1.10);
+        assert_eq!(inputs[11].fx_rate, 1.10);
+        assert_eq!(inputs[12].fx_rate, 1.20, "the rate at bar 12's open");
+        let (driven, record) = guest_run(Props::default(), &inputs, entry_script);
+        assert_eq!(driven.fx_rate(), 1.20, "the session ran at the last rate");
+        let context = ReportContext::default();
+        let converted = verify_with_rates(
+            Props::default(),
+            &bars,
+            "1h",
+            &record,
+            &context,
+            &[],
+            &rates,
+        )
+        .expect("the replay with the same rates verifies");
+        let plain = verify(Props::default(), &bars, "1h", &record, &context)
+            .expect("the replay at rate 1 verifies the same fills");
+        assert_eq!(converted.run.broker.fills, plain.run.broker.fills);
+        assert_ne!(
+            converted.report.report.all.net_profit, plain.report.report.all.net_profit,
+            "the converted report differs from the unconverted one"
+        );
     }
 
     /// Checks an SDK-style session fills a reversal like the broker loop:
@@ -1155,6 +1282,7 @@ mod tests {
             strategy_properties: Some(serde_json::from_str(r#"{"pyramiding": 1}"#).unwrap()),
             mintick: 0.01,
             min_qty: 0.0,
+            currency_rates: None,
         };
         let props = script_props(&declared, &legacy, 100.0).unwrap();
         assert_eq!(props.initial_capital, 20_000.0);

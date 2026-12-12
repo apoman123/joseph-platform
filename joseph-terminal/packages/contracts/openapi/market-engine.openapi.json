@@ -3691,6 +3691,33 @@
             "title": "Commission Bps",
             "type": "number"
           },
+          "currency_rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    {
+                      "exclusiveMinimum": 0.0,
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency Rates"
+          },
           "from_ms": {
             "anyOf": [
               {
@@ -4403,7 +4430,7 @@
       },
       "ScriptRun": {
         "additionalProperties": false,
-        "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.",
+        "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.\n    currency_rates: The account currency's rate feed \u2014 ``(time each\n        takes effect, rate)`` pairs, the previous daily closes of the\n        pair in units of the account currency per unit of the symbol's\n        quote currency, as TradingView takes them. A strategy whose\n        ``currency`` differs from the symbol's quote converts at it;\n        such a run without a feed reaching the window is refused.",
         "properties": {
           "commission_bps": {
             "default": 0.0,
@@ -4411,6 +4438,33 @@
             "minimum": 0.0,
             "title": "Commission Bps",
             "type": "number"
+          },
+          "currency_rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    {
+                      "exclusiveMinimum": 0.0,
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency Rates"
           },
           "from_ms": {
             "anyOf": [

@@ -1197,6 +1197,8 @@ export type ScriptId11 = string;
 export type Version11 = number | null;
 export type Results = ScriptBatchEntry[];
 export type CommissionBps = number;
+export type CurrencyRates =
+  [[unknown, unknown], ...[unknown, unknown][]] | null;
 export type FromMs1 = number | null;
 export type IncludeOpen = boolean;
 export type InitialEquity = number;
@@ -1424,6 +1426,8 @@ export type Strategy4 = {
   [k: string]: JsonValue | undefined;
 } | null;
 export type CommissionBps1 = number;
+export type CurrencyRates1 =
+  [[unknown, unknown], ...[unknown, unknown][]] | null;
 export type FromMs2 = number | null;
 export type IncludeOpen1 = boolean;
 export type InitialEquity1 = number;
@@ -4920,6 +4924,7 @@ export interface ScriptBatchResult {
  */
 export interface ScriptBatchRun {
   commission_bps?: CommissionBps;
+  currency_rates?: CurrencyRates;
   from_ms?: FromMs1;
   include_open?: IncludeOpen;
   initial_equity?: InitialEquity;
@@ -5107,12 +5112,19 @@ export interface SeriesRequest {
  *         other ``strategy()`` arguments), over a Pine strategy's
  *         declaration or a Python strategy's ``PROPERTIES``; ignored for
  *         other scripts.
+ *     currency_rates: The account currency's rate feed — ``(time each
+ *         takes effect, rate)`` pairs, the previous daily closes of the
+ *         pair in units of the account currency per unit of the symbol's
+ *         quote currency, as TradingView takes them. A strategy whose
+ *         ``currency`` differs from the symbol's quote converts at it;
+ *         such a run without a feed reaching the window is refused.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptRun".
  */
 export interface ScriptRun {
   commission_bps?: CommissionBps1;
+  currency_rates?: CurrencyRates1;
   from_ms?: FromMs2;
   include_open?: IncludeOpen1;
   initial_equity?: InitialEquity1;

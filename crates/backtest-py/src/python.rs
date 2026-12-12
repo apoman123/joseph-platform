@@ -49,9 +49,11 @@ impl Session {
     /// Starts bar `index` and fills what was ordered before it. The
     /// `intrabar` JSON array holds the bar magnifier's lower-timeframe
     /// bars of the bar; the session walks them when the strategy declared
-    /// `use_bar_magnifier`.
+    /// `use_bar_magnifier`. The `fx_rate` converts at the account
+    /// currency's rate in effect at the bar's open (1 for the run's own
+    /// currency); see `joseph_backtest.fx_rate_at`.
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (index, time_ms, open, high, low, close, volume, new_session, intrabar = "[]"))]
+    #[pyo3(signature = (index, time_ms, open, high, low, close, volume, new_session, intrabar = "[]", fx_rate = 1.0))]
     fn begin_bar(
         &mut self,
         index: usize,
@@ -63,12 +65,13 @@ impl Session {
         volume: f64,
         new_session: bool,
         intrabar: &str,
+        fx_rate: f64,
     ) -> PyResult<()> {
         let bar = Bar::new(time_ms, open, high, low, close, volume);
         let intrabar: Vec<Bar> =
             serde_json::from_str(intrabar).map_err(|error| invalid(error.to_string()))?;
         self.run_mut()?
-            .begin_bar_with_intrabar(index, bar, new_session, intrabar);
+            .begin_bar_with_intrabar(index, bar, new_session, intrabar, fx_rate);
         Ok(())
     }
 
@@ -214,6 +217,21 @@ fn magnifier(chart_seconds: u64) -> Option<(u64, String)> {
     joseph_backtest::magnifier_tf(chart_seconds).map(|(count, unit)| (count, unit.to_owned()))
 }
 
+/// Returns the account currency's rate in effect at `time_ms`: the last
+/// `(time, rate)` of the `rates` JSON feed whose time is at or before
+/// `time_ms`, or `None` when the feed has no rate yet. The lookup
+/// TradingView's previous daily close takes.
+///
+/// # Errors
+///
+/// Returns a `ValueError` when `rates` is not a JSON array of pairs.
+#[pyfunction(name = "fx_rate_at")]
+fn fx_rate(rates: &str, time_ms: i64) -> PyResult<Option<f64>> {
+    let rates: Vec<(i64, f64)> =
+        serde_json::from_str(rates).map_err(|error| invalid(error.to_string()))?;
+    Ok(joseph_backtest::fx_rate_at(&rates, time_ms))
+}
+
 /// The `joseph_backtest` module.
 #[pymodule]
 #[pyo3(name = "joseph_backtest")]
@@ -226,5 +244,6 @@ fn joseph_backtest_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(check_command, module)?)?;
     module.add_function(wrap_pyfunction!(sessions, module)?)?;
     module.add_function(wrap_pyfunction!(magnifier, module)?)?;
+    module.add_function(wrap_pyfunction!(fx_rate, module)?)?;
     Ok(())
 }

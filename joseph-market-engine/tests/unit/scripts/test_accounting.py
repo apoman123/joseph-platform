@@ -259,6 +259,60 @@ def test_run_settings_take_the_instruments_terms() -> None:
     assert settings["min_qty"] == 0.001
     assert settings["commission_bps"] == 5
     assert settings["strategy_properties"] == {"pyramiding": 2}
+    assert "currency_rates" not in settings
+
+
+def test_run_settings_carry_the_currency_feed() -> None:
+    """The run's rate feed reaches the strategy settings verbatim."""
+    request = models.ScriptRun(
+        instrument_id="mock:perp:BTCUSD",
+        tf=timeframes.Timeframe.H1,
+        currency_rates=[(0, 1.1), (HOUR, 1.2)],
+    )
+    settings = accounting.run_settings(
+        {"tick_size": "0.5", "lot_size": "0.001"}, request
+    )
+    assert settings["currency_rates"] == [[0, 1.1], [HOUR, 1.2]]
+
+
+def test_currency_rates_convert_the_runs_account() -> None:
+    """A converted run replays along the feed; the fills stay price-based."""
+    rates = [[0, 1.1], [4 * HOUR, 1.2]]
+    settings = {
+        **SETTINGS,
+        "strategy_properties": {"currency": "EUR"},
+        "currency_rates": rates,
+    }
+    record = worker.run_class(
+        Cross,
+        {
+            "kind": "strategy",
+            "bars": BARS,
+            "timeframe": "1h",
+            "inputs": {},
+            "strategy_settings": settings,
+        },
+    )["backtest"]
+    outcome = accounting.verify(
+        record,
+        settings=settings,
+        bars=BARS,
+        timeframe="1h",
+        symbol="mock:perp:BTCUSD",
+        inputs={"length": 5, "source": "close"},
+    )
+    trades = outcome["summary"]["trades"]
+    # The close fills on bar 5 at the 1.2 rate: (105 - 102) * 2 * 1.2.
+    assert trades[0]["pnl"] == pytest.approx(7.2)
+    plain = _verify(_record())
+    assert plain["summary"]["trades"][0]["pnl"] == pytest.approx(6.0)
+    converted_fills = [
+        (fill["side"], fill["price"]) for fill in outcome["summary"]["fills"]
+    ]
+    plain_fills = [
+        (fill["side"], fill["price"]) for fill in plain["summary"]["fills"]
+    ]
+    assert converted_fills == plain_fills
 
 
 def test_input_text_is_compact_json() -> None:

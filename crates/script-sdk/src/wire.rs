@@ -166,6 +166,7 @@ impl GuestInput {
             slippage_bps: Some(self.simulation.slippage_bps),
             mintick: 0.01,
             min_qty: 0.0,
+            currency_rates: None,
         })
     }
 }

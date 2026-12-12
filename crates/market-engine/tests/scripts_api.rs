@@ -372,6 +372,68 @@ async fn scripts_api_matches_the_python_contracts() {
     );
     assert!(mixed["results"][1]["error"].is_null(), "{mixed}");
 
+    // A strategy declaring another account currency needs the pair's rate
+    // feed reaching the window; without one, the run is refused.
+    let (status, refused) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema-trend-long/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 500,
+                "inputs": {"require_flow": false},
+                "strategy_properties": {"currency": "EUR"}
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(
+        (status, refused["code"].as_str()),
+        (422, Some("MISSING_DATA")),
+        "{refused}"
+    );
+    let message = refused["message"].as_str().unwrap_or_default();
+    assert!(message.contains("no USD to EUR rates"), "{message}");
+    // With the feed, the same strategy runs and converts: the fills stay
+    // price-based while the account-currency numbers change. The position
+    // stays small (10% of equity) so the converted margin never refuses
+    // the entry that the plain run fills.
+    let inputs = json!({"require_flow": false, "position_pct": 10});
+    let (status, converted) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema-trend-long/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 500,
+                "inputs": inputs,
+                "strategy_properties": {"currency": "EUR"},
+                "currency_rates": [
+                    [NOW_MS - 300_000_000, 1.1],
+                    [NOW_MS - 100_000_000, 1.2]
+                ]
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{converted}");
+    contracts.assert_valid("python-scripts", "ScriptResult", &converted);
+    let (status, plain) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema-trend-long/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 500,
+                "inputs": inputs
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{plain}");
+    assert_eq!(converted["fills"], plain["fills"], "fills are price-based");
+    assert_ne!(
+        converted["metrics"]["net_profit"], plain["metrics"]["net_profit"],
+        "the account currency should convert the net profit"
+    );
+
     // Activations: refusals, lifecycle and one evaluation pass.
     let activate = |mode: &str, instrument: &str| {
         json!({"script_id": "builtin:ema-trend-long", "instrument_ids": [instrument],

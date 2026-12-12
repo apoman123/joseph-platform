@@ -120,6 +120,20 @@ pub struct Series {
     pub bars: Vec<Value>,
 }
 
+/// The account currency's rate feed: the previous daily closes of the
+/// pair, in units of `to` per unit of `from`, as TradingView takes them.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CurrencyRates {
+    /// The symbol's currency (ISO 4217, e.g. `"USDT"`).
+    pub from: String,
+    /// The strategy's account currency (ISO 4217, e.g. `"USD"`).
+    pub to: String,
+    /// `(time each takes effect, rate)` pairs, oldest first; a rate is in
+    /// effect from its time until the next one.
+    #[serde(default)]
+    pub closes: Vec<(i64, f64)>,
+}
+
 /// What [`run`] reads: the run bundle.
 #[derive(Clone, Debug, Deserialize)]
 pub struct RunRequest {
@@ -160,6 +174,12 @@ pub struct RunRequest {
     /// `use_bar_magnifier`, … Ignored for indicators.
     #[serde(default)]
     pub strategy_properties: Option<Map<String, Value>>,
+    /// The account currency's rate feed: the strategies whose `currency`
+    /// differs from the symbol's convert their profits through it, and
+    /// `request.currency_rate` reads it. Absent when the run has no
+    /// conversion to make.
+    #[serde(default)]
+    pub currency_rates: Option<CurrencyRates>,
     /// Live alert jobs: keep alert events of the forming bar (Python
     /// `provisional_alerts`); otherwise only confirmed bars alert.
     #[serde(default)]
@@ -465,6 +485,9 @@ pub fn run(request: &RunRequest) -> Value {
     }
     for (symbol, body) in &request.symbols {
         host.set_symbol(symbol.clone(), body.clone());
+    }
+    if let Some(rates) = &request.currency_rates {
+        host.set_currency_rates(rates.from.clone(), rates.to.clone(), rates.closes.clone());
     }
     let mut env = env_for(Some(&request.instrument), host);
     if request.provisional_alerts {

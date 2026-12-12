@@ -86,7 +86,8 @@ def run_settings(
 
     The instrument gives the tick size and minimum quantity a Pine strategy
     on it gets; the request gives its ``strategy_properties`` and the
-    original ``initial_equity``, ``commission_bps`` and ``slippage_bps``.
+    original ``initial_equity``, ``commission_bps``, ``slippage_bps`` and
+    ``currency_rates``.
 
     Args:
         instrument: Contract instrument of the run.
@@ -101,6 +102,7 @@ def run_settings(
         "initial_equity": request.initial_equity,
         "commission_bps": request.commission_bps,
         "slippage_bps": request.slippage_bps,
+        "currency_rates": request.currency_rates,
     }
     return dict(json.loads(_engine().run_settings(json.dumps(document))))
 

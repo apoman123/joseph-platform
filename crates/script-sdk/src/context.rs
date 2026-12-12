@@ -14,7 +14,7 @@ use crate::wire::{
 use crate::{Role, ScriptError};
 use joseph_backtest::{
     BarInput, Broker, CloseAllArgs, CloseArgs, Command, Direction, EntryArgs, ExitArgs, OrderKind,
-    RiskRule, RunSettings, ScriptSession, check_command, new_sessions, script_props,
+    RiskRule, RunSettings, ScriptSession, check_command, fx_rate_at, new_sessions, script_props,
     target_commands,
 };
 use joseph_indicators::PriceSource;
@@ -579,6 +579,16 @@ impl StrategyContext {
         let input = BarInput {
             intrabar,
             new_session: self.sessions.get(index).copied().unwrap_or(false),
+            // The account currency's rate in effect at the bar's open,
+            // from the run's rate feed; 1 when the run has none (the
+            // strategy runs in the symbol's own currency).
+            fx_rate: self
+                .context
+                .settings
+                .currency_rates
+                .as_deref()
+                .and_then(|rates| fx_rate_at(rates, bar.time_ms))
+                .unwrap_or(1.0),
             ..BarInput::from(joseph_backtest::Bar::new(
                 bar.time_ms,
                 bar.open,
