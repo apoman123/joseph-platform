@@ -572,8 +572,9 @@ export function PythonEditor({
   const canRun = pine ? !runtime.config.demo : runtimeEnabled;
   /**
    * Returns the run request of a version on the active chart: the
-   * simulation settings of a Python strategy, none for Pine (a Pine
-   * strategy's properties are its own).
+   * simulation settings only for a Python strategy. Pine strategies use
+   * their own properties and every other kind sends none, so a non-strategy
+   * run never carries backtest settings.
    * @param version Saved version.
    * @return The request body.
    */
@@ -582,7 +583,7 @@ export function PythonEditor({
     instrument_id: chart.instrument_id,
     tf: chart.timeframe,
     limit: 2000,
-    ...(pine
+    ...(pine || kind !== 'strategy'
       ? {}
       : {
           initial_equity: equity,

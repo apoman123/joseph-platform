@@ -305,6 +305,35 @@ def _check_provisional(
         )
 
 
+def _check_backtest_settings(kind: str, request: models.ScriptRun) -> None:
+    """Refuses backtest settings on runs that are not strategies.
+
+    Only strategy scripts can backtest. An indicator, filter or alert run
+    that carries simulation settings is a rejected request; settings left
+    at their defaults pass so existing callers are unaffected.
+
+    Args:
+        kind: Script role.
+        request: Run settings.
+
+    Raises:
+        errors.ValidationFailedError: When a non-strategy run carries
+            backtest settings.
+    """
+    if kind == "strategy":
+        return
+    default_equity = models.ScriptRun.model_fields["initial_equity"].default
+    if (
+        request.initial_equity != default_equity
+        or request.commission_bps != 0.0
+        or request.slippage_bps != 0.0
+        or request.strategy_properties is not None
+    ):
+        raise errors.ValidationFailedError(
+            "only strategy scripts accept backtest settings"
+        )
+
+
 def require_write(principal: identity.Principal) -> None:
     """Applies the same authoring permission policy.
 
@@ -1820,6 +1849,7 @@ class ScriptService:
                 "runner image; see README"
             )
         _check_provisional(script.kind, request, provisional_alerts)
+        _check_backtest_settings(script.kind, request)
         batch = source or await self.fetch(request)
         prepared = (
             self._source_bars(batch, request)

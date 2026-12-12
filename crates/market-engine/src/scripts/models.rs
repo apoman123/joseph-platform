@@ -210,6 +210,16 @@ impl ScriptRun {
         }
         parse_tf(&self.tf, "body.tf")
     }
+
+    /// True when the run carries backtest settings: non-default equity,
+    /// commission, slippage, or strategy properties. Only strategies may
+    /// set these; other kinds are refused at the run entry.
+    pub fn requests_backtest_settings(&self) -> bool {
+        self.initial_equity != default_equity()
+            || self.commission_bps != 0.0
+            || self.slippage_bps != 0.0
+            || self.strategy_properties.is_some()
+    }
 }
 
 /// One study of a batched run (Python `ScriptBatchItem`).

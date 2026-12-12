@@ -310,6 +310,70 @@ def test_provisional_batches_fail_only_their_strategies(
     )
 
 
+def test_backtest_settings_refuse_non_strategies(
+    client: testclient.TestClient,
+) -> None:
+    """Only strategies accept backtest settings; batches refuse per study.
+
+    An indicator run that carries simulation settings is rejected, while
+    settings left at their defaults still run. A batch refuses each
+    non-strategy study instead of the whole batch.
+
+    Args:
+        client: Application client.
+    """
+    refused = client.post(
+        "/v1/scripts/builtin:ema/run",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 100,
+            "initial_equity": 50000,
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["message"] == (
+        "only strategy scripts accept backtest settings"
+    )
+    default = client.post(
+        "/v1/scripts/builtin:ema/run",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 100,
+            "initial_equity": 10000,
+        },
+    )
+    assert default.status_code == 200, default.text
+    response = client.post(
+        "/v1/scripts/run-batch",
+        headers=HEADERS,
+        json={
+            "instrument_id": "mock:perp:BTCUSD",
+            "tf": "1m",
+            "limit": 100,
+            "initial_equity": 50000,
+            "runs": [
+                {"script_id": "builtin:ema"},
+                {
+                    "script_id": "builtin:ema-trend-long",
+                    "inputs": {"require_flow": False},
+                },
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    indicator, strategy = response.json()["results"]
+    assert indicator["error"] == (
+        "only strategy scripts accept backtest settings"
+    )
+    assert strategy["error"] != (
+        "only strategy scripts accept backtest settings"
+    )
+
+
 def test_runs_read_the_run_limit_not_the_history_budget() -> None:
     """The smallest JOSEPH_MAX_ANCHORED_BARS still serves 5,000-bar runs.
 

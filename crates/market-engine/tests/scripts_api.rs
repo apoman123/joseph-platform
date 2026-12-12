@@ -293,6 +293,85 @@ async fn scripts_api_matches_the_python_contracts() {
         (422, Some("VALIDATION_FAILED"))
     );
 
+    // Backtest settings are refused by anything but a strategy script.
+    let (status, refused) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "initial_equity": 50_000
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(
+        (status, refused["message"].as_str()),
+        (422, Some("only strategy scripts accept backtest settings")),
+        "{refused}"
+    );
+    let (status, refused) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m",
+                "strategy_properties": {"initial_capital": 5_000}
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(
+        (status, refused["message"].as_str()),
+        (422, Some("only strategy scripts accept backtest settings")),
+        "{refused}"
+    );
+    // Settings left at their defaults still run a non-strategy.
+    let (status, run) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "initial_equity": 10_000
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{run}");
+    // A strategy still accepts non-default backtest settings.
+    let (status, run) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema-trend-long/run",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 500,
+                "inputs": {"require_flow": false}, "initial_equity": 50_000
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{run}");
+    // A batch refuses backtest settings per study, not the whole batch.
+    let (status, mixed) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/run-batch",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 500,
+                "initial_equity": 50_000,
+                "runs": [{"script_id": "builtin:ema"},
+                         {"script_id": "builtin:ema-trend-long",
+                          "inputs": {"require_flow": false}}],
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{mixed}");
+    assert_eq!(
+        mixed["results"][0]["error"],
+        "only strategy scripts accept backtest settings"
+    );
+    assert!(mixed["results"][1]["error"].is_null(), "{mixed}");
+
     // Activations: refusals, lifecycle and one evaluation pass.
     let activate = |mode: &str, instrument: &str| {
         json!({"script_id": "builtin:ema-trend-long", "instrument_ids": [instrument],

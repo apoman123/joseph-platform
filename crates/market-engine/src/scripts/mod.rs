@@ -606,6 +606,11 @@ impl ScriptsHost {
                 "provisional bars are supported only for indicators",
             ));
         }
+        if entry.kind != "strategy" && request.requests_backtest_settings() {
+            return Err(V1Error::validation(
+                "only strategy scripts accept backtest settings",
+            ));
+        }
         let fetched;
         let batch = match source {
             Some(batch) => batch,

@@ -353,6 +353,31 @@ describe('script editor', () => {
     expect(body).not.toHaveProperty('commission_bps');
   });
 
+  it('runs a non-strategy script without backtest settings', async () => {
+    const runtime = connectedRuntime();
+    const client = mockClient(runtime);
+    client.run.mockResolvedValue({
+      plots: [],
+      console: {lines: [], truncated: false},
+    } as unknown as ScriptResult);
+    render(<PythonEditor runtime={runtime} />);
+    // Wait for the editor and the script catalog so the run is not gated by
+    // the (async) Python runner availability.
+    await waitFor(() =>
+      void expect(
+        screen.getByRole('button', {name: 'Preview on closed bars'})
+      ).toBeEnabled()
+    );
+    // The default tab is a Python indicator: no backtest controls exist.
+    expect(screen.queryByLabelText('Initial equity')).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Stub run key'}));
+    await waitFor(() => void expect(client.run).toHaveBeenCalled());
+    const body = client.run.mock.calls[0]?.[1];
+    expect(body).not.toHaveProperty('initial_equity');
+    expect(body).not.toHaveProperty('commission_bps');
+    expect(body).not.toHaveProperty('slippage_bps');
+  });
+
   it('opens saved Pine versions in Pine tabs and loads earlier ones', async () => {
     const runtime = connectedRuntime();
     const client = mockClient(runtime);
