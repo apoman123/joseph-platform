@@ -53,6 +53,8 @@ function report(): BacktestReport {
       return {
         time_ms: i * DAY,
         equity: value,
+        // The fixture curve carries no commissions: gross equals equity.
+        gross_equity: value,
         equity_lo: value,
         equity_hi: value,
         drawdown: peak - value,

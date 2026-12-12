@@ -60,6 +60,8 @@
         "margin_calls",
         "liquidated_volume",
         "largest_liquidated_volume",
+        "avg_margin_per_trade",
+        "avg_profit_per_unit_margin",
         "max_drawdown",
         "max_drawdown_pct",
         "max_drawdown_intrabar",
@@ -73,8 +75,17 @@
         "avg_runup",
         "avg_runup_bars",
         "return_of_max_drawdown",
+        "periods",
+        "drawdown_periods",
+        "longest_drawdown_bars",
+        "current_drawdown",
+        "current_drawdown_pct",
+        "current_drawdown_bars",
         "equity",
         "trades",
+        "streaks",
+        "time_patterns",
+        "signals",
         "properties"
       ],
       "properties": {
@@ -174,6 +185,20 @@
           "type": "number",
           "description": "Largest single margin-call liquidation."
         },
+        "avg_margin_per_trade": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average margin of a closed trade: the mean margin on the bars the trade was in the market at a close (its entry bar up to, but not including, its exit bar). Trades that opened and closed on one bar contribute no sample; null when no trade has one."
+        },
+        "avg_profit_per_unit_margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Net profit per unit of average margin used."
+        },
         "max_drawdown": {
           "type": "number",
           "description": "Max close-to-close equity drawdown."
@@ -241,6 +266,39 @@
           ],
           "description": "Net profit / max close-to-close drawdown."
         },
+        "periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestPeriod"
+          },
+          "description": "The alternating run-up and drawdown segments of the close-to-close equity curve."
+        },
+        "drawdown_periods": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of close-to-close drawdown segments."
+        },
+        "longest_drawdown_bars": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Length in bars of the longest close-to-close drawdown segment."
+        },
+        "current_drawdown": {
+          "type": "number",
+          "description": "The equity's fall from its running peak at the last bar."
+        },
+        "current_drawdown_pct": {
+          "type": "number",
+          "description": "current_drawdown in percent of the running peak."
+        },
+        "current_drawdown_bars": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bars since the running peak (0 at a new high)."
+        },
         "equity": {
           "type": "array",
           "items": {
@@ -254,6 +312,19 @@
             "$ref": "#/$defs/BacktestTradeRow"
           },
           "description": "The List of trades: closed trades, then open ones."
+        },
+        "streaks": {
+          "$ref": "#/$defs/BacktestStreaks"
+        },
+        "time_patterns": {
+          "$ref": "#/$defs/BacktestTimePatterns"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestSignalStats"
+          },
+          "description": "Profit and loss by entry signal, sorted by signal name."
         },
         "properties": {
           "$ref": "#/$defs/BacktestProperties"
@@ -489,6 +560,228 @@
         }
       }
     },
+    "BacktestStreaks": {
+      "title": "BacktestStreaks",
+      "description": "TradingView's Streaks: the longest runs of consecutive winning and losing trades, by count and by total amount.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "longest_win_count",
+        "longest_win_amount",
+        "longest_loss_count",
+        "longest_loss_amount",
+        "current"
+      ],
+      "properties": {
+        "longest_win_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Longest run of consecutive winning trades."
+        },
+        "longest_win_amount": {
+          "type": "number",
+          "description": "Total profit of the longest winning run."
+        },
+        "longest_loss_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Longest run of consecutive losing trades."
+        },
+        "longest_loss_amount": {
+          "type": "number",
+          "description": "Total loss of the longest losing run, positive."
+        },
+        "current": {
+          "type": "integer",
+          "description": "The current run of wins (+) or losses (-), 0 when the last trade broke even or there are no trades."
+        }
+      }
+    },
+    "BacktestTimeBucket": {
+      "title": "BacktestTimeBucket",
+      "description": "One bucket of TradingView's Time patterns: the trades opened in one hour, day of week or month.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "trades",
+        "winners",
+        "win_rate",
+        "net_profit",
+        "avg_bars"
+      ],
+      "properties": {
+        "key": {
+          "type": "integer",
+          "description": "The bucket key: hour 0-23, day of week 0-6 (Sunday first) or month 1-12."
+        },
+        "trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades opened in the bucket."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Winning trades."
+        },
+        "win_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Winners as a percent of the bucket's trades."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "Net profit of the bucket's trades."
+        },
+        "avg_bars": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Average length of the bucket's trades in bars."
+        }
+      }
+    },
+    "BacktestTimePatterns": {
+      "title": "BacktestTimePatterns",
+      "description": "TradingView's Time patterns: the trades bucketed by the hour, day of week and month (UTC) they were opened in.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hour",
+        "weekday",
+        "month"
+      ],
+      "properties": {
+        "hour": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestTimeBucket"
+          },
+          "description": "Buckets by entry hour (UTC), only hours with trades."
+        },
+        "weekday": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestTimeBucket"
+          },
+          "description": "Buckets by entry day of week (UTC, Sunday first)."
+        },
+        "month": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestTimeBucket"
+          },
+          "description": "Buckets by entry month (1-12)."
+        }
+      }
+    },
+    "BacktestSignalStats": {
+      "title": "BacktestSignalStats",
+      "description": "One row of TradingView's per-signal profit and loss: the trades opened with one order comment, or with one order id when the comment is empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signal",
+        "trades",
+        "winners",
+        "win_rate",
+        "net_profit",
+        "gross_profit",
+        "gross_loss"
+      ],
+      "properties": {
+        "signal": {
+          "type": "string",
+          "description": "The signal: the entry comment, or the entry id when the comment is empty."
+        },
+        "trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades with this signal."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Winning trades."
+        },
+        "win_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Winners as a percent of the signal's trades."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "Net profit of the signal's trades."
+        },
+        "gross_profit": {
+          "type": "number",
+          "description": "Gross profit."
+        },
+        "gross_loss": {
+          "type": "number",
+          "description": "Gross loss, positive."
+        }
+      }
+    },
+    "BacktestPeriod": {
+      "title": "BacktestPeriod",
+      "description": "One alternating segment of the close-to-close equity curve: a run-up (trough to peak) or a drawdown (peak to trough), TradingView's run-ups and drawdowns periods.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "up",
+        "start_bar",
+        "end_bar",
+        "start_time_ms",
+        "end_time_ms",
+        "bars",
+        "amount",
+        "amount_pct"
+      ],
+      "properties": {
+        "up": {
+          "type": "boolean",
+          "description": "Whether the segment is a run-up (true) or a drawdown (false)."
+        },
+        "start_bar": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The bar the segment started from, its first extreme."
+        },
+        "end_bar": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The bar the segment ended at, its last extreme."
+        },
+        "start_time_ms": {
+          "type": "integer",
+          "description": "The start bar's time, UTC epoch milliseconds."
+        },
+        "end_time_ms": {
+          "type": "integer",
+          "description": "The end bar's time, UTC epoch milliseconds."
+        },
+        "bars": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The segment's length in bars, end_bar - start_bar."
+        },
+        "amount": {
+          "type": "number",
+          "description": "The segment's equity change: positive for a run-up, negative for a drawdown."
+        },
+        "amount_pct": {
+          "type": "number",
+          "description": "amount in percent of the initial capital."
+        }
+      }
+    },
     "BacktestEquityPoint": {
       "title": "BacktestEquityPoint",
       "description": "One bar of the Strategy Report's equity chart.",
@@ -497,6 +790,7 @@
       "required": [
         "time_ms",
         "equity",
+        "gross_equity",
         "equity_lo",
         "equity_hi",
         "drawdown",
@@ -512,6 +806,10 @@
         "equity": {
           "type": "number",
           "description": "Equity at the close."
+        },
+        "gross_equity": {
+          "type": "number",
+          "description": "Equity with the closed trades' commissions up to this bar added back: the curve a zero-commission run would have followed. Open positions' commissions are not yet in equity, so they are not added back either."
         },
         "equity_lo": {
           "type": "number",

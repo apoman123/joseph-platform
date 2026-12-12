@@ -20,9 +20,14 @@ import type {
   BacktestEquityPoint,
   BacktestFill,
   BacktestOrder,
+  BacktestPeriod,
   BacktestProps,
   BacktestReport,
   BacktestSideStats,
+  BacktestSignalStats,
+  BacktestStreaks,
+  BacktestTimeBucket,
+  BacktestTimePatterns,
   BacktestTradeRow,
   StrategyReportOutput,
 } from '@joseph/contracts';
@@ -537,6 +542,189 @@ function sideStats(
 }
 
 /**
+ * Computes the streaks of consecutive winning and losing trades, as the
+ * engine's `streaks`. An even trade breaks both runs.
+ * @param trades Closed trades in closing order.
+ * @return The longest win and loss runs and the current run.
+ */
+function streaks(trades: readonly Trade[]): BacktestStreaks {
+  let longestWin = {count: 0, amount: 0};
+  let longestLoss = {count: 0, amount: 0};
+  let win = {count: 0, amount: 0};
+  let loss = {count: 0, amount: 0};
+  for (const t of trades) {
+    if (t.pnl > 0) {
+      loss = {count: 0, amount: 0};
+      win = {count: win.count + 1, amount: win.amount + t.pnl};
+      if (win.count > longestWin.count) longestWin = win;
+    } else if (t.pnl < 0) {
+      win = {count: 0, amount: 0};
+      loss = {count: loss.count + 1, amount: loss.amount - t.pnl};
+      if (loss.count > longestLoss.count) longestLoss = loss;
+    } else {
+      win = {count: 0, amount: 0};
+      loss = {count: 0, amount: 0};
+    }
+  }
+  return {
+    longest_win_count: longestWin.count,
+    longest_win_amount: longestWin.amount,
+    longest_loss_count: longestLoss.count,
+    longest_loss_amount: longestLoss.amount,
+    current: win.count >= loss.count ? win.count : -loss.count,
+  };
+}
+
+/**
+ * Buckets trades by the hour, day of week and month (UTC) they were opened
+ * in, as the engine's `time_patterns`.
+ * @param trades Closed trades.
+ * @return The hour, weekday and month buckets, each sorted by key.
+ */
+function timePatterns(trades: readonly Trade[]): BacktestTimePatterns {
+  const bucket = (key: (t: Trade) => number): BacktestTimeBucket[] => {
+    const groups = new Map<number, Trade[]>();
+    for (const t of trades) {
+      const k = key(t);
+      const group = groups.get(k);
+      if (group) {
+        group.push(t);
+      } else {
+        groups.set(k, [t]);
+      }
+    }
+    return [...groups.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([k, ts]) => {
+        const winners = ts.filter(t => t.pnl > 0).length;
+        return {
+          key: k,
+          trades: ts.length,
+          winners,
+          win_rate: ratio(winners * 100, ts.length),
+          net_profit: ts.reduce((sum, t) => sum + t.pnl, 0),
+          avg_bars: mean(ts.map(t => t.exitBar - t.entryBar)),
+        };
+      });
+  };
+  return {
+    hour: bucket(t => new Date(t.entryTime).getUTCHours()),
+    weekday: bucket(t => new Date(t.entryTime).getUTCDay()),
+    month: bucket(t => new Date(t.entryTime).getUTCMonth() + 1),
+  };
+}
+
+/**
+ * Groups trades by entry signal (comment, else id), as the engine's
+ * `signals`.
+ * @param trades Closed trades.
+ * @return One row per signal, sorted by signal name.
+ */
+function signals(trades: readonly Trade[]): BacktestSignalStats[] {
+  const groups = new Map<string, Trade[]>();
+  for (const t of trades) {
+    const signal = t.entrySignal || t.entryId;
+    const group = groups.get(signal);
+    if (group) {
+      group.push(t);
+    } else {
+      groups.set(signal, [t]);
+    }
+  }
+  return [...groups.entries()]
+    .sort((a, b) => {
+      if (a[0] < b[0]) return -1;
+      if (a[0] > b[0]) return 1;
+      return 0;
+    })
+    .map(([signal, ts]) => {
+      const winners = ts.filter(t => t.pnl > 0).length;
+      return {
+        signal,
+        trades: ts.length,
+        winners,
+        win_rate: ratio(winners * 100, ts.length),
+        net_profit: ts.reduce((sum, t) => sum + t.pnl, 0),
+        gross_profit: ts
+          .filter(t => t.pnl > 0)
+          .reduce((sum, t) => sum + t.pnl, 0),
+        gross_loss: -ts
+          .filter(t => t.pnl < 0)
+          .reduce((sum, t) => sum + t.pnl, 0),
+      };
+    });
+}
+
+/**
+ * Returns the alternating run-up and drawdown segments of the close
+ * equity curve, as the engine's `periods`: each segment runs from one
+ * extreme to the next extreme in the other direction. The first bar
+ * anchors the first segment; flat stretches extend the segment they sit
+ * in; a curve without movement has no segments.
+ * @param times Bar starts.
+ * @param equity Close equity.
+ * @param capital Initial capital.
+ * @return Segments, in curve order.
+ */
+function periods(
+  times: readonly number[],
+  equity: readonly number[],
+  capital: number
+): BacktestPeriod[] {
+  const out: BacktestPeriod[] = [];
+  if (equity.length < 2) return out;
+  let dir = 0;
+  let start = 0;
+  let extreme = 0;
+  let value = equity[0] ?? 0;
+  const push = (up: boolean, from: number, to: number) => {
+    const amount = (equity[to] ?? 0) - (equity[from] ?? 0);
+    out.push({
+      up,
+      start_bar: from,
+      end_bar: to,
+      start_time_ms: times[from] ?? 0,
+      end_time_ms: times[to] ?? 0,
+      bars: to - from,
+      amount,
+      amount_pct: percentOf(amount, capital),
+    });
+  };
+  for (let i = 1; i < equity.length; i += 1) {
+    const v = equity[i] ?? 0;
+    let reversed = false;
+    if (dir === 0) {
+      if (v !== value) {
+        dir = v > value ? 1 : -1;
+        extreme = i;
+        value = v;
+      }
+    } else if (dir === 1) {
+      if (v >= value) {
+        extreme = i;
+        value = v;
+      } else {
+        reversed = true;
+      }
+    } else if (v <= value) {
+      extreme = i;
+      value = v;
+    } else {
+      reversed = true;
+    }
+    if (reversed) {
+      push(dir === 1, start, extreme);
+      start = extreme;
+      dir = -dir;
+      extreme = i;
+      value = v;
+    }
+  }
+  if (dir !== 0) push(dir === 1, start, extreme);
+  return out;
+}
+
+/**
  * Returns the drawdowns (`down`) or run-ups of a curve: the largest, the
  * average and the average length in bars, as the engine's `excursions`.
  * @param curve Close equity.
@@ -735,25 +923,50 @@ function buildReport(
   const days = n > 1 ? ((times[n - 1] ?? 0) - (times[0] ?? 0)) / 86_400_000 : 0;
   const down = excursions(equity, true);
   const up = excursions(equity, false);
-  const margins = positions
-    .map(
-      (pos, i) =>
-        (Math.abs(pos) *
-          (bars[i]?.close ?? 0) *
-          (pos > 0 ? props.margin_long : props.margin_short)) /
-        100
-    )
-    .filter(margin => margin > 0);
+  const marginAt = positions.map(
+    (pos, i) =>
+      (Math.abs(pos) *
+        (bars[i]?.close ?? 0) *
+        (pos > 0 ? props.margin_long : props.margin_short)) /
+      100
+  );
+  const margins = marginAt.filter(margin => margin > 0);
   const maxMargin = margins.reduce((max, m) => Math.max(max, m), 0);
+  const avgMarginUsed = mean(margins) ?? 0;
+  // Average margin of a closed trade: the mean margin on the bars it was
+  // in the market at a close (entry bar up to, not including, exit bar).
+  let tradeMarginSum = 0;
+  let tradeMarginCount = 0;
+  for (const t of trades) {
+    const sample = mean(marginAt.slice(t.entryBar, Math.min(t.exitBar, n - 1)));
+    if (sample !== null) {
+      tradeMarginSum += sample;
+      tradeMarginCount += 1;
+    }
+  }
   const accountSize = dd.value + Math.min(maxMargin, capital);
   const largestLoss = all.largest_loss;
+  // A trade's commission enters equity at its exit bar; the gross curve
+  // adds the closed trades' commissions back.
+  const commissionByBar = Array.from({length: n}, () => 0);
+  for (const t of trades) {
+    const index = Math.min(t.exitBar, Math.max(n - 1, 0));
+    commissionByBar[index] = (commissionByBar[index] ?? 0) + t.commission;
+  }
   let running = capital;
+  let peakBar = 0;
+  let commissions = 0;
   const equityPoints: BacktestEquityPoint[] = equity.map((value, i) => {
-    running = Math.max(running, value);
+    if (value > running) {
+      running = value;
+      peakBar = i;
+    }
+    commissions += commissionByBar[i] ?? 0;
     const drawdown = Math.max(0, running - value);
     return {
       time_ms: times[i] ?? 0,
       equity: value,
+      gross_equity: value + commissions,
       equity_lo: broker.equityLo[i] ?? value,
       equity_hi: broker.equityHi[i] ?? value,
       drawdown,
@@ -763,6 +976,15 @@ function buildReport(
       position: positions[i] ?? 0,
     };
   });
+  const periodList = periods(times, equity, capital);
+  const downLengths = periodList.filter(p => !p.up).map(p => p.bars);
+  const lastValue = equity.at(-1);
+  const currentDrawdown =
+    lastValue === undefined ? 0 : Math.max(0, running - lastValue);
+  const currentDrawdownBars =
+    lastValue !== undefined && lastValue < running && n > 0
+      ? n - 1 - peakBar
+      : 0;
   return {
     initial_capital: capital,
     all,
@@ -792,12 +1014,15 @@ function buildReport(
     return_on_account_size: ratio(net * 100, accountSize),
     net_profit_pct_of_largest_loss:
       largestLoss === null ? null : ratio(net * 100, Math.abs(largestLoss)),
-    avg_margin_used: mean(margins) ?? 0,
+    avg_margin_used: avgMarginUsed,
     max_margin_used: maxMargin,
     margin_efficiency: ratio(net * 100, maxMargin),
     margin_calls: 0,
     liquidated_volume: 0,
     largest_liquidated_volume: 0,
+    avg_margin_per_trade:
+      tradeMarginCount > 0 ? tradeMarginSum / tradeMarginCount : null,
+    avg_profit_per_unit_margin: ratio(net, avgMarginUsed),
     max_drawdown: down.best,
     max_drawdown_pct: largestMovePct(capital, equity, true),
     max_drawdown_intrabar: dd.value,
@@ -811,8 +1036,17 @@ function buildReport(
     avg_runup: up.avg,
     avg_runup_bars: up.bars,
     return_of_max_drawdown: ratio(net, down.best),
+    periods: periodList,
+    drawdown_periods: downLengths.length,
+    longest_drawdown_bars: downLengths.length ? Math.max(...downLengths) : null,
+    current_drawdown: currentDrawdown,
+    current_drawdown_pct: percentOf(currentDrawdown, running),
+    current_drawdown_bars: currentDrawdownBars,
     equity: equityPoints,
     trades: tradeRows(broker, lastClose, capital),
+    streaks: streaks(trades),
+    time_patterns: timePatterns(trades),
+    signals: signals(trades),
     properties: {
       symbol: context.symbol,
       timeframe: context.timeframe,

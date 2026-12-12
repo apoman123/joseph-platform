@@ -5946,6 +5946,14 @@ export interface BacktestReport {
    */
   largest_liquidated_volume: number;
   /**
+   * Average margin of a closed trade: the mean margin on the bars the trade was in the market at a close (its entry bar up to, but not including, its exit bar). Trades that opened and closed on one bar contribute no sample; null when no trade has one.
+   */
+  avg_margin_per_trade: number | null;
+  /**
+   * Net profit per unit of average margin used.
+   */
+  avg_profit_per_unit_margin: number | null;
+  /**
    * Max close-to-close equity drawdown.
    */
   max_drawdown: number;
@@ -5998,6 +6006,30 @@ export interface BacktestReport {
    */
   return_of_max_drawdown: number | null;
   /**
+   * The alternating run-up and drawdown segments of the close-to-close equity curve.
+   */
+  periods: BacktestPeriod[];
+  /**
+   * Number of close-to-close drawdown segments.
+   */
+  drawdown_periods: number;
+  /**
+   * Length in bars of the longest close-to-close drawdown segment.
+   */
+  longest_drawdown_bars: number | null;
+  /**
+   * The equity's fall from its running peak at the last bar.
+   */
+  current_drawdown: number;
+  /**
+   * current_drawdown in percent of the running peak.
+   */
+  current_drawdown_pct: number;
+  /**
+   * Bars since the running peak (0 at a new high).
+   */
+  current_drawdown_bars: number;
+  /**
    * The equity chart, one point per bar.
    */
   equity: BacktestEquityPoint[];
@@ -6005,6 +6037,12 @@ export interface BacktestReport {
    * The List of trades: closed trades, then open ones.
    */
   trades: BacktestTradeRow[];
+  streaks: BacktestStreaks;
+  time_patterns: BacktestTimePatterns;
+  /**
+   * Profit and loss by entry signal, sorted by signal name.
+   */
+  signals: BacktestSignalStats[];
   properties: BacktestProperties;
 }
 /**
@@ -6144,6 +6182,46 @@ export interface BacktestSideStats {
   open_trades: number;
 }
 /**
+ * One alternating segment of the close-to-close equity curve: a run-up (trough to peak) or a drawdown (peak to trough), TradingView's run-ups and drawdowns periods.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestPeriod".
+ */
+export interface BacktestPeriod {
+  /**
+   * Whether the segment is a run-up (true) or a drawdown (false).
+   */
+  up: boolean;
+  /**
+   * The bar the segment started from, its first extreme.
+   */
+  start_bar: number;
+  /**
+   * The bar the segment ended at, its last extreme.
+   */
+  end_bar: number;
+  /**
+   * The start bar's time, UTC epoch milliseconds.
+   */
+  start_time_ms: number;
+  /**
+   * The end bar's time, UTC epoch milliseconds.
+   */
+  end_time_ms: number;
+  /**
+   * The segment's length in bars, end_bar - start_bar.
+   */
+  bars: number;
+  /**
+   * The segment's equity change: positive for a run-up, negative for a drawdown.
+   */
+  amount: number;
+  /**
+   * amount in percent of the initial capital.
+   */
+  amount_pct: number;
+}
+/**
  * One bar of the Strategy Report's equity chart.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -6158,6 +6236,10 @@ export interface BacktestEquityPoint {
    * Equity at the close.
    */
   equity: number;
+  /**
+   * Equity with the closed trades' commissions up to this bar added back: the curve a zero-commission run would have followed. Open positions' commissions are not yet in equity, so they are not added back either.
+   */
+  gross_equity: number;
   /**
    * Lowest equity within the bar.
    */
@@ -6278,6 +6360,122 @@ export interface BacktestTradeRow {
    * Whether the trade is still open.
    */
   open: boolean;
+}
+/**
+ * TradingView's Streaks: the longest runs of consecutive winning and losing trades, by count and by total amount.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestStreaks".
+ */
+export interface BacktestStreaks {
+  /**
+   * Longest run of consecutive winning trades.
+   */
+  longest_win_count: number;
+  /**
+   * Total profit of the longest winning run.
+   */
+  longest_win_amount: number;
+  /**
+   * Longest run of consecutive losing trades.
+   */
+  longest_loss_count: number;
+  /**
+   * Total loss of the longest losing run, positive.
+   */
+  longest_loss_amount: number;
+  /**
+   * The current run of wins (+) or losses (-), 0 when the last trade broke even or there are no trades.
+   */
+  current: number;
+}
+/**
+ * TradingView's Time patterns: the trades bucketed by the hour, day of week and month (UTC) they were opened in.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestTimePatterns".
+ */
+export interface BacktestTimePatterns {
+  /**
+   * Buckets by entry hour (UTC), only hours with trades.
+   */
+  hour: BacktestTimeBucket[];
+  /**
+   * Buckets by entry day of week (UTC, Sunday first).
+   */
+  weekday: BacktestTimeBucket[];
+  /**
+   * Buckets by entry month (1-12).
+   */
+  month: BacktestTimeBucket[];
+}
+/**
+ * One bucket of TradingView's Time patterns: the trades opened in one hour, day of week or month.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestTimeBucket".
+ */
+export interface BacktestTimeBucket {
+  /**
+   * The bucket key: hour 0-23, day of week 0-6 (Sunday first) or month 1-12.
+   */
+  key: number;
+  /**
+   * Trades opened in the bucket.
+   */
+  trades: number;
+  /**
+   * Winning trades.
+   */
+  winners: number;
+  /**
+   * Winners as a percent of the bucket's trades.
+   */
+  win_rate: number | null;
+  /**
+   * Net profit of the bucket's trades.
+   */
+  net_profit: number;
+  /**
+   * Average length of the bucket's trades in bars.
+   */
+  avg_bars: number | null;
+}
+/**
+ * One row of TradingView's per-signal profit and loss: the trades opened with one order comment, or with one order id when the comment is empty.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSignalStats".
+ */
+export interface BacktestSignalStats {
+  /**
+   * The signal: the entry comment, or the entry id when the comment is empty.
+   */
+  signal: string;
+  /**
+   * Trades with this signal.
+   */
+  trades: number;
+  /**
+   * Winning trades.
+   */
+  winners: number;
+  /**
+   * Winners as a percent of the signal's trades.
+   */
+  win_rate: number | null;
+  /**
+   * Net profit of the signal's trades.
+   */
+  net_profit: number;
+  /**
+   * Gross profit.
+   */
+  gross_profit: number;
+  /**
+   * Gross loss, positive.
+   */
+  gross_loss: number;
 }
 /**
  * The Strategy Report's Properties tab.

@@ -51,7 +51,10 @@ pub use outcome::{
 pub use props::{
     CloseEntriesRule, CommissionType, Props, PropsError, QtyType, merge_json, min_qty_for,
 };
-pub use report::{EquityPoint, InputValue, Properties, Report, ReportContext, SideStats, TradeRow};
+pub use report::{
+    EquityPoint, InputValue, Period, Properties, Report, ReportContext, SideStats, SignalStats,
+    Streaks, TimeBucket, TimePatterns, TradeRow,
+};
 pub use risk::{LossLimit, Risk, RiskHalt, RiskRule, RiskRules};
 pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
 pub use script::{

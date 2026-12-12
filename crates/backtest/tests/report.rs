@@ -5,7 +5,7 @@
 
 use joseph_backtest::{
     Bar, BarInput, Command, Direction, EntryArgs, InputValue, Props, Report, ReportContext,
-    time::utc_minutes, trades_csv,
+    Streaks, time::utc_minutes, trades_csv,
 };
 
 /// Milliseconds in a day.
@@ -147,6 +147,71 @@ fn ratios_runups_and_drawdowns() {
     assert_eq!(last.position, 10.0);
 }
 
+/// Checks the streaks, time patterns, per-signal breakdown, run-up and
+/// drawdown periods, the drawdown stats, the capital-efficiency detail
+/// and the gross equity curve of the hand-worked run.
+#[test]
+fn streaks_periods_and_gross_equity() {
+    let r = report();
+    // One closed winner (+49.05) and an open long: one win, no losses.
+    assert_eq!(
+        (
+            r.streaks.longest_win_count,
+            r.streaks.longest_win_amount,
+            r.streaks.longest_loss_count,
+            r.streaks.current
+        ),
+        (1, 49.05, 0, 1)
+    );
+    // The closed short opened 1970-01-02 00:00 UTC: hour 0, Friday (5),
+    // January (1), one bar long.
+    let hour = &r.time_patterns.hour;
+    assert_eq!(hour.len(), 1);
+    assert_eq!((hour[0].key, hour[0].trades, hour[0].winners), (0, 1, 1));
+    near_some(hour[0].win_rate, 100.0);
+    near(hour[0].net_profit, 49.05);
+    near_some(hour[0].avg_bars, 1.0);
+    assert_eq!(r.time_patterns.weekday[0].key, 5);
+    assert_eq!(r.time_patterns.month[0].key, 1);
+    // The entry carried no comment, so the signal is the order id "S".
+    assert_eq!(r.signals.len(), 1);
+    assert_eq!(r.signals[0].signal, "S");
+    near(r.signals[0].net_profit, 49.05);
+    near(r.signals[0].gross_profit, 49.05);
+    near(r.signals[0].gross_loss, 0.0);
+    // The close equity rises the whole way: one run-up period.
+    assert_eq!(r.periods.len(), 1);
+    let up = &r.periods[0];
+    assert!(up.up);
+    assert_eq!((up.start_bar, up.end_bar, up.bars), (0, 3, 3));
+    assert_eq!(up.start_time_ms, 0);
+    assert_eq!(up.end_time_ms, 3 * DAY);
+    near(up.amount, 59.05);
+    near(up.amount_pct, 0.5905);
+    // No drawdowns, and the run ends at its high.
+    assert_eq!(r.drawdown_periods, 0);
+    assert_eq!(r.longest_drawdown_bars, None);
+    near(r.current_drawdown, 0.0);
+    near(r.current_drawdown_pct, 0.0);
+    assert_eq!(r.current_drawdown_bars, 0);
+    // The short was in the market at bar 1's close only (it reversed at
+    // bar 2's open): margin 10 × 49. Net per unit of average margin.
+    near_some(r.avg_margin_per_trade, 490.0);
+    near_some(
+        r.avg_profit_per_unit_margin,
+        49.05 / ((490.0 + 440.0 + 460.0) / 3.0),
+    );
+    // The short's 0.95 commission enters equity at bar 2; the gross curve
+    // adds it back from there (the open long's entry commission is not
+    // in equity yet, so it is not added back).
+    let gross: Vec<f64> = r.equity.iter().map(|p| p.gross_equity).collect();
+    assert_eq!(gross.len(), 4);
+    near(gross[0], 10_000.0);
+    near(gross[1], 10_010.0);
+    near(gross[2], 10_040.0);
+    near(gross[3], 10_060.0);
+}
+
 /// Checks the List of trades, its CSV and the Properties tab.
 #[test]
 fn list_of_trades_and_properties() {
@@ -209,4 +274,15 @@ fn an_empty_run_reports_nothing_undefined() {
     assert!(r.equity.is_empty());
     assert_eq!(r.account_size_required, 0.0);
     assert_eq!(r.return_on_account_size, None);
+    // Nothing is defined without a run: empty breakdowns and zero stats.
+    assert!(r.periods.is_empty());
+    assert_eq!(r.streaks, Streaks::default());
+    assert!(r.time_patterns.hour.is_empty());
+    assert!(r.signals.is_empty());
+    assert_eq!(r.drawdown_periods, 0);
+    assert_eq!(r.longest_drawdown_bars, None);
+    near(r.current_drawdown, 0.0);
+    assert_eq!(r.current_drawdown_bars, 0);
+    assert_eq!(r.avg_margin_per_trade, None);
+    assert_eq!(r.avg_profit_per_unit_margin, None);
 }

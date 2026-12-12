@@ -28,6 +28,23 @@ pub(crate) fn month_index(time_ms: i64) -> i64 {
     year * 12 + i64::from(month)
 }
 
+/// Returns the hour of `time_ms` in UTC, 0–23.
+pub(crate) fn hour_of_day(time_ms: i64) -> i64 {
+    time_ms.rem_euclid(DAY_MS) / 3_600_000
+}
+
+/// Returns the day of week of `time_ms` in UTC, 0–6 with Sunday first (the
+/// epoch day 1970-01-01 was a Thursday).
+pub(crate) fn day_of_week(time_ms: i64) -> i64 {
+    (time_ms.div_euclid(DAY_MS) + 4).rem_euclid(7)
+}
+
+/// Returns the month of `time_ms` in UTC, 1–12.
+pub(crate) fn month_of_year(time_ms: i64) -> i64 {
+    let (_, month, _) = civil_from_days(time_ms.div_euclid(DAY_MS));
+    i64::from(month)
+}
+
 /// Returns `time_ms` as `YYYY-MM-DD HH:MM` in UTC, the List of trades'
 /// default date format.
 pub fn utc_minutes(time_ms: i64) -> String {
@@ -57,5 +74,19 @@ mod tests {
         assert_eq!(month_index(0), 1970 * 12 + 1);
         assert_eq!(month_index(951_782_400_000), 2000 * 12 + 2);
         assert_eq!(month_index(951_868_800_000), 2000 * 12 + 3);
+    }
+
+    /// Checks the hour, day-of-week and month-of-year decomposition.
+    #[test]
+    fn time_of_day_parts() {
+        // 1970-01-01 00:00 UTC was a Thursday, in month 1.
+        assert_eq!(hour_of_day(0), 0);
+        assert_eq!(day_of_week(0), 4);
+        assert_eq!(month_of_year(0), 1);
+        // 2026-11-29 08:00 UTC, a Sunday, in month 11.
+        let t = 1_795_939_200_000;
+        assert_eq!(hour_of_day(t), 8);
+        assert_eq!(day_of_week(t), 0);
+        assert_eq!(month_of_year(t), 11);
     }
 }

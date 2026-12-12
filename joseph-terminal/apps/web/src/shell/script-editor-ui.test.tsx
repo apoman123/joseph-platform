@@ -363,10 +363,11 @@ describe('script editor', () => {
     render(<PythonEditor runtime={runtime} />);
     // Wait for the editor and the script catalog so the run is not gated by
     // the (async) Python runner availability.
-    await waitFor(() =>
-      void expect(
-        screen.getByRole('button', {name: 'Preview on closed bars'})
-      ).toBeEnabled()
+    await waitFor(
+      () =>
+        void expect(
+          screen.getByRole('button', {name: 'Preview on closed bars'})
+        ).toBeEnabled()
     );
     // The default tab is a Python indicator: no backtest controls exist.
     expect(screen.queryByLabelText('Initial equity')).toBeNull();

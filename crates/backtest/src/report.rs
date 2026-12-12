@@ -17,11 +17,13 @@
 //!   equity, drawdown and buy-and-hold series, the List of trades with
 //!   cumulative profit, and the Properties tab.
 
+use std::collections::BTreeMap;
+
 use crate::bar::Bar;
 use crate::broker::Broker;
 use crate::ledger::{Trade, percent_of};
 use crate::props::Props;
-use crate::time::month_index;
+use crate::time::{day_of_week, hour_of_day, month_index, month_of_year};
 use serde::{Deserialize, Serialize};
 
 /// Returns the mean of `values`, `None` when there are none.
@@ -164,6 +166,281 @@ fn side(
         open_pnl: open.0,
         open_trades: open.1,
     }
+}
+
+/// TradingView's Streaks: the longest runs of consecutive winning and
+/// losing trades, by count and by total amount.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Streaks {
+    /// Longest run of consecutive winning trades.
+    pub longest_win_count: usize,
+    /// Total profit of the longest winning run.
+    pub longest_win_amount: f64,
+    /// Longest run of consecutive losing trades.
+    pub longest_loss_count: usize,
+    /// Total loss of the longest losing run, positive.
+    pub longest_loss_amount: f64,
+    /// The current run of wins (+) or losses (−), 0 when the last trade
+    /// broke even or there are no trades.
+    pub current: i64,
+}
+
+/// Returns the Streaks of `trades`, in the order they closed. An even
+/// trade (zero profit) breaks both runs.
+fn streaks(trades: &[&Trade]) -> Streaks {
+    let mut longest_win = (0usize, 0.0);
+    let mut longest_loss = (0usize, 0.0);
+    let mut win = (0usize, 0.0);
+    let mut loss = (0usize, 0.0);
+    for t in trades {
+        if t.pnl > 0.0 {
+            loss = (0, 0.0);
+            win.0 += 1;
+            win.1 += t.pnl;
+            if win.0 > longest_win.0 {
+                longest_win = win;
+            }
+        } else if t.pnl < 0.0 {
+            win = (0, 0.0);
+            loss.0 += 1;
+            loss.1 += -t.pnl;
+            if loss.0 > longest_loss.0 {
+                longest_loss = loss;
+            }
+        } else {
+            win = (0, 0.0);
+            loss = (0, 0.0);
+        }
+    }
+    let current = if win.0 >= loss.0 {
+        win.0 as i64
+    } else {
+        -(loss.0 as i64)
+    };
+    Streaks {
+        longest_win_count: longest_win.0,
+        longest_win_amount: longest_win.1,
+        longest_loss_count: longest_loss.0,
+        longest_loss_amount: longest_loss.1,
+        current,
+    }
+}
+
+/// One bucket of TradingView's Time patterns: the trades opened in one
+/// hour, day of week or month, with their win rate, net profit and average
+/// length.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TimeBucket {
+    /// The bucket key: hour 0–23, day of week 0–6 (Sunday first) or month
+    /// 1–12.
+    pub key: i64,
+    /// Trades opened in the bucket.
+    pub trades: usize,
+    /// Winning trades.
+    pub winners: usize,
+    /// Winners as a percent of the bucket's trades.
+    pub win_rate: Option<f64>,
+    /// Net profit of the bucket's trades.
+    pub net_profit: f64,
+    /// Average length of the bucket's trades in bars.
+    pub avg_bars: Option<f64>,
+}
+
+/// Buckets `trades` by `key`, returning one TimeBucket per key that has
+/// trades, sorted by key.
+fn bucket(trades: &[&Trade], key: impl Fn(&Trade) -> i64) -> Vec<TimeBucket> {
+    let mut groups: BTreeMap<i64, Vec<&Trade>> = BTreeMap::new();
+    for t in trades {
+        groups.entry(key(t)).or_default().push(t);
+    }
+    groups
+        .into_iter()
+        .map(|(k, ts)| {
+            let winners = ts.iter().filter(|t| t.pnl > 0.0).count();
+            TimeBucket {
+                key: k,
+                trades: ts.len(),
+                winners,
+                win_rate: ratio(winners as f64 * 100.0, ts.len() as f64),
+                net_profit: ts.iter().map(|t| t.pnl).sum(),
+                avg_bars: mean(ts.iter().map(|t| t.bars() as f64)),
+            }
+        })
+        .collect()
+}
+
+/// TradingView's Time patterns: the trades bucketed by the hour, day of
+/// week and month (UTC) they were opened in.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TimePatterns {
+    /// Buckets by entry hour (UTC), only hours with trades.
+    pub hour: Vec<TimeBucket>,
+    /// Buckets by entry day of week (UTC, Sunday first).
+    pub weekday: Vec<TimeBucket>,
+    /// Buckets by entry month (1–12).
+    pub month: Vec<TimeBucket>,
+}
+
+/// Returns the Time patterns of `trades`, bucketed by the hour, day of week
+/// and month (UTC) they were opened in.
+fn time_patterns(trades: &[&Trade]) -> TimePatterns {
+    TimePatterns {
+        hour: bucket(trades, |t| hour_of_day(t.entry_time_ms)),
+        weekday: bucket(trades, |t| day_of_week(t.entry_time_ms)),
+        month: bucket(trades, |t| month_of_year(t.entry_time_ms)),
+    }
+}
+
+/// One row of TradingView's per-signal profit and loss: the trades opened
+/// with one order comment, or with one order id when the comment is empty.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SignalStats {
+    /// The signal: the entry comment, or the entry id when the comment is
+    /// empty.
+    pub signal: String,
+    /// Trades with this signal.
+    pub trades: usize,
+    /// Winning trades.
+    pub winners: usize,
+    /// Winners as a percent of the signal's trades.
+    pub win_rate: Option<f64>,
+    /// Net profit of the signal's trades.
+    pub net_profit: f64,
+    /// Gross profit.
+    pub gross_profit: f64,
+    /// Gross loss, positive.
+    pub gross_loss: f64,
+}
+
+/// Returns the per-signal profit and loss of `trades`, grouped by entry
+/// signal (comment or id) and sorted by signal name.
+fn signals(trades: &[&Trade]) -> Vec<SignalStats> {
+    let mut groups: BTreeMap<String, Vec<&Trade>> = BTreeMap::new();
+    for t in trades {
+        groups
+            .entry(signal_or(&t.entry_comment, &t.entry_id))
+            .or_default()
+            .push(t);
+    }
+    groups
+        .into_iter()
+        .map(|(signal, ts)| {
+            let winners = ts.iter().filter(|t| t.pnl > 0.0).count();
+            SignalStats {
+                signal,
+                trades: ts.len(),
+                winners,
+                win_rate: ratio(winners as f64 * 100.0, ts.len() as f64),
+                net_profit: ts.iter().map(|t| t.pnl).sum(),
+                gross_profit: ts.iter().filter(|t| t.pnl > 0.0).map(|t| t.pnl).sum(),
+                gross_loss: -ts
+                    .iter()
+                    .filter(|t| t.pnl < 0.0)
+                    .map(|t| t.pnl)
+                    .sum::<f64>(),
+            }
+        })
+        .collect()
+}
+
+/// One alternating segment of the close-to-close equity curve: a run-up
+/// (trough to peak, `up`) or a drawdown (peak to trough).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Period {
+    /// Whether the segment is a run-up (true) or a drawdown (false).
+    pub up: bool,
+    /// The bar the segment started from, its first extreme.
+    pub start_bar: usize,
+    /// The bar the segment ended at, its last extreme.
+    pub end_bar: usize,
+    /// The start bar's time, UTC epoch milliseconds.
+    pub start_time_ms: i64,
+    /// The end bar's time, UTC epoch milliseconds.
+    pub end_time_ms: i64,
+    /// The segment's length in bars, `end_bar - start_bar`.
+    pub bars: usize,
+    /// The segment's equity change: positive for a run-up, negative for
+    /// a drawdown.
+    pub amount: f64,
+    /// `amount` in percent of the initial capital.
+    pub amount_pct: f64,
+}
+
+/// Returns the Period from bar `from` to bar `to` of the equity `curve`
+/// at `times`, relative to `capital`.
+fn segment(times: &[i64], curve: &[f64], capital: f64, up: bool, from: usize, to: usize) -> Period {
+    let amount = curve[to] - curve[from];
+    Period {
+        up,
+        start_bar: from,
+        end_bar: to,
+        start_time_ms: times[from],
+        end_time_ms: times[to],
+        bars: to - from,
+        amount,
+        amount_pct: percent_of(amount, capital),
+    }
+}
+
+/// Returns the alternating run-up and drawdown segments of the
+/// close-to-close equity `curve` at `times`, TradingView's run-ups and
+/// drawdowns periods: each segment runs from one extreme to the next
+/// extreme in the other direction. The curve's first bar anchors the
+/// first segment; flat stretches extend the segment they sit in; a curve
+/// without movement has no segments.
+fn periods(times: &[i64], curve: &[f64], capital: f64) -> Vec<Period> {
+    let mut out: Vec<Period> = Vec::new();
+    if curve.len() < 2 {
+        return out;
+    }
+    // The direction of travel: 0 undecided, 1 up, −1 down. `start` is
+    // the segment's first extreme, `extreme` the running extreme in the
+    // direction of travel, `value` that extreme's equity.
+    let mut dir = 0i32;
+    let (mut start, mut extreme, mut value) = (0usize, 0usize, curve[0]);
+    for i in 1..curve.len() {
+        let v = curve[i];
+        let reversed = match dir {
+            0 => {
+                if v != value {
+                    dir = if v > value { 1 } else { -1 };
+                    extreme = i;
+                    value = v;
+                }
+                false
+            }
+            1 => {
+                if v >= value {
+                    extreme = i;
+                    value = v;
+                    false
+                } else {
+                    true
+                }
+            }
+            _ => {
+                if v <= value {
+                    extreme = i;
+                    value = v;
+                    false
+                } else {
+                    true
+                }
+            }
+        };
+        if reversed {
+            // The move ended at `extreme`; a new segment starts there.
+            out.push(segment(times, curve, capital, dir == 1, start, extreme));
+            start = extreme;
+            dir = -dir;
+            extreme = i;
+            value = v;
+        }
+    }
+    if dir != 0 {
+        out.push(segment(times, curve, capital, dir == 1, start, extreme));
+    }
+    out
 }
 
 /// Drawdowns (peak to trough, `down`) or run-ups (trough to peak) of
@@ -320,6 +597,11 @@ pub struct EquityPoint {
     pub time_ms: i64,
     /// Equity at the close.
     pub equity: f64,
+    /// Equity with the closed trades' commissions up to this bar added
+    /// back: the curve a zero-commission run would have followed. Open
+    /// positions' commissions are not yet in `equity`, so they are not
+    /// added back either.
+    pub gross_equity: f64,
     /// Lowest equity within the bar.
     pub equity_lo: f64,
     /// Highest equity within the bar.
@@ -473,6 +755,13 @@ pub struct Report {
     pub liquidated_volume: f64,
     /// Largest single margin-call liquidation.
     pub largest_liquidated_volume: f64,
+    /// Average margin of a closed trade: the mean margin on the bars the
+    /// trade was in the market at a close (its entry bar up to, but not
+    /// including, its exit bar). Trades that opened and closed on one bar
+    /// contribute no sample; None when no trade has one.
+    pub avg_margin_per_trade: Option<f64>,
+    /// Net profit per unit of average margin used.
+    pub avg_profit_per_unit_margin: Option<f64>,
     /// Max close-to-close equity drawdown.
     pub max_drawdown: f64,
     /// `max_drawdown` in percent of its peak.
@@ -499,10 +788,29 @@ pub struct Report {
     pub avg_runup_bars: Option<f64>,
     /// Net profit / max close-to-close drawdown.
     pub return_of_max_drawdown: Option<f64>,
+    /// The alternating run-up and drawdown segments of the close-to-close
+    /// equity curve.
+    pub periods: Vec<Period>,
+    /// Number of close-to-close drawdown segments.
+    pub drawdown_periods: usize,
+    /// Length in bars of the longest close-to-close drawdown segment.
+    pub longest_drawdown_bars: Option<usize>,
+    /// The equity's fall from its running peak at the last bar.
+    pub current_drawdown: f64,
+    /// `current_drawdown` in percent of the running peak.
+    pub current_drawdown_pct: f64,
+    /// Bars since the running peak (0 at a new high).
+    pub current_drawdown_bars: usize,
     /// The equity chart, one point per bar.
     pub equity: Vec<EquityPoint>,
     /// The List of trades: closed trades, then open ones.
     pub trades: Vec<TradeRow>,
+    /// Streaks of consecutive winning and losing trades.
+    pub streaks: Streaks,
+    /// Time patterns: trades by entry hour, day of week and month.
+    pub time_patterns: TimePatterns,
+    /// Profit and loss by entry signal.
+    pub signals: Vec<SignalStats>,
     /// The Properties tab.
     pub properties: Properties,
 }
@@ -635,6 +943,9 @@ impl Report {
             inputs: context.inputs.clone(),
             props: broker.props.clone(),
         };
+        report.streaks = streaks(&all);
+        report.time_patterns = time_patterns(&all);
+        report.signals = signals(&all);
         let ((dd_intrabar, dd_intrabar_pct), (ru_intrabar, ru_intrabar_pct)) =
             trade_excursions(broker);
         report.max_drawdown_intrabar = dd_intrabar;
@@ -675,40 +986,86 @@ impl Report {
         report.avg_runup = avg_ru;
         report.avg_runup_bars = ru_bars;
         report.return_of_max_drawdown = ratio(net, dd);
-        // Margin: position value × margin %, on bars in the market.
-        let margins: Vec<f64> = (0..n)
+        // Margin: position value × margin %, on every bar.
+        let margin_at: Vec<f64> = (0..n)
             .map(|i| {
                 let pos = broker.position.get(i).copied().unwrap_or(0.0);
                 pos.abs() * bars[i].close * fx * broker.props.margin_ratio(pos > 0.0)
             })
+            .collect();
+        let margins: Vec<f64> = margin_at
+            .iter()
+            .copied()
             .filter(|margin| *margin > 0.0)
             .collect();
         report.avg_margin_used = mean(margins.iter().copied()).unwrap_or(0.0);
         report.max_margin_used = margins.iter().copied().fold(0.0, f64::max);
         report.margin_efficiency = ratio(net * 100.0, report.max_margin_used);
+        report.avg_profit_per_unit_margin = ratio(net, report.avg_margin_used);
+        // Average margin of a closed trade: the mean margin on the bars
+        // it was in the market at a close.
+        let (mut trade_margin_sum, mut trade_margin_count) = (0.0, 0.0);
+        for trade in &broker.trades {
+            let end = trade.exit_bar.min(n - 1);
+            if let Some(margin) = mean((trade.entry_bar..end).map(|i| margin_at[i])) {
+                trade_margin_sum += margin;
+                trade_margin_count += 1.0;
+            }
+        }
+        report.avg_margin_per_trade =
+            (trade_margin_count > 0.0).then(|| trade_margin_sum / trade_margin_count);
         report.account_size_required = dd_intrabar + report.max_margin_used.min(capital);
         report.return_on_account_size = ratio(net * 100.0, report.account_size_required);
-        let mut peak = capital;
-        report.equity = (0..n)
-            .map(|i| {
-                peak = peak.max(equity[i]);
-                let drawdown = (peak - equity[i]).max(0.0);
-                EquityPoint {
-                    time_ms: bars[i].time_ms,
-                    equity: equity[i],
-                    equity_lo: broker.equity_lo.get(i).copied().unwrap_or(equity[i]),
-                    equity_hi: broker.equity_hi.get(i).copied().unwrap_or(equity[i]),
-                    drawdown,
-                    drawdown_pct: percent_of(drawdown, peak),
-                    buy_hold_equity: if first_open > 0.0 {
-                        capital * bars[i].close / first_open
-                    } else {
-                        capital
-                    },
-                    position: broker.position.get(i).copied().unwrap_or(0.0),
-                }
-            })
+        // TradingView's run-up and drawdown periods, and the drawdown
+        // stats of the equity curve's running peak.
+        let times: Vec<i64> = bars[..n].iter().map(|bar| bar.time_ms).collect();
+        report.periods = periods(&times, equity, capital);
+        let down_lengths: Vec<usize> = report
+            .periods
+            .iter()
+            .filter(|period| !period.up)
+            .map(|period| period.bars)
             .collect();
+        report.drawdown_periods = down_lengths.len();
+        report.longest_drawdown_bars = down_lengths.iter().copied().max();
+        // A trade's commission enters equity at its exit bar; the gross
+        // curve adds the closed trades' commissions back.
+        let mut commission_by_bar = vec![0.0f64; n];
+        for trade in &broker.trades {
+            commission_by_bar[trade.exit_bar.min(n - 1)] += trade.commission;
+        }
+        let mut peak = capital;
+        let mut peak_bar = 0usize;
+        let mut commissions = 0.0;
+        let mut points = Vec::with_capacity(n);
+        for i in 0..n {
+            if equity[i] > peak {
+                peak = equity[i];
+                peak_bar = i;
+            }
+            commissions += commission_by_bar[i];
+            let drawdown = (peak - equity[i]).max(0.0);
+            points.push(EquityPoint {
+                time_ms: bars[i].time_ms,
+                equity: equity[i],
+                gross_equity: equity[i] + commissions,
+                equity_lo: broker.equity_lo.get(i).copied().unwrap_or(equity[i]),
+                equity_hi: broker.equity_hi.get(i).copied().unwrap_or(equity[i]),
+                drawdown,
+                drawdown_pct: percent_of(drawdown, peak),
+                buy_hold_equity: if first_open > 0.0 {
+                    capital * bars[i].close / first_open
+                } else {
+                    capital
+                },
+                position: broker.position.get(i).copied().unwrap_or(0.0),
+            });
+        }
+        report.equity = points;
+        let last = equity[n - 1];
+        report.current_drawdown = (peak - last).max(0.0);
+        report.current_drawdown_pct = percent_of(report.current_drawdown, peak);
+        report.current_drawdown_bars = if last < peak { n - 1 - peak_bar } else { 0 };
         report
     }
 }
@@ -744,6 +1101,31 @@ mod tests {
             runup: 0.0,
             drawdown,
             entry_comment: String::new(),
+            exit_comment: String::new(),
+        }
+    }
+
+    /// Returns a closed trade with the given profit, entry time (ms) and
+    /// entry comment, for the streak, time-pattern and per-signal tests.
+    fn scored_trade(pnl: f64, entry_time_ms: i64, comment: &str) -> Trade {
+        Trade {
+            entry_id: comment.to_owned(),
+            exit_id: comment.to_owned(),
+            long: true,
+            qty: 1.0,
+            entry_price: 100.0,
+            entry_bar: 0,
+            entry_time_ms,
+            exit_price: 100.0,
+            exit_bar: 1,
+            exit_time_ms: entry_time_ms,
+            pnl,
+            entry_value: 100.0,
+            commission: 0.0,
+            entry_commission: 0.0,
+            runup: 0.0,
+            drawdown: 0.0,
+            entry_comment: comment.to_owned(),
             exit_comment: String::new(),
         }
     }
@@ -820,6 +1202,119 @@ mod tests {
         assert_eq!(report.properties.first_trade_time_ms, Some(86_400_000));
         let json = serde_json::to_string(&report).unwrap();
         assert_eq!(serde_json::from_str::<Report>(&json).unwrap(), report);
+    }
+
+    /// Checks the streaks of a hand-worked run of wins and losses.
+    #[test]
+    fn streaks_count_runs_and_amounts() {
+        // Win, win, win, loss, loss, win: the longest win run is 3 (+30),
+        // the longest loss run is 2 (−12), and the run ends on one win.
+        let trades = [
+            scored_trade(10.0, 0, "A"),
+            scored_trade(10.0, 0, "A"),
+            scored_trade(10.0, 0, "A"),
+            scored_trade(-6.0, 0, "A"),
+            scored_trade(-6.0, 0, "A"),
+            scored_trade(10.0, 0, "A"),
+        ];
+        let refs: Vec<&Trade> = trades.iter().collect();
+        let s = streaks(&refs);
+        assert_eq!(s.longest_win_count, 3);
+        assert_eq!(s.longest_win_amount, 30.0);
+        assert_eq!(s.longest_loss_count, 2);
+        assert_eq!(s.longest_loss_amount, 12.0);
+        assert_eq!(s.current, 1, "the run ends on a single win");
+    }
+
+    /// Checks the time patterns bucket trades by entry hour, weekday and
+    /// month.
+    #[test]
+    fn time_patterns_bucket_by_entry_time() {
+        // 2026-11-29 08:00 UTC is a Sunday in month 11; two hours later is
+        // 10:00 the same day. One win at 08:00, one loss at 10:00.
+        let morning = 1_795_939_200_000;
+        let trades = [
+            scored_trade(10.0, morning, "A"),
+            scored_trade(-4.0, morning + 2 * 3_600_000, "A"),
+        ];
+        let refs: Vec<&Trade> = trades.iter().collect();
+        let tp = time_patterns(&refs);
+        assert_eq!(tp.hour.len(), 2, "one bucket per entry hour");
+        assert_eq!(tp.hour[0].key, 8);
+        assert_eq!(tp.hour[0].win_rate, Some(100.0));
+        assert_eq!(tp.hour[1].key, 10);
+        assert_eq!(tp.hour[1].win_rate, Some(0.0));
+        assert_eq!(tp.weekday.len(), 1, "both trades are Sunday");
+        assert_eq!(tp.weekday[0].key, 0);
+        assert_eq!(tp.weekday[0].trades, 2);
+        assert_eq!(tp.month.len(), 1);
+        assert_eq!(tp.month[0].key, 11);
+        assert_eq!(tp.month[0].net_profit, 6.0);
+    }
+
+    /// Checks the per-signal profit and loss breakdown by entry comment.
+    #[test]
+    fn signals_group_trades_by_comment() {
+        let trades = [
+            scored_trade(10.0, 0, "breakout"),
+            scored_trade(5.0, 0, "breakout"),
+            scored_trade(-4.0, 0, "reversal"),
+        ];
+        let refs: Vec<&Trade> = trades.iter().collect();
+        let signals = signals(&refs);
+        assert_eq!(signals.len(), 2);
+        // Sorted by signal name: "breakout" before "reversal".
+        assert_eq!(signals[0].signal, "breakout");
+        assert_eq!(signals[0].trades, 2);
+        assert_eq!(signals[0].win_rate, Some(100.0));
+        assert_eq!(signals[0].net_profit, 15.0);
+        assert_eq!(signals[0].gross_profit, 15.0);
+        assert_eq!(signals[0].gross_loss, 0.0);
+        assert_eq!(signals[1].signal, "reversal");
+        assert_eq!(signals[1].trades, 1);
+        assert_eq!(signals[1].win_rate, Some(0.0));
+        assert_eq!(signals[1].net_profit, -4.0);
+        assert_eq!(signals[1].gross_loss, 4.0);
+    }
+
+    /// Checks the alternating run-up and drawdown segments of an equity
+    /// curve against hand-worked values.
+    #[test]
+    fn periods_split_the_curve_at_every_extreme() {
+        // The same curve as the excursions test: down 2, up 4, down 5, up
+        // 6 between its five extremes.
+        let times: Vec<i64> = (0..6).collect();
+        let curve = [10.0, 8.0, 9.0, 12.0, 7.0, 13.0];
+        let ps = periods(&times, &curve, 10.0);
+        assert_eq!(ps.len(), 4);
+        assert!(!ps[0].up);
+        assert_eq!((ps[0].start_bar, ps[0].end_bar, ps[0].bars), (0, 1, 1));
+        assert_eq!(ps[0].amount, -2.0);
+        assert_eq!(ps[0].amount_pct, -20.0);
+        assert!(ps[1].up);
+        assert_eq!((ps[1].start_bar, ps[1].end_bar, ps[1].bars), (1, 3, 2));
+        assert_eq!(ps[1].amount, 4.0);
+        assert!(!ps[2].up);
+        assert_eq!((ps[2].start_bar, ps[2].end_bar, ps[2].bars), (3, 4, 1));
+        assert_eq!(ps[2].amount, -5.0);
+        assert!(ps[3].up);
+        assert_eq!((ps[3].start_bar, ps[3].end_bar, ps[3].bars), (4, 5, 1));
+        assert_eq!(ps[3].amount, 6.0);
+        assert_eq!(ps[3].start_time_ms, 4);
+        assert_eq!(ps[3].end_time_ms, 5);
+        // A flat curve and a single point have no segments; a rising
+        // curve is one run-up anchored at its first bar.
+        assert!(periods(&times, &[5.0; 6], 10.0).is_empty());
+        assert!(periods(&[0], &[5.0], 10.0).is_empty());
+        let rising = periods(&times, &[10.0, 11.0, 12.0, 13.0], 10.0);
+        assert_eq!(rising.len(), 1);
+        assert!(rising[0].up);
+        assert_eq!((rising[0].start_bar, rising[0].end_bar), (0, 3));
+        assert_eq!(rising[0].amount, 3.0);
+        // A plateau at the peak extends the run-up segment.
+        let plateau = periods(&times, &[10.0, 12.0, 12.0, 12.0], 10.0);
+        assert_eq!(plateau.len(), 1);
+        assert_eq!(plateau[0].end_bar, 3);
     }
 
     /// Checks drawdown and run-up excursions of a curve.
