@@ -871,13 +871,103 @@ mod tests {
         let (driven, record) = guest_run(props.clone(), &inputs, order_fills_script);
         assert!(!driven.fills.is_empty(), "the scenario must fill");
         assert_eq!(
-            driven.fills,
-            ran.broker.fills,
+            driven.fills, ran.broker.fills,
             "the SDK-style session must fill like the broker loop"
         );
         let verified = verify(props, &bars, "1m", &record, &ReportContext::default())
             .expect("a calc_on_order_fills record verifies");
         assert_eq!(verified.run.broker.fills, record.fills);
+    }
+
+    /// The three `order_fills.rs` bars: flat at 100, a bar from 100 up to
+    /// 110, down to 80 and closing at 105, then flat at 105.
+    fn order_fills_bars() -> Vec<Bar> {
+        [
+            (100.0, 100.0, 100.0, 100.0),
+            (100.0, 110.0, 80.0, 105.0),
+            (105.0, 105.0, 105.0, 105.0),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (o, h, l, c))| Bar::new(i as i64 * 60_000, o, h, l, c, 1.0))
+        .collect()
+    }
+
+    /// Runs `script` as both the broker loop and an SDK-style session over
+    /// `inputs`, checks the fills are identical, and returns the broker.
+    fn fills_match_both_ways(
+        props: Props,
+        inputs: &[BarInput],
+        script: fn(usize, Stage, &Broker) -> Vec<Command>,
+    ) -> Broker {
+        let ran = run(props.clone(), inputs, |ctx| {
+            for command in script(ctx.index(), ctx.stage(), ctx.broker()) {
+                ctx.send(command);
+            }
+        });
+        let (driven, _record) = guest_run(props, inputs, script);
+        assert_eq!(
+            driven.fills, ran.broker.fills,
+            "the SDK-style session must fill like the broker loop"
+        );
+        ran.broker
+    }
+
+    /// Sends one buy limit at 95 on the first bar.
+    fn buy_limit_script(index: usize, _stage: Stage, _broker: &Broker) -> Vec<Command> {
+        if index == 0 {
+            vec![Command::Entry(
+                EntryArgs::new("A", Direction::Long).limit(95.0),
+            )]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Goes long on the first bar, then reverses to short once the position
+    /// is long; the reversal is one command but fills an exit and an entry.
+    fn reversal_script(index: usize, _stage: Stage, broker: &Broker) -> Vec<Command> {
+        let mut commands = Vec::new();
+        if index == 0 {
+            commands.push(Command::Entry(EntryArgs::new("A", Direction::Long)));
+        }
+        if broker.position_size() > 0.0 {
+            commands.push(Command::Entry(EntryArgs::new("R", Direction::Short)));
+        }
+        commands
+    }
+
+    /// Checks an SDK-style session fills a buy limit like the broker loop,
+    /// at the limit price and without adverse slippage.
+    #[test]
+    fn sdk_session_buy_limit_fills_like_the_broker() {
+        let inputs = bar_inputs(&order_fills_bars(), "1m");
+        let props = Props {
+            slippage: 3,
+            calc_on_order_fills: true,
+            ..Props::default()
+        };
+        let broker = fills_match_both_ways(props, &inputs, buy_limit_script);
+        assert_eq!(broker.fills.len(), 1, "the limit fills once");
+        assert_eq!(broker.fills[0].price, 95.0, "a buy limit takes no slippage");
+    }
+
+    /// Checks an SDK-style session fills a reversal like the broker loop:
+    /// one short command against a long position fills an exit and an entry.
+    #[test]
+    fn sdk_session_reversal_fills_like_the_broker() {
+        let inputs = bar_inputs(&order_fills_bars(), "1m");
+        let props = Props {
+            calc_on_order_fills: true,
+            ..Props::default()
+        };
+        let broker = fills_match_both_ways(props, &inputs, reversal_script);
+        let ids: Vec<&str> = broker.fills.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["A", "R", "R"],
+            "the reversal fills an exit and an entry"
+        );
     }
 
     /// Checks that the host's replay of an honest record verifies and that
