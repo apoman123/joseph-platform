@@ -262,8 +262,8 @@ mod tests {
     #[test]
     fn refused_properties_are_messages() {
         let settings = json!({"mintick": 0.01}).to_string();
-        let error = script_props(r#"{"currency": "EUR"}"#, &settings, 1.0).unwrap_err();
-        assert!(error.contains("Pine strategies only"), "{error}");
+        let error = script_props(r#"{"bogus": 1}"#, &settings, 1.0).unwrap_err();
+        assert!(error.contains("unknown strategy property"), "{error}");
         assert!(StrategyRun::new("{", "{}").is_err());
     }
 }

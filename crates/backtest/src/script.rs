@@ -79,15 +79,6 @@ pub const PROPERTY_NAMES: [&str; 18] = [
     "currency",
 ];
 
-/// The properties only Pine strategies support yet: recalculating on
-/// fills and ticks (C-WP17), the bar magnifier, and an account currency.
-pub const PINE_ONLY: [&str; 4] = [
-    "calc_on_order_fills",
-    "calc_on_every_tick",
-    "use_bar_magnifier",
-    "currency",
-];
-
 /// Why a strategy's properties, commands or record were refused.
 #[derive(Clone, Debug, Error, PartialEq)]
 pub enum ScriptError {
@@ -208,21 +199,10 @@ pub fn run_settings_json(request: &str) -> Result<String, String> {
 
 /// Checks that `properties` is an object of known `strategy()` arguments.
 fn check_names(properties: &Map<String, Value>, what: &str) -> Result<(), ScriptError> {
-    for (name, value) in properties {
+    for name in properties.keys() {
         if !PROPERTY_NAMES.contains(&name.as_str()) {
             return Err(ScriptError::Property(format!(
                 "{what} has an unknown strategy property {name:?}"
-            )));
-        }
-        let unsupported = match value {
-            Value::Bool(flag) => *flag,
-            Value::String(text) => !matches!(text.as_str(), "" | "NONE" | "currency.NONE"),
-            Value::Null => false,
-            _ => true,
-        };
-        if PINE_ONLY.contains(&name.as_str()) && unsupported {
-            return Err(ScriptError::Property(format!(
-                "{name} is supported for Pine strategies only"
             )));
         }
     }
@@ -239,8 +219,8 @@ fn check_names(properties: &Map<String, Value>, what: &str) -> Result<(), Script
 ///
 /// # Errors
 ///
-/// Returns [`ScriptError::Property`] for an unknown property, a Pine-only
-/// one, or a value the emulator can't run with.
+/// Returns [`ScriptError::Property`] for an unknown property or a value
+/// the emulator can't run with.
 pub fn script_props(
     declared: &Map<String, Value>,
     settings: &RunSettings,
@@ -501,31 +481,75 @@ fn close(a: f64, b: f64) -> bool {
     a == b || (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
 }
 
+/// Returns whether stage `a` runs before stage `b` on the same bar.
+fn stage_before(a: Stage, b: Stage) -> bool {
+    match (a, b) {
+        (Stage::Fill(x), Stage::Fill(y)) => x < y,
+        (Stage::Fill(_), Stage::Close) => true,
+        _ => false,
+    }
+}
+
 /// Checks the shape of `record` against `bars` bars.
-fn check_record(record: &Backtest, bars: usize) -> Result<(), ScriptError> {
-    let mut previous = None;
+///
+/// With `calc_on_order_fills` a bar carries one execution per fill group
+/// followed by the close, so a tape holds several steps on one bar; their
+/// stages must still rise and the close comes last. Orders outside a fill
+/// group only happen with the property set.
+fn check_record(
+    record: &Backtest,
+    bars: usize,
+    calc_on_order_fills: bool,
+) -> Result<(), ScriptError> {
+    let mut previous: Option<(usize, Stage)> = None;
+    let mut current_bar: Option<usize> = None;
+    let mut bar_orders = 0;
     let mut total = 0;
     for step in &record.tape.steps {
-        if step.bar >= bars || previous.is_some_and(|bar| step.bar <= bar) {
+        if step.bar >= bars {
             return Err(ScriptError::Record(
                 "the strategy's orders do not follow the run's bars".into(),
             ));
         }
-        if step.stage != Stage::Close {
+        if step.stage != Stage::Close && !calc_on_order_fills {
             return Err(ScriptError::Record(
-                "SDK strategies place orders on the bar's close only".into(),
+                "SDK strategies place orders on the bar's close only unless \
+                 calc_on_order_fills is set"
+                    .into(),
             ));
         }
-        if step.commands.len() > MAX_COMMANDS_PER_BAR {
-            return Err(ScriptError::Record(format!(
-                "a strategy may send at most {MAX_COMMANDS_PER_BAR} orders per bar"
-            )));
+        if let Some((bar, stage)) = previous {
+            if step.bar < bar {
+                return Err(ScriptError::Record(
+                    "the strategy's orders do not follow the run's bars".into(),
+                ));
+            }
+            if step.bar == bar && !stage_before(stage, step.stage) {
+                return Err(ScriptError::Record(
+                    "the strategy's orders are out of order on a bar".into(),
+                ));
+            }
         }
+        if current_bar != Some(step.bar) {
+            if bar_orders > MAX_COMMANDS_PER_BAR {
+                return Err(ScriptError::Record(format!(
+                    "a strategy may send at most {MAX_COMMANDS_PER_BAR} orders per bar"
+                )));
+            }
+            current_bar = Some(step.bar);
+            bar_orders = 0;
+        }
+        bar_orders += step.commands.len();
         total += step.commands.len();
         for command in &step.commands {
             check_command(command)?;
         }
-        previous = Some(step.bar);
+        previous = Some((step.bar, step.stage));
+    }
+    if bar_orders > MAX_COMMANDS_PER_BAR {
+        return Err(ScriptError::Record(format!(
+            "a strategy may send at most {MAX_COMMANDS_PER_BAR} orders per bar"
+        )));
     }
     if total > MAX_COMMANDS {
         return Err(ScriptError::Record(format!(
@@ -586,7 +610,7 @@ pub fn verify(
     record: &Backtest,
     context: &ReportContext,
 ) -> Result<Verified, ScriptError> {
-    check_record(record, bars.len())?;
+    check_record(record, bars.len(), props.calc_on_order_fills)?;
     let run = replay(props, &bar_inputs(bars, timeframe), &record.tape);
     if !same_fills(&record.fills, &run.broker.fills) {
         return Err(ScriptError::Record(
@@ -736,6 +760,7 @@ impl ScriptSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::run;
     use crate::strategy::ExitArgs;
 
     /// Returns oscillating bars.
@@ -780,6 +805,79 @@ mod tests {
         } else {
             Vec::new()
         }
+    }
+
+    /// The `order_fills.rs` same-bar-exit script: enter on the first bar,
+    /// then at the first fill group of the second bar — once the market
+    /// entry has filled — place a limit exit that fills along the path.
+    fn order_fills_script(index: usize, stage: Stage, broker: &Broker) -> Vec<Command> {
+        let mut commands = Vec::new();
+        if index == 0 {
+            commands.push(Command::Entry(EntryArgs::new("L1", Direction::Long)));
+        }
+        if index == 1 && matches!(stage, Stage::Fill(0)) && broker.position_size() != 0.0 {
+            commands.push(Command::Exit(ExitArgs::new("TP", "L1").limit(108.0)));
+        }
+        commands
+    }
+
+    /// Runs a script on a [`ScriptSession`] over `inputs` the way an SDK
+    /// host does and returns its broker and record.
+    fn guest_run(
+        props: Props,
+        inputs: &[BarInput],
+        script: impl Fn(usize, Stage, &Broker) -> Vec<Command>,
+    ) -> (Broker, Backtest) {
+        let mut session = ScriptSession::new(props, Map::new());
+        for (index, input) in inputs.iter().enumerate() {
+            session.session.begin_bar(index, input);
+            while let Some(stage) = session.session.next_stage() {
+                let commands = script(index, stage, session.session.broker());
+                for command in commands {
+                    session.send(command).unwrap();
+                }
+            }
+        }
+        session.finish()
+    }
+
+    /// Checks an SDK-style session with `calc_on_order_fills` fills like
+    /// the broker loop on a bar where a market fill arms a same-bar exit,
+    /// and that the host verifies the run.
+    #[test]
+    fn sdk_session_fills_like_the_broker_with_order_fills() {
+        // Flat at 100, a bar from 100 up to 110, down to 80 and closing at
+        // 105, then flat at 105.
+        let bars: Vec<Bar> = [
+            (100.0, 100.0, 100.0, 100.0),
+            (100.0, 110.0, 80.0, 105.0),
+            (105.0, 105.0, 105.0, 105.0),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (o, h, l, c))| Bar::new(i as i64 * 60_000, o, h, l, c, 1.0))
+        .collect();
+        let inputs = bar_inputs(&bars, "1m");
+        let props = Props {
+            calc_on_order_fills: true,
+            ..Props::default()
+        };
+        let ran = run(props.clone(), &inputs, |ctx| {
+            let commands = order_fills_script(ctx.index(), ctx.stage(), ctx.broker());
+            for command in commands {
+                ctx.send(command);
+            }
+        });
+        let (driven, record) = guest_run(props.clone(), &inputs, order_fills_script);
+        assert!(!driven.fills.is_empty(), "the scenario must fill");
+        assert_eq!(
+            driven.fills,
+            ran.broker.fills,
+            "the SDK-style session must fill like the broker loop"
+        );
+        let verified = verify(props, &bars, "1m", &record, &ReportContext::default())
+            .expect("a calc_on_order_fills record verifies");
+        assert_eq!(verified.run.broker.fills, record.fills);
     }
 
     /// Checks that the host's replay of an honest record verifies and that
@@ -893,12 +991,13 @@ mod tests {
         );
         let unknown: Map<String, Value> = serde_json::from_str(r#"{"title": "x"}"#).unwrap();
         assert!(script_props(&unknown, &settings, 100.0).is_err());
-        let pine_only: Map<String, Value> =
-            serde_json::from_str(r#"{"calc_on_order_fills": true}"#).unwrap();
-        assert!(script_props(&pine_only, &settings, 100.0).is_err());
-        let off: Map<String, Value> =
-            serde_json::from_str(r#"{"calc_on_order_fills": false}"#).unwrap();
-        assert!(script_props(&off, &settings, 100.0).is_ok());
+        // The four formerly Pine-only properties are accepted for SDK runs.
+        let live_bar: Map<String, Value> = serde_json::from_str(
+            r#"{"calc_on_order_fills": true, "calc_on_every_tick": true,
+               "use_bar_magnifier": true, "currency": "EUR"}"#,
+        )
+        .unwrap();
+        assert!(script_props(&live_bar, &settings, 100.0).is_ok());
         let negative: Map<String, Value> =
             serde_json::from_str(r#"{"initial_capital": -1}"#).unwrap();
         assert!(script_props(&negative, &settings, 100.0).is_err());

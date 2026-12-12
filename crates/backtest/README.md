@@ -467,10 +467,13 @@ Every consumer is wired (C-WP16):
    it (C-WP18 to C-WP20; `strategyReportOf` in
    `joseph-terminal/apps/web/src/features/strategy`).
 
-Still open: SDK strategies can't use `calc_on_order_fills`,
-`calc_on_every_tick` (C-WP17), `use_bar_magnifier` or `currency`; the
-host has no lower-timeframe feed or currency rates for them yet, and
-[`script_props`] refuses those properties.
+[`script_props`] now accepts `calc_on_order_fills`, `calc_on_every_tick`
+(C-WP17), `use_bar_magnifier` and `currency` for SDK runs, and
+`calc_on_order_fills` fill-group executions run through the
+[`ScriptSession`] and replay in the host's verification. Still open:
+`calc_on_every_tick` and `use_bar_magnifier` wait on the host's intrabar
+and lower-timeframe feeds, `currency` on its rate resolution, and the
+SDK property surfaces on declaring the names.
 
 [`Broker`]: src/broker.rs
 [`Command`]: src/strategy.rs
