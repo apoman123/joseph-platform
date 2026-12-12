@@ -413,10 +413,11 @@ fn close_fills_and_the_fill_limits_assumption() {
     assert_eq!(assumed.fills[0].kind, Some(OrderKind::Entry));
 }
 
-/// The run's settings replace declared properties; Pine-only properties
-/// are refused.
+/// The run's settings replace declared properties; the four that used to be
+/// Pine-only now run for SDK strategies, and unknown property names are
+/// still refused.
 #[test]
-fn run_settings_override_and_refuse_properties() {
+fn run_settings_override_and_property_handling() {
     let broker = run_with(
         json!({"initial_capital": 5000}),
         &standard(),
@@ -425,15 +426,30 @@ fn run_settings_override_and_refuse_properties() {
     )
     .expect("runs");
     assert_eq!(broker.props.initial_capital, 500.0);
-    for (declared, overrides) in [
-        (json!({"calc_on_order_fills": true}), json!({})),
-        (json!({}), json!({"use_bar_magnifier": true})),
-        (json!({}), json!({"title": "x"})),
+    for props in [
+        json!({"calc_on_order_fills": true}),
+        json!({"calc_on_every_tick": true}),
+        json!({"use_bar_magnifier": true}),
+        json!({"currency": "EUR"}),
     ] {
-        let error = run_with(declared, &standard(), settings(overrides), |_, _| Ok(()))
-            .expect_err("refused");
-        assert_eq!(error.kind(), ErrorKind::InvalidInput, "{error}");
+        run_with(props, &standard(), settings(json!({})), |_, _| Ok(()))
+            .expect("the formerly Pine-only property now runs");
     }
+    run_with(
+        json!({}),
+        &standard(),
+        settings(json!({"use_bar_magnifier": true})),
+        |_, _| Ok(()),
+    )
+    .expect("a known run override is accepted");
+    let error = run_with(
+        json!({}),
+        &standard(),
+        settings(json!({"title": "x"})),
+        |_, _| Ok(()),
+    )
+    .expect_err("refused");
+    assert_eq!(error.kind(), ErrorKind::InvalidInput, "{error}");
     PLAN.with(|cell| *cell.borrow_mut() = (Map::new(), Some(|_, _| Ok(()))));
     let mut legacy = job(&standard(), None);
     legacy.simulation.initial_equity = 20_000.0;

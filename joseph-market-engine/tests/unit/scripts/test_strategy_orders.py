@@ -437,11 +437,9 @@ def test_run_properties_override_the_declared_ones() -> None:
     assert props["qty_value"] == 7
 
 
-def test_pine_only_properties_and_bad_orders_are_refused() -> None:
-    """calc_on_order_fills is Pine-only; malformed orders raise."""
+def test_malformed_orders_are_refused() -> None:
+    """Malformed orders raise before they reach the broker."""
     bars = _bars(FLAT, FLAT)
-    with pytest.raises(ValueError, match="Pine strategies only"):
-        _run(lambda ctx: None, bars, properties={"calc_on_order_fills": True})
     for bad in (
         lambda ctx: ctx.strategy.entry("L", "up"),
         lambda ctx: ctx.strategy.entry("L", "long", math.nan),
@@ -451,6 +449,25 @@ def test_pine_only_properties_and_bad_orders_are_refused() -> None:
     ):
         with pytest.raises(ValueError):
             _run(_on(0, bad), bars)
+
+
+def test_the_four_sdk_properties_run_and_verify() -> None:
+    """A strategy may declare the properties the SDK engine accepts."""
+    bars = _bars(FLAT, FLAT, FLAT)
+    outcome = _run(
+        lambda ctx: None,
+        bars,
+        properties={
+            "calc_on_order_fills": True,
+            "calc_on_every_tick": True,
+            "use_bar_magnifier": True,
+            "currency": "EUR",
+        },
+    )
+    props = outcome["strategy"]["report"]["properties"]["props"]
+    assert props["calc_on_order_fills"] is True
+    assert props["calc_on_every_tick"] is True
+    assert props["use_bar_magnifier"] is True
 
 
 def test_readers_follow_the_broker() -> None:

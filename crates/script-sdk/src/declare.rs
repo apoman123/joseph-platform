@@ -803,4 +803,22 @@ mod tests {
                 .is_err()
         );
     }
+
+    /// Checks that the four properties the SDK engine now accepts pass
+    /// declaration validation, while an unknown name still does not.
+    #[test]
+    fn the_four_sdk_properties_pass_validation() {
+        let declaration = Declaration::new("live_bar")
+            .property("calc_on_order_fills", Value::Bool(true))
+            .property("calc_on_every_tick", Value::Bool(true))
+            .property("use_bar_magnifier", Value::Bool(true))
+            .property("currency", Value::String("EUR".into()));
+        assert_eq!(declaration.validate(), Ok(()));
+        assert!(
+            Declaration::new("bogus")
+                .property("not_a_property", Value::Bool(true))
+                .validate()
+                .is_err()
+        );
+    }
 }

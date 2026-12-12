@@ -201,7 +201,6 @@ def test_pending_entries_become_activation_orders() -> None:
             {"entry": {"id": "x" * 65, "direction": "long"}}
         ),
         lambda r: r["declared"].update(title="x"),
-        lambda r: r["declared"].update(calc_on_order_fills=True),
         lambda r: r["protections"].append({"bar": 0, "id": "long", "stop": -1}),
     ],
     ids=[
@@ -212,7 +211,6 @@ def test_pending_entries_become_activation_orders() -> None:
         "fill-stage",
         "long-id",
         "unknown-property",
-        "pine-only-property",
         "bad-level",
     ],
 )

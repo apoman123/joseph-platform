@@ -333,9 +333,9 @@ STRATEGY_PROPERTIES: tuple[str, ...] = (
     "currency",
 )
 """Property names a ``Strategy.PROPERTIES`` may hold (Pine ``strategy()``
-arguments). ``calc_on_order_fills``, ``calc_on_every_tick``,
-``use_bar_magnifier`` and ``currency`` are Pine-only for now and must stay
-off."""
+arguments). All are accepted for SDK runs; ``calc_on_order_fills`` already
+takes effect, while ``use_bar_magnifier``, ``calc_on_every_tick`` and
+``currency`` wait on the host's intrabar feed and currency rates."""
 
 
 ROLES: tuple[type[Script], ...] = (Indicator, Strategy, Library, Filter, Alert)

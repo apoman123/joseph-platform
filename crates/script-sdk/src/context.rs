@@ -1015,8 +1015,14 @@ mod tests {
         assert!(ctx.broker().pending.is_empty());
         let declared: Map<String, Value> =
             serde_json::from_str(r#"{"calc_on_order_fills": true}"#).unwrap();
+        assert!(
+            StrategyContext::new(context(Role::Strategy), declared).is_ok(),
+            "calc_on_order_fills is an accepted SDK property now"
+        );
+        let unknown: Map<String, Value> =
+            serde_json::from_str(r#"{"not_a_property": true}"#).unwrap();
         assert!(matches!(
-            StrategyContext::new(context(Role::Strategy), declared),
+            StrategyContext::new(context(Role::Strategy), unknown),
             Err(ScriptError::InvalidInput { .. })
         ));
     }

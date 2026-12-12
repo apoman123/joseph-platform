@@ -588,7 +588,7 @@ def test_strategy_properties_apply_to_python_strategies(
     assert props["initial_capital"] == 5000
     assert props["commission_type"] == "cash_per_order"
     assert body["metrics"]["initial_equity"] == 5000
-    refused = client.post(
+    accepted = client.post(
         "/v1/scripts/builtin:rsi-reversion-short/run",
         headers=HEADERS,
         json={
@@ -598,8 +598,9 @@ def test_strategy_properties_apply_to_python_strategies(
             "strategy_properties": {"calc_on_order_fills": True},
         },
     )
-    assert refused.status_code == 422, refused.text
-    assert "Pine strategies only" in refused.text
+    assert accepted.status_code == 200, accepted.text
+    applied = accepted.json()["strategy"]["report"]["properties"]["props"]
+    assert applied["calc_on_order_fills"] is True
 
 
 ETH = "binance:perp:ETHUSDT"

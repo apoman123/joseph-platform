@@ -63,9 +63,9 @@ fn assert_same_run(label: &str, left: &Value, right: &Value) {
 
 /// Checks that a Python SDK strategy, its Pine twin and (on the Rust
 /// service) its Rust twin fill and report alike, that declared properties
-/// and run overrides reach the Report, that Pine-only properties are
-/// refused, and that a strategy written for the original API gets a Report
-/// too.
+/// and run overrides reach the Report, that the previously Pine-only
+/// properties now run, and that a strategy written for the original API
+/// gets a Report too.
 #[test]
 #[ignore = "system test: needs JOSEPH_SYSTEM_TESTS=1 and the engines"]
 fn test_sdk_strategies_share_the_broker_and_report() {
@@ -121,10 +121,15 @@ fn test_sdk_strategies_share_the_broker_and_report() {
     assert_eq!(props["pyramiding"], 1, "{props}");
     assert_eq!(props["commission_value"], 0.1, "{props}");
 
-    let mut refused = body.clone();
-    refused["strategy_properties"] = json!({"calc_on_order_fills": true});
-    let reply = market.post(&format!("/v1/scripts/{ORDERS_PROBE_ID}/run"), &refused);
-    assert_eq!(reply.status, 422, "{}", reply.text);
+    let mut accepted = body.clone();
+    accepted["strategy_properties"] = json!({"calc_on_order_fills": true});
+    let reply = market
+        .post(&format!("/v1/scripts/{ORDERS_PROBE_ID}/run"), &accepted)
+        .expect_json(&[200]);
+    assert_eq!(
+        reply["strategy"]["report"]["properties"]["props"]["calc_on_order_fills"],
+        json!(true)
+    );
 
     let legacy = run(
         &market,

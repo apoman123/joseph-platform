@@ -254,9 +254,9 @@ script and, on the Rust Market service, its Rust twin `plugin:wasm:rust_orders_s
 over the same closed DEMO bars, and checks that they fill and report alike
 (fills, waiting orders, the Strategy Report but its Properties tab, trades,
 orders and metrics). It also checks declared properties and
-`strategy_properties` overrides in the Report, the refusal of a Pine-only
-property and the Report of a built-in strategy written for the original
-order calls. The Python Market service does not load Wasm modules, so the
+`strategy_properties` overrides in the Report, that the previously
+Pine-only properties now run, and the Report of a built-in strategy
+written for the original order calls. The Python Market service does not load Wasm modules, so the
 Rust leg needs `JOSEPH_SYSTEM_MARKET_ENGINE=rust`.
 
 Restart recovery has no Python system test to port; this crate adds one,

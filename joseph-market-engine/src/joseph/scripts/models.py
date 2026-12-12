@@ -588,10 +588,8 @@ class ScriptRun(pydantic.BaseModel):
             ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,
             ``process_orders_on_close``, ``use_bar_magnifier`` and the
             other ``strategy()`` arguments), over a Pine strategy's
-            declaration or a Python strategy's ``PROPERTIES`` (which
-            refuse the Pine-only ``calc_on_order_fills``,
-            ``calc_on_every_tick``, ``use_bar_magnifier`` and
-            ``currency``); ignored for other scripts.
+            declaration or a Python strategy's ``PROPERTIES``; ignored for
+            other scripts.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)

@@ -262,12 +262,6 @@ mod tests {
         let mut unknown = honest(&settings);
         unknown["declared"] = json!({"title": "x"});
         check(Some(unknown), &settings, "unknown strategy property");
-        let mut pine_only = settings.clone();
-        pine_only.strategy_properties = Some(Map::from_iter([(
-            "calc_on_order_fills".to_owned(),
-            json!(true),
-        )]));
-        check(Some(honest(&settings)), &pine_only, "Pine strategies only");
     }
 
     /// Other roles pass through untouched.
