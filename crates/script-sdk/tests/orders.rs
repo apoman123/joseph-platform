@@ -75,6 +75,7 @@ fn job(prices: &[(f64, f64, f64, f64)], settings: Option<RunSettings>) -> GuestI
         role: Role::Strategy,
         params: Map::new(),
         bars: bars(prices),
+        intrabars: Vec::new(),
         instrument_id: "test:spot:AAA".into(),
         timeframe: "1h".into(),
         snapshot: Map::new(),
@@ -116,6 +117,7 @@ fn run_with(
         timeframe: "1h".into(),
         record,
         context: Default::default(),
+        intrabars: Vec::new(),
     };
     let verified = verify_run(&host).expect("the host's replay reproduces the run");
     Ok(verified.run.broker)

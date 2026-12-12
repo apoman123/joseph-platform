@@ -139,6 +139,9 @@ pub struct Resolved<'a> {
     pub periods: Vec<String>,
     /// Market data a filter loads beyond the snapshot.
     pub metrics: Vec<String>,
+    /// A strategy's declared properties (Python `PROPERTIES`, Pine
+    /// `strategy()`); empty otherwise.
+    pub strategy: Map<String, Value>,
     /// How it runs.
     pub source: Source<'a>,
 }
@@ -167,6 +170,7 @@ impl<'a> Resolved<'a> {
             source_hash: entry.source_hash.clone(),
             periods: entry.periods.clone(),
             metrics: entry.metrics.clone(),
+            strategy: entry.strategy.clone(),
             source: Source::Catalog(entry),
         }
     }
@@ -195,6 +199,7 @@ impl<'a> Resolved<'a> {
             source_hash: script.text_field("source_hash").to_owned(),
             periods: strings(&body["periods"]),
             metrics: strings(&body["metrics"]),
+            strategy: body["strategy"].as_object().cloned().unwrap_or_default(),
             source: Source::Tenant(Arc::new(script)),
         }
     }
@@ -667,15 +672,40 @@ impl ScriptsHost {
             object.insert("strategy_settings".into(), json!(settings));
             settings
         });
+        // The bar magnifier of an SDK strategy: when the run declares
+        // `use_bar_magnifier`, the host fetches the lower-timeframe bars
+        // inside each chart bar, so the guest session and the host's
+        // replay fill them along (Pine strategies get theirs from the
+        // Pine host instead).
+        let intrabars = if entry.kind == "strategy" && !pine && magnifier_on(&entry, request) {
+            magnifier_intrabars(v1, request, tf, &prepared.bars).await?
+        } else {
+            None
+        };
+        if let Some(intrabars) = intrabars {
+            object.insert(
+                "intrabars".into(),
+                Value::Array(intrabars.into_iter().map(Value::Array).collect()),
+            );
+        }
         if provisional_alerts {
             object.insert("provisional_alerts".into(), json!(true));
         }
+        let magnifier = object.get("intrabars").cloned();
         let result = if pine {
             pine::execute(self, v1, tenant_id, &entry, data).await?
         } else {
             self.execute(tenant_id, &entry, data, true).await?
         };
-        shape(&entry, result, &prepared, request, batch, settings.as_ref())
+        shape(
+            &entry,
+            result,
+            &prepared,
+            request,
+            batch,
+            settings.as_ref(),
+            magnifier.as_ref(),
+        )
     }
 
     /// Fetches the candles every study of a batch `request` shares.
@@ -958,6 +988,107 @@ fn auto_intrabar_tf(chart: Timeframe) -> Option<Timeframe> {
     }
 }
 
+/// Returns whether a strategy run declares `use_bar_magnifier`: the run's
+/// properties over the script's declaration (Python `magnifier_on`).
+fn magnifier_on(entry: &Resolved<'_>, request: &ScriptRun) -> bool {
+    let declared = entry
+        .strategy
+        .get("use_bar_magnifier")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    request
+        .strategy_properties
+        .as_ref()
+        .and_then(|properties| properties.get("use_bar_magnifier"))
+        .and_then(Value::as_bool)
+        .unwrap_or(declared)
+}
+
+/// Returns the contract timeframe the bar magnifier walks for a chart
+/// timeframe, or None when the chart is already at one second or the
+/// magnifier's pick (10 seconds, on 1-minute charts) is not a contract
+/// interval.
+fn magnifier_timeframe(chart: Timeframe) -> Option<Timeframe> {
+    let (count, unit) = joseph_backtest::magnifier_tf(duration_ms(chart) / 1_000)?;
+    Some(match (count, unit) {
+        (1, "s") => Timeframe::Second,
+        (30, "s") => Timeframe::ThirtySeconds,
+        (1, "m") => Timeframe::Minute,
+        (3, "m") => Timeframe::ThreeMinutes,
+        (5, "m") => Timeframe::FiveMinutes,
+        (10, "m") => Timeframe::TenMinutes,
+        (30, "m") => Timeframe::ThirtyMinutes,
+        (60, "m") => Timeframe::Hour,
+        (240, "m") => Timeframe::FourHours,
+        (1, "d") => Timeframe::Day,
+        _ => return None,
+    })
+}
+
+/// Returns the lower-timeframe `lower` bars inside each chart bar, for
+/// the bar magnifier. A lower bar belongs to the chart bar that fully
+/// contains it (Python `slice_intrabars`).
+fn slice_intrabars(lower: &[Value], bars: &[Value]) -> Vec<Vec<Value>> {
+    bars.iter()
+        .map(|bar| {
+            let start = bar["time_ms"].as_i64().unwrap_or_default();
+            let end = bar["end_ms"].as_i64().unwrap_or(start);
+            lower
+                .iter()
+                .filter(|candle| {
+                    let candle_start = candle["time_ms"].as_i64().unwrap_or_default();
+                    let candle_end = candle["end_ms"].as_i64().unwrap_or(candle_start);
+                    candle_start >= start && candle_end <= end
+                })
+                .cloned()
+                .collect()
+        })
+        .collect()
+}
+
+/// Most lower-timeframe bars the bar magnifier fetches for one run.
+const MAGNIFIER_LIMIT: u64 = 5_000;
+
+/// Fetches the bar magnifier's lower-timeframe bars of the chart symbol
+/// and returns them aligned with `bars`, or None when the chart has no
+/// fetchable lower timeframe. Like intrabar requests, it covers only the
+/// displayed window (Python `magnifier_intrabars`).
+async fn magnifier_intrabars(
+    v1: &V1,
+    request: &ScriptRun,
+    tf: Timeframe,
+    bars: &[Value],
+) -> Result<Option<Vec<Vec<Value>>>, V1Error> {
+    let Some(lower_tf) = magnifier_timeframe(tf) else {
+        return Ok(None);
+    };
+    let ratio = (duration_ms(tf) / duration_ms(lower_tf)).max(1);
+    let needed: Vec<&Value> = bars
+        .iter()
+        .filter(|bar| {
+            request
+                .window_from_ms
+                .is_none_or(|window| bar["end_ms"].as_u64().unwrap_or_default() > window)
+        })
+        .collect();
+    let Some(first) = needed.first() else {
+        return Ok(None);
+    };
+    let from_ms = first["time_ms"].as_u64();
+    let to_ms = bars.last().and_then(|bar| bar["end_ms"].as_u64());
+    let limit = (needed.len() as u64)
+        .saturating_mul(ratio)
+        .min(MAGNIFIER_LIMIT);
+    let batch = history(v1, &request.instrument_id, lower_tf, from_ms, to_ms, limit).await?;
+    let lower: Vec<Value> = batch
+        .candles
+        .iter()
+        .filter(|bar| bar.is_final)
+        .map(bar_record)
+        .collect();
+    Ok(Some(slice_intrabars(&lower, bars)))
+}
+
 /// Picks the period of an ordinary `auto` request (Python `auto_period_tf`).
 fn auto_period_tf(chart: Timeframe) -> Option<Timeframe> {
     [Timeframe::Day, Timeframe::Week, Timeframe::Month]
@@ -1096,6 +1227,7 @@ fn shape(
     request: &ScriptRun,
     batch: &CandleBatch,
     settings: Option<&RunSettings>,
+    intrabars: Option<&Value>,
 ) -> Result<ScriptResult, V1Error> {
     let nonempty = |key: &str| {
         result[key]
@@ -1157,7 +1289,15 @@ fn shape(
     };
     let mut inputs = entry.defaults.clone();
     inputs.extend(request.inputs.clone());
-    accounting::reconcile(output, record, &prepared.bars, request, settings, &inputs)
+    accounting::reconcile(
+        output,
+        record,
+        &prepared.bars,
+        request,
+        settings,
+        &inputs,
+        intrabars,
+    )
 }
 
 /// The error of a worker result that breaks the result contract.

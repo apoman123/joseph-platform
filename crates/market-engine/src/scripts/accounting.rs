@@ -63,10 +63,23 @@ fn bar_of(bar: &Value) -> Bar {
     )
 }
 
+/// Returns the bundle's `intrabars` (the bar magnifier's lower-timeframe
+/// bars per chart bar) as the broker's bars; empty when the run fetched
+/// none.
+fn intrabar_bars(intrabars: Option<&Value>) -> Vec<Vec<Bar>> {
+    intrabars
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|row| row.as_array().into_iter().flatten().map(bar_of).collect())
+        .collect()
+}
+
 /// Verifies the broker `record` of a strategy `result` over the
 /// authoritative `bars` with the run's `settings`, and returns the result
 /// with the host's fills, trades, orders, position, equity, metrics and
-/// Strategy Report; `inputs` fill the report's Properties tab.
+/// Strategy Report; `inputs` fill the report's Properties tab and
+/// `intrabars` (the bundle's bar-magnifier feed) replay the fills along.
 ///
 /// # Errors
 ///
@@ -80,6 +93,7 @@ pub fn reconcile(
     request: &ScriptRun,
     settings: &RunSettings,
     inputs: &Map<String, Value>,
+    intrabars: Option<&Value>,
 ) -> Result<ScriptResult, V1Error> {
     if result.kind != "strategy" {
         return Ok(result);
@@ -102,6 +116,7 @@ pub fn reconcile(
             timeframe: Some(request.tf.clone()),
             inputs: input_values(inputs),
         },
+        intrabars: intrabar_bars(intrabars),
     };
     let verified = verify_run(&run).map_err(|error| V1Error::validation(error.to_string()))?;
     let summary = serde_json::to_value(&verified.summary).map_err(|_| contract())?;
@@ -210,6 +225,7 @@ mod tests {
             &request,
             &settings,
             &inputs,
+            None,
         )
         .expect("verifies");
         assert_eq!(verified.fills.len(), 2, "{:?}", verified.fills);
@@ -233,8 +249,16 @@ mod tests {
         let request = request();
         let settings = settings(&request);
         let check = |record: Option<Value>, settings: &RunSettings, needle: &str| {
-            let error = reconcile(result(), record, &bars(), &request, settings, &Map::new())
-                .expect_err("refused");
+            let error = reconcile(
+                result(),
+                record,
+                &bars(),
+                &request,
+                settings,
+                &Map::new(),
+                None,
+            )
+            .expect_err("refused");
             assert_eq!(error.status().as_u16(), 422, "{needle}");
             assert!(error.message().contains(needle), "{}", error.message());
         };
@@ -277,6 +301,7 @@ mod tests {
             &request,
             &settings(&request),
             &Map::new(),
+            None,
         )
         .expect("passes");
         assert_eq!(same, indicator);

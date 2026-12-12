@@ -51,6 +51,32 @@ impl Bar {
     }
 }
 
+/// Returns the bar-magnifier timeframe of a chart bar length, as
+/// TradingView picks it: 60 minutes on 1D, 30 on 4h, 10 on 1h, 1 day on
+/// weekly and monthly charts.
+///
+/// `chart_seconds` is the chart bar's length in seconds (a week counts as
+/// 7 days, a month as 30, as TradingView does). The unit is `"s"`, `"m"`,
+/// `"h"` or `"d"`; `None` when the chart is already at one second and has
+/// no practical lower timeframe.
+pub fn magnifier_tf(chart_seconds: u64) -> Option<(u64, &'static str)> {
+    let (count, unit) = match chart_seconds {
+        0..=1 => return None,
+        2..=59 => (1, "s"),
+        60 => (10, "s"),
+        61..=300 => (30, "s"),
+        301..=600 => (1, "m"),
+        601..=900 => (3, "m"),
+        901..=1_800 => (5, "m"),
+        1_801..=3_600 => (10, "m"),
+        3_601..=14_400 => (30, "m"),
+        14_401..=86_400 => (60, "m"),
+        86_401..=259_200 => (240, "m"),
+        _ => (1, "d"),
+    };
+    Some((count, unit))
+}
+
 /// Returns the exchange rate a bar uses when the host gives none.
 fn one() -> f64 {
     1.0
@@ -86,5 +112,27 @@ impl From<Bar> for BarInput {
             new_session: false,
             fx_rate: 1.0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Checks TradingView's bar magnifier picks for the standard chart
+    /// timeframes, including its week-as-7-days and month-as-30-days.
+    #[test]
+    fn magnifier_picks_tradingviews_timeframes() {
+        assert_eq!(magnifier_tf(86_400), Some((60, "m")));
+        assert_eq!(magnifier_tf(14_400), Some((30, "m")));
+        assert_eq!(magnifier_tf(3_600), Some((10, "m")));
+        assert_eq!(magnifier_tf(900), Some((3, "m")));
+        assert_eq!(magnifier_tf(300), Some((30, "s")));
+        assert_eq!(magnifier_tf(60), Some((10, "s")));
+        assert_eq!(magnifier_tf(86_401), Some((240, "m")));
+        assert_eq!(magnifier_tf(604_800), Some((1, "d")));
+        assert_eq!(magnifier_tf(2_592_000), Some((1, "d")));
+        assert_eq!(magnifier_tf(1), None);
+        assert_eq!(magnifier_tf(0), None);
     }
 }

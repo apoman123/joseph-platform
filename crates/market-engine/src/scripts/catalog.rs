@@ -39,6 +39,10 @@ pub struct CatalogEntry {
     /// Market data a filter loads beyond the snapshot.
     #[serde(default)]
     pub metrics: Vec<String>,
+    /// A strategy's declared properties (Python `PROPERTIES`, Pine
+    /// `strategy()`); empty otherwise.
+    #[serde(default)]
+    pub strategy: Map<String, Value>,
     /// Source language; `python` for the worker's classes.
     #[serde(default)]
     pub language: String,

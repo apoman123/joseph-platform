@@ -401,6 +401,9 @@ class ScriptInput(pydantic.BaseModel):
         category: Catalog section.
         periods: Calendar periods read with ``ctx.period``.
         metrics: Market data a filter loads beyond the snapshot.
+        strategy: A declared strategy's class properties (Python
+            ``PROPERTIES`` keys), set by the server on save; None
+            otherwise.
         language: ``python`` (the default, left out of output) or
             ``pine``. A Pine script's name, overlay, inputs and defaults
             come from its declarations on every save; it has no requests,
@@ -439,6 +442,7 @@ class ScriptInput(pydantic.BaseModel):
         list[Literal["order_book", "open_interest", "funding"]],
         pydantic.Field(max_length=3),
     ] = pydantic.Field(default_factory=list)
+    strategy: dict[str, pydantic.JsonValue] | None = _sparse()
     language: ScriptLanguage = pydantic.Field(
         default="python", exclude_if=_is_python
     )

@@ -119,6 +119,10 @@ pub struct Context {
     role: Role,
     /// Every bar of the run; only `..=cursor` is visible.
     bars: Vec<Bar>,
+    /// Strategies: the bar magnifier's lower-timeframe bars inside each
+    /// chart bar, aligned with `bars`; the emulator reads them, scripts
+    /// never see them.
+    intrabars: Vec<Vec<Bar>>,
     /// Number of visible bars.
     visible: usize,
     /// Resolved input values.
@@ -147,6 +151,7 @@ impl Context {
         Self {
             role,
             bars: input.bars,
+            intrabars: input.intrabars,
             visible: 0,
             inputs,
             instrument_id: input.instrument_id,
@@ -552,7 +557,27 @@ impl StrategyContext {
         }
         let index = self.context.visible - 1;
         let bar = &self.context.bars[index];
+        let intrabar: Vec<joseph_backtest::Bar> = self
+            .context
+            .intrabars
+            .get(index)
+            .map(|bars| {
+                bars.iter()
+                    .map(|bar| {
+                        joseph_backtest::Bar::new(
+                            bar.time_ms,
+                            bar.open,
+                            bar.high,
+                            bar.low,
+                            bar.close,
+                            bar.volume,
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let input = BarInput {
+            intrabar,
             new_session: self.sessions.get(index).copied().unwrap_or(false),
             ..BarInput::from(joseph_backtest::Bar::new(
                 bar.time_ms,
@@ -865,6 +890,7 @@ mod tests {
             role,
             params: Map::new(),
             bars,
+            intrabars: Vec::new(),
             instrument_id: "test:spot:AAA".into(),
             timeframe: "1m".into(),
             snapshot: Map::new(),

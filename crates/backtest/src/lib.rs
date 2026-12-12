@@ -39,7 +39,7 @@ pub mod session;
 pub mod strategy;
 pub mod time;
 
-pub use bar::{Bar, BarInput};
+pub use bar::{Bar, BarInput, magnifier_tf};
 pub use broker::{Broker, ExitLeg, MARGIN_CALL, RISK_MANAGEMENT};
 pub use csv::trades_csv;
 pub use ledger::{Fill, Lot, Trade};
@@ -59,8 +59,8 @@ pub use risk::{LossLimit, Risk, RiskHalt, RiskRule, RiskRules};
 pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
 pub use script::{
     Backtest, HostOutcome, HostRun, RunRequest, RunSettings, ScriptError, ScriptSession, Verified,
-    bar_inputs, check_command, new_sessions, run_settings_json, script_props, target_commands,
-    verify, verify_json, verify_run,
+    bar_inputs, bar_inputs_with, check_command, new_sessions, run_settings_json, script_props,
+    target_commands, verify, verify_json, verify_run, verify_with_intrabars,
 };
 pub use session::Session;
 pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};

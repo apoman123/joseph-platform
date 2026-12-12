@@ -130,6 +130,11 @@ pub struct GuestInput {
     /// Bars in time order, oldest first.
     #[serde(default)]
     pub bars: Vec<Bar>,
+    /// Strategies: the bar magnifier's lower-timeframe bars inside each
+    /// chart bar, aligned with `bars`; empty where the host fetched none
+    /// or the run did not declare `use_bar_magnifier`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intrabars: Vec<Vec<Bar>>,
     /// Canonical instrument being evaluated.
     #[serde(default)]
     pub instrument_id: String,

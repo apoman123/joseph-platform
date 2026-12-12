@@ -540,21 +540,14 @@ pub(crate) fn magnifier(chart: Timeframe) -> Option<Timeframe> {
             Unit::Week => 7 * 86_400,
             Unit::Month => 30 * 86_400,
         };
-    let (count, unit) = match seconds {
-        0..=1 => return None,
-        2..=59 => (1, Unit::Second),
-        60 => (10, Unit::Second),
-        61..=300 => (30, Unit::Second),
-        301..=600 => (1, Unit::Minute),
-        601..=900 => (3, Unit::Minute),
-        901..=1_800 => (5, Unit::Minute),
-        1_801..=3_600 => (10, Unit::Minute),
-        3_601..=14_400 => (30, Unit::Minute),
-        14_401..=86_400 => (60, Unit::Minute),
-        86_401..=259_200 => (240, Unit::Minute),
-        _ => (1, Unit::Day),
+    let (count, unit) = joseph_backtest::magnifier_tf(seconds)?;
+    let unit = match unit {
+        "s" => Unit::Second,
+        "m" => Unit::Minute,
+        "h" => Unit::Hour,
+        _ => Unit::Day,
     };
-    Some(Timeframe::new(count, unit))
+    Some(Timeframe::new(count as u32, unit))
 }
 
 /// Returns `b` as the broker's bar.

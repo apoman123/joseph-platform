@@ -62,8 +62,22 @@ impl StrategyRun {
     /// Starts bar `index`, `bar`, which opens a trading session when
     /// `new_session`, and fills what was ordered before it.
     pub fn begin_bar(&mut self, index: usize, bar: Bar, new_session: bool) {
+        self.begin_bar_with_intrabar(index, bar, new_session, Vec::new());
+    }
+
+    /// Starts bar `index` like [`Self::begin_bar`], walking the bar
+    /// magnifier's `intrabar` bars when the strategy declared
+    /// `use_bar_magnifier`.
+    pub fn begin_bar_with_intrabar(
+        &mut self,
+        index: usize,
+        bar: Bar,
+        new_session: bool,
+        intrabar: Vec<Bar>,
+    ) {
         self.close = bar.close;
         let input = BarInput {
+            intrabar,
             new_session,
             ..BarInput::from(bar)
         };

@@ -65,6 +65,10 @@ pub struct Job {
     /// Bars in time order, oldest first.
     #[serde(default)]
     pub bars: Vec<Bar>,
+    /// Strategies: the bar magnifier's lower-timeframe bars inside each
+    /// chart bar, aligned with `bars`; empty where the host fetched none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intrabars: Vec<Vec<Bar>>,
     /// Canonical instrument being evaluated.
     #[serde(default)]
     pub instrument_id: String,
@@ -108,6 +112,7 @@ impl Job {
             abi_version: ABI_VERSION,
             params: Map::new(),
             bars: Vec::new(),
+            intrabars: Vec::new(),
             instrument_id: String::new(),
             timeframe: String::new(),
             snapshot: Map::new(),

@@ -82,6 +82,8 @@ class ResolvedScript:
         tenant: Tenant version for tenant source, else None.
         periods: Calendar periods whose per-bar bounds the host computes.
         metrics: Market data a filter loads beyond the snapshot.
+        strategy: A strategy's declared properties (Python ``PROPERTIES``,
+            Pine ``strategy()``); empty otherwise.
     """
 
     script_id: str
@@ -96,6 +98,7 @@ class ResolvedScript:
     tenant: models.ScriptVersion | None
     periods: tuple[str, ...] = ()
     metrics: tuple[str, ...] = ()
+    strategy: dict[str, Any] = dataclasses.field(default_factory=dict)
 
 
 def auto_intrabar_tf(
@@ -120,6 +123,93 @@ def auto_intrabar_tf(
     if chart is timeframes.Timeframe.D1:
         return timeframes.Timeframe.M5
     return timeframes.Timeframe.H1
+
+
+_MAGNIFIER_TFS = {
+    (1, "s"): timeframes.Timeframe.S1,
+    (30, "s"): timeframes.Timeframe.S30,
+    (1, "m"): timeframes.Timeframe.M1,
+    (3, "m"): timeframes.Timeframe.M3,
+    (5, "m"): timeframes.Timeframe.M5,
+    (10, "m"): timeframes.Timeframe.M10,
+    (30, "m"): timeframes.Timeframe.M30,
+    (60, "m"): timeframes.Timeframe.H1,
+    (240, "m"): timeframes.Timeframe.H4,
+    (1, "d"): timeframes.Timeframe.D1,
+}
+
+
+def magnifier_timeframe(
+    chart: timeframes.Timeframe,
+) -> timeframes.Timeframe | None:
+    """Picks the lower timeframe the bar magnifier walks on a chart.
+
+    TradingView walks 60m on daily, 30m on 4h, 10m on hourly and 1d on
+    weekly and monthly charts; a 1m chart's 10s intrabars are not a
+    contract interval, so those runs keep the standard path.
+
+    Args:
+        chart: Chart resolution.
+
+    Returns:
+        The lower timeframe, or None when there is none to fetch.
+    """
+    picked = accounting.magnifier_tf(chart.duration_ms // 1000)
+    if picked is None:
+        return None
+    return _MAGNIFIER_TFS.get((int(picked[0]), str(picked[1])))
+
+
+def magnifier_on(script: ResolvedScript, request: models.ScriptRun) -> bool:
+    """Returns whether a strategy run declares ``use_bar_magnifier``.
+
+    Args:
+        script: The resolved script, whose class properties are the
+            declaration.
+        request: The run request, whose properties override it.
+
+    Returns:
+        The effective ``use_bar_magnifier`` flag.
+    """
+    declared = bool(script.strategy.get("use_bar_magnifier", False))
+    override = (request.strategy_properties or {}).get("use_bar_magnifier")
+    return declared if override is None else bool(override)
+
+
+def slice_intrabars(
+    lower: list[dict[str, Any]],
+    bars: list[dict[str, Any]],
+) -> list[list[dict[str, Any]]]:
+    """Groups lower-timeframe bars into the chart bars that hold them.
+
+    A lower bar belongs to the chart bar that fully contains it; bars
+    spanning a chart boundary belong to neither.
+
+    Args:
+        lower: Lower-timeframe bars in chronological order.
+        bars: Chart bars in chronological order.
+
+    Returns:
+        One list of lower bars per chart bar, in order.
+    """
+    rows: list[list[dict[str, Any]]] = []
+    start = 0
+    for bar in bars:
+        begin = int(bar["time_ms"])
+        end = int(bar["end_ms"])
+        while start < len(lower) and int(lower[start]["time_ms"]) < begin:
+            start += 1
+        row = []
+        index = start
+        while index < len(lower):
+            candle = lower[index]
+            candle_end = int(candle["end_ms"])
+            if candle_end > end:
+                break
+            row.append(candle)
+            index += 1
+        rows.append(row)
+    return rows
 
 
 def auto_period_tf(chart: timeframes.Timeframe) -> timeframes.Timeframe | None:
@@ -363,7 +453,8 @@ def apply_declarations(
 
     Returns:
         The script with name, overlay, defaults, requests, inputs,
-        titles, category, periods and metrics from the class.
+        titles, category, periods, metrics and strategy properties from
+        the class.
 
     Raises:
         errors.ValidationFailedError: If the declarations are invalid.
@@ -387,6 +478,7 @@ def apply_declarations(
         requests=declared.requests,
         periods=list(declared.periods),
         metrics=list(declared.metrics),
+        strategy=dict(declared.strategy) if declared.strategy else None,
         declared=True,
     )
     try:
@@ -554,6 +646,7 @@ def _accounted(
         request,
         settings=data.get("strategy_settings") or {},
         inputs=data.get("inputs") or {},
+        intrabars=data.get("intrabars") or (),
     )
 
 
@@ -677,6 +770,7 @@ class ScriptService:
                 tenant=None,
                 periods=entry.periods,
                 metrics=entry.metrics,
+                strategy=dict(entry.strategy),
             )
         script = self.repository.get(tenant_id, script_id, version)
         return ResolvedScript(
@@ -692,6 +786,7 @@ class ScriptService:
             tenant=script,
             periods=tuple(script.periods),
             metrics=tuple(script.metrics),
+            strategy=dict(script.strategy or {}),
         )
 
     def runnable(self, script: ResolvedScript) -> bool:
@@ -875,6 +970,79 @@ class ScriptService:
                 limit=declared.limit,
             )
         return [bar_record(bar) for bar in extra.candles if bar.is_final]
+
+    async def _magnifier_intrabars(
+        self,
+        request: models.ScriptRun,
+        bars: list[dict[str, Any]],
+    ) -> list[list[dict[str, Any]]]:
+        """Fetches the bar magnifier's lower-timeframe bars of a run.
+
+        Like intrabar requests, the fetch covers only the displayed
+        window and at most five thousand lower bars; when the window
+        holds more, the oldest chart bars keep empty rows. A chart
+        without a fetchable lower timeframe returns no rows at all.
+
+        Args:
+            request: Run request.
+            bars: Chart bars of the run.
+
+        Returns:
+            One list of lower bars per chart bar, in order.
+        """
+        tf = magnifier_timeframe(request.tf)
+        if tf is None:
+            return []
+        needed = [
+            bar
+            for bar in bars
+            if request.window_from_ms is None
+            or bar["end_ms"] > request.window_from_ms
+        ]
+        if not needed:
+            return []
+        with http.background():
+            extra = await self.market_data.get_batch(
+                request.instrument_id,
+                tf,
+                from_ms=int(needed[0]["time_ms"]),
+                to_ms=int(bars[-1]["end_ms"]),
+                limit=5000,
+            )
+        lower = [bar_record(bar) for bar in extra.candles if bar.is_final]
+        return slice_intrabars(lower, bars)
+
+    async def _attach_magnifier(
+        self,
+        data: dict[str, Any],
+        script: ResolvedScript,
+        request: models.ScriptRun,
+        bars: list[dict[str, Any]],
+    ) -> None:
+        """Adds the bar magnifier's rows to a strategy run's bundle.
+
+        Pine strategies resolve the magnifier inside their own engine;
+        other runs fetch it only when ``use_bar_magnifier`` is declared
+        and a lower timeframe exists.
+
+        Args:
+            data: The run bundle, updated in place.
+            script: The resolved script.
+            request: Run request.
+            bars: Chart bars of the run.
+
+        Returns:
+            None.
+        """
+        if (
+            script.kind != "strategy"
+            or _is_pine(script)
+            or not magnifier_on(script, request)
+        ):
+            return
+        intrabars = await self._magnifier_intrabars(request, bars)
+        if intrabars:
+            data["intrabars"] = intrabars
 
     def bundle(
         self,
@@ -1899,6 +2067,7 @@ class ScriptService:
             }
         )
         data.update(_strategy_overrides(script, request, data["instrument"]))
+        await self._attach_magnifier(data, script, request, bars)
         if provisional_alerts:
             data["provisional_alerts"] = True
         result = dict(await self.execute(principal.tenant_id, script, data))

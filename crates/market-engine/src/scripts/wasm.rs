@@ -194,6 +194,7 @@ fn describe(file: &str, script: WasmScript, disabled: &HashSet<String>) -> Catal
         enabled,
         periods: Vec::new(),
         metrics,
+        strategy: declaration.properties.clone(),
         language: "rust".into(),
         listed,
         detail,
@@ -335,6 +336,19 @@ fn job(entry: &Identity, script: &WasmScript, data: &Value) -> Result<Job, Strin
         .map(|bar| serde_json::from_value::<Bar>(bar.clone()))
         .collect::<Result<_, _>>()
         .map_err(|err| format!("ValueError: invalid bar: {err}"))?;
+    job.intrabars = data["intrabars"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|bars| {
+            bars.as_array()
+                .into_iter()
+                .flatten()
+                .map(|bar| serde_json::from_value::<Bar>(bar.clone()))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .collect::<Result<_, _>>()
+        .map_err(|err| format!("ValueError: invalid intrabar bar: {err}"))?;
     job.instrument_id = data["instrument_id"]
         .as_str()
         .unwrap_or_default()

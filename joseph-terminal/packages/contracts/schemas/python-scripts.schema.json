@@ -3087,7 +3087,7 @@
     },
     "ScriptInput": {
       "additionalProperties": false,
-      "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.\n    language: ``python`` (the default, left out of output) or\n        ``pine``. A Pine script's name, overlay, inputs and defaults\n        come from its declarations on every save; it has no requests,\n        modules or periods, and its ``libraries`` pin import paths.\n    pine: What the compiler read from a Pine script, set by the server\n        on save; None for Python.",
+      "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.\n    strategy: A declared strategy's class properties (Python\n        ``PROPERTIES`` keys), set by the server on save; None\n        otherwise.\n    language: ``python`` (the default, left out of output) or\n        ``pine``. A Pine script's name, overlay, inputs and defaults\n        come from its declarations on every save; it has no requests,\n        modules or periods, and its ``libraries`` pin import paths.\n    pine: What the compiler read from a Pine script, set by the server\n        on save; None for Python.",
       "properties": {
         "category": {
           "default": "",
@@ -3257,6 +3257,21 @@
           "minLength": 1,
           "title": "Source",
           "type": "string"
+        },
+        "strategy": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Strategy"
         }
       },
       "required": [
@@ -3484,7 +3499,7 @@
     },
     "ScriptRun": {
       "additionalProperties": false,
-      "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES`` (which\n        refuse the Pine-only ``calc_on_order_fills``,\n        ``calc_on_every_tick``, ``use_bar_magnifier`` and\n        ``currency``); ignored for other scripts.",
+      "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.",
       "properties": {
         "commission_bps": {
           "default": 0.0,
@@ -3878,6 +3893,21 @@
         "source_hash": {
           "title": "Source Hash",
           "type": "string"
+        },
+        "strategy": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Strategy"
         },
         "version": {
           "title": "Version",

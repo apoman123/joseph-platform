@@ -46,9 +46,12 @@ impl Session {
         })
     }
 
-    /// Starts bar `index` and fills what was ordered before it.
+    /// Starts bar `index` and fills what was ordered before it. The
+    /// `intrabar` JSON array holds the bar magnifier's lower-timeframe
+    /// bars of the bar; the session walks them when the strategy declared
+    /// `use_bar_magnifier`.
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (index, time_ms, open, high, low, close, volume, new_session))]
+    #[pyo3(signature = (index, time_ms, open, high, low, close, volume, new_session, intrabar = "[]"))]
     fn begin_bar(
         &mut self,
         index: usize,
@@ -59,9 +62,13 @@ impl Session {
         close: f64,
         volume: f64,
         new_session: bool,
+        intrabar: &str,
     ) -> PyResult<()> {
         let bar = Bar::new(time_ms, open, high, low, close, volume);
-        self.run_mut()?.begin_bar(index, bar, new_session);
+        let intrabar: Vec<Bar> =
+            serde_json::from_str(intrabar).map_err(|error| invalid(error.to_string()))?;
+        self.run_mut()?
+            .begin_bar_with_intrabar(index, bar, new_session, intrabar);
         Ok(())
     }
 
@@ -199,6 +206,14 @@ fn sessions(times_ms: Vec<i64>, timeframe: &str) -> Vec<bool> {
     new_sessions(&times_ms, timeframe)
 }
 
+/// Returns the bar magnifier's timeframe of a chart bar length in seconds
+/// as `(count, unit)`, with the unit one of `"s"`, `"m"`, `"h"` or `"d"`;
+/// `None` when the chart is already at one second.
+#[pyfunction(name = "magnifier_tf")]
+fn magnifier(chart_seconds: u64) -> Option<(u64, String)> {
+    joseph_backtest::magnifier_tf(chart_seconds).map(|(count, unit)| (count, unit.to_owned()))
+}
+
 /// The `joseph_backtest` module.
 #[pymodule]
 #[pyo3(name = "joseph_backtest")]
@@ -210,5 +225,6 @@ fn joseph_backtest_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(verify, module)?)?;
     module.add_function(wrap_pyfunction!(check_command, module)?)?;
     module.add_function(wrap_pyfunction!(sessions, module)?)?;
+    module.add_function(wrap_pyfunction!(magnifier, module)?)?;
     Ok(())
 }

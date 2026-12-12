@@ -61,6 +61,24 @@ def _engine() -> Any:
         raise errors.UnsupportedError(UNAVAILABLE) from None
 
 
+def magnifier_tf(chart_seconds: int) -> tuple[int, str] | None:
+    """Returns the bar magnifier's timeframe of a chart bar length.
+
+    Args:
+        chart_seconds: The chart bar's length in seconds.
+
+    Returns:
+        ``(count, unit)`` with the unit one of ``"s"``, ``"m"``, ``"h"``
+        or ``"d"``, as TradingView picks it; None when the chart is
+        already at one second.
+    """
+    picked = _engine().magnifier_tf(chart_seconds)
+    if picked is None:
+        return None
+    count, unit = picked
+    return int(count), str(unit)
+
+
 def run_settings(
     instrument: Mapping[str, Any], request: models.ScriptRun
 ) -> dict[str, Any]:
@@ -109,6 +127,7 @@ def verify(
     timeframe: str,
     symbol: str,
     inputs: Mapping[str, Any],
+    intrabars: Sequence[Sequence[Mapping[str, Any]]] = (),
 ) -> dict[str, Any]:
     """Replays a strategy's record on the host's bars.
 
@@ -119,6 +138,8 @@ def verify(
         timeframe: Bar resolution, such as "1h".
         symbol: Instrument of the run, for the Properties tab.
         inputs: Effective input values, for the Properties tab.
+        intrabars: Lower-timeframe bars inside each chart bar when the
+            run used the bar magnifier; empty otherwise.
 
     Returns:
         ``{"strategy": <Strategy Report contract>, "summary": <fills,
@@ -134,7 +155,7 @@ def verify(
             "the strategy did not report its orders; rebuild the script "
             "runner image"
         )
-    request = {
+    request: dict[str, Any] = {
         "settings": dict(settings),
         "bars": [
             {
@@ -158,6 +179,21 @@ def verify(
             ],
         },
     }
+    if intrabars:
+        request["intrabars"] = [
+            [
+                {
+                    "time_ms": int(candle["time_ms"]),
+                    "open": float(candle["open"]),
+                    "high": float(candle["high"]),
+                    "low": float(candle["low"]),
+                    "close": float(candle["close"]),
+                    "volume": float(candle.get("volume") or 0.0),
+                }
+                for candle in row
+            ]
+            for row in intrabars
+        ]
     try:
         text = json.dumps(request, allow_nan=False)
     except ValueError:
@@ -179,6 +215,7 @@ def reconcile(
     *,
     settings: Mapping[str, Any],
     inputs: Mapping[str, Any],
+    intrabars: Sequence[Sequence[Mapping[str, Any]]] = (),
 ) -> models.ScriptResult:
     """Replaces a strategy result's performance with the host's replay.
 
@@ -191,6 +228,8 @@ def reconcile(
         request: The run request.
         settings: The ``strategy_settings`` the strategy ran with.
         inputs: Effective input values.
+        intrabars: Lower-timeframe bars inside each chart bar when the
+            run used the bar magnifier; empty otherwise.
 
     Returns:
         The result with the host's fills, trades, orders, position,
@@ -209,6 +248,7 @@ def reconcile(
         timeframe=request.tf.value,
         symbol=request.instrument_id,
         inputs=inputs,
+        intrabars=intrabars,
     )
     summary = outcome["summary"]
     metrics = {

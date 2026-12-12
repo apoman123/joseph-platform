@@ -85,14 +85,19 @@ fn broker_bars(bars: &[Bar]) -> Vec<BrokerBar> {
 /// Verifies an SDK `record` over `bars` as a Market service does and
 /// returns the outcome as JSON (`strategy` and `summary`).
 fn host_outcome(bars: &[Bar], record: Backtest) -> Value {
+    host_outcome_with(bars, &[], record, base_settings())
+}
+
+/// [`host_outcome`] with the bar magnifier's `intrabars`, aligned with
+/// `bars`, and the run settings the engines resolve them with.
+fn host_outcome_with(
+    bars: &[Bar],
+    intrabars: &[Vec<Bar>],
+    record: Backtest,
+    settings: RunSettings,
+) -> Value {
     let run = HostRun {
-        settings: RunSettings::from_request(&RunRequest {
-            instrument: instrument(),
-            initial_equity: Some(10_000.0),
-            commission_bps: Some(0.0),
-            slippage_bps: Some(0.0),
-            ..RunRequest::default()
-        }),
+        settings,
         bars: broker_bars(bars),
         timeframe: "1h".into(),
         record,
@@ -104,13 +109,50 @@ fn host_outcome(bars: &[Bar], record: Backtest) -> Value {
                 value: "5".into(),
             }],
         },
+        intrabars: intrabars.iter().map(|bars| broker_bars(bars)).collect(),
     };
     let verified = verify_run(&run).unwrap_or_else(|error| panic!("the record verifies: {error}"));
     json!({"strategy": verified.report, "summary": verified.summary})
 }
 
+/// The run settings every parity run resolves with: the instrument's tick
+/// and fractional quantities, 10,000 equity and no costs.
+fn base_settings() -> RunSettings {
+    RunSettings::from_request(&RunRequest {
+        instrument: instrument(),
+        initial_equity: Some(10_000.0),
+        commission_bps: Some(0.0),
+        slippage_bps: Some(0.0),
+        ..RunRequest::default()
+    })
+}
+
+/// [`base_settings`] with `use_bar_magnifier` declared, as the Strategy
+/// Tester's Properties dialog turns it on.
+fn magnifier_settings() -> RunSettings {
+    RunSettings {
+        strategy_properties: Some(serde_json::Map::from_iter([(
+            "use_bar_magnifier".to_owned(),
+            json!(true),
+        )])),
+        ..base_settings()
+    }
+}
+
 /// Runs the Rust guest on `bars` and returns its order record.
 fn rust_record(bars: &[Bar]) -> Backtest {
+    guest_record(bars, &[], None)
+}
+
+/// [`rust_record`] with `use_bar_magnifier` declared and the magnifier's
+/// `intrabars` fed to the guest, as a Market service job carries them.
+fn rust_record_magnified(bars: &[Bar], intrabars: &[Vec<Bar>]) -> Backtest {
+    guest_record(bars, intrabars, Some(magnifier_settings()))
+}
+
+/// Runs the `strategy-orders` guest on `bars`, optionally with run
+/// settings, and returns its order record.
+fn guest_record(bars: &[Bar], intrabars: &[Vec<Bar>], settings: Option<RunSettings>) -> Backtest {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
     let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
@@ -128,6 +170,8 @@ fn rust_record(bars: &[Bar]) -> Backtest {
         .with_param("slow", 20);
     job.instrument_id = "parity:spot:main".to_owned();
     job.timeframe = "1h".to_owned();
+    job.intrabars = intrabars.to_vec();
+    job.strategy_settings = settings;
     let output = runner.run(&module, &job).expect("the guest runs");
     output
         .result
@@ -156,6 +200,88 @@ fn pine_result(bars: &[Bar]) -> Value {
         outcome["error"]
     );
     outcome["result"].clone()
+}
+
+/// Runs the Pine twin with `use_bar_magnifier` on `bars` and the flat
+/// intrabar feed the Market service prefetches, and returns its result.
+fn pine_magnifier_result(bars: &[Bar], intrabars: &[Vec<Bar>]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_orders.pine"))
+        .expect("the Pine twin exists");
+    let flat: Vec<Value> = intrabars.iter().flatten().map(|bar| json!(bar)).collect();
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-orders",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+        "strategy_properties": {"use_bar_magnifier": true},
+        "series": [{
+            "symbol": "parity:perp:MAIN",
+            "timeframe": {"count": 10, "unit": "Minute"},
+            "bars": flat,
+        }],
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Builds the bar magnifier's intrabars of `bars`: two 10-minute rows per
+/// chart bar — TradingView walks 10m on an hourly chart — visiting the
+/// bar's extremes in the opposite order to the standard four-point path,
+/// so a fill that depends on the path's order diverges unless both
+/// engines walk the same rows.
+fn magnifier_intrabars(bars: &[Bar]) -> Vec<Vec<Bar>> {
+    bars.iter()
+        .map(|bar| {
+            let step = 600_000;
+            if bar.close >= bar.open {
+                vec![
+                    Bar::new(
+                        bar.time_ms,
+                        bar.open,
+                        bar.high,
+                        bar.open,
+                        bar.high,
+                        bar.volume,
+                    ),
+                    Bar::new(
+                        bar.time_ms + step,
+                        bar.high,
+                        bar.high,
+                        bar.low,
+                        bar.close,
+                        bar.volume,
+                    ),
+                ]
+            } else {
+                vec![
+                    Bar::new(
+                        bar.time_ms,
+                        bar.open,
+                        bar.open,
+                        bar.low,
+                        bar.low,
+                        bar.volume,
+                    ),
+                    Bar::new(
+                        bar.time_ms + step,
+                        bar.low,
+                        bar.high,
+                        bar.low,
+                        bar.close,
+                        bar.volume,
+                    ),
+                ]
+            }
+        })
+        .collect()
 }
 
 /// Returns `report` without its Properties tab, which names the language's
@@ -229,6 +355,51 @@ fn pine_python_and_rust_strategies_agree() {
     assert!(
         fills.iter().any(|fill| fill["comment"] == "periodic"),
         "the periodic close fills"
+    );
+}
+
+/// Checks that a magnifier run fills alike on both engines: the same
+/// strategy with `use_bar_magnifier` and the same 10m intrabars, and that
+/// walking the intrabar path changes the fills, so the feed is really
+/// consumed.
+#[test]
+fn magnifier_runs_fill_alike_on_both_engines() {
+    let (bars, _) = python_case();
+    let intrabars = magnifier_intrabars(&bars);
+    let sdk = host_outcome_with(
+        &bars,
+        &intrabars,
+        rust_record_magnified(&bars, &intrabars),
+        magnifier_settings(),
+    );
+    let pine = pine_magnifier_result(&bars, &intrabars);
+    let pine_strategy = &pine["strategy"];
+    assert_eq!(
+        sdk["strategy"]["fills"], pine_strategy["fills"],
+        "magnifier fills differ from Pine's"
+    );
+    assert_eq!(
+        without_properties(&sdk["strategy"]["report"]),
+        without_properties(&pine_strategy["report"]),
+        "magnifier Strategy Report differs from Pine's"
+    );
+    for field in [
+        "fills",
+        "trades",
+        "orders",
+        "position_size",
+        "equity_curve",
+        "metrics",
+    ] {
+        assert_eq!(
+            sdk["summary"][field], pine[field],
+            "{field} differs from Pine's"
+        );
+    }
+    let plain = host_outcome(&bars, rust_record(&bars));
+    assert_ne!(
+        sdk["summary"]["fills"], plain["summary"]["fills"],
+        "the intrabar path should change the fills"
     );
 }
 

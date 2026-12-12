@@ -314,6 +314,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            intrabars: Vec::new(),
             instrument_id: "test:spot:AAA".into(),
             timeframe: "1s".into(),
             snapshot: Map::new(),

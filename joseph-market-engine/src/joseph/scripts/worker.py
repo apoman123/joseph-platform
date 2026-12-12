@@ -628,6 +628,7 @@ class Context:
         self._session: Any = None
         self._orders: StrategyOrders | None = None
         self._sessions: list[bool] = []
+        self._intrabars: list[Any] = []
         self._levels: dict[str, tuple[float | None, float | None]] = {}
         self._held = 0.0
         if self.kind == "strategy":
@@ -667,6 +668,7 @@ class Context:
         )
         self._session = backtest.Session(props, declared_json)
         self._orders = StrategyOrders(self._session)
+        self._intrabars = list(bundle.get("intrabars") or [])
 
     @property
     def bar(self) -> dict[str, Any]:
@@ -1821,7 +1823,8 @@ class Context:
         """Shows the script one more closed bar.
 
         A strategy's broker first fills what was ordered before the bar,
-        at its open and along its path.
+        at its open and along its path; with the bar magnifier declared,
+        the path walks the bar's lower-timeframe rows too.
 
         Args:
             bar: Next chronological closed OHLCV dictionary.
@@ -1836,7 +1839,7 @@ class Context:
         new_session = (
             self._sessions[index] if index < len(self._sessions) else False
         )
-        self._session.begin_bar(
+        args: list[Any] = [
             index,
             int(bar["time_ms"]),
             float(bar["open"]),
@@ -1845,7 +1848,13 @@ class Context:
             float(bar["close"]),
             float(bar.get("volume") or 0.0),
             bool(new_session),
+        ]
+        intrabar = (
+            self._intrabars[index] if index < len(self._intrabars) else ()
         )
+        if intrabar:
+            args.append(json.dumps(list(intrabar)))
+        self._session.begin_bar(*args)
         self._track_levels(index)
 
     def _track_levels(self, index: int) -> None:

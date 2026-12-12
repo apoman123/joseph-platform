@@ -1420,6 +1420,9 @@ export type UnlessInput = string;
 export type ScriptId12 = string;
 export type ShortTitle2 = string;
 export type Source5 = string;
+export type Strategy4 = {
+  [k: string]: JsonValue | undefined;
+} | null;
 export type CommissionBps1 = number;
 export type FromMs2 = number | null;
 export type IncludeOpen1 = boolean;
@@ -1478,6 +1481,9 @@ export type ScriptId13 = string;
 export type ShortTitle3 = string;
 export type Source6 = string;
 export type SourceHash5 = string;
+export type Strategy5 = {
+  [k: string]: JsonValue | undefined;
+} | null;
 export type Version14 = number;
 export type ActivationId = string;
 /**
@@ -4988,6 +4994,9 @@ export interface ScriptImportResult {
  *     category: Catalog section.
  *     periods: Calendar periods read with ``ctx.period``.
  *     metrics: Market data a filter loads beyond the snapshot.
+ *     strategy: A declared strategy's class properties (Python
+ *         ``PROPERTIES`` keys), set by the server on save; None
+ *         otherwise.
  *     language: ``python`` (the default, left out of output) or
  *         ``pine``. A Pine script's name, overlay, inputs and defaults
  *         come from its declarations on every save; it has no requests,
@@ -5019,6 +5028,7 @@ export interface ScriptInput {
   script_id: ScriptId12;
   short_title?: ShortTitle2;
   source: Source5;
+  strategy?: Strategy4;
 }
 export interface Defaults1 {
   [k: string]: JsonValue | undefined;
@@ -5095,10 +5105,8 @@ export interface SeriesRequest {
  *         ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,
  *         ``process_orders_on_close``, ``use_bar_magnifier`` and the
  *         other ``strategy()`` arguments), over a Pine strategy's
- *         declaration or a Python strategy's ``PROPERTIES`` (which
- *         refuse the Pine-only ``calc_on_order_fills``,
- *         ``calc_on_every_tick``, ``use_bar_magnifier`` and
- *         ``currency``); ignored for other scripts.
+ *         declaration or a Python strategy's ``PROPERTIES``; ignored for
+ *         other scripts.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptRun".
@@ -5184,6 +5192,7 @@ export interface ScriptVersion {
   short_title?: ShortTitle3;
   source: Source6;
   source_hash: SourceHash5;
+  strategy?: Strategy5;
   version: Version14;
 }
 export interface Defaults2 {

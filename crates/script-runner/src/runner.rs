@@ -103,6 +103,9 @@ struct GuestInputRef<'a> {
     params: &'a Map<String, Value>,
     /// Bars, oldest first.
     bars: &'a [Bar],
+    /// The bar magnifier's lower-timeframe bars inside each chart bar.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    intrabars: &'a [Vec<Bar>],
     /// Instrument id.
     instrument_id: &'a str,
     /// Source resolution.
@@ -357,6 +360,7 @@ impl Runner {
             role: job.role,
             params: &job.params,
             bars: &job.bars,
+            intrabars: &job.intrabars,
             instrument_id: &job.instrument_id,
             timeframe: &job.timeframe,
             snapshot: &job.snapshot,
@@ -563,6 +567,7 @@ mod tests {
     #[test]
     fn borrowed_job_document_matches_the_sdk_shape() {
         let bars = vec![Bar::new(1, 1.0, 2.0, 0.5, 1.5, 3.0)];
+        let intrabars = vec![vec![Bar::new(1, 1.0, 1.5, 0.8, 1.2, 1.0)]];
         let mut params = Map::new();
         params.insert("length".into(), Value::from(3));
         let json = serde_json::to_vec(&GuestInputRef {
@@ -570,6 +575,7 @@ mod tests {
             role: Role::Alert,
             params: &params,
             bars: &bars,
+            intrabars: &intrabars,
             instrument_id: "test:spot:AAA",
             timeframe: "1m",
             snapshot: &Map::new(),
@@ -579,6 +585,7 @@ mod tests {
         .expect("serializes");
         let input: GuestInput = serde_json::from_slice(&json).expect("parses");
         assert_eq!(input.bars, bars);
+        assert_eq!(input.intrabars, intrabars);
         assert_eq!(input.role, Role::Alert);
         assert_eq!(input.params, params);
         assert_eq!(input.timeframe, "1m");

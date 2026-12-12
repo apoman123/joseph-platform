@@ -288,10 +288,22 @@ pub fn new_sessions(times_ms: &[i64], timeframe: &str) -> Vec<bool> {
 
 /// Returns `bars` as broker input, with the sessions `timeframe` gives.
 pub fn bar_inputs(bars: &[Bar], timeframe: &str) -> Vec<BarInput> {
+    bar_inputs_with(bars, timeframe, &[])
+}
+
+/// Returns `bars` as broker input, with the sessions `timeframe` gives and
+/// the bar magnifier's `intrabars` when they are aligned with `bars`.
+///
+/// A bar whose intrabar list is absent or empty keeps the standard
+/// four-point path; the session only reads them when the strategy declared
+/// `use_bar_magnifier`.
+pub fn bar_inputs_with(bars: &[Bar], timeframe: &str, intrabars: &[Vec<Bar>]) -> Vec<BarInput> {
     let times: Vec<i64> = bars.iter().map(|bar| bar.time_ms).collect();
     bars.iter()
         .zip(new_sessions(&times, timeframe))
-        .map(|(bar, new_session)| BarInput {
+        .enumerate()
+        .map(|(index, (bar, new_session))| BarInput {
+            intrabar: intrabars.get(index).cloned().unwrap_or_default(),
             new_session,
             ..BarInput::from(*bar)
         })
@@ -610,8 +622,32 @@ pub fn verify(
     record: &Backtest,
     context: &ReportContext,
 ) -> Result<Verified, ScriptError> {
+    verify_with_intrabars(props, bars, timeframe, record, context, &[])
+}
+
+/// [`verify`] with the bar magnifier's `intrabars`, aligned with `bars`.
+///
+/// The host passes the lower-timeframe bars it fetched for each chart
+/// bar; the replay fills them along when the strategy declared
+/// `use_bar_magnifier`, exactly as the script saw them.
+///
+/// # Errors
+///
+/// As [`verify`].
+pub fn verify_with_intrabars(
+    props: Props,
+    bars: &[Bar],
+    timeframe: &str,
+    record: &Backtest,
+    context: &ReportContext,
+    intrabars: &[Vec<Bar>],
+) -> Result<Verified, ScriptError> {
     check_record(record, bars.len(), props.calc_on_order_fills)?;
-    let run = replay(props, &bar_inputs(bars, timeframe), &record.tape);
+    let run = replay(
+        props,
+        &bar_inputs_with(bars, timeframe, intrabars),
+        &record.tape,
+    );
     if !same_fills(&record.fills, &run.broker.fills) {
         return Err(ScriptError::Record(
             "simulated fills do not reconcile with the host's replay of the strategy's orders"
@@ -647,6 +683,11 @@ pub struct HostRun {
     pub record: Backtest,
     /// The Properties tab's symbol, timeframe and inputs.
     pub context: ReportContext,
+    /// The bar magnifier's lower-timeframe bars inside each chart bar,
+    /// aligned with `bars`; empty where the host fetched none or the run
+    /// did not declare `use_bar_magnifier`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intrabars: Vec<Vec<Bar>>,
 }
 
 /// The host's answer for a verified run, as the result carries it.
@@ -667,7 +708,14 @@ pub struct HostOutcome {
 pub fn verify_run(run: &HostRun) -> Result<Verified, ScriptError> {
     let first_open = run.bars.first().map_or(f64::NAN, |bar| bar.open);
     let props = script_props(&run.record.declared, &run.settings, first_open)?;
-    verify(props, &run.bars, &run.timeframe, &run.record, &run.context)
+    verify_with_intrabars(
+        props,
+        &run.bars,
+        &run.timeframe,
+        &run.record,
+        &run.context,
+        &run.intrabars,
+    )
 }
 
 /// [`verify_run`] over JSON: reads a [`HostRun`] and returns the
@@ -950,6 +998,51 @@ mod tests {
         let broker = fills_match_both_ways(props, &inputs, buy_limit_script);
         assert_eq!(broker.fills.len(), 1, "the limit fills once");
         assert_eq!(broker.fills[0].price, 95.0, "a buy limit takes no slippage");
+    }
+
+    /// Checks an SDK-style session with `use_bar_magnifier` fills along the
+    /// intrabar path the host supplied, and that the host's verification
+    /// reproduces it only when given the same intrabars.
+    #[test]
+    fn sdk_session_fills_along_the_magnifier_path() {
+        // The wide bar (100 → 110 → 80 → 105) fills a 95 buy limit on its
+        // way down; the intrabar path (100 → 101) never reaches it.
+        let bars = order_fills_bars();
+        let intrabars = vec![
+            Vec::new(),
+            vec![Bar::new(60_000, 100.0, 101.0, 100.0, 101.0, 1.0)],
+            Vec::new(),
+        ];
+        let props = Props {
+            use_bar_magnifier: true,
+            ..Props::default()
+        };
+        let magnified = bar_inputs_with(&bars, "1m", &intrabars);
+        let (driven, record) = guest_run(props.clone(), &magnified, buy_limit_script);
+        assert!(
+            driven.fills.is_empty(),
+            "the intrabar path never reaches the limit"
+        );
+        let verified = verify_with_intrabars(
+            props.clone(),
+            &bars,
+            "1m",
+            &record,
+            &ReportContext::default(),
+            &intrabars,
+        )
+        .expect("the host's replay with the same intrabars verifies");
+        assert_eq!(verified.run.broker.fills, record.fills);
+        assert!(
+            verify(props, &bars, "1m", &record, &ReportContext::default()).is_err(),
+            "the standard path fills the limit, so it must refuse the record"
+        );
+        // Without the magnifier the same script fills at the limit, as the
+        // broker loop does.
+        let broker =
+            fills_match_both_ways(Props::default(), &bar_inputs(&bars, "1m"), buy_limit_script);
+        assert_eq!(broker.fills.len(), 1);
+        assert_eq!(broker.fills[0].price, 95.0);
     }
 
     /// Checks an SDK-style session fills a reversal like the broker loop:
