@@ -213,15 +213,14 @@ impl ScriptRun {
         if let Some(properties) = &self.strategy_properties {
             check_inputs_size(properties)?;
         }
-        if let Some(rates) = &self.currency_rates {
-            if rates.is_empty()
+        if let Some(rates) = &self.currency_rates
+            && (rates.is_empty()
                 || rates
                     .iter()
-                    .any(|(time_ms, rate)| *time_ms < 0 || !(rate.is_finite() && *rate > 0.0))
-            {
-                return Err(V1Error::validation("The request is invalid.")
-                    .with_field("body.currency_rates", "List should have at least 1 item"));
-            }
+                    .any(|(time_ms, rate)| *time_ms < 0 || !(rate.is_finite() && *rate > 0.0)))
+        {
+            return Err(V1Error::validation("The request is invalid.")
+                .with_field("body.currency_rates", "List should have at least 1 item"));
         }
         parse_tf(&self.tf, "body.tf")
     }

@@ -1020,6 +1020,10 @@ fn magnifier_on(entry: &Resolved<'_>, request: &ScriptRun) -> bool {
         .unwrap_or(declared)
 }
 
+/// The account currency's rate feed: the symbol's quote, the account
+/// currency, and the pair's previous daily closes.
+type CurrencyRates = (String, String, Vec<(i64, f64)>);
+
 /// Returns the account currency's rate feed of a strategy run: the
 /// `(symbol's quote, account currency, closes)` triple when the run
 /// declares a `currency` other than the symbol's, or `None` when it runs
@@ -1038,7 +1042,7 @@ fn currency_feed(
     entry: &Resolved<'_>,
     request: &ScriptRun,
     bars: &[Value],
-) -> Result<Option<(String, String, Vec<(i64, f64)>)>, V1Error> {
+) -> Result<Option<CurrencyRates>, V1Error> {
     let quote = body
         .get("key")
         .and_then(|key| key.get("quote"))
