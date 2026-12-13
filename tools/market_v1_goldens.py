@@ -22,8 +22,9 @@ validation, library pins, imports, archiving and the refusals of tenant
 source, the catalog, a run, a batch and the NDJSON batch stream (its frames
 sorted by index), and runs of a sample of the Rust built-ins, under their
 ids and under retired aliases (it needs the market engine's ``rust``
-extra). ``created_at_ms`` (wall time) and ``etag`` (a hash of each
-service's own encoding) are left out. Its ``patches`` then record live batch
+extra). ``created_at_ms`` (wall time), ``etag`` (a hash of each
+service's own encoding) and ``run_id`` (freshly generated per
+persisted run) are left out. Its ``patches`` then record live batch
 refreshes that patch results the client holds (``base_etag``) while the
 service clock advances: an unchanged result, a moved provisional bar, a new
 bar, another tenant's etag, an unknown or malformed etag and the NDJSON
@@ -895,6 +896,19 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
         _OWNER,
         {**_RUN, "benchmark_instrument": "mock:perp:ETHUSD"},
     ),
+    (
+        "POST",
+        "/v1/scripts/run-batch",
+        _OWNER,
+        {
+            **_RUN,
+            "persist": True,
+            "runs": [
+                {"script_id": "pine-cross"},
+                {"script_id": "pine-cross"},
+            ],
+        },
+    ),
     ("POST", "/v1/scripts/import", _OWNER, _PINE_IMPORT),
     ("POST", "/v1/scripts/import", _OWNER, _PINE_IMPORT),
     ("POST", "/v1/scripts/doubled-close/run", _OWNER, _RUN),
@@ -1047,19 +1061,21 @@ def _substitute(body: Any, etags: list[list[str | None]]) -> Any:
 
 
 def _strip(value: Any) -> Any:
-    """Drops ``created_at_ms`` and ``etag`` from a recorded body.
+    """Drops ``created_at_ms``, ``etag`` and ``run_id`` from a body.
 
     Args:
         value: Decoded JSON.
 
     Returns:
-        The value without those keys, at any depth.
+        The value without those keys, at any depth. ``run_id`` is
+        freshly generated per persisted run, so a recorded body cannot
+        name one.
     """
     if isinstance(value, dict):
         return {
             key: _strip(item)
             for key, item in value.items()
-            if key not in {"created_at_ms", "etag", "trace_id"}
+            if key not in {"created_at_ms", "etag", "trace_id", "run_id"}
         }
     if isinstance(value, list):
         return [_strip(item) for item in value]

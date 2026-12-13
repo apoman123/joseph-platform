@@ -164,3 +164,22 @@
   padding: var(--space-2);
   white-space: pre;
 }
+
+.sweepHeat {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  width: 100%;
+}
+
+.sweepHeat th {
+  color: var(--haze);
+  font-weight: 400;
+  padding: 2px 6px;
+  text-align: right;
+}
+
+.sweepHeat td {
+  border: 1px solid var(--fathom-soft);
+  color: var(--chalk);
+  padding: 2px 6px;
+}

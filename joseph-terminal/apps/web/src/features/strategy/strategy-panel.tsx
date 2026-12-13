@@ -38,6 +38,7 @@ import type {
   StrategyController,
   StrategyProperties,
 } from './strategy-store';
+import {SweepSection} from './sweep';
 import styles from './strategy.module.css';
 
 /** Props of the strategy panel. */
@@ -196,6 +197,7 @@ export function StrategyPanel({
         )}
         {script && tab === 'backtest' && (
           <BacktestTab
+            ctx={ctx}
             controller={controller}
             properties={state.properties}
             result={state.backtest}
@@ -411,6 +413,7 @@ function EquityCurve({result}: {result: ScriptResult}): ReactNode {
  * @return Element.
  */
 function BacktestTab({
+  ctx,
   controller,
   properties,
   result,
@@ -418,6 +421,7 @@ function BacktestTab({
   instrumentId,
   tf,
 }: {
+  ctx: WebFeatureContext;
   controller: StrategyController;
   properties: StrategyProperties;
   result: ScriptResult | null;
@@ -613,6 +617,15 @@ function BacktestTab({
             </tbody>
           </table>
         </div>
+      )}
+      {script && (
+        <SweepSection
+          ctx={ctx}
+          controller={controller}
+          script={script}
+          instrumentId={instrumentId}
+          tf={tf}
+        />
       )}
     </>
   );

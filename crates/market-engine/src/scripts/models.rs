@@ -322,6 +322,10 @@ pub struct ScriptBatchRun {
     /// the studies; left out when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub benchmark_instrument: Option<String>,
+    /// Keep every strategy study in the history (`/v1/backtests`);
+    /// strategies only (Python `persist`, inherited from `ScriptRun`).
+    #[serde(default)]
+    pub persist: bool,
     /// One to sixteen studies.
     pub runs: Vec<ScriptBatchItem>,
 }
@@ -348,7 +352,7 @@ impl ScriptBatchRun {
             strategy_properties: self.strategy_properties.clone(),
             currency_rates: self.currency_rates.clone(),
             benchmark_instrument: self.benchmark_instrument.clone(),
-            persist: false,
+            persist: self.persist,
         }
     }
 

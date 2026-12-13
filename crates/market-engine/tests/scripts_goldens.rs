@@ -6,8 +6,8 @@
 //! versions, validation, library pins, imports, archiving and the refusals
 //! of tenant source without the Docker runtime, the catalog, a run, a batch
 //! and the NDJSON batch stream. Statuses and bodies must match; numbers are
-//! compared by value, and `created_at_ms`, `etag` and `trace_id` are left
-//! out as in the recording.
+//! compared by value, and `created_at_ms`, `etag`, `trace_id` and
+//! `run_id` are left out as in the recording.
 //!
 //! The cases run on SQLite and, when `JOSEPH_TEST_POSTGRES_URL` is set, on
 //! PostgreSQL in a temporary schema. The built-in scripts run in the Market
@@ -94,11 +94,12 @@ fn python() -> Option<Vec<String>> {
     None
 }
 
-/// Removes `created_at_ms`, `etag` and `trace_id` from `value` at any depth.
+/// Removes `created_at_ms`, `etag`, `trace_id` and `run_id` from `value`
+/// at any depth; `run_id` is freshly generated per persisted run.
 fn strip(value: &mut Value) {
     match value {
         Value::Object(map) => {
-            for key in ["created_at_ms", "etag", "trace_id"] {
+            for key in ["created_at_ms", "etag", "trace_id", "run_id"] {
                 map.remove(key);
             }
             map.values_mut().for_each(strip);

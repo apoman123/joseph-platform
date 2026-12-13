@@ -421,7 +421,8 @@ The response contains `plots`, `visuals`, `alerts`, `fills`, `orders`,
 `console`: `{"lines": [...], "truncated": false}`, what the run printed
 (catalog scripts give `null`). `POST /v1/scripts/run-batch` runs up to 16
 studies on one candle fetch, which is how the terminal draws a chart's
-studies.
+studies and the Strategy panel's parameter sweep; `persist: true` keeps
+every strategy study of the batch in the backtest history.
 
 When validation, saving or a run of your script fails, the `422` error body
 (`ErrorResponse`) carries `diagnostics` next to `message`, and `message`

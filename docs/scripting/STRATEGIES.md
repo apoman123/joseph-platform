@@ -463,6 +463,15 @@ instrument, timeframe and range), the resolved settings (limit, initial
 equity, commission, slippage and the `strategy()` properties), the resolved
 inputs, the run's Summary and the Strategy Report snapshot.
 
+A batch run takes the same flag: `persist: true` on
+`POST /v1/scripts/run-batch` keeps every strategy study it runs, each under
+its own `run_id`, while a study that is not a strategy refuses persistence
+on its own. The same endpoint drives parameter sensitivity: send the same
+script once per grid point with different inputs. The Strategy panel's
+*Parameter sweep* builds such a grid from two declared inputs, runs it as
+one batch fetch and tiles net profit, Sharpe and max drawdown per parameter
+pair; *Keep runs in history* turns the flag on.
+
 Read the history back with:
 
 | Route | Answer |

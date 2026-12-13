@@ -200,6 +200,53 @@ def test_only_strategies_accept_run_persistence(
     assert "only strategy scripts accept run persistence" in refused.text
 
 
+SWEPT = (
+    '//@version=6\nstrategy("Swept")\n'
+    'fast = input.int(5, "fast")\n'
+    "f = ta.ema(close, fast)\n"
+    "s = ta.ema(close, 13)\n"
+    'if ta.crossover(f, s)\n    strategy.entry("L", strategy.long)\n'
+    'if ta.crossunder(f, s)\n    strategy.close("L")\n'
+)
+"""A Pine strategy whose length is an input, for a sweep."""
+
+
+def test_a_persisted_batch_keeps_every_study_in_the_history(
+    app: tuple[testclient.TestClient, clock.ManualClock],
+) -> None:
+    """A persisted sweep keeps every strategy study in the history."""
+    client, _ = app
+    saved = client.post(
+        "/v1/scripts",
+        headers=HEADERS,
+        json=_pine("swept", "strategy", SWEPT),
+    )
+    assert saved.status_code == 201, saved.text
+    response = client.post(
+        "/v1/scripts/run-batch",
+        headers=HEADERS,
+        json={
+            **RUN,
+            "persist": True,
+            "runs": [
+                {"script_id": "swept"},
+                {"script_id": "swept", "inputs": {"fast": 8}},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    batch = response.json()
+    models.ScriptBatchResult.model_validate(batch)
+    ids = [entry["result"]["run_id"] for entry in batch["results"]]
+    assert all(run_id.startswith("run_") for run_id in ids), ids
+    assert len(set(ids)) == 2, "each study keeps its own row"
+
+    listed = client.get("/v1/backtests", headers=HEADERS)
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    assert {run["run_id"] for run in body["runs"]} == set(ids)
+
+
 def test_runs_stay_within_their_tenant(
     app: tuple[testclient.TestClient, clock.ManualClock],
 ) -> None:

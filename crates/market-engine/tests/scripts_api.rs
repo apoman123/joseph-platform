@@ -878,6 +878,87 @@ async fn persisted_strategy_runs_read_back_from_the_history() {
     assert_eq!(status, 404);
 }
 
+/// A persisted batch keeps every strategy study in the history: the
+/// sweep's runs answer with their ids, the history lists them, and a
+/// study that is not a strategy refuses persistence on its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_persisted_batch_keeps_every_study_in_the_history() {
+    let Some(command) = python() else { return };
+    let served = start(command).await;
+    let contracts = Contracts::load();
+
+    // The sweep: the same strategy over two input grids, persisted.
+    let (status, batch) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/run-batch",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 300, "persist": true,
+                "runs": [
+                    {"script_id": "builtin:ema-trend-long",
+                     "inputs": {"require_flow": false}},
+                    {"script_id": "builtin:ema-trend-long",
+                     "inputs": {"require_flow": true}},
+                ],
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{batch}");
+    contracts.assert_valid("python-scripts", "ScriptBatchResult", &batch);
+    let results = batch["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    let mut ids = Vec::new();
+    for entry in results {
+        assert!(entry["error"].is_null(), "{entry}");
+        let run_id = entry["result"]["run_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("the study answers with its id: {entry}"))
+            .to_owned();
+        assert!(run_id.starts_with("run_") && run_id.len() == 20, "{run_id}");
+        ids.push(run_id);
+    }
+    assert_ne!(ids[0], ids[1], "each study keeps its own row");
+
+    // The history lists both runs, newest first.
+    let (status, listing) = served.call(Method::GET, "/v1/backtests", None, false).await;
+    assert_eq!(status, 200);
+    contracts.assert_valid("python-scripts", "BacktestRunList", &listing);
+    let runs = listing["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2, "{listing}");
+    let listed: Vec<&str> = runs
+        .iter()
+        .map(|run| run["run_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed.len(), 2);
+    for id in &ids {
+        assert!(listed.contains(&id.as_str()), "{id} missing: {listing}");
+    }
+
+    // A study that is not a strategy refuses persistence on its own.
+    let (status, mixed) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/run-batch",
+            Some(json!({
+                "instrument_id": BTC, "tf": "5m", "limit": 300, "persist": true,
+                "runs": [{"script_id": "builtin:ema"},
+                         {"script_id": "builtin:ema-trend-long"}],
+            })),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{mixed}");
+    assert!(
+        mixed["results"][0]["error"] == json!("only strategy scripts accept run persistence"),
+        "{mixed}"
+    );
+    assert!(
+        mixed["results"][1]["error"].is_null(),
+        "the strategy study still runs: {mixed}"
+    );
+}
+
 /// A strategy run naming a benchmark carries the comparison analytics,
 /// and anything that is not a strategy refuses a benchmark.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
