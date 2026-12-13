@@ -552,6 +552,140 @@ def test_readers_follow_the_broker() -> None:
     assert outcome["summary"]["trades"][0]["pnl"] == pytest.approx(20.0)
 
 
+def test_aggregate_readers_follow_the_broker() -> None:
+    """The Pine-named aggregates read the live broker's trade statistics."""
+    bars = _bars(
+        FLAT,
+        (100, 101, 99, 100),
+        (110, 111, 109, 110),
+        (110, 111, 109, 110),
+        FLAT,
+    )
+    seen: dict[int, dict[str, Any]] = {}
+
+    def body(ctx: Any) -> None:
+        """Trades one winning round trip and records the aggregates.
+
+        Args:
+            ctx: Script context.
+        """
+        orders = ctx.strategy
+        if ctx.bar_index == 0:
+            orders.entry("L", "long", 2)
+        if ctx.bar_index == 2:
+            orders.close("L")
+        if ctx.bar_index == 3:
+            seen[3] = {
+                "win": orders.win_trades,
+                "loss": orders.loss_trades,
+                "even": orders.even_trades,
+                "gross_profit": orders.gross_profit,
+                "gross_profit_percent": orders.gross_profit_percent,
+                "gross_loss": orders.gross_loss,
+                "gross_loss_percent": orders.gross_loss_percent,
+                "avg_trade": orders.avg_trade,
+                "avg_trade_percent": orders.avg_trade_percent,
+                "avg_winning": orders.avg_winning_trade,
+                "avg_winning_percent": orders.avg_winning_trade_percent,
+                "avg_losing": orders.avg_losing_trade,
+                "avg_losing_percent": orders.avg_losing_trade_percent,
+                "currency": orders.account_currency,
+                "entry_name": orders.position_entry_name,
+                "held_all": orders.max_contracts_held_all,
+                "held_long": orders.max_contracts_held_long,
+                "held_short": orders.max_contracts_held_short,
+                "runup": orders.max_runup,
+                "runup_percent": orders.max_runup_percent,
+                "drawdown": orders.max_drawdown,
+                "drawdown_percent": orders.max_drawdown_percent,
+                "liquidation": orders.margin_liquidation_price,
+                "convert_account": orders.convert_to_account(100.0),
+                "convert_symbol": orders.convert_to_symbol(100.0),
+                "default_qty": orders.default_entry_qty(100.0),
+            }
+
+    outcome = _run(body, bars)
+    after = seen[3]
+    # The round trip bought 2 at 100 (bar 1's open) and closed at 110
+    # (bar 3's open): one winning trade of 20, flat and unleveraged now.
+    assert after["win"] == 1
+    assert after["loss"] == 0
+    assert after["even"] == 0
+    assert after["gross_profit"] == pytest.approx(20.0)
+    assert after["gross_profit_percent"] == pytest.approx(0.2)
+    assert after["gross_loss"] == 0.0
+    assert after["gross_loss_percent"] == 0.0
+    assert after["avg_trade"] == pytest.approx(20.0)
+    assert after["avg_trade_percent"] == pytest.approx(10.0)
+    assert after["avg_winning"] == pytest.approx(20.0)
+    assert after["avg_winning_percent"] == pytest.approx(10.0)
+    assert after["avg_losing"] is None
+    assert after["avg_losing_percent"] is None
+    assert after["currency"] == ""
+    assert after["entry_name"] == ""
+    assert after["held_all"] == pytest.approx(2.0)
+    assert after["held_long"] == pytest.approx(2.0)
+    assert after["held_short"] == 0.0
+    assert after["runup"] == pytest.approx(20.0)
+    assert after["runup_percent"] == pytest.approx(0.2)
+    assert after["drawdown"] == 0.0
+    assert after["drawdown_percent"] == 0.0
+    assert after["liquidation"] is None
+    assert after["convert_account"] == pytest.approx(100.0)
+    assert after["convert_symbol"] == pytest.approx(100.0)
+    assert after["default_qty"] == pytest.approx(1.0)
+    assert outcome["summary"]["trades"][0]["pnl"] == pytest.approx(20.0)
+
+
+def test_aggregate_readers_split_wins_and_losses() -> None:
+    """A losing trade counts in losstrades, grossloss and avg_losing_trade."""
+    bars = _bars(FLAT, (100, 101, 99, 100), (90, 91, 89, 90), FLAT)
+    seen: dict[str, Any] = {}
+
+    def body(ctx: Any) -> None:
+        """Buys at bar 1's open and closes at bar 2's open, at a loss.
+
+        Args:
+            ctx: Script context.
+        """
+        orders = ctx.strategy
+        if ctx.bar_index == 0:
+            orders.entry("L", "long", 2)
+        if ctx.bar_index == 1:
+            orders.close("L")
+        if ctx.bar_index == 3:
+            seen.update(
+                {
+                    "win": orders.win_trades,
+                    "loss": orders.loss_trades,
+                    "even": orders.even_trades,
+                    "gross_profit": orders.gross_profit,
+                    "gross_loss": orders.gross_loss,
+                    "gross_loss_percent": orders.gross_loss_percent,
+                    "avg_trade": orders.avg_trade,
+                    "avg_winning": orders.avg_winning_trade,
+                    "avg_losing": orders.avg_losing_trade,
+                    "avg_losing_percent": orders.avg_losing_trade_percent,
+                    "entry_name": orders.position_entry_name,
+                }
+            )
+
+    _run(body, bars)
+    # Bought 2 at 100 and closed at 90: one losing trade of -20.
+    assert seen["win"] == 0
+    assert seen["loss"] == 1
+    assert seen["even"] == 0
+    assert seen["gross_profit"] == 0.0
+    assert seen["gross_loss"] == pytest.approx(20.0)
+    assert seen["gross_loss_percent"] == pytest.approx(0.2)
+    assert seen["avg_trade"] == pytest.approx(-20.0)
+    assert seen["avg_winning"] is None
+    assert seen["avg_losing"] == pytest.approx(-20.0)
+    # The trade's profit over its 200 entry value: -10%.
+    assert seen["avg_losing_percent"] == pytest.approx(-10.0)
+    assert seen["entry_name"] == ""
+
+
 def test_original_calls_keep_their_meaning() -> None:
     """entry/close: last call wins, levels follow the opening entry."""
     bars = _bars(FLAT, (100, 101, 99, 100), (101, 102, 100, 101), FLAT, FLAT)

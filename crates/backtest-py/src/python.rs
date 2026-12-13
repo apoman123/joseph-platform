@@ -160,6 +160,168 @@ impl Session {
         Ok(self.run()?.broker().default_qty(price))
     }
 
+    /// The Pine name of [`Self::default_qty`]: `strategy.default_entry_qty`.
+    fn default_entry_qty(&self, price: f64) -> PyResult<f64> {
+        Ok(self.run()?.broker().default_qty(price))
+    }
+
+    /// `value` converted from the symbol's currency to the account's.
+    fn convert_to_account(&self, value: f64) -> PyResult<f64> {
+        Ok(self.run()?.broker().convert_to_account(value))
+    }
+
+    /// `value` converted from the account's currency to the symbol's.
+    fn convert_to_symbol(&self, value: f64) -> PyResult<f64> {
+        Ok(self.run()?.broker().convert_to_symbol(value))
+    }
+
+    /// The account currency: the run's declared one, or the empty string
+    /// when the run declares none and carries no instrument quote.
+    #[getter]
+    fn account_currency(&self) -> PyResult<String> {
+        Ok(self
+            .run()?
+            .broker()
+            .props
+            .currency
+            .clone()
+            .unwrap_or_default())
+    }
+
+    /// The id of the entry that opened the position, or the empty string
+    /// when flat.
+    #[getter]
+    fn position_entry_name(&self) -> PyResult<String> {
+        Ok(self.run()?.broker().position_entry_name().to_owned())
+    }
+
+    /// The average profit of the closed trades, or None when there are none.
+    #[getter]
+    fn avg_trade(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().avg_trade())
+    }
+
+    /// [`Self::avg_trade`] in percent of the entry values.
+    #[getter]
+    fn avg_trade_percent(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().avg_trade_percent())
+    }
+
+    /// The average profit of the winning trades, or None when there are none.
+    #[getter]
+    fn avg_winning_trade(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().avg_winning_trade())
+    }
+
+    /// [`Self::avg_winning_trade`] in percent of the entry values.
+    #[getter]
+    fn avg_winning_trade_percent(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().avg_winning_trade_percent())
+    }
+
+    /// The average profit of the losing trades, or None when there are none.
+    #[getter]
+    fn avg_losing_trade(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().avg_losing_trade())
+    }
+
+    /// [`Self::avg_losing_trade`] in percent of the entry values.
+    #[getter]
+    fn avg_losing_trade_percent(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().avg_losing_trade_percent())
+    }
+
+    /// The sum of the winning trades' profits.
+    #[getter]
+    fn gross_profit(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().gross_profit())
+    }
+
+    /// [`Self::gross_profit`] as a percent of the initial capital.
+    #[getter]
+    fn gross_profit_percent(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().gross_profit_percent())
+    }
+
+    /// The sum of the losing trades' losses, as a positive amount.
+    #[getter]
+    fn gross_loss(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().gross_loss())
+    }
+
+    /// [`Self::gross_loss`] as a percent of the initial capital.
+    #[getter]
+    fn gross_loss_percent(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().gross_loss_percent())
+    }
+
+    /// The number of closed trades with a positive profit.
+    #[getter]
+    fn win_trades(&self) -> PyResult<usize> {
+        Ok(self.run()?.broker().wins())
+    }
+
+    /// The number of closed trades with a negative profit.
+    #[getter]
+    fn loss_trades(&self) -> PyResult<usize> {
+        Ok(self.run()?.broker().losses())
+    }
+
+    /// The number of closed trades with a zero profit.
+    #[getter]
+    fn even_trades(&self) -> PyResult<usize> {
+        Ok(self.run()?.broker().even_trades())
+    }
+
+    /// The largest close-to-close run-up of equity so far.
+    #[getter]
+    fn max_runup(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_runup)
+    }
+
+    /// [`Self::max_runup`] as a percentage of the trough it rose from.
+    #[getter]
+    fn max_runup_percent(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_runup_pct)
+    }
+
+    /// The largest close-to-close drawdown of equity so far.
+    #[getter]
+    fn max_drawdown(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_drawdown)
+    }
+
+    /// [`Self::max_drawdown`] as a percentage of the peak it fell from.
+    #[getter]
+    fn max_drawdown_percent(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_drawdown_pct)
+    }
+
+    /// The price that would liquidate the position, or None when flat or
+    /// unleveraged.
+    #[getter]
+    fn margin_liquidation_price(&self) -> PyResult<Option<f64>> {
+        Ok(self.run()?.broker().liquidation_price())
+    }
+
+    /// The most contracts held at once, long plus short.
+    #[getter]
+    fn max_contracts_held_all(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_contracts_held_all())
+    }
+
+    /// The most contracts held long at once.
+    #[getter]
+    fn max_contracts_held_long(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_contracts_held_long())
+    }
+
+    /// The most contracts held short at once.
+    #[getter]
+    fn max_contracts_held_short(&self) -> PyResult<f64> {
+        Ok(self.run()?.broker().max_contracts_held_short())
+    }
+
     /// Returns the JSON of `pending`, `lots`, `trades`, `fills` or
     /// `props`.
     fn read(&self, field: &str) -> PyResult<String> {

@@ -545,6 +545,163 @@ class StrategyOrders:
         """
         return float(self._session.default_qty(float(price)))
 
+    def default_entry_qty(self, price: float) -> float:
+        """Returns the default entry size at ``price`` (Pine's name).
+
+        Args:
+            price: Fill price.
+
+        Returns:
+            The same contracts as ``default_qty``.
+        """
+        return float(self._session.default_entry_qty(float(price)))
+
+    def convert_to_account(self, value: float) -> float:
+        """Converts ``value`` from the symbol's currency to the account's.
+
+        Args:
+            value: Amount quoted in the symbol's currency.
+
+        Returns:
+            The amount in the account currency
+            (``strategy.convert_to_account``).
+        """
+        return float(self._session.convert_to_account(float(value)))
+
+    def convert_to_symbol(self, value: float) -> float:
+        """Converts ``value`` from the account's currency to the symbol's.
+
+        Args:
+            value: Amount quoted in the account currency.
+
+        Returns:
+            The amount in the symbol's currency
+            (``strategy.convert_to_symbol``).
+        """
+        return float(self._session.convert_to_symbol(float(value)))
+
+    @property
+    def account_currency(self) -> str:
+        """The run's account currency; empty when none is declared."""
+        return str(self._session.account_currency)
+
+    @property
+    def position_entry_name(self) -> str:
+        """The id of the entry that opened the position; empty when flat."""
+        return str(self._session.position_entry_name)
+
+    @property
+    def avg_trade(self) -> float | None:
+        """Average profit of the closed trades; None when there are none."""
+        value = self._session.avg_trade
+        return None if value is None else float(value)
+
+    @property
+    def avg_trade_percent(self) -> float | None:
+        """``avg_trade`` in percent of the entry values."""
+        value = self._session.avg_trade_percent
+        return None if value is None else float(value)
+
+    @property
+    def avg_winning_trade(self) -> float | None:
+        """Average profit of the winning trades; None when there are none."""
+        value = self._session.avg_winning_trade
+        return None if value is None else float(value)
+
+    @property
+    def avg_winning_trade_percent(self) -> float | None:
+        """``avg_winning_trade`` in percent of the entry values."""
+        value = self._session.avg_winning_trade_percent
+        return None if value is None else float(value)
+
+    @property
+    def avg_losing_trade(self) -> float | None:
+        """Average profit of the losing trades; None when there are none."""
+        value = self._session.avg_losing_trade
+        return None if value is None else float(value)
+
+    @property
+    def avg_losing_trade_percent(self) -> float | None:
+        """``avg_losing_trade`` in percent of the entry values."""
+        value = self._session.avg_losing_trade_percent
+        return None if value is None else float(value)
+
+    @property
+    def gross_profit(self) -> float:
+        """Sum of the winning trades' profits."""
+        return float(self._session.gross_profit)
+
+    @property
+    def gross_profit_percent(self) -> float:
+        """``gross_profit`` as a percent of the initial capital."""
+        return float(self._session.gross_profit_percent)
+
+    @property
+    def gross_loss(self) -> float:
+        """Sum of the losing trades' losses, as a positive amount."""
+        return float(self._session.gross_loss)
+
+    @property
+    def gross_loss_percent(self) -> float:
+        """``gross_loss`` as a percent of the initial capital."""
+        return float(self._session.gross_loss_percent)
+
+    @property
+    def win_trades(self) -> int:
+        """Number of closed trades with a positive profit."""
+        return int(self._session.win_trades)
+
+    @property
+    def loss_trades(self) -> int:
+        """Number of closed trades with a negative profit."""
+        return int(self._session.loss_trades)
+
+    @property
+    def even_trades(self) -> int:
+        """Number of closed trades with a zero profit."""
+        return int(self._session.even_trades)
+
+    @property
+    def max_runup(self) -> float:
+        """Largest close-to-close run-up of equity so far."""
+        return float(self._session.max_runup)
+
+    @property
+    def max_runup_percent(self) -> float:
+        """``max_runup`` as a percentage of the trough it rose from."""
+        return float(self._session.max_runup_percent)
+
+    @property
+    def max_drawdown(self) -> float:
+        """Largest close-to-close drawdown of equity so far."""
+        return float(self._session.max_drawdown)
+
+    @property
+    def max_drawdown_percent(self) -> float:
+        """``max_drawdown`` as a percentage of the peak it fell from."""
+        return float(self._session.max_drawdown_percent)
+
+    @property
+    def margin_liquidation_price(self) -> float | None:
+        """Price that would liquidate the position; None when flat."""
+        value = self._session.margin_liquidation_price
+        return None if value is None else float(value)
+
+    @property
+    def max_contracts_held_all(self) -> float:
+        """Most contracts held at once, long plus short."""
+        return float(self._session.max_contracts_held_all)
+
+    @property
+    def max_contracts_held_long(self) -> float:
+        """Most contracts held long at once."""
+        return float(self._session.max_contracts_held_long)
+
+    @property
+    def max_contracts_held_short(self) -> float:
+        """Most contracts held short at once."""
+        return float(self._session.max_contracts_held_short)
+
 
 class Context:
     """Exposes closed-bar history, plots, state.

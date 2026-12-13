@@ -177,13 +177,33 @@ Properties tab shows the ones a run used. An unknown property is refused.
 | --- | --- |
 | `ctx.strategy.position_size` | Signed position (positive long, negative short) |
 | `ctx.strategy.position_avg_price` | Average entry price, `None` when flat |
+| `ctx.strategy.position_entry_name` | The entry id that opened the position; empty when flat |
 | `ctx.strategy.equity` | Initial capital plus net profit plus open profit, at the close |
 | `ctx.strategy.open_profit`, `ctx.strategy.net_profit` | Open profit at the close; profit of closed trades |
 | `ctx.strategy.commission_paid`, `ctx.strategy.initial_capital` | Commission so far; starting equity |
+| `ctx.strategy.account_currency` | The run's account currency; empty when none is declared |
 | `ctx.strategy.open_trades`, `ctx.strategy.closed_trades` | Lists of open and closed trades (entry id, side, quantity, prices, bars, times, commission, profit) |
 | `ctx.strategy.pending_orders`, `ctx.strategy.fills` | Orders waiting and every fill |
-| `ctx.strategy.default_qty(price)` | The default size if an order filled at `price` |
+| `ctx.strategy.default_qty(price)`, `ctx.strategy.default_entry_qty(price)` | The default size if an order filled at `price` |
+| `ctx.strategy.convert_to_account(value)`, `ctx.strategy.convert_to_symbol(value)` | Convert an amount between the symbol's and the account's currency |
 | `ctx.position_size`, `ctx.equity`, `ctx.cash` | Shortcuts; `cash` is equity minus the position marked at the close |
+
+## Trade statistics
+
+The same aggregates Pine's `strategy.*` variables read, over the closed
+trades and the equity curve so far:
+
+| Member | Meaning |
+| --- | --- |
+| `ctx.strategy.win_trades`, `ctx.strategy.loss_trades`, `ctx.strategy.even_trades` | Closed trades with a positive, negative or zero profit |
+| `ctx.strategy.gross_profit`, `ctx.strategy.gross_loss` | Sum of the winning profits; sum of the losing losses as a positive amount |
+| `ctx.strategy.gross_profit_percent`, `ctx.strategy.gross_loss_percent` | Those as a percent of the initial capital |
+| `ctx.strategy.avg_trade`, `ctx.strategy.avg_winning_trade`, `ctx.strategy.avg_losing_trade` | Mean profit of all, winning and losing trades; `None` when there are none |
+| `ctx.strategy.avg_trade_percent`, `ctx.strategy.avg_winning_trade_percent`, `ctx.strategy.avg_losing_trade_percent` | Those means as percents of each trade's entry value |
+| `ctx.strategy.max_runup`, `ctx.strategy.max_runup_percent` | Largest close-to-close run-up of equity; percent of the trough it rose from |
+| `ctx.strategy.max_drawdown`, `ctx.strategy.max_drawdown_percent` | Largest close-to-close drawdown of equity; percent of the peak it fell from |
+| `ctx.strategy.margin_liquidation_price` | Price that would liquidate the position; `None` when flat |
+| `ctx.strategy.max_contracts_held_all`, `ctx.strategy.max_contracts_held_long`, `ctx.strategy.max_contracts_held_short` | Most contracts held at once |
 
 ## The original order calls
 
