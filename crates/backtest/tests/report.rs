@@ -147,6 +147,62 @@ fn ratios_runups_and_drawdowns() {
     assert_eq!(last.position, 10.0);
 }
 
+/// Checks the buy-and-hold benchmark is based on the price the first
+/// position opened at, not the first bar's open (TradingView's basis).
+#[test]
+fn buy_and_hold_is_based_on_the_first_position() {
+    let props = Props {
+        initial_capital: 10_000.0,
+        ..Props::default()
+    };
+    let inputs: Vec<BarInput> = bars().into_iter().map(Into::into).collect();
+    // Enter at bar 1: the fill is bar 2's open (45), not bar 0's open (50).
+    let ran = joseph_backtest::run(props, &inputs, |ctx| {
+        if ctx.index() == 1 {
+            ctx.send(Command::Entry(
+                EntryArgs::new("L", Direction::Long).qty(10.0),
+            ));
+        }
+    });
+    let r = Report::new(&ran.broker, &bars());
+    // The whole capital from 45 to the last close of 46.
+    near(r.buy_hold_pct, (46.0 / 45.0 - 1.0) * 100.0);
+    near(r.buy_hold_pnl, 10_000.0 * (46.0 / 45.0 - 1.0));
+    near(r.outperformance, r.all.net_profit - r.buy_hold_pnl);
+    // The benchmark line is anchored at the same price.
+    near(r.equity[0].buy_hold_equity, 10_000.0 * 50.0 / 45.0);
+}
+
+/// Checks the account size required is TradingView's sum of the max
+/// intrabar drawdown and the max margin used, with no cap at capital.
+#[test]
+fn account_size_required_is_not_capped_at_capital() {
+    // One contract entered at 100 with 50% margin: the close of 295 ties
+    // up 147.5 of margin against capital of 100, and the price never went
+    // against the position, so the account size is the 147.5 of margin.
+    let props = Props {
+        initial_capital: 100.0,
+        margin_long: 50.0,
+        ..Props::default()
+    };
+    let bs = [
+        Bar::new(0, 100.0, 100.0, 100.0, 100.0, 1.0),
+        Bar::new(DAY, 100.0, 300.0, 100.0, 295.0, 1.0),
+    ];
+    let inputs: Vec<BarInput> = bs.iter().copied().map(Into::into).collect();
+    let ran = joseph_backtest::run(props, &inputs, |ctx| {
+        if ctx.index() == 0 {
+            ctx.send(Command::Entry(
+                EntryArgs::new("L", Direction::Long).qty(1.0),
+            ));
+        }
+    });
+    let r = Report::new(&ran.broker, &bs);
+    near(r.max_drawdown_intrabar, 0.0);
+    near(r.max_margin_used, 147.5);
+    near(r.account_size_required, 147.5);
+}
+
 /// Checks the streaks, time patterns, per-signal breakdown, run-up and
 /// drawdown periods, the drawdown stats, the capital-efficiency detail
 /// and the gross equity curve of the hand-worked run.

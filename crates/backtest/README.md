@@ -344,8 +344,9 @@ Properties tab. A metric with nothing to divide by is `None`.
 
 ### Formulas
 
-These come from OpenTern's `docs/metrics.md`. Money is in the account
-currency.
+These come from OpenTern's `docs/metrics.md`, checked against
+TradingView's published Strategy Report documentation where it states a
+formula. Money is in the account currency.
 
 - **Profit and loss.**
   - Net profit is the sum of closed trades' profit after commission.
@@ -353,35 +354,59 @@ currency.
   - Profit factor is gross profit / gross loss.
   - Trade profit % is net profit / entry value (quantity × entry price).
 - **Sharpe** is (mean monthly return − rf/12) / the population σ of monthly
-  returns. **Sortino** divides by the downside deviation below rf/12
-  instead. rf is `risk_free_rate` (2% by default), and months are UTC
-  calendar months of the close equity.
+  returns; **Sortino** divides by the downside deviation below rf/12
+  instead. TradingView's published formulas are SR = (MR − RFR) / SD and
+  SR = (MR − RFR) / DD, both over the monthly returns with the population
+  σ and the downside deviation taken over all of them, and the risk-free
+  rate converted to a monthly rate. rf is `risk_free_rate` (2% by
+  default), and months are UTC calendar months of the close equity.
 - **CAGR** is (final equity / capital)^(365 / days) − 1.
-- **Buy and hold** is capital × (last close / first bar's open − 1).
+- **Buy and hold** is capital × (last close / the first position's entry
+  price − 1): TradingView's benchmark buys the security when the
+  strategy's first position opens. Before any fill the first bar's open
+  stands in; the fill price carries the configured slippage.
 - **Max equity drawdown (intrabar).** This is the headline figure. It runs
   from the peak of closed-trade equity to a trade's worst point while open,
   entry commission counted, as a % of that peak. OpenTern matched it to a
   TradingView report to the cent (BINANCE:BTCUSDT 1D, 2017 to 2026, 40
-  trades). The intrabar run-up is its mirror image.
+  trades). The intrabar run-up is TradingView's mirror image: from the
+  trough of closed-trade equity to a trade's best point while open, its
+  entry commission counted, as a % of that trough.
 - **Close-to-close drawdown and run-up.** These run on the close equity
   curve. A drawdown lasts from a peak until equity regains it. The
   percentages are of the peak or trough each starts from.
 - **Margin.**
   - Margin used is |position| × close × margin%, on bars in the market.
-  - Account size required is the max intrabar drawdown plus the max margin
-    used (capped at capital).
-  - Margin efficiency is net profit / max margin used.
+  - Account size required is TradingView's published sum: the max margin
+    used plus the max intrabar drawdown, with no cap at the initial
+    capital.
+  - Margin efficiency is net profit / max margin used. TradingView
+    publishes no formula for it — it describes "how much profit you make
+    for every dollar put up as margin" — so this is our reading.
 
-**Unverified.** OpenTern marked these "verify", and they are still
-unchecked against a TradingView export:
+**TradingView parity, verified.** These were marked "verify"; they now
+match TradingView's published documentation:
 
-- Sharpe and Sortino.
-- The buy-and-hold basis.
-- Account size required and margin efficiency.
-- The intrabar run-up.
-- Cash sizing and the per-contract and per-order commission forms of
-  percent-of-equity sizing.
-- The trailing-stop activation details.
+- Sharpe and Sortino: the published formulas above, with the risk-free
+  rate converted to a monthly rate and no annualisation factor.
+- The buy-and-hold basis: the first position's entry, not the first bar's
+  open (corrected here).
+- Account size required: the published sum with no cap (the cap was
+  OpenTern's; corrected here).
+- The intrabar run-up: the published mirror of the drawdown formula.
+- The trailing-stop activation: a stop given `trail_points` activates
+  once price moves that many ticks in the strategy's favour from the
+  entry, then trails `trail_offset` ticks behind the best price since;
+  given both `trail_price` and `trail_points`, the nearer level activates.
+
+**Unverified.** TradingView publishes no formula for these, so the
+implementation states its own convention:
+
+- Cash sizing buys `qty_value` of the symbol at the fill price without
+  netting a commission out.
+- Percent-of-equity sizing with a cash commission: the equity share
+  covers the position value plus the whole commission (per contract:
+  unit + rate; per order: the flat rate off the cash).
 
 ## Changes from OpenTern
 
@@ -389,6 +414,10 @@ unchecked against a TradingView export:
   - Sharpe and Sortino ignored `risk_free_rate` (fixed 2%).
   - A trailing stop given both `trail_price` and `trail_points` used
     `trail_price`; TradingView uses the nearer.
+  - Buy and hold was based on the first bar's open; TradingView bases it
+    on the first position's entry.
+  - Account size required capped the max margin used at the capital;
+    TradingView's formula has no cap.
   - Trade "profit %" had two definitions: the report used the price change
     without commission, and Pine used net profit over the entry value. Now
     the entry value is the one definition.

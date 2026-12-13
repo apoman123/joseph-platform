@@ -610,7 +610,8 @@ pub struct EquityPoint {
     pub drawdown: f64,
     /// `drawdown` in percent of the peak.
     pub drawdown_pct: f64,
-    /// Equity of buying with the whole capital at the first bar's open.
+    /// Equity of buying with the whole capital when the first position
+    /// opens.
     pub buy_hold_equity: f64,
     /// Signed position at the close.
     pub position: f64,
@@ -723,8 +724,8 @@ pub struct Report {
     pub short: SideStats,
     /// Open P&L in percent of initial capital.
     pub open_pnl_pct: f64,
-    /// Buy and hold: the whole capital at the first bar's open, to the last
-    /// close.
+    /// Buy and hold: the whole capital when the first position opens, to
+    /// the last close.
     pub buy_hold_pnl: f64,
     /// `buy_hold_pnl` in percent of initial capital.
     pub buy_hold_pct: f64,
@@ -736,8 +737,7 @@ pub struct Report {
     pub sortino: Option<f64>,
     /// Compound annual growth rate, percent.
     pub cagr: Option<f64>,
-    /// Account size required: max intrabar drawdown + max margin used
-    /// (capped at capital).
+    /// Account size required: max intrabar drawdown + max margin used.
     pub account_size_required: f64,
     /// Net profit in percent of the account size required.
     pub return_on_account_size: Option<f64>,
@@ -963,7 +963,16 @@ impl Report {
             return report;
         }
         let equity = &broker.equity[..n];
-        let first_open = bars[0].open;
+        // TradingView's benchmark buys the security when the strategy's
+        // first position opens, not at the first bar's open; before any
+        // fill the first bar's open stands in. The fill price carries the
+        // configured slippage.
+        let first_open = broker
+            .fills
+            .first()
+            .map(|fill| fill.price)
+            .filter(|price| *price > 0.0)
+            .unwrap_or(bars[0].open);
         if first_open > 0.0 {
             report.buy_hold_pct = (last_close / first_open - 1.0) * 100.0;
             report.buy_hold_pnl = capital * (last_close / first_open - 1.0);
@@ -1014,7 +1023,9 @@ impl Report {
         }
         report.avg_margin_per_trade =
             (trade_margin_count > 0.0).then(|| trade_margin_sum / trade_margin_count);
-        report.account_size_required = dd_intrabar + report.max_margin_used.min(capital);
+        // TradingView's published formula: the max margin used plus the
+        // max intrabar drawdown, with no cap at the initial capital.
+        report.account_size_required = dd_intrabar + report.max_margin_used;
         report.return_on_account_size = ratio(net * 100.0, report.account_size_required);
         // TradingView's run-up and drawdown periods, and the drawdown
         // stats of the equity curve's running peak.
@@ -1102,6 +1113,15 @@ mod tests {
             drawdown,
             entry_comment: String::new(),
             exit_comment: String::new(),
+        }
+    }
+
+    /// Returns a closed long trade with `pnl`, `drawdown`,
+    /// `entry_commission` and its best open gain `runup`.
+    fn trade_with_runup(pnl: f64, drawdown: f64, entry_commission: f64, runup: f64) -> Trade {
+        Trade {
+            runup,
+            ..trade(pnl, drawdown, entry_commission)
         }
     }
 
@@ -1344,6 +1364,26 @@ mod tests {
         let ((dd, pct), _) = trade_excursions(&broker);
         assert_eq!(dd, 301.0);
         assert!((pct - 301.0 / 1100.0 * 100.0).abs() < 1e-9);
+    }
+
+    /// Checks the headline run-up runs from the closed-equity trough with
+    /// the entry commission counted, TradingView's mirror of its drawdown.
+    #[test]
+    fn max_runup_runs_from_closed_equity_troughs() {
+        // A losing trade first puts the trough 100 under the 1,000
+        // capital; the next trade's best point is 50 up, its 2 entry
+        // commission counted, so the run-up is 48 from the 900 trough.
+        let mut broker = Broker::new(Props {
+            initial_capital: 1000.0,
+            ..Props::default()
+        });
+        broker.trades = vec![
+            trade(-100.0, 0.0, 0.0),
+            trade_with_runup(-50.0, 0.0, 2.0, 50.0),
+        ];
+        let ((_, _), (runup, pct)) = trade_excursions(&broker);
+        assert_eq!(runup, 48.0);
+        assert!((pct - 48.0 / 900.0 * 100.0).abs() < 1e-9);
     }
 
     /// Checks Sharpe and Sortino against hand-worked monthly returns.

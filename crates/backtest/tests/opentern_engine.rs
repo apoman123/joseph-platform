@@ -228,6 +228,136 @@ fn trailing_stop_activates_then_trails() {
     assert_eq!(t.exit_comment, "trail");
 }
 
+/// Checks a short trailing stop activates in profit and trails above the
+/// lowest price, TradingView's mirror of the long.
+#[test]
+fn short_trailing_stop_trails_above_the_lowest_price() {
+    let props = Props {
+        mintick: 1.0,
+        ..Props::default()
+    };
+    // Short entry at 100; activates 5 ticks down (95), trails by 3: the
+    // stop sits 3 above the lowest price since (87 on bar 3 → stop 90,
+    // which the rise to 91.5 crosses).
+    let bars = [
+        bar(0, 100.0, 100.0, 100.0, 100.0),
+        bar(1, 100.0, 101.0, 99.0, 100.0),
+        bar(2, 99.0, 99.0, 90.0, 91.0),
+        bar(3, 91.0, 92.0, 87.0, 91.5),
+    ];
+    let b = run(&bars, props, |i, b| {
+        if i == 0 {
+            b.submit(Order::market("S", OrderKind::Entry, false));
+            let mut x = Order::market("T", OrderKind::Exit, true);
+            x.trail_points = Some(5.0);
+            x.trail_offset = Some(3.0);
+            x.comment_trailing = "trail".into();
+            b.submit(x);
+        }
+    });
+    assert_eq!(b.trades.len(), 1);
+    let t = &b.trades[0];
+    assert_eq!((t.exit_price, t.exit_bar), (90.0, 3));
+    assert_eq!(t.exit_comment, "trail");
+}
+
+/// Checks a trailing stop given both trail_price and trail_points
+/// activates at the nearer level, as TradingView documents.
+#[test]
+fn trailing_stop_activates_at_the_nearer_level() {
+    let props = Props {
+        mintick: 1.0,
+        ..Props::default()
+    };
+    // The price level 105 is nearer than the 110 points level, so 105
+    // activates: best 106, the stop 2 below, bar 2 falls through it.
+    let bars = [
+        bar(0, 100.0, 100.0, 100.0, 100.0),
+        bar(1, 100.0, 106.0, 100.0, 105.0),
+        bar(2, 105.0, 105.0, 103.0, 104.0),
+    ];
+    let b = run(&bars, props.clone(), |i, b| {
+        if i == 0 {
+            b.submit(Order::market("L", OrderKind::Entry, true));
+            let mut x = Order::market("T", OrderKind::Exit, true);
+            x.trail_price = Some(105.0);
+            x.trail_points = Some(10.0);
+            x.trail_offset = Some(2.0);
+            b.submit(x);
+        }
+    });
+    assert_eq!((b.trades[0].exit_price, b.trades[0].exit_bar), (104.0, 2));
+    // The points level 103 is nearer than the 110 price level, so 103
+    // activates: best 104, the stop 2 below, bar 2 falls through it.
+    let bars = [
+        bar(0, 100.0, 100.0, 100.0, 100.0),
+        bar(1, 100.0, 104.0, 100.0, 103.0),
+        bar(2, 103.0, 103.0, 99.0, 100.0),
+    ];
+    let b = run(&bars, props, |i, b| {
+        if i == 0 {
+            b.submit(Order::market("L", OrderKind::Entry, true));
+            let mut x = Order::market("T", OrderKind::Exit, true);
+            x.trail_price = Some(110.0);
+            x.trail_points = Some(3.0);
+            x.trail_offset = Some(2.0);
+            b.submit(x);
+        }
+    });
+    assert_eq!((b.trades[0].exit_price, b.trades[0].exit_bar), (102.0, 2));
+}
+
+/// Checks cash sizing buys qty_value of the symbol at the fill price;
+/// TradingView publishes no commission interaction for it, so no
+/// commission is netted out.
+#[test]
+fn cash_sizing_buys_the_cash_value_at_the_price() {
+    let props = Props {
+        qty_type: QtyType::Cash,
+        qty_value: 1_000.0,
+        process_orders_on_close: true,
+        ..Props::default()
+    };
+    let bars = [bar(0, 100.0, 100.0, 100.0, 100.0)];
+    let b = run(&bars, props, |_, b| {
+        b.submit(Order::market("L", OrderKind::Entry, true))
+    });
+    // 1,000 of cash at a price of 100 buys 10.
+    assert_eq!(b.lots[0].qty, 10.0);
+}
+
+/// Checks percent-of-equity sizing leaves room for a cash commission:
+/// TradingView publishes no formula for these, so the equity share
+/// covers the position value plus the whole commission.
+#[test]
+fn percent_of_equity_sizing_accounts_for_cash_commissions() {
+    let bars = [bar(0, 100.0, 100.0, 100.0, 100.0)];
+    // Per contract: 1,000 of equity share at a price of 100 plus 5 per
+    // contract buys 1,000 / 105.
+    let props = Props {
+        initial_capital: 10_000.0,
+        qty_type: QtyType::PercentOfEquity,
+        qty_value: 10.0,
+        commission_type: CommissionType::CashPerContract,
+        commission_value: 5.0,
+        process_orders_on_close: true,
+        ..Props::default()
+    };
+    let b = run(&bars, props.clone(), |_, b| {
+        b.submit(Order::market("L", OrderKind::Entry, true))
+    });
+    assert!((b.lots[0].qty - 1_000.0 / 105.0).abs() < 1e-12);
+    // Per order: the flat 5 comes off the cash, leaving 995 of position.
+    let props = Props {
+        commission_type: CommissionType::CashPerOrder,
+        ..props
+    };
+    let b = run(&bars, props, |_, b| {
+        b.submit(Order::market("L", OrderKind::Entry, true))
+    });
+    assert_eq!(b.lots[0].qty, 9.95);
+}
+
 /// Checks that two 50% exits close the whole entered size.
 #[test]
 fn two_half_exits_close_the_whole_position() {
