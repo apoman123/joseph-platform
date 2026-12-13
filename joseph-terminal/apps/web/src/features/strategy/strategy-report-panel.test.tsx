@@ -93,6 +93,9 @@ describe('Strategy Report panel', () => {
     expect(screen.getByTestId('outcomes-durations')).toBeInTheDocument();
     expect(screen.getByTestId('outcomes-scatter')).toBeInTheDocument();
     expect(screen.getByTestId('outcomes-exposure')).toBeInTheDocument();
+    // The benchmark comparison section (the DEMO run names no benchmark
+    // symbol): the muted note.
+    expect(screen.getByTestId('benchmark-empty')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', {name: 'Benchmarking'}));
     expect(
       screen.getByRole('table', {name: 'Benchmarking'})

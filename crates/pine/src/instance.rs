@@ -142,6 +142,19 @@ impl Instance {
         self.latest().report(bars, tf)
     }
 
+    /// Like [`Instance::report`], but compares the run against the
+    /// benchmark symbol `benchmark` (the host fetches its closes and
+    /// aligns them with `bars`); the report's benchmark analytics come
+    /// from it.
+    pub fn report_with(
+        &self,
+        bars: &[Bar],
+        tf: Timeframe,
+        benchmark: Option<&joseph_backtest::BenchmarkContext>,
+    ) -> Option<crate::strategy::StrategyReport> {
+        self.latest().report_with(bars, tf, benchmark)
+    }
+
     /// Returns the series `request.*` asked for that the host had not
     /// loaded; load them and recompute.
     pub fn wanted(&self) -> Vec<Request> {

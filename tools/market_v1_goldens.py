@@ -889,6 +889,12 @@ SCRIPT_CASES: list[tuple[str, str, str, Any]] = [
             },
         },
     ),
+    (
+        "POST",
+        "/v1/scripts/pine-cross/run",
+        _OWNER,
+        {**_RUN, "benchmark_instrument": "mock:perp:ETHUSD"},
+    ),
     ("POST", "/v1/scripts/import", _OWNER, _PINE_IMPORT),
     ("POST", "/v1/scripts/import", _OWNER, _PINE_IMPORT),
     ("POST", "/v1/scripts/doubled-close/run", _OWNER, _RUN),

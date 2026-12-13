@@ -346,8 +346,11 @@ Every strategy result, whatever the language, carries:
   by entry hour and weekday — Joseph extensions beyond TradingView that
   are `null` without enough data. `outcomes` carries the VaR and CVaR of
   the trades' and the equity's returns, the pain and ulcer indexes and
-  the time in market, also Joseph extensions. `fills` are the broker's
-  fills (bar,
+  the time in market, also Joseph extensions. `benchmark` carries the
+  comparison equity of the run's benchmark symbol — its closes
+  normalized to the initial capital — with the beta, the alpha and the
+  information ratio of the two return populations, `null` when the run
+  names no benchmark. `fills` are the broker's fills (bar,
   time, price, signed quantity, order id, comment, exit leg, commission)
   and `pending` the orders still waiting. The
   [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report)
@@ -382,6 +385,7 @@ still carry the same value in `pine.strategy` too).
 | Rolling windows | Joseph extension beyond TradingView: the windows of consecutive closed trades and of consecutive bars over the equity curve, charted as Sharpe, Sortino, win rate or net profit; a note instead without enough data |
 | Seasonality | Joseph extension beyond TradingView: the realized profit and loss by month and year as a calendar heatmap, by weekday as bars, and the entry grid of profit and loss by entry hour and weekday; a note instead without closed trades |
 | Trade outcomes | Joseph extension beyond TradingView: the VaR and CVaR tiles of the trades' and the equity's returns, the recovery factor, the pain and ulcer indexes, the closed trades' duration histogram, the MAE/MFE scatter and the time in market over the equity curve |
+| Benchmark comparison | Joseph extension beyond TradingView: the beta, the alpha and the information ratio tiles of the strategy's and the benchmark symbol's returns, and the strategy's equity overlaid on the benchmark's normalized to the initial capital; a note instead when the run names no benchmark |
 
 The metrics show in the account currency, as percentages or both, and the
 List of trades and the metrics export as CSV (the trades with TradingView's
@@ -400,6 +404,10 @@ grid of profit and loss by entry hour and weekday. The Trade outcomes
 section tiles the VaR and CVaR of the trades' and the equity's returns,
 the recovery factor, the pain and the ulcer indexes, and charts the
 closed trades' durations, the MAE/MFE scatter and the time in market.
+The Benchmark comparison section tiles the beta, the alpha and the
+information ratio of the strategy's and the benchmark symbol's returns
+and overlays the two equity curves, the benchmark's normalized to the
+run's initial capital.
 The formulas are in the [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report).
 
 **Strategy Properties.** *Strategy properties* edits what a run passes as

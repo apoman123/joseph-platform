@@ -1216,6 +1216,7 @@ export type BaseEtag = string | null;
 export type ScriptId13 = string;
 export type Version13 = number | null;
 export type Results = ScriptBatchEntry[];
+export type BenchmarkInstrument = string | null;
 export type CommissionBps = number;
 export type CurrencyRates =
   [[unknown, unknown], ...[unknown, unknown][]] | null;
@@ -1446,6 +1447,7 @@ export type Source5 = string;
 export type Strategy4 = {
   [k: string]: JsonValue | undefined;
 } | null;
+export type BenchmarkInstrument1 = string | null;
 export type CommissionBps1 = number;
 export type CurrencyRates1 =
   [[unknown, unknown], ...[unknown, unknown][]] | null;
@@ -5050,6 +5052,7 @@ export interface ScriptBatchResult {
  * via the `definition` "ScriptBatchRun".
  */
 export interface ScriptBatchRun {
+  benchmark_instrument?: BenchmarkInstrument;
   commission_bps?: CommissionBps;
   currency_rates?: CurrencyRates;
   from_ms?: FromMs3;
@@ -5246,6 +5249,10 @@ export interface SeriesRequest {
  *         quote currency, as TradingView takes them. A strategy whose
  *         ``currency`` differs from the symbol's quote converts at it;
  *         such a run without a feed reaching the window is refused.
+ *     benchmark_instrument: The benchmark symbol a strategy compares
+ *         against; the service fetches its closes aligned with the run's
+ *         bars, and the report computes the alpha, beta and information
+ *         ratio. Strategies only.
  *     persist: Keep the run in the backtest history
  *         (``GET /v1/backtests``); strategies only, and the service
  *         must have a database configured.
@@ -5254,6 +5261,7 @@ export interface SeriesRequest {
  * via the `definition` "ScriptRun".
  */
 export interface ScriptRun {
+  benchmark_instrument?: BenchmarkInstrument1;
   commission_bps?: CommissionBps1;
   currency_rates?: CurrencyRates1;
   from_ms?: FromMs4;
@@ -6212,6 +6220,10 @@ export interface BacktestReport {
    * Trade-outcome analytics beyond TradingView: the VaR and CVaR of the trades' and the equity's returns, the pain and ulcer indexes of the equity curve's drawdowns and the time in market; null without bars.
    */
   outcomes: BacktestOutcomes | null;
+  /**
+   * Benchmark analytics beyond TradingView: the comparison equity normalized to the initial capital and the alpha, beta and information ratio against the benchmark symbol; null when the run names no benchmark.
+   */
+  benchmark: BacktestBenchmark | null;
   properties: BacktestProperties;
 }
 /**
@@ -6953,6 +6965,50 @@ export interface BacktestRiskTail {
    * The mean of the returns at or below the VaR: the expected shortfall.
    */
   cvar: number;
+}
+/**
+ * The benchmark analytics beyond TradingView of one run: the comparison equity and the strategy's alpha, beta and information ratio against the benchmark symbol.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestBenchmark".
+ */
+export interface BacktestBenchmark {
+  /**
+   * The benchmark's instrument, as the run names it.
+   */
+  instrument: string;
+  /**
+   * The strategy's mean return minus beta times the benchmark's mean return; null without a beta.
+   */
+  alpha: number | null;
+  /**
+   * The covariance of the strategy's and the benchmark's returns over the benchmark's variance; null below two aligned return pairs or without benchmark variation.
+   */
+  beta: number | null;
+  /**
+   * The mean of the strategy's returns minus the benchmark's, over their population standard deviation; null below two pairs or without variation.
+   */
+  information_ratio: number | null;
+  /**
+   * The comparison equity, the benchmark normalized to the run's initial capital, one point per bar.
+   */
+  equity: BacktestBenchmarkPoint[];
+}
+/**
+ * One point of the comparison equity.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestBenchmarkPoint".
+ */
+export interface BacktestBenchmarkPoint {
+  /**
+   * The bar's start, UTC epoch milliseconds.
+   */
+  time_ms: number;
+  /**
+   * The benchmark equity, normalized to the run's initial capital.
+   */
+  equity: number;
 }
 /**
  * The Strategy Report's Properties tab.

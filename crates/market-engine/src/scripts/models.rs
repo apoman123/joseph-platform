@@ -177,6 +177,12 @@ pub struct ScriptRun {
     /// of the pair; left out when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency_rates: Option<Vec<(i64, f64)>>,
+    /// The benchmark symbol a strategy compares against (Python
+    /// `benchmark_instrument`): the host fetches its closes aligned with
+    /// the run's bars, and the report computes the alpha, beta and
+    /// information ratio; left out when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benchmark_instrument: Option<String>,
     /// Keep the run in the history (`/v1/backtests`); strategies only
     /// (Python `persist`).
     #[serde(default)]
@@ -213,6 +219,12 @@ impl ScriptRun {
         if let Some((field, message)) = fields.first() {
             return Err(V1Error::validation("The request is invalid.").with_field(*field, *message));
         }
+        if let Some(benchmark) = &self.benchmark_instrument
+            && !valid_instrument_id(benchmark)
+        {
+            return Err(V1Error::validation("The request is invalid.")
+                .with_field("body.benchmark_instrument", "String should match pattern"));
+        }
         check_inputs_size(&self.inputs)?;
         if let Some(properties) = &self.strategy_properties {
             check_inputs_size(properties)?;
@@ -230,15 +242,16 @@ impl ScriptRun {
     }
 
     /// True when the run carries backtest settings: non-default equity,
-    /// commission, slippage, strategy properties, or a currency rate feed.
-    /// Only strategies may set these; other kinds are refused at the run
-    /// entry.
+    /// commission, slippage, strategy properties, a currency rate feed,
+    /// or a benchmark instrument. Only strategies may set these; other
+    /// kinds are refused at the run entry.
     pub fn requests_backtest_settings(&self) -> bool {
         self.initial_equity != default_equity()
             || self.commission_bps != 0.0
             || self.slippage_bps != 0.0
             || self.strategy_properties.is_some()
             || self.currency_rates.is_some()
+            || self.benchmark_instrument.is_some()
     }
 }
 
@@ -305,6 +318,10 @@ pub struct ScriptBatchRun {
     /// by the studies; left out when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency_rates: Option<Vec<(i64, f64)>>,
+    /// The benchmark symbol (Python `benchmark_instrument`), shared by
+    /// the studies; left out when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benchmark_instrument: Option<String>,
     /// One to sixteen studies.
     pub runs: Vec<ScriptBatchItem>,
 }
@@ -330,6 +347,7 @@ impl ScriptBatchRun {
             slippage_bps: self.slippage_bps,
             strategy_properties: self.strategy_properties.clone(),
             currency_rates: self.currency_rates.clone(),
+            benchmark_instrument: self.benchmark_instrument.clone(),
             persist: false,
         }
     }

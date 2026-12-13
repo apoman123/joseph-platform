@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 
 use crate::analytics::{DEFAULT_DRAWS, DEFAULT_SEED, MonteCarlo, monte_carlo};
 use crate::bar::Bar;
+use crate::benchmark::{Benchmark, BenchmarkContext, benchmark};
 use crate::broker::Broker;
 use crate::ledger::{Trade, percent_of};
 use crate::outcomes::{DEFAULT_CONFIDENCE, Outcomes, outcomes};
@@ -690,6 +691,10 @@ pub struct ReportContext {
     pub timeframe: Option<String>,
     /// The script's inputs.
     pub inputs: Vec<InputValue>,
+    /// The benchmark the run names: its instrument and closes aligned
+    /// one per bar. `None` when the run names no benchmark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benchmark: Option<BenchmarkContext>,
 }
 
 /// The Properties tab.
@@ -834,6 +839,11 @@ pub struct Report {
     /// indexes of the equity curve's drawdowns, and the time in market.
     /// None without bars.
     pub outcomes: Option<Outcomes>,
+    /// The benchmark analytics beyond TradingView: the comparison
+    /// equity normalized to the initial capital and the alpha, beta and
+    /// information ratio against the benchmark symbol. None when the
+    /// run names no benchmark.
+    pub benchmark: Option<Benchmark>,
     /// The Properties tab.
     pub properties: Properties,
 }
@@ -1011,6 +1021,17 @@ impl Report {
             capital,
             DEFAULT_CONFIDENCE,
         );
+        report.benchmark = context.benchmark.as_ref().and_then(|bench| {
+            benchmark(
+                bench,
+                equity,
+                &bars[..n]
+                    .iter()
+                    .map(|bar| bar.time_ms)
+                    .collect::<Vec<i64>>(),
+                capital,
+            )
+        });
         // TradingView's benchmark buys the security when the strategy's
         // first position opens, not at the first bar's open; before any
         // fill the first bar's open stands in. The fill price carries the

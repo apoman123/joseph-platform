@@ -506,6 +506,7 @@ def _check_backtest_settings(kind: str, request: models.ScriptRun) -> None:
         or request.commission_bps != 0.0
         or request.slippage_bps != 0.0
         or request.strategy_properties is not None
+        or request.benchmark_instrument is not None
     ):
         raise errors.ValidationFailedError(
             "only strategy scripts accept backtest settings"
@@ -779,6 +780,7 @@ def _accounted(
     bars: list[dict[str, Any]],
     request: models.ScriptRun,
     data: Mapping[str, Any],
+    benchmark: Mapping[str, Any] | None = None,
 ) -> models.ScriptResult:
     """Replays a strategy's orders on the host's bars.
 
@@ -793,6 +795,9 @@ def _accounted(
         bars: Source bars of the run.
         request: The run request.
         data: The bundle fields the script ran with.
+        benchmark: The benchmark symbol the run names (its instrument and
+            closes aligned with the bars), for the report's benchmark
+            analytics; None when the run names no benchmark.
 
     Returns:
         The result to return.
@@ -816,6 +821,7 @@ def _accounted(
         settings=data.get("strategy_settings") or {},
         inputs=data.get("inputs") or {},
         intrabars=data.get("intrabars") or (),
+        benchmark=benchmark,
     )
 
 
@@ -1539,6 +1545,8 @@ class ScriptService:
             bundle["strategy_properties"] = data["strategy_properties"]
         if "currency_rates" in data:
             bundle["currency_rates"] = data["currency_rates"]
+        if "benchmark" in data:
+            bundle["benchmark"] = data["benchmark"]
         if data.get("provisional_alerts"):
             bundle["provisional_alerts"] = True
         # Compiled for this chart, so syminfo.tickerid names its symbol.
@@ -2137,6 +2145,88 @@ class ScriptService:
             self._converted.popitem(last=False)
         return converted
 
+    async def _benchmark_context(
+        self,
+        request: models.ScriptRun,
+        bars: Sequence[Mapping[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Fetches the benchmark symbol and aligns its closes to the bars.
+
+        The last benchmark close at or before each bar time, carrying the
+        benchmark's first close forward when a run bar precedes its first
+        bar. None when the run names no benchmark.
+
+        Args:
+            request: Run settings naming the benchmark.
+            bars: The run's bars, oldest first.
+
+        Returns:
+            ``{"instrument": …, "closes": […]}`` aligned one per bar, or
+            None.
+
+        Raises:
+            errors.MissingDataError: If the benchmark has no bars in the
+                run's window.
+        """
+        if request.benchmark_instrument is None:
+            return None
+        benchmark = request.model_copy(
+            update={
+                "instrument_id": request.benchmark_instrument,
+                "include_open": False,
+            }
+        )
+        batch = await self.fetch(benchmark)
+        converted = source_bars(batch, benchmark)
+        if not converted.bars:
+            raise errors.MissingDataError(
+                f"no {request.benchmark_instrument} bars are available "
+                "for the benchmark"
+            )
+        times = [int(bar["time_ms"]) for bar in converted.bars]
+        closes = [float(bar["close"]) for bar in converted.bars]
+        aligned = [
+            closes[max(bisect.bisect_right(times, int(bar["time_ms"])) - 1, 0)]
+            for bar in bars
+        ]
+        return {
+            "instrument": request.benchmark_instrument,
+            "closes": aligned,
+        }
+
+    async def _attach_benchmark(
+        self,
+        data: dict[str, Any],
+        script: ResolvedScript,
+        request: models.ScriptRun,
+        bars: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Fetches a strategy run's benchmark and gives it to the Pine host.
+
+        The benchmark symbol's closes are aligned one per bar of the run,
+        so the report compares the strategy against it (alpha, beta,
+        information ratio). The Pine host reads them from its bundle; the
+        SDK path passes them to the host's replay instead.
+
+        Args:
+            data: The bundle the Pine host would receive.
+            script: The resolved script being run.
+            request: The run request.
+            bars: The run's bars, oldest first.
+
+        Returns:
+            The aligned benchmark context, or None when the run names no
+            benchmark or is not a strategy.
+        """
+        benchmark = (
+            await self._benchmark_context(request, bars)
+            if script.kind == "strategy"
+            else None
+        )
+        if benchmark is not None and _is_pine(script):
+            data["benchmark"] = benchmark
+        return benchmark
+
     async def run(
         self,
         principal: identity.Principal,
@@ -2245,6 +2335,9 @@ class ScriptService:
         data.update(_strategy_overrides(script, request, data["instrument"]))
         _attach_currency_feed(data, script, request, bars)
         await self._attach_magnifier(data, script, request, bars)
+        # The benchmark symbol: the report compares the strategy against
+        # it (alpha, beta, information ratio); see `_attach_benchmark`.
+        benchmark = await self._attach_benchmark(data, script, request, bars)
         if provisional_alerts:
             data["provisional_alerts"] = True
         result = dict(await self.execute(principal.tenant_id, script, data))
@@ -2280,6 +2373,7 @@ class ScriptService:
                 bars=bars,
                 request=request,
                 data=data,
+                benchmark=benchmark,
             )
         except pydantic.ValidationError:
             raise errors.ValidationFailedError(

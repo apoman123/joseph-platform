@@ -604,6 +604,7 @@ async fn evaluate(
             commission_bps: 0.0,
             slippage_bps: 0.0,
             currency_rates: None,
+            benchmark_instrument: None,
             strategy_properties: None,
             persist: false,
         };

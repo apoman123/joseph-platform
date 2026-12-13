@@ -2046,6 +2046,19 @@ impl PineStudy {
     /// series it ran on, oldest first) at interval `tf`, with its fills and
     /// waiting orders; `None` for an indicator.
     pub fn report(&self, bars: &[Bar], tf: Timeframe) -> Option<crate::strategy::StrategyReport> {
+        self.report_with(bars, tf, None)
+    }
+
+    /// Like [`StudyRun::report`], but compares the run against the
+    /// benchmark symbol `benchmark` (the host fetches its closes and
+    /// aligns them with `bars`); the report's benchmark analytics come
+    /// from it.
+    pub fn report_with(
+        &self,
+        bars: &[Bar],
+        tf: Timeframe,
+        benchmark: Option<&joseph_backtest::BenchmarkContext>,
+    ) -> Option<crate::strategy::StrategyReport> {
         let broker = self.broker()?;
         let inputs = self
             .prog
@@ -2061,6 +2074,7 @@ impl PineStudy {
             symbol: Some(self.prog.env.tickerid.clone()),
             timeframe: Some(natives::tf_string(tf, self.prog.version)),
             inputs,
+            benchmark: benchmark.cloned(),
         };
         let bars: Vec<joseph_backtest::Bar> = bars.iter().map(natives::bt).collect();
         Some(crate::strategy::StrategyReport::new(

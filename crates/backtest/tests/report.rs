@@ -4,8 +4,8 @@
 //! with percent commission, reversed into a long that is still open.
 
 use joseph_backtest::{
-    Bar, BarInput, Command, Direction, EntryArgs, InputValue, Props, Report, ReportContext,
-    Streaks, time::utc_minutes, trades_csv,
+    Bar, BarInput, BenchmarkContext, Command, Direction, EntryArgs, InputValue, Props, Report,
+    ReportContext, Streaks, time::utc_minutes, trades_csv,
 };
 
 /// Milliseconds in a day.
@@ -66,8 +66,50 @@ fn report() -> Report {
             name: "Length".to_owned(),
             value: "14".to_owned(),
         }],
+        benchmark: None,
     };
     Report::with_context(&ran.broker, &bars(), &context)
+}
+
+/// Checks the benchmark analytics of a run that names a benchmark.
+#[test]
+fn a_named_benchmark_compares_against_its_symbol() {
+    let props = Props {
+        initial_capital: 10_000.0,
+        commission_value: 0.1,
+        ..Props::default()
+    };
+    let inputs: Vec<BarInput> = bars().into_iter().map(Into::into).collect();
+    let ran = joseph_backtest::run(props, &inputs, |ctx| match ctx.index() {
+        0 => ctx.send(Command::Entry(
+            EntryArgs::new("S", Direction::Short).qty(10.0),
+        )),
+        1 => ctx.send(Command::Entry(
+            EntryArgs::new("L", Direction::Long).qty(10.0),
+        )),
+        _ => {}
+    });
+    // The benchmark tracks the run's equity exactly — its closes are the
+    // equity curve itself — so beta is 1, alpha 0 and the return
+    // difference never varies.
+    let context = ReportContext {
+        symbol: Some("TEST".to_owned()),
+        timeframe: Some("1D".to_owned()),
+        inputs: vec![],
+        benchmark: Some(BenchmarkContext {
+            instrument: "BENCH".to_owned(),
+            closes: vec![10_000.0, 10_010.0, 10_039.05, 10_059.05],
+        }),
+    };
+    let r = Report::with_context(&ran.broker, &bars(), &context);
+    let bench = r.benchmark.expect("a benchmark");
+    assert_eq!(bench.instrument, "BENCH");
+    assert_eq!(bench.equity.len(), 4);
+    near(bench.equity[0].equity, 10_000.0);
+    near(bench.equity[3].equity, 10_059.05);
+    near_some(bench.beta, 1.0);
+    assert!(bench.alpha.expect("alpha").abs() < 1e-9);
+    assert_eq!(bench.information_ratio, None);
 }
 
 /// Checks the Performance and Trades analysis figures.
@@ -339,6 +381,7 @@ fn an_empty_run_reports_nothing_undefined() {
     assert_eq!(r.rolling, None);
     assert_eq!(r.seasonality, None);
     assert_eq!(r.outcomes, None);
+    assert_eq!(r.benchmark, None);
     assert_eq!(r.drawdown_periods, 0);
     assert_eq!(r.longest_drawdown_bars, None);
     near(r.current_drawdown, 0.0);

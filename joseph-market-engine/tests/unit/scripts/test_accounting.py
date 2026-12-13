@@ -156,6 +156,46 @@ def test_the_report_names_the_run() -> None:
     ]
 
 
+def test_a_named_benchmark_reaches_the_report() -> None:
+    """A run naming a benchmark gets its analytics in the report."""
+    closes = [100.0 + (index % 4) * 2.0 for index in range(len(BARS))]
+    outcome = accounting.verify(
+        _record(),
+        settings=SETTINGS,
+        bars=BARS,
+        timeframe="1h",
+        symbol="mock:perp:BTCUSD",
+        inputs={},
+        benchmark={"instrument": "mock:perp:ETHUSD", "closes": closes},
+    )
+    bench = outcome["strategy"]["report"]["benchmark"]
+    assert bench["instrument"] == "mock:perp:ETHUSD"
+    assert len(bench["equity"]) == len(BARS)
+    assert bench["beta"] is not None
+
+
+def test_reconcile_carries_the_benchmark_analytics() -> None:
+    """The reconciled result's report carries the run's benchmark analytics."""
+    request = models.ScriptRun(
+        instrument_id="mock:perp:BTCUSD", tf=timeframes.Timeframe.H1
+    )
+    closes = [100.0 + (index % 4) * 2.0 for index in range(len(BARS))]
+    result = accounting.reconcile(
+        _result(),
+        _record(),
+        BARS,
+        request,
+        settings=SETTINGS,
+        inputs={},
+        benchmark={"instrument": "mock:perp:ETHUSD", "closes": closes},
+    )
+    assert result.strategy is not None
+    report: Any = result.strategy
+    bench = report["report"]["benchmark"]
+    assert bench["instrument"] == "mock:perp:ETHUSD"
+    assert len(bench["equity"]) == len(BARS)
+
+
 class _Late(joseph_script.Strategy):
     """Enters on the last bar."""
 

@@ -34,6 +34,7 @@ pub mod result;
 pub mod symbols;
 
 use host::BundleHost;
+use joseph_backtest::BenchmarkContext;
 use joseph_pine::{Bar, Env, Kind, LibraryPath, Script, SymbolInfo, Timeframe, Unit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -180,6 +181,12 @@ pub struct RunRequest {
     /// conversion to make.
     #[serde(default)]
     pub currency_rates: Option<CurrencyRates>,
+    /// The benchmark symbol the run compares against: the host fetches
+    /// its closes and aligns them with `bars`, so the Strategy Report's
+    /// benchmark analytics come from it. Absent when the run names no
+    /// benchmark.
+    #[serde(default)]
+    pub benchmark: Option<BenchmarkContext>,
     /// Live alert jobs: keep alert events of the forming bar (Python
     /// `provisional_alerts`); otherwise only confirmed bars alert.
     #[serde(default)]
@@ -615,7 +622,7 @@ pub fn run(request: &RunRequest) -> Value {
         forming,
         provisional_alerts: request.provisional_alerts,
     };
-    let report = instance.report(&bars, tf);
+    let report = instance.report_with(&bars, tf, request.benchmark.as_ref());
     let reply = result::reply(
         &script,
         &instance,

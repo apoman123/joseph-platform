@@ -3876,6 +3876,18 @@
         "additionalProperties": false,
         "description": "Runs several studies over one fetch of the same chart candles.\n\nThe shared fields select the candles and simulation settings; top-level\n``inputs`` are merged under each study's own.\n\nAttributes:\n    runs: One through sixteen studies, run in order.",
         "properties": {
+          "benchmark_instrument": {
+            "anyOf": [
+              {
+                "pattern": "^(bybit|okx|coinbase|kraken|deriv|binance|hyperliquid|lighter|bitget|mexc|twse|tpex|nasdaq|nyse|cboe|treasury|mock):(perp|spot|future|stock|etf|rate):[A-Za-z0-9._/-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Instrument"
+          },
           "commission_bps": {
             "default": 0.0,
             "maximum": 1000.0,
@@ -4638,8 +4650,20 @@
       },
       "ScriptRun": {
         "additionalProperties": false,
-        "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.\n    currency_rates: The account currency's rate feed \u2014 ``(time each\n        takes effect, rate)`` pairs, the previous daily closes of the\n        pair in units of the account currency per unit of the symbol's\n        quote currency, as TradingView takes them. A strategy whose\n        ``currency`` differs from the symbol's quote converts at it;\n        such a run without a feed reaching the window is refused.\n    persist: Keep the run in the backtest history\n        (``GET /v1/backtests``); strategies only, and the service\n        must have a database configured.",
+        "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.\n    currency_rates: The account currency's rate feed \u2014 ``(time each\n        takes effect, rate)`` pairs, the previous daily closes of the\n        pair in units of the account currency per unit of the symbol's\n        quote currency, as TradingView takes them. A strategy whose\n        ``currency`` differs from the symbol's quote converts at it;\n        such a run without a feed reaching the window is refused.\n    benchmark_instrument: The benchmark symbol a strategy compares\n        against; the service fetches its closes aligned with the run's\n        bars, and the report computes the alpha, beta and information\n        ratio. Strategies only.\n    persist: Keep the run in the backtest history\n        (``GET /v1/backtests``); strategies only, and the service\n        must have a database configured.",
         "properties": {
+          "benchmark_instrument": {
+            "anyOf": [
+              {
+                "pattern": "^(bybit|okx|coinbase|kraken|deriv|binance|hyperliquid|lighter|bitget|mexc|twse|tpex|nasdaq|nyse|cboe|treasury|mock):(perp|spot|future|stock|etf|rate):[A-Za-z0-9._/-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Instrument"
+          },
           "commission_bps": {
             "default": 0.0,
             "maximum": 1000.0,

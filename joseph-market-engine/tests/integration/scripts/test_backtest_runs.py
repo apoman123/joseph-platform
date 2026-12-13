@@ -235,3 +235,37 @@ def test_history_lists_newest_first(
 def test_history_routes_are_mounted() -> None:
     """The history service and its table are part of the scripts package."""
     assert runs.RUNS.name == "backtest_runs"
+
+
+def test_a_benchmark_run_compares_against_its_symbol(
+    app: tuple[testclient.TestClient, clock.ManualClock],
+) -> None:
+    """A strategy run naming a benchmark gets its analytics in the report."""
+    client, _ = app
+    _save_strategy(client)
+    result = _run(client, "cross", benchmark_instrument="mock:perp:ETHUSD")
+    models.ScriptResult.model_validate(result)
+    bench = result["strategy"]["report"]["benchmark"]
+    assert bench["instrument"] == "mock:perp:ETHUSD"
+    assert len(bench["equity"]) == result["bars_count"]
+    assert bench["beta"] is not None
+
+
+def test_only_strategies_accept_a_benchmark(
+    app: tuple[testclient.TestClient, clock.ManualClock],
+) -> None:
+    """An indicator run that names a benchmark is refused."""
+    client, _ = app
+    saved = client.post(
+        "/v1/scripts",
+        headers=HEADERS,
+        json=_pine("always", "indicator", ALWAYS),
+    )
+    assert saved.status_code == 201, saved.text
+    refused = client.post(
+        "/v1/scripts/always/run",
+        headers=HEADERS,
+        json={**RUN, "benchmark_instrument": "mock:perp:ETHUSD"},
+    )
+    assert refused.status_code == 422, refused.text
+    assert "only strategy scripts accept backtest settings" in refused.text

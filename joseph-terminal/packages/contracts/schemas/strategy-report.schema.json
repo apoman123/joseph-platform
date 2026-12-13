@@ -90,6 +90,7 @@
         "rolling",
         "seasonality",
         "outcomes",
+        "benchmark",
         "properties"
       ],
       "properties": {
@@ -373,6 +374,17 @@
             }
           ],
           "description": "Trade-outcome analytics beyond TradingView: the VaR and CVaR of the trades' and the equity's returns, the pain and ulcer indexes of the equity curve's drawdowns and the time in market; null without bars."
+        },
+        "benchmark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestBenchmark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Benchmark analytics beyond TradingView: the comparison equity normalized to the initial capital and the alpha, beta and information ratio against the benchmark symbol; null when the run names no benchmark."
         },
         "properties": {
           "$ref": "#/$defs/BacktestProperties"
@@ -1253,6 +1265,85 @@
         "confidence",
         "var",
         "cvar"
+      ],
+      "additionalProperties": false
+    },
+    "BacktestBenchmark": {
+      "title": "BacktestBenchmark",
+      "description": "The benchmark analytics beyond TradingView of one run: the comparison equity and the strategy's alpha, beta and information ratio against the benchmark symbol.",
+      "type": "object",
+      "properties": {
+        "instrument": {
+          "type": "string",
+          "description": "The benchmark's instrument, as the run names it."
+        },
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The strategy's mean return minus beta times the benchmark's mean return; null without a beta."
+        },
+        "beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The covariance of the strategy's and the benchmark's returns over the benchmark's variance; null below two aligned return pairs or without benchmark variation."
+        },
+        "information_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The mean of the strategy's returns minus the benchmark's, over their population standard deviation; null below two pairs or without variation."
+        },
+        "equity": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestBenchmarkPoint"
+          },
+          "description": "The comparison equity, the benchmark normalized to the run's initial capital, one point per bar."
+        }
+      },
+      "required": [
+        "instrument",
+        "alpha",
+        "beta",
+        "information_ratio",
+        "equity"
+      ],
+      "additionalProperties": false
+    },
+    "BacktestBenchmarkPoint": {
+      "title": "BacktestBenchmarkPoint",
+      "description": "One point of the comparison equity.",
+      "type": "object",
+      "properties": {
+        "time_ms": {
+          "type": "integer",
+          "description": "The bar's start, UTC epoch milliseconds."
+        },
+        "equity": {
+          "type": "number",
+          "description": "The benchmark equity, normalized to the run's initial capital."
+        }
+      },
+      "required": [
+        "time_ms",
+        "equity"
       ],
       "additionalProperties": false
     },

@@ -130,6 +130,7 @@ def verify(
     symbol: str,
     inputs: Mapping[str, Any],
     intrabars: Sequence[Sequence[Mapping[str, Any]]] = (),
+    benchmark: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Replays a strategy's record on the host's bars.
 
@@ -142,6 +143,9 @@ def verify(
         inputs: Effective input values, for the Properties tab.
         intrabars: Lower-timeframe bars inside each chart bar when the
             run used the bar magnifier; empty otherwise.
+        benchmark: The benchmark symbol the run names (its instrument and
+            closes aligned one per bar), for the report's benchmark
+            analytics; None when the run names no benchmark.
 
     Returns:
         ``{"strategy": <Strategy Report contract>, "summary": <fills,
@@ -157,6 +161,12 @@ def verify(
             "the strategy did not report its orders; rebuild the script "
             "runner image"
         )
+    benchmark_context: dict[str, Any] | None = None
+    if benchmark is not None:
+        benchmark_context = {
+            "instrument": str(benchmark["instrument"]),
+            "closes": [float(close) for close in benchmark["closes"]],
+        }
     request: dict[str, Any] = {
         "settings": dict(settings),
         "bars": [
@@ -179,6 +189,7 @@ def verify(
                 {"name": name, "value": input_text(value)}
                 for name, value in sorted(inputs.items())
             ],
+            "benchmark": benchmark_context,
         },
     }
     if intrabars:
@@ -218,6 +229,7 @@ def reconcile(
     settings: Mapping[str, Any],
     inputs: Mapping[str, Any],
     intrabars: Sequence[Sequence[Mapping[str, Any]]] = (),
+    benchmark: Mapping[str, Any] | None = None,
 ) -> models.ScriptResult:
     """Replaces a strategy result's performance with the host's replay.
 
@@ -232,6 +244,9 @@ def reconcile(
         inputs: Effective input values.
         intrabars: Lower-timeframe bars inside each chart bar when the
             run used the bar magnifier; empty otherwise.
+        benchmark: The benchmark symbol the run names (its instrument and
+            closes aligned one per bar), for the report's benchmark
+            analytics; None when the run names no benchmark.
 
     Returns:
         The result with the host's fills, trades, orders, position,
@@ -251,6 +266,7 @@ def reconcile(
         symbol=request.instrument_id,
         inputs=inputs,
         intrabars=intrabars,
+        benchmark=benchmark,
     )
     summary = outcome["summary"]
     metrics = {

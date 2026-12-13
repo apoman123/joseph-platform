@@ -16,7 +16,8 @@
 use super::models::{ScriptResult, ScriptRun};
 use crate::api::error::V1Error;
 use joseph_backtest::{
-    Backtest, Bar, HostRun, InputValue, ReportContext, RunRequest, RunSettings, verify_run,
+    Backtest, Bar, BenchmarkContext, HostRun, InputValue, ReportContext, RunRequest, RunSettings,
+    verify_run,
 };
 use serde_json::{Map, Value};
 
@@ -79,8 +80,10 @@ fn intrabar_bars(intrabars: Option<&Value>) -> Vec<Vec<Bar>> {
 /// Verifies the broker `record` of a strategy `result` over the
 /// authoritative `bars` with the run's `settings`, and returns the result
 /// with the host's fills, trades, orders, position, equity, metrics and
-/// Strategy Report; `inputs` fill the report's Properties tab and
-/// `intrabars` (the bundle's bar-magnifier feed) replay the fills along.
+/// Strategy Report; `inputs` fill the report's Properties tab,
+/// `intrabars` (the bundle's bar-magnifier feed) replay the fills along,
+/// and `benchmark` (the benchmark symbol the run names, its closes
+/// aligned with the bars) fills the report's benchmark analytics.
 ///
 /// # Errors
 ///
@@ -95,6 +98,7 @@ pub fn reconcile(
     settings: &RunSettings,
     inputs: &Map<String, Value>,
     intrabars: Option<&Value>,
+    benchmark: Option<&BenchmarkContext>,
 ) -> Result<ScriptResult, V1Error> {
     if result.kind != "strategy" {
         return Ok(result);
@@ -116,6 +120,7 @@ pub fn reconcile(
             symbol: Some(request.instrument_id.clone()),
             timeframe: Some(request.tf.clone()),
             inputs: input_values(inputs),
+            benchmark: benchmark.cloned(),
         },
         intrabars: intrabar_bars(intrabars),
     };
@@ -227,6 +232,7 @@ mod tests {
             &settings,
             &inputs,
             None,
+            None,
         )
         .expect("verifies");
         assert_eq!(verified.fills.len(), 2, "{:?}", verified.fills);
@@ -257,6 +263,7 @@ mod tests {
                 &request,
                 settings,
                 &Map::new(),
+                None,
                 None,
             )
             .expect_err("refused");
@@ -303,8 +310,41 @@ mod tests {
             &settings(&request),
             &Map::new(),
             None,
+            None,
         )
         .expect("passes");
         assert_eq!(same, indicator);
+    }
+
+    /// A run that names a benchmark gets its analytics in the report.
+    #[test]
+    fn a_named_benchmark_reaches_the_report() {
+        let request = request();
+        let settings = settings(&request);
+        // A benchmark that moves, one close per bar of the run.
+        let closes: Vec<f64> = (0..12).map(|i| 100.0 + f64::from(i % 4) * 2.0).collect();
+        let benchmark = BenchmarkContext {
+            instrument: "mock:perp:ETHUSD".into(),
+            closes,
+        };
+        let verified = reconcile(
+            result(),
+            Some(honest(&settings)),
+            &bars(),
+            &request,
+            &settings,
+            &Map::new(),
+            None,
+            Some(&benchmark),
+        )
+        .expect("verifies");
+        let report = verified.strategy.expect("a Strategy Report");
+        let bench = &report["report"]["benchmark"];
+        assert_eq!(bench["instrument"], "mock:perp:ETHUSD");
+        assert_eq!(bench["equity"].as_array().map(Vec::len), Some(12));
+        assert!(
+            bench["beta"].is_f64(),
+            "the moving benchmark has a beta: {bench}"
+        );
     }
 }

@@ -322,6 +322,9 @@ pub async fn execute(
     if let Some(rates) = data.get("currency_rates") {
         bundle["currency_rates"] = rates.clone();
     }
+    if let Some(benchmark) = data.get("benchmark") {
+        bundle["benchmark"] = benchmark.clone();
+    }
     if data["provisional_alerts"] == true {
         bundle["provisional_alerts"] = json!(true);
     }

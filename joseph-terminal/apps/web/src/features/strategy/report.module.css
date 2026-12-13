@@ -624,3 +624,29 @@
   fill: var(--haze);
   font-size: var(--text-xs);
 }
+
+.comparisonSvg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  display: block;
+  height: 160px;
+  width: 100%;
+}
+
+.comparisonStrategy {
+  stroke: var(--bid);
+  stroke-width: 1.5;
+}
+
+.comparisonBenchmark {
+  stroke: var(--info);
+  stroke-width: 1.5;
+}
+
+.swatchStrategy {
+  background: var(--bid);
+}
+
+.swatchBenchmark {
+  background: var(--info);
+}

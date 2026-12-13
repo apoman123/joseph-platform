@@ -357,6 +357,7 @@ Properties tab. A metric with nothing to divide by is `None`.
 | Rolling windows (beyond TradingView) | `rolling`: the windows of consecutive closed trades and the windows of consecutive bars over the equity curve — each window's net profit, win rate, Sharpe and Sortino. `None` when the run has too little data for both windows. |
 | Seasonality (beyond TradingView) | `seasonality`: the realized profit and loss by month, year and weekday (bucketed on the trades' exit time), and the entry grid of profit and loss by entry hour and weekday. `None` without closed trades. |
 | Trade outcomes (beyond TradingView) | `outcomes`: the VaR and CVaR of the trades' and the equity's returns at 95 percent, the pain and ulcer indexes of the equity curve's drawdowns, and the time in market. `None` without bars. |
+| Benchmark comparison (beyond TradingView) | `benchmark`: the comparison equity of the run's benchmark symbol — its closes normalized to the initial capital, one point per bar — plus the beta, the alpha and the information ratio of the strategy's and the benchmark's returns. `None` when the run names no benchmark. |
 
 ### Formulas
 
@@ -508,6 +509,29 @@ the market:
 without closed trades. The recovery factor is the report's
 `return_of_max_drawdown` (net profit over the max drawdown).
 
+### Benchmark comparison
+
+TradingView has no counterpart here. When a run names a benchmark
+symbol, its host fetches the symbol's closes and aligns them one per
+bar of the run — the last close at or before each bar, the benchmark's
+first close carried forward — and the [`benchmark`] module compares
+the two equity curves:
+
+- the comparison equity: the benchmark's closes normalized to the
+  run's initial capital, one point per bar;
+- the beta: the covariance of the two return populations over the
+  benchmark's variance, `None` below two aligned return pairs or
+  without benchmark variation;
+- the alpha: the strategy's mean return minus beta times the
+  benchmark's, `None` without a beta;
+- the information ratio: the mean of the two return populations'
+  differences over their population standard deviation, `None`
+  without variation.
+
+[`Benchmark`] is `None` when the run names no benchmark. This is
+distinct from the report's buy-and-hold `benchmarking` section, which
+compares the strategy against its own symbol held from the first bar.
+
 ## Changes from OpenTern
 
 - **Bugs fixed:**
@@ -543,6 +567,8 @@ without closed trades. The recovery factor is the report's
     beyond TradingView.
   - The trade-outcome analytics of the run's tail risk, drawdown pain
     and time in market ([`outcomes`]), beyond TradingView.
+  - The benchmark comparison of the run's equity against a benchmark
+    symbol ([`benchmark`]), beyond TradingView.
 - **Moved:** `allow_entry_in` moved from `Props` to the risk rules, where
   `strategy.risk.allow_entry_in` sets it.
 - **Not ported:** OpenTern's `quant/` (Strategy Lab), `paper.rs` and
@@ -564,6 +590,7 @@ without closed trades. The recovery factor is the report's
 | `src/rolling.rs` (unit tests) | The rolling windows against hand-worked values: the trade windows' net profit, win rate, Sharpe and Sortino, the bar windows' equity change and up-bar share, and a short run having no analytics. |
 | `src/seasonality.rs` (unit tests) | The seasonality against hand-worked values: the realized profit and loss buckets on the exit time, the entry grid on the entry time, and a run without trades having no seasonality. |
 | `src/outcomes.rs` (unit tests) | The trade outcomes against hand-worked values: the interpolated VaR and CVaR, the pain and ulcer indexes, the time in market, and runs without equity or trades carrying no analytics. |
+| `src/benchmark.rs` (unit tests) | The benchmark comparison against hand-worked values: a tracking strategy's beta, zero alpha and missing ratio, a diverging strategy's hand-worked beta, alpha and information ratio, and misaligned, empty or dead benchmarks carrying no analytics. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -661,6 +688,8 @@ SDK property surfaces on declaring the names.
 [`outcomes`]: src/outcomes.rs
 [`Outcomes`]: src/outcomes.rs
 [`RiskTail`]: src/outcomes.rs
+[`benchmark`]: src/benchmark.rs
+[`Benchmark`]: src/benchmark.rs
 [`Lot`]: src/ledger.rs
 [`Trade`]: src/ledger.rs
 [`Report::new(&broker, &bars)`]: src/report.rs

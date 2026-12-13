@@ -877,3 +877,49 @@ async fn persisted_strategy_runs_read_back_from_the_history() {
     let (status, _) = served.call(Method::GET, &path, None, false).await;
     assert_eq!(status, 404);
 }
+
+/// A strategy run naming a benchmark carries the comparison analytics,
+/// and anything that is not a strategy refuses a benchmark.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_benchmark_run_compares_against_its_symbol() {
+    let Some(command) = python() else { return };
+    let served = start(command).await;
+
+    // An indicator that names a benchmark is refused.
+    let (status, refused) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema/run",
+            Some(json!({"instrument_id": BTC, "tf": "5m",
+                        "benchmark_instrument": "mock:perp:ETHUSD"})),
+            false,
+        )
+        .await;
+    assert_eq!(
+        (status, refused["message"].as_str()),
+        (422, Some("only strategy scripts accept backtest settings")),
+        "{refused}"
+    );
+
+    // A strategy run against a benchmark carries its analytics.
+    let (status, run) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema-trend-long/run",
+            Some(json!({"instrument_id": BTC, "tf": "5m", "limit": 300,
+                        "inputs": {"require_flow": false},
+                        "benchmark_instrument": "mock:perp:ETHUSD"})),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{run}");
+    let bench = &run["strategy"]["report"]["benchmark"];
+    assert_eq!(bench["instrument"], json!("mock:perp:ETHUSD"));
+    let report = &run["strategy"]["report"];
+    assert_eq!(
+        bench["equity"].as_array().map(Vec::len),
+        report["equity"].as_array().map(Vec::len),
+        "the benchmark tracks the run's closed bars"
+    );
+    assert!(bench["beta"].is_f64(), "the benchmark moves: {bench}");
+}

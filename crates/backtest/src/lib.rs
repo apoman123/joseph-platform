@@ -25,6 +25,7 @@
 pub mod alerts;
 pub mod analytics;
 pub mod bar;
+pub mod benchmark;
 pub mod broker;
 pub mod csv;
 pub mod fills;
@@ -47,6 +48,7 @@ pub mod time;
 pub use alerts::{DEFAULT_ALERT_MESSAGE, FillAlert, FillAlerts, OrderAlerts, order_alerts_of};
 pub use analytics::{DEFAULT_DRAWS, DEFAULT_SEED, Distribution, FanBands, MonteCarlo, monte_carlo};
 pub use bar::{Bar, BarInput, magnifier_tf};
+pub use benchmark::{Benchmark, BenchmarkContext, BenchmarkPoint, benchmark};
 pub use broker::{Broker, ExitLeg, MARGIN_CALL, RISK_MANAGEMENT};
 pub use csv::trades_csv;
 pub use ledger::{Fill, Lot, Trade};

@@ -601,6 +601,10 @@ class ScriptRun(pydantic.BaseModel):
             quote currency, as TradingView takes them. A strategy whose
             ``currency`` differs from the symbol's quote converts at it;
             such a run without a feed reaching the window is refused.
+        benchmark_instrument: The benchmark symbol a strategy compares
+            against; the service fetches its closes aligned with the run's
+            bars, and the report computes the alpha, beta and information
+            ratio. Strategies only.
         persist: Keep the run in the backtest history
             (``GET /v1/backtests``); strategies only, and the service
             must have a database configured.
@@ -638,6 +642,7 @@ class ScriptRun(pydantic.BaseModel):
         ]
         | None
     ) = None
+    benchmark_instrument: InstrumentIdStr | None = None
     persist: bool = False
 
 

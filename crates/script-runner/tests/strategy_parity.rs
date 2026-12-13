@@ -111,6 +111,7 @@ fn host_outcome_with(
                 name: "fast".into(),
                 value: "5".into(),
             }],
+            benchmark: None,
         },
         intrabars: intrabars.iter().map(|bars| broker_bars(bars)).collect(),
     };
@@ -329,6 +330,7 @@ fn htf_outcome(bars: &[Bar], record: Backtest) -> Value {
             symbol: Some("parity:perp:MAIN".into()),
             timeframe: Some("1h".into()),
             inputs: vec![],
+            benchmark: None,
         },
         intrabars: vec![],
     };
@@ -710,6 +712,7 @@ fn order_alerts_outcome(bars: &[Bar], record: Backtest) -> Value {
             symbol: Some("parity:perp:MAIN".into()),
             timeframe: Some("1h".into()),
             inputs: vec![],
+            benchmark: None,
         },
         intrabars: vec![],
     };
@@ -1492,6 +1495,7 @@ fn host_outcome_daily(bars: &[Bar], record: Backtest) -> Value {
             symbol: Some("parity:perp:MAIN".into()),
             timeframe: Some("1d".into()),
             inputs: vec![],
+            benchmark: None,
         },
         intrabars: vec![],
     };

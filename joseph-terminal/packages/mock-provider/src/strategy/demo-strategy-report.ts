@@ -1451,6 +1451,8 @@ function buildReport(
     rolling: rolling(trades, equity, times, capital),
     seasonality: seasonality(trades),
     outcomes: outcomes(trades, equity, positions, capital),
+    // The DEMO run names no benchmark symbol, so the engine reports none.
+    benchmark: null,
     properties: {
       symbol: context.symbol,
       timeframe: context.timeframe,

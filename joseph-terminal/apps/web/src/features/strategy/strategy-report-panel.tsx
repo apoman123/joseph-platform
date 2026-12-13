@@ -39,6 +39,7 @@ import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {useOptionalRuntime} from '../../shell/runtime-context';
 import type {TerminalRuntime} from '../../composition/runtime';
 import {EmptyState, Notice} from '../trading/ui/primitives';
+import {BenchmarkChart} from './benchmark';
 import {EquityChart} from './equity-chart';
 import {MonteCarloChart} from './monte-carlo';
 import {OutcomesChart} from './outcomes';
@@ -862,6 +863,9 @@ function MetricsTab({
       </Section>
       <Section title="Trade outcomes">
         <OutcomesChart report={report} currency={currency} />
+      </Section>
+      <Section title="Benchmark comparison">
+        <BenchmarkChart report={report} />
       </Section>
     </>
   );

@@ -34,7 +34,7 @@ use crate::api::{V1, auth::Principal, error::V1Error, snapshot::format_decimal};
 use catalog::{Catalog, CatalogEntry, is_catalog_id};
 use docker::{DockerRunner, DockerSettings};
 use futures_util::{Stream, StreamExt, stream::FuturesUnordered};
-use joseph_backtest::RunSettings;
+use joseph_backtest::{BenchmarkContext, RunSettings};
 use joseph_contracts::{CandleBatch, Instrument, Timeframe};
 use joseph_market_core::{HistoryQuery, Series, calendar};
 use joseph_market_store::{BacktestRunRow, BacktestRunStore};
@@ -763,6 +763,21 @@ impl ScriptsHost {
                 json!({"from": from, "to": to, "closes": rates}),
             );
         }
+        // The benchmark symbol: the host fetches its closes aligned with
+        // the run's bars, so the report compares the strategy against it
+        // (alpha, beta, information ratio). The Pine host gets it as a
+        // bundle field; the SDK path passes it to the host's replay.
+        let benchmark = if entry.kind == "strategy" {
+            benchmark_context(v1, request, tf, &prepared).await?
+        } else {
+            None
+        };
+        if pine && let Some(bench) = &benchmark {
+            object.insert(
+                "benchmark".into(),
+                json!({"instrument": bench.instrument, "closes": bench.closes}),
+            );
+        }
         if provisional_alerts {
             object.insert("provisional_alerts".into(), json!(true));
         }
@@ -780,6 +795,7 @@ impl ScriptsHost {
             batch,
             settings.as_ref(),
             magnifier.as_ref(),
+            benchmark.as_ref(),
         )?;
         if request.persist {
             output.run_id = Some(
@@ -1012,6 +1028,69 @@ fn worker_failure(err: WorkerError) -> String {
         WorkerError::Script(text) => text,
         other => format!("RuntimeError: {other}"),
     }
+}
+
+/// Fetches the benchmark symbol a run names and aligns its closes with
+/// the run's bars: the last benchmark close at or before each bar time,
+/// carrying the benchmark's first close forward when a run bar precedes
+/// its first bar. `None` when the run names no benchmark.
+///
+/// # Errors
+///
+/// Returns a data error when the benchmark symbol has no bars in the
+/// run's window.
+async fn benchmark_context(
+    v1: &V1,
+    request: &ScriptRun,
+    tf: Timeframe,
+    prepared: &SourceBars,
+) -> Result<Option<BenchmarkContext>, V1Error> {
+    let Some(instrument_id) = &request.benchmark_instrument else {
+        return Ok(None);
+    };
+    let batch = history(
+        v1,
+        instrument_id,
+        tf,
+        request.from_ms,
+        request.to_ms,
+        request.limit,
+    )
+    .await?;
+    let bars = source_bars(&batch, request);
+    if bars.bars.is_empty() {
+        return Err(V1Error::missing_data(format!(
+            "no {instrument_id} bars are available for the benchmark"
+        )));
+    }
+    let times: Vec<i64> = bars
+        .bars
+        .iter()
+        .map(|bar| bar["time_ms"].as_i64().unwrap_or_default())
+        .collect();
+    let closes: Vec<f64> = bars
+        .bars
+        .iter()
+        .map(|bar| bar["close"].as_f64().unwrap_or_default())
+        .collect();
+    // The run's bars, oldest first: `prepared.starts` is a set, so it
+    // must not drive the order of the aligned closes.
+    let aligned: Vec<f64> = prepared
+        .bars
+        .iter()
+        .map(|bar| {
+            let time = bar["time_ms"].as_i64().unwrap_or_default();
+            let index = times
+                .partition_point(|t| *t <= time)
+                .saturating_sub(1)
+                .min(closes.len() - 1);
+            closes[index]
+        })
+        .collect();
+    Ok(Some(BenchmarkContext {
+        instrument: instrument_id.clone(),
+        closes: aligned,
+    }))
 }
 
 /// Fetches a candle batch of `instrument_id` at `tf`, checking the venue.
@@ -1425,7 +1504,9 @@ pub fn period_bounds(
 }
 
 /// Checks a worker `result` and shapes it into a validated result (Python
-/// `ScriptService.run`, after execution).
+/// `ScriptService.run`, after execution); `benchmark` (the benchmark
+/// symbol the run names, its closes aligned with the bars) fills the
+/// Strategy Report's benchmark analytics.
 fn shape(
     entry: &Resolved<'_>,
     mut result: Value,
@@ -1434,6 +1515,7 @@ fn shape(
     batch: &CandleBatch,
     settings: Option<&RunSettings>,
     intrabars: Option<&Value>,
+    benchmark: Option<&BenchmarkContext>,
 ) -> Result<ScriptResult, V1Error> {
     let nonempty = |key: &str| {
         result[key]
@@ -1503,6 +1585,7 @@ fn shape(
         settings,
         &inputs,
         intrabars,
+        benchmark,
     )
 }
 
