@@ -17,8 +17,10 @@
  */
 
 import type {
+  BacktestDistribution,
   BacktestEquityPoint,
   BacktestFill,
+  BacktestMonteCarlo,
   BacktestOrder,
   BacktestPeriod,
   BacktestProps,
@@ -655,6 +657,131 @@ function signals(trades: readonly Trade[]): BacktestSignalStats[] {
     });
 }
 
+/** The PRNG seed the engine's reports permute with by default. */
+const DEFAULT_SEED = 20261214;
+
+/** The permutation draws the engine's reports run by default. */
+const DEFAULT_DRAWS = 1000;
+
+/**
+ * Returns the engine's splitmix64 PRNG: 64-bit wrapping arithmetic via
+ * BigInt, seeded with `seed`, so DEMO reports permute exactly like the
+ * engine's.
+ * @param seed PRNG seed.
+ * @return Generator of the next 64-bit values.
+ */
+function splitmix64(seed: number): () => bigint {
+  const mask = (1n << 64n) - 1n;
+  let state = BigInt(seed);
+  return () => {
+    state = (state + 0x9e3779b97f4a7c15n) & mask;
+    let z = state;
+    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & mask;
+    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & mask;
+    return z ^ (z >> 31n);
+  };
+}
+
+/**
+ * Returns the `q` percentile (0-1) of the SORTED `values`, linearly
+ * interpolated between the two order statistics, as the engine's.
+ * @param sorted Values in ascending order.
+ * @param q Percentile.
+ * @return Percentile.
+ */
+function percentile(sorted: readonly number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  const position = q * (sorted.length - 1);
+  const low = Math.floor(position);
+  const high = Math.ceil(position);
+  const fraction = position - low;
+  return (sorted[low] ?? 0) * (1 - fraction) + (sorted[high] ?? 0) * fraction;
+}
+
+/**
+ * Returns the percentiles of `values` across the draws, as the engine's.
+ * @param values One value per draw.
+ * @return Min, P5, median, P95 and max.
+ */
+function distribution(values: readonly number[]): BacktestDistribution {
+  const sorted = [...values].sort((a, b) => a - b);
+  return {
+    min: sorted[0] ?? 0,
+    p5: percentile(sorted, 0.05),
+    p50: percentile(sorted, 0.5),
+    p95: percentile(sorted, 0.95),
+    max: sorted[sorted.length - 1] ?? 0,
+  };
+}
+
+/**
+ * Computes the Monte Carlo analytics of the closed trades' order
+ * permutation, as the engine's `monte_carlo`: the trades' profits are
+ * fixed but their order is unknown, so the order is permuted
+ * `DEFAULT_DRAWS` times from the fixed seed and the equity fan-chart
+ * bands, the final-equity and max-drawdown distributions and the risk of
+ * ruin are reported. Null when there are no trades to permute.
+ * @param trades Closed trades.
+ * @param capital Initial capital.
+ * @return Analytics, or null without trades.
+ */
+function monteCarlo(
+  trades: readonly Trade[],
+  capital: number
+): BacktestMonteCarlo | null {
+  const n = trades.length;
+  if (n === 0) return null;
+  const profits = trades.map(t => t.pnl);
+  const next = splitmix64(DEFAULT_SEED);
+  // rows[i] collects, per draw, the equity after i trades.
+  const rows: number[][] = Array.from({length: n + 1}, () => []);
+  const finals: number[] = [];
+  const drawdowns: number[] = [];
+  let ruined = 0;
+  const order: number[] = Array.from({length: n}, (_, i) => i);
+  for (let draw = 0; draw < DEFAULT_DRAWS; draw += 1) {
+    // Fisher-Yates: a uniform permutation of the trade order.
+    for (let i = n - 1; i >= 1; i -= 1) {
+      const j = Number(next() % BigInt(i + 1));
+      const tmp = order[i] ?? 0;
+      order[i] = order[j] ?? 0;
+      order[j] = tmp;
+    }
+    let equity = capital;
+    let peak = capital;
+    let drawdown = 0;
+    let depleted = false;
+    rows[0]?.push(capital);
+    for (let step = 0; step < n; step += 1) {
+      equity += profits[order[step] ?? 0] ?? 0;
+      rows[step + 1]?.push(equity);
+      peak = Math.max(peak, equity);
+      drawdown = Math.max(drawdown, peak - equity);
+      if (equity <= 0) depleted = true;
+    }
+    if (depleted) ruined += 1;
+    finals.push(equity);
+    drawdowns.push(drawdown);
+  }
+  const p5: number[] = [];
+  const p50: number[] = [];
+  const p95: number[] = [];
+  for (const row of rows) {
+    row.sort((a, b) => a - b);
+    p5.push(percentile(row, 0.05));
+    p50.push(percentile(row, 0.5));
+    p95.push(percentile(row, 0.95));
+  }
+  return {
+    draws: DEFAULT_DRAWS,
+    seed: DEFAULT_SEED,
+    final_equity: distribution(finals),
+    max_drawdown: distribution(drawdowns),
+    risk_of_ruin: ruined / DEFAULT_DRAWS,
+    bands: {p5, p50, p95},
+  };
+}
+
 /**
  * Returns the alternating run-up and drawdown segments of the close
  * equity curve, as the engine's `periods`: each segment runs from one
@@ -1047,6 +1174,7 @@ function buildReport(
     streaks: streaks(trades),
     time_patterns: timePatterns(trades),
     signals: signals(trades),
+    monte_carlo: monteCarlo(trades, capital),
     properties: {
       symbol: context.symbol,
       timeframe: context.timeframe,

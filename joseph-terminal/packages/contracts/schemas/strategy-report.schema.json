@@ -86,6 +86,7 @@
         "streaks",
         "time_patterns",
         "signals",
+        "monte_carlo",
         "properties"
       ],
       "properties": {
@@ -325,6 +326,17 @@
             "$ref": "#/$defs/BacktestSignalStats"
           },
           "description": "Profit and loss by entry signal, sorted by signal name."
+        },
+        "monte_carlo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestMonteCarlo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Monte Carlo analytics of the closed trades' order permutation; null when the run has no closed trades."
         },
         "properties": {
           "$ref": "#/$defs/BacktestProperties"
@@ -726,6 +738,116 @@
         "gross_loss": {
           "type": "number",
           "description": "Gross loss, positive."
+        }
+      }
+    },
+    "BacktestMonteCarlo": {
+      "title": "BacktestMonteCarlo",
+      "description": "Monte Carlo analytics of a run's closed trades, beyond TradingView: the trades' order is permuted draws times from a fixed seed, so the same run always yields the same numbers. Money is in the account currency.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "draws",
+        "seed",
+        "final_equity",
+        "max_drawdown",
+        "risk_of_ruin",
+        "bands"
+      ],
+      "properties": {
+        "draws": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The permutation draws."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The PRNG seed the draws were generated with."
+        },
+        "final_equity": {
+          "$ref": "#/$defs/BacktestDistribution"
+        },
+        "max_drawdown": {
+          "$ref": "#/$defs/BacktestDistribution"
+        },
+        "risk_of_ruin": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The share of draws whose equity curve touches zero or less: the account ran out of money."
+        },
+        "bands": {
+          "$ref": "#/$defs/BacktestFanBands"
+        }
+      }
+    },
+    "BacktestFanBands": {
+      "title": "BacktestFanBands",
+      "description": "The equity fan-chart bands of the permutations: the equity after each trade (index 0 is the initial capital, index i the equity after i trades), one series per percentile.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "p5",
+        "p50",
+        "p95"
+      ],
+      "properties": {
+        "p5": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The 5th percentile equity after each trade."
+        },
+        "p50": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The median equity after each trade."
+        },
+        "p95": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The 95th percentile equity after each trade."
+        }
+      }
+    },
+    "BacktestDistribution": {
+      "title": "BacktestDistribution",
+      "description": "The percentiles of one quantity across the Monte Carlo draws, linearly interpolated between the order statistics.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "p5",
+        "p50",
+        "p95",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "number",
+          "description": "Smallest value across the draws."
+        },
+        "p5": {
+          "type": "number",
+          "description": "5th percentile."
+        },
+        "p50": {
+          "type": "number",
+          "description": "Median."
+        },
+        "p95": {
+          "type": "number",
+          "description": "95th percentile."
+        },
+        "max": {
+          "type": "number",
+          "description": "Largest value across the draws."
         }
       }
     },

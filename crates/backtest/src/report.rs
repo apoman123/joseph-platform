@@ -19,6 +19,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::analytics::{DEFAULT_DRAWS, DEFAULT_SEED, MonteCarlo, monte_carlo};
 use crate::bar::Bar;
 use crate::broker::Broker;
 use crate::ledger::{Trade, percent_of};
@@ -811,6 +812,11 @@ pub struct Report {
     pub time_patterns: TimePatterns,
     /// Profit and loss by entry signal.
     pub signals: Vec<SignalStats>,
+    /// The Monte Carlo analytics of the closed trades' order permutation:
+    /// the equity fan-chart bands, the final-equity and max-drawdown
+    /// distributions and the risk of ruin. None when the run has no
+    /// closed trades to permute.
+    pub monte_carlo: Option<MonteCarlo>,
     /// The Properties tab.
     pub properties: Properties,
 }
@@ -946,6 +952,12 @@ impl Report {
         report.streaks = streaks(&all);
         report.time_patterns = time_patterns(&all);
         report.signals = signals(&all);
+        report.monte_carlo = monte_carlo(
+            &all.iter().map(|t| t.pnl).collect::<Vec<f64>>(),
+            capital,
+            DEFAULT_DRAWS,
+            DEFAULT_SEED,
+        );
         let ((dd_intrabar, dd_intrabar_pct), (ru_intrabar, ru_intrabar_pct)) =
             trade_excursions(broker);
         report.max_drawdown_intrabar = dd_intrabar;

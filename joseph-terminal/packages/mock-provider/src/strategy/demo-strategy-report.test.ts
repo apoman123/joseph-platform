@@ -88,6 +88,21 @@ describe('runDemoStrategy', () => {
     expect(report.equity.map(p => p.equity)).toEqual([
       1000, 1004, 1010, 1014, 1014,
     ]);
+    // The Monte Carlo of the two closed trades (+10 long, +4 short) on
+    // 1000 capital: both orders end at 1014, so the final equity is
+    // constant; the first trade is 1010 or 1004, so the step-1 band
+    // spans the two; neither order dips, so no drawdown and no ruin.
+    const mc = report.monte_carlo;
+    expect(mc?.draws).toBe(1000);
+    expect(mc?.seed).toBe(20261214);
+    expect(mc?.final_equity.min).toBe(1014);
+    expect(mc?.final_equity.max).toBe(1014);
+    expect(mc?.bands.p5[0]).toBe(1000);
+    expect(mc?.bands.p5[1]).toBeGreaterThanOrEqual(1004);
+    expect(mc?.bands.p5[1]).toBeLessThanOrEqual(1010);
+    expect(mc?.bands.p50[2]).toBe(1014);
+    expect(mc?.max_drawdown.max).toBe(0);
+    expect(mc?.risk_of_ruin).toBe(0);
     expect(isStrategyReport(out)).toBe(true);
   });
 

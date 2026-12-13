@@ -6196,6 +6196,10 @@ export interface BacktestReport {
    * Profit and loss by entry signal, sorted by signal name.
    */
   signals: BacktestSignalStats[];
+  /**
+   * Monte Carlo analytics of the closed trades' order permutation; null when the run has no closed trades.
+   */
+  monte_carlo: BacktestMonteCarlo | null;
   properties: BacktestProperties;
 }
 /**
@@ -6629,6 +6633,77 @@ export interface BacktestSignalStats {
    * Gross loss, positive.
    */
   gross_loss: number;
+}
+/**
+ * Monte Carlo analytics of a run's closed trades, beyond TradingView: the trades' order is permuted draws times from a fixed seed, so the same run always yields the same numbers. Money is in the account currency.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestMonteCarlo".
+ */
+export interface BacktestMonteCarlo {
+  /**
+   * The permutation draws.
+   */
+  draws: number;
+  /**
+   * The PRNG seed the draws were generated with.
+   */
+  seed: number;
+  final_equity: BacktestDistribution;
+  max_drawdown: BacktestDistribution;
+  /**
+   * The share of draws whose equity curve touches zero or less: the account ran out of money.
+   */
+  risk_of_ruin: number;
+  bands: BacktestFanBands;
+}
+/**
+ * The percentiles of one quantity across the Monte Carlo draws, linearly interpolated between the order statistics.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestDistribution".
+ */
+export interface BacktestDistribution {
+  /**
+   * Smallest value across the draws.
+   */
+  min: number;
+  /**
+   * 5th percentile.
+   */
+  p5: number;
+  /**
+   * Median.
+   */
+  p50: number;
+  /**
+   * 95th percentile.
+   */
+  p95: number;
+  /**
+   * Largest value across the draws.
+   */
+  max: number;
+}
+/**
+ * The equity fan-chart bands of the permutations: the equity after each trade (index 0 is the initial capital, index i the equity after i trades), one series per percentile.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestFanBands".
+ */
+export interface BacktestFanBands {
+  /**
+   * The 5th percentile equity after each trade.
+   */
+  p5: number[];
+  /**
+   * The median equity after each trade.
+   */
+  p50: number[];
+  /**
+   * The 95th percentile equity after each trade.
+   */
+  p95: number[];
 }
 /**
  * The Strategy Report's Properties tab.

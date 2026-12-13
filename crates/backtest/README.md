@@ -353,6 +353,7 @@ Properties tab. A metric with nothing to divide by is `None`.
 | Risk/performance ratios | `sharpe`, `sortino`, `profit_factor`, `cagr`, return on initial capital (`all.net_profit_pct`), `account_size_required`, `return_on_account_size`, `net_profit_pct_of_largest_loss`, `avg_margin_used`, `max_margin_used`, `margin_efficiency`, `margin_calls`, `liquidated_volume`, `largest_liquidated_volume`, `avg_drawdown(_bars)`, `avg_runup(_bars)`, `return_of_max_drawdown` |
 | List of trades | `trades`: closed trades, then open ones marked at the last close. Each row has its number, side, quantity, entry and exit (id, signal, bar, time, price), profit and profit %, cumulative profit and its %, and run-up and drawdown with their %. [`trades_csv`] writes TradingView's columns, two rows per trade, and neutralizes cells that look like spreadsheet formulas. |
 | Properties | `properties`: the symbol, timeframe, bar range, trading range, inputs and `Props` |
+| Monte Carlo (beyond TradingView) | `monte_carlo`: the permutation analytics of the closed trades' order — the equity fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin. `None` when the run has no closed trades. |
 
 ### Formulas
 
@@ -420,6 +421,27 @@ implementation states its own convention:
   covers the position value plus the whole commission (per contract:
   unit + rate; per order: the flat rate off the cash).
 
+### Monte Carlo
+
+TradingView has no counterpart here. The closed trades' profits are fixed
+but their order is unknown, so the [`analytics`] module permutes the order
+`DEFAULT_DRAWS` times (1000 by default) with the seeded splitmix64 PRNG
+(`DEFAULT_SEED`) and reports [`MonteCarlo`]:
+
+- the equity fan-chart bands (`bands`): P5, median and P95 of the equity
+  after each trade, index 0 being the initial capital;
+- the final-equity distribution (`final_equity`): min, P5, median, P95
+  and max across the draws;
+- the max-drawdown distribution (`max_drawdown`), close-to-close on each
+  draw's per-trade equity curve;
+- the risk of ruin (`risk_of_ruin`): the share of draws whose equity curve
+  touches zero or less, the account running out of money.
+
+Percentiles interpolate linearly between the order statistics. The fixed
+seed makes the whole analysis reproducible: the same run always permutes
+alike, so a stored report and its goldens come out identical. Open
+positions are not permuted — their profit is not fixed yet.
+
 ## Changes from OpenTern
 
 - **Bugs fixed:**
@@ -447,6 +469,8 @@ implementation states its own convention:
   - Per-side percentages and open P&L, largest trade percentages, the
     equity, drawdown and buy-and-hold series, the List of trades with open
     trades, and the Properties tab.
+  - The Monte Carlo permutation analytics of the closed trades
+    ([`analytics`]), beyond TradingView.
 - **Moved:** `allow_entry_in` moved from `Props` to the risk rules, where
   `strategy.risk.allow_entry_in` sets it.
 - **Not ported:** OpenTern's `quant/` (Strategy Lab), `paper.rs` and
@@ -464,6 +488,7 @@ implementation states its own convention:
 | `tests/emulator.rs` | Joseph's tests: each order type, gaps, the fill-limits assumption, slippage, close fills, OCA, pyramiding, netting, partial closes, sizing, commission, a margin call, every risk rule, currency, the bar magnifier and trailing activation. |
 | `src/session.rs`, `src/outcome.rs`, `src/script.rs` (unit tests) | A driven session against `run`; the summary fields; property resolution, session starts, the original calls, command bounds, and `verify` refusing a forged fill, a missing fill, a tape out of range, a fill-stage step and an over-long id. |
 | `src/alerts.rs` (unit tests) | The order-fill alert rendering: TradingView's default template, per-order messages, a reversal's legs merged into one alert, disabled orders silent, exit-leg messages, close ids, and the `{{strategy.*}}` and `{{ticker}}` placeholders. |
+| `src/analytics.rs` (unit tests) | The permutation analytics against hand-worked values: the fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin of known trade sets, and the splitmix64 reproducibility. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -548,6 +573,8 @@ SDK property surfaces on declaring the names.
 [`CloseArgs`]: src/strategy.rs
 [`CloseAllArgs`]: src/strategy.rs
 [`alerts`]: src/alerts.rs
+[`analytics`]: src/analytics.rs
+[`MonteCarlo`]: src/analytics.rs
 [`Lot`]: src/ledger.rs
 [`Trade`]: src/ledger.rs
 [`Report::new(&broker, &bars)`]: src/report.rs

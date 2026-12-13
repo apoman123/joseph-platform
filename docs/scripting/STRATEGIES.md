@@ -336,7 +336,11 @@ Every strategy result, whatever the language, carries:
   `report` has every tab of TradingView's Strategy Tester: Overview with
   the equity, drawdown and buy-and-hold series, Performance and Trades
   analysis for all, long and short trades, the risk and performance ratios,
-  the List of trades and Properties. `fills` are the broker's fills (bar,
+  the List of trades and Properties, plus `monte_carlo`: the permutation
+  analytics of the closed trades' order (the equity fan-chart bands, the
+  final-equity and max-drawdown distributions and the risk of ruin), a
+  Joseph extension beyond TradingView that is `null` without closed
+  trades. `fills` are the broker's fills (bar,
   time, price, signed quantity, order id, comment, exit leg, commission)
   and `pending` the orders still waiting. The
   [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report)
