@@ -132,8 +132,17 @@ impl<T: Strategy> Entrypoint for StrategyEntry<T> {
     /// ordered before it, then `on_bar` runs on its close, oldest first.
     /// The result carries the record the host verifies.
     fn evaluate(input: GuestInput) -> Result<RunResult, ScriptError> {
+        // The ticker `{{ticker}}` resolves to: the instrument's own id.
+        let ticker = input
+            .instrument_id
+            .rsplit(':')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let declaration = T::declaration();
         let (mut script, ctx) = prepare::<T>(Self::ROLE, input)?;
-        let mut ctx = StrategyContext::new(ctx, T::declaration().properties)?;
+        let mut ctx = StrategyContext::new(ctx, declaration.properties)?;
+        ctx.configure_order_alerts(declaration.alert_message.as_deref(), &ticker);
         while ctx.advance() {
             while ctx.next_stage() {
                 script.on_bar(&mut ctx)?;
@@ -228,8 +237,8 @@ pub fn run_json<E: Entrypoint>(input: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::{Bar, Simulation};
-    use crate::{Input, Side, StrategyContext};
+    use crate::wire::{Bar, Severity, Simulation};
+    use crate::{CloseAllArgs, Direction, EntryArgs, Input, Side, StrategyContext};
     use serde_json::Map;
     use std::collections::BTreeMap;
 
@@ -293,6 +302,51 @@ mod tests {
                 None => Decision::Unavailable(String::new()),
                 Some(bar) => Decision::from(bar.close > bar.open),
             })
+        }
+    }
+
+    /// A test strategy that skips a `when`-false entry, enters one order
+    /// silently and one loudly, then closes everything.
+    #[derive(Default)]
+    struct Alerted;
+
+    impl Script for Alerted {
+        /// Declares the alert-message template and room for both entries.
+        fn declaration() -> Declaration {
+            Declaration::new("alerted")
+                .property("pyramiding", 2)
+                .alert_message(
+                    "{{strategy.order.action}} {{strategy.order.contracts}} {{strategy.order.id}} pos={{strategy.position_size}}",
+                )
+        }
+    }
+
+    impl Strategy for Alerted {
+        /// Skips a `when`-false entry, enters silently and loudly, then
+        /// closes everything on the next bar.
+        fn on_bar(&mut self, ctx: &mut StrategyContext) -> Result<(), ScriptError> {
+            match ctx.bar_index() {
+                Some(0) => {
+                    ctx.strategy()
+                        .entry(EntryArgs::new("W", Direction::Long).qty(1.0).when(false))?;
+                    ctx.strategy().entry(
+                        EntryArgs::new("Q", Direction::Long)
+                            .qty(1.0)
+                            .disable_alert(true),
+                    )?;
+                    ctx.strategy().entry(
+                        EntryArgs::new("L", Direction::Long)
+                            .qty(1.0)
+                            .alert_message("go"),
+                    )?;
+                }
+                Some(1) => {
+                    ctx.strategy()
+                        .close_all(CloseAllArgs::new().alert_message("out"))?;
+                }
+                _ => {}
+            }
+            Ok(())
         }
     }
 
@@ -396,5 +450,39 @@ mod tests {
         assert_eq!(result.matched, Some(false));
         let manifest = manifest::<FilterEntry<HasBars>>();
         assert_eq!((manifest.role, manifest.abi), (Role::Filter, ABI_VERSION));
+    }
+
+    /// Checks that a `when` of false places nothing, `disable_alert`
+    /// keeps a fill silent and the declared template renders the rest.
+    #[test]
+    fn order_alerts_follow_the_declaration() {
+        let result = StrategyEntry::<Alerted>::evaluate(job(Role::Strategy, "{}")).expect("runs");
+        let record = result.backtest.expect("strategies report their record");
+        // The `when`-false entry never fills; the other two do, and the
+        // closing fill leaves the account flat.
+        let fills: Vec<_> = record
+            .fills
+            .iter()
+            .map(|fill| (fill.bar, fill.price, fill.qty))
+            .collect();
+        assert_eq!(
+            fills,
+            vec![(1, 101.0, 1.0), (1, 101.0, 1.0), (2, 102.0, -2.0)]
+        );
+        let alerts: Vec<_> = result
+            .alerts
+            .iter()
+            .map(|alert| alert.message.clone())
+            .collect();
+        assert_eq!(
+            alerts,
+            ["buy 1 L pos=2", "sell 2 Close entry(s) order all pos=0",]
+        );
+        assert!(
+            result
+                .alerts
+                .iter()
+                .all(|alert| alert.name == "order fill" && alert.severity == Severity::Info)
+        );
     }
 }

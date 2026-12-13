@@ -56,13 +56,16 @@ Script: TypeAlias = Callable[[Any], object]
 
 
 def _strategy(
-    body: Script, properties: Mapping[str, Any] | None = None
+    body: Script,
+    properties: Mapping[str, Any] | None = None,
+    alert_message: str | None = None,
 ) -> type:
     """Builds a strategy class around a body.
 
     Args:
         body: Called with the context on every bar.
         properties: Declared ``PROPERTIES``.
+        alert_message: Declared ``ALERT_MESSAGE`` template.
 
     Returns:
         The strategy class.
@@ -73,10 +76,12 @@ def _strategy(
 
         Attributes:
             PROPERTIES: The declared properties.
+            ALERT_MESSAGE: The declared alert-message template.
         """
 
         ID = "probe"
         PROPERTIES: ClassVar[dict[str, Any]] = dict(properties or {})
+        ALERT_MESSAGE: ClassVar[str | None] = alert_message
 
         def on_bar(self, ctx: Any) -> None:
             """Runs the body.
@@ -97,6 +102,7 @@ def _run(
     overrides: Mapping[str, Any] | None = None,
     mintick: float = 0.01,
     rates: Sequence[tuple[int, float]] | None = None,
+    alert_message: str | None = None,
 ) -> dict[str, Any]:
     """Runs a strategy body in the worker and verifies it as the host does.
 
@@ -108,9 +114,11 @@ def _run(
         mintick: Instrument tick size.
         rates: Account currency rate feed: ``(time_ms, rate)`` pairs of the
             pair's previous daily closes, as the host's ``currency_rates``.
+        alert_message: Declared ``ALERT_MESSAGE`` template.
 
     Returns:
-        The host's outcome: ``strategy`` and ``summary``.
+        The host's outcome: ``strategy`` and ``summary``, plus the run's
+        ``alerts``.
     """
     settings: dict[str, Any] = {
         "strategy_properties": dict(overrides) if overrides else None,
@@ -124,11 +132,12 @@ def _run(
         "bars": bars,
         "timeframe": "1h",
         "inputs": {},
+        "instrument_id": "test:spot:AAA",
         "strategy_settings": settings,
     }
-    raw = worker.run_class(_strategy(body, properties), bundle)
+    raw = worker.run_class(_strategy(body, properties, alert_message), bundle)
     assert raw["fills"] == [] and raw["metrics"] == {}
-    return accounting.verify(
+    outcome = accounting.verify(
         raw["backtest"],
         settings=settings,
         bars=bars,
@@ -136,6 +145,8 @@ def _run(
         symbol="test:spot:AAA",
         inputs={},
     )
+    outcome["alerts"] = raw["alerts"]
+    return outcome
 
 
 def _fills(outcome: Mapping[str, Any]) -> list[tuple[int, float, float]]:
@@ -151,6 +162,18 @@ def _fills(outcome: Mapping[str, Any]) -> list[tuple[int, float, float]]:
         (fill["bar"], fill["price"], fill["qty"])
         for fill in outcome["strategy"]["fills"]
     ]
+
+
+def _alert_messages(outcome: Mapping[str, Any]) -> list[str]:
+    """Lists the run's alert messages in order.
+
+    Args:
+        outcome: Host outcome.
+
+    Returns:
+        One message per alert.
+    """
+    return [alert["message"] for alert in outcome["alerts"]]
 
 
 def _on(index: int, action: Script) -> Script:
@@ -727,3 +750,139 @@ def test_only_strategies_get_the_order_api() -> None:
         _ = context.strategy
     assert context.position_size == 0.0
     assert context.fills == []
+
+
+TEMPLATE = (
+    "{{strategy.order.action}} {{strategy.order.contracts}} "
+    "{{strategy.order.id}} msg={{strategy.order.alert_message}} "
+    "pos={{strategy.position_size}} "
+    "{{strategy.prev_market_position}}>{{strategy.market_position}} "
+    "size={{strategy.market_position_size}} "
+    "was={{strategy.prev_market_position_size}} "
+    "@ {{strategy.order.price}} on {{ticker}} c={{strategy.order.comment}}"
+)
+"""TradingView's placeholder set minus the exchange name."""
+
+
+def test_order_alerts_render_the_message_template() -> None:
+    """Every fill raises one templated alert; a reversal is one order."""
+    bars = _bars(*([FLAT] * 6))
+
+    def body(ctx: Any) -> None:
+        """Enters, reverses, flattens, then enters silently.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == 0:
+            ctx.strategy.entry("L", "long", 2, alert_message="go long")
+        if ctx.bar_index == 1:
+            ctx.strategy.entry(
+                "S", "short", 1, alert_message="go short", comment="rev"
+            )
+        if ctx.bar_index == 2:
+            ctx.strategy.close_all(alert_message="flat")
+        if ctx.bar_index == 3:
+            ctx.strategy.entry("Q", "long", 1, disable_alert=True)
+
+    outcome = _run(body, bars, alert_message=TEMPLATE)
+    # The fills are unchanged by the alerts: long 2, the reversal's two
+    # legs, the close, then the silent entry.
+    assert _fills(outcome) == [
+        (1, 100.0, 2.0),
+        (2, 100.0, -2.0),
+        (2, 100.0, -1.0),
+        (3, 100.0, 1.0),
+        (4, 100.0, 1.0),
+    ]
+    assert _alert_messages(outcome) == [
+        "buy 2 L msg=go long pos=2 flat>long size=2 was=0 @ 100.00 on AAA c=L",
+        "sell 3 S msg=go short pos=-1 long>short size=1 was=2 "
+        "@ 100.00 on AAA c=rev",
+        "buy 1 Close entry(s) order all msg=flat pos=0 short>flat size=0 "
+        "was=1 @ 100.00 on AAA c=",
+    ]
+    for alert in outcome["alerts"]:
+        assert alert["name"] == "order fill"
+        assert alert["severity"] == "INFO"
+
+
+def test_disable_alert_and_when_leave_the_fills_alone() -> None:
+    """A disabled fill stays silent; ``when=False`` places no order."""
+    bars = _bars(*([FLAT] * 4))
+
+    def body(ctx: Any) -> None:
+        """Enters silently and skips an entry, then flattens.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == 0:
+            ctx.strategy.entry(
+                "Q", "long", 1, disable_alert=True, alert_message="quiet"
+            )
+            ctx.strategy.entry("W", "long", 1, when=False)
+        if ctx.bar_index == 1:
+            ctx.strategy.close_all()
+
+    outcome = _run(body, bars)
+    # The skipped entry never fills; the disabled one does, silently.
+    assert _fills(outcome) == [(1, 100.0, 1.0), (2, 100.0, -1.0)]
+    # Without an ALERT_MESSAGE the default template renders.
+    assert _alert_messages(outcome) == [
+        "Order sell @ 1 filled on AAA. New strategy position is 0"
+    ]
+
+
+def test_exit_legs_raise_their_own_alerts() -> None:
+    """Renders the order-fill alerts of the entry and the stop leg.
+
+    The default template renders both fills; a leg's own alert
+    message wins when one was set.
+    """
+    bars = _bars(FLAT, (100, 101, 99, 100), (100, 106, 99, 105), FLAT)
+
+    def body(ctx: Any) -> None:
+        """Enters with a profit/loss bracket on the first bar.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == 0:
+            ctx.strategy.entry("L", "long")
+            ctx.strategy.exit(
+                "X",
+                "L",
+                profit=500,
+                loss=500,
+                alert_profit="took profit",
+                alert_loss="stopped",
+            )
+
+    plain = _run(body, bars)
+    assert _fills(plain)[-1] == (2, 105.0, -1.0)
+    assert plain["strategy"]["fills"][-1]["leg"] == "target"
+    # Without an ALERT_MESSAGE the default template renders both fills.
+    assert _alert_messages(plain) == [
+        "Order buy @ 1 filled on AAA. New strategy position is 1",
+        "Order sell @ 1 filled on AAA. New strategy position is 0",
+    ]
+
+    def legged(ctx: Any) -> None:
+        """Enters with a message and a bracket whose legs carry one.
+
+        Args:
+            ctx: Script context.
+        """
+        if ctx.bar_index == 0:
+            ctx.strategy.entry("L", "long", alert_message="in")
+            ctx.strategy.exit(
+                "X",
+                "L",
+                profit=500,
+                alert_profit="took profit",
+                alert_loss="stopped",
+            )
+
+    own = _run(legged, bars, alert_message="{{strategy.order.alert_message}}")
+    assert _alert_messages(own) == ["in", "took profit"]

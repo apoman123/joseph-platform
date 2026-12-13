@@ -244,7 +244,8 @@ class StrategyOrders:
         Args:
             kind: "entry" or "order".
             args: The call's arguments: id, direction, qty, limit, stop,
-                oca_name, oca_type and comment.
+                oca_name, oca_type, comment, alert_message and
+                disable_alert.
 
         Raises:
             ValueError: For an unknown OCA type.
@@ -263,6 +264,8 @@ class StrategyOrders:
                     "oca_name": str(args["oca_name"]),
                     "oca_type": args["oca_type"],
                     "comment": str(args["comment"]),
+                    "alert_message": str(args["alert_message"]),
+                    "disable_alert": bool(args["disable_alert"]),
                 },
             )
         )
@@ -278,6 +281,9 @@ class StrategyOrders:
         oca_name: str = "",
         oca_type: str = "none",
         comment: str = "",
+        alert_message: str = "",
+        disable_alert: bool = False,
+        when: bool = True,
     ) -> None:
         """Enters a position (``strategy.entry``), reversing an opposite one.
 
@@ -294,7 +300,15 @@ class StrategyOrders:
             oca_name: One-cancels-all group.
             oca_type: "none", "cancel" or "reduce".
             comment: Fill comment; the id when empty.
+            alert_message: The alert message the fills raise; the
+                strategy's ``ALERT_MESSAGE`` template's
+                ``{{strategy.order.alert_message}}`` placeholder renders
+                it.
+            disable_alert: The fills raise no alert.
+            when: False skips the call entirely, as TradingView does.
         """
+        if not when:
+            return
         self._entry(
             "entry",
             {
@@ -306,6 +320,8 @@ class StrategyOrders:
                 "oca_name": oca_name,
                 "oca_type": oca_type,
                 "comment": comment,
+                "alert_message": alert_message,
+                "disable_alert": disable_alert,
             },
         )
 
@@ -320,6 +336,9 @@ class StrategyOrders:
         oca_name: str = "",
         oca_type: str = "none",
         comment: str = "",
+        alert_message: str = "",
+        disable_alert: bool = False,
+        when: bool = True,
     ) -> None:
         """Buys or sells (``strategy.order``), netting against the position.
 
@@ -332,7 +351,12 @@ class StrategyOrders:
             oca_name: One-cancels-all group.
             oca_type: "none", "cancel" or "reduce".
             comment: Fill comment; the id when empty.
+            alert_message: The alert message the fills raise.
+            disable_alert: The fills raise no alert.
+            when: False skips the call entirely, as TradingView does.
         """
+        if not when:
+            return
         self._entry(
             "order",
             {
@@ -344,6 +368,8 @@ class StrategyOrders:
                 "oca_name": oca_name,
                 "oca_type": oca_type,
                 "comment": comment,
+                "alert_message": alert_message,
+                "disable_alert": disable_alert,
             },
         )
 
@@ -366,6 +392,12 @@ class StrategyOrders:
         comment_profit: str = "",
         comment_loss: str = "",
         comment_trailing: str = "",
+        alert_message: str = "",
+        alert_profit: str = "",
+        alert_loss: str = "",
+        alert_trailing: str = "",
+        disable_alert: bool = False,
+        when: bool = True,
     ) -> None:
         """Places or replaces an exit bracket (``strategy.exit``).
 
@@ -386,7 +418,15 @@ class StrategyOrders:
             comment_profit: Comment of a target fill.
             comment_loss: Comment of a stop fill.
             comment_trailing: Comment of a trailing-stop fill.
+            alert_message: The alert message the fills raise.
+            alert_profit: The target leg's alert message.
+            alert_loss: The stop leg's alert message.
+            alert_trailing: The trailing leg's alert message.
+            disable_alert: The fills raise no alert.
+            when: False skips the call entirely, as TradingView does.
         """
+        if not when:
+            return
         self.send(
             _command(
                 "exit",
@@ -407,6 +447,11 @@ class StrategyOrders:
                     "comment_profit": str(comment_profit),
                     "comment_loss": str(comment_loss),
                     "comment_trailing": str(comment_trailing),
+                    "alert_message": str(alert_message),
+                    "alert_profit": str(alert_profit),
+                    "alert_loss": str(alert_loss),
+                    "alert_trailing": str(alert_trailing),
+                    "disable_alert": bool(disable_alert),
                 },
             )
         )
@@ -419,6 +464,9 @@ class StrategyOrders:
         qty: float | None = None,
         qty_percent: float | None = None,
         immediately: bool = False,
+        alert_message: str = "",
+        disable_alert: bool = False,
+        when: bool = True,
     ) -> None:
         """Closes an entry at market (``strategy.close``).
 
@@ -431,7 +479,12 @@ class StrategyOrders:
             qty: Contracts; wins over ``qty_percent``.
             qty_percent: Percent of the open size (100 when None).
             immediately: Fill at this bar's close instead of the next open.
+            alert_message: The alert the fill raises.
+            disable_alert: The fill raises no alert.
+            when: False skips the call entirely, as TradingView does.
         """
+        if not when:
+            return
         self.send(
             _command(
                 "close",
@@ -441,23 +494,41 @@ class StrategyOrders:
                     "qty": _float(qty, "qty"),
                     "qty_percent": _float(qty_percent, "qty_percent"),
                     "immediately": bool(immediately),
+                    "alert_message": str(alert_message),
+                    "disable_alert": bool(disable_alert),
                 },
             )
         )
 
     def close_all(
-        self, *, comment: str = "", immediately: bool = False
+        self,
+        *,
+        comment: str = "",
+        immediately: bool = False,
+        alert_message: str = "",
+        disable_alert: bool = False,
+        when: bool = True,
     ) -> None:
         """Closes the whole position at market (``strategy.close_all``).
 
         Args:
             comment: Fill comment.
             immediately: Fill at this bar's close instead of the next open.
+            alert_message: The alert the fill raises.
+            disable_alert: The fill raises no alert.
+            when: False skips the call entirely, as TradingView does.
         """
+        if not when:
+            return
         self.send(
             _command(
                 "close_all",
-                {"comment": str(comment), "immediately": bool(immediately)},
+                {
+                    "comment": str(comment),
+                    "immediately": bool(immediately),
+                    "alert_message": str(alert_message),
+                    "disable_alert": bool(disable_alert),
+                },
             )
         )
 
@@ -2026,6 +2097,7 @@ class Context:
             args.append(json.dumps(list(intrabar)))
         self._session.begin_bar(*args)
         self._track_levels(index)
+        self._raise_order_fill_alerts()
 
     def _track_levels(self, index: int) -> None:
         """Moves the protective levels to a position an entry just opened.
@@ -2057,7 +2129,57 @@ class Context:
         Returns:
             The stage, or None once the bar has closed.
         """
-        return None if self._session is None else self._session.next_stage()
+        if self._session is None:
+            return None
+        stage: str | None = self._session.next_stage()
+        self._raise_order_fill_alerts()
+        return stage
+
+    def _configure_order_alerts(self, template: str | None) -> None:
+        """Sets the alert-message template the strategy's order fills raise.
+
+        Args:
+            template: The script's ``ALERT_MESSAGE``, or None for
+                TradingView's default.
+        """
+        if self._session is None:
+            return
+        ticker = self.instrument_id.rsplit(":", 1)[-1]
+        self._session.configure_fill_alerts(template, ticker)
+
+    def _raise_order_fill_alerts(self) -> None:
+        """Appends the order-fill alerts of the fills made since the last check.
+
+        One alert per order, as TradingView does. A reversal raises one
+        alert for both of its legs; an order with ``disable_alert`` raises
+        none; the alerts render the run's ``ALERT_MESSAGE`` template.
+        """
+        if self._session is None:
+            return
+        if not self.bar.get("is_final", True) and not self.provisional_alerts:
+            return
+        for alert in json.loads(self._session.fill_alerts()):
+            event = {
+                "name": "order fill",
+                # TradingView clips the message to five hundred characters
+                # and falls back to the alert's name when empty.
+                "message": (str(alert["message"]) or "order fill")[:500],
+                "time_ms": int(alert["time_ms"]),
+                "severity": "INFO",
+            }
+            # Keep the first event per name and time, as the Pine host's
+            # result mapping does.
+            if any(
+                seen["name"] == event["name"]
+                and seen["time_ms"] == event["time_ms"]
+                for seen in self.alerts
+            ):
+                continue
+            self.alerts.append(event)
+            # Keep the newest events: alert jobs and previews act on the
+            # latest bars, so a long history must not fail the run.
+            if len(self.alerts) > ALERT_LIMIT:
+                del self.alerts[0]
 
     def finish(self) -> dict[str, Any] | None:
         """Ends a strategy's broker session.
@@ -2638,6 +2760,9 @@ def run_instance(instance: Any, bundle: dict[str, Any]) -> dict[str, Any]:
     if resumed is not None:
         instance, context, peak, drawdown, restored_token = resumed
     run: Callable[[Context], None] = getattr(instance, "on_bar", lambda _: None)
+    context._configure_order_alerts(
+        getattr(type(instance), "ALERT_MESSAGE", None)
+    )
     start = len(context.history)
     checkpoint = None
     for index in range(start, len(bundle["bars"])):

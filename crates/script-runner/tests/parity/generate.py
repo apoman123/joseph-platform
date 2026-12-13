@@ -210,6 +210,14 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "strategy-order-alerts",
+        "role": "strategy",
+        "script": "strategy_order_alerts.py",
+        "guest": "guest_order_alerts",
+        "params": {},
+        "series": ["main"],
+    },
+    {
         "name": "strategy-htf",
         "role": "strategy",
         "script": "strategy_htf.py",

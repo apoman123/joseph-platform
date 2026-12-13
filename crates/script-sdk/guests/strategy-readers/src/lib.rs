@@ -53,6 +53,7 @@ impl Strategy for ReadersStrategy {
             ctx.strategy().close_all(CloseAllArgs {
                 comment: format!("{currency}|{entry_name}").into(),
                 immediately: false,
+                ..Default::default()
             })?;
         } else if crossed_up && size == 0.0 {
             ctx.strategy().entry(
@@ -65,6 +66,7 @@ impl Strategy for ReadersStrategy {
             ctx.strategy().close_all(CloseAllArgs {
                 comment: format!("{currency}|{entry_name}").into(),
                 immediately: false,
+                ..Default::default()
             })?;
         } else if crossed_down && size == 0.0 {
             ctx.strategy().entry(

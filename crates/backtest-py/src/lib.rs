@@ -23,8 +23,8 @@
 mod python;
 
 use joseph_backtest::{
-    Bar, BarInput, Broker, Command, Direction, Props, ScriptSession, Stage, check_command,
-    target_commands,
+    Bar, BarInput, Broker, Command, Direction, FillAlerts, Props, ScriptSession, Stage,
+    check_command, order_alerts_of, target_commands,
 };
 use serde_json::{Map, Value};
 
@@ -40,6 +40,8 @@ pub struct StrategyRun {
     session: ScriptSession,
     /// The close of the bar being calculated, where equity is marked.
     close: f64,
+    /// The order-fill alerts of the fills made so far.
+    alerts: FillAlerts,
 }
 
 impl StrategyRun {
@@ -56,6 +58,7 @@ impl StrategyRun {
         Ok(Self {
             session: ScriptSession::new(props, declared),
             close: f64::NAN,
+            alerts: FillAlerts::new(None, ""),
         })
     }
 
@@ -105,7 +108,31 @@ impl StrategyRun {
     /// sent outside the strategy's calculation.
     pub fn send(&mut self, command: &str) -> Result<(), String> {
         let command: Command = serde_json::from_str(command).map_err(text)?;
+        self.note_alerts(&command);
         self.session.send(command).map_err(text)
+    }
+
+    /// Records what the order `command` places says about the alerts its
+    /// fills raise; commands that place no order record nothing.
+    fn note_alerts(&mut self, command: &Command) {
+        if let Some(alerts) = order_alerts_of(command) {
+            self.alerts.note(alerts);
+        }
+    }
+
+    /// Sets the alert-message template the strategy's order fills raise
+    /// (`None` uses TradingView's default) and the ticker `{{ticker}}`
+    /// resolves to.
+    pub fn configure_fill_alerts(&mut self, template: Option<&str>, ticker: &str) {
+        self.alerts.configure(template, ticker);
+    }
+
+    /// Returns the JSON array of the order-fill alerts of the fills made
+    /// since the previous call: `{"bar", "time_ms", "message"}` objects.
+    pub fn fill_alerts(&mut self) -> String {
+        let broker = self.session.session.broker();
+        let alerts = self.alerts.fill_alerts(broker);
+        serde_json::to_string(&alerts).unwrap_or_else(|_| "[]".to_owned())
     }
 
     /// Sends the commands of the original `entry(side, quantity)` call

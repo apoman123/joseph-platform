@@ -101,6 +101,21 @@ impl Session {
             .map_err(invalid)
     }
 
+    /// Sets the alert-message template the strategy's order fills raise
+    /// (None uses TradingView's default) and the ticker `{{ticker}}`
+    /// resolves to.
+    #[pyo3(signature = (template = None, ticker = ""))]
+    fn configure_fill_alerts(&mut self, template: Option<&str>, ticker: &str) -> PyResult<()> {
+        self.run_mut()?.configure_fill_alerts(template, ticker);
+        Ok(())
+    }
+
+    /// Returns the JSON array of the order-fill alerts of the fills made
+    /// since the previous call.
+    fn fill_alerts(&mut self) -> PyResult<String> {
+        Ok(self.run_mut()?.fill_alerts())
+    }
+
     /// Signed position.
     #[getter]
     fn position_size(&self) -> PyResult<f64> {

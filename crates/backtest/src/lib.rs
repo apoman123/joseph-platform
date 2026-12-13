@@ -22,6 +22,7 @@
 //! changed. "TradingView" and "Pine Script" are trademarks of TradingView,
 //! Inc.; this crate is not affiliated with it.
 
+pub mod alerts;
 pub mod bar;
 pub mod broker;
 pub mod csv;
@@ -39,6 +40,7 @@ pub mod session;
 pub mod strategy;
 pub mod time;
 
+pub use alerts::{DEFAULT_ALERT_MESSAGE, FillAlert, FillAlerts, OrderAlerts, order_alerts_of};
 pub use bar::{Bar, BarInput, magnifier_tf};
 pub use broker::{Broker, ExitLeg, MARGIN_CALL, RISK_MANAGEMENT};
 pub use csv::trades_csv;

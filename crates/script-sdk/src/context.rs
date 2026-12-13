@@ -13,9 +13,9 @@ use crate::wire::{
 };
 use crate::{Role, ScriptError};
 use joseph_backtest::{
-    BarInput, Broker, CloseAllArgs, CloseArgs, Command, Direction, EntryArgs, ExitArgs, OrderKind,
-    RiskRule, RunSettings, ScriptSession, check_command, fx_rate_at, new_sessions, script_props,
-    target_commands,
+    BarInput, Broker, CloseAllArgs, CloseArgs, Command, Direction, EntryArgs, ExitArgs, FillAlerts,
+    OrderKind, RiskRule, RunSettings, ScriptSession, check_command, fx_rate_at, new_sessions,
+    order_alerts_of, script_props, target_commands,
 };
 use joseph_indicators::PriceSource;
 use serde_json::{Map, Value, json};
@@ -27,6 +27,9 @@ pub const MAX_PLOTS: usize = 64;
 
 /// Alert events kept per run; older events are dropped first.
 pub const ALERT_LIMIT: usize = 2_000;
+
+/// The name order-fill alerts carry, as the Pine host's result mapping.
+const ORDER_FILL_ALERT: &str = "order fill";
 
 /// Largest magnitude a plot value may have.
 pub const MAX_PLOT_VALUE: f64 = 1e15;
@@ -2005,6 +2008,8 @@ pub struct StrategyContext {
     context: Context,
     /// The broker session and the record the host verifies.
     session: ScriptSession,
+    /// The order-fill alert tracker of the run.
+    alerts: FillAlerts,
     /// Whether each bar opens a trading session.
     sessions: Vec<bool>,
     /// Protective stop and target of the latest original-API entry, by
@@ -2044,6 +2049,7 @@ impl StrategyContext {
         Ok(Self {
             context,
             session: ScriptSession::new(props, declared),
+            alerts: FillAlerts::new(None, ""),
             sessions,
             levels: [(None, None); 2],
             position_levels: (None, None),
@@ -2103,6 +2109,7 @@ impl StrategyContext {
         let fills = self.session.session.broker().fills.len();
         self.session.session.begin_bar(index, &input);
         self.track_levels(before, fills);
+        self.raise_order_fill_alerts();
         true
     }
 
@@ -2131,7 +2138,60 @@ impl StrategyContext {
     /// Starts the next calculation on this bar; returns false once the bar
     /// has closed.
     pub(crate) fn next_stage(&mut self) -> bool {
-        self.session.session.next_stage().is_some()
+        let stage = self.session.session.next_stage();
+        self.raise_order_fill_alerts();
+        stage.is_some()
+    }
+
+    /// Sets the alert-message template the strategy's order fills raise
+    /// (`None` uses TradingView's default) and the ticker `{{ticker}}`
+    /// resolves to.
+    pub(crate) fn configure_order_alerts(&mut self, template: Option<&str>, ticker: &str) {
+        self.alerts.configure(template, ticker);
+    }
+
+    /// Appends the order-fill alerts of the fills made since the last
+    /// check, one per order, as TradingView does.
+    ///
+    /// A reversal raises one alert for both of its legs; an order with
+    /// `disable_alert` raises none; the alerts render the run's
+    /// `ALERT_MESSAGE` template.
+    fn raise_order_fill_alerts(&mut self) {
+        if !self.context.bar().is_final {
+            return;
+        }
+        let broker = self.session.session.broker();
+        for fill in self.alerts.fill_alerts(broker) {
+            let event = AlertEvent {
+                name: ORDER_FILL_ALERT.to_owned(),
+                // TradingView clips the message to five hundred
+                // characters and falls back to the alert's name when
+                // empty.
+                message: if fill.message.is_empty() {
+                    ORDER_FILL_ALERT.to_owned()
+                } else {
+                    fill.message.chars().take(MAX_ALERT_MESSAGE_CHARS).collect()
+                },
+                time_ms: fill.time_ms,
+                severity: Severity::Info,
+            };
+            // Keep the first event per name and time, as the Pine host's
+            // result mapping does.
+            if self
+                .context
+                .alerts
+                .iter()
+                .any(|seen| seen.name == event.name && seen.time_ms == event.time_ms)
+            {
+                continue;
+            }
+            self.context.alerts.push(event);
+            // Keep the newest events: alert jobs and previews act on
+            // the latest bars, so a long history must not fail the run.
+            if self.context.alerts.len() > ALERT_LIMIT {
+                self.context.alerts.remove(0);
+            }
+        }
     }
 
     /// Returns the run's outputs with the record the host verifies.
@@ -2153,6 +2213,7 @@ impl StrategyContext {
     pub fn strategy(&mut self) -> Orders<'_> {
         Orders {
             session: &mut self.session,
+            alerts: &mut self.alerts,
         }
     }
 
@@ -2306,38 +2367,65 @@ impl StrategyContext {
 pub struct Orders<'a> {
     /// The strategy's session.
     session: &'a mut ScriptSession,
+    /// The run's order-fill alert tracker.
+    alerts: &'a mut FillAlerts,
 }
 
 impl Orders<'_> {
-    /// Sends any `command`.
+    /// Sends any `command`, recording what it says about the alerts its
+    /// fills raise. A command whose `when` argument is false never
+    /// reaches the broker; the named calls skip it themselves, as
+    /// TradingView does.
     pub fn send(&mut self, command: Command) -> Result<(), ScriptError> {
+        if let Some(alerts) = order_alerts_of(&command) {
+            self.alerts.note(alerts);
+        }
         self.session.send(command).map_err(refused)
     }
 
     /// `strategy.entry`: enters, reversing an opposite position; market
     /// without `limit` or `stop`, otherwise limit, stop or stop-limit.
+    /// A `when` of false places nothing.
     pub fn entry(&mut self, args: EntryArgs) -> Result<(), ScriptError> {
+        if args.when == Some(false) {
+            return Ok(());
+        }
         self.send(Command::Entry(args))
     }
 
-    /// `strategy.order`: buys or sells, netting against the position.
+    /// `strategy.order`: buys or sells, netting against the position. A
+    /// `when` of false places nothing.
     pub fn order(&mut self, args: EntryArgs) -> Result<(), ScriptError> {
+        if args.when == Some(false) {
+            return Ok(());
+        }
         self.send(Command::Order(args))
     }
 
     /// `strategy.exit`: a bracket with a target, a stop and a trailing
-    /// stop on open entries.
+    /// stop on open entries. A `when` of false places nothing.
     pub fn exit(&mut self, args: ExitArgs) -> Result<(), ScriptError> {
+        if args.when == Some(false) {
+            return Ok(());
+        }
         self.send(Command::Exit(args))
     }
 
-    /// `strategy.close`: closes the entry `args.id` at market.
+    /// `strategy.close`: closes the entry `args.id` at market. A `when`
+    /// of false places nothing.
     pub fn close(&mut self, args: CloseArgs) -> Result<(), ScriptError> {
+        if args.when == Some(false) {
+            return Ok(());
+        }
         self.send(Command::Close(args))
     }
 
-    /// `strategy.close_all`: closes the whole position at market.
+    /// `strategy.close_all`: closes the whole position at market. A
+    /// `when` of false places nothing.
     pub fn close_all(&mut self, args: CloseAllArgs) -> Result<(), ScriptError> {
+        if args.when == Some(false) {
+            return Ok(());
+        }
         self.send(Command::CloseAll(args))
     }
 

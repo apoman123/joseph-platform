@@ -385,6 +385,7 @@ pub fn target_commands(
         None => Command::CloseAll(CloseAllArgs {
             comment: comment.to_owned(),
             immediately: false,
+            ..Default::default()
         }),
     });
     commands
@@ -1379,6 +1380,7 @@ mod tests {
             Command::CloseAll(CloseAllArgs {
                 comment: "c".repeat(121),
                 immediately: false,
+                ..Default::default()
             }),
         ] {
             assert!(check_command(&bad).is_err(), "{bad:?}");

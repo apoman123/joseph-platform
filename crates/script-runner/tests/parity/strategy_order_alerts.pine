@@ -1,0 +1,22 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-order-alerts and strategy_order_alerts.py: the same
+// orders with the same alert arguments on the same bars, so the three get
+// the same fills and the same order-fill alerts. The template leaves out
+// {{ticker}}: the legs run on instruments whose tickers differ.
+//@strategy_alert_message {{strategy.order.action}} {{strategy.order.contracts}} {{strategy.order.id}} msg={{strategy.order.alert_message}} pos={{strategy.position_size}} {{strategy.prev_market_position}}>{{strategy.market_position}} size={{strategy.market_position_size}} was={{strategy.prev_market_position_size}} @ {{strategy.order.price}} c={{strategy.order.comment}}
+strategy("Order alerts strategy (Pine)", overlay = false, initial_capital = 1000000, pyramiding = 2)
+if bar_index == 0
+    strategy.entry("L", strategy.long, qty = 2, alert_message = "go long")
+if bar_index == 1
+    strategy.entry("S", strategy.short, qty = 1, alert_message = "go short", comment = "rev")
+if bar_index == 2
+    strategy.close_all(alert_message = "flat")
+if bar_index == 3
+    strategy.entry("Q", strategy.long, qty = 1, disable_alert = true, alert_message = "quiet")
+if bar_index == 4
+    strategy.entry("W", strategy.long, qty = 1, when = false)
+if bar_index == 5
+    strategy.entry("E", strategy.long, qty = 1, alert_message = "in")
+if bar_index == 8
+    strategy.exit("X", "E", profit = 100, loss = 100, alert_message = "out", alert_profit = "won", alert_loss = "lost", alert_trailing = "trailed")

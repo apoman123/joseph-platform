@@ -50,6 +50,7 @@ impl Strategy for HtfFilterStrategy {
             ctx.strategy().close_all(CloseAllArgs {
                 comment: "htf down".into(),
                 immediately: false,
+                ..Default::default()
             })?;
         }
         Ok(())

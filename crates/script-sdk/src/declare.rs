@@ -454,6 +454,11 @@ pub struct Declaration {
     /// (`initial_capital`, `pyramiding`, `commission_type`, ...), which a
     /// run's `strategy_properties` may replace.
     pub properties: Map<String, Value>,
+    /// Strategies only: the alert-message template the strategy's order
+    /// fills raise (Pine's `//@strategy_alert_message`), or `None` for
+    /// TradingView's default. Not part of the serialized declaration;
+    /// the guest reads it from its own code.
+    pub alert_message: Option<String>,
 }
 
 impl Declaration {
@@ -471,6 +476,7 @@ impl Declaration {
             periods: Vec::new(),
             metrics: Vec::new(),
             properties: Map::new(),
+            alert_message: None,
         }
     }
 
@@ -537,6 +543,14 @@ impl Declaration {
     /// `properties` set.
     pub fn properties(mut self, properties: Map<String, Value>) -> Self {
         self.properties.extend(properties);
+        self
+    }
+
+    /// Returns this strategy declaration whose order-fill alerts render
+    /// the `{{strategy.*}}` template `message`, like Pine's
+    /// `//@strategy_alert_message`.
+    pub fn alert_message(mut self, message: impl Into<String>) -> Self {
+        self.alert_message = Some(message.into());
         self
     }
 
@@ -894,6 +908,9 @@ impl<'de> Deserialize<'de> for Declaration {
             periods: wire.periods,
             metrics: wire.metrics,
             properties: wire.strategy,
+            // The alert-message template is not part of the wire
+            // format; the guest reads it from its own declaration.
+            alert_message: None,
         })
     }
 }

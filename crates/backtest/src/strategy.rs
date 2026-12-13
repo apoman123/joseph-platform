@@ -41,6 +41,18 @@ fn comment_or(comment: &str, id: &str) -> String {
     }
 }
 
+/// Returns true when `when` carries the default (unset or `true`), which
+/// the tape and the wire leave out.
+fn when_is_default(when: &Option<bool>) -> bool {
+    !matches!(when, Some(false))
+}
+
+/// Returns true when `flag` is `false`, which the tape and the wire leave
+/// out.
+fn is_false(flag: &bool) -> bool {
+    !*flag
+}
+
 /// Arguments of `strategy.entry` and `strategy.order`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,6 +73,16 @@ pub struct EntryArgs {
     pub oca_type: OcaType,
     /// The fill's comment (defaults to the id).
     pub comment: String,
+    /// `alert_message`: the alert message the fills raise.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_message: String,
+    /// `disable_alert`: the fills raise no alert.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disable_alert: bool,
+    /// `when`: `Some(false)` skips the call; the hosts check it before
+    /// placing the order, as TradingView does.
+    #[serde(default, skip_serializing_if = "when_is_default")]
+    pub when: Option<bool>,
 }
 
 impl EntryArgs {
@@ -103,6 +125,24 @@ impl EntryArgs {
         self.comment = comment.to_owned();
         self
     }
+
+    /// Returns the order whose fills raise `alert_message`.
+    pub fn alert_message(mut self, message: &str) -> Self {
+        self.alert_message = message.to_owned();
+        self
+    }
+
+    /// Returns the order whose fills raise no alert.
+    pub fn disable_alert(mut self, disable: bool) -> Self {
+        self.disable_alert = disable;
+        self
+    }
+
+    /// Returns the order the host places only when `when` is not `false`.
+    pub fn when(mut self, when: bool) -> Self {
+        self.when = Some(when);
+        self
+    }
 }
 
 /// Arguments of `strategy.exit`.
@@ -141,6 +181,25 @@ pub struct ExitArgs {
     pub comment_loss: String,
     /// The comment of a trailing-stop fill.
     pub comment_trailing: String,
+    /// `alert_message`: the alert message the fills raise.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_message: String,
+    /// `alert_profit`: the target leg's alert message.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_profit: String,
+    /// `alert_loss`: the stop leg's alert message.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_loss: String,
+    /// `alert_trailing`: the trailing leg's alert message.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_trailing: String,
+    /// `disable_alert`: the fills raise no alert.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disable_alert: bool,
+    /// `when`: `Some(false)` skips the call; the hosts check it before
+    /// placing the exit, as TradingView does.
+    #[serde(default, skip_serializing_if = "when_is_default")]
+    pub when: Option<bool>,
 }
 
 impl ExitArgs {
@@ -210,6 +269,42 @@ impl ExitArgs {
         self.comment = comment.to_owned();
         self
     }
+
+    /// Returns the exit whose fills raise `alert_message`.
+    pub fn alert_message(mut self, message: &str) -> Self {
+        self.alert_message = message.to_owned();
+        self
+    }
+
+    /// Returns the exit whose target leg raises `alert_profit`.
+    pub fn alert_profit(mut self, message: &str) -> Self {
+        self.alert_profit = message.to_owned();
+        self
+    }
+
+    /// Returns the exit whose stop leg raises `alert_loss`.
+    pub fn alert_loss(mut self, message: &str) -> Self {
+        self.alert_loss = message.to_owned();
+        self
+    }
+
+    /// Returns the exit whose trailing leg raises `alert_trailing`.
+    pub fn alert_trailing(mut self, message: &str) -> Self {
+        self.alert_trailing = message.to_owned();
+        self
+    }
+
+    /// Returns the exit whose fills raise no alert.
+    pub fn disable_alert(mut self, disable: bool) -> Self {
+        self.disable_alert = disable;
+        self
+    }
+
+    /// Returns the exit the host places only when `when` is not `false`.
+    pub fn when(mut self, when: bool) -> Self {
+        self.when = Some(when);
+        self
+    }
 }
 
 /// Arguments of `strategy.close`.
@@ -226,6 +321,16 @@ pub struct CloseArgs {
     pub qty_percent: Option<f64>,
     /// Fill on this tick instead of the next.
     pub immediately: bool,
+    /// `alert_message`: the alert the fill raises.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_message: String,
+    /// `disable_alert`: the fill raises no alert.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disable_alert: bool,
+    /// `when`: `Some(false)` skips the call; the hosts check it before
+    /// placing the close, as TradingView does.
+    #[serde(default, skip_serializing_if = "when_is_default")]
+    pub when: Option<bool>,
 }
 
 impl CloseArgs {
@@ -235,6 +340,30 @@ impl CloseArgs {
             id: id.to_owned(),
             ..Self::default()
         }
+    }
+
+    /// Returns the close with `comment`.
+    pub fn comment(mut self, comment: &str) -> Self {
+        self.comment = comment.to_owned();
+        self
+    }
+
+    /// Returns the close whose fill raises `alert_message`.
+    pub fn alert_message(mut self, message: &str) -> Self {
+        self.alert_message = message.to_owned();
+        self
+    }
+
+    /// Returns the close whose fill raises no alert.
+    pub fn disable_alert(mut self, disable: bool) -> Self {
+        self.disable_alert = disable;
+        self
+    }
+
+    /// Returns the close the host places only when `when` is not `false`.
+    pub fn when(mut self, when: bool) -> Self {
+        self.when = Some(when);
+        self
     }
 }
 
@@ -246,9 +375,55 @@ pub struct CloseAllArgs {
     pub comment: String,
     /// Fill on this tick instead of the next.
     pub immediately: bool,
+    /// `alert_message`: the alert the fill raises.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_message: String,
+    /// `disable_alert`: the fill raises no alert.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disable_alert: bool,
+    /// `when`: `Some(false)` skips the call; the hosts check it before
+    /// placing the close, as TradingView does.
+    #[serde(default, skip_serializing_if = "when_is_default")]
+    pub when: Option<bool>,
+}
+
+impl CloseAllArgs {
+    /// Returns a close of every open entry.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the close with `comment`.
+    pub fn comment(mut self, comment: &str) -> Self {
+        self.comment = comment.to_owned();
+        self
+    }
+
+    /// Returns the close whose fill raises `alert_message`.
+    pub fn alert_message(mut self, message: &str) -> Self {
+        self.alert_message = message.to_owned();
+        self
+    }
+
+    /// Returns the close whose fill raises no alert.
+    pub fn disable_alert(mut self, disable: bool) -> Self {
+        self.disable_alert = disable;
+        self
+    }
+
+    /// Returns the close the host places only when `when` is not `false`.
+    pub fn when(mut self, when: bool) -> Self {
+        self.when = Some(when);
+        self
+    }
 }
 
 /// One `strategy.*` call that changes the broker.
+///
+/// The alert arguments make [`ExitArgs`] the largest variant; a command is
+/// built, sent and applied at once, so boxing it would only ripple through
+/// every host without saving anything that matters.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Command {

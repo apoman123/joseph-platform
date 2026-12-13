@@ -95,6 +95,18 @@ one command. The same rules hold for every host:
 - An exit with no target, stop or trailing stop is ignored.
 - An exit placed again keeps its trailing stop's progress.
 - Everything is ignored while a risk rule halts trading.
+- `when` of false places nothing, `disable_alert` silences one order's fill
+  alerts, and `alert_message`, `alert_profit`, `alert_loss` and
+  `alert_trailing` choose the message a fill renders (the latest placement
+  of an order wins).
+
+The [`alerts`] module renders those alerts for the Python worker and the Rust
+script SDK: every fill of a non-disabled order becomes one alert whose
+message renders the strategy's template (TradingView's default when none is
+declared) with the `{{strategy.*}}` placeholders. A reversal raises one
+alert for both of its legs; a fill a risk rule forced renders the order's
+template. The Pine engine keeps its own copy of the logic because its
+alerts also carry bar-forming state and plot placeholders.
 
 On the wire the enums are externally tagged, for example
 `{"entry": {"id": "L", "direction": "long"}}`, `"cancel_all"` and
@@ -451,6 +463,7 @@ implementation states its own convention:
 | `tests/live_bars.rs` | Live-bar order carry-over, including OpenTern's TradingView Replay snapshots (BYBIT:SOLUSDT 4h). |
 | `tests/emulator.rs` | Joseph's tests: each order type, gaps, the fill-limits assumption, slippage, close fills, OCA, pyramiding, netting, partial closes, sizing, commission, a margin call, every risk rule, currency, the bar magnifier and trailing activation. |
 | `src/session.rs`, `src/outcome.rs`, `src/script.rs` (unit tests) | A driven session against `run`; the summary fields; property resolution, session starts, the original calls, command bounds, and `verify` refusing a forged fill, a missing fill, a tape out of range, a fill-stage step and an over-long id. |
+| `src/alerts.rs` (unit tests) | The order-fill alert rendering: TradingView's default template, per-order messages, a reversal's legs merged into one alert, disabled orders silent, exit-leg messages, close ids, and the `{{strategy.*}}` and `{{ticker}}` placeholders. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -474,9 +487,11 @@ Every consumer is wired (C-WP16):
    [`ScriptSession`]; `ctx.strategy()` exposes every [`Command`], and the
    original `entry`/`close`/`cancel` calls map through
    [`target_commands`]. The guest's result carries the [`Backtest`]
-   record. The guest workspace still builds on 1.88 for Wasm.
+   record, and the fills raise order-fill alerts from the shared [`alerts`]
+   module. The guest workspace still builds on 1.88 for Wasm.
 3. **Python script SDK (`joseph_script`, `joseph.scripts.worker`).** The
-   same through `crates/backtest-py`; the tenant runner image ships the
+   same through `crates/backtest-py`, whose worker records the order-fill
+   alerts the [`alerts`] module renders; the tenant runner image ships the
    wheel.
 4. **Market services.** Both verify the record with [`verify_run`] (the
    Python service through `joseph_backtest.verify`) and return the
@@ -532,6 +547,7 @@ SDK property surfaces on declaring the names.
 [`ExitArgs`]: src/strategy.rs
 [`CloseArgs`]: src/strategy.rs
 [`CloseAllArgs`]: src/strategy.rs
+[`alerts`]: src/alerts.rs
 [`Lot`]: src/ledger.rs
 [`Trade`]: src/ledger.rs
 [`Report::new(&broker, &bars)`]: src/report.rs

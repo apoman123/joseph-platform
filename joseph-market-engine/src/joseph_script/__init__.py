@@ -207,9 +207,15 @@ class Strategy(Script, abc.ABC):
             ``commission_value``, ``slippage``, ``margin_long`` and the
             others in ``STRATEGY_PROPERTIES``); a run's
             ``strategy_properties`` replace them.
+        ALERT_MESSAGE: The alert-message template the strategy's order
+            fills raise, with the ``{{strategy.*}}`` placeholders
+            (``{{strategy.order.alert_message}}``,
+            ``{{strategy.order.action}}``, ``{{ticker}}`` and the others);
+            TradingView's default when None.
     """
 
     PROPERTIES: ClassVar[Mapping[str, Any]] = {}
+    ALERT_MESSAGE: ClassVar[str | None] = None
 
     @abc.abstractmethod
     def on_bar(self, ctx: worker.Context) -> None:

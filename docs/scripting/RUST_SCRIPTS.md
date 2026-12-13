@@ -211,10 +211,10 @@ returning `Result<(), ScriptError>`:
 
 | Call | Pine |
 | --- | --- |
-| `entry(EntryArgs::new(id, Direction::Long).qty(q).limit(p).stop(p).oca(name, OcaType::Cancel).comment(c))` | `strategy.entry` |
+| `entry(EntryArgs::new(id, Direction::Long).qty(q).limit(p).stop(p).oca(name, OcaType::Cancel).comment(c).alert_message(m).disable_alert(true).when(false))` | `strategy.entry` |
 | `order(EntryArgs::new(...))` | `strategy.order` |
-| `exit(ExitArgs::new(id, from_entry).profit(ticks).loss(ticks).limit(p).stop(p).trail_points(points, offset).trail_price(p, offset).qty_percent(pct))` | `strategy.exit` |
-| `close(CloseArgs::new(id))`, `close_all(CloseAllArgs::default())` | `strategy.close`, `strategy.close_all` |
+| `exit(ExitArgs::new(id, from_entry).profit(ticks).loss(ticks).limit(p).stop(p).trail_points(points, offset).trail_price(p, offset).qty_percent(pct).alert_message(m).alert_profit(m).alert_loss(m).alert_trailing(m).disable_alert(true).when(false))` | `strategy.exit` |
+| `close(CloseArgs::new(id).alert_message(m).disable_alert(true).when(false))`, `close_all(CloseAllArgs::default().alert_message(m).disable_alert(true).when(false))` | `strategy.close`, `strategy.close_all` |
 | `cancel(id)`, `cancel_all()` | `strategy.cancel`, `strategy.cancel_all` |
 | `risk(RiskRule::MaxDrawdown { limit: LossLimit { value, percent } })` and the other rules | `strategy.risk.*` |
 | `send(Command)` | any of the above as a value |
@@ -241,6 +241,13 @@ amount), `gross_loss_percent()`, `avg_trade()`, `avg_trade_percent()`,
 `max_contracts_held_short()`. The average readers and
 `margin_liquidation_price()` return `None` when there is no trade or no
 open position.
+
+The order calls raise order-fill alerts like the other languages: the
+declaration sets the message template with
+`Declaration::alert_message(template)`, the order builders carry
+`alert_message`, `alert_profit`, `alert_loss`, `alert_trailing`,
+`disable_alert` and `when` (see [Order alerts](STRATEGIES.md#order-alerts)),
+and the run's `alerts` carry one `order fill` event per filled order.
 
 Properties are part of the declaration, with Pine's argument names; a run's
 `strategy_properties` replace them:
@@ -404,7 +411,9 @@ category), `alert-cross`, `strategy-cross` (the original
 entry and close calls), `strategy-orders` (the order API: a limit entry, an
 exit bracket with a trailing stop, declared properties), `strategy-htf` (a
 higher-timeframe filter through a declared request), `strategy-readers` (the
-Pine-named aggregate readers, plotted) and `filter-trend`.
+Pine-named aggregate readers, plotted), `order-alerts` (the order-level
+alert arguments, shared with its Python and Pine twins) and
+`filter-trend`.
 It also has `limits-probe`, which breaks each limit on purpose. The
 integration tests in `crates/script-runner/tests/guests.rs` build these
 guests and check:

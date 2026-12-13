@@ -669,6 +669,178 @@ fn strategy_reader_values_agree_across_languages() {
     );
 }
 
+/// The case `strategy-order-alerts` of `expected.json`: its bars, the
+/// Python twin's order record and the alerts the Python twin raised.
+fn order_alerts_case() -> (Vec<Bar>, Backtest, Value) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-order-alerts")
+        .expect("expected.json has the strategy-order-alerts case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    let alerts = case["expected"]["main"]["alerts"].clone();
+    (bars, record, alerts)
+}
+
+/// [`base_settings`] for the order-alerts case: the default initial
+/// capital, as the case declares no simulation.
+fn order_alerts_settings() -> RunSettings {
+    RunSettings {
+        initial_equity: Some(1_000_000.0),
+        ..base_settings()
+    }
+}
+
+/// [`host_outcome`] over an order-alerts record: no inputs and the
+/// default initial capital.
+fn order_alerts_outcome(bars: &[Bar], record: Backtest) -> Value {
+    let run = HostRun {
+        settings: order_alerts_settings(),
+        bars: broker_bars(bars),
+        timeframe: "1h".into(),
+        record,
+        context: ReportContext {
+            symbol: Some("parity:perp:MAIN".into()),
+            timeframe: Some("1h".into()),
+            inputs: vec![],
+        },
+        intrabars: vec![],
+    };
+    let verified = verify_run(&run).unwrap_or_else(|error| panic!("the record verifies: {error}"));
+    json!({"strategy": verified.report, "summary": verified.summary})
+}
+
+/// Runs the `order-alerts` guest on `bars` and returns its result.
+fn order_alerts_guest(bars: &[Bar]) -> RunResult {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_order_alerts")
+        .expect("the order-alerts guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job =
+        Job::new("order-alerts", 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    runner.run(&module, &job).expect("the guest runs").result
+}
+
+/// Runs the `order-alerts` Pine twin on `bars` and returns its result.
+fn pine_order_alerts_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_order_alerts.pine"))
+        .expect("the Pine order-alerts twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "order-alerts",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Returns the Pine result's alerts without the host-only `source`
+/// field, so they compare with the SDK runs' events.
+fn pine_alert_events(alerts: &Value) -> Vec<Value> {
+    alerts
+        .as_array()
+        .expect("alerts")
+        .iter()
+        .map(|alert| {
+            let mut alert = alert.clone();
+            if let Some(object) = alert.as_object_mut() {
+                object.remove("source");
+            }
+            alert
+        })
+        .collect()
+}
+
+/// Checks that the order-level alert arguments behave alike in all three
+/// languages: the same fills and Strategy Report, and the same
+/// order-fill alerts. A reversal raises one alert for both of its legs,
+/// a disabled order raises none, a `when` of false places nothing, and
+/// the declared template renders every placeholder alike.
+#[test]
+fn order_alerts_agree_across_languages() {
+    let (bars, python, python_alerts) = order_alerts_case();
+    let guest = order_alerts_guest(&bars);
+    let pine = pine_order_alerts_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [
+        ("python", &order_alerts_outcome(&bars, python.clone())),
+        (
+            "rust",
+            &order_alerts_outcome(&bars, guest.backtest.expect("the guest reports its orders")),
+        ),
+    ] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+    }
+    let rust_alerts: Value = serde_json::to_value(&guest.alerts).expect("alerts");
+    assert_eq!(
+        python_alerts, rust_alerts,
+        "the Python alerts differ from the guest's"
+    );
+    assert_eq!(
+        python_alerts.as_array().expect("alerts"),
+        &pine_alert_events(&pine["alerts"]),
+        "the Python alerts differ from Pine's"
+    );
+    // The vector raises the alerts it should: the entry, the reversal
+    // (one alert for both legs), the close and the exit leg; the
+    // disabled order and the `when`-false entry raise none.
+    let messages: Vec<&str> = python_alerts
+        .as_array()
+        .expect("alerts")
+        .iter()
+        .filter_map(|alert| alert["message"].as_str())
+        .collect();
+    assert!(
+        messages.len() >= 5,
+        "the vector should raise alerts: {messages:?}"
+    );
+    for fragment in [
+        "msg=go long",
+        "msg=go short",
+        "msg=flat",
+        "msg=in",
+        "msg=lost",
+    ] {
+        assert!(
+            messages.iter().any(|message| message.contains(fragment)),
+            "no alert contains {fragment}: {messages:?}"
+        );
+    }
+}
+
 /// Checks that a magnifier run fills alike on both engines: the same
 /// strategy with `use_bar_magnifier` and the same 10m intrabars, and that
 /// walking the intrabar path changes the fills, so the feed is really

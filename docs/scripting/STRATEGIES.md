@@ -106,11 +106,11 @@ in quote units, `profit`, `loss`, `trail_points` and `trail_offset` in ticks.
 
 | Call | Pine | Effect |
 | --- | --- | --- |
-| `entry(id, direction, qty=None, *, limit=None, stop=None, oca_name="", oca_type="none", comment="")` | `strategy.entry` | Enters a position, reversing an opposite one. Market without `limit` and `stop`, otherwise limit, stop or stop-limit. Follows `pyramiding` |
-| `order(id, direction, qty=None, *, limit=None, stop=None, oca_name="", oca_type="none", comment="")` | `strategy.order` | Buys or sells, netting against the position; ignores `pyramiding` |
-| `exit(id, from_entry="", *, qty=None, qty_percent=None, profit=None, limit=None, loss=None, stop=None, trail_price=None, trail_points=None, trail_offset=None, oca_name="", comment="", comment_profit="", comment_loss="", comment_trailing="")` | `strategy.exit` | A bracket on the open entry `from_entry` (every entry when empty): target, stop and trailing stop. Placed again, it replaces the bracket and keeps the trailing stop's progress |
-| `close(id, *, comment="", qty=None, qty_percent=None, immediately=False)` | `strategy.close` | Closes the entry `id` at market; `immediately` fills at this close |
-| `close_all(*, comment="", immediately=False)` | `strategy.close_all` | Closes the whole position at market |
+| `entry(id, direction, qty=None, *, limit=None, stop=None, oca_name="", oca_type="none", comment="", alert_message="", disable_alert=False, when=True)` | `strategy.entry` | Enters a position, reversing an opposite one. Market without `limit` and `stop`, otherwise limit, stop or stop-limit. Follows `pyramiding` |
+| `order(id, direction, qty=None, *, limit=None, stop=None, oca_name="", oca_type="none", comment="", alert_message="", disable_alert=False, when=True)` | `strategy.order` | Buys or sells, netting against the position; ignores `pyramiding` |
+| `exit(id, from_entry="", *, qty=None, qty_percent=None, profit=None, limit=None, loss=None, stop=None, trail_price=None, trail_points=None, trail_offset=None, oca_name="", comment="", comment_profit="", comment_loss="", comment_trailing="", alert_message="", alert_profit="", alert_loss="", alert_trailing="", disable_alert=False, when=True)` | `strategy.exit` | A bracket on the open entry `from_entry` (every entry when empty): target, stop and trailing stop. Placed again, it replaces the bracket and keeps the trailing stop's progress |
+| `close(id, *, comment="", qty=None, qty_percent=None, immediately=False, alert_message="", disable_alert=False, when=True)` | `strategy.close` | Closes the entry `id` at market; `immediately` fills at this close |
+| `close_all(*, comment="", immediately=False, alert_message="", disable_alert=False, when=True)` | `strategy.close_all` | Closes the whole position at market |
 | `cancel(id)`, `cancel_all()` | `strategy.cancel`, `strategy.cancel_all` | Cancels waiting entries, orders and exits |
 | `risk.allow_entry_in(direction)`, `risk.max_drawdown(value, percent=False)`, `risk.max_intraday_loss(value, percent=False)`, `risk.max_cons_loss_days(count)`, `risk.max_intraday_filled_orders(count)`, `risk.max_position_size(contracts)` | `strategy.risk.*` | Risk rules; a rule that halts trading cancels the waiting orders and closes the position |
 
@@ -131,6 +131,40 @@ in quote units, `profit`, `loss`, `trail_points` and `trail_offset` in ticks.
   zero or more, and `qty_percent` at most 100. A call out of bounds raises
   `ValueError` (Pine silently ignores such calls instead). A strategy may
   place at most 64 orders per bar and 100,000 per run.
+
+### Order alerts
+
+Every order call takes the same alert arguments as Pine's, and the fills
+raise alerts alike in all three languages:
+
+- `when=False` skips the call entirely: nothing is placed and no order is
+  recorded, as TradingView does.
+- `disable_alert=True` fills the order but raises no alert for it.
+- `alert_message` sets the message the order's fills raise; `strategy.exit`
+  adds `alert_profit`, `alert_loss` and `alert_trailing` for the target,
+  stop and trailing legs. The latest placement of an order wins.
+- A reversal raises one alert for both of its legs.
+
+Each strategy declares its alert-message template — Pine with the
+`//@strategy_alert_message` annotation, Python with the `ALERT_MESSAGE`
+class attribute, Rust with `Declaration::alert_message` — and every fill
+renders it with the `{{strategy.*}}` placeholders, or TradingView's default
+template when none is declared:
+
+```
+Order {{strategy.order.action}} @ {{strategy.order.contracts}} filled on
+{{ticker}}. New strategy position is {{strategy.position_size}}
+```
+
+The placeholders are `{{strategy.order.action}}` (buy or sell),
+`{{strategy.order.contracts}}`, `{{strategy.order.price}}` (rounded to the
+tick), `{{strategy.order.id}}`, `{{strategy.order.comment}}` and
+`{{strategy.order.alert_message}}`; `{{strategy.position_size}}`,
+`{{strategy.prev_market_position}}`, `{{strategy.market_position}}`,
+`{{strategy.market_position_size}}`, `{{strategy.prev_market_position_size}}`
+(flat, long or short, and their sizes); and `{{ticker}}`. Alerts with an
+empty message fall back to the event name, and a fill a risk rule forced
+renders the order's template.
 
 ## Properties
 

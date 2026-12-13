@@ -9,6 +9,7 @@ members = [
     "indicator-ema",
     "indicator-visuals",
     "limits-probe",
+    "order-alerts",
     "strategy-cross",
     "strategy-htf",
     "strategy-orders",

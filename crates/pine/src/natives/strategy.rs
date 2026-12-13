@@ -261,6 +261,7 @@ fn entry_like(g: &mut G, a: &[V], kind: OrderKind) -> R {
         oca_name: text(a, 5),
         oca_type: oca_type(arg(a, 6)),
         comment: text(a, 7),
+        ..Default::default()
     };
     let s = st(g)?;
     s.note(OrderAlerts {
@@ -299,6 +300,7 @@ fn exit(g: &mut G, a: &[V], _: &mut Option<super::Ta>) -> R {
         comment_profit: text(a, 13),
         comment_loss: text(a, 14),
         comment_trailing: text(a, 15),
+        ..Default::default()
     };
     let s = st(g)?;
     s.note(OrderAlerts {
@@ -327,6 +329,7 @@ fn close(g: &mut G, a: &[V], _: &mut Option<super::Ta>) -> R {
         qty: opt(arg(a, 2)),
         qty_percent: opt(arg(a, 3)),
         immediately: bool_or(a, 5, false),
+        ..Default::default()
     };
     let s = st(g)?;
     s.note(OrderAlerts {
@@ -349,6 +352,7 @@ fn close_all(g: &mut G, a: &[V], _: &mut Option<super::Ta>) -> R {
     let args = CloseAllArgs {
         comment: text(a, 0),
         immediately: bool_or(a, 2, false),
+        ..Default::default()
     };
     let s = st(g)?;
     s.note(OrderAlerts {

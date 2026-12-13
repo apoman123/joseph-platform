@@ -296,7 +296,11 @@ Pine strategies run through the same compile and run path. The engine's
 broker emulator (`joseph-backtest`) fills orders as TradingView does. Python
 and Rust strategies run on the same emulator
 ([Strategies](STRATEGIES.md)), so a Pine strategy and an SDK strategy that
-place the same orders get the same fills and the same Report. The result
+place the same orders get the same fills and the same Report. The order-level
+arguments (`when`, `alert_message`, `disable_alert`, `alert_profit`,
+`alert_loss`, `alert_trailing`) behave alike in all three languages, and the
+`//@strategy_alert_message` annotation sets the message template every fill
+renders ([Order alerts](STRATEGIES.md#order-alerts)). The result
 carries the Strategy Report contract in `strategy` (every tab, the List of
 trades, the broker's fills and the waiting orders; `pine.strategy` holds the
 same value for clients written before SDK strategies had a Report), and the

@@ -14729,7 +14729,62 @@
        "offset": 0
       }
      },
-     "alerts": [],
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767384000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767463200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767542400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767621600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767697200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767780000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767855600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767934800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1768014000000,
+       "severity": "INFO"
+      }
+     ],
      "visuals": [],
      "bar_visuals": [],
      "orders": [],
@@ -17465,7 +17520,134 @@
        "offset": 0
       }
      },
-     "alerts": [],
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767348000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767362400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767380400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767427200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767438000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767459600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767502800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767517200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767538800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767585600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767589200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767618000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767661200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767672000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767693600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767772800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767819600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767823200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1767852000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 96 filled on main. New strategy position is 0",
+       "time_ms": 1767931200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 96 filled on main. New strategy position is 96",
+       "time_ms": 1768006800000,
+       "severity": "INFO"
+      }
+     ],
      "visuals": [],
      "bar_visuals": [],
      "orders": [],
@@ -20578,7 +20760,92 @@
        "offset": 0
       }
      },
-     "alerts": [],
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order sell @ 19.84267315 filled on main. New strategy position is -19.84267315",
+       "time_ms": 1767308400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 19.71476612 filled on main. New strategy position is 19.71476612",
+       "time_ms": 1767384000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 19.71476612 filled on main. New strategy position is 0",
+       "time_ms": 1767391200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 19.27045658 filled on main. New strategy position is -19.27045658",
+       "time_ms": 1767463200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 19.25325131 filled on main. New strategy position is 19.25325131",
+       "time_ms": 1767542400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 18.9402353 filled on main. New strategy position is -18.9402353",
+       "time_ms": 1767621600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 19.02195525 filled on main. New strategy position is 19.02195525",
+       "time_ms": 1767697200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 19.02195525 filled on main. New strategy position is 0",
+       "time_ms": 1767704400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 18.81154002 filled on main. New strategy position is -18.81154002",
+       "time_ms": 1767780000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 18.65116197 filled on main. New strategy position is 18.65116197",
+       "time_ms": 1767855600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 18.65116197 filled on main. New strategy position is 0",
+       "time_ms": 1767859200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 18.25851955 filled on main. New strategy position is -18.25851955",
+       "time_ms": 1767934800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 18.1755737 filled on main. New strategy position is 18.1755737",
+       "time_ms": 1768014000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 18.1755737 filled on main. New strategy position is 0",
+       "time_ms": 1768021200000,
+       "severity": "INFO"
+      }
+     ],
      "visuals": [],
      "bar_visuals": [],
      "orders": [],
@@ -32289,7 +32556,7 @@
     "commission_bps": 0.0,
     "slippage_bps": 0.0
    },
-   "script_sha256": "c4f177a0f28532f6f5864aff3b82c25d0e185c9a83d6381d0f19bf7c219d050e",
+   "script_sha256": "af018cb2d8ec407372e58d357f0651b549703301c8c340f3af9da13f7417c5cb",
    "expected": {
     "main": {
      "plots": [
@@ -61360,7 +61627,68 @@
        "offset": 0
       }
      },
-     "alerts": [],
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is -1",
+       "time_ms": 1767308400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767384000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is -1",
+       "time_ms": 1767463200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767542400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is -1",
+       "time_ms": 1767621600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767697200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is -1",
+       "time_ms": 1767780000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767855600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is -1",
+       "time_ms": 1767934800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1768014000000,
+       "severity": "INFO"
+      }
+     ],
      "visuals": [],
      "bar_visuals": [],
      "orders": [],
@@ -61644,6 +61972,272 @@
    }
   },
   {
+   "name": "strategy-order-alerts",
+   "role": "strategy",
+   "script": "strategy_order_alerts.py",
+   "guest": "guest_order_alerts",
+   "params": {},
+   "script_sha256": "1df3e70080f4bbaa97692af641ec9399ddfc27ab3c5d8f5fd028a7a3a87e07af",
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "buy 2 L msg=go long pos=2 flat>long size=2 was=0 @ 100.00 c=L",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "sell 3 S msg=go short pos=-1 long>short size=1 was=2 @ 101.96 c=rev",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "buy 1 Close entry(s) order all msg=flat pos=0 short>flat size=0 was=1 @ 103.70 c=",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "buy 1 E msg=in pos=2 long>long size=2 was=1 @ 106.24 c=E",
+       "time_ms": 1767247200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "sell 1 X msg=lost pos=1 long>long size=1 was=2 @ 105.03 c=X",
+       "time_ms": 1767258000000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "pyramiding": 2
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "L",
+            "direction": "long",
+            "qty": 2.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": "",
+            "alert_message": "go long"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "S",
+            "direction": "short",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": "rev",
+            "alert_message": "go short"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "",
+            "immediately": false,
+            "alert_message": "flat"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "Q",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": "",
+            "alert_message": "quiet",
+            "disable_alert": true
+           }
+          }
+         ]
+        },
+        {
+         "bar": 5,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "E",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": "",
+            "alert_message": "in"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 8,
+         "stage": "close",
+         "commands": [
+          {
+           "exit": {
+            "id": "X",
+            "from_entry": "E",
+            "qty": null,
+            "qty_percent": null,
+            "profit": 100.0,
+            "limit": null,
+            "loss": 100.0,
+            "stop": null,
+            "trail_price": null,
+            "trail_points": null,
+            "trail_offset": null,
+            "oca_name": "",
+            "comment": "",
+            "comment_profit": "",
+            "comment_loss": "",
+            "comment_trailing": "",
+            "alert_message": "out",
+            "alert_profit": "won",
+            "alert_loss": "lost",
+            "alert_trailing": "trailed"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 2.0,
+        "id": "L",
+        "comment": "L",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -2.0,
+        "id": "S",
+        "comment": "rev",
+        "exit": true,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -1.0,
+        "id": "S",
+        "comment": "rev",
+        "exit": false,
+        "reversal_close": 1,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": 1.0,
+        "id": "Close entry(s) order all",
+        "comment": "",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.0552,
+        "qty": 1.0,
+        "id": "Q",
+        "comment": "Q",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 6,
+        "time_ms": 1767247200000,
+        "price": 106.2394,
+        "qty": 1.0,
+        "id": "E",
+        "comment": "E",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 9,
+        "time_ms": 1767258000000,
+        "price": 105.0331,
+        "qty": -1.0,
+        "id": "X",
+        "comment": "X",
+        "exit": true,
+        "kind": "exit",
+        "leg": "stop",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
    "name": "strategy-htf",
    "role": "strategy",
    "script": "strategy_htf.py",
@@ -61657,7 +62251,206 @@
     "main": {
      "plots": [],
      "plot_styles": {},
-     "alerts": [],
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767268800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767283200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767297600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767340800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767355200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767384000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767412800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767441600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767456000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767499200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767513600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767542400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767571200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767585600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767614400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767657600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767672000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767700800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767729600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767744000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767772800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767816000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767830400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767844800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767888000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767902400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767931200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767960000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767974400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1768003200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1768046400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1768060800000,
+       "severity": "INFO"
+      }
+     ],
      "visuals": [],
      "bar_visuals": [],
      "orders": [],

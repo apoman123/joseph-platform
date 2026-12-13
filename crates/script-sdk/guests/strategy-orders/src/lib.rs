@@ -89,6 +89,7 @@ impl Strategy for OrdersStrategy {
             ctx.strategy().close_all(CloseAllArgs {
                 comment: "periodic".into(),
                 immediately: false,
+                ..Default::default()
             })?;
         }
         Ok(())
