@@ -10,9 +10,10 @@
  * stats, the return details (overview with the equity chart, returns,
  * benchmarking and risk-adjusted performance), the trades analysis
  * (profit distribution, outcomes, streaks and time patterns), the equity
- * run-ups and drawdowns and the capital efficiency, with an All/Long/
- * Short switch; the Trades tab with TradingView's columns, a column
- * setup, sorting and the CSV export; and the Properties the run used.
+ * run-ups and drawdowns, the capital efficiency and the Monte Carlo fan
+ * chart, with an All/Long/Short switch; the Trades tab with TradingView's
+ * columns, a column setup, sorting and the CSV export; and the Properties
+ * the run used.
  * The header carries the run controls — testing period, initial capital,
  * account currency, deep backtest and the buy-and-hold overlay — and the
  * Strategy Properties dialog reruns the strategy with changed properties,
@@ -38,6 +39,7 @@ import {useOptionalRuntime} from '../../shell/runtime-context';
 import type {TerminalRuntime} from '../../composition/runtime';
 import {EmptyState, Notice} from '../trading/ui/primitives';
 import {EquityChart} from './equity-chart';
+import {MonteCarloChart} from './monte-carlo';
 import {
   SIDE_LABELS,
   TRADE_COLUMNS,
@@ -841,6 +843,9 @@ function MetricsTab({
           currency={currency}
           side={side}
         />
+      </Section>
+      <Section title="Monte Carlo">
+        <MonteCarloChart mc={report.monte_carlo} currency={currency} />
       </Section>
     </>
   );

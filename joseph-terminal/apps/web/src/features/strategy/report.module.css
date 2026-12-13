@@ -292,6 +292,60 @@
   background: var(--ask);
 }
 
+.swatchLegend {
+  align-items: center;
+  color: var(--haze);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  gap: var(--space-1);
+}
+
+.swatchMcEdge {
+  background: var(--info);
+  opacity: 0.55;
+}
+
+.swatchMcMedian {
+  background: var(--info);
+}
+
+.mcTiles {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.mcSvg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  cursor: crosshair;
+  display: block;
+  height: 180px;
+  touch-action: none;
+  user-select: none;
+  width: 100%;
+}
+
+.mcBand {
+  fill: var(--info);
+  fill-opacity: 0.12;
+  stroke: none;
+}
+
+.mcMedian {
+  fill: none;
+  stroke: var(--info);
+  stroke-width: 2;
+}
+
+.mcEdge {
+  fill: none;
+  stroke: var(--info);
+  stroke-dasharray: 4 3;
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
 .plot {
   display: grid;
   grid-template-columns: 1fr auto;
