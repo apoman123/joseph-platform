@@ -346,6 +346,37 @@
   stroke-width: 1;
 }
 
+.rollingSvg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  cursor: crosshair;
+  display: block;
+  height: 180px;
+  touch-action: none;
+  user-select: none;
+  width: 100%;
+}
+
+.rollingTrades {
+  fill: none;
+  stroke: var(--info);
+  stroke-width: 2;
+}
+
+.rollingBars {
+  fill: none;
+  stroke: var(--sodium);
+  stroke-width: 2;
+}
+
+.swatchRollTrades {
+  background: var(--info);
+}
+
+.swatchRollBars {
+  background: var(--sodium);
+}
+
 .plot {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -354,6 +354,7 @@ Properties tab. A metric with nothing to divide by is `None`.
 | List of trades | `trades`: closed trades, then open ones marked at the last close. Each row has its number, side, quantity, entry and exit (id, signal, bar, time, price), profit and profit %, cumulative profit and its %, and run-up and drawdown with their %. [`trades_csv`] writes TradingView's columns, two rows per trade, and neutralizes cells that look like spreadsheet formulas. |
 | Properties | `properties`: the symbol, timeframe, bar range, trading range, inputs and `Props` |
 | Monte Carlo (beyond TradingView) | `monte_carlo`: the permutation analytics of the closed trades' order — the equity fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin. `None` when the run has no closed trades. |
+| Rolling windows (beyond TradingView) | `rolling`: the windows of consecutive closed trades and the windows of consecutive bars over the equity curve — each window's net profit, win rate, Sharpe and Sortino. `None` when the run has too little data for both windows. |
 
 ### Formulas
 
@@ -442,6 +443,28 @@ seed makes the whole analysis reproducible: the same run always permutes
 alike, so a stored report and its goldens come out identical. Open
 positions are not permuted — their profit is not fixed yet.
 
+### Rolling windows
+
+TradingView has no counterpart here. The [`rolling`] module rolls windows
+of consecutive closed trades (`DEFAULT_ROLLING_TRADES`, 30 by default)
+and windows of consecutive bars over the equity curve
+(`DEFAULT_ROLLING_BARS`, 100 by default), one trade or one bar at a time,
+and reports [`Rolling`]:
+
+- each window's net profit: the sum of its trades' profits, or the
+  equity's change across the window against the bar before it (the
+  initial capital for the first window);
+- its win rate: the share of its trades with a positive profit, or of its
+  bars up on the bar before;
+- its Sharpe and Sortino over the window's returns — the trades' profits
+  relative to their entry values, or the close-to-close equity changes —
+  at a zero risk-free rate, with the report's population convention.
+
+A series is `None` when the run has less data than its window; the whole
+analytics is `None` when both are. The windows slide one position at a
+time, so the series show where in the run the strategy earned (or lost)
+its money.
+
 ## Changes from OpenTern
 
 - **Bugs fixed:**
@@ -471,6 +494,8 @@ positions are not permuted — their profit is not fixed yet.
     trades, and the Properties tab.
   - The Monte Carlo permutation analytics of the closed trades
     ([`analytics`]), beyond TradingView.
+  - The rolling-window analytics of the closed trades and the equity
+    curve ([`rolling`]), beyond TradingView.
 - **Moved:** `allow_entry_in` moved from `Props` to the risk rules, where
   `strategy.risk.allow_entry_in` sets it.
 - **Not ported:** OpenTern's `quant/` (Strategy Lab), `paper.rs` and
@@ -489,6 +514,7 @@ positions are not permuted — their profit is not fixed yet.
 | `src/session.rs`, `src/outcome.rs`, `src/script.rs` (unit tests) | A driven session against `run`; the summary fields; property resolution, session starts, the original calls, command bounds, and `verify` refusing a forged fill, a missing fill, a tape out of range, a fill-stage step and an over-long id. |
 | `src/alerts.rs` (unit tests) | The order-fill alert rendering: TradingView's default template, per-order messages, a reversal's legs merged into one alert, disabled orders silent, exit-leg messages, close ids, and the `{{strategy.*}}` and `{{ticker}}` placeholders. |
 | `src/analytics.rs` (unit tests) | The permutation analytics against hand-worked values: the fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin of known trade sets, and the splitmix64 reproducibility. |
+| `src/rolling.rs` (unit tests) | The rolling windows against hand-worked values: the trade windows' net profit, win rate, Sharpe and Sortino, the bar windows' equity change and up-bar share, and a short run having no analytics. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -575,6 +601,8 @@ SDK property surfaces on declaring the names.
 [`alerts`]: src/alerts.rs
 [`analytics`]: src/analytics.rs
 [`MonteCarlo`]: src/analytics.rs
+[`rolling`]: src/rolling.rs
+[`Rolling`]: src/rolling.rs
 [`Lot`]: src/ledger.rs
 [`Trade`]: src/ledger.rs
 [`Report::new(&broker, &bars)`]: src/report.rs

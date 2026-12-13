@@ -35,6 +35,7 @@ mod path;
 pub mod props;
 pub mod report;
 pub mod risk;
+pub mod rolling;
 pub mod run;
 pub mod script;
 pub mod session;
@@ -60,6 +61,9 @@ pub use report::{
     Streaks, TimeBucket, TimePatterns, TradeRow,
 };
 pub use risk::{LossLimit, Risk, RiskHalt, RiskRule, RiskRules};
+pub use rolling::{
+    DEFAULT_ROLLING_BARS, DEFAULT_ROLLING_TRADES, Rolling, RollingPoint, RollingSeries, rolling,
+};
 pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
 pub use script::{
     Backtest, HostOutcome, HostRun, RunRequest, RunSettings, ScriptError, ScriptSession, Verified,

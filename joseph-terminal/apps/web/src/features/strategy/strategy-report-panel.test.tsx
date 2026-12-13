@@ -9,8 +9,8 @@
  * sample strategy's backtest: the three TradingView tabs, the Metrics
  * tab's sections and sub-tabs, the header run controls, the Trades tab's
  * column setup, the unit toggles, the CSV exports and the Strategy
- * Properties dialog. The Metrics tab's last section is the Monte Carlo
- * fan chart of the closed trades' permutation.
+ * Properties dialog. The Metrics tab's last sections are the Monte Carlo
+ * fan chart of the closed trades' permutation and the rolling windows.
  */
 
 import {DEMO_SAMPLE_STRATEGY_ID} from '@joseph/mock-provider';
@@ -68,6 +68,15 @@ describe('Strategy Report panel', () => {
     expect(screen.getByTestId('monte-carlo')).toBeInTheDocument();
     expect(screen.getByTestId('monte-carlo-tiles')).toBeInTheDocument();
     expect(screen.getByTestId('monte-carlo-svg')).toBeInTheDocument();
+    // The rolling windows section (the sample run rolls both windows):
+    // the chart with its metric selector.
+    expect(screen.getByTestId('rolling')).toBeInTheDocument();
+    expect(screen.getByTestId('rolling-svg')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Win rate'}));
+    expect(screen.getByRole('button', {name: 'Win rate'})).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
     await user.click(screen.getByRole('tab', {name: 'Benchmarking'}));
     expect(
       screen.getByRole('table', {name: 'Benchmarking'})

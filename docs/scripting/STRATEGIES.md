@@ -338,9 +338,11 @@ Every strategy result, whatever the language, carries:
   analysis for all, long and short trades, the risk and performance ratios,
   the List of trades and Properties, plus `monte_carlo`: the permutation
   analytics of the closed trades' order (the equity fan-chart bands, the
-  final-equity and max-drawdown distributions and the risk of ruin), a
-  Joseph extension beyond TradingView that is `null` without closed
-  trades. `fills` are the broker's fills (bar,
+  final-equity and max-drawdown distributions and the risk of ruin) and
+  `rolling`: the rolling windows of consecutive closed trades and of
+  consecutive bars over the equity curve, each window's net profit, win
+  rate, Sharpe and Sortino — Joseph extensions beyond TradingView that
+  are `null` without enough data. `fills` are the broker's fills (bar,
   time, price, signed quantity, order id, comment, exit leg, commission)
   and `pending` the orders still waiting. The
   [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report)
@@ -372,6 +374,7 @@ still carry the same value in `pine.strategy` too).
 | List of trades | Entry and exit rows with signal, date, price, contracts, profit, cumulative profit, run-up and drawdown; sortable, and a click shows the bar on the chart |
 | Properties | Trading and backtesting range, symbol, inputs and the properties the run used |
 | Monte Carlo | Joseph extension beyond TradingView: the fan chart of the closed trades' permutation — the equity's P5, median and P95 after each trade, the risk of ruin and the final-equity and max-drawdown distributions; a note instead without closed trades |
+| Rolling windows | Joseph extension beyond TradingView: the windows of consecutive closed trades and of consecutive bars over the equity curve, charted as Sharpe, Sortino, win rate or net profit; a note instead without enough data |
 
 The metrics show in the account currency, as percentages or both, and the
 List of trades and the metrics export as CSV (the trades with TradingView's
@@ -381,7 +384,10 @@ log scale; dragging zooms to a range and shows its P&L, drawdown and trades,
 and a click shows that bar on the price chart. The Monte Carlo section
 permutes the closed trades' order with a fixed seed and fans the equity's
 P5, median and P95 out per trade, with the risk of ruin and the
-final-equity and max-drawdown distributions. The formulas are in the
+final-equity and max-drawdown distributions. The Rolling windows section
+charts the windows of consecutive trades and of consecutive bars over
+the equity curve as the selected metric — Sharpe, Sortino, win rate or
+net profit. The formulas are in the
 [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report).
 
 **Strategy Properties.** *Strategy properties* edits what a run passes as

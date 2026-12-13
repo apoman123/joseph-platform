@@ -87,6 +87,7 @@
         "time_patterns",
         "signals",
         "monte_carlo",
+        "rolling",
         "properties"
       ],
       "properties": {
@@ -337,6 +338,17 @@
             }
           ],
           "description": "Monte Carlo analytics of the closed trades' order permutation; null when the run has no closed trades."
+        },
+        "rolling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestRolling"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rolling-window analytics: windows of consecutive closed trades and windows of consecutive bars over the equity curve; null when the run has too little data for both windows."
         },
         "properties": {
           "$ref": "#/$defs/BacktestProperties"
@@ -848,6 +860,119 @@
         "max": {
           "type": "number",
           "description": "Largest value across the draws."
+        }
+      }
+    },
+    "BacktestRolling": {
+      "title": "BacktestRolling",
+      "description": "Rolling-window analytics of a run, beyond TradingView: windows of consecutive closed trades and windows of consecutive bars over the equity curve, each rolled one trade or one bar at a time. Money is in the account currency.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trades",
+        "bars"
+      ],
+      "properties": {
+        "trades": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestRollingSeries"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The closed-trade windows; null when the run has fewer trades than the window."
+        },
+        "bars": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestRollingSeries"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The bar windows over the equity curve; null when the run has fewer bars than the window."
+        }
+      }
+    },
+    "BacktestRollingSeries": {
+      "title": "BacktestRollingSeries",
+      "description": "One rolling series: a window size and the windows it rolled over the run's data, oldest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "points"
+      ],
+      "properties": {
+        "window": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The window's size, in trades or in bars."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestRollingPoint"
+          },
+          "description": "One point per window position, oldest first."
+        }
+      }
+    },
+    "BacktestRollingPoint": {
+      "title": "BacktestRollingPoint",
+      "description": "One window of a rolling series: its net profit, win rate, Sharpe and Sortino over the window's returns, the trade profits relative to their entry values or the close-to-close equity changes, at a zero risk-free rate.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "time_ms",
+        "net_profit",
+        "win_rate",
+        "sharpe",
+        "sortino"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trade windows: the 1-based number of the window's last trade. Bar windows: the 0-based index of the window's last bar."
+        },
+        "time_ms": {
+          "type": "integer",
+          "description": "Trade windows: the last trade's exit time. Bar windows: the last bar's start time. UTC epoch milliseconds."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "Trade windows: the sum of the window's trade profits. Bar windows: the equity's change across the window, against the bar before it (the initial capital for the first window)."
+        },
+        "win_rate": {
+          "type": "number",
+          "description": "Share of the window's trades with a positive profit (trade windows) or of its bars up on the bar before (bar windows), in percent."
+        },
+        "sharpe": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The window's Sharpe ratio; null with fewer than two returns or none that vary."
+        },
+        "sortino": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The window's Sortino ratio; null as sharpe."
         }
       }
     },

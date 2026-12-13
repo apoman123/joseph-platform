@@ -6200,6 +6200,10 @@ export interface BacktestReport {
    * Monte Carlo analytics of the closed trades' order permutation; null when the run has no closed trades.
    */
   monte_carlo: BacktestMonteCarlo | null;
+  /**
+   * Rolling-window analytics: windows of consecutive closed trades and windows of consecutive bars over the equity curve; null when the run has too little data for both windows.
+   */
+  rolling: BacktestRolling | null;
   properties: BacktestProperties;
 }
 /**
@@ -6704,6 +6708,70 @@ export interface BacktestFanBands {
    * The 95th percentile equity after each trade.
    */
   p95: number[];
+}
+/**
+ * Rolling-window analytics of a run, beyond TradingView: windows of consecutive closed trades and windows of consecutive bars over the equity curve, each rolled one trade or one bar at a time. Money is in the account currency.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRolling".
+ */
+export interface BacktestRolling {
+  /**
+   * The closed-trade windows; null when the run has fewer trades than the window.
+   */
+  trades: BacktestRollingSeries | null;
+  /**
+   * The bar windows over the equity curve; null when the run has fewer bars than the window.
+   */
+  bars: BacktestRollingSeries | null;
+}
+/**
+ * One rolling series: a window size and the windows it rolled over the run's data, oldest first.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRollingSeries".
+ */
+export interface BacktestRollingSeries {
+  /**
+   * The window's size, in trades or in bars.
+   */
+  window: number;
+  /**
+   * One point per window position, oldest first.
+   */
+  points: BacktestRollingPoint[];
+}
+/**
+ * One window of a rolling series: its net profit, win rate, Sharpe and Sortino over the window's returns, the trade profits relative to their entry values or the close-to-close equity changes, at a zero risk-free rate.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRollingPoint".
+ */
+export interface BacktestRollingPoint {
+  /**
+   * Trade windows: the 1-based number of the window's last trade. Bar windows: the 0-based index of the window's last bar.
+   */
+  index: number;
+  /**
+   * Trade windows: the last trade's exit time. Bar windows: the last bar's start time. UTC epoch milliseconds.
+   */
+  time_ms: number;
+  /**
+   * Trade windows: the sum of the window's trade profits. Bar windows: the equity's change across the window, against the bar before it (the initial capital for the first window).
+   */
+  net_profit: number;
+  /**
+   * Share of the window's trades with a positive profit (trade windows) or of its bars up on the bar before (bar windows), in percent.
+   */
+  win_rate: number;
+  /**
+   * The window's Sharpe ratio; null with fewer than two returns or none that vary.
+   */
+  sharpe: number | null;
+  /**
+   * The window's Sortino ratio; null as sharpe.
+   */
+  sortino: number | null;
 }
 /**
  * The Strategy Report's Properties tab.

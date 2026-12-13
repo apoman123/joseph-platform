@@ -24,6 +24,7 @@ use crate::bar::Bar;
 use crate::broker::Broker;
 use crate::ledger::{Trade, percent_of};
 use crate::props::Props;
+use crate::rolling::{DEFAULT_ROLLING_BARS, DEFAULT_ROLLING_TRADES, Rolling, rolling};
 use crate::time::{day_of_week, hour_of_day, month_index, month_of_year};
 use serde::{Deserialize, Serialize};
 
@@ -817,6 +818,10 @@ pub struct Report {
     /// distributions and the risk of ruin. None when the run has no
     /// closed trades to permute.
     pub monte_carlo: Option<MonteCarlo>,
+    /// The rolling-window analytics: the windows of consecutive closed
+    /// trades and the windows of consecutive bars over the equity curve,
+    /// each `None` when the run has too little data for its window.
+    pub rolling: Option<Rolling>,
     /// The Properties tab.
     pub properties: Properties,
 }
@@ -957,6 +962,17 @@ impl Report {
             capital,
             DEFAULT_DRAWS,
             DEFAULT_SEED,
+        );
+        report.rolling = rolling(
+            &broker.trades,
+            &broker.equity[..n],
+            &bars[..n]
+                .iter()
+                .map(|bar| bar.time_ms)
+                .collect::<Vec<i64>>(),
+            capital,
+            DEFAULT_ROLLING_TRADES,
+            DEFAULT_ROLLING_BARS,
         );
         let ((dd_intrabar, dd_intrabar_pct), (ru_intrabar, ru_intrabar_pct)) =
             trade_excursions(broker);

@@ -42157,6 +42157,7 @@
               },
               "return_of_max_drawdown": null,
               "return_on_account_size": null,
+              "rolling": null,
               "sharpe": null,
               "short": {
                 "avg_bars": null,
@@ -43441,6 +43442,7 @@
             },
             "return_of_max_drawdown": null,
             "return_on_account_size": null,
+            "rolling": null,
             "sharpe": null,
             "short": {
               "avg_bars": null,
@@ -46465,6 +46467,7 @@
               },
               "return_of_max_drawdown": null,
               "return_on_account_size": null,
+              "rolling": null,
               "sharpe": null,
               "short": {
                 "avg_bars": null,
@@ -47749,6 +47752,7 @@
             },
             "return_of_max_drawdown": null,
             "return_on_account_size": null,
+            "rolling": null,
             "sharpe": null,
             "short": {
               "avg_bars": null,

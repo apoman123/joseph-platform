@@ -103,6 +103,57 @@ describe('runDemoStrategy', () => {
     expect(mc?.bands.p50[2]).toBe(1014);
     expect(mc?.max_drawdown.max).toBe(0);
     expect(mc?.risk_of_ruin).toBe(0);
+    // Five bars and two trades: too little data for either window.
+    expect(report.rolling).toBeNull();
+    expect(isStrategyReport(out)).toBe(true);
+  });
+
+  it('rolls trade and bar windows', () => {
+    // 110 bars rising one point a day; a long on each even bar and a
+    // close on the next odd bar fills 50 round trips of +1 each.
+    const rising = Array.from({length: 110}, (_, i) =>
+      bar(i, 100 + i, 100 + i)
+    );
+    const props = demoProps({initial_capital: 1000}, 0.01);
+    const out = runDemoStrategy(
+      rising,
+      props,
+      i => {
+        if (i >= 100) return [];
+        return i % 2 === 0
+          ? [{action: 'long', id: `E${i}`}]
+          : [{action: 'close', id: `X${i}`}];
+      },
+      CONTEXT
+    );
+    expect(out.report.all.total_trades).toBe(50);
+    const rolling = out.report.rolling;
+    expect(rolling).not.toBeNull();
+    // Trade windows: 30 of the 50 trades rolled 21 positions, each
+    // window all winners.
+    expect(rolling?.trades?.window).toBe(30);
+    expect(rolling?.trades?.points).toHaveLength(21);
+    expect(rolling?.trades?.points[0]).toMatchObject({
+      index: 30,
+      net_profit: 30,
+      win_rate: 100,
+    });
+    expect(rolling?.trades?.points.at(-1)).toMatchObject({
+      index: 50,
+      net_profit: 30,
+      win_rate: 100,
+    });
+    // All winners: the Sharpe is defined, the Sortino has no downside.
+    expect(rolling?.trades?.points[0]?.sharpe).not.toBeNull();
+    expect(rolling?.trades?.points[0]?.sortino).toBeNull();
+    // Bar windows: 100 of the 110 bars rolled 11 positions; the first
+    // ends at bar 99, where 49 trades have closed (+49).
+    expect(rolling?.bars?.window).toBe(100);
+    expect(rolling?.bars?.points).toHaveLength(11);
+    expect(rolling?.bars?.points[0]).toMatchObject({
+      index: 99,
+      net_profit: 49,
+    });
     expect(isStrategyReport(out)).toBe(true);
   });
 

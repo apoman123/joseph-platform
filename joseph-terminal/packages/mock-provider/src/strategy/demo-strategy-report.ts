@@ -25,6 +25,9 @@ import type {
   BacktestPeriod,
   BacktestProps,
   BacktestReport,
+  BacktestRolling,
+  BacktestRollingPoint,
+  BacktestRollingSeries,
   BacktestSideStats,
   BacktestSignalStats,
   BacktestStreaks,
@@ -782,6 +785,117 @@ function monteCarlo(
   };
 }
 
+/** The trade-window size the engine's reports roll by default. */
+const DEFAULT_ROLLING_TRADES = 30;
+
+/** The bar-window size the engine's reports roll by default. */
+const DEFAULT_ROLLING_BARS = 100;
+
+/**
+ * Returns the rolling series of `window` consecutive closed trades, as
+ * the engine's `rolling`: the windows slide one trade at a time, and
+ * each reports its net profit, win rate, Sharpe and Sortino over the
+ * trades' profits relative to their entry values.
+ * @param trades Closed trades.
+ * @param window Window size in trades.
+ * @return Series, or null when the run has fewer trades than the window.
+ */
+function tradeSeries(
+  trades: readonly Trade[],
+  window: number
+): BacktestRollingSeries | null {
+  const n = trades.length;
+  if (window === 0 || n < window) return null;
+  const points: BacktestRollingPoint[] = [];
+  for (let start = 0; start <= n - window; start += 1) {
+    const slice = trades.slice(start, start + window);
+    const last = slice.at(-1);
+    if (!last) continue;
+    const net = slice.reduce((sum, t) => sum + t.pnl, 0);
+    const wins = slice.filter(t => t.pnl > 0).length;
+    const returns = slice.map(t => {
+      const value = t.qty * t.entryPrice;
+      return value > 0 ? t.pnl / value : 0;
+    });
+    const {sharpe, sortino} = sharpeSortino(returns, 0);
+    points.push({
+      index: start + window,
+      time_ms: last.exitTime,
+      net_profit: net,
+      win_rate: (wins * 100) / window,
+      sharpe,
+      sortino,
+    });
+  }
+  return {window, points};
+}
+
+/**
+ * Returns the rolling series of `window` consecutive bars over the
+ * equity curve, as the engine's `rolling`: the windows slide one bar at
+ * a time, and each reports the equity's change across the window, its
+ * share of up bars and their Sharpe and Sortino over the close-to-close
+ * returns.
+ * @param equity Close equity per bar.
+ * @param times Bar starts.
+ * @param capital Initial capital, the first bar's base.
+ * @param window Window size in bars.
+ * @return Series, or null when the run has fewer bars than the window.
+ */
+function barSeries(
+  equity: readonly number[],
+  times: readonly number[],
+  capital: number,
+  window: number
+): BacktestRollingSeries | null {
+  const n = equity.length;
+  if (window === 0 || n < window || times.length < n) return null;
+  const returns = equity.map((value, i) => {
+    const base = i > 0 ? (equity[i - 1] ?? 0) : capital;
+    return base > 0 ? value / base - 1 : 0;
+  });
+  const points: BacktestRollingPoint[] = [];
+  for (let start = 0; start <= n - window; start += 1) {
+    const end = start + window - 1;
+    const base = start > 0 ? (equity[start - 1] ?? 0) : capital;
+    const windowReturns = returns.slice(start, end + 1);
+    const wins = windowReturns.filter(r => r > 0).length;
+    const {sharpe, sortino} = sharpeSortino(windowReturns, 0);
+    points.push({
+      index: end,
+      time_ms: times[end] ?? 0,
+      net_profit: (equity[end] ?? 0) - base,
+      win_rate: (wins * 100) / window,
+      sharpe,
+      sortino,
+    });
+  }
+  return {window, points};
+}
+
+/**
+ * Computes the report's rolling-window analytics, as the engine's
+ * `rolling`: the windows of consecutive closed trades and the windows
+ * of consecutive bars over the equity curve. Null when the run has too
+ * little data for both windows.
+ * @param trades Closed trades.
+ * @param equity Close equity per bar.
+ * @param times Bar starts.
+ * @param capital Initial capital.
+ * @return Analytics, or null without data for either window.
+ */
+function rolling(
+  trades: readonly Trade[],
+  equity: readonly number[],
+  times: readonly number[],
+  capital: number
+): BacktestRolling | null {
+  const tradeWindows = tradeSeries(trades, DEFAULT_ROLLING_TRADES);
+  const barWindows = barSeries(equity, times, capital, DEFAULT_ROLLING_BARS);
+  if (!tradeWindows && !barWindows) return null;
+  return {trades: tradeWindows, bars: barWindows};
+}
+
 /**
  * Returns the alternating run-up and drawdown segments of the close
  * equity curve, as the engine's `periods`: each segment runs from one
@@ -1175,6 +1289,7 @@ function buildReport(
     time_patterns: timePatterns(trades),
     signals: signals(trades),
     monte_carlo: monteCarlo(trades, capital),
+    rolling: rolling(trades, equity, times, capital),
     properties: {
       symbol: context.symbol,
       timeframe: context.timeframe,
