@@ -103,7 +103,12 @@ serve both languages.
 
 `Input::new(default)` takes a boolean, integer, real or text default and the
 same options as Python: `.title()`, `.minimum()`, `.maximum()`, `.options()`,
-`.step()`, `.group()` and `.tooltip()`. Before the first bar the SDK merges
+`.step()`, `.group()` and `.tooltip()`, plus the typed kind and dialog
+parameters: `.kind(InputKind::Int)` (one per Pine `input.*` function),
+`.inline()`, `.confirm()`, `.display([DisplaySurface::StatusLine])` and
+`.active(|values| ...)`; see
+[Typed inputs](STRATEGIES.md#typed-inputs-and-dialog-parameters). The
+default must fit the kind. Before the first bar the SDK merges
 the job's params over the defaults and checks the type, bounds and options of
 every declared input. A bad value fails the job with an `invalid_input`
 error that names the input. Read values with `ctx.inputs().f64(name)`,

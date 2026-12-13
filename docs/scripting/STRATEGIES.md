@@ -15,10 +15,12 @@ any language and in either Market service.
 ## Contents
 
 - [Minimal strategy](#minimal-strategy)
+- [Typed inputs and dialog parameters](#typed-inputs-and-dialog-parameters)
 - [How orders fill](#how-orders-fill)
 - [Order API](#order-api)
 - [Properties](#properties)
 - [Position and account state](#position-and-account-state)
+- [Trade statistics](#trade-statistics)
 - [The original order calls](#the-original-order-calls)
 - [Backtesting and the Strategy Report](#backtesting-and-the-strategy-report)
 - [How the host checks a run](#how-the-host-checks-a-run)
@@ -72,6 +74,45 @@ class MovingAverageCross(joseph_script.Strategy):
 `profit` and `loss` are in ticks (the instrument's tick size). With
 `process_orders_on_close` off (the default), the entry fills at the next
 bar's open and the bracket waits for price to reach either level.
+
+## Typed inputs and dialog parameters
+
+An `Input` can declare the same typed control as a Pine `input.*`
+function with `kind`, plus the settings-dialog parameters:
+
+```python
+INPUTS = {
+    "length": joseph_script.Input(
+        20, kind="int", title="Length", minimum=1, maximum=500, step=1,
+        group="Params", display=("status_line", "data_window"),
+    ),
+    "mode": joseph_script.Input("Fast", kind="enum", options=("Fast", "Slow")),
+    "resolution": joseph_script.Input("60", kind="timeframe", inline="params"),
+    "active_length": joseph_script.Input(
+        10, kind="int", title="Active length",
+        active=lambda values: values["use_filter"],
+    ),
+}
+```
+
+- `kind` is one of `int`, `float`, `bool`, `string`, `color`, `source`,
+  `symbol`, `timeframe`, `session`, `time`, `price`, `text_area` or
+  `enum` (the Pine `input.*` functions, one per kind); the default must
+  fit the kind, and a run's value is checked against it. Without a kind
+  the dialog infers the control from the default.
+- `inline` shares one dialog row between inputs; `confirm` asks for the
+  value when the study is added; `display` names the dialog surfaces the
+  value shows on (`status_line`, `data_window`); `group` and `tooltip`
+  lay the field out and describe it.
+- `active` is a Pine-style `active=` rule: a callable of the run's input
+  values returning whether the input is active. The declaration records
+  only an `active_rule` marker; in no engine is the rule evaluated at run
+  time yet.
+
+The Rust SDK's `Input` declares the same surface with `.kind(...)`,
+`.inline(...)`, `.confirm(...)`, `.display(...)` and `.active(...)`;
+the language-matrix test (`crates/script-runner/tests/guests.rs`)
+checks that all three languages declare the same inputs.
 
 ## How orders fill
 

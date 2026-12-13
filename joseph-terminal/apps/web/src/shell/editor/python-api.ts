@@ -123,6 +123,11 @@ const ATTRIBUTE_ROWS: ReadonlyArray<readonly [string, string, string]> = [
     'dict[str, Any]',
     'Strategy properties, by Pine strategy() name.',
   ],
+  [
+    'ALERT_MESSAGE',
+    'str | None',
+    "Default order-fill alert template; TradingView's default when None.",
+  ],
 ];
 
 /** Class attributes a script class may declare. */

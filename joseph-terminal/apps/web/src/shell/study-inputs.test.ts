@@ -162,6 +162,76 @@ describe('Pine input mapping', () => {
     expect(inputControl({...base, default: 'text'})).toBe('text');
   });
 
+  it('renders the typed declarations of a Python script', () => {
+    // The exact shape `joseph_script.Input.to_json` writes for a typed
+    // input: the new keys arrive only when set, and the dialog keeps the
+    // control, row and confirmation while ignoring `display` and
+    // `active_rule`, which concern the chart and the declaring script.
+    const declared = declaredInputs({
+      length: {
+        default: 20,
+        title: 'Length',
+        minimum: 1.0,
+        maximum: 500.0,
+        options: null,
+        step: 1.0,
+        group: 'Params',
+        tooltip: '',
+        type: 'int',
+        display: ['status_line', 'data_window'],
+      },
+      use_filter: {
+        default: true,
+        title: 'Use filter',
+        minimum: null,
+        maximum: null,
+        options: null,
+        step: null,
+        group: '',
+        tooltip: '',
+        confirm: true,
+        inline: 'filters',
+      },
+      mode: {
+        default: 'Fast',
+        title: 'Mode',
+        minimum: null,
+        maximum: null,
+        options: ['Fast', 'Slow'],
+        step: null,
+        group: '',
+        tooltip: '',
+        type: 'enum',
+      },
+      active_length: {
+        default: 10,
+        title: 'Active length',
+        minimum: null,
+        maximum: null,
+        options: null,
+        step: 1.0,
+        group: '',
+        tooltip: '',
+        type: 'int',
+        active_rule: true,
+      },
+    });
+    const typed = Object.values(declared ?? {});
+    expect(typed.map(field => inputControl(field))).toEqual([
+      'number',
+      'bool',
+      'choice',
+      'number',
+    ]);
+    expect(declared?.length?.type).toBe('int');
+    expect(declared?.use_filter?.confirm).toBe(true);
+    expect(declared?.mode?.options).toEqual(['Fast', 'Slow']);
+    expect(checkValue(declared?.active_length as FieldSpec, '2.5')).toEqual({
+      ok: false,
+      error: 'Enter a whole number',
+    });
+  });
+
   it('splits and joins colours with opacity', () => {
     expect(splitColor('#2196F380')).toEqual({rgb: '#2196f3', opacity: 50});
     expect(splitColor('#2196f3')).toEqual({rgb: '#2196f3', opacity: 100});

@@ -7,7 +7,8 @@
 /**
  * @fileoverview How the settings dialog maps declared inputs to controls,
  * lays them out and checks the values typed into them. Catalog inputs
- * carry a default and bounds; a Pine script's inputs also carry their
+ * carry a default and bounds; a script's inputs (Pine's `input.*` and a
+ * Python input's typed kind) also carry their
  * `type` (`int`, `float`, `bool`, `string`, `color`, `source`, `symbol`,
  * `timeframe`, `session`, `time`, `price`, `text_area`, `enum`), an
  * `inline` row, a tooltip and `confirm`:
@@ -28,7 +29,7 @@ import type {CatalogInput, InputSpec} from '@joseph/contracts';
 
 /** A declared input as the dialog reads it. */
 export interface FieldSpec extends CatalogInput {
-  /** Pine input type, or undefined for catalog and Python inputs. */
+  /** Typed input control, or undefined when inferred from `default`. */
   type?: InputSpec['type'];
   /** Row id shared by inputs on one row, or null. */
   inline?: string | null;

@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+// Pine twin of guest-indicator-inputs and indicator_inputs.py: one input
+// of every typed kind with the same defaults, UI parameters and plots, so
+// the declaration-parity test can compare all three languages.
+indicator("Inputs indicator (Pine)", overlay = false)
+enum Mode
+    fast = "Fast"
+    slow = "Slow"
+length = input.int(20, "Length", minval = 1, maxval = 500, step = 1, group = "Params")
+factor = input.float(1.5, "Factor", step = 0.5, inline = "params")
+useFilter = input.bool(true, "Use filter", confirm = true, inline = "filters")
+label = input.string("parity", "Label", group = "Style")
+tint = input.color(color.red, "Color", group = "Style", display = display.status_line)
+sourceName = input.source(close, "Source")
+pair = input.symbol("BINANCE:BTCUSDT", "Symbol")
+resolution = input.timeframe("60", "Resolution")
+sessionRange = input.session("0930-1600", "Session")
+moment = input.time(1767225600000, "Time")
+priceLevel = input.price(100.5, "Price")
+notes = input.text_area("hello", "Notes")
+mode = input.enum(Mode.fast, "Mode")
+activeLen = input.int(10, "Active length", step = 1, active = useFilter)
+// The source input's value is the selected price series, not its name,
+// so the Pine twin plots the price where Python and Rust plot the
+// source's index; the declaration is what the parity test compares.
+plot(length + activeLen, "Sum")
+plot(close * factor, "Scaled")
+plot(useFilter ? 1 : 0, "Filtered")
+plot(str.length(label), "LabelLen")
+plot(sourceName, "Source")
+plot(str.length(pair), "PairLen")
+plot(str.length(resolution), "ResLen")
+plot(str.length(sessionRange), "SessionLen")
+plot(moment / 1000, "MomentSec")
+plot(priceLevel, "Price")
+plot(str.length(notes), "NotesLen")
+plot(mode == Mode.fast ? 1 : 0, "Mode")

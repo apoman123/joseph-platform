@@ -764,28 +764,79 @@ TEMPLATE = (
 """TradingView's placeholder set minus the exchange name."""
 
 
+def _alert_body(ctx: Any) -> None:
+    """Enters, reverses, flattens, then enters silently.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        ctx.strategy.entry("L", "long", 2, alert_message="go long")
+    if ctx.bar_index == 1:
+        ctx.strategy.entry(
+            "S", "short", 1, alert_message="go short", comment="rev"
+        )
+    if ctx.bar_index == 2:
+        ctx.strategy.close_all(alert_message="flat")
+    if ctx.bar_index == 3:
+        ctx.strategy.entry("Q", "long", 1, disable_alert=True)
+
+
+def _quiet_body(ctx: Any) -> None:
+    """Enters silently and skips an entry, then flattens.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        ctx.strategy.entry(
+            "Q", "long", 1, disable_alert=True, alert_message="quiet"
+        )
+        ctx.strategy.entry("W", "long", 1, when=False)
+    if ctx.bar_index == 1:
+        ctx.strategy.close_all()
+
+
+def _bracket_body(ctx: Any) -> None:
+    """Enters with a profit/loss bracket on the first bar.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        ctx.strategy.entry("L", "long")
+        ctx.strategy.exit(
+            "X",
+            "L",
+            profit=500,
+            loss=500,
+            alert_profit="took profit",
+            alert_loss="stopped",
+        )
+
+
+def _legged_body(ctx: Any) -> None:
+    """Enters with a message and a bracket whose legs carry one.
+
+    Args:
+        ctx: Script context.
+    """
+    if ctx.bar_index == 0:
+        ctx.strategy.entry("L", "long", alert_message="in")
+        ctx.strategy.exit(
+            "X",
+            "L",
+            profit=500,
+            alert_profit="took profit",
+            alert_loss="stopped",
+        )
+
+
 def test_order_alerts_render_the_message_template() -> None:
     """Every fill raises one templated alert; a reversal is one order."""
     bars = _bars(*([FLAT] * 6))
 
-    def body(ctx: Any) -> None:
-        """Enters, reverses, flattens, then enters silently.
-
-        Args:
-            ctx: Script context.
-        """
-        if ctx.bar_index == 0:
-            ctx.strategy.entry("L", "long", 2, alert_message="go long")
-        if ctx.bar_index == 1:
-            ctx.strategy.entry(
-                "S", "short", 1, alert_message="go short", comment="rev"
-            )
-        if ctx.bar_index == 2:
-            ctx.strategy.close_all(alert_message="flat")
-        if ctx.bar_index == 3:
-            ctx.strategy.entry("Q", "long", 1, disable_alert=True)
-
-    outcome = _run(body, bars, alert_message=TEMPLATE)
+    outcome = _run(_alert_body, bars, alert_message=TEMPLATE)
     # The fills are unchanged by the alerts: long 2, the reversal's two
     # legs, the close, then the silent entry.
     assert _fills(outcome) == [
@@ -811,21 +862,7 @@ def test_disable_alert_and_when_leave_the_fills_alone() -> None:
     """A disabled fill stays silent; ``when=False`` places no order."""
     bars = _bars(*([FLAT] * 4))
 
-    def body(ctx: Any) -> None:
-        """Enters silently and skips an entry, then flattens.
-
-        Args:
-            ctx: Script context.
-        """
-        if ctx.bar_index == 0:
-            ctx.strategy.entry(
-                "Q", "long", 1, disable_alert=True, alert_message="quiet"
-            )
-            ctx.strategy.entry("W", "long", 1, when=False)
-        if ctx.bar_index == 1:
-            ctx.strategy.close_all()
-
-    outcome = _run(body, bars)
+    outcome = _run(_quiet_body, bars)
     # The skipped entry never fills; the disabled one does, silently.
     assert _fills(outcome) == [(1, 100.0, 1.0), (2, 100.0, -1.0)]
     # Without an ALERT_MESSAGE the default template renders.
@@ -842,24 +879,7 @@ def test_exit_legs_raise_their_own_alerts() -> None:
     """
     bars = _bars(FLAT, (100, 101, 99, 100), (100, 106, 99, 105), FLAT)
 
-    def body(ctx: Any) -> None:
-        """Enters with a profit/loss bracket on the first bar.
-
-        Args:
-            ctx: Script context.
-        """
-        if ctx.bar_index == 0:
-            ctx.strategy.entry("L", "long")
-            ctx.strategy.exit(
-                "X",
-                "L",
-                profit=500,
-                loss=500,
-                alert_profit="took profit",
-                alert_loss="stopped",
-            )
-
-    plain = _run(body, bars)
+    plain = _run(_bracket_body, bars)
     assert _fills(plain)[-1] == (2, 105.0, -1.0)
     assert plain["strategy"]["fills"][-1]["leg"] == "target"
     # Without an ALERT_MESSAGE the default template renders both fills.
@@ -868,21 +888,7 @@ def test_exit_legs_raise_their_own_alerts() -> None:
         "Order sell @ 1 filled on AAA. New strategy position is 0",
     ]
 
-    def legged(ctx: Any) -> None:
-        """Enters with a message and a bracket whose legs carry one.
-
-        Args:
-            ctx: Script context.
-        """
-        if ctx.bar_index == 0:
-            ctx.strategy.entry("L", "long", alert_message="in")
-            ctx.strategy.exit(
-                "X",
-                "L",
-                profit=500,
-                alert_profit="took profit",
-                alert_loss="stopped",
-            )
-
-    own = _run(legged, bars, alert_message="{{strategy.order.alert_message}}")
+    own = _run(
+        _legged_body, bars, alert_message="{{strategy.order.alert_message}}"
+    )
     assert _alert_messages(own) == ["in", "took profit"]

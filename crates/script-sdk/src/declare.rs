@@ -249,8 +249,90 @@ impl From<String> for InputValue {
     }
 }
 
+/// The typed control an input needs, like Pine's `input.*` functions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputKind {
+    /// A whole number.
+    Int,
+    /// A real number.
+    Float,
+    /// A checkbox.
+    Bool,
+    /// Free text.
+    String,
+    /// A `#rrggbb` color.
+    Color,
+    /// A bar price source.
+    Source,
+    /// A symbol picker.
+    Symbol,
+    /// A resolution picker.
+    Timeframe,
+    /// A trading session.
+    Session,
+    /// An epoch-milliseconds time.
+    Time,
+    /// A price level.
+    Price,
+    /// A multi-line text box.
+    TextArea,
+    /// A choice among members.
+    Enum,
+}
+
+/// A settings-dialog surface where an input's value shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DisplaySurface {
+    /// The chart's status line.
+    StatusLine,
+    /// The data window.
+    DataWindow,
+}
+
+/// Returns the human name of `kind` for error messages.
+fn kind_label(kind: InputKind) -> &'static str {
+    match kind {
+        InputKind::Int => "an integer",
+        InputKind::Float | InputKind::Price | InputKind::Time => "a number",
+        InputKind::Bool => "a boolean",
+        InputKind::String
+        | InputKind::Color
+        | InputKind::Source
+        | InputKind::Symbol
+        | InputKind::Timeframe
+        | InputKind::Session
+        | InputKind::TextArea
+        | InputKind::Enum => "text",
+    }
+}
+
+/// Returns whether `value` fits the typed control `kind`.
+fn matches_kind(kind: InputKind, value: &InputValue) -> bool {
+    match (kind, value) {
+        (InputKind::Bool, InputValue::Bool(_)) => true,
+        (InputKind::Int, InputValue::Int(_)) => true,
+        (InputKind::Int, InputValue::Float(number)) => number.fract() == 0.0,
+        (InputKind::Float | InputKind::Price | InputKind::Time, InputValue::Int(_)) => true,
+        (InputKind::Float | InputKind::Price | InputKind::Time, InputValue::Float(_)) => true,
+        (
+            InputKind::String
+            | InputKind::Color
+            | InputKind::Source
+            | InputKind::Symbol
+            | InputKind::Timeframe
+            | InputKind::Session
+            | InputKind::TextArea
+            | InputKind::Enum,
+            InputValue::Text(_),
+        ) => true,
+        _ => false,
+    }
+}
+
 /// A declared, user-configurable input, like Python's `joseph_script.Input`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Input {
     /// Value used when a run does not set the input.
     pub default: InputValue,
@@ -268,6 +350,19 @@ pub struct Input {
     pub group: String,
     /// Help text shown next to the input.
     pub tooltip: String,
+    /// Typed control; the dialog infers it from the default when None.
+    pub kind: Option<InputKind>,
+    /// Inputs sharing this id share a dialog row.
+    pub inline: String,
+    /// Whether the value is asked for when the study is added.
+    pub confirm: bool,
+    /// Dialog surfaces where the value shows.
+    pub display: Vec<DisplaySurface>,
+    /// Pine-style `active=` rule over the run's input values.
+    pub active: Option<fn(&Inputs) -> bool>,
+    /// Whether an `active=` rule gates the input; the marker outlives
+    /// the rule, which never crosses the wire.
+    pub active_rule: bool,
 }
 
 impl Input {
@@ -282,6 +377,12 @@ impl Input {
             step: None,
             group: String::new(),
             tooltip: String::new(),
+            kind: None,
+            inline: String::new(),
+            confirm: false,
+            display: Vec::new(),
+            active: None,
+            active_rule: false,
         }
     }
 
@@ -331,12 +432,52 @@ impl Input {
         self
     }
 
+    /// Returns this input with the typed control `kind`.
+    pub fn kind(mut self, kind: InputKind) -> Self {
+        self.kind = Some(kind);
+        self
+    }
+
+    /// Returns this input sharing the settings-dialog row `inline`.
+    pub fn inline(mut self, inline: impl Into<String>) -> Self {
+        self.inline = inline.into();
+        self
+    }
+
+    /// Returns this input asking for its value when `confirm` is true.
+    pub fn confirm(mut self, confirm: bool) -> Self {
+        self.confirm = confirm;
+        self
+    }
+
+    /// Returns this input showing its value on `surfaces` of the dialog.
+    pub fn display<I: IntoIterator<Item = DisplaySurface>>(mut self, surfaces: I) -> Self {
+        self.display = surfaces.into_iter().collect();
+        self
+    }
+
+    /// Returns this input gated by the Pine-style `active=` rule `rule`.
+    pub fn active(mut self, rule: fn(&Inputs) -> bool) -> Self {
+        self.active = Some(rule);
+        self.active_rule = true;
+        self
+    }
+
     /// Checks `value` for the input `name` against this declaration.
     fn check(&self, name: &str, value: &InputValue) -> Result<(), ScriptError> {
         let invalid = |reason: String| ScriptError::InvalidInput {
             name: name.to_owned(),
             reason,
         };
+        if let Some(kind) = self.kind
+            && !matches_kind(kind, value)
+        {
+            return Err(invalid(format!(
+                "expected {}, got {}",
+                kind_label(kind),
+                kind_name(value)
+            )));
+        }
         let same_type = matches!(
             (&self.default, value),
             (InputValue::Bool(_), InputValue::Bool(_))
@@ -375,6 +516,27 @@ impl Input {
     }
 }
 
+impl PartialEq for Input {
+    /// Compares every field except the `active` rule: function pointers
+    /// are not meaningfully comparable, and the rule stays in the
+    /// declaring language.
+    fn eq(&self, other: &Self) -> bool {
+        self.default == other.default
+            && self.title == other.title
+            && self.minimum == other.minimum
+            && self.maximum == other.maximum
+            && self.options == other.options
+            && self.step == other.step
+            && self.group == other.group
+            && self.tooltip == other.tooltip
+            && self.kind == other.kind
+            && self.inline == other.inline
+            && self.confirm == other.confirm
+            && self.display == other.display
+            && self.active_rule == other.active_rule
+    }
+}
+
 impl Serialize for Input {
     /// Writes the Python `Input.to_json` object, in its key order, to
     /// `serializer`.
@@ -383,7 +545,13 @@ impl Serialize for Input {
             .options
             .as_ref()
             .map(|options| options.iter().map(InputValue::to_json).collect::<Vec<_>>());
-        let mut map = serializer.serialize_map(Some(8))?;
+        let size = 8
+            + usize::from(self.kind.is_some())
+            + usize::from(!self.inline.is_empty())
+            + usize::from(self.confirm)
+            + usize::from(!self.display.is_empty())
+            + usize::from(self.active.is_some() || self.active_rule);
+        let mut map = serializer.serialize_map(Some(size))?;
         map.serialize_entry("default", &self.default.to_json())?;
         map.serialize_entry("title", &self.title)?;
         map.serialize_entry("minimum", &self.minimum)?;
@@ -392,6 +560,23 @@ impl Serialize for Input {
         map.serialize_entry("step", &self.step)?;
         map.serialize_entry("group", &self.group)?;
         map.serialize_entry("tooltip", &self.tooltip)?;
+        if let Some(kind) = self.kind {
+            map.serialize_entry("type", &kind)?;
+        }
+        if !self.inline.is_empty() {
+            map.serialize_entry("inline", &self.inline)?;
+        }
+        if self.confirm {
+            map.serialize_entry("confirm", &true)?;
+        }
+        if !self.display.is_empty() {
+            map.serialize_entry("display", &self.display)?;
+        }
+        if self.active.is_some() || self.active_rule {
+            // The rule itself stays in the declaring language; only its
+            // marker crosses the wire, as in Pine.
+            map.serialize_entry("active_rule", &true)?;
+        }
         map.end()
     }
 }
@@ -767,6 +952,21 @@ struct InputWire {
     /// Help text.
     #[serde(default)]
     tooltip: String,
+    /// Typed control; inferred from the default when absent.
+    #[serde(default, rename = "type")]
+    kind: Option<InputKind>,
+    /// Inputs sharing this id share a dialog row.
+    #[serde(default)]
+    inline: String,
+    /// Whether the value is asked for when the study is added.
+    #[serde(default)]
+    confirm: bool,
+    /// Dialog surfaces where the value shows.
+    #[serde(default)]
+    display: Vec<DisplaySurface>,
+    /// Whether an `active=` rule may disable the input.
+    #[serde(default)]
+    active_rule: bool,
 }
 
 /// A declaration as it appears on the wire.
@@ -893,6 +1093,15 @@ impl<'de> Deserialize<'de> for Declaration {
                     step: input.step,
                     group: input.group,
                     tooltip: input.tooltip,
+                    kind: input.kind,
+                    inline: input.inline,
+                    confirm: input.confirm,
+                    display: input.display,
+                    // The `active=` rule stays in the declaring language,
+                    // like the alert-message template; only its marker
+                    // crosses the wire.
+                    active: None,
+                    active_rule: input.active_rule,
                 },
             ));
         }
@@ -1220,5 +1429,94 @@ mod tests {
                 .validate()
                 .is_err()
         );
+    }
+
+    /// Returns an input exercising every typed UI field.
+    fn styled() -> Input {
+        Input::new(20)
+            .kind(InputKind::Int)
+            .title("Length")
+            .inline("params")
+            .confirm(true)
+            .display([DisplaySurface::StatusLine])
+            .active(|values| values.bool("deep").unwrap_or(false))
+    }
+
+    /// Checks that the typed and UI fields serialize after the fixed ones,
+    /// in Python's `Input.to_json` key order, and that the `active` rule
+    /// itself never crosses the wire.
+    #[test]
+    fn typed_inputs_serialize_in_python_shape() {
+        let json = serde_json::to_string(&styled()).expect("serializes");
+        assert_eq!(
+            json,
+            r#"{"default":20,"title":"Length","minimum":null,"maximum":null,"options":null,"step":null,"group":"","tooltip":"","type":"int","inline":"params","confirm":true,"display":["status_line"],"active_rule":true}"#
+        );
+        let wire: InputWire = serde_json::from_str(&json).expect("parses");
+        assert_eq!(wire.kind, Some(InputKind::Int));
+        assert_eq!(wire.inline, "params");
+        assert!(wire.confirm);
+        assert_eq!(wire.display, vec![DisplaySurface::StatusLine]);
+        // The rule itself stays in the declaring language: a declaration
+        // read back from the wire carries the marker but no rule.
+        let declaration = Declaration::new("round").input(
+            "length",
+            Input::new(20)
+                .kind(InputKind::Int)
+                .active(|values| values.bool("deep").unwrap_or(false)),
+        );
+        let text = serde_json::to_string(&declaration).expect("serializes");
+        assert!(text.contains(r#""active_rule":true"#));
+        let back: Declaration = serde_json::from_str(&text).expect("parses");
+        assert!(back.inputs[0].1.active.is_none());
+        assert!(back.inputs[0].1.active_rule);
+        // An input without the new fields keeps its old eight-key shape.
+        let plain = Input::new(1);
+        assert_eq!(
+            serde_json::to_string(&plain).expect("serializes"),
+            r#"{"default":1,"title":"","minimum":null,"maximum":null,"options":null,"step":null,"group":"","tooltip":""}"#
+        );
+    }
+
+    /// Checks that a typed input rejects values and defaults of another
+    /// family, at declaration validation and at run resolution alike.
+    #[test]
+    fn typed_inputs_check_value_families() {
+        let declaration = Declaration::new("kinds")
+            .input("length", Input::new(20).kind(InputKind::Int))
+            .input("factor", Input::new(1.5).kind(InputKind::Float))
+            .input("use_filter", Input::new(true).kind(InputKind::Bool))
+            .input("pair", Input::new("BTCUSDT").kind(InputKind::Symbol))
+            .input(
+                "mode",
+                Input::new("fast")
+                    .kind(InputKind::Enum)
+                    .options(["fast", "slow"]),
+            );
+        assert_eq!(declaration.validate(), Ok(()));
+        let bad_default =
+            Declaration::new("bad").input("length", Input::new("x").kind(InputKind::Int));
+        assert!(bad_default.validate().is_err());
+        let params = |json: &str| serde_json::from_str::<Map<String, Value>>(json).expect("json");
+        for bad in [
+            r#"{"length": "x"}"#,
+            r#"{"length": 2.5}"#,
+            r#"{"factor": true}"#,
+            r#"{"use_filter": 1}"#,
+            r#"{"pair": 1}"#,
+            r#"{"mode": "medium"}"#,
+        ] {
+            assert!(
+                matches!(
+                    Inputs::resolve(&declaration, &params(bad)),
+                    Err(ScriptError::InvalidInput { .. })
+                ),
+                "{bad} must be rejected"
+            );
+        }
+        // Integral reals still satisfy an integer control.
+        let integral =
+            Inputs::resolve(&declaration, &params(r#"{"length": 7.0}"#)).expect("integral");
+        assert_eq!(integral.i64("length"), Ok(7));
     }
 }

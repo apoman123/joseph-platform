@@ -3967,8 +3967,9 @@ export interface ImportedScript {
  *     step: Optional numeric step.
  *     group: Optional settings section.
  *     tooltip: Optional help text.
- *     type: The control the input needs (Pine scripts; Python inputs
- *         infer it from the default and leave it out).
+ *     type: The control the input needs (Pine's ``input.*`` functions
+ *         and typed Python inputs; untyped Python inputs infer it from
+ *         the default and leave it out).
  *     inline: Inputs sharing this id share a row.
  *     confirm: Whether the value is asked for when the study is added.
  *     display: Where the value shows next to the title (``status_line``,

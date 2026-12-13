@@ -14,7 +14,10 @@ attributes; the host reads them without running ``on_bar``::
     class Average(Indicator):
         ID = "average"
         TITLE = "Average"
-        INPUTS = {"length": Input(20, title="Length", minimum=1, maximum=500)}
+        INPUTS = {
+            "length": Input(20, kind="int", title="Length", minimum=1),
+            "resolution": Input("60", kind="timeframe", inline="params"),
+        }
 
         def on_bar(self, ctx):
             ctx.plot("Average", ctx.sma(length=int(ctx.input("length"))))
@@ -27,6 +30,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+from collections.abc import Callable
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from typing import Any
@@ -34,6 +38,44 @@ from typing import ClassVar
 
 if TYPE_CHECKING:
     from joseph.scripts import worker
+
+
+INPUT_KINDS: tuple[str, ...] = (
+    "int",
+    "float",
+    "bool",
+    "string",
+    "color",
+    "source",
+    "symbol",
+    "timeframe",
+    "session",
+    "time",
+    "price",
+    "text_area",
+    "enum",
+)
+"""The typed input controls, one per Pine ``input.*`` function."""
+
+DISPLAY_SURFACES: tuple[str, ...] = ("status_line", "data_window")
+"""Settings-dialog surfaces where an input's value can show."""
+
+# Default types each kind accepts; a boolean never passes as a number.
+_KIND_DEFAULT_TYPES: dict[str, tuple[type, ...]] = {
+    "bool": (bool,),
+    "int": (int,),
+    "float": (int, float),
+    "price": (int, float),
+    "time": (int, float),
+    "string": (str,),
+    "color": (str,),
+    "source": (str,),
+    "symbol": (str,),
+    "timeframe": (str,),
+    "session": (str,),
+    "text_area": (str,),
+    "enum": (str,),
+}
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -49,6 +91,16 @@ class Input:
         step: Optional numeric spinner step.
         group: Optional settings-dialog section, such as "Style".
         tooltip: Optional help text shown next to the input.
+        kind: Typed control, one of ``INPUT_KINDS`` (the Pine ``input.*``
+            functions); the dialog infers it from ``default`` when empty.
+        inline: Inputs sharing this id share a settings-dialog row.
+        confirm: Whether the value is asked for when the study is added.
+        display: Dialog surfaces where the value shows, from
+            ``DISPLAY_SURFACES``; empty keeps the legacy rule.
+        active: Optional Pine-style ``active=`` rule: a callable of the
+            run's input values returning whether the input is active. The
+            declaration records it as ``active_rule``, as Pine does, without
+            evaluating it per run.
     """
 
     default: Any
@@ -59,15 +111,57 @@ class Input:
     step: float | None = None
     group: str = ""
     tooltip: str = ""
+    kind: str = ""
+    inline: str = ""
+    confirm: bool = False
+    display: tuple[str, ...] = ()
+    active: Callable[[Mapping[str, Any]], bool] | None = None
+
+    def __post_init__(self) -> None:
+        """Checks the declaration against the input contract.
+
+        Raises:
+            TypeError: If ``kind`` or a ``display`` surface is unknown,
+                ``active`` is not callable, or ``default`` does not fit
+                ``kind``.
+        """
+        if self.kind and self.kind not in INPUT_KINDS:
+            raise TypeError(
+                f"Input kind {self.kind!r} is not one of: "
+                f"{', '.join(INPUT_KINDS)}"
+            )
+        unknown = [
+            surface
+            for surface in self.display
+            if surface not in DISPLAY_SURFACES
+        ]
+        if unknown:
+            raise TypeError(
+                "Input display surfaces must come from: "
+                f"{', '.join(DISPLAY_SURFACES)}"
+            )
+        if self.active is not None and not callable(self.active):
+            raise TypeError("Input active must be a callable of input values")
+        if self.kind:
+            expected = _KIND_DEFAULT_TYPES[self.kind]
+            if not isinstance(self.default, expected) or (
+                self.kind != "bool" and isinstance(self.default, bool)
+            ):
+                names = " or ".join(name.__name__ for name in expected)
+                raise TypeError(
+                    f"Input kind {self.kind!r} needs a {names} default, "
+                    f"got {type(self.default).__name__}"
+                )
 
     def to_json(self) -> dict[str, Any]:
         """Describes the input as a JSON object for catalogs and dialogs.
 
         Returns:
             The declaration with ``options`` as a list and unset fields as
-            None or empty strings.
+            None or empty strings, and ``type``, ``inline``, ``confirm``,
+            ``display`` and ``active_rule`` only when set.
         """
-        return {
+        data: dict[str, Any] = {
             "default": self.default,
             "title": self.title,
             "minimum": self.minimum,
@@ -77,6 +171,17 @@ class Input:
             "group": self.group,
             "tooltip": self.tooltip,
         }
+        if self.kind:
+            data["type"] = self.kind
+        if self.inline:
+            data["inline"] = self.inline
+        if self.confirm:
+            data["confirm"] = True
+        if self.display:
+            data["display"] = list(self.display)
+        if self.active is not None:
+            data["active_rule"] = True
+        return data
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

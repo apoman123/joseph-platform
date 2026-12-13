@@ -76,9 +76,9 @@ pub use context::{
     StrokeStyle, TABLE_MAX_COLUMNS, TABLE_MAX_ROWS, TableOptions, TablePosition, VisualShape,
 };
 pub use declare::{
-    Declaration, FilterMetric, Input, InputValue, Inputs, MAX_INPUTS, MAX_INTRABAR_LIMIT,
-    MAX_NAME_CHARS, MAX_REQUEST_LIMIT, MAX_REQUESTS, PERIOD_TIMEFRAMES, Request, TIMEFRAME_TOKENS,
-    UNLESS_FIELDS,
+    Declaration, DisplaySurface, FilterMetric, Input, InputKind, InputValue, Inputs, MAX_INPUTS,
+    MAX_INTRABAR_LIMIT, MAX_NAME_CHARS, MAX_REQUEST_LIMIT, MAX_REQUESTS, PERIOD_TIMEFRAMES,
+    Request, TIMEFRAME_TOKENS, UNLESS_FIELDS,
 };
 pub use error::{ErrorKind, ScriptError};
 pub use joseph_backtest as backtest;

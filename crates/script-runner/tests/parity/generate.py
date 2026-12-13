@@ -155,6 +155,29 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "indicator-inputs",
+        "role": "indicator",
+        "script": "indicator_inputs.py",
+        "guest": "guest_indicator_inputs",
+        "params": {
+            "length": 20,
+            "factor": 1.5,
+            "use_filter": True,
+            "label": "parity",
+            "color": "#F23645FF",
+            "source": "close",
+            "symbol": "BINANCE:BTCUSDT",
+            "resolution": "60",
+            "session": "0930-1600",
+            "time": 1767225600000,
+            "price": 100.5,
+            "notes": "hello",
+            "mode": "Fast",
+            "active_length": 10,
+        },
+        "series": ["main"],
+    },
+    {
         "name": "alert-cross",
         "role": "alert",
         "script": "alert_cross.py",
@@ -235,6 +258,41 @@ CASES = [
         "series": ["rising", "falling", "short"],
     },
 ]
+
+
+def declaration_of(case):
+    """Reads the JSON declaration of a parity script's class.
+
+    Args:
+        case: Case dictionary with ``name`` and ``script``.
+
+    Returns:
+        The class's declaration as JSON (``joseph_script.declarations``).
+
+    Raises:
+        RuntimeError: If the script does not declare exactly one class.
+    """
+    import importlib.util
+
+    import joseph_script
+
+    module_name = f"parity_{case['name'].replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(module_name, HERE / case["script"])
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    found = [
+        obj
+        for obj in vars(module).values()
+        if isinstance(obj, type)
+        and issubclass(obj, joseph_script.Script)
+        and obj is not joseph_script.Script
+    ]
+    if len(found) != 1:
+        raise RuntimeError(
+            f"{case['name']}: expected one Script class, found {len(found)}"
+        )
+    return joseph_script.declarations(found[0])
 
 
 def normalize(result, role):
@@ -318,6 +376,7 @@ def run_case(case):
     return {
         **{key: value for key, value in case.items() if key != "series"},
         "script_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "declaration": declaration_of(case),
         "expected": expected,
     }
 

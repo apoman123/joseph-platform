@@ -121,9 +121,15 @@ render. Its `type` names the control:
 
 Each also carries `title`, `group`, `inline` (inputs sharing it share a row),
 `tooltip`, `confirm`, `display` (where its value shows: `status_line`,
-`data_window`) and `active_rule` (an `active=` argument; the server evaluates
-it). Input ids are the slugged titles, unique per script. Run `inputs` use
-those ids; unknown ids are ignored and values are clamped to their bounds.
+`data_window`) and `active_rule` (an `active=` argument; only its marker is
+declared — in no engine is the rule evaluated at run time yet). Input ids are
+the slugged titles, unique per script. Run `inputs` use those ids; unknown ids
+are ignored and values are clamped to their bounds.
+
+Python's `joseph_script.Input(kind=...)` and the Rust SDK's
+`Input::new(...).kind(...)` declare the same typed controls and dialog
+parameters; the language-matrix test in `crates/script-runner/tests/`
+checks that all three languages declare the same input surface.
 
 ## Running
 

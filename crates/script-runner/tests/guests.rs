@@ -15,7 +15,7 @@ use joseph_script_sdk::backtest::RunSettings;
 use joseph_script_sdk::wire::{Bar, RunResult, Simulation};
 use joseph_script_sdk::{ABI_VERSION, Decision, ErrorKind, Role, SDK_VERSION};
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -56,6 +56,8 @@ struct Case {
     strategy_settings: Option<RunSettings>,
     /// SHA-256 of the Python twin the outputs came from.
     script_sha256: String,
+    /// The Python twin's class declaration, as JSON.
+    declaration: Value,
     /// Python outputs by series name.
     expected: BTreeMap<String, RunResult>,
 }
@@ -732,7 +734,115 @@ fn modules_with_imports_or_without_exports_are_refused() {
         other => panic!("expected a forbidden import, got {:?}", other.err()),
     }
     assert!(matches!(
-        runner.load(b"\0asm\x01\0\0\0"),
+        runner.load(b"\0asm\x01\x00\x00\x00"),
         Err(RunError::MissingExport("memory"))
     ));
+}
+
+/// Normalizes one declared input spec for comparison: the three languages
+/// report unset fields differently (Python `null`, Pine's key absent), so
+/// keys carrying no information are dropped, `default` kept even when
+/// empty.
+fn canonical_spec(spec: &Value) -> BTreeMap<String, Value> {
+    let object = spec.as_object().expect("an input spec is an object");
+    let mut out = BTreeMap::new();
+    for (key, value) in object {
+        let informative = match value {
+            Value::Null => false,
+            Value::String(text) => !text.is_empty(),
+            Value::Bool(flag) => *flag,
+            Value::Array(items) => !items.is_empty(),
+            _ => true,
+        };
+        if key == "default" || informative {
+            out.insert(key.clone(), value.clone());
+        }
+    }
+    out
+}
+
+/// Returns the Pine twin's declared input specs, keyed by input id.
+fn pine_input_specs(source: &str) -> BTreeMap<String, Value> {
+    let request = serde_json::to_string(&json!({
+        "source": source,
+        "script_id": "indicator-inputs",
+        "kind": "indicator",
+    }))
+    .expect("the compile request is JSON");
+    let report: Value = serde_json::from_str(&joseph_pine_host::compile_json(&request))
+        .expect("the Pine report is JSON");
+    assert!(
+        report["valid"].as_bool().unwrap_or(false),
+        "the Pine twin compiles: {}",
+        report["message"]
+    );
+    let mut specs = BTreeMap::new();
+    for pair in report["declaration"]["inputs"]
+        .as_array()
+        .expect("the Pine declaration lists its inputs")
+    {
+        let id = pair[0].as_str().expect("an input id").to_owned();
+        specs.insert(id, pair[1].clone());
+    }
+    specs
+}
+
+/// Checks the `indicator-inputs` case declares the same input surface in
+/// all three languages: the Python twin in `expected.json`, the Rust
+/// guest's manifest, and the Pine twin compiled by `joseph-pine-host`.
+#[test]
+fn declared_inputs_agree_across_languages() {
+    let case = fixture()
+        .cases
+        .iter()
+        .find(|case| case.name == "indicator-inputs")
+        .expect("expected.json has the indicator-inputs case; run generate.py");
+    let python: BTreeMap<String, Value> = case
+        .declaration
+        .get("inputs")
+        .and_then(Value::as_object)
+        .expect("the Python twin declared inputs")
+        .iter()
+        .map(|(name, spec)| (name.clone(), spec.clone()))
+        .collect();
+    assert!(!python.is_empty(), "the case declares inputs");
+    let module = load(&case.guest);
+    let manifest = module.manifest();
+    let rust: BTreeMap<String, Value> = manifest
+        .declaration
+        .inputs
+        .iter()
+        .map(|(name, input)| {
+            (
+                name.clone(),
+                serde_json::to_value(input).expect("an input serializes"),
+            )
+        })
+        .collect();
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity/indicator_inputs.pine"),
+    )
+    .expect("the Pine twin exists");
+    let pine = pine_input_specs(&source);
+    for (name, spec) in &python {
+        let canonical = canonical_spec(spec);
+        assert_eq!(
+            &canonical,
+            &canonical_spec(
+                rust.get(name)
+                    .unwrap_or_else(|| panic!("the Rust guest lacks `{name}`"))
+            ),
+            "the Rust twin disagrees on `{name}`"
+        );
+        assert_eq!(
+            &canonical,
+            &canonical_spec(
+                pine.get(name)
+                    .unwrap_or_else(|| panic!("the Pine twin lacks `{name}`"))
+            ),
+            "the Pine twin disagrees on `{name}`"
+        );
+    }
+    assert_eq!(python.len(), rust.len(), "the same number of inputs");
+    assert_eq!(python.len(), pine.len(), "the same number of inputs");
 }
