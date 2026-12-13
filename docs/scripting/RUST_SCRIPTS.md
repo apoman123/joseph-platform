@@ -18,7 +18,9 @@ the [overview](README.md) first. Rust and Python scripts can run side by side.
 - [Roles](#roles)
 - [Minimal indicator](#minimal-indicator)
 - [Declarations and inputs](#declarations-and-inputs)
+- [Additional series and periods](#additional-series-and-periods)
 - [The context](#the-context)
+- [Drawings and visuals](#drawings-and-visuals)
 - [Strategies](#strategies)
 - [Filters](#filters)
 - [Built-in indicators](#built-in-indicators)
@@ -107,7 +109,29 @@ every declared input. A bad value fails the job with an `invalid_input`
 error that names the input. Read values with `ctx.inputs().f64(name)`,
 `.i64()`, `.length()` (a positive `usize`), `.bool()` and `.text()`.
 
-Rust scripts cannot declare `REQUESTS` or `PERIODS` yet.
+## Additional series and periods
+
+A script declares the extra series it reads with
+`Declaration::request(alias, Request)`, mirroring Python's `REQUESTS`:
+`Request::new("4h")` takes a resolution and has the builders `.symbol(id)`,
+`.limit(n)`, `.intrabars(bool)`, `.tf_input(name)`, `.unless(field)` and
+`.unless_input(name)`; it serializes to the same JSON as Python's
+`Request.to_json`. `Declaration::period(tf)` declares a calendar period
+(`1d`, `1w` or `1M`).
+
+The host fetches each declared series before the run and hands the closed
+bars to the guest, which reads them without future-bar leakage:
+
+| Member | Returns |
+| --- | --- |
+| `ctx.request(alias, RequestField::Close)` | The `field` values of the series' bars that closed by the current bar's close |
+| `ctx.request_intrabars(alias, field)` | The same, restricted to the bars inside the current chart bar (an intrabars request) |
+| `ctx.closed_bar(alias)` | The newest closed bar of the series, or `None` before the first one |
+| `ctx.extra_series(alias)` | Every bar of the series, for `time_ms`/OHLC reads |
+| `ctx.period(tf)` | The declared period's `[start, end)` in UTC milliseconds |
+
+`RequestField` is `Open`, `High`, `Low`, `Close` or `Volume`. An unknown
+alias or field is an `invalid_input` error, like Python's.
 
 ## The context
 
@@ -122,12 +146,42 @@ Rust scripts cannot declare `REQUESTS` or `PERIODS` yet.
 | `ctx.snapshot()`, `ctx.snapshot_number(key)` | Filters: the market snapshot; decimal strings are parsed |
 | `ctx.plot(name, value)`, `ctx.plot_with(name, value, &Plot::color("#26a69a").style(PlotStyle::Histogram))` | A plot series; `None` or `NaN` leaves a gap |
 | `ctx.alert(message, name, Severity::Info)`, `ctx.alert_condition(cond, title, message, severity)` | Alert events on confirmed bars (not filters) |
+| `ctx.line(...)`, `ctx.box(...)`, `ctx.label(...)`, `ctx.table(...)`, `ctx.hline(...)`, `ctx.fill(...)`, `ctx.linefill(...)`, `ctx.bgcolor(...)`, `ctx.barcolor(...)`, `ctx.plotshape(...)`, `ctx.plotchar(...)`, `ctx.plotarrow(...)`, `ctx.plotcandle(...)`, `ctx.plotbar(...)`, `ctx.visual(kind, id, data)`, `ctx.delete(id)` | Script-owned drawings; see [Drawings and visuals](#drawings-and-visuals) |
 
 Plot and alert rules match Python: 64 series, names of 1 to 64 characters,
 finite values up to 1e15, hex colors, one point per series per bar, one event
 per condition per bar, at most 2,000 events (the oldest are dropped), and no
-events on provisional bars. Drawings (`line`, `box`, `label`, `table`) are
-Python-only for now.
+events on provisional bars.
+
+## Drawings and visuals
+
+The visual methods mirror the Python worker's set one for one: same ids,
+same limits, same data shapes, so the language-matrix test compares the
+records directly. Every method takes an options struct (with builder methods)
+and returns the object's stable id:
+
+```rust
+use joseph_script_sdk::{BoxOptions, LineOptions, MarkerPosition, ShapeOptions};
+
+ctx.hline("entry", 105.0, &HlineOptions::default())?;
+ctx.line(from_ms, low, to_ms, high, &LineOptions::default().id("a"))?;
+ctx.r#box(from_ms, to_ms, low, high, &BoxOptions::default().text("zone"))?;
+ctx.plotshape(&ShapeOptions::default().shape(VisualShape::Diamond).position(MarkerPosition::Above))?;
+```
+
+`box` is a Rust keyword, so the method is spelled `r#box`. Ids work like
+Python's: an omitted id allocates `{kind}-{n}`, where `n` counts every object
+kept so far; an explicit id replaces the object in place; `ctx.delete(id)`
+removes it from either store. Persistent categories (`line`, `polyline`,
+`box`, `label`, `table`, `fill`, `hline`, `linefill`) live in `visuals`
+(at most 500 objects); per-bar categories (`bgcolor`, `barcolor`, `shape`,
+`candle`, `bar`) live in `bar_visuals` (at most 16,000). Colors are
+`#rgb`/`#rrggbb`/`#rrggbbaa`, opacity is finite within zero and one, text
+truncates like Python's (300 characters for boxes and labels, 80 for shape
+captions, 120 for table cells), a table holds at most 20 rows of 16 columns
+and `ctx.plotarrow(0.0)` draws nothing. `ctx.plotcandle` and `ctx.plotbar`
+validate the synthetic OHLC values (finite, consistent, within 1e15) and key
+their objects by `{name}:{time_ms}`.
 
 ## Strategies
 
@@ -320,6 +374,8 @@ new store and instance, so no state survives between jobs or tenants.
 - Strategy orders are a separate context type instead of a run-time role
   check, and the original `cancel()` exists only in Rust (Python has
   `ctx.strategy.cancel(id)`, as Rust has `ctx.strategy().cancel(id)`).
+- Drawing methods take options structs instead of keyword arguments, and
+  `ctx.box` is spelled `ctx.r#box` because `box` is a Rust keyword.
 - `joseph-indicators` `ema` seeds with the simple average of the first
   `length` values. The Python built-in `builtin:ema` seeds with the first
   value. Results differ during warm-up and converge afterwards.
@@ -327,9 +383,11 @@ new store and instance, so no state survives between jobs or tenants.
 ## Examples and tests
 
 `crates/script-sdk/guests/` is a separate workspace with one example per
-role: `indicator-ema`, `alert-cross`, `strategy-cross` (the original
+role: `indicator-ema`, `indicator-visuals` (one object of every visual
+category), `alert-cross`, `strategy-cross` (the original
 entry and close calls), `strategy-orders` (the order API: a limit entry, an
-exit bracket with a trailing stop, declared properties) and `filter-trend`.
+exit bracket with a trailing stop, declared properties), `strategy-htf` (a
+higher-timeframe filter through a declared request) and `filter-trend`.
 It also has `limits-probe`, which breaks each limit on purpose. The
 integration tests in `crates/script-runner/tests/guests.rs` build these
 guests and check:

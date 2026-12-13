@@ -147,6 +147,24 @@ fn close_to(left: f64, right: f64) -> bool {
     left == right || (left - right).abs() <= 1e-9 * left.abs().max(right.abs()).max(1.0)
 }
 
+/// Returns the visual objects of `result` as comparable records.
+fn visual_records(result: &RunResult) -> Vec<(&str, &str, &Value)> {
+    result
+        .visuals
+        .iter()
+        .map(|visual| (visual.id.as_str(), visual.kind.as_str(), &visual.data))
+        .collect()
+}
+
+/// Returns the per-bar visual objects of `result` as comparable records.
+fn bar_visual_records(result: &RunResult) -> Vec<(&str, &str, &Value)> {
+    result
+        .bar_visuals
+        .iter()
+        .map(|visual| (visual.id.as_str(), visual.kind.as_str(), &visual.data))
+        .collect()
+}
+
 /// Asserts that optional numbers `left` and `right` agree, naming `what`.
 fn assert_option_close(left: Option<f64>, right: Option<f64>, what: &str) {
     match (left, right) {
@@ -187,6 +205,16 @@ fn assert_same_outputs(label: &str, actual: &RunResult, expected: &RunResult) {
         "{label}: plot styles"
     );
     assert_eq!(actual.alerts, expected.alerts, "{label}: alerts");
+    assert_eq!(
+        visual_records(actual),
+        visual_records(expected),
+        "{label}: visual objects"
+    );
+    assert_eq!(
+        bar_visual_records(actual),
+        bar_visual_records(expected),
+        "{label}: per-bar visuals"
+    );
     assert_eq!(
         actual.orders.len(),
         expected.orders.len(),
@@ -378,6 +406,12 @@ fn guests_describe_their_role_and_inputs() {
             Role::Indicator,
             "rust_ema",
             vec!["length", "source", "color"],
+        ),
+        (
+            "guest_indicator_visuals",
+            Role::Indicator,
+            "rust_visuals",
+            vec![],
         ),
         (
             "guest_alert_cross",

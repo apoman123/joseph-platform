@@ -40,15 +40,17 @@ impl Strategy for HtfFilterStrategy {
         let bullish = closes[closes.len() - 1] > opens[opens.len() - 1];
         if bullish {
             if ctx.position_size() <= 0.0 {
-                ctx.strategy()
-                    .entry(EntryArgs::new("Long", Direction::Long).qty(1.0).comment("htf up"))?;
+                ctx.strategy().entry(
+                    EntryArgs::new("Long", Direction::Long)
+                        .qty(1.0)
+                        .comment("htf up"),
+                )?;
             }
         } else if ctx.position_size() > 0.0 {
-            ctx.strategy()
-                .close_all(CloseAllArgs {
-                    comment: "htf down".into(),
-                    immediately: false,
-                })?;
+            ctx.strategy().close_all(CloseAllArgs {
+                comment: "htf down".into(),
+                immediately: false,
+            })?;
         }
         Ok(())
     }

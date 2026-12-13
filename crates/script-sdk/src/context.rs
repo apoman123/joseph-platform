@@ -9,7 +9,7 @@
 use crate::declare::{Inputs, MAX_NAME_CHARS};
 use crate::wire::{
     AlertEvent, Bar, GuestInput, PlotDisplay, PlotPoint, PlotSeries, PlotStyle, PlotStyling,
-    RunResult, Severity,
+    RunResult, Severity, Visual,
 };
 use crate::{Role, ScriptError};
 use joseph_backtest::{
@@ -18,8 +18,8 @@ use joseph_backtest::{
     target_commands,
 };
 use joseph_indicators::PriceSource;
-use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashMap};
 use std::ops::{Deref, DerefMut};
 
 /// Most plot series one run may publish.
@@ -39,6 +39,33 @@ pub const MAX_COMMENT_CHARS: usize = 120;
 
 /// Longest lookback of [`Context::sma`].
 pub const MAX_SMA_LENGTH: usize = 2_000;
+
+/// Persistent visual objects one run may keep.
+pub const MAX_VISUALS: usize = 500;
+
+/// Per-bar visual objects one run may keep.
+pub const MAX_BAR_VISUALS: usize = 16_000;
+
+/// Longest visual id, in characters.
+pub const MAX_VISUAL_ID_CHARS: usize = 100;
+
+/// Largest JSON size of one visual object, in bytes.
+pub const MAX_VISUAL_DATA_BYTES: usize = 8_192;
+
+/// Most rows of a [`Context::table`].
+pub const TABLE_MAX_ROWS: usize = 20;
+
+/// Most columns of a [`Context::table`].
+pub const TABLE_MAX_COLUMNS: usize = 16;
+
+/// Longest box or label text, in characters.
+pub const MAX_VISUAL_TEXT_CHARS: usize = 300;
+
+/// Longest shape caption, in characters.
+pub const MAX_SHAPE_TEXT_CHARS: usize = 80;
+
+/// Longest table cell, in characters.
+pub const MAX_TABLE_CELL_CHARS: usize = 120;
 
 /// Default plot color, the chart's blue information color.
 pub const DEFAULT_COLOR: &str = "#5cb8e6";
@@ -112,6 +139,696 @@ fn is_hex_color(color: &str) -> bool {
     })
 }
 
+/// Returns an error unless every `color` is a hex color.
+fn check_colors<'a>(colors: impl IntoIterator<Item = &'a str>) -> Result<(), ScriptError> {
+    if colors.into_iter().all(is_hex_color) {
+        Ok(())
+    } else {
+        Err(ScriptError::InvalidOutput(
+            "visual colors must be hex colors".to_owned(),
+        ))
+    }
+}
+
+/// Returns an error unless `opacity` is a finite alpha between zero and one.
+fn check_opacity(opacity: f64) -> Result<(), ScriptError> {
+    if opacity.is_finite() && (0.0..=1.0).contains(&opacity) {
+        Ok(())
+    } else {
+        Err(ScriptError::InvalidOutput(
+            "visual opacity must be between zero and one".to_owned(),
+        ))
+    }
+}
+
+/// Returns `text` truncated to at most `maximum` characters.
+fn truncate_text(text: &str, maximum: usize) -> String {
+    text.chars().take(maximum).collect()
+}
+
+/// Stores `object` in `target`, replacing the entry `ids` points at, or
+/// appending it when the id is new; refuses beyond `maximum` objects.
+fn store_visual(
+    target: &mut Vec<Visual>,
+    ids: &mut HashMap<String, usize>,
+    object: Visual,
+    maximum: usize,
+) -> Result<(), ScriptError> {
+    if !ids.contains_key(&object.id) && target.len() >= maximum {
+        return Err(ScriptError::InvalidOutput(
+            "visual object limit exceeded".to_owned(),
+        ));
+    }
+    match ids.get(&object.id).copied() {
+        Some(index) => target[index] = object,
+        None => {
+            let index = target.len();
+            target.push(object);
+            ids.insert(target[index].id.clone(), index);
+        }
+    }
+    Ok(())
+}
+
+/// The marker of a [`Context::plotshape`], as in Python's `shape` name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VisualShape {
+    /// A round marker.
+    Circle,
+    /// A square marker.
+    Square,
+    /// A diamond marker.
+    Diamond,
+    /// A cross marker.
+    Cross,
+    /// An upward arrow marker.
+    ArrowUp,
+    /// A downward arrow marker.
+    ArrowDown,
+    /// A plain-text character marker.
+    Character,
+}
+
+impl VisualShape {
+    /// Returns the shape's wire name, as Python's `shape` argument.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Circle => "circle",
+            Self::Square => "square",
+            Self::Diamond => "diamond",
+            Self::Cross => "cross",
+            Self::ArrowUp => "arrow_up",
+            Self::ArrowDown => "arrow_down",
+            Self::Character => "character",
+        }
+    }
+}
+
+/// Where a marker or label sits relative to its price anchor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MarkerPosition {
+    /// At the anchor price.
+    At,
+    /// Above the anchor price.
+    Above,
+    /// Below the anchor price.
+    Below,
+}
+
+impl MarkerPosition {
+    /// Returns the position's wire name.
+    fn name(self) -> &'static str {
+        match self {
+            Self::At => "at",
+            Self::Above => "above",
+            Self::Below => "below",
+        }
+    }
+}
+
+/// The stroke of a line or horizontal level.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StrokeStyle {
+    /// An unbroken stroke.
+    Solid,
+    /// A dashed stroke.
+    Dashed,
+    /// A dotted stroke.
+    Dotted,
+}
+
+impl StrokeStyle {
+    /// Returns the style's wire name.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Dashed => "dashed",
+            Self::Dotted => "dotted",
+        }
+    }
+}
+
+/// Which endpoints a [`Context::line`] extends beyond its anchors.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LineExtend {
+    /// Neither endpoint extends.
+    None,
+    /// The first endpoint extends.
+    Left,
+    /// The second endpoint extends.
+    Right,
+    /// Both endpoints extend.
+    Both,
+}
+
+impl LineExtend {
+    /// Returns the extension's wire name.
+    fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Both => "both",
+        }
+    }
+}
+
+/// The fixed screen corner or edge a [`Context::table`] anchors to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TablePosition {
+    /// Top-left corner.
+    TopLeft,
+    /// Top-center edge.
+    TopCenter,
+    /// Top-right corner.
+    TopRight,
+    /// Middle-left edge.
+    MiddleLeft,
+    /// Center of the screen.
+    MiddleCenter,
+    /// Middle-right edge.
+    MiddleRight,
+    /// Bottom-left corner.
+    BottomLeft,
+    /// Bottom-center edge.
+    BottomCenter,
+    /// Bottom-right corner.
+    BottomRight,
+}
+
+impl TablePosition {
+    /// Returns the position's wire name.
+    fn name(self) -> &'static str {
+        match self {
+            Self::TopLeft => "top_left",
+            Self::TopCenter => "top_center",
+            Self::TopRight => "top_right",
+            Self::MiddleLeft => "middle_left",
+            Self::MiddleCenter => "middle_center",
+            Self::MiddleRight => "middle_right",
+            Self::BottomLeft => "bottom_left",
+            Self::BottomCenter => "bottom_center",
+            Self::BottomRight => "bottom_right",
+        }
+    }
+}
+
+/// Presentation options of [`Context::line`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineOptions {
+    /// CSS hex stroke color.
+    pub color: String,
+    /// Stroke width in CSS pixels.
+    pub width: u8,
+    /// Stroke style.
+    pub style: StrokeStyle,
+    /// Endpoint extension.
+    pub extend: LineExtend,
+    /// Stable id replacing an existing line; allocated when `None`.
+    pub id: Option<String>,
+}
+
+impl Default for LineOptions {
+    /// Returns a one-pixel solid blue line without extension or id.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            width: 1,
+            style: StrokeStyle::Solid,
+            extend: LineExtend::None,
+            id: None,
+        }
+    }
+}
+
+impl LineOptions {
+    /// Returns these options with stroke `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options with pixel `width`.
+    pub fn width(mut self, width: u8) -> Self {
+        self.width = width;
+        self
+    }
+    /// Returns these options with stroke `style`.
+    pub fn style(mut self, style: StrokeStyle) -> Self {
+        self.style = style;
+        self
+    }
+    /// Returns these options with endpoint `extend`.
+    pub fn extend(mut self, extend: LineExtend) -> Self {
+        self.extend = extend;
+        self
+    }
+    /// Returns these options replacing the object `id`.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// Presentation options of [`Context::polyline`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct PolylineOptions {
+    /// CSS hex stroke color.
+    pub color: String,
+    /// Whether the final anchor connects back to the first.
+    pub closed: bool,
+    /// CSS hex polygon fill color.
+    pub fill: Option<String>,
+    /// Stable id replacing an existing polyline; allocated when `None`.
+    pub id: Option<String>,
+}
+
+impl Default for PolylineOptions {
+    /// Returns an open blue polyline without fill or id.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            closed: false,
+            fill: None,
+            id: None,
+        }
+    }
+}
+
+impl PolylineOptions {
+    /// Returns these options with stroke `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options `closed` or open.
+    pub fn closed(mut self, closed: bool) -> Self {
+        self.closed = closed;
+        self
+    }
+    /// Returns these options filled with `fill`.
+    pub fn fill(mut self, fill: impl Into<String>) -> Self {
+        self.fill = Some(fill.into());
+        self
+    }
+    /// Returns these options replacing the object `id`.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// Presentation options of [`Context::box`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxOptions {
+    /// CSS hex border and fill color.
+    pub color: String,
+    /// Fill alpha, zero through one.
+    pub opacity: f64,
+    /// Plain-text label, shown up to 300 characters.
+    pub text: String,
+    /// Stable id replacing an existing box; allocated when `None`.
+    pub id: Option<String>,
+}
+
+impl Default for BoxOptions {
+    /// Returns a 15%-opaque blue box without text or id.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            opacity: 0.15,
+            text: String::new(),
+            id: None,
+        }
+    }
+}
+
+impl BoxOptions {
+    /// Returns these options with border and fill `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options with fill alpha `opacity`.
+    pub fn opacity(mut self, opacity: f64) -> Self {
+        self.opacity = opacity;
+        self
+    }
+    /// Returns these options with the plain-text label `text`.
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = text.into();
+        self
+    }
+    /// Returns these options replacing the object `id`.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// Presentation options of [`Context::label`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelOptions {
+    /// UTC millisecond anchor; the current bar's start when `None`.
+    pub time_ms: Option<i64>,
+    /// Price anchor; the current bar's close when `None`.
+    pub price: Option<f64>,
+    /// CSS hex text color.
+    pub color: String,
+    /// Position relative to the price anchor.
+    pub position: MarkerPosition,
+    /// Stable id replacing an existing label; allocated when `None`.
+    pub id: Option<String>,
+}
+
+impl Default for LabelOptions {
+    /// Returns a light label at the current bar's close, without id.
+    fn default() -> Self {
+        Self {
+            time_ms: None,
+            price: None,
+            color: "#e4edf1".to_owned(),
+            position: MarkerPosition::At,
+            id: None,
+        }
+    }
+}
+
+impl LabelOptions {
+    /// Returns these options anchored at `time_ms`.
+    pub fn time_ms(mut self, time_ms: i64) -> Self {
+        self.time_ms = Some(time_ms);
+        self
+    }
+    /// Returns these options anchored at the price `price`.
+    pub fn price(mut self, price: f64) -> Self {
+        self.price = Some(price);
+        self
+    }
+    /// Returns these options with text `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options at `position`.
+    pub fn position(mut self, position: MarkerPosition) -> Self {
+        self.position = position;
+        self
+    }
+    /// Returns these options replacing the object `id`.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// Presentation options of [`Context::table`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableOptions {
+    /// Fixed screen anchor.
+    pub position: TablePosition,
+    /// CSS hex text color.
+    pub color: String,
+    /// CSS hex cell background color.
+    pub background: String,
+}
+
+impl Default for TableOptions {
+    /// Returns a light table on the dark cell background, top right.
+    fn default() -> Self {
+        Self {
+            position: TablePosition::TopRight,
+            color: "#e4edf1".to_owned(),
+            background: "#122431".to_owned(),
+        }
+    }
+}
+
+impl TableOptions {
+    /// Returns these options anchored at `position`.
+    pub fn position(mut self, position: TablePosition) -> Self {
+        self.position = position;
+        self
+    }
+    /// Returns these options with text `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options with cell background `background`.
+    pub fn background(mut self, background: impl Into<String>) -> Self {
+        self.background = background.into();
+        self
+    }
+}
+
+/// Presentation options of [`Context::hline`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct HlineOptions {
+    /// CSS hex stroke color.
+    pub color: String,
+    /// Stroke style.
+    pub style: StrokeStyle,
+}
+
+impl Default for HlineOptions {
+    /// Returns a dashed gray level.
+    fn default() -> Self {
+        Self {
+            color: "#8fa5b3".to_owned(),
+            style: StrokeStyle::Dashed,
+        }
+    }
+}
+
+impl HlineOptions {
+    /// Returns these options with stroke `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options with stroke `style`.
+    pub fn style(mut self, style: StrokeStyle) -> Self {
+        self.style = style;
+        self
+    }
+}
+
+/// Presentation options of [`Context::fill`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillOptions {
+    /// CSS hex fill color.
+    pub color: String,
+    /// Fill alpha, zero through one.
+    pub opacity: f64,
+    /// Stable fill id; derived from both names when `None`.
+    pub id: Option<String>,
+}
+
+impl Default for FillOptions {
+    /// Returns a 15%-opaque blue fill without id.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            opacity: 0.15,
+            id: None,
+        }
+    }
+}
+
+impl FillOptions {
+    /// Returns these options with fill `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options with fill alpha `opacity`.
+    pub fn opacity(mut self, opacity: f64) -> Self {
+        self.opacity = opacity;
+        self
+    }
+    /// Returns these options replacing the object `id`.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// Presentation options of [`Context::linefill`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinefillOptions {
+    /// CSS hex fill color.
+    pub color: String,
+    /// Fill alpha, zero through one.
+    pub opacity: f64,
+}
+
+impl Default for LinefillOptions {
+    /// Returns a 15%-opaque blue linefill.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            opacity: 0.15,
+        }
+    }
+}
+
+impl LinefillOptions {
+    /// Returns these options with fill `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options with fill alpha `opacity`.
+    pub fn opacity(mut self, opacity: f64) -> Self {
+        self.opacity = opacity;
+        self
+    }
+}
+
+/// Presentation options of [`Context::plotshape`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeOptions {
+    /// The marker shape.
+    pub shape: VisualShape,
+    /// Plain-text character or caption, shown up to 80 characters.
+    pub text: String,
+    /// Position relative to the source close.
+    pub position: MarkerPosition,
+    /// CSS hex marker and text color.
+    pub color: String,
+    /// Stable marker id; allocated when `None`.
+    pub id: Option<String>,
+}
+
+impl Default for ShapeOptions {
+    /// Returns a blue circle below the close, without caption or id.
+    fn default() -> Self {
+        Self {
+            shape: VisualShape::Circle,
+            text: String::new(),
+            position: MarkerPosition::Below,
+            color: DEFAULT_COLOR.to_owned(),
+            id: None,
+        }
+    }
+}
+
+impl ShapeOptions {
+    /// Returns these options with the marker `shape`.
+    pub fn shape(mut self, shape: VisualShape) -> Self {
+        self.shape = shape;
+        self
+    }
+    /// Returns these options with the caption `text`.
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = text.into();
+        self
+    }
+    /// Returns these options at `position`.
+    pub fn position(mut self, position: MarkerPosition) -> Self {
+        self.position = position;
+        self
+    }
+    /// Returns these options with marker `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options replacing the object `id`.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// Presentation options of [`Context::plotchar`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlotcharOptions {
+    /// CSS hex text color.
+    pub color: String,
+    /// Position relative to the source close.
+    pub position: MarkerPosition,
+}
+
+impl Default for PlotcharOptions {
+    /// Returns a blue character below the close.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            position: MarkerPosition::Below,
+        }
+    }
+}
+
+impl PlotcharOptions {
+    /// Returns these options with text `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options at `position`.
+    pub fn position(mut self, position: MarkerPosition) -> Self {
+        self.position = position;
+        self
+    }
+}
+
+/// Presentation options of [`Context::plotarrow`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlotarrowOptions {
+    /// CSS hex arrow color.
+    pub color: String,
+}
+
+impl Default for PlotarrowOptions {
+    /// Returns a blue arrow.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+        }
+    }
+}
+
+impl PlotarrowOptions {
+    /// Returns these options with arrow `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+}
+
+/// Presentation options of [`Context::plotcandle`] and [`Context::plotbar`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct CandleOptions {
+    /// CSS hex candle or bar color.
+    pub color: String,
+    /// Whether to draw OHLC bars instead of candle bodies and wicks.
+    pub bars: bool,
+}
+
+impl Default for CandleOptions {
+    /// Returns a blue candle.
+    fn default() -> Self {
+        Self {
+            color: DEFAULT_COLOR.to_owned(),
+            bars: false,
+        }
+    }
+}
+
+impl CandleOptions {
+    /// Returns these options with `color`.
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+    /// Returns these options drawn as OHLC `bars`.
+    pub fn bars(mut self, bars: bool) -> Self {
+        self.bars = bars;
+        self
+    }
+}
+
 /// One OHLCV field of a declared additional series, mirroring the field
 /// names Python's `Context.request` accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +896,14 @@ pub struct Context {
     plot_styles: BTreeMap<String, PlotStyling>,
     /// Alert events, oldest first.
     alerts: Vec<AlertEvent>,
+    /// Visual objects, in creation order.
+    visuals: Vec<Visual>,
+    /// Positions of the visual ids, for replacement.
+    visual_ids: HashMap<String, usize>,
+    /// Per-bar visual objects, in creation order.
+    bar_visuals: Vec<Visual>,
+    /// Positions of the per-bar visual ids, for replacement.
+    bar_visual_ids: HashMap<String, usize>,
     /// Strategies: the run's broker settings.
     settings: RunSettings,
 }
@@ -204,6 +929,10 @@ impl Context {
             plots: Vec::new(),
             plot_styles: BTreeMap::new(),
             alerts: Vec::new(),
+            visuals: Vec::new(),
+            visual_ids: HashMap::new(),
+            bar_visuals: Vec::new(),
+            bar_visual_ids: HashMap::new(),
             settings,
         }
     }
@@ -626,6 +1355,559 @@ impl Context {
         }
     }
 
+    /// Creates or replaces a bounded declarative visual object of category
+    /// `kind` with JSON `data`, mirroring Python's `ctx.visual`. An omitted
+    /// or empty `id` allocates `{kind}-{n}`, where `n` counts every object
+    /// kept so far. Per-bar categories (`bgcolor`, `barcolor`, `shape`,
+    /// `candle`, `bar`) live in a separately bounded store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an unknown category, an
+    /// oversized id or object, or a full visual store.
+    pub fn visual(
+        &mut self,
+        kind: &str,
+        id: Option<&str>,
+        data: Value,
+    ) -> Result<String, ScriptError> {
+        if !matches!(
+            kind,
+            "line"
+                | "polyline"
+                | "box"
+                | "label"
+                | "table"
+                | "fill"
+                | "hline"
+                | "linefill"
+                | "barcolor"
+                | "bgcolor"
+                | "shape"
+                | "candle"
+                | "bar"
+        ) {
+            return Err(ScriptError::InvalidOutput(
+                "unknown visual category".to_owned(),
+            ));
+        }
+        let generated = format!("{kind}-{}", self.visuals.len() + self.bar_visuals.len());
+        let visual_id = id
+            .filter(|id| !id.is_empty())
+            .unwrap_or(&generated)
+            .to_owned();
+        let json = match serde_json::to_string(&data) {
+            Ok(json) => json,
+            Err(_) => {
+                return Err(ScriptError::InvalidOutput(
+                    "visual data must be finite JSON".to_owned(),
+                ));
+            }
+        };
+        if visual_id.chars().count() > MAX_VISUAL_ID_CHARS || json.len() > MAX_VISUAL_DATA_BYTES {
+            return Err(ScriptError::InvalidOutput(
+                "visual id or object size limit exceeded".to_owned(),
+            ));
+        }
+        let object = Visual {
+            id: visual_id.clone(),
+            kind: kind.to_owned(),
+            data,
+        };
+        if matches!(kind, "bgcolor" | "barcolor" | "shape" | "candle" | "bar") {
+            store_visual(
+                &mut self.bar_visuals,
+                &mut self.bar_visual_ids,
+                object,
+                MAX_BAR_VISUALS,
+            )?;
+        } else {
+            store_visual(&mut self.visuals, &mut self.visual_ids, object, MAX_VISUALS)?;
+        }
+        Ok(visual_id)
+    }
+
+    /// Removes the visual object `id`, wherever it lives; absent ids are
+    /// ignored. Mirrors Python's `ctx.delete`.
+    pub fn delete(&mut self, id: &str) {
+        for (target, ids) in [
+            (&mut self.visuals, &mut self.visual_ids),
+            (&mut self.bar_visuals, &mut self.bar_visual_ids),
+        ] {
+            if let Some(index) = ids.remove(id) {
+                target.remove(index);
+                ids.clear();
+                for (position, visual) in target.iter().enumerate() {
+                    ids.insert(visual.id.clone(), position);
+                }
+            }
+        }
+    }
+
+    /// Draws or updates a script-owned segment, ray or extended line
+    /// between two UTC millisecond and price anchors; mirrors Python's
+    /// `ctx.line`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn line(
+        &mut self,
+        from_ms: i64,
+        from_price: f64,
+        to_ms: i64,
+        to_price: f64,
+        options: &LineOptions,
+    ) -> Result<String, ScriptError> {
+        check_colors([options.color.as_str()])?;
+        let id = options.id.clone();
+        self.visual(
+            "line",
+            id.as_deref(),
+            json!({
+                "from_ms": from_ms,
+                "from_price": from_price,
+                "to_ms": to_ms,
+                "to_price": to_price,
+                "color": options.color,
+                "width": options.width,
+                "style": options.style.name(),
+                "extend": options.extend.name(),
+            }),
+        )
+    }
+
+    /// Draws connected time and price anchors, optionally closing and
+    /// filling them; mirrors Python's `ctx.polyline`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for fewer than two or more
+    /// than sixty-four anchors, an invalid color or a visual-store limit.
+    pub fn polyline(
+        &mut self,
+        points: &[(i64, f64)],
+        options: &PolylineOptions,
+    ) -> Result<String, ScriptError> {
+        if !(2..=64).contains(&points.len()) {
+            return Err(ScriptError::InvalidOutput(
+                "polylines need two through sixty-four anchors".to_owned(),
+            ));
+        }
+        check_colors(
+            std::iter::once(options.color.as_str()).chain(options.fill.iter().map(String::as_str)),
+        )?;
+        let id = options.id.clone();
+        self.visual(
+            "polyline",
+            id.as_deref(),
+            json!({
+                "points": points
+                    .iter()
+                    .map(|(ms, price)| json!([ms, price]))
+                    .collect::<Vec<_>>(),
+                "color": options.color,
+                "closed": options.closed,
+                "fill": options.fill,
+            }),
+        )
+    }
+
+    /// Draws or updates a rectangular price and time zone; mirrors Python's
+    /// `ctx.box` (`box` is a Rust keyword, so the method is `r#box`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or
+    /// opacity or a visual-store limit.
+    pub fn r#box(
+        &mut self,
+        from_ms: i64,
+        to_ms: i64,
+        lower: f64,
+        upper: f64,
+        options: &BoxOptions,
+    ) -> Result<String, ScriptError> {
+        check_colors([options.color.as_str()])?;
+        check_opacity(options.opacity)?;
+        let id = options.id.clone();
+        self.visual(
+            "box",
+            id.as_deref(),
+            json!({
+                "from_ms": from_ms,
+                "to_ms": to_ms,
+                "lower": lower,
+                "upper": upper,
+                "color": options.color,
+                "opacity": options.opacity,
+                "text": truncate_text(&options.text, MAX_VISUAL_TEXT_CHARS),
+            }),
+        )
+    }
+
+    /// Places a plain-text annotation at the given anchor, defaulting to
+    /// the current bar's close; mirrors Python's `ctx.label`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn label(&mut self, text: &str, options: &LabelOptions) -> Result<String, ScriptError> {
+        check_colors([options.color.as_str()])?;
+        let bar = self.bar();
+        let id = options.id.clone();
+        self.visual(
+            "label",
+            id.as_deref(),
+            json!({
+                "text": truncate_text(text, MAX_VISUAL_TEXT_CHARS),
+                "time_ms": options.time_ms.unwrap_or(bar.time_ms),
+                "price": options.price.unwrap_or(bar.close),
+                "color": options.color,
+                "position": options.position.name(),
+            }),
+        )
+    }
+
+    /// Displays a fixed-position table of plain-text cells; mirrors Python's
+    /// `ctx.table`. The `name` is the table's stable id.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for more than
+    /// [`TABLE_MAX_ROWS`] rows or [`TABLE_MAX_COLUMNS`] columns, an invalid
+    /// color or a visual-store limit.
+    pub fn table(
+        &mut self,
+        name: &str,
+        rows: &[Vec<String>],
+        options: &TableOptions,
+    ) -> Result<String, ScriptError> {
+        if rows.len() > TABLE_MAX_ROWS || rows.iter().any(|row| row.len() > TABLE_MAX_COLUMNS) {
+            return Err(ScriptError::InvalidOutput(format!(
+                "tables support {TABLE_MAX_ROWS} rows and {TABLE_MAX_COLUMNS} columns"
+            )));
+        }
+        check_colors([options.color.as_str(), options.background.as_str()])?;
+        self.visual(
+            "table",
+            Some(name),
+            json!({
+                "rows": rows
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|cell| {
+                                Value::String(truncate_text(cell, MAX_TABLE_CELL_CHARS))
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>(),
+                "position": options.position.name(),
+                "color": options.color,
+                "background": options.background,
+            }),
+        )
+    }
+
+    /// Draws or updates a named horizontal level; mirrors Python's
+    /// `ctx.hline`. The `name` is the level's stable id and display label.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn hline(
+        &mut self,
+        name: &str,
+        price: f64,
+        options: &HlineOptions,
+    ) -> Result<String, ScriptError> {
+        check_colors([options.color.as_str()])?;
+        self.visual(
+            "hline",
+            Some(name),
+            json!({
+                "price": price,
+                "color": options.color,
+                "style": options.style.name(),
+                "text": name,
+            }),
+        )
+    }
+
+    /// Shades the area between two named plots or horizontal levels;
+    /// mirrors Python's `ctx.fill`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or
+    /// opacity or a visual-store limit.
+    pub fn fill(
+        &mut self,
+        first: &str,
+        second: &str,
+        options: &FillOptions,
+    ) -> Result<String, ScriptError> {
+        check_colors([options.color.as_str()])?;
+        check_opacity(options.opacity)?;
+        let id = options
+            .id
+            .clone()
+            .unwrap_or_else(|| format!("fill:{first}:{second}"));
+        self.visual(
+            "fill",
+            Some(&id),
+            json!({
+                "first": first,
+                "second": second,
+                "color": options.color,
+                "opacity": options.opacity,
+            }),
+        )
+    }
+
+    /// Fills the overlapping interval between two existing line objects;
+    /// mirrors Python's `ctx.linefill`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] when either reference is
+    /// absent or not a line object, for an invalid color or opacity, or on
+    /// a visual-store limit.
+    pub fn linefill(
+        &mut self,
+        first: &str,
+        second: &str,
+        options: &LinefillOptions,
+    ) -> Result<String, ScriptError> {
+        let lines = self
+            .visuals
+            .iter()
+            .filter(|visual| visual.kind == "line")
+            .map(|visual| visual.id.clone())
+            .collect::<Vec<_>>();
+        if !lines.iter().any(|id| id == first) || !lines.iter().any(|id| id == second) {
+            return Err(ScriptError::InvalidOutput(
+                "linefill requires two existing line objects".to_owned(),
+            ));
+        }
+        check_colors([options.color.as_str()])?;
+        check_opacity(options.opacity)?;
+        self.visual(
+            "linefill",
+            Some(&format!("linefill:{first}:{second}")),
+            json!({
+                "first": first,
+                "second": second,
+                "color": options.color,
+                "opacity": options.opacity,
+            }),
+        )
+    }
+
+    /// Colors the current bar's chart background; mirrors Python's
+    /// `ctx.bgcolor`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or
+    /// opacity or a visual-store limit.
+    pub fn bgcolor(&mut self, color: &str, opacity: f64) -> Result<String, ScriptError> {
+        check_colors([color])?;
+        check_opacity(opacity)?;
+        let bar = self.bar();
+        self.visual(
+            "bgcolor",
+            Some(&format!("bg:{}", bar.time_ms)),
+            json!({
+                "time_ms": bar.time_ms,
+                "color": color,
+                "opacity": opacity,
+            }),
+        )
+    }
+
+    /// Overrides the current source candle's display color; mirrors
+    /// Python's `ctx.barcolor`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn barcolor(&mut self, color: &str) -> Result<String, ScriptError> {
+        check_colors([color])?;
+        let bar = self.bar();
+        self.visual(
+            "barcolor",
+            Some(&format!("bar:{}", bar.time_ms)),
+            json!({
+                "time_ms": bar.time_ms,
+                "color": color,
+                "open": bar.open,
+                "high": bar.high,
+                "low": bar.low,
+                "close": bar.close,
+            }),
+        )
+    }
+
+    /// Marks the current candle with a shape, character or caption; mirrors
+    /// Python's `ctx.plotshape`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn plotshape(&mut self, options: &ShapeOptions) -> Result<String, ScriptError> {
+        check_colors([options.color.as_str()])?;
+        let bar = self.bar();
+        let id = options.id.clone();
+        self.visual(
+            "shape",
+            id.as_deref(),
+            json!({
+                "shape": options.shape.name(),
+                "text": truncate_text(&options.text, MAX_SHAPE_TEXT_CHARS),
+                "position": options.position.name(),
+                "color": options.color,
+                "time_ms": bar.time_ms,
+                "price": bar.close,
+                "high": bar.high,
+                "low": bar.low,
+            }),
+        )
+    }
+
+    /// Places a plain-text character on the current bar; mirrors Python's
+    /// `ctx.plotchar`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn plotchar(
+        &mut self,
+        character: &str,
+        options: &PlotcharOptions,
+    ) -> Result<String, ScriptError> {
+        self.plotshape(&ShapeOptions {
+            shape: VisualShape::Character,
+            text: character.to_owned(),
+            position: options.position,
+            color: options.color.clone(),
+            id: None,
+        })
+    }
+
+    /// Marks positive values upward and negative values downward; mirrors
+    /// Python's `ctx.plotarrow`. A zero value draws no marker.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid color or a
+    /// visual-store limit.
+    pub fn plotarrow(
+        &mut self,
+        value: f64,
+        options: &PlotarrowOptions,
+    ) -> Result<Option<String>, ScriptError> {
+        if value == 0.0 {
+            return Ok(None);
+        }
+        let upward = value > 0.0;
+        Ok(Some(self.plotshape(&ShapeOptions {
+            shape: if upward {
+                VisualShape::ArrowUp
+            } else {
+                VisualShape::ArrowDown
+            },
+            position: if upward {
+                MarkerPosition::Below
+            } else {
+                MarkerPosition::Above
+            },
+            color: options.color.clone(),
+            ..ShapeOptions::default()
+        })?))
+    }
+
+    /// Plots synthetic candles or OHLC bars while retaining source
+    /// provenance; mirrors Python's `ctx.plotcandle`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid name, OHLC
+    /// values or color, or a visual-store limit.
+    pub fn plotcandle(
+        &mut self,
+        name: &str,
+        open: f64,
+        high: f64,
+        low: f64,
+        close: f64,
+        options: &CandleOptions,
+    ) -> Result<String, ScriptError> {
+        let values = [open, high, low, close];
+        if !(1..=MAX_NAME_CHARS).contains(&name.chars().count())
+            || values
+                .iter()
+                .any(|value| !value.is_finite() || value.abs() > MAX_PLOT_VALUE)
+            || high < values.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+            || low > values.iter().copied().fold(f64::INFINITY, f64::min)
+        {
+            return Err(ScriptError::InvalidOutput(
+                "custom OHLC values must be finite and consistent".to_owned(),
+            ));
+        }
+        check_colors([options.color.as_str()])?;
+        let bar = self.bar();
+        self.visual(
+            if options.bars { "bar" } else { "candle" },
+            Some(&format!("{name}:{}", bar.time_ms)),
+            json!({
+                "time_ms": bar.time_ms,
+                "name": name,
+                "open": open,
+                "high": high,
+                "low": low,
+                "close": close,
+                "color": options.color,
+            }),
+        )
+    }
+
+    /// Plots a named OHLC bar instead of a filled candle body; mirrors
+    /// Python's `ctx.plotbar`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidOutput`] for an invalid name, OHLC
+    /// values or color, or a visual-store limit.
+    pub fn plotbar(
+        &mut self,
+        name: &str,
+        open: f64,
+        high: f64,
+        low: f64,
+        close: f64,
+        options: &CandleOptions,
+    ) -> Result<String, ScriptError> {
+        self.plotcandle(
+            name,
+            open,
+            high,
+            low,
+            close,
+            &CandleOptions {
+                color: options.color.clone(),
+                bars: true,
+            },
+        )
+    }
+
     /// Returns the run's outputs, with `matched` and `unavailable` for a
     /// filter decision.
     pub(crate) fn finish(self, matched: Option<bool>, unavailable: Option<String>) -> RunResult {
@@ -633,6 +1915,8 @@ impl Context {
             plots: self.plots,
             plot_styles: self.plot_styles,
             alerts: self.alerts,
+            visuals: self.visuals,
+            bar_visuals: self.bar_visuals,
             matched,
             unavailable,
             ..RunResult::default()
@@ -1428,5 +2712,330 @@ mod tests {
         );
         assert_eq!(ctx.extra_series("deep").map(<[Bar]>::len), Some(24));
         assert_eq!(ctx.extra_series("missing"), None);
+    }
+
+    /// Checks that allocated visual ids count every object, explicit ids
+    /// replace in place and delete removes from either store.
+    #[test]
+    fn visuals_allocate_replace_and_delete() {
+        let mut ctx = context(Role::Indicator);
+        ctx.advance();
+        assert_eq!(
+            ctx.line(0, 10.0, 60_000, 11.0, &LineOptions::default()),
+            Ok("line-0".to_owned())
+        );
+        assert_eq!(
+            ctx.hline("lvl", 10.5, &HlineOptions::default()),
+            Ok("lvl".to_owned())
+        );
+        // The allocated id counts every object kept so far.
+        assert_eq!(
+            ctx.r#box(0, 60_000, 9.0, 12.0, &BoxOptions::default()),
+            Ok("box-2".to_owned())
+        );
+        // An explicit id replaces the object in place, keeping its position.
+        assert_eq!(
+            ctx.line(0, 10.0, 60_000, 12.0, &LineOptions::default().id("line-0")),
+            Ok("line-0".to_owned())
+        );
+        ctx.delete("line-0");
+        // Deleting an absent id does nothing.
+        ctx.delete("missing");
+        let result = ctx.finish(None, None);
+        let ids = result
+            .visuals
+            .iter()
+            .map(|visual| visual.id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["lvl", "box-2"]);
+        assert_eq!(result.visuals.len(), 2);
+    }
+
+    /// Checks the visual categories, colors, ids, sizes and opacity.
+    #[test]
+    fn visuals_check_categories_colors_and_sizes() {
+        let mut ctx = context(Role::Indicator);
+        ctx.advance();
+        assert!(matches!(
+            ctx.visual("polygon", None, json!({})),
+            Err(ScriptError::InvalidOutput(_))
+        ));
+        assert!(
+            ctx.line(0, 10.0, 60_000, 11.0, &LineOptions::default().color("blue"))
+                .is_err()
+        );
+        assert!(
+            ctx.r#box(0, 60_000, 9.0, 12.0, &BoxOptions::default().opacity(1.5))
+                .is_err()
+        );
+        let long_id = "x".repeat(MAX_VISUAL_ID_CHARS + 1);
+        assert!(ctx.hline(&long_id, 10.0, &HlineOptions::default()).is_err());
+        let big = json!({"text": "x".repeat(MAX_VISUAL_DATA_BYTES)});
+        assert!(matches!(
+            ctx.visual("label", None, big),
+            Err(ScriptError::InvalidOutput(_))
+        ));
+        // An empty explicit id allocates one, like Python's falsy id.
+        assert_eq!(
+            ctx.hline("", 10.0, &HlineOptions::default()),
+            Ok("hline-0".to_owned())
+        );
+    }
+
+    /// Checks the persistent and per-bar visual store limits.
+    #[test]
+    fn visuals_enforce_store_limits() {
+        let mut ctx = context(Role::Indicator);
+        ctx.advance();
+        for index in 0..MAX_VISUALS {
+            ctx.hline(&format!("h{index}"), 10.0, &HlineOptions::default())
+                .expect("within the limit");
+        }
+        assert!(
+            ctx.hline("overflow", 10.0, &HlineOptions::default())
+                .is_err()
+        );
+        // Replacing an existing object still works at the limit.
+        assert!(ctx.hline("h0", 11.0, &HlineOptions::default()).is_ok());
+        let mut ctx = context(Role::Indicator);
+        ctx.advance();
+        for index in 0..MAX_BAR_VISUALS {
+            ctx.visual("bgcolor", Some(&format!("bg-{index}")), json!({}))
+                .expect("within the limit");
+        }
+        assert!(ctx.visual("bgcolor", Some("overflow"), json!({})).is_err());
+        // Replacing an existing object still works at the limit.
+        assert!(ctx.visual("bgcolor", Some("bg-0"), json!({})).is_ok());
+    }
+
+    /// Checks that box, label, shape and table text truncate like Python.
+    #[test]
+    fn visuals_truncate_their_texts() {
+        let mut ctx = context(Role::Indicator);
+        ctx.advance();
+        let box_id = ctx
+            .r#box(
+                0,
+                60_000,
+                9.0,
+                12.0,
+                &BoxOptions::default().text("x".repeat(400)),
+            )
+            .expect("valid");
+        let label_id = ctx
+            .label(&"y".repeat(400), &LabelOptions::default())
+            .expect("valid");
+        let table_id = ctx
+            .table("t", &[vec!["z".repeat(130)]], &TableOptions::default())
+            .expect("valid");
+        let shape_id = ctx
+            .plotshape(&ShapeOptions::default().text("w".repeat(100)))
+            .expect("valid");
+        let result = ctx.finish(None, None);
+        let text_of = |id: &str| {
+            result
+                .visuals
+                .iter()
+                .find(|visual| visual.id == id)
+                .expect("stored")
+                .data
+                .get("text")
+                .expect("text field")
+                .as_str()
+                .expect("text")
+                .to_owned()
+        };
+        assert_eq!(text_of(&box_id).chars().count(), MAX_VISUAL_TEXT_CHARS);
+        assert_eq!(text_of(&label_id).chars().count(), MAX_VISUAL_TEXT_CHARS);
+        let cells = result
+            .visuals
+            .iter()
+            .find(|visual| visual.id == table_id)
+            .expect("stored")
+            .data
+            .get("rows")
+            .expect("rows")
+            .as_array()
+            .expect("array")
+            .clone();
+        assert_eq!(
+            cells[0][0].as_str().expect("cell").chars().count(),
+            MAX_TABLE_CELL_CHARS
+        );
+        let shape = result
+            .bar_visuals
+            .iter()
+            .find(|visual| visual.id == shape_id)
+            .expect("stored");
+        assert_eq!(
+            shape
+                .data
+                .get("text")
+                .expect("text")
+                .as_str()
+                .expect("text")
+                .chars()
+                .count(),
+            MAX_SHAPE_TEXT_CHARS
+        );
+    }
+
+    /// Checks the shape, character and arrow markers of the current bar.
+    #[test]
+    fn shapes_and_arrows_anchor_to_the_current_bar() {
+        let mut ctx = request_context(2);
+        assert_eq!(ctx.plotarrow(0.0, &PlotarrowOptions::default()), Ok(None));
+        let up = ctx
+            .plotarrow(1.0, &PlotarrowOptions::default())
+            .expect("valid")
+            .expect("drawn");
+        let down = ctx
+            .plotarrow(-2.0, &PlotarrowOptions::default())
+            .expect("valid")
+            .expect("drawn");
+        let char = ctx
+            .plotchar("!", &PlotcharOptions::default())
+            .expect("valid");
+        let result = ctx.finish(None, None);
+        let shape_of = |id: &str| {
+            result
+                .bar_visuals
+                .iter()
+                .find(|visual| visual.id == id)
+                .expect("stored")
+                .data
+                .clone()
+        };
+        let up = shape_of(&up);
+        assert_eq!(up.get("shape").expect("shape").as_str(), Some("arrow_up"));
+        assert_eq!(
+            up.get("position").expect("position").as_str(),
+            Some("below")
+        );
+        assert_eq!(up.get("price").expect("price").as_f64(), Some(101.0));
+        let down = shape_of(&down);
+        assert_eq!(
+            down.get("shape").expect("shape").as_str(),
+            Some("arrow_down")
+        );
+        assert_eq!(
+            down.get("position").expect("position").as_str(),
+            Some("above")
+        );
+        let char = shape_of(&char);
+        assert_eq!(
+            char.get("shape").expect("shape").as_str(),
+            Some("character")
+        );
+        assert_eq!(char.get("text").expect("text").as_str(), Some("!"));
+    }
+
+    /// Checks the synthetic candle and bar validation and ids.
+    #[test]
+    fn candles_validate_ohlc_and_names() {
+        let mut ctx = request_context(1);
+        assert!(
+            ctx.plotcandle("", 100.0, 101.0, 99.0, 100.0, &CandleOptions::default())
+                .is_err()
+        );
+        assert!(
+            ctx.plotcandle("s", 102.0, 101.0, 99.0, 100.0, &CandleOptions::default())
+                .is_err()
+        );
+        // A close below the declared low is inconsistent, like Python's check.
+        assert!(
+            ctx.plotcandle("s", 100.0, 101.0, 99.0, 97.0, &CandleOptions::default())
+                .is_err()
+        );
+        assert!(
+            ctx.plotcandle("s", f64::NAN, 101.0, 99.0, 100.0, &CandleOptions::default())
+                .is_err()
+        );
+        let candle = ctx
+            .plotcandle("s", 100.0, 101.0, 99.0, 100.0, &CandleOptions::default())
+            .expect("valid");
+        let bar = ctx
+            .plotbar("b", 100.0, 101.0, 99.0, 100.0, &CandleOptions::default())
+            .expect("valid");
+        assert_eq!(candle, "s:0");
+        assert_eq!(bar, "b:0");
+        let result = ctx.finish(None, None);
+        assert_eq!(result.bar_visuals[0].kind, "candle");
+        assert_eq!(result.bar_visuals[1].kind, "bar");
+        assert_eq!(
+            result.bar_visuals[1]
+                .data
+                .get("close")
+                .expect("close")
+                .as_f64(),
+            Some(100.0)
+        );
+    }
+
+    /// Checks the polyline anchor bounds, the table dimensions and the
+    /// linefill line requirement.
+    #[test]
+    fn polyline_table_and_linefill_bounds() {
+        let mut ctx = request_context(1);
+        assert!(
+            ctx.polyline(&[(0, 10.0)], &PolylineOptions::default())
+                .is_err()
+        );
+        let points: Vec<(i64, f64)> = (0..64).map(|index| (index * 1000, 10.0)).collect();
+        assert!(ctx.polyline(&points, &PolylineOptions::default()).is_ok());
+        assert!(
+            ctx.table(
+                "t",
+                &[vec!["x".to_owned(); TABLE_MAX_COLUMNS + 1]],
+                &TableOptions::default()
+            )
+            .is_err()
+        );
+        let rows: Vec<Vec<String>> = (0..TABLE_MAX_ROWS + 1)
+            .map(|_| vec!["x".to_owned()])
+            .collect();
+        assert!(ctx.table("t", &rows, &TableOptions::default()).is_err());
+        // A linefill needs two existing line objects.
+        assert!(ctx.linefill("a", "b", &LinefillOptions::default()).is_err());
+        ctx.line(0, 10.0, 1000, 11.0, &LineOptions::default().id("a"))
+            .expect("valid");
+        ctx.line(1000, 11.0, 2000, 12.0, &LineOptions::default().id("b"))
+            .expect("valid");
+        assert_eq!(
+            ctx.linefill("a", "b", &LinefillOptions::default()),
+            Ok("linefill:a:b".to_owned())
+        );
+    }
+
+    /// Checks the per-bar background and candle colors and that strategies
+    /// keep their visuals.
+    #[test]
+    fn per_bar_colors_and_strategy_visuals() {
+        let mut ctx = request_context(1);
+        assert_eq!(ctx.bgcolor("#ff0000", 0.2), Ok("bg:0".to_owned()));
+        // The same bar colors its background again, replacing the object.
+        assert_eq!(ctx.bgcolor("#00ff00", 0.3), Ok("bg:0".to_owned()));
+        assert!(ctx.advance());
+        assert_eq!(ctx.barcolor("#ff0000"), Ok("bar:3600000".to_owned()));
+        let result = ctx.finish(None, None);
+        assert_eq!(result.bar_visuals.len(), 2);
+        assert_eq!(
+            result.bar_visuals[0]
+                .data
+                .get("opacity")
+                .expect("opacity")
+                .as_f64(),
+            Some(0.3)
+        );
+        let bar = result.bar_visuals[1].data.clone();
+        assert_eq!(bar.get("open").expect("open").as_f64(), Some(101.0));
+        assert_eq!(bar.get("close").expect("close").as_f64(), Some(101.0));
+        // Strategies draw through their shared context too.
+        let mut ctx = strategy();
+        assert!(ctx.advance());
+        ctx.plotshape(&ShapeOptions::default()).expect("valid");
+        let result = ctx.finish();
+        let record = result.backtest.expect("a strategy reports its record");
+        assert_eq!(result.bar_visuals.len() + record.fills.len(), 1);
     }
 }

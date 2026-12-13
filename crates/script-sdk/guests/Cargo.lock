@@ -24,6 +24,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-indicator-visuals"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-limits-probe"
 version = "0.1.0"
 dependencies = [

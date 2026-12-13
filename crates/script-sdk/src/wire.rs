@@ -287,6 +287,21 @@ pub struct PlotSeries {
     pub points: Vec<PlotPoint>,
 }
 
+/// One bounded declarative visual object, as in Python's `visuals` and
+/// `bar_visuals`: a stable script-local id, the drawing category and the
+/// JSON coordinates, text and presentation of the object.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Visual {
+    /// Stable visual id unique within this script instance.
+    pub id: String,
+    /// Drawing category interpreted by the chart renderer: line, polyline,
+    /// box, label, table, fill, hline, linefill, barcolor, bgcolor, shape,
+    /// candle or bar.
+    pub kind: String,
+    /// JSON coordinates, text and presentation of the object.
+    pub data: Value,
+}
+
 /// Notification priority of an alert event.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -450,6 +465,14 @@ pub struct RunResult {
     /// Alert events, oldest first.
     #[serde(default)]
     pub alerts: Vec<AlertEvent>,
+    /// Bounded declarative drawings, fills, coloring and tables, in
+    /// creation order.
+    #[serde(default)]
+    pub visuals: Vec<Visual>,
+    /// Per-bar colors, symbols and custom OHLC plots, separately bounded
+    /// from the persistent drawing objects, in creation order.
+    #[serde(default)]
+    pub bar_visuals: Vec<Visual>,
     /// Strategy orders in bar order; empty for other roles.
     #[serde(default)]
     pub orders: Vec<Order>,

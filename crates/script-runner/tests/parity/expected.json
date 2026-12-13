@@ -5523,6 +5523,8 @@
       }
      },
      "alerts": [],
+     "visuals": [],
+     "bar_visuals": [],
      "orders": [],
      "fills": [],
      "position_size": 0.0,
@@ -6773,6 +6775,4114 @@
       }
      },
      "alerts": [],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {
+      "initial_equity": 10000.0,
+      "final_equity": 10000.0,
+      "net_profit": 0.0,
+      "return_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "fill_count": 0,
+      "fees": 0,
+      "unfilled_intents": 0,
+      "rejected_orders": 0
+     },
+     "matched": null,
+     "unavailable": null,
+     "backtest": null
+    }
+   }
+  },
+  {
+   "name": "indicator-visuals",
+   "role": "indicator",
+   "script": "indicator_visuals.py",
+   "guest": "guest_indicator_visuals",
+   "params": {},
+   "script_sha256": "7f223970c9ac6fc82f1df7b21f3f95c1f30411d8da0df1651d3f57164ceff2e7",
+   "expected": {
+    "main": {
+     "plots": [
+      {
+       "name": "Close",
+       "points": [
+        {
+         "time_ms": 1767225600000,
+         "value": 100.0,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767229200000,
+         "value": 101.9573,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767232800000,
+         "value": 103.7012,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767236400000,
+         "value": 105.0552,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767240000000,
+         "value": 105.9097,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767243600000,
+         "value": 106.2394,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767247200000,
+         "value": 106.1059,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767250800000,
+         "value": 105.6437,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767254400000,
+         "value": 105.0331,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767258000000,
+         "value": 104.4649,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767261600000,
+         "value": 104.1037,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767265200000,
+         "value": 104.0562,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767268800000,
+         "value": 104.3504,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767272400000,
+         "value": 104.9308,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767276000000,
+         "value": 105.6684,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767279600000,
+         "value": 106.3855,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767283200000,
+         "value": 106.8899,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767286800000,
+         "value": 107.0119,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767290400000,
+         "value": 106.6376,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767294000000,
+         "value": 105.7324,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767297600000,
+         "value": 104.3493,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767301200000,
+         "value": 102.622,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767304800000,
+         "value": 100.7425,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767308400000,
+         "value": 98.9282,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767312000000,
+         "value": 97.3846,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767315600000,
+         "value": 96.2695,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767319200000,
+         "value": 95.6668,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767322800000,
+         "value": 95.5736,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767326400000,
+         "value": 95.903,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767330000000,
+         "value": 96.5029,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767333600000,
+         "value": 97.1859,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767337200000,
+         "value": 97.7667,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767340800000,
+         "value": 98.097,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767344400000,
+         "value": 98.0947,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767348000000,
+         "value": 97.7598,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767351600000,
+         "value": 97.1743,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767355200000,
+         "value": 96.4868,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767358800000,
+         "value": 95.8844,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767362400000,
+         "value": 95.5569,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767366000000,
+         "value": 95.6597,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767369600000,
+         "value": 96.2836,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767373200000,
+         "value": 97.4356,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767376800000,
+         "value": 99.0353,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767380400000,
+         "value": 100.9275,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767384000000,
+         "value": 102.9082,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767387600000,
+         "value": 104.7595,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767391200000,
+         "value": 106.288,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767394800000,
+         "value": 107.357,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767398400000,
+         "value": 107.9097,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767402000000,
+         "value": 107.9771,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767405600000,
+         "value": 107.6692,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767409200000,
+         "value": 107.1526,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767412800000,
+         "value": 106.6176,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767416400000,
+         "value": 106.2406,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767420000000,
+         "value": 106.1503,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767423600000,
+         "value": 106.4025,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767427200000,
+         "value": 106.9692,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767430800000,
+         "value": 107.7438,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767434400000,
+         "value": 108.5608,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767438000000,
+         "value": 109.2275,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767441600000,
+         "value": 109.5606,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767445200000,
+         "value": 109.422,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767448800000,
+         "value": 108.7463,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767452400000,
+         "value": 107.5544,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767456000000,
+         "value": 105.9527,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767459600000,
+         "value": 104.1154,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767463200000,
+         "value": 102.2548,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767466800000,
+         "value": 100.585,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767470400000,
+         "value": 99.2844,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767474000000,
+         "value": 98.4658,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767477600000,
+         "value": 98.158,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767481200000,
+         "value": 98.3034,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767484800000,
+         "value": 98.7709,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767488400000,
+         "value": 99.3829,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767492000000,
+         "value": 99.9503,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767495600000,
+         "value": 100.3093,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767499200000,
+         "value": 100.3534,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767502800000,
+         "value": 100.0541,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767506400000,
+         "value": 99.4669,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767510000000,
+         "value": 98.7212,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767513600000,
+         "value": 97.9957,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767517200000,
+         "value": 97.4851,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767520800000,
+         "value": 97.3621,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767524400000,
+         "value": 97.7447,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767528000000,
+         "value": 98.6716,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767531600000,
+         "value": 100.0937,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767535200000,
+         "value": 101.8807,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767538800000,
+         "value": 103.8424,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767542400000,
+         "value": 105.762,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767546000000,
+         "value": 107.4332,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767549600000,
+         "value": 108.6959,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767553200000,
+         "value": 109.4628,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767556800000,
+         "value": 109.7333,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767560400000,
+         "value": 109.5905,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767564000000,
+         "value": 109.1835,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767567600000,
+         "value": 108.6971,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767571200000,
+         "value": 108.3156,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767574800000,
+         "value": 108.1865,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767578400000,
+         "value": 108.3921,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767582000000,
+         "value": 108.9328,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767585600000,
+         "value": 109.7265,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767589200000,
+         "value": 110.6241,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767592800000,
+         "value": 111.4367,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767596400000,
+         "value": 111.9722,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767600000000,
+         "value": 112.0714,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767603600000,
+         "value": 111.6395,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767607200000,
+         "value": 110.6652,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767610800000,
+         "value": 109.2249,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767614400000,
+         "value": 107.4711,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767618000000,
+         "value": 105.6061,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767621600000,
+         "value": 103.8473,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767625200000,
+         "value": 102.3898,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767628800000,
+         "value": 101.3726,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767632400000,
+         "value": 100.8557,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767636000000,
+         "value": 100.8121,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767639600000,
+         "value": 101.135,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767643200000,
+         "value": 101.6606,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767646800000,
+         "value": 102.2008,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767650400000,
+         "value": 102.58,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767654000000,
+         "value": 102.6698,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767657600000,
+         "value": 102.4142,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767661200000,
+         "value": 101.8407,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767664800000,
+         "value": 101.0563,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767668400000,
+         "value": 100.2273,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767672000000,
+         "value": 99.5485,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767675600000,
+         "value": 99.2059,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767679200000,
+         "value": 99.3416,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767682800000,
+         "value": 100.0254,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767686400000,
+         "value": 101.2405,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767690000000,
+         "value": 102.8843,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767693600000,
+         "value": 104.7854,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767697200000,
+         "value": 106.7325,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767700800000,
+         "value": 108.5115,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767704400000,
+         "value": 109.9424,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767708000000,
+         "value": 110.9097,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767711600000,
+         "value": 111.3811,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767715200000,
+         "value": 111.4108,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767718800000,
+         "value": 111.1265,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767722400000,
+         "value": 110.7035,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767726000000,
+         "value": 110.3292,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767729600000,
+         "value": 110.1668,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767733200000,
+         "value": 110.3228,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767736800000,
+         "value": 110.826,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767740400000,
+         "value": 111.6211,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767744000000,
+         "value": 112.5784,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767747600000,
+         "value": 113.5178,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767751200000,
+         "value": 114.2425,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767754800000,
+         "value": 114.5762,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767758400000,
+         "value": 114.3972,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767762000000,
+         "value": 113.6619,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767765600000,
+         "value": 112.4153,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767769200000,
+         "value": 110.7845,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767772800000,
+         "value": 108.9569,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767776400000,
+         "value": 107.1486,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767780000000,
+         "value": 105.5664,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767783600000,
+         "value": 104.3724,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767787200000,
+         "value": 103.6567,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767790800000,
+         "value": 103.4233,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767794400000,
+         "value": 103.5925,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767798000000,
+         "value": 104.018,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767801600000,
+         "value": 104.5174,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767805200000,
+         "value": 104.9074,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767808800000,
+         "value": 105.0409,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767812400000,
+         "value": 104.8354,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767816000000,
+         "value": 104.2901,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767819600000,
+         "value": 103.487,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767823200000,
+         "value": 102.576,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767826800000,
+         "value": 101.7474,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767830400000,
+         "value": 101.1962,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767834000000,
+         "value": 101.0851,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767837600000,
+         "value": 101.5133,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767841200000,
+         "value": 102.4965,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767844800000,
+         "value": 103.9626,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767848400000,
+         "value": 105.7623,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767852000000,
+         "value": 107.6953,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767855600000,
+         "value": 109.5448,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767859200000,
+         "value": 111.1148,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767862800000,
+         "value": 112.2641,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767866400000,
+         "value": 112.9296,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767870000000,
+         "value": 113.1352,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767873600000,
+         "value": 112.9842,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767877200000,
+         "value": 112.6381,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767880800000,
+         "value": 112.2832,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767884400000,
+         "value": 112.0941,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767888000000,
+         "value": 112.1991,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767891600000,
+         "value": 112.6548,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767895200000,
+         "value": 113.4338,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767898800000,
+         "value": 114.4292,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767902400000,
+         "value": 115.4736,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767906000000,
+         "value": 116.3703,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767909600000,
+         "value": 116.9302,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767913200000,
+         "value": 117.0073,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767916800000,
+         "value": 116.5273,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767920400000,
+         "value": 115.5023,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767924000000,
+         "value": 114.0311,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767927600000,
+         "value": 112.2821,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767931200000,
+         "value": 110.4648,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767934800000,
+         "value": 108.7932,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767938400000,
+         "value": 107.4485,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767942000000,
+         "value": 106.5487,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767945600000,
+         "value": 106.129,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767949200000,
+         "value": 106.1386,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767952800000,
+         "value": 106.4526,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767956400000,
+         "value": 106.8981,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767960000000,
+         "value": 107.2889,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767963600000,
+         "value": 107.4624,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767967200000,
+         "value": 107.312,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767970800000,
+         "value": 106.8083,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767974400000,
+         "value": 106.0065,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767978000000,
+         "value": 105.0365,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767981600000,
+         "value": 104.0796,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767985200000,
+         "value": 103.3352,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767988800000,
+         "value": 102.9827,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767992400000,
+         "value": 103.1484,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767996000000,
+         "value": 103.8802,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1767999600000,
+         "value": 105.1377,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768003200000,
+         "value": 106.7978,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768006800000,
+         "value": 108.6755,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768010400000,
+         "value": 110.5561,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768014000000,
+         "value": 112.2326,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768017600000,
+         "value": 113.5413,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768021200000,
+         "value": 114.3898,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768024800000,
+         "value": 114.7707,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768028400000,
+         "value": 114.7609,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768032000000,
+         "value": 114.5037,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768035600000,
+         "value": 114.1801,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768039200000,
+         "value": 113.9719,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768042800000,
+         "value": 114.0264,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768046400000,
+         "value": 114.4261,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768050000000,
+         "value": 115.1725,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768053600000,
+         "value": 116.1838,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768057200000,
+         "value": 117.3094,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768060800000,
+         "value": 118.3574,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768064400000,
+         "value": 119.1302,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768068000000,
+         "value": 119.4612,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768071600000,
+         "value": 119.2467,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768075200000,
+         "value": 118.4664,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768078800000,
+         "value": 117.188,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768082400000,
+         "value": 115.5572,
+         "color": "#5cb8e6"
+        },
+        {
+         "time_ms": 1768086000000,
+         "value": 113.7718,
+         "color": "#5cb8e6"
+        }
+       ]
+      }
+     ],
+     "plot_styles": {
+      "Close": {
+       "color": "#5cb8e6",
+       "style": "line",
+       "width": 2,
+       "offset": 0
+      }
+     },
+     "alerts": [],
+     "visuals": [
+      {
+       "id": "entry",
+       "kind": "hline",
+       "data": {
+        "price": 105.0,
+        "color": "#8fa5b3",
+        "style": "dashed",
+        "text": "entry"
+       }
+      },
+      {
+       "id": "a",
+       "kind": "line",
+       "data": {
+        "from_ms": 1768086000000,
+        "from_price": 112.7832,
+        "to_ms": 1768089600000,
+        "to_price": 116.2519,
+        "color": "#5cb8e6",
+        "width": 1,
+        "style": "solid",
+        "extend": "none"
+       }
+      },
+      {
+       "id": "b",
+       "kind": "line",
+       "data": {
+        "from_ms": 1768086000000,
+        "from_price": 115.5572,
+        "to_ms": 1768089600000,
+        "to_price": 113.7718,
+        "color": "#5cb8e6",
+        "width": 1,
+        "style": "solid",
+        "extend": "none"
+       }
+      },
+      {
+       "id": "linefill:a:b",
+       "kind": "linefill",
+       "data": {
+        "first": "a",
+        "second": "b",
+        "color": "#e44b4b",
+        "opacity": 0.2
+       }
+      },
+      {
+       "id": "trend",
+       "kind": "polyline",
+       "data": {
+        "points": [
+         [
+          1768086000000,
+          115.5572
+         ],
+         [
+          1768089600000,
+          113.7718
+         ],
+         [
+          1768093200000,
+          116.2519
+         ]
+        ],
+        "color": "#ff9800",
+        "closed": false,
+        "fill": null
+       }
+      },
+      {
+       "id": "zone",
+       "kind": "box",
+       "data": {
+        "from_ms": 1768086000000,
+        "to_ms": 1768089600000,
+        "lower": 112.7832,
+        "upper": 116.2519,
+        "color": "#5cb8e6",
+        "opacity": 0.15,
+        "text": "zone"
+       }
+      },
+      {
+       "id": "label-6",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767225600000,
+        "price": 100.0,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "stats",
+       "kind": "table",
+       "data": {
+        "rows": [
+         [
+          "parity",
+          "visuals"
+         ],
+         [
+          "tf",
+          "1h"
+         ]
+        ],
+        "position": "top_right",
+        "color": "#e4edf1",
+        "background": "#122431"
+       }
+      },
+      {
+       "id": "fill:entry:exit",
+       "kind": "fill",
+       "data": {
+        "first": "entry",
+        "second": "exit",
+        "color": "#5cb8e6",
+        "opacity": 0.15
+       }
+      },
+      {
+       "id": "label-9",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767229200000,
+        "price": 101.9573,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-10",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767232800000,
+        "price": 103.7012,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-11",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767236400000,
+        "price": 105.0552,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-12",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767240000000,
+        "price": 105.9097,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-13",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767243600000,
+        "price": 106.2394,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-14",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767247200000,
+        "price": 106.1059,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-15",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767250800000,
+        "price": 105.6437,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-16",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767254400000,
+        "price": 105.0331,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-17",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767258000000,
+        "price": 104.4649,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-18",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767261600000,
+        "price": 104.1037,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-19",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767265200000,
+        "price": 104.0562,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-20",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767268800000,
+        "price": 104.3504,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-21",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767272400000,
+        "price": 104.9308,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-22",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767276000000,
+        "price": 105.6684,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-23",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767279600000,
+        "price": 106.3855,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-24",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767283200000,
+        "price": 106.8899,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-25",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767286800000,
+        "price": 107.0119,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-26",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767290400000,
+        "price": 106.6376,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-27",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767294000000,
+        "price": 105.7324,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-28",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767297600000,
+        "price": 104.3493,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-29",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767301200000,
+        "price": 102.622,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-30",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767304800000,
+        "price": 100.7425,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-31",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767308400000,
+        "price": 98.9282,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-32",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767312000000,
+        "price": 97.3846,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-33",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767315600000,
+        "price": 96.2695,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-34",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767319200000,
+        "price": 95.6668,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-35",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767322800000,
+        "price": 95.5736,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-36",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767326400000,
+        "price": 95.903,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-37",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767330000000,
+        "price": 96.5029,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-38",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767333600000,
+        "price": 97.1859,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-39",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767337200000,
+        "price": 97.7667,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-40",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767340800000,
+        "price": 98.097,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-41",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767344400000,
+        "price": 98.0947,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-42",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767348000000,
+        "price": 97.7598,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-43",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767351600000,
+        "price": 97.1743,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-44",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767355200000,
+        "price": 96.4868,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-45",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767358800000,
+        "price": 95.8844,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-46",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767362400000,
+        "price": 95.5569,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-47",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767366000000,
+        "price": 95.6597,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-48",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767369600000,
+        "price": 96.2836,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-49",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767373200000,
+        "price": 97.4356,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-50",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767376800000,
+        "price": 99.0353,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-51",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767380400000,
+        "price": 100.9275,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-52",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767384000000,
+        "price": 102.9082,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-53",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767387600000,
+        "price": 104.7595,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-54",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767391200000,
+        "price": 106.288,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-55",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767394800000,
+        "price": 107.357,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-56",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767398400000,
+        "price": 107.9097,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-57",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767402000000,
+        "price": 107.9771,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-58",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767405600000,
+        "price": 107.6692,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-59",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767409200000,
+        "price": 107.1526,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-60",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767412800000,
+        "price": 106.6176,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-61",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767416400000,
+        "price": 106.2406,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-62",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767420000000,
+        "price": 106.1503,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-63",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767423600000,
+        "price": 106.4025,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-64",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767427200000,
+        "price": 106.9692,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-65",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767430800000,
+        "price": 107.7438,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-66",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767434400000,
+        "price": 108.5608,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-67",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767438000000,
+        "price": 109.2275,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-68",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767441600000,
+        "price": 109.5606,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-69",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767445200000,
+        "price": 109.422,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-70",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767448800000,
+        "price": 108.7463,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-71",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767452400000,
+        "price": 107.5544,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-72",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767456000000,
+        "price": 105.9527,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-73",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767459600000,
+        "price": 104.1154,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-74",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767463200000,
+        "price": 102.2548,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-75",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767466800000,
+        "price": 100.585,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-76",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767470400000,
+        "price": 99.2844,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-77",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767474000000,
+        "price": 98.4658,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-78",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767477600000,
+        "price": 98.158,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-79",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767481200000,
+        "price": 98.3034,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-80",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767484800000,
+        "price": 98.7709,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-81",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767488400000,
+        "price": 99.3829,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-82",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767492000000,
+        "price": 99.9503,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-83",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767495600000,
+        "price": 100.3093,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-84",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767499200000,
+        "price": 100.3534,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-85",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767502800000,
+        "price": 100.0541,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-86",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767506400000,
+        "price": 99.4669,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-87",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767510000000,
+        "price": 98.7212,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-88",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767513600000,
+        "price": 97.9957,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-89",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767517200000,
+        "price": 97.4851,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-90",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767520800000,
+        "price": 97.3621,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-91",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767524400000,
+        "price": 97.7447,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-92",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767528000000,
+        "price": 98.6716,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-93",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767531600000,
+        "price": 100.0937,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-94",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767535200000,
+        "price": 101.8807,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-95",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767538800000,
+        "price": 103.8424,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-96",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767542400000,
+        "price": 105.762,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-97",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767546000000,
+        "price": 107.4332,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-98",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767549600000,
+        "price": 108.6959,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-99",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767553200000,
+        "price": 109.4628,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-100",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767556800000,
+        "price": 109.7333,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-101",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767560400000,
+        "price": 109.5905,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-102",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767564000000,
+        "price": 109.1835,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-103",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767567600000,
+        "price": 108.6971,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-104",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767571200000,
+        "price": 108.3156,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-105",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767574800000,
+        "price": 108.1865,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-106",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767578400000,
+        "price": 108.3921,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-107",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767582000000,
+        "price": 108.9328,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-108",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767585600000,
+        "price": 109.7265,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-109",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767589200000,
+        "price": 110.6241,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-110",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767592800000,
+        "price": 111.4367,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-111",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767596400000,
+        "price": 111.9722,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-112",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767600000000,
+        "price": 112.0714,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-113",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767603600000,
+        "price": 111.6395,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-114",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767607200000,
+        "price": 110.6652,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-115",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767610800000,
+        "price": 109.2249,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-116",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767614400000,
+        "price": 107.4711,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-117",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767618000000,
+        "price": 105.6061,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-118",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767621600000,
+        "price": 103.8473,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-119",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767625200000,
+        "price": 102.3898,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-120",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767628800000,
+        "price": 101.3726,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-121",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767632400000,
+        "price": 100.8557,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-122",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767636000000,
+        "price": 100.8121,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-123",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767639600000,
+        "price": 101.135,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-124",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767643200000,
+        "price": 101.6606,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-125",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767646800000,
+        "price": 102.2008,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-126",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767650400000,
+        "price": 102.58,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-127",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767654000000,
+        "price": 102.6698,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-128",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767657600000,
+        "price": 102.4142,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-129",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767661200000,
+        "price": 101.8407,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-130",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767664800000,
+        "price": 101.0563,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-131",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767668400000,
+        "price": 100.2273,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-132",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767672000000,
+        "price": 99.5485,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-133",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767675600000,
+        "price": 99.2059,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-134",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767679200000,
+        "price": 99.3416,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-135",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767682800000,
+        "price": 100.0254,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-136",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767686400000,
+        "price": 101.2405,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-137",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767690000000,
+        "price": 102.8843,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-138",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767693600000,
+        "price": 104.7854,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-139",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767697200000,
+        "price": 106.7325,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-140",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767700800000,
+        "price": 108.5115,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-141",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767704400000,
+        "price": 109.9424,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-142",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767708000000,
+        "price": 110.9097,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-143",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767711600000,
+        "price": 111.3811,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-144",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767715200000,
+        "price": 111.4108,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-145",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767718800000,
+        "price": 111.1265,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-146",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767722400000,
+        "price": 110.7035,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-147",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767726000000,
+        "price": 110.3292,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-148",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767729600000,
+        "price": 110.1668,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-149",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767733200000,
+        "price": 110.3228,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-150",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767736800000,
+        "price": 110.826,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-151",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767740400000,
+        "price": 111.6211,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-152",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767744000000,
+        "price": 112.5784,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-153",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767747600000,
+        "price": 113.5178,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-154",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767751200000,
+        "price": 114.2425,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-155",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767754800000,
+        "price": 114.5762,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-156",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767758400000,
+        "price": 114.3972,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-157",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767762000000,
+        "price": 113.6619,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-158",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767765600000,
+        "price": 112.4153,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-159",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767769200000,
+        "price": 110.7845,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-160",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767772800000,
+        "price": 108.9569,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-161",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767776400000,
+        "price": 107.1486,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-162",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767780000000,
+        "price": 105.5664,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-163",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767783600000,
+        "price": 104.3724,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-164",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767787200000,
+        "price": 103.6567,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-165",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767790800000,
+        "price": 103.4233,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-166",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767794400000,
+        "price": 103.5925,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-167",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767798000000,
+        "price": 104.018,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-168",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767801600000,
+        "price": 104.5174,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-169",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767805200000,
+        "price": 104.9074,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-170",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767808800000,
+        "price": 105.0409,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-171",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767812400000,
+        "price": 104.8354,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-172",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767816000000,
+        "price": 104.2901,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-173",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767819600000,
+        "price": 103.487,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-174",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767823200000,
+        "price": 102.576,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-175",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767826800000,
+        "price": 101.7474,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-176",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767830400000,
+        "price": 101.1962,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-177",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767834000000,
+        "price": 101.0851,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-178",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767837600000,
+        "price": 101.5133,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-179",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767841200000,
+        "price": 102.4965,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-180",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767844800000,
+        "price": 103.9626,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-181",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767848400000,
+        "price": 105.7623,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-182",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767852000000,
+        "price": 107.6953,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-183",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767855600000,
+        "price": 109.5448,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-184",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767859200000,
+        "price": 111.1148,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-185",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767862800000,
+        "price": 112.2641,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-186",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767866400000,
+        "price": 112.9296,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-187",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767870000000,
+        "price": 113.1352,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-188",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767873600000,
+        "price": 112.9842,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-189",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767877200000,
+        "price": 112.6381,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-190",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767880800000,
+        "price": 112.2832,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-191",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767884400000,
+        "price": 112.0941,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-192",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767888000000,
+        "price": 112.1991,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-193",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767891600000,
+        "price": 112.6548,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-194",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767895200000,
+        "price": 113.4338,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-195",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767898800000,
+        "price": 114.4292,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-196",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767902400000,
+        "price": 115.4736,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-197",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767906000000,
+        "price": 116.3703,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-198",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767909600000,
+        "price": 116.9302,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-199",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767913200000,
+        "price": 117.0073,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-200",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767916800000,
+        "price": 116.5273,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-201",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767920400000,
+        "price": 115.5023,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-202",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767924000000,
+        "price": 114.0311,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-203",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767927600000,
+        "price": 112.2821,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-204",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767931200000,
+        "price": 110.4648,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-205",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767934800000,
+        "price": 108.7932,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-206",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767938400000,
+        "price": 107.4485,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-207",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767942000000,
+        "price": 106.5487,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-208",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767945600000,
+        "price": 106.129,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-209",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767949200000,
+        "price": 106.1386,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-210",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767952800000,
+        "price": 106.4526,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-211",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767956400000,
+        "price": 106.8981,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-212",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767960000000,
+        "price": 107.2889,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-213",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767963600000,
+        "price": 107.4624,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-214",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767967200000,
+        "price": 107.312,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-215",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767970800000,
+        "price": 106.8083,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-216",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767974400000,
+        "price": 106.0065,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-217",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767978000000,
+        "price": 105.0365,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-218",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767981600000,
+        "price": 104.0796,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-219",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767985200000,
+        "price": 103.3352,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-220",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767988800000,
+        "price": 102.9827,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-221",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767992400000,
+        "price": 103.1484,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-222",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767996000000,
+        "price": 103.8802,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-223",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1767999600000,
+        "price": 105.1377,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-224",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768003200000,
+        "price": 106.7978,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-225",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768006800000,
+        "price": 108.6755,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-226",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768010400000,
+        "price": 110.5561,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-227",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768014000000,
+        "price": 112.2326,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-228",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768017600000,
+        "price": 113.5413,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-229",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768021200000,
+        "price": 114.3898,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-230",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768024800000,
+        "price": 114.7707,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-231",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768028400000,
+        "price": 114.7609,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-232",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768032000000,
+        "price": 114.5037,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-233",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768035600000,
+        "price": 114.1801,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-234",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768039200000,
+        "price": 113.9719,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-235",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768042800000,
+        "price": 114.0264,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-236",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768046400000,
+        "price": 114.4261,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-237",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768050000000,
+        "price": 115.1725,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-238",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768053600000,
+        "price": 116.1838,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-239",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768057200000,
+        "price": 117.3094,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-240",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768060800000,
+        "price": 118.3574,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-241",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768064400000,
+        "price": 119.1302,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-242",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768068000000,
+        "price": 119.4612,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-243",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768071600000,
+        "price": 119.2467,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-244",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768075200000,
+        "price": 118.4664,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-245",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768078800000,
+        "price": 117.188,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-246",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768082400000,
+        "price": 115.5572,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      },
+      {
+       "id": "label-247",
+       "kind": "label",
+       "data": {
+        "text": "label",
+        "time_ms": 1768086000000,
+        "price": 113.7718,
+        "color": "#e4edf1",
+        "position": "at"
+       }
+      }
+     ],
+     "bar_visuals": [
+      {
+       "id": "bg:1768086000000",
+       "kind": "bgcolor",
+       "data": {
+        "time_ms": 1768086000000,
+        "color": "#5cb8e6",
+        "opacity": 0.15
+       }
+      },
+      {
+       "id": "bar:1768086000000",
+       "kind": "barcolor",
+       "data": {
+        "time_ms": 1768086000000,
+        "color": "#ff9800",
+        "open": 115.5572,
+        "high": 116.2519,
+        "low": 112.7832,
+        "close": 113.7718
+       }
+      },
+      {
+       "id": "shape-250",
+       "kind": "shape",
+       "data": {
+        "shape": "diamond",
+        "text": "D",
+        "position": "above",
+        "color": "#e44b4b",
+        "time_ms": 1768086000000,
+        "price": 113.7718,
+        "high": 116.2519,
+        "low": 112.7832
+       }
+      },
+      {
+       "id": "shape-251",
+       "kind": "shape",
+       "data": {
+        "shape": "character",
+        "text": "*",
+        "position": "below",
+        "color": "#5cb8e6",
+        "time_ms": 1768086000000,
+        "price": 113.7718,
+        "high": 116.2519,
+        "low": 112.7832
+       }
+      },
+      {
+       "id": "shape-252",
+       "kind": "shape",
+       "data": {
+        "shape": "arrow_up",
+        "text": "",
+        "position": "below",
+        "color": "#5cb8e6",
+        "time_ms": 1768086000000,
+        "price": 113.7718,
+        "high": 116.2519,
+        "low": 112.7832
+       }
+      },
+      {
+       "id": "shape-253",
+       "kind": "shape",
+       "data": {
+        "shape": "arrow_down",
+        "text": "",
+        "position": "above",
+        "color": "#5cb8e6",
+        "time_ms": 1768086000000,
+        "price": 113.7718,
+        "high": 116.2519,
+        "low": 112.7832
+       }
+      },
+      {
+       "id": "custom:1768086000000",
+       "kind": "candle",
+       "data": {
+        "time_ms": 1768086000000,
+        "name": "custom",
+        "open": 115.5572,
+        "high": 116.2519,
+        "low": 112.7832,
+        "close": 113.7718,
+        "color": "#5cb8e6"
+       }
+      },
+      {
+       "id": "bars:1768086000000",
+       "kind": "bar",
+       "data": {
+        "time_ms": 1768086000000,
+        "name": "bars",
+        "open": 115.5572,
+        "high": 116.2519,
+        "low": 112.7832,
+        "close": 113.7718,
+        "color": "#5cb8e6"
+       }
+      }
+     ],
      "orders": [],
      "fills": [],
      "position_size": 0.0,
@@ -8151,6 +12261,8 @@
        "severity": "WARNING"
       }
      ],
+     "visuals": [],
+     "bar_visuals": [],
      "orders": [],
      "fills": [],
      "position_size": 0.0,
@@ -10618,6 +14730,8 @@
       }
      },
      "alerts": [],
+     "visuals": [],
+     "bar_visuals": [],
      "orders": [],
      "fills": [],
      "position_size": 0.0,
@@ -13352,6 +17466,8 @@
       }
      },
      "alerts": [],
+     "visuals": [],
+     "bar_visuals": [],
      "orders": [],
      "fills": [],
      "position_size": 0.0,
@@ -16463,6 +20579,8 @@
       }
      },
      "alerts": [],
+     "visuals": [],
+     "bar_visuals": [],
      "orders": [],
      "fills": [],
      "position_size": 0.0,
@@ -28175,6 +32293,8 @@
      "plots": [],
      "plot_styles": {},
      "alerts": [],
+     "visuals": [],
+     "bar_visuals": [],
      "orders": [],
      "fills": [],
      "position_size": 0.0,

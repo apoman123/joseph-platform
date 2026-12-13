@@ -67,8 +67,13 @@ pub mod runtime;
 pub mod wire;
 
 pub use context::{
-    ALERT_LIMIT, Context, DEFAULT_COLOR, Entry, MAX_ALERT_MESSAGE_CHARS, MAX_COMMENT_CHARS,
-    MAX_PLOT_VALUE, MAX_PLOTS, MAX_SMA_LENGTH, Orders, Plot, RequestField, Side, StrategyContext,
+    ALERT_LIMIT, BoxOptions, CandleOptions, Context, DEFAULT_COLOR, Entry, FillOptions,
+    HlineOptions, LabelOptions, LineExtend, LineOptions, LinefillOptions, MAX_ALERT_MESSAGE_CHARS,
+    MAX_BAR_VISUALS, MAX_COMMENT_CHARS, MAX_PLOT_VALUE, MAX_PLOTS, MAX_SHAPE_TEXT_CHARS,
+    MAX_SMA_LENGTH, MAX_TABLE_CELL_CHARS, MAX_VISUAL_DATA_BYTES, MAX_VISUAL_ID_CHARS,
+    MAX_VISUAL_TEXT_CHARS, MAX_VISUALS, MarkerPosition, Orders, Plot, PlotarrowOptions,
+    PlotcharOptions, PolylineOptions, RequestField, ShapeOptions, Side, StrategyContext,
+    StrokeStyle, TABLE_MAX_COLUMNS, TABLE_MAX_ROWS, TableOptions, TablePosition, VisualShape,
 };
 pub use declare::{
     Declaration, FilterMetric, Input, InputValue, Inputs, MAX_INPUTS, MAX_INTRABAR_LIMIT,
@@ -83,7 +88,7 @@ pub use joseph_backtest::{
 pub use joseph_indicators as indicators;
 pub use joseph_indicators::PriceSource;
 pub use serde_json;
-pub use wire::{Bar, PlotDisplay, PlotStyle, Severity};
+pub use wire::{Bar, PlotDisplay, PlotStyle, Severity, Visual};
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

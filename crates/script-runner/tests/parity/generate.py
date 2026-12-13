@@ -147,6 +147,14 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "indicator-visuals",
+        "role": "indicator",
+        "script": "indicator_visuals.py",
+        "guest": "guest_indicator_visuals",
+        "params": {},
+        "series": ["main"],
+    },
+    {
         "name": "alert-cross",
         "role": "alert",
         "script": "alert_cross.py",
@@ -222,6 +230,8 @@ def normalize(result, role):
         "plots": result["plots"],
         "plot_styles": result["plot_styles"],
         "alerts": result["alerts"],
+        "visuals": result.get("visuals", []),
+        "bar_visuals": result.get("bar_visuals", []),
         "orders": result["orders"],
         "fills": result["fills"],
         "position_size": result["position_size"],
