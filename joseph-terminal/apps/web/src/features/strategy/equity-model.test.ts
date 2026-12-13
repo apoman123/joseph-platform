@@ -18,6 +18,7 @@ import {
   indexAtX,
   indexToX,
   logAllowed,
+  periodBands,
   rangeStats,
   scaleTicks,
   tradesClosedAt,
@@ -167,5 +168,19 @@ describe('range statistics', () => {
     expect(tradesClosedAt(r.trades, 3 * DAY)).toHaveLength(1);
     expect(tradesClosedAt(r.trades, DAY)).toHaveLength(0);
     expect(worstDrawdown(r)).toEqual({start: 1, end: 2});
+  });
+});
+
+describe('period bands', () => {
+  it('shades the equity curve between its period extremes', () => {
+    const sample = report();
+    const bands = periodBands(sample);
+    expect(bands.length).toBe(sample.periods.length);
+    const last = sample.equity.length - 1;
+    for (const band of bands) {
+      expect(band.start).toBeGreaterThanOrEqual(0);
+      expect(band.end).toBeLessThanOrEqual(last);
+      expect(band.end).toBeGreaterThanOrEqual(band.start);
+    }
   });
 });

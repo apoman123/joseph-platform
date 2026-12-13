@@ -6,10 +6,10 @@
 
 /**
  * @fileoverview End-to-end (DEMO): the generic SMA cross sample strategy
- * added to the chart drives the Strategy Report. Every report tab opens,
- * a changed Strategy Property reruns the strategy and survives a reload,
- * the List of trades exports as CSV and a trade shows its bar on the
- * chart.
+ * added to the chart drives the Strategy Report. Every TradingView tab
+ * opens, the header run controls rerun the strategy, a changed Strategy
+ * Property reruns it and survives a reload, the trades export as CSV and
+ * a trade shows its bar on the chart.
  */
 
 import {readFile} from 'node:fs/promises';
@@ -23,7 +23,7 @@ const SAMPLE = 'builtin:sma-cross-sample';
  * Adds the sample strategy to the active chart from the Strategy panel and
  * waits for its report.
  * @param page Playwright page.
- * @return Promise resolving when the report's overview shows.
+ * @return Promise resolving when the report's key stats show.
  */
 async function addSample(page: Page): Promise<void> {
   await openPanel(page, 'Strategy');
@@ -34,7 +34,7 @@ async function addSample(page: Page): Promise<void> {
   await page.getByRole('button', {name: 'Add to chart'}).click();
   await expect(page.getByTestId(`legend-${SAMPLE}`)).toBeVisible();
   await openPanel(page, 'Strategy Report');
-  await expect(page.getByTestId('report-overview')).toBeVisible({
+  await expect(page.getByTestId('report-key-stats')).toBeVisible({
     timeout: 20_000,
   });
 }
@@ -44,29 +44,34 @@ test('the Strategy Report follows a strategy on the chart', async ({page}) => {
   await addSample(page);
   const report = page.getByTestId('strategy-report');
   await expect(report.getByText(/DEMO report/)).toBeVisible();
-  await expect(report.getByText('Total P&L')).toBeVisible();
+  await expect(report.getByTestId('report-key-stats')).toBeVisible();
   await expect(report.getByTestId('equity-chart')).toBeVisible();
 
   // Every tab.
-  await report.getByRole('tab', {name: 'Performance', exact: true}).click();
+  await report.getByRole('tab', {name: 'Benchmarking', exact: true}).click();
   await expect(
-    report.getByRole('table', {name: 'Performance'}).getByText('Net profit')
+    report.getByRole('table', {name: 'Benchmarking'}).getByText('Net profit')
   ).toBeVisible();
-  await report.getByRole('tab', {name: 'Trades analysis', exact: true}).click();
-  await expect(report.getByText('Percent profitable')).toBeVisible();
-  await report
-    .getByRole('tab', {name: 'Risk/performance ratios', exact: true})
-    .click();
-  await expect(report.getByText('Sortino ratio')).toBeVisible();
-  await report.getByRole('tab', {name: 'Properties', exact: true}).click();
-  const properties = report.getByTestId('report-properties');
-  await expect(properties).toContainText('10,000.00');
-  await report.getByRole('tab', {name: 'List of trades', exact: true}).click();
+  await report.getByRole('tab', {name: 'Risk-adjusted', exact: true}).click();
+  await expect(
+    report.getByRole('table', {name: 'Risk-adjusted performance'})
+  ).toBeVisible();
+  await report.getByRole('tab', {name: 'Trades', exact: true}).click();
   await expect(
     report.getByRole('table', {name: 'List of trades'})
   ).toBeVisible();
+  await report.getByRole('tab', {name: 'Properties', exact: true}).click();
+  const properties = report.getByTestId('report-properties');
+  await expect(properties).toContainText('10,000.00');
 
-  // Export the List of trades.
+  // The header run controls rerun the strategy.
+  await report.getByRole('tab', {name: 'Metrics', exact: true}).click();
+  await report.getByRole('checkbox', {name: 'Deep backtest'}).check();
+  await expect(report.getByTestId('report-status')).toContainText(
+    'Recalculating'
+  );
+
+  // Export the trades.
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     report.getByRole('button', {name: 'Export trades CSV'}).click(),

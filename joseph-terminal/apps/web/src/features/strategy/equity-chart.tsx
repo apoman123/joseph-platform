@@ -5,12 +5,15 @@
  */
 
 /**
- * @fileoverview The Strategy Report's equity chart: equity, buy and hold
- * and the drawdown strip, each toggled from the legend, in money or
- * percent on a linear or log scale. Dragging across the chart zooms to
- * that range and shows its P&L, drawdown and trades; the wheel zooms too
- * and a double-click goes back. A click jumps the price chart to that bar.
- * The worst drawdown is shaded deeper.
+ * @fileoverview The Strategy Report's equity chart: equity, the
+ * buy-and-hold overlay and the drawdown strip, each toggled from the
+ * legend, in money or percent on a linear or log scale, with the
+ * equity curve's run-up and drawdown periods shaded behind it. Dragging
+ * across the chart zooms to that range and shows its P&L, drawdown and
+ * trades; the wheel zooms too and a double-click goes back. A click
+ * jumps the price chart to that bar — to the trade it closes, when one
+ * closes there — and the tooltip names the trades closed on the bar
+ * with their number, direction, closing time and result.
  */
 
 'use client';
@@ -22,6 +25,7 @@ import {
   indexAtX,
   indexToX,
   logAllowed,
+  periodBands,
   rangeStats,
   scaleTicks,
   tradesClosedAt,
@@ -53,6 +57,11 @@ export interface EquityChartProps {
   report: BacktestReport;
   /** Account currency code. */
   currency: string;
+  /**
+   * Shows the buy-and-hold overlay line; the header control drives it.
+   * Defaults to true.
+   */
+  buyHoldOverlay?: boolean;
   /**
    * Shows a bar on the price chart.
    * @param timeMs Bar start, UTC ms.
@@ -100,21 +109,19 @@ function polyline(
 export function EquityChart({
   report,
   currency,
+  buyHoldOverlay = true,
   onJump,
 }: EquityChartProps): ReactNode {
   const [unit, setUnit] = useState<EquityUnit>('absolute');
   const [log, setLog] = useState(false);
-  const [shown, setShown] = useState({
-    equity: true,
-    buyHold: true,
-    drawdown: true,
-  });
+  const [shown, setShown] = useState({equity: true, drawdown: true});
   const [zoom, setZoom] = useState<IndexRange | null>(null);
   const [drag, setDrag] = useState<{from: number; to: number} | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const press = useRef<{x: number; index: number} | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const series = useMemo(() => equitySeries(report, unit), [report, unit]);
+  const bands = useMemo(() => periodBands(report), [report]);
   const count = series.times.length;
   const full: IndexRange = {start: 0, end: Math.max(0, count - 1)};
   const range = zoom && zoom.end < count ? zoom : full;
@@ -122,7 +129,7 @@ export function EquityChart({
     values.slice(range.start, range.end + 1);
   const lines = [
     ...(shown.equity ? visible(series.equity) : []),
-    ...(shown.buyHold ? visible(series.buyHold) : []),
+    ...(buyHoldOverlay ? visible(series.buyHold) : []),
   ];
   const scale = fitScale(
     lines.length ? lines : visible(series.equity),
@@ -163,7 +170,6 @@ export function EquityChart({
           {(
             [
               ['equity', 'Equity', styles.swatchEquity],
-              ['buyHold', 'Buy & hold', styles.swatchHold],
               ['drawdown', 'Drawdown', styles.swatchDrawdown],
             ] as const
           ).map(([key, label, swatch]) => (
@@ -274,13 +280,33 @@ export function EquityChart({
               height={STRIP}
             />
           )}
+          {bands.map((band, i) => {
+            if (band.end < range.start || band.start > range.end) return null;
+            const left = indexToX(
+              Math.max(band.start, range.start),
+              WIDTH,
+              range
+            );
+            const right = indexToX(Math.min(band.end, range.end), WIDTH, range);
+            return (
+              <rect
+                key={`period-${i}`}
+                className={band.up ? styles.periodUp : styles.periodDown}
+                data-testid="equity-period-band"
+                x={left}
+                y={0}
+                width={Math.max(1, right - left)}
+                height={HEIGHT + STRIP}
+              />
+            );
+          })}
           {shown.drawdown && (
             <polygon
               className={styles.drawdown}
               points={`${indexToX(range.start, WIDTH, range)},${HEIGHT} ${polyline(series.drawdown, range, ddY)} ${indexToX(range.end, WIDTH, range)},${HEIGHT}`}
             />
           )}
-          {shown.buyHold && (
+          {buyHoldOverlay && (
             <polyline
               className={styles.holdLine}
               points={polyline(series.buyHold, range, v =>
@@ -349,7 +375,7 @@ export function EquityChart({
               {closed
                 .map(
                   trade =>
-                    `#${trade.number} ${formatMoney(trade.profit, currency)}`
+                    `#${trade.number} ${trade.long ? 'long' : 'short'} at ${dateText(hovered.time_ms)}: ${formatMoney(trade.profit, currency)}`
                 )
                 .join(', ')}
             </span>

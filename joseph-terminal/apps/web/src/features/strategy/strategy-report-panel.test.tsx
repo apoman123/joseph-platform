@@ -6,8 +6,10 @@
 
 /**
  * @fileoverview Component tests for the Strategy Report panel on the DEMO
- * sample strategy's backtest: every tab, the unit toggles, the List of
- * trades, the CSV exports and the Strategy Properties dialog.
+ * sample strategy's backtest: the three TradingView tabs, the Metrics
+ * tab's sections and sub-tabs, the header run controls, the Trades tab's
+ * column setup, the unit toggles, the CSV exports and the Strategy
+ * Properties dialog.
  */
 
 import {DEMO_SAMPLE_STRATEGY_ID} from '@joseph/mock-provider';
@@ -33,7 +35,7 @@ async function renderReport() {
   controller.select(DEMO_SAMPLE_STRATEGY_ID);
   await controller.runBacktest('mock:perp:BTCUSD', '1h');
   render(<StrategyReportPanel ctx={ctx} controller={controller} />);
-  await screen.findByTestId('report-overview');
+  await screen.findByTestId('report-key-stats');
   return {ctx, controller};
 }
 
@@ -49,32 +51,84 @@ describe('Strategy Report panel', () => {
     await renderReport();
     const user = userEvent.setup();
     expect(screen.getByText(/DEMO report/)).toBeInTheDocument();
-    expect(screen.getByText('Total P&L')).toBeInTheDocument();
+    // The Metrics tab: key stats, the five sections and the sub-tabs.
+    expect(screen.getByTestId('report-key-stats')).toBeInTheDocument();
+    expect(screen.getByTestId('profit-structure')).toBeInTheDocument();
     expect(screen.getByTestId('equity-chart')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', {name: 'Performance'}));
-    const performance = screen.getByRole('table', {name: 'Performance'});
-    expect(within(performance).getByText('Net profit')).toBeInTheDocument();
-    expect(within(performance).getByText('Long')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', {name: 'Trades analysis'}));
-    expect(screen.getByText('Percent profitable')).toBeInTheDocument();
-    await user.click(
-      screen.getByRole('tab', {name: 'Risk/performance ratios'})
-    );
-    expect(screen.getByText('Sharpe ratio')).toBeInTheDocument();
-    expect(screen.getByText('Margin calls')).toBeInTheDocument();
+    expect(screen.getByTestId('profit-histogram')).toBeInTheDocument();
+    expect(screen.getByTestId('outcome-donut')).toBeInTheDocument();
+    expect(screen.getByTestId('streak-tiles')).toBeInTheDocument();
+    expect(screen.getByTestId('time-patterns')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('period-table') ??
+        screen.getByTestId('period-table-empty')
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', {name: 'Benchmarking'}));
+    expect(
+      screen.getByRole('table', {name: 'Benchmarking'})
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', {name: 'Risk-adjusted'}));
+    expect(
+      screen.getByRole('table', {name: 'Risk-adjusted performance'})
+    ).toBeInTheDocument();
+    // The Trades tab.
+    await user.click(screen.getByRole('tab', {name: 'Trades'}));
+    expect(
+      screen.getByRole('table', {name: 'List of trades'})
+    ).toBeInTheDocument();
+    // The Properties tab.
     await user.click(screen.getByRole('tab', {name: 'Properties'}));
     const properties = screen.getByTestId('report-properties');
     expect(within(properties).getByText('Initial capital')).toBeInTheDocument();
     expect(within(properties).getByText('10% of equity')).toBeInTheDocument();
   });
 
+  it('switches the metric side', async () => {
+    await renderReport();
+    const user = userEvent.setup();
+    await user.click(
+      within(screen.getByRole('group', {name: 'Metric side'})).getByRole(
+        'button',
+        {name: 'Long'}
+      )
+    );
+    await user.click(screen.getByRole('tab', {name: 'Returns'}));
+    const table = screen.getByRole('table', {name: 'Returns'});
+    expect(within(table).getByText('Long')).toBeInTheDocument();
+    expect(within(table).queryByText('All')).toBeNull();
+    expect(within(table).queryByText('Short')).toBeNull();
+  });
+
+  it('sets up the Trades tab columns', async () => {
+    await renderReport();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', {name: 'Trades'}));
+    const table = screen.getByRole('table', {name: 'List of trades'});
+    expect(within(table).getByText('Duration')).toBeInTheDocument();
+    await user.click(
+      within(screen.getByTestId('column-setup')).getByText('Duration')
+    );
+    expect(within(table).queryByText('Duration')).toBeNull();
+  });
+
+  it('reruns with the header run controls', async () => {
+    const {ctx} = await renderReport();
+    const user = userEvent.setup();
+    const run = vi.spyOn(ctx.clients.strategy, 'backtestStrategy');
+    await user.click(screen.getByRole('checkbox', {name: 'Deep backtest'}));
+    await waitFor(() => void expect(run).toHaveBeenCalled());
+    expect(run.mock.calls[0]?.[1]).toMatchObject({
+      strategy_properties: {use_bar_magnifier: true},
+    });
+  });
+
   it('toggles currency and percent', async () => {
     await renderReport();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', {name: 'Performance'}));
+    await user.click(screen.getByRole('tab', {name: 'Returns'}));
     const row = () =>
       screen
-        .getByRole('table', {name: 'Performance'})
+        .getByRole('table', {name: 'Returns'})
         .querySelector('[data-metric="gross_profit"] td');
     expect(row()?.textContent).toMatch(/%/);
     await user.click(screen.getByRole('button', {name: '%'}));
@@ -84,10 +138,10 @@ describe('Strategy Report panel', () => {
     expect(row()?.textContent).toMatch(/^[^,]*%$/);
   });
 
-  it('sorts the List of trades and jumps to a trade', async () => {
+  it('sorts the trades and jumps to one', async () => {
     await renderReport();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', {name: 'List of trades'}));
+    await user.click(screen.getByRole('tab', {name: 'Trades'}));
     const table = screen.getByRole('table', {name: 'List of trades'});
     const numbers = () =>
       within(table)

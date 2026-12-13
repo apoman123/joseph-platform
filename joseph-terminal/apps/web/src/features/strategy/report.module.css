@@ -6,7 +6,7 @@
 /* Strategy Report panel, equity chart and Strategy Properties dialog. */
 .panel {
   display: grid;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
   height: 100%;
   min-height: 0;
 }
@@ -22,6 +22,117 @@
 
 .grow {
   flex: 1;
+}
+
+.range {
+  align-items: center;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.range input {
+  background: var(--swell);
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  font: inherit;
+  padding: 2px var(--space-1);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sectionHead {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.analysisGrid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 2fr 1fr;
+}
+
+.histogram {
+  display: grid;
+  gap: 2px;
+}
+
+.histogramSvg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  display: block;
+  height: 140px;
+  width: 100%;
+}
+
+.histWin {
+  fill: var(--bid);
+}
+
+.histLoss {
+  fill: var(--ask);
+}
+
+.histogramAxis {
+  color: var(--chart-text);
+  display: flex;
+  font-size: var(--text-xs);
+  justify-content: space-between;
+}
+
+.donut {
+  align-items: center;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: auto 1fr;
+}
+
+.donutSvg {
+  height: 110px;
+  width: 110px;
+}
+
+.donutTrack {
+  stroke: var(--fathom-soft);
+}
+
+.donutWin {
+  stroke: var(--bid);
+}
+
+.donutLoss {
+  stroke: var(--ask);
+}
+
+.columnSetup {
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-2);
+}
+
+.columnSetup summary {
+  color: var(--haze);
+  cursor: pointer;
+}
+
+.columnChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.periodUp {
+  fill: var(--bid);
+  fill-opacity: 0.07;
+}
+
+.periodDown {
+  fill: var(--ask);
+  fill-opacity: 0.07;
 }
 
 .body {

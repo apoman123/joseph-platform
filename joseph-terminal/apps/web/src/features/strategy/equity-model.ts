@@ -323,6 +323,33 @@ export function tradesClosedAt(
   return trades.filter(trade => trade.exit_time_ms === timeMs);
 }
 
+/** One shaded run-up/drawdown band of the equity chart. */
+export interface PeriodBand {
+  /** First bar. */
+  start: number;
+  /** Last bar. */
+  end: number;
+  /** True when the equity curve rose over the band. */
+  up: boolean;
+}
+
+/**
+ * Returns the equity curve's run-up and drawdown periods as bar-index
+ * bands, clamped to the curve, for shading the chart.
+ * @param report Report.
+ * @return Bands in the curve's order.
+ */
+export function periodBands(report: BacktestReport): PeriodBand[] {
+  const last = report.equity.length - 1;
+  return report.periods
+    .map(period => ({
+      start: Math.max(0, Math.min(last, period.start_bar)),
+      end: Math.max(0, Math.min(last, period.end_bar)),
+      up: period.up,
+    }))
+    .filter(band => band.end >= band.start);
+}
+
 /**
  * Returns the bars of the worst close-to-close drawdown: from its peak to
  * its trough, for highlighting.

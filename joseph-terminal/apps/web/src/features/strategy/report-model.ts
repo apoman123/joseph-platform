@@ -7,15 +7,19 @@
 /**
  * @fileoverview The Strategy Report's view model: reading a run's report
  * (`StrategyReportOutput`), formatting its money, percentages and ratios,
- * the rows of the Performance, Trades analysis and Risk/performance tabs,
- * the List of trades with its sorting, and the CSV exports. Numbers here
- * are display values only; nothing feeds an order path.
+ * the rows of the Metrics tab's sections (Returns, Benchmarking,
+ * Risk-adjusted, Trades analysis, run-ups and drawdowns, Capital
+ * efficiency), the profit distribution, outcomes, streaks and time
+ * patterns, the Trades tab's columns with its setup and sorting, and the
+ * CSV exports. Numbers here are display values only; nothing feeds an
+ * order path.
  */
 
 import {
   isStrategyReport,
   type BacktestReport,
   type BacktestSideStats,
+  type BacktestTimeBucket,
   type BacktestTradeRow,
   type ScriptResult,
   type StrategyReportOutput,
@@ -296,13 +300,51 @@ export function overviewRows(report: BacktestReport): MetricRow[] {
   ];
 }
 
+/** Which side's columns a metric table shows. */
+export type MetricSide = 'all' | 'long' | 'short';
+
 /**
- * Returns the Performance tab: All, Long and Short columns.
- * @param report Report.
- * @return Rows.
+ * Returns the column indexes a metric table shows for a side.
+ * @param side Side.
+ * @return Indexes: 0 All, 1 Long, 2 Short; all three for `all`, one for
+ *     a single side.
  */
-export function performanceRows(report: BacktestReport): MetricRow[] {
+export function sideColumns(side: MetricSide): number[] {
+  return side === 'all' ? [0, 1, 2] : [side === 'long' ? 1 : 2];
+}
+
+/** Header labels of the three side columns, TradingView's words. */
+export const SIDE_LABELS: readonly string[] = ['All', 'Long', 'Short'];
+
+/**
+ * Returns the expected payoff of a side, TradingView's formula:
+ * (% winning trades × avg winning trade) + (% losing trades × avg
+ * losing trade), in the account currency. Null without trades.
+ * @param side Side statistics.
+ * @return Expected payoff per trade, or null.
+ */
+export function expectedPayoff(side: BacktestSideStats): number | null {
+  if (!side.total_trades) return null;
+  const winShare = side.winners / side.total_trades;
+  const lossShare = side.losers / side.total_trades;
+  return winShare * (side.avg_win ?? 0) + lossShare * (side.avg_loss ?? 0);
+}
+
+/**
+ * Returns the Returns section: the run's profit structure per side —
+ * initial capital, open, net and gross profit and loss, profit factor,
+ * commissions, the expected payoff and the average trade.
+ * @param report Report.
+ * @return Rows with All, Long and Short cells.
+ */
+export function returnsRows(report: BacktestReport): MetricRow[] {
   return [
+    allRow(
+      'initial_capital',
+      'Initial capital',
+      'money',
+      report.initial_capital
+    ),
     sideRow(
       report,
       'net_profit',
@@ -334,34 +376,6 @@ export function performanceRows(report: BacktestReport): MetricRow[] {
       'money',
       s => s.commission
     ),
-    allRow(
-      'buy_hold',
-      'Buy & hold return',
-      'money',
-      report.buy_hold_pnl,
-      report.buy_hold_pct
-    ),
-    allRow(
-      'max_runup',
-      'Max equity run-up',
-      'money',
-      report.max_runup_intrabar,
-      report.max_runup_intrabar_pct
-    ),
-    allRow(
-      'max_drawdown',
-      'Max equity drawdown',
-      'money',
-      report.max_drawdown_intrabar,
-      report.max_drawdown_intrabar_pct
-    ),
-    sideRow(
-      report,
-      'max_contracts',
-      'Max contracts held',
-      'ratio',
-      s => s.max_contracts
-    ),
     sideRow(
       report,
       'open_pnl',
@@ -371,12 +385,190 @@ export function performanceRows(report: BacktestReport): MetricRow[] {
       s =>
         report.initial_capital ? (s.open_pnl / report.initial_capital) * 100 : 0
     ),
+    sideRow(
+      report,
+      'profit_factor',
+      'Profit factor',
+      'ratio',
+      s => s.profit_factor
+    ),
+    sideRow(report, 'expected_payoff', 'Expected payoff', 'money', s =>
+      expectedPayoff(s)
+    ),
+    sideRow(
+      report,
+      'percent_profitable',
+      'Percent profitable',
+      'percent',
+      s => s.percent_profitable
+    ),
+    sideRow(
+      report,
+      'avg_trade',
+      'Avg P&L',
+      'money',
+      s => s.avg_trade,
+      s => s.avg_trade_pct
+    ),
+    sideRow(
+      report,
+      'max_contracts',
+      'Max contracts held',
+      'ratio',
+      s => s.max_contracts
+    ),
     sideRow(report, 'open_trades', 'Open trades', 'count', s => s.open_trades),
+  ];
+}
+
+/** The buy-and-hold benchmark's headline numbers. */
+export interface BenchmarkSummary {
+  /** Largest buy-and-hold equity over the run. */
+  max: number;
+  /** Smallest buy-and-hold equity over the run. */
+  min: number;
+  /** Buy-and-hold equity of the last bar. */
+  current: number;
+  /** Largest fall of the buy-and-hold curve from its peak. */
+  maxDrawdown: number;
+  /** Largest rise of the buy-and-hold curve from its trough. */
+  maxRunup: number;
+}
+
+/**
+ * Summarises the buy-and-hold equity curve: its max, min and current
+ * equity and the curve's own largest drawdown and run-up.
+ * @param report Report.
+ * @return Summary; zeros when the report has no bars.
+ */
+export function benchmarkSummary(report: BacktestReport): BenchmarkSummary {
+  let max = 0;
+  let min = Number.POSITIVE_INFINITY;
+  let peak = 0;
+  let trough = 0;
+  let maxDrawdown = 0;
+  let maxRunup = 0;
+  for (const point of report.equity) {
+    const value = point.buy_hold_equity;
+    max = Math.max(max, value);
+    min = Math.min(min, value);
+    peak = Math.max(peak, value);
+    maxDrawdown = Math.max(maxDrawdown, peak - value);
+    trough = Math.min(trough, value);
+    maxRunup = Math.max(maxRunup, value - trough);
+  }
+  const last = report.equity.at(-1);
+  return {
+    max,
+    min: Number.isFinite(min) ? min : 0,
+    current: last?.buy_hold_equity ?? 0,
+    maxDrawdown,
+    maxRunup,
+  };
+}
+
+/**
+ * Returns the Benchmarking section: the strategy against the
+ * buy-and-hold benchmark — returns, outperformance, and the largest
+ * drawdown and run-up of each.
+ * @param report Report.
+ * @return Rows.
+ */
+export function benchmarkingRows(report: BacktestReport): MetricRow[] {
+  const benchmark = benchmarkSummary(report);
+  return [
+    sideRow(
+      report,
+      'net_profit',
+      'Net profit',
+      'money',
+      s => s.net_profit,
+      s => s.net_profit_pct
+    ),
+    allRow(
+      'buy_hold',
+      'Buy & hold return',
+      'money',
+      report.buy_hold_pnl,
+      report.buy_hold_pct
+    ),
     allRow(
       'outperformance',
       'Strategy outperformance',
       'money',
       report.outperformance
+    ),
+    allRow(
+      'max_drawdown',
+      'Max equity drawdown',
+      'money',
+      report.max_drawdown_intrabar,
+      report.max_drawdown_intrabar_pct
+    ),
+    allRow(
+      'buy_hold_max_drawdown',
+      'Buy & hold max drawdown',
+      'money',
+      benchmark.maxDrawdown
+    ),
+    allRow(
+      'max_runup',
+      'Max equity run-up',
+      'money',
+      report.max_runup_intrabar,
+      report.max_runup_intrabar_pct
+    ),
+    allRow(
+      'buy_hold_max_runup',
+      'Buy & hold max run-up',
+      'money',
+      benchmark.maxRunup
+    ),
+    allRow('buy_hold_max', 'Buy & hold max equity', 'money', benchmark.max),
+    allRow('buy_hold_min', 'Buy & hold min equity', 'money', benchmark.min),
+    allRow(
+      'buy_hold_current',
+      'Buy & hold current equity',
+      'money',
+      benchmark.current
+    ),
+  ];
+}
+
+/**
+ * Returns the Risk-adjusted performance section: the ratios that carry
+ * the risk-free rate and the return of the drawdown.
+ * @param report Report.
+ * @return Rows.
+ */
+export function riskAdjustedRows(report: BacktestReport): MetricRow[] {
+  return [
+    allRow('sharpe', 'Sharpe ratio', 'ratio', report.sharpe),
+    allRow('sortino', 'Sortino ratio', 'ratio', report.sortino),
+    allRow(
+      'risk_free_rate',
+      'Risk-free rate',
+      'percent',
+      report.properties.props.risk_free_rate
+    ),
+    allRow('cagr', 'CAGR', 'percent', report.cagr),
+    allRow(
+      'return_on_capital',
+      'Return on initial capital',
+      'percent',
+      report.all.net_profit_pct
+    ),
+    allRow(
+      'return_of_max_drawdown',
+      'Return of max drawdown',
+      'ratio',
+      report.return_of_max_drawdown
+    ),
+    allRow(
+      'return_on_account_size',
+      'Return on account size required',
+      'percent',
+      report.return_on_account_size
     ),
   ];
 }
@@ -490,22 +682,388 @@ export function tradesAnalysisRows(report: BacktestReport): MetricRow[] {
   ];
 }
 
+/** One bar of the profit structure. */
+export interface StructureBar {
+  /** Stable id. */
+  id: string;
+  /** Label. */
+  label: string;
+  /** Amount in the account currency. */
+  value: number;
+  /** `value` in percent of the initial capital, or null. */
+  pct: number | null;
+}
+
 /**
- * Returns the Risk/performance ratios tab.
+ * Returns the profit structure of the run — TradingView's Overview
+ * bars: gross profit, gross loss, commissions, open P&L and the net
+ * result.
+ * @param report Report.
+ * @return Bars in TradingView's order.
+ */
+export function profitStructure(report: BacktestReport): StructureBar[] {
+  const side = report.all;
+  const pct = (value: number) =>
+    report.initial_capital ? (value / report.initial_capital) * 100 : null;
+  return [
+    {
+      id: 'gross_profit',
+      label: 'Gross profit',
+      value: side.gross_profit,
+      pct: pct(side.gross_profit),
+    },
+    {
+      id: 'gross_loss',
+      label: 'Gross loss',
+      value: side.gross_loss,
+      pct: pct(side.gross_loss),
+    },
+    {
+      id: 'commission',
+      label: 'Commissions',
+      value: side.commission,
+      pct: pct(side.commission),
+    },
+    {
+      id: 'open_pnl',
+      label: 'Open P&L',
+      value: side.open_pnl,
+      pct: pct(side.open_pnl),
+    },
+    {
+      id: 'net_profit',
+      label: 'Net profit',
+      value: side.net_profit,
+      pct: pct(side.net_profit),
+    },
+  ];
+}
+
+/** One bucket of the profit distribution. */
+export interface HistogramBucket {
+  /** Lower edge, inclusive. */
+  from: number;
+  /** Upper edge, exclusive (the last bucket includes it). */
+  to: number;
+  /** Trades whose profit falls in the bucket. */
+  count: number;
+}
+
+/** The trades' profit distribution. */
+export interface ProfitHistogram {
+  /** Buckets from the smallest to the largest profit. */
+  buckets: HistogramBucket[];
+  /** Average winning trade, or null without winners. */
+  avgWin: number | null;
+  /** Average losing trade, or null without losers. */
+  avgLoss: number | null;
+  /** Largest winning trade, or null without winners. */
+  largestWin: number | null;
+  /** Largest losing trade, or null without losers. */
+  largestLoss: number | null;
+}
+
+/**
+ * Buckets the trades' profits into `count` equal bins for the
+ * distribution histogram, and returns the average and largest win and
+ * loss as the chart's markers.
+ * @param trades Report trades.
+ * @param count Buckets wanted; never fewer than one.
+ * @return Histogram; empty buckets without trades.
+ */
+export function profitHistogram(
+  trades: readonly BacktestTradeRow[],
+  count = 12
+): ProfitHistogram {
+  const profits = trades.map(trade => trade.profit);
+  let avgWin: number | null = null;
+  let avgLoss: number | null = null;
+  let largestWin: number | null = null;
+  let largestLoss: number | null = null;
+  if (!profits.length) {
+    return {buckets: [], avgWin, avgLoss, largestWin, largestLoss};
+  }
+  const winners = trades.filter(trade => trade.profit > 0);
+  const losers = trades.filter(trade => trade.profit < 0);
+  if (winners.length) {
+    avgWin =
+      winners.reduce((sum, trade) => sum + trade.profit, 0) / winners.length;
+    largestWin = Math.max(...winners.map(trade => trade.profit));
+  }
+  if (losers.length) {
+    avgLoss =
+      losers.reduce((sum, trade) => sum + trade.profit, 0) / losers.length;
+    largestLoss = Math.min(...losers.map(trade => trade.profit));
+  }
+  const min = Math.min(...profits);
+  const max = Math.max(...profits);
+  const bins = Math.max(1, Math.min(count, profits.length));
+  const width = (max - min) / bins || 1;
+  const buckets: HistogramBucket[] = Array.from({length: bins}, (_, i) => ({
+    from: min + i * width,
+    to: min + (i + 1) * width,
+    count: 0,
+  }));
+  for (const profit of profits) {
+    const index = Math.min(bins - 1, Math.floor((profit - min) / width));
+    const bucket = buckets[Math.max(0, index)];
+    if (bucket) bucket.count += 1;
+  }
+  return {buckets, avgWin, avgLoss, largestWin, largestLoss};
+}
+
+/** The trades' outcome counts. */
+export interface OutcomeCounts {
+  /** Trades that ended in profit. */
+  winners: number;
+  /** Trades that ended in a loss. */
+  losers: number;
+  /** Trades that ended even. */
+  even: number;
+  /** All trades. */
+  total: number;
+}
+
+/**
+ * Returns the winners, losers and breakevens of a side, for the
+ * outcomes donut.
+ * @param side Side statistics.
+ * @return Counts.
+ */
+export function outcomeCounts(side: BacktestSideStats): OutcomeCounts {
+  return {
+    winners: side.winners,
+    losers: side.losers,
+    even: side.even,
+    total: side.total_trades,
+  };
+}
+
+/** The run's streaks. */
+export interface StreakSummary {
+  /** Consecutive wins at the longest. */
+  winCount: number;
+  /** Amount of the longest winning streak. */
+  winAmount: number;
+  /** Consecutive losses at the longest. */
+  lossCount: number;
+  /** Amount of the longest losing streak. */
+  lossAmount: number;
+  /** Current streak: positive after wins, negative after losses. */
+  current: number;
+}
+
+/**
+ * Returns the run's streaks: the longest winning and losing streaks by
+ * count and amount, and the current one.
+ * @param report Report.
+ * @return Streak summary.
+ */
+export function streakSummary(report: BacktestReport): StreakSummary {
+  return {
+    winCount: report.streaks.longest_win_count,
+    winAmount: report.streaks.longest_win_amount,
+    lossCount: report.streaks.longest_loss_count,
+    lossAmount: report.streaks.longest_loss_amount,
+    current: report.streaks.current,
+  };
+}
+
+/** The dimension of the time-pattern table. */
+export type TimeDimension = 'hour' | 'weekday' | 'month';
+
+/** Weekday labels, index 0 = Sunday (the engine's key). */
+export const WEEKDAYS: readonly string[] = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+/** Month labels, index 0 = January (the engine's keys are 1-based). */
+export const MONTHS: readonly string[] = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * Returns the label of a time bucket's key.
+ * @param dimension Dimension.
+ * @param key Bucket key (hour 0-23, weekday 0-6 Sunday first, month 1-12).
+ * @return Label such as `08:00`, `Sunday` or `March`.
+ */
+export function timeBucketLabel(dimension: TimeDimension, key: number): string {
+  if (dimension === 'hour') return `${String(key).padStart(2, '0')}:00`;
+  if (dimension === 'weekday') return WEEKDAYS[key] ?? String(key);
+  return MONTHS[key - 1] ?? String(key);
+}
+
+/**
+ * Returns the time-pattern buckets of one dimension.
+ * @param report Report.
+ * @param dimension Dimension.
+ * @return Buckets; empty when the dimension has none.
+ */
+export function timeBuckets(
+  report: BacktestReport,
+  dimension: TimeDimension
+): BacktestTimeBucket[] {
+  return report.time_patterns[dimension];
+}
+
+/**
+ * Returns the bucket with the largest net profit (the "best" bucket),
+ * skipping empty ones.
+ * @param buckets Buckets.
+ * @return Best bucket, or null without any trades.
+ */
+export function bestTimeBucket(
+  buckets: readonly BacktestTimeBucket[]
+): BacktestTimeBucket | null {
+  let best: BacktestTimeBucket | null = null;
+  for (const bucket of buckets) {
+    if (!bucket.trades) continue;
+    if (!best || bucket.net_profit > best.net_profit) best = bucket;
+  }
+  return best;
+}
+
+/**
+ * Returns the Equity run-ups and drawdowns section: the largest,
+ * average and current excursions of the equity curve and their
+ * durations.
  * @param report Report.
  * @return Rows.
  */
-export function ratioRows(report: BacktestReport): MetricRow[] {
+export function excursionRows(report: BacktestReport): MetricRow[] {
   return [
-    allRow('sharpe', 'Sharpe ratio', 'ratio', report.sharpe),
-    allRow('sortino', 'Sortino ratio', 'ratio', report.sortino),
-    sideRow(
-      report,
-      'profit_factor',
-      'Profit factor',
-      'ratio',
-      s => s.profit_factor
+    allRow(
+      'max_runup_intrabar',
+      'Max equity run-up (intrabar)',
+      'money',
+      report.max_runup_intrabar,
+      report.max_runup_intrabar_pct
     ),
+    allRow(
+      'max_runup',
+      'Max equity run-up (close-to-close)',
+      'money',
+      report.max_runup,
+      report.max_runup_pct
+    ),
+    allRow('avg_runup', 'Avg equity run-up', 'money', report.avg_runup),
+    allRow(
+      'avg_runup_bars',
+      'Avg equity run-up duration (bars)',
+      'bars',
+      report.avg_runup_bars
+    ),
+    allRow(
+      'max_drawdown_intrabar',
+      'Max equity drawdown (intrabar)',
+      'money',
+      report.max_drawdown_intrabar,
+      report.max_drawdown_intrabar_pct
+    ),
+    allRow(
+      'max_drawdown',
+      'Max equity drawdown (close-to-close)',
+      'money',
+      report.max_drawdown,
+      report.max_drawdown_pct
+    ),
+    allRow('avg_drawdown', 'Avg equity drawdown', 'money', report.avg_drawdown),
+    allRow(
+      'avg_drawdown_bars',
+      'Avg equity drawdown duration (bars)',
+      'bars',
+      report.avg_drawdown_bars
+    ),
+    allRow(
+      'current_drawdown',
+      'Current drawdown',
+      'money',
+      report.current_drawdown,
+      report.current_drawdown_pct
+    ),
+    allRow(
+      'current_drawdown_bars',
+      'Current drawdown duration (bars)',
+      'bars',
+      report.current_drawdown_bars
+    ),
+    allRow(
+      'longest_drawdown_bars',
+      'Longest drawdown (bars)',
+      'bars',
+      report.longest_drawdown_bars
+    ),
+    allRow(
+      'drawdown_periods',
+      'Drawdown periods',
+      'count',
+      report.drawdown_periods
+    ),
+  ];
+}
+
+/** One run-up or drawdown period as a table row. */
+export interface PeriodRow {
+  /** Stable id. */
+  id: string;
+  /** True when the equity curve rose over the period. */
+  up: boolean;
+  /** Bars the period spans. */
+  bars: number;
+  /** Amount of the move. */
+  amount: number;
+  /** `amount` in percent of the initial capital. */
+  amountPct: number;
+  /** Start time, UTC ms. */
+  startMs: number;
+  /** End time, UTC ms. */
+  endMs: number;
+}
+
+/**
+ * Returns the equity curve's run-up and drawdown periods as rows, in
+ * the curve's order.
+ * @param report Report.
+ * @return Rows.
+ */
+export function periodRows(report: BacktestReport): PeriodRow[] {
+  return report.periods.map((period, i) => ({
+    id: `period-${i}`,
+    up: period.up,
+    bars: period.bars,
+    amount: period.amount,
+    amountPct: period.amount_pct,
+    startMs: period.start_time_ms,
+    endMs: period.end_time_ms,
+  }));
+}
+
+/**
+ * Returns the Capital efficiency section: what the run earns on the
+ * capital and margin it needs.
+ * @param report Report.
+ * @return Rows.
+ */
+export function capitalEfficiencyRows(report: BacktestReport): MetricRow[] {
+  return [
     allRow('cagr', 'CAGR', 'percent', report.cagr),
     allRow(
       'return_on_capital',
@@ -531,54 +1089,29 @@ export function ratioRows(report: BacktestReport): MetricRow[] {
       'percent',
       report.net_profit_pct_of_largest_loss
     ),
+    allRow('margin_calls', 'Margin calls', 'count', report.margin_calls),
     allRow(
-      'max_runup_close',
-      'Max equity run-up (close-to-close)',
-      'money',
-      report.max_runup,
-      report.max_runup_pct
-    ),
-    allRow(
-      'max_runup_intrabar',
-      'Max equity run-up (intrabar)',
-      'money',
-      report.max_runup_intrabar,
-      report.max_runup_intrabar_pct
-    ),
-    allRow('avg_runup', 'Avg equity run-up', 'money', report.avg_runup),
-    allRow(
-      'avg_runup_bars',
-      'Avg equity run-up duration (bars)',
-      'bars',
-      report.avg_runup_bars
-    ),
-    allRow(
-      'max_drawdown_close',
-      'Max equity drawdown (close-to-close)',
-      'money',
-      report.max_drawdown,
-      report.max_drawdown_pct
-    ),
-    allRow(
-      'max_drawdown_intrabar',
-      'Max equity drawdown (intrabar)',
-      'money',
-      report.max_drawdown_intrabar,
-      report.max_drawdown_intrabar_pct
-    ),
-    allRow('avg_drawdown', 'Avg equity drawdown', 'money', report.avg_drawdown),
-    allRow(
-      'avg_drawdown_bars',
-      'Avg equity drawdown duration (bars)',
-      'bars',
-      report.avg_drawdown_bars
-    ),
-    allRow(
-      'return_of_max_drawdown',
-      'Return of max drawdown',
+      'liquidated_volume',
+      'Liquidated contracts',
       'ratio',
-      report.return_of_max_drawdown
+      report.liquidated_volume
     ),
+    allRow(
+      'largest_liquidated_volume',
+      'Largest liquidation (contracts)',
+      'ratio',
+      report.largest_liquidated_volume
+    ),
+  ];
+}
+
+/**
+ * Returns the Margin usage table of the Capital efficiency section.
+ * @param report Report.
+ * @return Rows.
+ */
+export function marginRows(report: BacktestReport): MetricRow[] {
+  return [
     allRow(
       'avg_margin_used',
       'Avg margin used',
@@ -592,23 +1125,22 @@ export function ratioRows(report: BacktestReport): MetricRow[] {
       report.max_margin_used
     ),
     allRow(
+      'avg_margin_per_trade',
+      'Avg margin per trade',
+      'money',
+      report.avg_margin_per_trade
+    ),
+    allRow(
+      'avg_profit_per_unit_margin',
+      'Avg profit per unit margin',
+      'ratio',
+      report.avg_profit_per_unit_margin
+    ),
+    allRow(
       'margin_efficiency',
       'Margin efficiency',
       'percent',
       report.margin_efficiency
-    ),
-    allRow('margin_calls', 'Margin calls', 'count', report.margin_calls),
-    allRow(
-      'liquidated_volume',
-      'Liquidated contracts',
-      'ratio',
-      report.liquidated_volume
-    ),
-    allRow(
-      'largest_liquidated_volume',
-      'Largest liquidation (contracts)',
-      'ratio',
-      report.largest_liquidated_volume
     ),
   ];
 }
@@ -631,16 +1163,34 @@ export interface TradeListRow {
   price: number;
 }
 
-/** Columns the List of trades sorts by. */
+/** Columns the Trades tab sorts by. */
 export type TradeSortKey =
-  'number' | 'time' | 'profit' | 'cum_profit' | 'runup' | 'drawdown' | 'qty';
+  | 'number'
+  | 'time'
+  | 'profit'
+  | 'cum_profit'
+  | 'runup'
+  | 'drawdown'
+  | 'qty'
+  | 'duration';
 
-/** Sort order of the List of trades. */
+/** Sort order of the Trades tab. */
 export interface TradeSort {
   /** Column. */
   key: TradeSortKey;
   /** Descending when true. */
   desc: boolean;
+}
+
+/**
+ * Returns the duration of a trade in bars (TradingView's Duration
+ * column): from its entry bar to its exit bar, both included.
+ * @param trade Trade.
+ * @return Bars, or null without an exit bar.
+ */
+export function tradeDuration(trade: BacktestTradeRow): number | null {
+  if (trade.exit_bar === null) return null;
+  return trade.exit_bar - trade.entry_bar + 1;
 }
 
 /**
@@ -663,6 +1213,8 @@ function sortValue(trade: BacktestTradeRow, key: TradeSortKey): number {
       return trade.drawdown;
     case 'qty':
       return trade.qty;
+    case 'duration':
+      return tradeDuration(trade) ?? Number.NaN;
     default:
       return trade.number;
   }
@@ -707,6 +1259,64 @@ export function tradeListRows(
     };
     return [end, start];
   });
+}
+
+/** Columns of the Trades tab, in TradingView's order. */
+export type TradeColumnId =
+  | 'number'
+  | 'type'
+  | 'signal'
+  | 'time'
+  | 'price'
+  | 'size'
+  | 'return'
+  | 'runup'
+  | 'drawdown'
+  | 'cumulative'
+  | 'duration';
+
+/** One column of the Trades tab. */
+export interface TradeColumn {
+  /** Stable id. */
+  id: TradeColumnId;
+  /** TradingView's header text. */
+  label: string;
+  /** Right-aligned numeric column. */
+  numeric: boolean;
+  /** Sorts when clicked, when the column has a sort key. */
+  sort?: TradeSortKey;
+}
+
+/** The Trades tab's columns in TradingView's order. */
+export const TRADE_COLUMNS: readonly TradeColumn[] = [
+  {id: 'number', label: 'Trade #', numeric: false, sort: 'number'},
+  {id: 'type', label: 'Type', numeric: false},
+  {id: 'signal', label: 'Signal', numeric: false},
+  {id: 'time', label: 'Date and time', numeric: false, sort: 'time'},
+  {id: 'price', label: 'Price', numeric: true},
+  {id: 'size', label: 'Size', numeric: true, sort: 'qty'},
+  {id: 'return', label: 'Return %', numeric: true, sort: 'profit'},
+  {id: 'runup', label: 'Favorable excursion', numeric: true, sort: 'runup'},
+  {id: 'drawdown', label: 'Adverse excursion', numeric: true, sort: 'drawdown'},
+  {
+    id: 'cumulative',
+    label: 'Cumulative P&L',
+    numeric: true,
+    sort: 'cum_profit',
+  },
+  {id: 'duration', label: 'Duration', numeric: true, sort: 'duration'},
+];
+
+/** The Trades tab's column setup: the ids of the hidden columns. */
+export type ColumnSetup = ReadonlySet<TradeColumnId>;
+
+/**
+ * Returns the columns a setup shows, in TradingView's order.
+ * @param setup Hidden column ids.
+ * @return Visible columns.
+ */
+export function visibleColumns(setup: ColumnSetup): TradeColumn[] {
+  return TRADE_COLUMNS.filter(column => !setup.has(column.id));
 }
 
 /**
@@ -803,9 +1413,9 @@ export function tradesCsv(trades: readonly BacktestTradeRow[]): string {
 }
 
 /**
- * Writes every metric of the Performance, Trades analysis and
- * Risk/performance tabs as CSV: one row per metric with All, Long and
- * Short values and percentages.
+ * Writes every metric of the Metrics tab's tables and the Trades
+ * analysis as CSV: one row per metric with All, Long and Short values
+ * and percentages, in the sections' order.
  * @param report Report.
  * @param currency Account currency code (written in its own column).
  * @return CSV text ending with a newline.
@@ -813,9 +1423,13 @@ export function tradesCsv(trades: readonly BacktestTradeRow[]): string {
 export function metricsCsv(report: BacktestReport, currency: string): string {
   const lines = ['Tab,Metric,Unit,All,All %,Long,Long %,Short,Short %'];
   const tabs: Array<[string, MetricRow[]]> = [
-    ['Performance', performanceRows(report)],
+    ['Returns', returnsRows(report)],
+    ['Benchmarking', benchmarkingRows(report)],
+    ['Risk-adjusted performance', riskAdjustedRows(report)],
     ['Trades analysis', tradesAnalysisRows(report)],
-    ['Risk/performance ratios', ratioRows(report)],
+    ['Run-ups and drawdowns', excursionRows(report)],
+    ['Capital efficiency', capitalEfficiencyRows(report)],
+    ['Margin usage', marginRows(report)],
   ];
   for (const [tab, rows] of tabs) {
     for (const row of rows) {

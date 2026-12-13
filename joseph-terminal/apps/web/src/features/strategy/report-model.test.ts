@@ -6,8 +6,9 @@
 
 /**
  * @fileoverview Tests for the Strategy Report view model: formatting, the
- * metric tables, the List of trades and the CSV exports (the trades CSV is
- * checked against the engine's own `trades_csv` test case).
+ * Metrics tab's section builders, the trades analysis, the Trades tab's
+ * columns and the CSV exports (the trades CSV is checked against the
+ * engine's own `trades_csv` test case).
  */
 
 import type {BacktestTradeRow, ScriptResult} from '@joseph/contracts';
@@ -18,22 +19,39 @@ import {
 } from '@joseph/mock-provider';
 import {describe, expect, it} from 'vitest';
 import {
+  SIDE_LABELS,
   TRADES_CSV_HEADER,
+  TRADE_COLUMNS,
+  benchmarkingRows,
+  bestTimeBucket,
+  capitalEfficiencyRows,
   csvCell,
+  excursionRows,
   exportName,
   formatCell,
   formatMoney,
   formatNumber,
   formatPercent,
   formatQty,
+  marginRows,
   metricsCsv,
-  overviewRows,
-  performanceRows,
-  ratioRows,
+  outcomeCounts,
+  periodRows,
+  profitHistogram,
+  profitStructure,
+  returnsRows,
+  riskAdjustedRows,
+  sideColumns,
+  streakSummary,
   strategyReportOf,
+  timeBuckets,
+  timeBucketLabel,
+  tradeDuration,
   tradeListRows,
   tradesAnalysisRows,
   tradesCsv,
+  visibleColumns,
+  overviewRows,
 } from './report-model';
 
 const DAY = 86_400_000;
@@ -146,23 +164,52 @@ describe('metric tables', () => {
     ]);
     expect(overview[0]?.cells[0]?.value).toBe(14);
     expect(overview[0]?.cells[0]?.pct).toBeCloseTo(1.4);
-    const net = performanceRows(report).find(row => row.id === 'net_profit');
+    const net = returnsRows(report).find(row => row.id === 'net_profit');
     expect(net?.cells.map(cell => cell.value)).toEqual([14, 10, 4]);
-    const buyHold = performanceRows(report).find(row => row.id === 'buy_hold');
+    expect(sideColumns('all')).toEqual([0, 1, 2]);
+    expect(sideColumns('long')).toEqual([1]);
+    expect(sideColumns('short')).toEqual([2]);
+    expect(SIDE_LABELS).toEqual(['All', 'Long', 'Short']);
+  });
+
+  it('builds every Metrics tab section', () => {
+    const benchmark = benchmarkingRows(report);
+    expect(benchmark.map(row => row.id)).toEqual(
+      expect.arrayContaining([
+        'net_profit',
+        'buy_hold',
+        'outperformance',
+        'buy_hold_max_drawdown',
+      ])
+    );
+    const buyHold = benchmark.find(row => row.id === 'buy_hold');
     expect(buyHold?.cells).toHaveLength(1);
     const winners = tradesAnalysisRows(report).find(
       row => row.id === 'winners'
     );
     expect(winners?.cells.map(cell => cell.value)).toEqual([2, 1, 1]);
-    const ids = ratioRows(report).map(row => row.id);
-    expect(ids).toEqual(
+    expect(riskAdjustedRows(report).map(row => row.id)).toEqual(
+      expect.arrayContaining(['sharpe', 'sortino', 'risk_free_rate', 'cagr'])
+    );
+    expect(excursionRows(report).map(row => row.id)).toEqual(
       expect.arrayContaining([
-        'sharpe',
-        'sortino',
-        'profit_factor',
         'max_runup_intrabar',
         'max_drawdown_intrabar',
-        'margin_calls',
+        'current_drawdown',
+        'drawdown_periods',
+      ])
+    );
+    expect(capitalEfficiencyRows(report).map(row => row.id)).toEqual(
+      expect.arrayContaining(['margin_calls', 'liquidated_volume', 'cagr'])
+    );
+    expect(marginRows(report).map(row => row.id)).toEqual(
+      expect.arrayContaining(['avg_margin_used', 'max_margin_used'])
+    );
+    expect(returnsRows(report).map(row => row.id)).toEqual(
+      expect.arrayContaining([
+        'initial_capital',
+        'expected_payoff',
+        'percent_profitable',
       ])
     );
   });
@@ -218,6 +265,106 @@ describe('List of trades', () => {
   });
 });
 
+describe('trades analysis', () => {
+  const {report} = sample();
+
+  it('structures the profit into TradingView bars', () => {
+    const bars = profitStructure(report);
+    expect(bars.map(bar => bar.label)).toEqual([
+      'Gross profit',
+      'Gross loss',
+      'Commissions',
+      'Open P&L',
+      'Net profit',
+    ]);
+    expect(bars.at(-1)?.value).toBe(14);
+    expect(bars.at(-1)?.pct).toBeCloseTo(1.4);
+  });
+
+  it('buckets the profits and marks the wins', () => {
+    const histogram = profitHistogram(report.trades);
+    expect(histogram.buckets.reduce((sum, b) => sum + b.count, 0)).toBe(
+      report.trades.length
+    );
+    expect(histogram.avgWin).toBeCloseTo(7);
+    expect(histogram.largestWin).toBeCloseTo(10);
+    expect(histogram.avgLoss).toBeNull();
+    expect(histogram.largestLoss).toBeNull();
+    expect(profitHistogram([]).buckets).toEqual([]);
+  });
+
+  it('counts outcomes and streaks', () => {
+    expect(outcomeCounts(report.all)).toMatchObject({
+      winners: 2,
+      losers: 0,
+      total: 2,
+    });
+    const streaks = streakSummary(report);
+    expect(streaks.winCount).toBe(2);
+    expect(streaks.lossCount).toBe(0);
+    expect(streaks.current).toBe(2);
+  });
+
+  it('labels and picks the best time bucket', () => {
+    expect(timeBucketLabel('hour', 8)).toBe('08:00');
+    expect(timeBucketLabel('weekday', 0)).toBe('Sunday');
+    expect(timeBucketLabel('month', 3)).toBe('March');
+    const hours = timeBuckets(report, 'hour');
+    expect(hours.reduce((sum, bucket) => sum + bucket.trades, 0)).toBe(
+      report.trades.length
+    );
+    expect(bestTimeBucket(hours)?.net_profit).toBeCloseTo(14);
+    expect(bestTimeBucket([])).toBeNull();
+  });
+
+  it('maps the equity periods onto rows', () => {
+    const rows = periodRows(report);
+    expect(rows).toHaveLength(report.periods.length);
+    rows.forEach((row, i) => {
+      const period = report.periods[i];
+      expect(row).toBeDefined();
+      expect(row?.up).toBe(period?.up);
+      expect(row?.bars).toBe(period?.bars);
+      expect(row?.amount).toBe(period?.amount);
+    });
+  });
+});
+
+describe('Trades tab', () => {
+  it('lists TradingView columns and hides the ones set up away', () => {
+    expect(TRADE_COLUMNS.map(column => column.id)).toEqual([
+      'number',
+      'type',
+      'signal',
+      'time',
+      'price',
+      'size',
+      'return',
+      'runup',
+      'drawdown',
+      'cumulative',
+      'duration',
+    ]);
+    expect(visibleColumns(new Set())).toHaveLength(TRADE_COLUMNS.length);
+    expect(
+      visibleColumns(new Set(['duration', 'signal'])).map(column => column.id)
+    ).not.toContain('duration');
+    expect(
+      visibleColumns(new Set(['duration', 'signal'])).map(column => column.id)
+    ).toEqual(
+      TRADE_COLUMNS.filter(c => c.id !== 'duration' && c.id !== 'signal').map(
+        c => c.id
+      )
+    );
+  });
+
+  it('measures a trade duration in bars', () => {
+    expect(tradeDuration(ROW)).toBe(2);
+    const open = {...ROW, exit_bar: null};
+    expect(tradeDuration(open)).toBeNull();
+  });
+});
+
 describe('CSV', () => {
   it('writes the engine trades_csv columns and rows', () => {
     const open = {
@@ -255,10 +402,21 @@ describe('CSV', () => {
     const csv = metricsCsv(sample().report, 'USD').split('\n');
     expect(csv[0]).toBe('Tab,Metric,Unit,All,All %,Long,Long %,Short,Short %');
     expect(
-      csv.some(line => line.startsWith('Performance,Net profit,USD,14,1.4'))
+      csv.some(line => line.startsWith('Returns,Net profit,USD,14,1.4'))
     ).toBe(true);
     expect(
-      csv.some(line => line.startsWith('Risk/performance ratios,Sharpe'))
+      csv.some(line => line.startsWith('Benchmarking,Buy & hold return'))
+    ).toBe(true);
+    expect(
+      csv.some(line => line.startsWith('Risk-adjusted performance,Sharpe'))
+    ).toBe(true);
+    expect(
+      csv.some(line => line.startsWith('Capital efficiency,Margin calls'))
+    ).toBe(true);
+    expect(
+      csv.some(line =>
+        line.startsWith('Run-ups and drawdowns,Max equity drawdown (intrabar)')
+      )
     ).toBe(true);
   });
 
