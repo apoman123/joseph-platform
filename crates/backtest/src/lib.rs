@@ -62,8 +62,8 @@ pub use run::{Ctx, Run, Stage, Step, Tape, replay, run};
 pub use script::{
     Backtest, HostOutcome, HostRun, RunRequest, RunSettings, ScriptError, ScriptSession, Verified,
     bar_inputs, bar_inputs_with, bar_inputs_with_rates, check_command, fx_rate_at, new_sessions,
-    run_settings_json, script_props, target_commands, verify, verify_json, verify_run,
-    verify_with_intrabars, verify_with_rates,
+    new_sessions_in, run_settings_json, script_props, target_commands, verify, verify_json,
+    verify_run, verify_with_intrabars, verify_with_rates,
 };
 pub use session::Session;
 pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};

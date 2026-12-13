@@ -15,7 +15,7 @@ use crate::{Role, ScriptError};
 use joseph_backtest::{
     BarInput, Broker, CloseAllArgs, CloseArgs, Command, Direction, EntryArgs, ExitArgs, FillAlerts,
     OrderKind, RiskRule, RunSettings, ScriptSession, check_command, fx_rate_at, new_sessions,
-    order_alerts_of, script_props, target_commands,
+    new_sessions_in, order_alerts_of, script_props, target_commands,
 };
 use joseph_indicators::PriceSource;
 use serde_json::{Map, Value, json};
@@ -2045,7 +2045,10 @@ impl StrategyContext {
             }
         })?;
         let times: Vec<i64> = context.bars.iter().map(|bar| bar.time_ms).collect();
-        let sessions = new_sessions(&times, &context.timeframe);
+        let sessions = match context.settings.timezone.as_deref() {
+            Some(zone) => new_sessions_in(&times, &context.timeframe, zone),
+            None => new_sessions(&times, &context.timeframe),
+        };
         Ok(Self {
             context,
             session: ScriptSession::new(props, declared),

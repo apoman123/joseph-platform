@@ -3,7 +3,7 @@
 //! PyO3 glue of the `joseph_backtest` extension module: the `Session` class
 //! a Python strategy run drives, and functions over JSON text.
 
-use joseph_backtest::{Bar, new_sessions};
+use joseph_backtest::{Bar, new_sessions, new_sessions_in};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 
@@ -386,10 +386,16 @@ fn check_command(command: &str) -> PyResult<()> {
     crate::check(command).map_err(invalid)
 }
 
-/// Marks the bars starting at `times_ms` that open a trading session.
+/// Marks the bars starting at `times_ms` that open a trading session:
+/// a new day of the instrument exchange's `timezone` (an IANA name,
+/// `None` for UTC) on intraday timeframes, every bar on daily and longer
+/// ones, as TradingView treats them.
 #[pyfunction(name = "new_sessions")]
-fn sessions(times_ms: Vec<i64>, timeframe: &str) -> Vec<bool> {
-    new_sessions(&times_ms, timeframe)
+fn sessions(times_ms: Vec<i64>, timeframe: &str, timezone: Option<&str>) -> Vec<bool> {
+    match timezone {
+        Some(zone) => new_sessions_in(&times_ms, timeframe, zone),
+        None => new_sessions(&times_ms, timeframe),
+    }
 }
 
 /// Returns the bar magnifier's timeframe of a chart bar length in seconds

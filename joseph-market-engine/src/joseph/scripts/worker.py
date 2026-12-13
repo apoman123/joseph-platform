@@ -894,6 +894,7 @@ class Context:
             backtest.new_sessions(
                 [int(bar["time_ms"]) for bar in bars],
                 str(bundle.get("timeframe", "")),
+                settings.get("timezone"),
             )
         )
         self._session = backtest.Session(props, declared_json)

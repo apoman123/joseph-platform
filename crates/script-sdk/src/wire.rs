@@ -178,6 +178,7 @@ impl GuestInput {
             mintick: 0.01,
             min_qty: 0.0,
             currency_rates: None,
+            timezone: None,
         })
     }
 }

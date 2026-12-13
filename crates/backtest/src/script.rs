@@ -120,6 +120,12 @@ pub struct RunSettings {
     /// different `currency`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency_rates: Option<Vec<(i64, f64)>>,
+    /// The instrument exchange's IANA time zone (`syminfo.timezone`), as
+    /// the Pine environment carries it: intraday sessions open on its
+    /// local day, not the UTC day. `None` — or a zone that does not
+    /// resolve — is UTC, as for markets that trade around the clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
 }
 
 /// Returns the decimal-text or number field `name` of `body`, when finite.
@@ -196,7 +202,21 @@ impl RunSettings {
                 .unwrap_or(0.01),
             min_qty,
             currency_rates: request.currency_rates.clone(),
+            timezone: zone_of_calendar(body),
         }
+    }
+}
+
+/// Returns the instrument exchange's IANA time zone from the contract
+/// `Instrument` `body`'s calendar id, as the Pine host's `zone_of` reads
+/// it; `None` for markets that trade around the clock (24x7) or an
+/// unknown calendar.
+fn zone_of_calendar(body: &Value) -> Option<String> {
+    match body.get("calendar").and_then(Value::as_str) {
+        Some("XNYS" | "USBOND") => Some("America/New_York".to_owned()),
+        Some("XTAI") => Some("Asia/Taipei".to_owned()),
+        Some("XNSE") => Some("Asia/Kolkata".to_owned()),
+        _ => None,
     }
 }
 
@@ -285,14 +305,30 @@ fn intraday(timeframe: &str) -> bool {
 /// new UTC day on intraday timeframes, every bar on daily and longer ones,
 /// as TradingView treats them.
 pub fn new_sessions(times_ms: &[i64], timeframe: &str) -> Vec<bool> {
+    new_sessions_in(times_ms, timeframe, "UTC")
+}
+
+/// [`new_sessions`] with the instrument exchange's `timezone` (an IANA
+/// name): an intraday bar opens a session when its local day differs from
+/// the previous bar's, as the Pine host marks them. A zone that does not
+/// resolve is UTC.
+pub fn new_sessions_in(times_ms: &[i64], timeframe: &str, timezone: &str) -> Vec<bool> {
     if !intraday(timeframe) {
         return vec![true; times_ms.len()];
     }
+    let zone = jiff::tz::TimeZone::get(timezone).unwrap_or(jiff::tz::TimeZone::UTC);
+    let epoch = jiff::civil::date(1970, 1, 1);
+    let local_day = |time: i64| match jiff::Timestamp::from_millisecond(time) {
+        Ok(timestamp) => epoch
+            .until(timestamp.to_zoned(zone.clone()).date())
+            .map_or(0, |span| i64::from(span.get_days())),
+        Err(_) => time.div_euclid(86_400_000),
+    };
     let mut last = None;
     times_ms
         .iter()
         .map(|time| {
-            let day = time.div_euclid(86_400_000);
+            let day = local_day(*time);
             let new = last != Some(day);
             last = Some(day);
             new
@@ -333,18 +369,25 @@ pub fn fx_rate_at(rates: &[(i64, f64)], time_ms: i64) -> Option<f64> {
     at.checked_sub(1).map(|index| rates[index].1)
 }
 
-/// [`bar_inputs_with`] with the account currency's `rates`: every bar's
-/// `fx_rate` is the rate in effect at its open, or 1 when the feed has no
-/// rate yet (the run's own currency, or bars before the first close).
+/// [`bar_inputs_with`] with the account currency's `rates` and the
+/// instrument exchange's `timezone` (an IANA name, `None` for UTC): every
+/// bar's `fx_rate` is the rate in effect at its open, or 1 when the feed
+/// has no rate yet (the run's own currency, or bars before the first
+/// close), and the sessions open on the exchange's local day.
 pub fn bar_inputs_with_rates(
     bars: &[Bar],
     timeframe: &str,
     intrabars: &[Vec<Bar>],
     rates: &[(i64, f64)],
+    timezone: Option<&str>,
 ) -> Vec<BarInput> {
     let times: Vec<i64> = bars.iter().map(|bar| bar.time_ms).collect();
+    let sessions = match timezone {
+        Some(zone) => new_sessions_in(&times, timeframe, zone),
+        None => new_sessions(&times, timeframe),
+    };
     bars.iter()
-        .zip(new_sessions(&times, timeframe))
+        .zip(sessions)
         .enumerate()
         .map(|(index, (bar, new_session))| BarInput {
             intrabar: intrabars.get(index).cloned().unwrap_or_default(),
@@ -688,16 +731,28 @@ pub fn verify_with_intrabars(
     context: &ReportContext,
     intrabars: &[Vec<Bar>],
 ) -> Result<Verified, ScriptError> {
-    verify_with_rates(props, bars, timeframe, record, context, intrabars, &[])
+    verify_with_rates(
+        props,
+        bars,
+        timeframe,
+        record,
+        context,
+        intrabars,
+        &[],
+        None,
+    )
 }
 
-/// [`verify_with_intrabars`] with the account currency's `rates`: the
+/// [`verify_with_intrabars`] with the account currency's `rates` and the
+/// instrument exchange's `timezone` (an IANA name, `None` for UTC): the
 /// replay feeds every bar the rate in effect at its open — the same feed
-/// the script's session got — so the converted report reconciles too.
+/// the script's session got — and marks the sessions on the exchange's
+/// local day, so the converted report reconciles too.
 ///
 /// # Errors
 ///
 /// As [`verify`].
+#[allow(clippy::too_many_arguments)]
 pub fn verify_with_rates(
     props: Props,
     bars: &[Bar],
@@ -706,11 +761,12 @@ pub fn verify_with_rates(
     context: &ReportContext,
     intrabars: &[Vec<Bar>],
     rates: &[(i64, f64)],
+    timezone: Option<&str>,
 ) -> Result<Verified, ScriptError> {
     check_record(record, bars.len(), props.calc_on_order_fills)?;
     let run = replay(
         props,
-        &bar_inputs_with_rates(bars, timeframe, intrabars, rates),
+        &bar_inputs_with_rates(bars, timeframe, intrabars, rates, timezone),
         &record.tape,
     );
     if !same_fills(&record.fills, &run.broker.fills) {
@@ -782,6 +838,7 @@ pub fn verify_run(run: &HostRun) -> Result<Verified, ScriptError> {
         &run.context,
         &run.intrabars,
         &rates,
+        run.settings.timezone.as_deref(),
     )
 }
 
@@ -1147,7 +1204,7 @@ mod tests {
     fn rates_reach_the_broker_and_the_replay_converts() {
         let bars = bars();
         let rates = [(0, 1.10), (43_200_000, 1.20)];
-        let inputs = bar_inputs_with_rates(&bars, "1h", &[], &rates);
+        let inputs = bar_inputs_with_rates(&bars, "1h", &[], &rates, None);
         assert_eq!(inputs[0].fx_rate, 1.10);
         assert_eq!(inputs[11].fx_rate, 1.10);
         assert_eq!(inputs[12].fx_rate, 1.20, "the rate at bar 12's open");
@@ -1162,6 +1219,7 @@ mod tests {
             &context,
             &[],
             &rates,
+            None,
         )
         .expect("the replay with the same rates verifies");
         let plain = verify(Props::default(), &bars, "1h", &record, &context)
@@ -1284,6 +1342,7 @@ mod tests {
             mintick: 0.01,
             min_qty: 0.0,
             currency_rates: None,
+            timezone: None,
         };
         let props = script_props(&declared, &legacy, 100.0).unwrap();
         assert_eq!(props.initial_capital, 20_000.0);
@@ -1343,6 +1402,77 @@ mod tests {
         assert_eq!(new_sessions(&times, "1h"), [true, false, true, false, true]);
         assert_eq!(new_sessions(&times, "1d"), [true; 5]);
         assert_eq!(new_sessions(&times, "1M"), [true; 5]);
+    }
+
+    /// Checks intraday sessions open on the exchange's local day, as the
+    /// Pine host marks them, and an unknown zone falls back to UTC.
+    #[test]
+    fn sessions_open_on_the_exchange_local_day() {
+        let hour = 3_600_000;
+        // A winter day: New York is UTC-5, so its local midnight falls at
+        // 05:00 UTC.
+        let day = 20_454 * 24 * hour;
+        let times = [day + 4 * hour, day + 5 * hour, day + 6 * hour];
+        assert_eq!(
+            new_sessions(&times, "1h"),
+            [true, false, false],
+            "UTC sees one day"
+        );
+        assert_eq!(
+            new_sessions_in(&times, "1h", "America/New_York"),
+            [true, true, false],
+            "the 05:00 UTC bar opens the New York day"
+        );
+        assert_eq!(
+            new_sessions_in(&times, "1h", "Not/AZone"),
+            [true, false, false],
+            "an unknown zone is UTC"
+        );
+        assert_eq!(new_sessions_in(&times, "1d", "America/New_York"), [true; 3]);
+    }
+
+    /// Checks the run settings carry the instrument exchange's time zone,
+    /// as the Pine environment does; 24x7 markets and unknown calendars
+    /// stay on UTC.
+    #[test]
+    fn settings_carry_the_instrument_time_zone() {
+        let request = |body: Value| RunRequest {
+            instrument: body,
+            ..RunRequest::default()
+        };
+        assert_eq!(
+            RunSettings::from_request(&request(json!({"calendar": "XNYS"})))
+                .timezone
+                .as_deref(),
+            Some("America/New_York")
+        );
+        assert_eq!(
+            RunSettings::from_request(&request(json!({"calendar": "USBOND"})))
+                .timezone
+                .as_deref(),
+            Some("America/New_York")
+        );
+        assert_eq!(
+            RunSettings::from_request(&request(json!({"calendar": "XTAI"})))
+                .timezone
+                .as_deref(),
+            Some("Asia/Taipei")
+        );
+        assert_eq!(
+            RunSettings::from_request(&request(json!({"calendar": "XNSE"})))
+                .timezone
+                .as_deref(),
+            Some("Asia/Kolkata")
+        );
+        assert_eq!(
+            RunSettings::from_request(&request(json!({"calendar": "24x7"}))).timezone,
+            None
+        );
+        assert_eq!(
+            RunSettings::from_request(&request(json!({}))).timezone,
+            None,
+            "an instrument without a calendar is UTC"
+        );
     }
 
     /// Checks that the original calls keep "the last call on a bar wins".

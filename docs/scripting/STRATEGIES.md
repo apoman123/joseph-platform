@@ -494,9 +494,18 @@ or is given them is refused:
 - `currency` (an account currency other than the symbol's).
 
 Sessions for the intraday risk rules (`max_intraday_loss`,
-`max_intraday_filled_orders`, `max_cons_loss_days`) start at each new UTC
-day on intraday timeframes and on every bar of daily and longer ones. Pine
-strategies use the instrument's time zone instead.
+`max_intraday_filled_orders`, `max_cons_loss_days`) start at each new
+day of the instrument's time zone on intraday timeframes — the same day
+boundaries Pine strategies use — and on every bar of daily and longer
+ones. The zone comes from the instrument's session calendar; an
+instrument without one (a market that trades around the clock, or an
+unknown calendar) stays on UTC.
+
+Migration note: this changed from UTC day boundaries, so an existing SDK
+strategy whose bars straddle the exchange's midnight can see its
+intraday risk rules reset at a different bar than before — most often
+one more (or one fewer) fill per session. A run on a 24x7 instrument is
+unaffected.
 
 ## Checklist
 

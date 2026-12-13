@@ -3257,6 +3257,7 @@ dependencies = [
 name = "joseph-backtest"
 version = "0.1.0"
 dependencies = [
+ "jiff 0.2.46",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

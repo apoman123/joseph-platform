@@ -78778,6 +78778,154 @@
    }
   },
   {
+   "name": "strategy-session",
+   "role": "strategy",
+   "script": "strategy_session.py",
+   "guest": "guest_strategy_session",
+   "params": {},
+   "script_sha256": "cadfa4dfa285c409c18a67e677851e7a81f5496f2285c9a10cf6b621eb469c82",
+   "declaration": {
+    "id": "python_session_strategy",
+    "title": "Intraday session risk strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": []
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {},
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "risk": {
+            "max_intraday_filled_orders": {
+             "count": 2
+            }
+           }
+          },
+          {
+           "entry": {
+            "id": "long",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "done",
+            "immediately": false
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "long",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "done",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "long",
+        "comment": "long",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -1.0,
+        "id": "Close entry(s) order all",
+        "comment": "done",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
    "name": "strategy-htf",
    "role": "strategy",
    "script": "strategy_htf.py",

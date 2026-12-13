@@ -245,11 +245,10 @@ impl FillAlerts {
 /// closed (`""` for `close_all`), everything else names itself.
 fn order_id(fill: &Fill) -> &str {
     match fill.kind {
-        Some(OrderKind::Close) => {
-            fill.id
-                .strip_prefix(CLOSE_PREFIX)
-                .map_or(fill.id.as_str(), |id| if id == "all" { "" } else { id })
-        }
+        Some(OrderKind::Close) => fill
+            .id
+            .strip_prefix(CLOSE_PREFIX)
+            .map_or(fill.id.as_str(), |id| if id == "all" { "" } else { id }),
         _ => fill.id.as_str(),
     }
 }

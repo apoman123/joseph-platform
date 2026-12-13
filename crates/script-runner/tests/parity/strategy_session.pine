@@ -1,0 +1,11 @@
+//@version=6
+strategy("Session risk", initial_capital = 10000)
+strategy.risk.max_intraday_filled_orders(2)
+if bar_index == 0
+    strategy.entry("long", strategy.long, qty = 1)
+if bar_index == 1
+    strategy.close_all(comment = "done")
+if bar_index == 2
+    strategy.entry("long", strategy.long, qty = 1)
+if bar_index == 3
+    strategy.close_all(comment = "done")

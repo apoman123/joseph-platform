@@ -16,6 +16,7 @@ members = [
     "strategy-htf",
     "strategy-orders",
     "strategy-readers",
+    "strategy-session",
 ]
 resolver = "2"
 

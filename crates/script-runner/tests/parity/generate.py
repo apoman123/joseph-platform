@@ -249,6 +249,14 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "strategy-session",
+        "role": "strategy",
+        "script": "strategy_session.py",
+        "guest": "guest_strategy_session",
+        "params": {},
+        "series": ["main"],
+    },
+    {
         "name": "strategy-htf",
         "role": "strategy",
         "script": "strategy_htf.py",

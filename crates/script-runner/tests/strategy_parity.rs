@@ -1003,6 +1003,167 @@ fn currency_runs_convert_alike_on_both_engines() {
     );
 }
 
+/// The session-risk instrument: a perpetual on the New York Stock
+/// Exchange calendar, so both SDK engines open intraday sessions on New
+/// York's local day and Pine marks them the same way.
+fn session_instrument() -> Value {
+    json!({
+        "instrument_id": "parity:perp:MAIN",
+        "tick_size": "0.01",
+        "calendar": "XNYS",
+        "key": {"venue": "parity", "market_type": "perp", "venue_market_id": "MAIN"},
+    })
+}
+
+/// Five hourly winter bars around New York's midnight: the first two
+/// belong to the previous New York day and the last three to the next,
+/// while UTC sees a single day. The prices never leave a tight range, so
+/// only the session marks decide the fills.
+fn session_bars() -> Vec<Bar> {
+    let day = 20_454_i64 * 24 * 3_600_000;
+    (3..8_i64)
+        .map(|hour| {
+            let open = 100.0 + hour as f64;
+            Bar::new(
+                day + hour * 3_600_000,
+                open,
+                open + 1.0,
+                open - 1.0,
+                open + 0.5,
+                1.0,
+            )
+        })
+        .collect()
+}
+
+/// [`base_settings`] over [`session_instrument`]: the run resolves the
+/// exchange's time zone from the instrument's calendar.
+fn session_settings() -> RunSettings {
+    RunSettings::from_request(&RunRequest {
+        instrument: session_instrument(),
+        initial_equity: Some(10_000.0),
+        commission_bps: Some(0.0),
+        slippage_bps: Some(0.0),
+        ..RunRequest::default()
+    })
+}
+
+/// Runs the `strategy-session` guest on `bars` with `settings` and
+/// returns its order record.
+fn session_guest_record(bars: &[Bar], settings: Option<RunSettings>) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_session")
+        .expect("the strategy-session guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job =
+        Job::new("strategy-session", 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:perp:MAIN".to_owned();
+    job.timeframe = "1h".to_owned();
+    job.strategy_settings = settings;
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-session` Pine twin through the Pine host on the
+/// exchange-calendar instrument and returns its result.
+fn pine_session_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_session.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-session",
+        "kind": "strategy",
+        "instrument": session_instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks the intraday fill-count risk rule halts alike on every engine:
+/// all three mark sessions on the instrument exchange's local day, so
+/// the cap resets at New York midnight while UTC still sees one day. The
+/// SDK run under the exchange calendar fills more than the same run
+/// under UTC, which is what makes the vector discriminating.
+#[test]
+fn intraday_risk_rule_resets_on_the_exchange_day_alike() {
+    let bars = session_bars();
+    let settings = session_settings();
+    assert_eq!(
+        settings.timezone.as_deref(),
+        Some("America/New_York"),
+        "the instrument's calendar resolves the exchange's zone"
+    );
+    let sdk = host_outcome_with(
+        &bars,
+        &[],
+        session_guest_record(&bars, Some(settings.clone())),
+        settings,
+    );
+    let pine = pine_session_result(&bars);
+    assert_eq!(
+        sdk["strategy"]["fills"], pine["strategy"]["fills"],
+        "session fills differ from Pine's"
+    );
+    for field in [
+        "fills",
+        "trades",
+        "orders",
+        "position_size",
+        "equity_curve",
+        "metrics",
+    ] {
+        assert_eq!(
+            sdk["summary"][field], pine[field],
+            "{field} differs from Pine's"
+        );
+    }
+    // The vector discriminates: under UTC the cap trips a bar earlier,
+    // the second entry never fills and no risk-management close follows;
+    // under the exchange's day the cap trips with a position open, which
+    // the risk management closes at the same open.
+    let utc = host_outcome_with(
+        &bars,
+        &[],
+        session_guest_record(&bars, None),
+        base_settings(),
+    );
+    let last_comment = |outcome: &Value| {
+        outcome["strategy"]["fills"]
+            .as_array()
+            .and_then(|fills| fills.last().map(|fill| fill["comment"].clone()))
+    };
+    assert_eq!(utc["strategy"]["fills"].as_array().map_or(0, Vec::len), 2);
+    assert_eq!(
+        sdk["strategy"]["fills"].as_array().map_or(0, Vec::len),
+        4,
+        "the exchange's day turns before UTC does, so one more entry fits"
+    );
+    assert_eq!(last_comment(&utc), Some(json!("done")));
+    assert_eq!(
+        last_comment(&sdk),
+        Some(json!("Risk management")),
+        "the tripped rule closes the open position alike on both engines"
+    );
+}
+
 /// Returns the compiled validator of the Terminal's Strategy Report
 /// contract, `StrategyReportOutput` in
 /// `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`.

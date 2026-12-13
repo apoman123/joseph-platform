@@ -112,5 +112,6 @@ def verify(request: str) -> str:
 def check_command(command: str) -> None:
     """Checks a JSON command; raises ValueError when out of bounds."""
 
-def new_sessions(times_ms: list[int], timeframe: str) -> list[bool]:
-    """Marks the bars that open a trading session."""
+def new_sessions(times_ms: list[int], timeframe: str, timezone: str | None = None) -> list[bool]:
+    """Marks the bars that open a trading session on the exchange's
+    local day (an IANA ``timezone``; ``None`` is UTC)."""
