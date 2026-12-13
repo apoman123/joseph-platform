@@ -75,7 +75,12 @@ CATALOG = sm.Catalog(
     ),
 )
 
-_RUST_TABLES = {"candle_cache", "candle_cache_coverage", "instrument_catalog"}
+_RUST_TABLES = {
+    "backtest_runs",
+    "candle_cache",
+    "candle_cache_coverage",
+    "instrument_catalog",
+}
 _SCHEMA_MODULES = (
     "joseph.platform.db",
     "joseph.mcp.auth",

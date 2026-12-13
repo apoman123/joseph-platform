@@ -24,7 +24,7 @@ use joseph_market_engine::{
         ScriptsHost, ScriptsSettings, activations, docker::DockerSettings, python::WorkerSettings,
     },
 };
-use joseph_market_store::SqlStore;
+use joseph_market_store::{BacktestRunStore, SqlStore};
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
 use std::{path::PathBuf, process::Command, sync::Arc, time::Duration};
@@ -131,7 +131,9 @@ async fn start(command: Vec<String>) -> Served {
         disabled: Vec::new(),
         required: Vec::new(),
     };
-    let host = ScriptsHost::start(settings, Some(store)).await.unwrap();
+    let host = ScriptsHost::start(settings, Some(store.clone()))
+        .await
+        .unwrap();
     let options = V1Options {
         venues: vec![joseph_contracts::Venue::Mock],
         auth: AuthPolicy {
@@ -141,6 +143,7 @@ async fn start(command: Vec<String>) -> Served {
         instruments: Arc::new(StaticDirectory::new(venue.listings(NOW_MS))),
         snapshots: Some(venue.clone() as Arc<dyn SnapshotPort>),
         scripts: Some(host),
+        runs: Some(store as Arc<dyn BacktestRunStore>),
         ..V1Options::default()
     };
     let market =
@@ -797,4 +800,80 @@ async fn batch_studies_patch_the_result_the_client_holds() {
     assert!(foreign.patch.is_none() && foreign.result.is_some());
     let unknown = host.delivery("t1", &item(&"0".repeat(32)), same);
     assert!(unknown.patch.is_none() && unknown.result.is_some());
+}
+
+/// A persisted strategy run keeps its history row: the run answers with
+/// its id, the history routes read, scope and delete it, and anything
+/// that is not a strategy refuses persistence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn persisted_strategy_runs_read_back_from_the_history() {
+    let Some(command) = python() else { return };
+    let served = start(command).await;
+    let contracts = Contracts::load();
+
+    // An indicator that asks to persist is refused.
+    let (status, refused) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema/run",
+            Some(json!({"instrument_id": BTC, "tf": "5m", "persist": true})),
+            false,
+        )
+        .await;
+    assert_eq!(
+        (status, refused["message"].as_str()),
+        (422, Some("only strategy scripts accept run persistence")),
+        "{refused}"
+    );
+
+    // A persisted strategy run answers with its history id.
+    let (status, run) = served
+        .call(
+            Method::POST,
+            "/v1/scripts/builtin:ema-trend-long/run",
+            Some(json!({"instrument_id": BTC, "tf": "5m", "limit": 300,
+                        "inputs": {"require_flow": false}, "persist": true})),
+            false,
+        )
+        .await;
+    assert_eq!(status, 200, "{run}");
+    let run_id = run["run_id"].as_str().unwrap().to_owned();
+    assert!(run_id.starts_with("run_") && run_id.len() == 20, "{run_id}");
+
+    // The history lists the run newest first.
+    let (status, listing) = served.call(Method::GET, "/v1/backtests", None, false).await;
+    assert_eq!(status, 200);
+    contracts.assert_valid("python-scripts", "BacktestRunList", &listing);
+    let [item] = listing["runs"].as_array().unwrap().as_slice() else {
+        panic!("{listing}")
+    };
+    assert_eq!(item["run_id"], json!(run_id));
+    assert_eq!(item["script_id"], json!("builtin:ema-trend-long"));
+    assert_eq!(item["language"], json!("python"));
+    assert_eq!(item["instrument_id"], json!(BTC));
+    assert_eq!(item["timeframe"], json!("5m"));
+
+    // The full run keeps its settings, inputs, summary and report.
+    let path = format!("/v1/backtests/{run_id}");
+    let (status, stored) = served.call(Method::GET, &path, None, false).await;
+    assert_eq!(status, 200);
+    contracts.assert_valid("python-scripts", "BacktestRun", &stored);
+    assert_eq!(stored["settings"]["limit"], json!(300));
+    assert_eq!(stored["settings"]["initial_equity"], json!(10_000.0));
+    assert_eq!(stored["inputs"], json!({"require_flow": false}));
+    assert!(!stored["summary"].as_object().unwrap().is_empty());
+    assert!(
+        stored["report"]["report"]["equity"].is_array(),
+        "the stored report is the Strategy Report: {stored}"
+    );
+
+    // An unknown id is a 404, and deleting removes the row once.
+    let (status, _) = served
+        .call(Method::GET, "/v1/backtests/run_missing", None, false)
+        .await;
+    assert_eq!(status, 404);
+    let (status, _) = served.call(Method::DELETE, &path, None, false).await;
+    assert_eq!(status, 204);
+    let (status, _) = served.call(Method::GET, &path, None, false).await;
+    assert_eq!(status, 404);
 }

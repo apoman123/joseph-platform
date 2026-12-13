@@ -605,6 +605,7 @@ async fn evaluate(
             slippage_bps: 0.0,
             currency_rates: None,
             strategy_properties: None,
+            persist: false,
         };
         let script_id = &script_id;
         async move {

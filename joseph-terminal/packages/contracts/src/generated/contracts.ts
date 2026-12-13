@@ -446,10 +446,29 @@ export type ScriptId1 = string | null;
  */
 export type SubscriptionIds1 = string[];
 export type Version1 = number;
+export type CreatedAtMs1 = number;
+export type FromMs = number | null;
+export type InstrumentId3 = string;
+export type Language = string;
+export type RunId = string;
+export type ScriptId2 = string;
+export type Timeframe1 = string;
+export type ToMs = number | null;
+export type Version2 = number;
+export type CreatedAtMs2 = number;
+export type FromMs1 = number | null;
+export type InstrumentId4 = string;
+export type Language1 = string;
+export type RunId1 = string;
+export type ScriptId3 = string;
+export type Timeframe2 = string;
+export type ToMs1 = number | null;
+export type Version3 = number;
+export type Runs = BacktestRunItem[];
 export type Color = string | null;
 export type TimeMs = number;
 export type Dropped = string[];
-export type ScriptId2 = string;
+export type ScriptId4 = string;
 export type Group = string;
 export type Maximum = number | null;
 export type Minimum = number | null;
@@ -469,7 +488,7 @@ export type Origin = 'builtin' | 'plugin';
 export type Overlay = boolean;
 export type Package = string | null;
 export type PackageVersion = string | null;
-export type ScriptId3 = string;
+export type ScriptId5 = string;
 export type ShortTitle = string;
 export type Source1 = string | null;
 export type SourceAvailable = boolean;
@@ -525,7 +544,7 @@ export type Error = string | null;
 export type Exchange = string | null;
 export type Group1 = string | null;
 export type Industry = string | null;
-export type InstrumentId3 = string | null;
+export type InstrumentId5 = string | null;
 export type Key = string;
 export type LayoutWeight = string | null;
 export type Name1 = string | null;
@@ -542,9 +561,9 @@ export type Kind2 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Modules = number;
 export type Name2 = string;
 export type Path1 = string;
-export type ScriptId4 = string | null;
+export type ScriptId6 = string | null;
 export type Status = 'created' | 'updated' | 'unchanged' | 'failed';
-export type Version2 = number | null;
+export type Version4 = number | null;
 export type ActiveRule = boolean | null;
 export type Confirm = boolean | null;
 export type Display =
@@ -577,8 +596,8 @@ export type Type2 =
       | 'enum'
     )
   | null;
-export type ScriptId5 = string;
-export type Version3 = number;
+export type ScriptId7 = string;
+export type Version5 = number;
 export type Message2 = string;
 export type Title4 = string;
 export type Alertconditions = PineAlertCondition[];
@@ -588,7 +607,7 @@ export type Kind3 = 'indicator' | 'strategy' | 'library';
 export type Overlay1 = boolean;
 export type Plots1 = string[];
 export type Precision = number | null;
-export type InstrumentId4 = string | null;
+export type InstrumentId6 = string | null;
 export type Interval = string;
 export type Loaded = boolean | null;
 export type Symbol1 = string;
@@ -601,7 +620,7 @@ export type Strategy1 = {
   [k: string]: JsonValue | undefined;
 } | null;
 export type Title5 = string;
-export type Version4 = number;
+export type Version6 = number;
 export type BarIndex = number;
 export type Level = 'info' | 'warning' | 'error' | 'note';
 export type Line = number;
@@ -620,7 +639,7 @@ export type Requests2 = PineRequest[];
 export type Strategy2 = {
   [k: string]: JsonValue | undefined;
 } | null;
-export type Version5 = number;
+export type Version7 = number;
 export type Direction1 = 'up' | 'down';
 export type MaxHeight = number;
 export type MinHeight = number;
@@ -662,12 +681,12 @@ export type Style = string;
 export type Title6 = string;
 export type Trackprice = boolean;
 export type Width = number;
-export type ScriptId6 = string;
-export type Version6 = number | null;
-export type ScriptId7 = string;
+export type ScriptId8 = string;
+export type Version8 = number | null;
+export type ScriptId9 = string;
 export type SourceHash2 = string;
 export type Title7 = string;
-export type Version7 = number;
+export type Version9 = number;
 /**
  * @maxItems 10
  */
@@ -747,9 +766,9 @@ export type Metrics2 =
     ];
 export type OrderBy = 'symbol' | 'turnover';
 export type Query = string;
-export type Version8 = number | null;
+export type Version10 = number | null;
 export type Conditions1 = ScanConditionPin[];
-export type CreatedAtMs1 = number;
+export type CreatedAtMs3 = number;
 export type Error2 = string | null;
 export type Errors = {
   [k: string]: string | undefined;
@@ -759,7 +778,7 @@ export type Matches = {
   [k: string]: JsonValue | undefined;
 }[];
 export type Scanned = number;
-export type ScriptId8 = string;
+export type ScriptId10 = string;
 export type SourceHash3 = string;
 export type Status1 =
   'pending' | 'running' | 'complete' | 'failed' | 'cancelled';
@@ -768,7 +787,7 @@ export type Unavailable = {
   [k: string]: string | undefined;
 }[];
 export type UniverseCount1 = number;
-export type Version9 = number;
+export type Version11 = number;
 export type Freq = ('once_per_bar' | 'once_per_bar_close' | 'all') | null;
 export type Message4 = string;
 export type Name4 = string;
@@ -1060,7 +1079,7 @@ export type First = string;
 export type ForceOverlay1 = boolean;
 export type FrameColor = string | null;
 export type FrameWidth = number;
-export type FromMs = number | null;
+export type FromMs2 = number | null;
 export type FromPrice = number | null;
 export type Hidden2 = boolean;
 export type High = number | null;
@@ -1098,7 +1117,7 @@ export type Textalign = string;
 export type Textcolor = string | null;
 export type TimeMs4 = number | null;
 export type Title8 = string;
-export type ToMs = number | null;
+export type ToMs2 = number | null;
 export type ToPrice = number | null;
 export type Tooltip3 = string;
 export type Upper = number | null;
@@ -1144,7 +1163,7 @@ export type TimeMs5 = number;
  * @maxItems 4000
  */
 export type Fills = SimulatedFill[];
-export type InstrumentId5 = string;
+export type InstrumentId7 = string;
 export type Kind5 = 'indicator' | 'strategy' | 'filter' | 'alert';
 export type Matched = boolean | null;
 export type Action = 'long' | 'short' | 'close';
@@ -1166,7 +1185,8 @@ export type Overlay2 = boolean;
  */
 export type Plots2 = PlotSeries[];
 export type PositionSize = number;
-export type ScriptId9 = string;
+export type RunId2 = string | null;
+export type ScriptId11 = string;
 export type SourceHash4 = string;
 export type Strategy3 = {
   [k: string]: JsonValue | undefined;
@@ -1185,30 +1205,31 @@ export type ReturnPct = number | null;
  * @maxItems 4000
  */
 export type Trades = StrategyTrade[];
-export type Version10 = number;
+export type Version12 = number;
 /**
  * @maxItems 500
  */
 export type Visuals = ScriptVisual[];
-export type ScriptId10 = string;
+export type ScriptId12 = string;
 export type Index = number;
 export type BaseEtag = string | null;
-export type ScriptId11 = string;
-export type Version11 = number | null;
+export type ScriptId13 = string;
+export type Version13 = number | null;
 export type Results = ScriptBatchEntry[];
 export type CommissionBps = number;
 export type CurrencyRates =
   [[unknown, unknown], ...[unknown, unknown][]] | null;
-export type FromMs1 = number | null;
+export type FromMs3 = number | null;
 export type IncludeOpen = boolean;
 export type InitialEquity = number;
-export type InstrumentId6 = string;
+export type InstrumentId8 = string;
 export type Limit1 = number;
+export type Persist = boolean;
 /**
  * @minItems 1
  * @maxItems 16
  */
-export type Runs =
+export type Runs1 =
   | [ScriptBatchItem]
   | [ScriptBatchItem, ScriptBatchItem]
   | [ScriptBatchItem, ScriptBatchItem, ScriptBatchItem]
@@ -1367,8 +1388,8 @@ export type SlippageBps = number;
 export type StrategyProperties = {
   [k: string]: JsonValue | undefined;
 } | null;
-export type ToMs1 = number | null;
-export type Version12 = number | null;
+export type ToMs3 = number | null;
+export type Version14 = number | null;
 export type WindowFromMs = number | null;
 /**
  * @minItems 1
@@ -1385,7 +1406,7 @@ export type Declared = boolean;
 export type Description1 = string;
 export type ExpectedVersion = number | null;
 export type Kind6 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
-export type Language = 'python' | 'pine';
+export type Language2 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
@@ -1412,14 +1433,14 @@ export type Periods =
   | ['1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
-export type InstrumentId7 = string | null;
+export type InstrumentId9 = string | null;
 export type Intrabars = boolean;
 export type Limit2 = number;
 export type Tf2 = Timeframe | 'auto';
 export type TfInput = string;
 export type Unless = '' | 'quote_turnover' | 'trade_count' | 'taker_buy_volume';
 export type UnlessInput = string;
-export type ScriptId12 = string;
+export type ScriptId14 = string;
 export type ShortTitle2 = string;
 export type Source5 = string;
 export type Strategy4 = {
@@ -1428,33 +1449,34 @@ export type Strategy4 = {
 export type CommissionBps1 = number;
 export type CurrencyRates1 =
   [[unknown, unknown], ...[unknown, unknown][]] | null;
-export type FromMs2 = number | null;
+export type FromMs4 = number | null;
 export type IncludeOpen1 = boolean;
 export type InitialEquity1 = number;
-export type InstrumentId8 = string;
+export type InstrumentId10 = string;
 export type Limit3 = number;
+export type Persist1 = boolean;
 export type SlippageBps1 = number;
 export type StrategyProperties1 = {
   [k: string]: JsonValue | undefined;
 } | null;
-export type ToMs2 = number | null;
-export type Version13 = number | null;
+export type ToMs4 = number | null;
+export type Version15 = number | null;
 export type WindowFromMs1 = number | null;
 export type Diagnostics1 = ScriptDiagnostic[] | null;
 export type Executed = boolean;
-export type Inputs11 = {
+export type Inputs12 = {
   [k: string]: InputSpec | undefined;
 } | null;
 export type Kind7 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
-export type Language1 = ('python' | 'pine') | null;
+export type Language3 = ('python' | 'pine') | null;
 export type Valid = boolean;
 export type Category2 = string;
-export type CreatedAtMs2 = number;
+export type CreatedAtMs4 = number;
 export type Declared1 = boolean;
 export type Description2 = string;
 export type ExpectedVersion1 = number | null;
 export type Kind8 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
-export type Language2 = 'python' | 'pine';
+export type Language4 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
@@ -1481,14 +1503,14 @@ export type Periods1 =
   | ['1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
-export type ScriptId13 = string;
+export type ScriptId15 = string;
 export type ShortTitle3 = string;
 export type Source6 = string;
 export type SourceHash5 = string;
 export type Strategy5 = {
   [k: string]: JsonValue | undefined;
 } | null;
-export type Version14 = number;
+export type Version16 = number;
 export type ActivationId = string;
 /**
  * @maxItems 8
@@ -1503,7 +1525,7 @@ export type Channels =
   | [string, string, string, string, string, string]
   | [string, string, string, string, string, string, string]
   | [string, string, string, string, string, string, string, string];
-export type CreatedAtMs3 = number;
+export type CreatedAtMs5 = number;
 export type Emitted1 = number;
 export type HistoryBars3 = number;
 /**
@@ -1711,12 +1733,12 @@ export type LastCheckedMs1 = number | null;
 export type LastError2 = string | null;
 export type Mode = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
 export type Name8 = string;
-export type ScriptId14 = string;
+export type ScriptId16 = string;
 export type SourceHash6 = string;
 export type State1 = 'ACTIVE' | 'PAUSED';
 export type StrategyVersionId = string;
 export type UpdatedAtMs = number;
-export type Version15 = number;
+export type Version17 = number;
 /**
  * @maxItems 8
  */
@@ -1933,30 +1955,30 @@ export type InstrumentIds1 =
       string,
     ];
 export type Mode1 = 'ALERT_ONLY' | 'PAPER' | 'SHADOW' | 'AUTO_LIVE';
-export type ScriptId15 = string;
-export type Version16 = number | null;
+export type ScriptId17 = string;
+export type Version18 = number | null;
 export type Activations = StrategyActivation[];
 export type ForwardingEnabled = boolean;
 export type RuntimeEnabled = boolean;
 export type Alertcondition = string | null;
 export type ColumnId = string;
 export type Plot2 = string | null;
-export type ScriptId16 = string;
+export type ScriptId18 = string;
 export type Title9 = string;
-export type Version17 = number | null;
+export type Version19 = number | null;
 export type Alertcondition1 = string | null;
 export type ColumnId1 = string;
 export type Kind9 = string;
-export type Language3 = 'python' | 'pine';
+export type Language5 = 'python' | 'pine';
 export type Plot3 = string | null;
 export type Plots3 = string[];
-export type ScriptId17 = string;
+export type ScriptId19 = string;
 export type SourceHash7 = string;
 export type Tf3 = string;
 export type Title10 = string;
-export type Version18 = number;
+export type Version20 = number;
 export type Error4 = string;
-export type InstrumentId9 = string;
+export type InstrumentId11 = string;
 export type Against = string | null;
 export type Closed1 = boolean;
 export type Column1 = string;
@@ -1984,12 +2006,12 @@ export type PresetId = string | null;
 export type Query1 = string;
 export type WatchlistId = string | null;
 export type Columns2 = ScreenColumnPin[];
-export type CreatedAtMs4 = number;
+export type CreatedAtMs6 = number;
 export type Error5 = string | null;
 export type Errors1 = ScreenFailure[];
 export type Excluded = number;
 export type JobId2 = string;
-export type InstrumentId10 = string;
+export type InstrumentId12 = string;
 export type Rows1 = ScreenRow[];
 export type Scanned1 = number;
 export type Status3 =
@@ -2003,17 +2025,17 @@ export type Title11 = string;
 export type Presets = ScreenPreset[];
 export type Alertconditions2 = string[];
 export type Kind11 = string;
-export type Language4 = 'python' | 'pine';
+export type Language6 = 'python' | 'pine';
 export type Plots4 = string[];
 export type ScreenerPlots = string[];
-export type ScriptId18 = string;
+export type ScriptId20 = string;
 export type Title12 = string;
-export type Version19 = number;
+export type Version21 = number;
 export type Hidden3 = string[];
 export type Mode2 = 'standard' | 'pine';
 export type SortColumn = string | null;
 export type SortDescending = boolean;
-export type CreatedAtMs5 = number;
+export type CreatedAtMs7 = number;
 export type Name9 = string;
 export type Revision = number;
 export type SetupId = string;
@@ -3531,6 +3553,106 @@ export interface Inputs1 {
   [k: string]: JsonValue | undefined;
 }
 /**
+ * One persisted strategy backtest run (``GET /v1/backtests/{run_id}``).
+ *
+ * Attributes:
+ *     run_id: Id the run was kept under.
+ *     script_id: Id of the script that was run.
+ *     version: Script version, 0 for catalog scripts.
+ *     language: Language the script ran in (``python``, ``pine`` or
+ *         ``rust``).
+ *     instrument_id: Id of the instrument the run used.
+ *     timeframe: Timeframe of the run's candles.
+ *     from_ms: First candle of the range in UTC epoch milliseconds, or
+ *         None when unbounded.
+ *     to_ms: Last candle of the range in UTC epoch milliseconds, or
+ *         None when unbounded.
+ *     created_at_ms: Creation time in UTC epoch milliseconds.
+ *     settings: Resolved run settings (``limit``, ``initial_equity``,
+ *         ``commission_bps``, ``slippage_bps`` and, when set,
+ *         ``strategy_properties``).
+ *     inputs: Resolved script inputs.
+ *     summary: The run's Summary — the report's headline numbers.
+ *     report: The Strategy Report snapshot of the run.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRun".
+ */
+export interface BacktestRun {
+  created_at_ms: CreatedAtMs1;
+  from_ms?: FromMs;
+  inputs: Inputs2;
+  instrument_id: InstrumentId3;
+  language: Language;
+  report: Report;
+  run_id: RunId;
+  script_id: ScriptId2;
+  settings: Settings;
+  summary: Summary;
+  timeframe: Timeframe1;
+  to_ms?: ToMs;
+  version: Version2;
+}
+export interface Inputs2 {
+  [k: string]: JsonValue | undefined;
+}
+export interface Report {
+  [k: string]: JsonValue | undefined;
+}
+export interface Settings {
+  [k: string]: JsonValue | undefined;
+}
+export interface Summary {
+  [k: string]: number | undefined;
+}
+/**
+ * One row of the backtest history list.
+ *
+ * Attributes:
+ *     run_id: Id the run was kept under.
+ *     script_id: Id of the script that was run.
+ *     version: Script version, 0 for catalog scripts.
+ *     language: Language the script ran in.
+ *     instrument_id: Id of the instrument the run used.
+ *     timeframe: Timeframe of the run's candles.
+ *     from_ms: First candle of the range in UTC epoch milliseconds, or
+ *         None when unbounded.
+ *     to_ms: Last candle of the range in UTC epoch milliseconds, or
+ *         None when unbounded.
+ *     created_at_ms: Creation time in UTC epoch milliseconds.
+ *     summary: The run's Summary — the report's headline numbers.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRunItem".
+ */
+export interface BacktestRunItem {
+  created_at_ms: CreatedAtMs2;
+  from_ms?: FromMs1;
+  instrument_id: InstrumentId4;
+  language: Language1;
+  run_id: RunId1;
+  script_id: ScriptId3;
+  summary: Summary1;
+  timeframe: Timeframe2;
+  to_ms?: ToMs1;
+  version: Version3;
+}
+export interface Summary1 {
+  [k: string]: number | undefined;
+}
+/**
+ * Answer of ``GET /v1/backtests``.
+ *
+ * Attributes:
+ *     runs: The tenant's persisted runs, newest first.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRunList".
+ */
+export interface BacktestRunList {
+  runs: Runs;
+}
+/**
  * A color on one bar (per-bar fill colors).
  *
  * Attributes:
@@ -3567,16 +3689,16 @@ export interface BarColor {
 export interface CatalogAlias {
   colors: Colors;
   dropped: Dropped;
-  inputs: Inputs2;
+  inputs: Inputs3;
   levels: Levels;
   plots: Plots;
-  script_id: ScriptId2;
+  script_id: ScriptId4;
   values: Values;
 }
 export interface Colors {
   [k: string]: string | undefined;
 }
-export interface Inputs2 {
+export interface Inputs3 {
   [k: string]: string | undefined;
 }
 export interface Levels {
@@ -3669,7 +3791,7 @@ export interface CatalogScript {
   category: Category;
   description: Description;
   enabled: Enabled2;
-  inputs: Inputs3;
+  inputs: Inputs4;
   kind: Kind1;
   metrics?: Metrics;
   origin: Origin;
@@ -3677,7 +3799,7 @@ export interface CatalogScript {
   package: Package;
   package_version: PackageVersion;
   requests: Requests;
-  script_id: ScriptId3;
+  script_id: ScriptId5;
   short_title: ShortTitle;
   source?: Source1;
   source_available: SourceAvailable;
@@ -3685,7 +3807,7 @@ export interface CatalogScript {
   strategy?: Strategy;
   title: Title2;
 }
-export interface Inputs3 {
+export interface Inputs4 {
   [k: string]: CatalogInput | undefined;
 }
 export interface Requests {
@@ -3899,7 +4021,7 @@ export interface HeatmapTile {
   exchange?: Exchange;
   group?: Group1;
   industry?: Industry;
-  instrument_id?: InstrumentId3;
+  instrument_id?: InstrumentId5;
   key: Key;
   layout_weight?: LayoutWeight;
   metrics?: Metrics1;
@@ -3951,9 +4073,9 @@ export interface ImportedScript {
   modules?: Modules;
   name: Name2;
   path: Path1;
-  script_id?: ScriptId4;
+  script_id?: ScriptId6;
   status: Status;
-  version?: Version2;
+  version?: Version4;
 }
 /**
  * A declared input of a script class, as its settings dialog shows it.
@@ -4006,8 +4128,8 @@ export interface InputSpec {
  * via the `definition` "LibraryRef".
  */
 export interface LibraryRef {
-  script_id: ScriptId5;
-  version: Version3;
+  script_id: ScriptId7;
+  version: Version5;
 }
 /**
  * An ``alertcondition()`` a Pine script declares.
@@ -4058,7 +4180,7 @@ export interface PineDeclaration {
   short_title: ShortTitle1;
   strategy?: Strategy1;
   title: Title5;
-  version: Version4;
+  version: Version6;
 }
 export interface MaxCounts {
   [k: string]: number | undefined;
@@ -4078,7 +4200,7 @@ export interface MaxCounts {
  * via the `definition` "PineRequest".
  */
 export interface PineRequest {
-  instrument_id?: InstrumentId4;
+  instrument_id?: InstrumentId6;
   interval: Interval;
   loaded?: Loaded;
   symbol: Symbol1;
@@ -4148,7 +4270,7 @@ export interface PineResult {
   precision?: Precision1;
   requests?: Requests2;
   strategy?: Strategy2;
-  version: Version5;
+  version: Version7;
 }
 /**
  * The arrows of a ``plotarrow`` series.
@@ -4299,11 +4421,11 @@ export interface PlotStyleSpec {
  * via the `definition` "ScanCondition".
  */
 export interface ScanCondition {
-  inputs?: Inputs4;
-  script_id: ScriptId6;
-  version?: Version6;
+  inputs?: Inputs5;
+  script_id: ScriptId8;
+  version?: Version8;
 }
-export interface Inputs4 {
+export interface Inputs5 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -4320,13 +4442,13 @@ export interface Inputs4 {
  * via the `definition` "ScanConditionPin".
  */
 export interface ScanConditionPin {
-  inputs?: Inputs5;
-  script_id: ScriptId7;
+  inputs?: Inputs6;
+  script_id: ScriptId9;
   source_hash: SourceHash2;
   title: Title7;
-  version: Version7;
+  version: Version9;
 }
-export interface Inputs5 {
+export interface Inputs6 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -4355,7 +4477,7 @@ export interface Inputs5 {
 export interface ScanInput {
   conditions?: Conditions;
   history_bars?: HistoryBars2;
-  inputs?: Inputs6;
+  inputs?: Inputs7;
   market_type?: MarketType | null;
   max_symbols?: MaxSymbols;
   metrics?: Metrics2;
@@ -4363,9 +4485,9 @@ export interface ScanInput {
   query?: Query;
   tf?: Timeframe;
   venue?: Venue | null;
-  version?: Version8;
+  version?: Version10;
 }
-export interface Inputs6 {
+export interface Inputs7 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -4395,19 +4517,19 @@ export interface Inputs6 {
  */
 export interface ScanJob {
   conditions?: Conditions1;
-  created_at_ms: CreatedAtMs1;
+  created_at_ms: CreatedAtMs3;
   error?: Error2;
   errors?: Errors;
   job_id: JobId1;
   matches?: Matches;
   scanned?: Scanned;
-  script_id: ScriptId8;
+  script_id: ScriptId10;
   source_hash: SourceHash3;
   status: Status1;
   total?: Total;
   unavailable?: Unavailable;
   universe_count?: UniverseCount1;
-  version: Version9;
+  version: Version11;
 }
 /**
  * One user-authored alert condition matched on a source bar.
@@ -4462,7 +4584,7 @@ export interface ScriptBatchEntry {
   etag?: Etag;
   patch?: Patch;
   result?: ScriptResult | null;
-  script_id: ScriptId10;
+  script_id: ScriptId12;
 }
 /**
  * Reproducible plots and optional simulated strategy performance.
@@ -4510,6 +4632,9 @@ export interface ScriptBatchEntry {
  *         (``report`` with every tab, ``fills`` and ``pending`` orders),
  *         for Pine, Python and Rust strategies alike; left out for other
  *         roles.
+ *     run_id: The id the run was kept under in the backtest history
+ *         (``GET /v1/backtests``); left out unless the run asked to
+ *         persist.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptResult".
@@ -4525,7 +4650,7 @@ export interface ScriptResult {
   equity_curve: EquityCurve;
   feed_state: FeedState1;
   fills: Fills;
-  instrument_id: InstrumentId5;
+  instrument_id: InstrumentId7;
   kind: Kind5;
   matched?: Matched;
   metrics: Metrics3;
@@ -4535,12 +4660,13 @@ export interface ScriptResult {
   plot_styles?: PlotStyles;
   plots: Plots2;
   position_size?: PositionSize;
-  script_id: ScriptId9;
+  run_id?: RunId2;
+  script_id: ScriptId11;
   source_hash: SourceHash4;
   strategy?: Strategy3;
   tf: Tf1;
   trades?: Trades;
-  version: Version10;
+  version: Version12;
   visuals?: Visuals;
 }
 export interface BarCloses {
@@ -4682,7 +4808,7 @@ export interface VisualData {
   force_overlay?: ForceOverlay1;
   frame_color?: FrameColor;
   frame_width?: FrameWidth;
-  from_ms?: FromMs;
+  from_ms?: FromMs2;
   from_price?: FromPrice;
   gradient?: FillGradient;
   hidden?: Hidden2;
@@ -4722,7 +4848,7 @@ export interface VisualData {
   textcolor?: Textcolor;
   time_ms?: TimeMs4;
   title?: Title8;
-  to_ms?: ToMs;
+  to_ms?: ToMs2;
   to_price?: ToPrice;
   tooltip?: Tooltip3;
   upper?: Upper;
@@ -4892,11 +5018,11 @@ export interface ScriptBatchFrame {
  */
 export interface ScriptBatchItem {
   base_etag?: BaseEtag;
-  inputs?: Inputs7;
-  script_id: ScriptId11;
-  version?: Version11;
+  inputs?: Inputs8;
+  script_id: ScriptId13;
+  version?: Version13;
 }
-export interface Inputs7 {
+export interface Inputs8 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -4926,21 +5052,22 @@ export interface ScriptBatchResult {
 export interface ScriptBatchRun {
   commission_bps?: CommissionBps;
   currency_rates?: CurrencyRates;
-  from_ms?: FromMs1;
+  from_ms?: FromMs3;
   include_open?: IncludeOpen;
   initial_equity?: InitialEquity;
-  inputs?: Inputs8;
-  instrument_id: InstrumentId6;
+  inputs?: Inputs9;
+  instrument_id: InstrumentId8;
   limit?: Limit1;
-  runs: Runs;
+  persist?: Persist;
+  runs: Runs1;
   slippage_bps?: SlippageBps;
   strategy_properties?: StrategyProperties;
   tf: Timeframe;
-  to_ms?: ToMs1;
-  version?: Version12;
+  to_ms?: ToMs3;
+  version?: Version14;
   window_from_ms?: WindowFromMs;
 }
-export interface Inputs8 {
+export interface Inputs9 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -5019,9 +5146,9 @@ export interface ScriptInput {
   defaults?: Defaults1;
   description?: Description1;
   expected_version?: ExpectedVersion;
-  inputs?: Inputs9;
+  inputs?: Inputs10;
   kind: Kind6;
-  language?: Language;
+  language?: Language2;
   libraries?: Libraries;
   metrics?: Metrics4;
   module?: Module;
@@ -5031,7 +5158,7 @@ export interface ScriptInput {
   periods?: Periods;
   pine?: PineDeclaration | null;
   requests?: Requests3;
-  script_id: ScriptId12;
+  script_id: ScriptId14;
   short_title?: ShortTitle2;
   source: Source5;
   strategy?: Strategy4;
@@ -5039,7 +5166,7 @@ export interface ScriptInput {
 export interface Defaults1 {
   [k: string]: JsonValue | undefined;
 }
-export interface Inputs9 {
+export interface Inputs10 {
   [k: string]: InputSpec | undefined;
 }
 export interface Libraries {
@@ -5074,7 +5201,7 @@ export interface Requests3 {
  * via the `definition` "SeriesRequest".
  */
 export interface SeriesRequest {
-  instrument_id?: InstrumentId7;
+  instrument_id?: InstrumentId9;
   intrabars?: Intrabars;
   limit?: Limit2;
   tf: Tf2;
@@ -5119,6 +5246,9 @@ export interface SeriesRequest {
  *         quote currency, as TradingView takes them. A strategy whose
  *         ``currency`` differs from the symbol's quote converts at it;
  *         such a run without a feed reaching the window is refused.
+ *     persist: Keep the run in the backtest history
+ *         (``GET /v1/backtests``); strategies only, and the service
+ *         must have a database configured.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ScriptRun".
@@ -5126,20 +5256,21 @@ export interface SeriesRequest {
 export interface ScriptRun {
   commission_bps?: CommissionBps1;
   currency_rates?: CurrencyRates1;
-  from_ms?: FromMs2;
+  from_ms?: FromMs4;
   include_open?: IncludeOpen1;
   initial_equity?: InitialEquity1;
-  inputs?: Inputs10;
-  instrument_id: InstrumentId8;
+  inputs?: Inputs11;
+  instrument_id: InstrumentId10;
   limit?: Limit3;
+  persist?: Persist1;
   slippage_bps?: SlippageBps1;
   strategy_properties?: StrategyProperties1;
   tf: Timeframe;
-  to_ms?: ToMs2;
-  version?: Version13;
+  to_ms?: ToMs4;
+  version?: Version15;
   window_from_ms?: WindowFromMs1;
 }
-export interface Inputs10 {
+export interface Inputs11 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -5166,9 +5297,9 @@ export interface ScriptValidation {
   declaration?: PineDeclaration | null;
   diagnostics?: Diagnostics1;
   executed: Executed;
-  inputs?: Inputs11;
+  inputs?: Inputs12;
   kind: Kind7;
-  language?: Language1;
+  language?: Language3;
   valid: Valid;
 }
 /**
@@ -5184,14 +5315,14 @@ export interface ScriptValidation {
  */
 export interface ScriptVersion {
   category?: Category2;
-  created_at_ms: CreatedAtMs2;
+  created_at_ms: CreatedAtMs4;
   declared?: Declared1;
   defaults?: Defaults2;
   description?: Description2;
   expected_version?: ExpectedVersion1;
-  inputs?: Inputs12;
+  inputs?: Inputs13;
   kind: Kind8;
-  language?: Language2;
+  language?: Language4;
   libraries?: Libraries1;
   metrics?: Metrics5;
   module?: Module1;
@@ -5201,17 +5332,17 @@ export interface ScriptVersion {
   periods?: Periods1;
   pine?: PineDeclaration | null;
   requests?: Requests4;
-  script_id: ScriptId13;
+  script_id: ScriptId15;
   short_title?: ShortTitle3;
   source: Source6;
   source_hash: SourceHash5;
   strategy?: Strategy5;
-  version: Version14;
+  version: Version16;
 }
 export interface Defaults2 {
   [k: string]: JsonValue | undefined;
 }
-export interface Inputs12 {
+export interface Inputs13 {
   [k: string]: InputSpec | undefined;
 }
 export interface Libraries1 {
@@ -5253,25 +5384,25 @@ export interface Requests4 {
 export interface StrategyActivation {
   activation_id: ActivationId;
   channels?: Channels;
-  created_at_ms: CreatedAtMs3;
+  created_at_ms: CreatedAtMs5;
   emitted?: Emitted1;
   history_bars?: HistoryBars3;
-  inputs?: Inputs13;
+  inputs?: Inputs14;
   instrument_ids: InstrumentIds;
   instruments?: Instruments;
   last_checked_ms?: LastCheckedMs1;
   last_error?: LastError2;
   mode?: Mode;
   name: Name8;
-  script_id: ScriptId14;
+  script_id: ScriptId16;
   source_hash: SourceHash6;
   state: State1;
   strategy_version_id: StrategyVersionId;
   tf: Timeframe;
   updated_at_ms: UpdatedAtMs;
-  version?: Version15;
+  version?: Version17;
 }
-export interface Inputs13 {
+export interface Inputs14 {
   [k: string]: JsonValue | undefined;
 }
 export interface Instruments {
@@ -5299,14 +5430,14 @@ export interface Instruments {
 export interface StrategyActivationInput {
   channels?: Channels1;
   history_bars?: HistoryBars4;
-  inputs?: Inputs14;
+  inputs?: Inputs15;
   instrument_ids: InstrumentIds1;
   mode?: Mode1;
-  script_id: ScriptId15;
+  script_id: ScriptId17;
   tf: Timeframe;
-  version?: Version16;
+  version?: Version18;
 }
-export interface Inputs14 {
+export interface Inputs15 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -5349,14 +5480,14 @@ export interface StrategyActivationList {
 export interface ScreenColumn {
   alertcondition?: Alertcondition;
   column_id: ColumnId;
-  inputs?: Inputs15;
+  inputs?: Inputs16;
   plot?: Plot2;
-  script_id: ScriptId16;
+  script_id: ScriptId18;
   tf?: Timeframe;
   title?: Title9;
-  version?: Version17;
+  version?: Version19;
 }
-export interface Inputs15 {
+export interface Inputs16 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -5383,18 +5514,18 @@ export interface Inputs15 {
 export interface ScreenColumnPin {
   alertcondition?: Alertcondition1;
   column_id: ColumnId1;
-  inputs?: Inputs16;
+  inputs?: Inputs17;
   kind: Kind9;
-  language: Language3;
+  language: Language5;
   plot?: Plot3;
   plots?: Plots3;
-  script_id: ScriptId17;
+  script_id: ScriptId19;
   source_hash: SourceHash7;
   tf: Tf3;
   title: Title10;
-  version: Version18;
+  version: Version20;
 }
-export interface Inputs16 {
+export interface Inputs17 {
   [k: string]: JsonValue | undefined;
 }
 /**
@@ -5409,7 +5540,7 @@ export interface Inputs16 {
  */
 export interface ScreenFailure {
   error: Error4;
-  instrument_id: InstrumentId9;
+  instrument_id: InstrumentId11;
 }
 /**
  * A condition on a column; a row must pass every filter.
@@ -5511,7 +5642,7 @@ export interface ScreenUniverse {
  */
 export interface ScreenJob {
   columns?: Columns2;
-  created_at_ms: CreatedAtMs4;
+  created_at_ms: CreatedAtMs6;
   error?: Error5;
   errors?: Errors1;
   excluded?: Excluded;
@@ -5536,7 +5667,7 @@ export interface ScreenJob {
  * via the `definition` "ScreenRow".
  */
 export interface ScreenRow {
-  instrument_id: InstrumentId10;
+  instrument_id: InstrumentId12;
   values: Values1;
 }
 export interface Values1 {
@@ -5595,19 +5726,19 @@ export interface ScreenPresetList {
 export interface ScreenSourceOutputs {
   alertconditions: Alertconditions2;
   defaults: Defaults3;
-  inputs: Inputs17;
+  inputs: Inputs18;
   kind: Kind11;
-  language: Language4;
+  language: Language6;
   plots: Plots4;
   screener_plots: ScreenerPlots;
-  script_id: ScriptId18;
+  script_id: ScriptId20;
   title: Title12;
-  version: Version19;
+  version: Version21;
 }
 export interface Defaults3 {
   [k: string]: JsonValue | undefined;
 }
-export interface Inputs17 {
+export interface Inputs18 {
   [k: string]:
     | {
         [k: string]: JsonValue | undefined;
@@ -5648,7 +5779,7 @@ export interface ScreenView {
  * via the `definition` "ScreenerSetup".
  */
 export interface ScreenerSetup {
-  created_at_ms: CreatedAtMs5;
+  created_at_ms: CreatedAtMs7;
   name: Name9;
   revision: Revision;
   screen: ScreenInput;

@@ -287,6 +287,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         workspaces: store
             .clone()
             .map(|store| store as Arc<dyn joseph_market_store::WorkspaceStore>),
+        runs: store
+            .clone()
+            .map(|store| store as Arc<dyn joseph_market_store::BacktestRunStore>),
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone()).with_bases(bases);

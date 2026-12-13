@@ -23,6 +23,7 @@ any language and in either Market service.
 - [Trade statistics](#trade-statistics)
 - [The original order calls](#the-original-order-calls)
 - [Backtesting and the Strategy Report](#backtesting-and-the-strategy-report)
+- [Keeping runs in the backtest history](#keeping-runs-in-the-backtest-history)
 - [How the host checks a run](#how-the-host-checks-a-run)
 - [From backtest to signals and orders](#from-backtest-to-signals-and-orders)
 - [What is not supported yet](#what-is-not-supported-yet)
@@ -405,6 +406,39 @@ In DEMO mode a generic *SMA Cross (sample)* strategy runs in the browser on
 DEMO candles through a small TypeScript stand-in for the broker and returns
 the same report, so the report, the properties and the marks can be tried
 without a server. Its numbers are DEMO data.
+
+## Keeping runs in the backtest history
+
+A strategy run can keep itself in the tenant's backtest history, so a
+backtest stays readable after its result is gone. Add `persist: true` to
+the run request (`POST /v1/scripts/{script_id}/run`); the answer then
+carries the `run_id` it was kept under:
+
+```http
+POST /v1/scripts/my-strategy/run
+{"instrument_id": "binance:perp:BTCUSDT", "tf": "1h", "limit": 500,
+ "persist": true}
+```
+
+Persistence is strategies only (an indicator or filter that asks for it is
+refused with 422), and the service must have a database configured; both
+Market services keep the runs in the same `backtest_runs` table, and every
+language (Python, Rust and Pine) keeps its runs the same way. The stored
+row is immutable: the request's shape (script, version, language,
+instrument, timeframe and range), the resolved settings (limit, initial
+equity, commission, slippage and the `strategy()` properties), the resolved
+inputs, the run's Summary and the Strategy Report snapshot.
+
+Read the history back with:
+
+| Route | Answer |
+| --- | --- |
+| `GET /v1/backtests` | `BacktestRunList`: the tenant's runs, newest first (`run_id`, script, version, language, instrument, timeframe, range, creation time and the Summary) |
+| `GET /v1/backtests/{run_id}` | `BacktestRun`: the row plus its settings, inputs and Strategy Report |
+| `DELETE /v1/backtests/{run_id}` | 204; the row is gone, and reading it again is a 404 |
+
+Runs stay within their tenant: another tenant's list never shows them, and
+reading or deleting one it does not own is a 404.
 
 ## How the host checks a run
 

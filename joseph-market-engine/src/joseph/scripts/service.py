@@ -38,6 +38,7 @@ from joseph.scripts import pine
 from joseph.scripts import processes as process_pool
 from joseph.scripts import repository
 from joseph.scripts import runner
+from joseph.scripts import runs
 from joseph.scripts import worker
 
 ANCHOR_SLACK = 250
@@ -511,6 +512,87 @@ def _check_backtest_settings(kind: str, request: models.ScriptRun) -> None:
         )
 
 
+def _check_events(result: dict[str, Any], starts: frozenset[int]) -> None:
+    """Refuses events that reference bars the run never evaluated.
+
+    Args:
+        result: The worker result.
+        starts: Source bar starts of the run.
+
+    Raises:
+        errors.ValidationFailedError: When an alert, fill or order
+            references a bar outside the run's source bars.
+    """
+    if any(
+        event.get("time_ms") not in starts for event in result.get("alerts", [])
+    ) or any(
+        fill.get("time_ms") not in starts
+        for fill in (*result.get("fills", []), *result.get("orders", []))
+    ):
+        raise errors.ValidationFailedError(
+            "script events must reference actual evaluated source bars"
+        )
+
+
+def _check_persist(
+    script: ResolvedScript,
+    request: models.ScriptRun,
+    history: runs.BacktestRuns | None,
+) -> None:
+    """Refuses run persistence that cannot be kept.
+
+    Args:
+        script: Resolved script.
+        request: Run settings.
+        history: Backtest run history, None without a database.
+
+    Raises:
+        errors.ValidationFailedError: When a non-strategy asks to persist.
+        errors.UnsupportedError: When no history is configured.
+    """
+    if not request.persist:
+        return
+    if script.kind != "strategy":
+        raise errors.ValidationFailedError(
+            "only strategy scripts accept run persistence"
+        )
+    if history is None:
+        raise errors.UnsupportedError(
+            "backtest run history needs a database; set JOSEPH_DATABASE_URL"
+        )
+
+
+def _keep_run(
+    history: runs.BacktestRuns,
+    script: ResolvedScript,
+    principal: identity.Principal,
+    request: models.ScriptRun,
+    output: models.ScriptResult,
+) -> str:
+    """Keeps a finished strategy run in the backtest history.
+
+    Args:
+        history: Run history to save into.
+        script: Resolved script.
+        principal: Tenant the run belongs to.
+        request: The run request.
+        output: The run's result.
+
+    Returns:
+        The new run id.
+    """
+    language = script.tenant.language if script.tenant is not None else "python"
+    return history.save(
+        principal,
+        script_id=script.script_id,
+        version=script.version,
+        language=language,
+        request=request,
+        summary=output.metrics,
+        report=output.strategy,
+    )
+
+
 def require_write(principal: identity.Principal) -> None:
     """Applies the same authoring permission policy.
 
@@ -760,6 +842,7 @@ class ScriptService:
         catalog: catalog_lib.ScriptCatalog | None = None,
         *,
         processes: int = 0,
+        runs: runs.BacktestRuns | None = None,
     ) -> None:
         """Connects authoring, data and execution.
 
@@ -774,10 +857,13 @@ class ScriptService:
                 omitted.
             processes: Worker processes for complete catalog runs, zero
                 through thirty-two; zero (the default) runs them on threads.
+            runs: Backtest run history; required for ``persist`` runs,
+                left out when the service has no database.
         """
         self.repository = store
         self.runner = runtime
         self.market_data = market_data
+        self._runs = runs
         self.catalog = catalog or catalog_lib.build(
             catalog_lib.CatalogConfig(packages=catalog_lib.NO_PACKAGES)
         )
@@ -2107,6 +2193,7 @@ class ScriptService:
             )
         _check_provisional(script.kind, request, provisional_alerts)
         _check_backtest_settings(script.kind, request)
+        _check_persist(script, request, self._runs)
         batch = source or await self.fetch(request)
         prepared = (
             self._source_bars(batch, request)
@@ -2169,16 +2256,7 @@ class ScriptService:
                 "only strategies can publish simulated fills"
             )
         starts = prepared.starts
-        if any(
-            event.get("time_ms") not in starts
-            for event in result.get("alerts", [])
-        ) or any(
-            fill.get("time_ms") not in starts
-            for fill in (*result.get("fills", []), *result.get("orders", []))
-        ):
-            raise errors.ValidationFailedError(
-                "script events must reference actual evaluated source bars"
-            )
+        _check_events(result, starts)
         metadata: Mapping[str, object] = {
             "script_id": script.script_id,
             "version": script.version,
@@ -2195,7 +2273,7 @@ class ScriptService:
         }
         try:
             output = models.ScriptResult.model_validate({**result, **metadata})
-            return _accounted(
+            accounted = _accounted(
                 script,
                 output,
                 record=record,
@@ -2207,3 +2285,8 @@ class ScriptService:
             raise errors.ValidationFailedError(
                 "script output does not match the plot/simulation contract"
             ) from None
+        if request.persist and self._runs is not None:
+            accounted.run_id = _keep_run(
+                self._runs, script, principal, request, accounted
+            )
+        return accounted

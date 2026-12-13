@@ -83,6 +83,7 @@ Operators back up before an upgrade that adds a row here
 | Market | 4 | `0004_script_language.sql` | Adds the `language` column (`python` or `pine`) to `python_script_versions`. |
 | Market | 5 | `0005_watchlists.sql` | Adds `watchlists`: the named watchlists of each `(tenant_id, user_id)` as contract JSON with a `revision` (`/v1/watchlists`, [Watchlists](WATCHLISTS_AND_SEARCH.md)). |
 | Market | 6 | `0006_screener_setups.sql` | Adds `screener_setups`: the saved screener setups of each `(tenant_id, user_id)` as contract JSON with a `revision` (`/v1/screener-setups`, [Screener](SCREENER.md)). |
+| Market | 7 | `0007_backtest_runs.sql` | Adds `backtest_runs`: the persisted strategy backtest runs of each `tenant_id`, keyed `(tenant_id, run_id)`, with the run's settings, inputs, Summary and Strategy Report as JSON (`/v1/backtests`, [Strategies](scripting/STRATEGIES.md#keeping-runs-in-the-backtest-history)). |
 | Execution | 1 | `0001_baseline.sql` | The schema the services created before versioning. |
 
 ## Tests

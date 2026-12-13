@@ -422,6 +422,198 @@
         "title": "AlertSound",
         "type": "object"
       },
+      "BacktestRun": {
+        "additionalProperties": false,
+        "description": "One persisted strategy backtest run (``GET /v1/backtests/{run_id}``).\n\nAttributes:\n    run_id: Id the run was kept under.\n    script_id: Id of the script that was run.\n    version: Script version, 0 for catalog scripts.\n    language: Language the script ran in (``python``, ``pine`` or\n        ``rust``).\n    instrument_id: Id of the instrument the run used.\n    timeframe: Timeframe of the run's candles.\n    from_ms: First candle of the range in UTC epoch milliseconds, or\n        None when unbounded.\n    to_ms: Last candle of the range in UTC epoch milliseconds, or\n        None when unbounded.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    settings: Resolved run settings (``limit``, ``initial_equity``,\n        ``commission_bps``, ``slippage_bps`` and, when set,\n        ``strategy_properties``).\n    inputs: Resolved script inputs.\n    summary: The run's Summary \u2014 the report's headline numbers.\n    report: The Strategy Report snapshot of the run.",
+        "properties": {
+          "created_at_ms": {
+            "title": "Created At Ms",
+            "type": "integer"
+          },
+          "from_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Ms"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "report": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Report",
+            "type": "object"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "script_id": {
+            "title": "Script Id",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Settings",
+            "type": "object"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Summary",
+            "type": "object"
+          },
+          "timeframe": {
+            "title": "Timeframe",
+            "type": "string"
+          },
+          "to_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Ms"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "script_id",
+          "version",
+          "language",
+          "instrument_id",
+          "timeframe",
+          "created_at_ms",
+          "settings",
+          "inputs",
+          "summary",
+          "report"
+        ],
+        "title": "BacktestRun",
+        "type": "object"
+      },
+      "BacktestRunItem": {
+        "additionalProperties": false,
+        "description": "One row of the backtest history list.\n\nAttributes:\n    run_id: Id the run was kept under.\n    script_id: Id of the script that was run.\n    version: Script version, 0 for catalog scripts.\n    language: Language the script ran in.\n    instrument_id: Id of the instrument the run used.\n    timeframe: Timeframe of the run's candles.\n    from_ms: First candle of the range in UTC epoch milliseconds, or\n        None when unbounded.\n    to_ms: Last candle of the range in UTC epoch milliseconds, or\n        None when unbounded.\n    created_at_ms: Creation time in UTC epoch milliseconds.\n    summary: The run's Summary \u2014 the report's headline numbers.",
+        "properties": {
+          "created_at_ms": {
+            "title": "Created At Ms",
+            "type": "integer"
+          },
+          "from_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Ms"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "script_id": {
+            "title": "Script Id",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Summary",
+            "type": "object"
+          },
+          "timeframe": {
+            "title": "Timeframe",
+            "type": "string"
+          },
+          "to_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Ms"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "script_id",
+          "version",
+          "language",
+          "instrument_id",
+          "timeframe",
+          "created_at_ms",
+          "summary"
+        ],
+        "title": "BacktestRunItem",
+        "type": "object"
+      },
+      "BacktestRunList": {
+        "additionalProperties": false,
+        "description": "Answer of ``GET /v1/backtests``.\n\nAttributes:\n    runs: The tenant's persisted runs, newest first.",
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestRunItem"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "title": "BacktestRunList",
+        "type": "object"
+      },
       "BarColor": {
         "additionalProperties": false,
         "description": "A color on one bar (per-bar fill colors).\n\nAttributes:\n    time_ms: Bar start.\n    color: Color, or None where nothing is drawn.",
@@ -3761,6 +3953,11 @@
             "title": "Limit",
             "type": "integer"
           },
+          "persist": {
+            "default": false,
+            "title": "Persist",
+            "type": "boolean"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/ScriptBatchItem"
@@ -4220,7 +4417,7 @@
       },
       "ScriptResult": {
         "additionalProperties": false,
-        "description": "Reproducible plots and optional simulated strategy performance.\n\nAttributes:\n    script_id: Tenant-owned script slug.\n    version: Immutable script version evaluated.\n    kind: Indicator, strategy, filter or alert; libraries are import-only.\n    source_hash: Content hash including default inputs and dependency pins.\n    instrument_id: Canonical source instrument identifier.\n    tf: Source bar resolution.\n    bars_count: Number of source bars evaluated, including provisional bars\n        only when explicitly requested for an indicator.\n    feed_state: Source provenance; DEMO data remains explicitly marked.\n    data_source: Upstream provider provenance label.\n    complete: Whether the requested history has no closed-bar gaps.\n    overlay: Whether plots share the main price pane.\n    plots: At most sixty-four scalar output series.\n    fills: The broker emulator's fills, as the host replayed them;\n        empty for other roles.\n    orders: Market orders still waiting after the last closed bar,\n        which strategy activations turn into signals; empty for other\n        roles.\n    trades: Closed trades, then open ones, from the host's replay.\n    position_size: Signed simulated position after the last bar.\n    equity_curve: Equity at each bar's close; empty for indicators.\n    metrics: Finite headline numbers of the Strategy Report (its top\n        level and All tab by field name) plus ``initial_equity``,\n        ``final_equity``, ``return_pct``, ``fill_count``, ``fees``,\n        ``trade_count``, ``win_rate_pct`` and ``unfilled_intents``.\n    matched: Boolean decision for a filter, otherwise None.\n    alerts: Previewed alert events; delivery requires an enabled alert job.\n    visuals: Bounded declarative drawings, fills, coloring and tables.\n    bar_closes: Confirmed source bar starts mapped to actual evaluated\n        closes;\n        alert checkpoints never consult a later, different market window.\n    plot_styles: Per-series input/style settings used by the renderer.\n    bar_visuals: Per-bar colors, symbols and custom OHLC series, separately\n        bounded from persistent drawing objects.\n    console: What a tenant script printed while this run evaluated its\n        bars, bounded by the runner; None for catalog scripts.\n    pine: Pine-only output (logs, declared alert conditions, requests,\n        the strategy report); left out for Python scripts.\n    strategy: The Strategy Report contract of a strategy run\n        (``report`` with every tab, ``fills`` and ``pending`` orders),\n        for Pine, Python and Rust strategies alike; left out for other\n        roles.",
+        "description": "Reproducible plots and optional simulated strategy performance.\n\nAttributes:\n    script_id: Tenant-owned script slug.\n    version: Immutable script version evaluated.\n    kind: Indicator, strategy, filter or alert; libraries are import-only.\n    source_hash: Content hash including default inputs and dependency pins.\n    instrument_id: Canonical source instrument identifier.\n    tf: Source bar resolution.\n    bars_count: Number of source bars evaluated, including provisional bars\n        only when explicitly requested for an indicator.\n    feed_state: Source provenance; DEMO data remains explicitly marked.\n    data_source: Upstream provider provenance label.\n    complete: Whether the requested history has no closed-bar gaps.\n    overlay: Whether plots share the main price pane.\n    plots: At most sixty-four scalar output series.\n    fills: The broker emulator's fills, as the host replayed them;\n        empty for other roles.\n    orders: Market orders still waiting after the last closed bar,\n        which strategy activations turn into signals; empty for other\n        roles.\n    trades: Closed trades, then open ones, from the host's replay.\n    position_size: Signed simulated position after the last bar.\n    equity_curve: Equity at each bar's close; empty for indicators.\n    metrics: Finite headline numbers of the Strategy Report (its top\n        level and All tab by field name) plus ``initial_equity``,\n        ``final_equity``, ``return_pct``, ``fill_count``, ``fees``,\n        ``trade_count``, ``win_rate_pct`` and ``unfilled_intents``.\n    matched: Boolean decision for a filter, otherwise None.\n    alerts: Previewed alert events; delivery requires an enabled alert job.\n    visuals: Bounded declarative drawings, fills, coloring and tables.\n    bar_closes: Confirmed source bar starts mapped to actual evaluated\n        closes;\n        alert checkpoints never consult a later, different market window.\n    plot_styles: Per-series input/style settings used by the renderer.\n    bar_visuals: Per-bar colors, symbols and custom OHLC series, separately\n        bounded from persistent drawing objects.\n    console: What a tenant script printed while this run evaluated its\n        bars, bounded by the runner; None for catalog scripts.\n    pine: Pine-only output (logs, declared alert conditions, requests,\n        the strategy report); left out for Python scripts.\n    strategy: The Strategy Report contract of a strategy run\n        (``report`` with every tab, ``fills`` and ``pending`` orders),\n        for Pine, Python and Rust strategies alike; left out for other\n        roles.\n    run_id: The id the run was kept under in the backtest history\n        (``GET /v1/backtests``); left out unless the run asked to\n        persist.",
         "properties": {
           "alerts": {
             "items": {
@@ -4361,6 +4558,17 @@
             "title": "Position Size",
             "type": "number"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
           "script_id": {
             "title": "Script Id",
             "type": "string"
@@ -4430,7 +4638,7 @@
       },
       "ScriptRun": {
         "additionalProperties": false,
-        "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.\n    currency_rates: The account currency's rate feed \u2014 ``(time each\n        takes effect, rate)`` pairs, the previous daily closes of the\n        pair in units of the account currency per unit of the symbol's\n        quote currency, as TradingView takes them. A strategy whose\n        ``currency`` differs from the symbol's quote converts at it;\n        such a run without a feed reaching the window is refused.",
+        "description": "Requests a reproducible run using closed, real backend candles.\n\nAttributes:\n    version: Pinned script version, or latest when omitted.\n    instrument_id: Canonical venue:market:symbol identifier.\n    tf: Supported chart timeframe, one second through one calendar month.\n    limit: Maximum closed bars, from two through five thousand.\n    from_ms: Optional inclusive UTC epoch millisecond lower boundary.\n    to_ms: Optional exclusive UTC epoch millisecond visibility boundary.\n    window_from_ms: Optional start of the displayed window; intrabar\n        requests then cover only chart bars from there on.\n    include_open: Evaluate the provisional last bar for indicators only;\n        alerts and simulated orders always require closed bars.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash in quote units; a\n        Python strategy's ``initial_capital`` unless it is 10,000.\n    commission_bps: Commission in basis points per simulated fill; a\n        Python strategy's percent commission when above zero.\n    slippage_bps: Adverse simulated slippage in basis points per fill;\n        for a Python strategy, ticks at the first bar's open when\n        above zero.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for this run, as the Strategy Tester's Properties\n        (``initial_capital``, ``commission_type``, ``commission_value``,\n        ``slippage``, ``default_qty_type``, ``default_qty_value``,\n        ``pyramiding``, ``currency``, ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored for\n        other scripts.\n    currency_rates: The account currency's rate feed \u2014 ``(time each\n        takes effect, rate)`` pairs, the previous daily closes of the\n        pair in units of the account currency per unit of the symbol's\n        quote currency, as TradingView takes them. A strategy whose\n        ``currency`` differs from the symbol's quote converts at it;\n        such a run without a feed reaching the window is refused.\n    persist: Keep the run in the backtest history\n        (``GET /v1/backtests``); strategies only, and the service\n        must have a database configured.",
         "properties": {
           "commission_bps": {
             "default": 0.0,
@@ -4508,6 +4716,11 @@
             "minimum": 2.0,
             "title": "Limit",
             "type": "integer"
+          },
+          "persist": {
+            "default": false,
+            "title": "Persist",
+            "type": "boolean"
           },
           "slippage_bps": {
             "default": 0.0,
@@ -6895,6 +7108,105 @@
         "summary": "Test Subscription",
         "tags": [
           "alerts"
+        ]
+      }
+    },
+    "/v1/backtests": {
+      "get": {
+        "description": "Lists the tenant's persisted runs, newest first.\n\nArgs:\n    principal: Authenticated owner.\n\nReturns:\n    Contract ``BacktestRunList``.",
+        "operationId": "list_runs_v1_backtests_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacktestRunList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "backtests"
+        ]
+      }
+    },
+    "/v1/backtests/{run_id}": {
+      "delete": {
+        "description": "Deletes a persisted run.\n\nArgs:\n    run_id: Run id.\n    principal: Authenticated owner.\n\nReturns:\n    Empty 204 response.",
+        "operationId": "delete_run_v1_backtests__run_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Run",
+        "tags": [
+          "backtests"
+        ]
+      },
+      "get": {
+        "description": "Reads one persisted run with its Summary and report.\n\nArgs:\n    run_id: Run id.\n    principal: Authenticated owner.\n\nReturns:\n    Contract ``BacktestRun``.",
+        "operationId": "get_run_v1_backtests__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacktestRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "backtests"
         ]
       }
     },

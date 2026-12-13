@@ -177,6 +177,10 @@ pub struct ScriptRun {
     /// of the pair; left out when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency_rates: Option<Vec<(i64, f64)>>,
+    /// Keep the run in the history (`/v1/backtests`); strategies only
+    /// (Python `persist`).
+    #[serde(default)]
+    pub persist: bool,
 }
 
 impl ScriptRun {
@@ -326,6 +330,7 @@ impl ScriptBatchRun {
             slippage_bps: self.slippage_bps,
             strategy_properties: self.strategy_properties.clone(),
             currency_rates: self.currency_rates.clone(),
+            persist: false,
         }
     }
 
@@ -618,6 +623,10 @@ pub struct ScriptResult {
     /// for other roles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strategy: Option<Value>,
+    /// The id the run was kept under in the history
+    /// (`/v1/backtests`); left out unless the run asked to persist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 
 /// A JSON type a known key of an open object must have (Python

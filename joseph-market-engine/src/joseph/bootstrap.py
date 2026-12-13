@@ -43,6 +43,7 @@ from joseph.alerts.domain import model as alert_model
 from joseph.api import app as api_app
 from joseph.api import deps
 from joseph.api.routers import alerts as alerts_router
+from joseph.api.routers import backtests as backtests_router
 from joseph.api.routers import heatmap as heatmap_router
 from joseph.api.routers import screening as screening_router
 from joseph.api.routers import script_jobs as script_jobs_router
@@ -103,6 +104,7 @@ from joseph.scripts import jobs as script_jobs
 from joseph.scripts import live_alerts
 from joseph.scripts import repository as script_repository
 from joseph.scripts import runner as script_runner
+from joseph.scripts import runs as run_history
 from joseph.scripts import service as script_service
 from joseph.signals.adapters import sql as signals_sql
 from joseph.signals.app import service as signal_service
@@ -866,6 +868,9 @@ def create_application(
     redaction.configure_logging()
     built = container or build_container()
     routers = list(extra_routers)
+    backtest_history = run_history.BacktestRuns(
+        built.engine, built.clock.now_ms
+    )
     scripts = script_service.ScriptService(
         script_repository.ScriptRepository(built.engine),
         script_runner.DockerRunner(
@@ -884,6 +889,7 @@ def create_application(
             )
         ),
         processes=built.settings.script_processes,
+        runs=backtest_history,
     )
     built.starters.append(scripts.runner.start)
     built.starters.append(scripts.start)
@@ -941,6 +947,9 @@ def create_application(
     )
     routers.append(
         watchlists_router.build_router(watchlists, deps.get_principal)
+    )
+    routers.append(
+        backtests_router.build_router(backtest_history, deps.get_principal)
     )
     screens = screening_service.Screens(
         scripts, universe, watchlists, built.engine

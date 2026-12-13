@@ -215,6 +215,7 @@ pub fn app_with(
         .merge(api::watchlists::routes())
         .merge(api::screening::routes())
         .merge(api::workspaces::routes())
+        .merge(api::backtests::routes())
         .fallback(api::error::not_found)
         .method_not_allowed_fallback(api::error::method_not_allowed)
         .route_layer(axum::middleware::from_fn_with_state(

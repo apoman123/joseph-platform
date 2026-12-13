@@ -268,6 +268,7 @@ mod tests {
             [
                 "alert_outbox",
                 "alert_subscriptions",
+                "backtest_runs",
                 "candle_cache",
                 "candle_cache_coverage",
                 "inbox",

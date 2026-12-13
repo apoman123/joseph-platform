@@ -601,6 +601,9 @@ class ScriptRun(pydantic.BaseModel):
             quote currency, as TradingView takes them. A strategy whose
             ``currency`` differs from the symbol's quote converts at it;
             such a run without a feed reaching the window is refused.
+        persist: Keep the run in the backtest history
+            (``GET /v1/backtests``); strategies only, and the service
+            must have a database configured.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", strict=True)
@@ -635,6 +638,7 @@ class ScriptRun(pydantic.BaseModel):
         ]
         | None
     ) = None
+    persist: bool = False
 
 
 class ScriptBatchItem(pydantic.BaseModel):
@@ -1366,6 +1370,9 @@ class ScriptResult(pydantic.BaseModel):
             (``report`` with every tab, ``fills`` and ``pending`` orders),
             for Pine, Python and Rust strategies alike; left out for other
             roles.
+        run_id: The id the run was kept under in the backtest history
+            (``GET /v1/backtests``); left out unless the run asked to
+            persist.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -1406,6 +1413,89 @@ class ScriptResult(pydantic.BaseModel):
     console: ScriptConsole | None = None
     pine: PineResult | None = _sparse()
     strategy: dict[str, pydantic.JsonValue] | None = _sparse()
+    run_id: str | None = _sparse()
+
+
+class BacktestRun(pydantic.BaseModel):
+    """One persisted strategy backtest run (``GET /v1/backtests/{run_id}``).
+
+    Attributes:
+        run_id: Id the run was kept under.
+        script_id: Id of the script that was run.
+        version: Script version, 0 for catalog scripts.
+        language: Language the script ran in (``python``, ``pine`` or
+            ``rust``).
+        instrument_id: Id of the instrument the run used.
+        timeframe: Timeframe of the run's candles.
+        from_ms: First candle of the range in UTC epoch milliseconds, or
+            None when unbounded.
+        to_ms: Last candle of the range in UTC epoch milliseconds, or
+            None when unbounded.
+        created_at_ms: Creation time in UTC epoch milliseconds.
+        settings: Resolved run settings (``limit``, ``initial_equity``,
+            ``commission_bps``, ``slippage_bps`` and, when set,
+            ``strategy_properties``).
+        inputs: Resolved script inputs.
+        summary: The run's Summary — the report's headline numbers.
+        report: The Strategy Report snapshot of the run.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    run_id: str
+    script_id: str
+    version: int
+    language: str
+    instrument_id: str
+    timeframe: str
+    from_ms: int | None = None
+    to_ms: int | None = None
+    created_at_ms: int
+    settings: dict[str, pydantic.JsonValue]
+    inputs: dict[str, pydantic.JsonValue]
+    summary: dict[str, float]
+    report: dict[str, pydantic.JsonValue]
+
+
+class BacktestRunItem(pydantic.BaseModel):
+    """One row of the backtest history list.
+
+    Attributes:
+        run_id: Id the run was kept under.
+        script_id: Id of the script that was run.
+        version: Script version, 0 for catalog scripts.
+        language: Language the script ran in.
+        instrument_id: Id of the instrument the run used.
+        timeframe: Timeframe of the run's candles.
+        from_ms: First candle of the range in UTC epoch milliseconds, or
+            None when unbounded.
+        to_ms: Last candle of the range in UTC epoch milliseconds, or
+            None when unbounded.
+        created_at_ms: Creation time in UTC epoch milliseconds.
+        summary: The run's Summary — the report's headline numbers.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    run_id: str
+    script_id: str
+    version: int
+    language: str
+    instrument_id: str
+    timeframe: str
+    from_ms: int | None = None
+    to_ms: int | None = None
+    created_at_ms: int
+    summary: dict[str, float]
+
+
+class BacktestRunList(pydantic.BaseModel):
+    """Answer of ``GET /v1/backtests``.
+
+    Attributes:
+        runs: The tenant's persisted runs, newest first.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
+    runs: list[BacktestRunItem]
 
 
 FilterMetric: TypeAlias = Literal["order_book", "open_interest", "funding"]

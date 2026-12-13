@@ -15,6 +15,7 @@
 //! migrations ([`MIGRATIONS`], files shared with the Python package), so a
 //! database migrated by either runtime is the same.
 
+mod backtest_runs;
 mod bodies;
 mod candles;
 mod catalog;
@@ -32,6 +33,7 @@ mod url;
 mod watchlists;
 mod workspaces;
 
+pub use backtest_runs::{BacktestRunRow, BacktestRunStore};
 pub use bodies::{BodyRow, BodyStore, BodyTable, RowAfter, SignalCommit};
 pub use catalog::CatalogEntry;
 pub use joseph_contracts::{Candle, Instrument, MarketType, PriceAdjustment, Timeframe, Venue};

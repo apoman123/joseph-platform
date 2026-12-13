@@ -6,6 +6,7 @@
 pub mod activations;
 pub mod alerts;
 pub mod auth;
+pub mod backtests;
 pub mod calendars;
 pub mod candles;
 pub mod error;
@@ -66,6 +67,8 @@ pub struct V1Options {
     /// The screener (screens and saved setups), when a database is
     /// configured.
     pub screener: Option<Arc<crate::screening::Screener>>,
+    /// Persisted strategy backtest runs, when a database is configured.
+    pub runs: Option<Arc<dyn joseph_market_store::BacktestRunStore>>,
 }
 
 impl Default for V1Options {
@@ -88,6 +91,7 @@ impl Default for V1Options {
             stream_origins: Vec::new(),
             workspaces: None,
             screener: None,
+            runs: None,
         }
     }
 }
@@ -142,6 +146,8 @@ pub struct V1 {
     pub workspaces: Option<Arc<dyn joseph_market_store::WorkspaceStore>>,
     /// The screener, when configured.
     pub screener: Option<Arc<crate::screening::Screener>>,
+    /// Persisted strategy backtest runs, when configured.
+    pub runs: Option<Arc<dyn joseph_market_store::BacktestRunStore>>,
 }
 
 impl V1 {
@@ -182,6 +188,7 @@ impl V1 {
             stream_origins: options.stream_origins,
             workspaces: options.workspaces,
             screener: options.screener,
+            runs: options.runs,
         })
     }
 

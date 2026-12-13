@@ -356,8 +356,8 @@ cross-service system tests run the Rust Market service on this venue.
 
 With `JOSEPH_RUST_PYTHON_WORKER` set, the service ports the Market service's
 scripts API with its routes, models, status codes and messages. Every route
-needs a bearer token (checked before the body), and activations, signals and
-scans need `JOSEPH_RUST_DATABASE_URL`.
+needs a bearer token (checked before the body), and activations, signals,
+scans and the backtest history need `JOSEPH_RUST_DATABASE_URL`.
 
 | Route | Behavior |
 | --- | --- |
@@ -369,6 +369,7 @@ scans need `JOSEPH_RUST_DATABASE_URL`.
 | `/v1/strategy-activations` (list, create, get, pause, resume, delete) | `StrategyActivation` rows in the Python service's `strategy_activations` table. AUTO_LIVE is refused with `TRADE_MODE_DISABLED` and rate series with `VALIDATION_FAILED`. A loop evaluates ACTIVE activations on closed bars every `JOSEPH_STRATEGY_INTERVAL_S` and records the signals of orders queued on the newest closed bar. |
 | `GET /v1/signals` | The tenant's signals, newest bar close first (`SignalList`). |
 | `POST /v1/script-scans`, `POST /v1/scripts/{script_id}/scan`, `GET /v1/script-scans/{job_id}`, `POST …/cancel` | Filter scans of a venue's instruments in batches of 25 (`ScanJob` in `python_script_jobs`). |
+| `/v1/backtests` (list, get, delete) | The tenant's persisted strategy backtest runs (`BacktestRunList`, `BacktestRun`) in `backtest_runs`: a strategy run whose request carries `persist: true` is kept, and its `run_id` answers in the result; the list reads newest first. Persisting runs and all three routes need `JOSEPH_RUST_DATABASE_URL` (422 `UNSUPPORTED` without); anything but a strategy refuses persistence (422 `VALIDATION_FAILED`). |
 
 A script runs in one of three ways:
 
@@ -588,6 +589,7 @@ under the `mock` provider and never mix with venue bars.
 | `alert_outbox`, `alert_subscriptions`, `signals` | Shared | Alert deliveries with deduplication and retry state, subscriptions, and deduplicated signals. |
 | `strategy_activations`, `python_script_jobs` | Shared | Strategy activations, filter scans and alert jobs as the Python service's JSON bodies, updated by compare-and-swap. |
 | `terminal_workspace_sets` | Shared | Each user's Terminal workspace set as JSON text, with its save count (`revision`) and last save time. |
+| `backtest_runs` | Shared | The tenant's persisted strategy backtest runs: the request's shape, the resolved settings and inputs, the Summary and the Strategy Report as JSON, keyed `(tenant_id, run_id)`. |
 
 Shared tables use the names, columns, constraints and indexes that the Market
 service creates, so each service can read a database that the other wrote.

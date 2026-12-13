@@ -1012,6 +1012,7 @@ fn script_request(job: &AlertJob, include_open: bool) -> ScriptRun {
         slippage_bps: 0.0,
         strategy_properties: None,
         currency_rates: None,
+        persist: false,
     }
 }
 

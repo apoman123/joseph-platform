@@ -37,6 +37,7 @@ use futures_util::{Stream, StreamExt, stream::FuturesUnordered};
 use joseph_backtest::RunSettings;
 use joseph_contracts::{CandleBatch, Instrument, Timeframe};
 use joseph_market_core::{HistoryQuery, Series, calendar};
+use joseph_market_store::{BacktestRunRow, BacktestRunStore};
 use models::{ScriptBatchEntry, ScriptBatchRun, ScriptResult, ScriptRun, SeriesRequest};
 use python::{WorkerError, WorkerPool, WorkerSettings};
 use serde_json::{Map, Value, json};
@@ -154,6 +155,52 @@ fn strings(value: &Value) -> Vec<String> {
         .flatten()
         .filter_map(|item| item.as_str().map(str::to_owned))
         .collect()
+}
+
+/// Draws a new run id: `run_` and 16 random lowercase hex digits.
+fn new_run_id() -> String {
+    use ring::rand::{SecureRandom, SystemRandom};
+    use std::fmt::Write as _;
+    let mut bytes = [0u8; 8];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .expect("the system random number generator is available");
+    bytes.iter().fold(String::from("run_"), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+/// Returns the language a resolved script runs in (`python`, `pine` or
+/// `rust`).
+fn language_of(entry: &Resolved<'_>) -> &'static str {
+    match &entry.source {
+        Source::Catalog(catalog) if catalog.language == "rust" => "rust",
+        Source::Catalog(_) => "python",
+        Source::Tenant(version) => {
+            if pine::is_pine_body(&version.body) {
+                "pine"
+            } else {
+                "python"
+            }
+        }
+    }
+}
+
+/// Maps an internal impossibility to the v1 500 response.
+fn internal(err: impl std::fmt::Display) -> V1Error {
+    eprintln!("backtest run persistence failed: {err}");
+    V1Error::new(
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        "INTERNAL",
+        "An unexpected error occurred.",
+        false,
+    )
+}
+
+/// Maps a backtest run store failure to the v1 500 response.
+fn run_store_error(err: joseph_market_store::StoreError) -> V1Error {
+    internal(err)
 }
 
 impl<'a> Resolved<'a> {
@@ -616,6 +663,18 @@ impl ScriptsHost {
                 "only strategy scripts accept backtest settings",
             ));
         }
+        if request.persist {
+            if entry.kind != "strategy" {
+                return Err(V1Error::validation(
+                    "only strategy scripts accept run persistence",
+                ));
+            }
+            if self.store.is_none() {
+                return Err(V1Error::unsupported(
+                    "backtest run history needs a database; set JOSEPH_RUST_DATABASE_URL",
+                ));
+            }
+        }
         let fetched;
         let batch = match source {
             Some(batch) => batch,
@@ -713,7 +772,7 @@ impl ScriptsHost {
         } else {
             self.execute(tenant_id, &entry, data, true).await?
         };
-        shape(
+        let mut output = shape(
             &entry,
             result,
             &prepared,
@@ -721,7 +780,72 @@ impl ScriptsHost {
             batch,
             settings.as_ref(),
             magnifier.as_ref(),
-        )
+        )?;
+        if request.persist {
+            output.run_id = Some(
+                self.keep_run(v1, tenant_id, &entry, request, &output)
+                    .await?,
+            );
+        }
+        Ok(output)
+    }
+
+    /// Keeps a finished strategy run in the history (`/v1/backtests`) and
+    /// returns its new run id.
+    async fn keep_run(
+        &self,
+        v1: &V1,
+        tenant_id: &str,
+        entry: &Resolved<'_>,
+        request: &ScriptRun,
+        output: &ScriptResult,
+    ) -> Result<String, V1Error> {
+        let store = self
+            .store
+            .as_ref()
+            .expect("persistence was checked to have a database");
+        let run_id = new_run_id();
+        let mut settings = serde_json::Map::new();
+        settings.insert("limit".into(), json!(request.limit));
+        settings.insert("initial_equity".into(), json!(request.initial_equity));
+        settings.insert("commission_bps".into(), json!(request.commission_bps));
+        settings.insert("slippage_bps".into(), json!(request.slippage_bps));
+        if let Some(properties) = &request.strategy_properties {
+            settings.insert("strategy_properties".into(), json!(properties));
+        }
+        let version = i32::try_from(entry.version).map_err(internal)?;
+        let from_ms = request
+            .from_ms
+            .map(i64::try_from)
+            .transpose()
+            .map_err(internal)?;
+        let to_ms = request
+            .to_ms
+            .map(i64::try_from)
+            .transpose()
+            .map_err(internal)?;
+        let created_at_ms = i64::try_from(v1.clock.now_ms()).map_err(internal)?;
+        let row = BacktestRunRow {
+            tenant_id: tenant_id.to_owned(),
+            run_id: run_id.clone(),
+            script_id: entry.script_id.clone(),
+            version,
+            language: language_of(entry).to_owned(),
+            instrument_id: request.instrument_id.clone(),
+            timeframe: request.tf.clone(),
+            from_ms,
+            to_ms,
+            settings_json: Value::Object(settings).to_string(),
+            inputs_json: Value::Object(request.inputs.clone()).to_string(),
+            summary_json: json!(output.metrics).to_string(),
+            report_json: output
+                .strategy
+                .as_ref()
+                .map_or_else(|| "{}".to_owned(), Value::to_string),
+            created_at_ms,
+        };
+        store.insert_run(&row).await.map_err(run_store_error)?;
+        Ok(run_id)
     }
 
     /// Fetches the candles every study of a batch `request` shares.
