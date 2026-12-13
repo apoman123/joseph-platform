@@ -22,9 +22,11 @@ import type {
   BacktestFill,
   BacktestMonteCarlo,
   BacktestOrder,
+  BacktestOutcomes,
   BacktestPeriod,
   BacktestProps,
   BacktestReport,
+  BacktestRiskTail,
   BacktestRolling,
   BacktestRollingPoint,
   BacktestRollingSeries,
@@ -792,6 +794,9 @@ const DEFAULT_ROLLING_TRADES = 30;
 /** The bar-window size the engine's reports roll by default. */
 const DEFAULT_ROLLING_BARS = 100;
 
+/** The confidence level the engine's reports take VaR and CVaR at. */
+const DEFAULT_CONFIDENCE = 95;
+
 /**
  * Returns the rolling series of `window` consecutive closed trades, as
  * the engine's `rolling`: the windows slide one trade at a time, and
@@ -969,6 +974,84 @@ function seasonality(trades: readonly Trade[]): BacktestSeasonality | null {
         hour: key % 24,
         ...seasonBucket(ts),
       })),
+  };
+}
+
+/**
+ * Returns the VaR and CVaR of `returns` at `confidence` percent, as the
+ * engine's `risk_tail`: VaR is the (100 − confidence) percentile,
+ * linearly interpolated, and CVaR the mean of the returns at or below
+ * it (zero when the tail is empty).
+ * @param returns One return per sample.
+ * @param confidence Confidence level, percent.
+ * @return The tail figures.
+ */
+function riskTail(
+  returns: readonly number[],
+  confidence: number
+): BacktestRiskTail {
+  const sorted = [...returns].sort((a, b) => a - b);
+  const varValue = percentile(sorted, 1 - confidence / 100);
+  const tail = sorted.filter(r => r <= varValue);
+  const cvar = tail.length
+    ? tail.reduce((sum, r) => sum + r, 0) / tail.length
+    : 0;
+  return {confidence, var: varValue, cvar};
+}
+
+/**
+ * Computes the trade-outcome analytics, as the engine's `outcomes`: the
+ * VaR and CVaR of the closed trades' returns (profit over entry value)
+ * and of the equity curve's close-to-close returns (the first bar
+ * measured against the capital), the pain and ulcer indexes of the
+ * equity curve's drawdowns from their running peaks, and the share of
+ * bars closed with a position. Null without equity.
+ * @param trades Closed trades.
+ * @param equity Close equity per bar.
+ * @param positions Signed positions at each close.
+ * @param capital Initial capital.
+ * @return Analytics, or null without equity.
+ */
+function outcomes(
+  trades: readonly Trade[],
+  equity: readonly number[],
+  positions: readonly number[],
+  capital: number
+): BacktestOutcomes | null {
+  if (!equity.length) return null;
+  const tradeReturns = trades.length
+    ? riskTail(
+        trades
+          .filter(t => t.qty * t.entryPrice > 0)
+          .map(t => t.pnl / (t.qty * t.entryPrice)),
+        DEFAULT_CONFIDENCE
+      )
+    : null;
+  const returns: number[] = [];
+  let prev = capital;
+  for (const value of equity) {
+    if (prev > 0) returns.push(value / prev - 1);
+    prev = value;
+  }
+  const equityReturns = riskTail(returns, DEFAULT_CONFIDENCE);
+  let peak = capital;
+  let painSum = 0;
+  let ulcerSqSum = 0;
+  for (const value of equity) {
+    peak = Math.max(peak, value);
+    const drawdown = Math.max(0, peak - value);
+    painSum += drawdown;
+    const depth = peak > 0 ? (drawdown / peak) * 100 : 0;
+    ulcerSqSum += depth * depth;
+  }
+  const bars = equity.length;
+  const inMarket = equity.filter((_, i) => (positions[i] ?? 0) !== 0).length;
+  return {
+    trade_returns: tradeReturns,
+    equity_returns: equityReturns,
+    time_in_market: (inMarket / bars) * 100,
+    pain_index: painSum / bars,
+    ulcer_index: Math.sqrt(ulcerSqSum / bars),
   };
 }
 
@@ -1367,6 +1450,7 @@ function buildReport(
     monte_carlo: monteCarlo(trades, capital),
     rolling: rolling(trades, equity, times, capital),
     seasonality: seasonality(trades),
+    outcomes: outcomes(trades, equity, positions, capital),
     properties: {
       symbol: context.symbol,
       timeframe: context.timeframe,

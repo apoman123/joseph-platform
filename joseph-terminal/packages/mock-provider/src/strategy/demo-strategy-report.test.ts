@@ -133,6 +133,25 @@ describe('runDemoStrategy', () => {
       {weekday: 5, hour: 0, net_profit: 10, trades: 1, winners: 1},
       {weekday: 6, hour: 0, net_profit: 4, trades: 1, winners: 1},
     ]);
+    // Outcomes: both trades win (+10 on 100, +4 on 110), so the trades'
+    // VaR interpolates between 4/110 and 0.1; the equity only rises, so
+    // its pain and ulcer indexes are zero; the position is open on
+    // three of the five bars (bars 1, 2 and 3).
+    const outcomes = report.outcomes;
+    expect(outcomes?.trade_returns).toMatchObject({confidence: 95});
+    expect(outcomes?.trade_returns?.var).toBeCloseTo(
+      (4 / 110) * 0.95 + 0.1 * 0.05,
+      10
+    );
+    expect(outcomes?.trade_returns?.cvar).toBeCloseTo(4 / 110, 10);
+    // The sorted equity returns are 0, 0, 4/1010, 0.004, 6/1004: the
+    // VaR sits at position 0.2, between the two zeros, and the CVaR
+    // averages them.
+    expect(outcomes?.equity_returns.var).toBe(0);
+    expect(outcomes?.equity_returns.cvar).toBe(0);
+    expect(outcomes?.time_in_market).toBe(60);
+    expect(outcomes?.pain_index).toBe(0);
+    expect(outcomes?.ulcer_index).toBe(0);
     expect(isStrategyReport(out)).toBe(true);
   });
 
@@ -203,6 +222,16 @@ describe('runDemoStrategy', () => {
     ]);
     expect(season?.entry).toHaveLength(7);
     expect(season?.entry.every(cell => cell.hour === 0)).toBe(true);
+    // Outcomes: every trade wins, so both VaRs are positive; the
+    // equity only rises, so the pain and ulcer indexes are zero; the
+    // position is open on the 50 odd bars between the first entry's
+    // fill and the last close.
+    const outcomes = out.report.outcomes;
+    expect(outcomes?.trade_returns?.var).toBeGreaterThan(0);
+    expect(outcomes?.equity_returns.var).toBeGreaterThanOrEqual(0);
+    expect(outcomes?.time_in_market).toBeCloseTo(5000 / 110, 10);
+    expect(outcomes?.pain_index).toBe(0);
+    expect(outcomes?.ulcer_index).toBe(0);
     expect(isStrategyReport(out)).toBe(true);
   });
 

@@ -42122,6 +42122,17 @@
               "monte_carlo": null,
               "net_profit_pct_of_largest_loss": null,
               "open_pnl_pct": 0.0,
+              "outcomes": {
+                "equity_returns": {
+                  "confidence": 95.0,
+                  "cvar": 0.0,
+                  "var": 0.0
+                },
+                "pain_index": 0.0,
+                "time_in_market": 0.0,
+                "trade_returns": null,
+                "ulcer_index": 0.0
+              },
               "outperformance": 142.510153307569,
               "periods": [],
               "properties": {
@@ -43408,6 +43419,17 @@
             "monte_carlo": null,
             "net_profit_pct_of_largest_loss": null,
             "open_pnl_pct": 0.0,
+            "outcomes": {
+              "equity_returns": {
+                "confidence": 95.0,
+                "cvar": 0.0,
+                "var": 0.0
+              },
+              "pain_index": 0.0,
+              "time_in_market": 0.0,
+              "trade_returns": null,
+              "ulcer_index": 0.0
+            },
             "outperformance": 142.510153307569,
             "periods": [],
             "properties": {
@@ -46434,6 +46456,17 @@
               "monte_carlo": null,
               "net_profit_pct_of_largest_loss": null,
               "open_pnl_pct": 0.0,
+              "outcomes": {
+                "equity_returns": {
+                  "confidence": 95.0,
+                  "cvar": 0.0,
+                  "var": 0.0
+                },
+                "pain_index": 0.0,
+                "time_in_market": 0.0,
+                "trade_returns": null,
+                "ulcer_index": 0.0
+              },
               "outperformance": 71.2550766537845,
               "periods": [],
               "properties": {
@@ -47720,6 +47753,17 @@
             "monte_carlo": null,
             "net_profit_pct_of_largest_loss": null,
             "open_pnl_pct": 0.0,
+            "outcomes": {
+              "equity_returns": {
+                "confidence": 95.0,
+                "cvar": 0.0,
+                "var": 0.0
+              },
+              "pain_index": 0.0,
+              "time_in_market": 0.0,
+              "trade_returns": null,
+              "ulcer_index": 0.0
+            },
             "outperformance": 71.2550766537845,
             "periods": [],
             "properties": {

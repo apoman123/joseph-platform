@@ -6208,6 +6208,10 @@ export interface BacktestReport {
    * Seasonality analytics: the realized profit and loss by month, year and weekday, and the entry grid of profit and loss by entry hour and weekday; null without closed trades.
    */
   seasonality: BacktestSeasonality | null;
+  /**
+   * Trade-outcome analytics beyond TradingView: the VaR and CVaR of the trades' and the equity's returns, the pain and ulcer indexes of the equity curve's drawdowns and the time in market; null without bars.
+   */
+  outcomes: BacktestOutcomes | null;
   properties: BacktestProperties;
 }
 /**
@@ -6904,6 +6908,51 @@ export interface BacktestSeasonEntryCell {
    * Winning trades (a positive profit).
    */
   winners: number;
+}
+/**
+ * The trade-outcome analytics beyond TradingView of one run: tail risk, drawdown pain and the time in market.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestOutcomes".
+ */
+export interface BacktestOutcomes {
+  /**
+   * The VaR and CVaR of the closed trades' returns (profit over entry value); null without closed trades.
+   */
+  trade_returns: BacktestRiskTail | null;
+  equity_returns: BacktestRiskTail;
+  /**
+   * Time in market: the share of bars closed with a position, percent.
+   */
+  time_in_market: number;
+  /**
+   * Pain index: the mean drawdown from the equity curve's running peak, in currency.
+   */
+  pain_index: number;
+  /**
+   * Ulcer index: the root mean square of the equity curve's drawdown percentages.
+   */
+  ulcer_index: number;
+}
+/**
+ * Value at risk and conditional value at risk of one return population, at a fixed confidence level.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestRiskTail".
+ */
+export interface BacktestRiskTail {
+  /**
+   * The confidence level, percent.
+   */
+  confidence: number;
+  /**
+   * The (100 − confidence) percentile of the returns: the loss threshold the run does not cross with the confidence percent certainty, negative for a loss.
+   */
+  var: number;
+  /**
+   * The mean of the returns at or below the VaR: the expected shortfall.
+   */
+  cvar: number;
 }
 /**
  * The Strategy Report's Properties tab.

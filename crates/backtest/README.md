@@ -356,6 +356,7 @@ Properties tab. A metric with nothing to divide by is `None`.
 | Monte Carlo (beyond TradingView) | `monte_carlo`: the permutation analytics of the closed trades' order — the equity fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin. `None` when the run has no closed trades. |
 | Rolling windows (beyond TradingView) | `rolling`: the windows of consecutive closed trades and the windows of consecutive bars over the equity curve — each window's net profit, win rate, Sharpe and Sortino. `None` when the run has too little data for both windows. |
 | Seasonality (beyond TradingView) | `seasonality`: the realized profit and loss by month, year and weekday (bucketed on the trades' exit time), and the entry grid of profit and loss by entry hour and weekday. `None` without closed trades. |
+| Trade outcomes (beyond TradingView) | `outcomes`: the VaR and CVaR of the trades' and the equity's returns at 95 percent, the pain and ulcer indexes of the equity curve's drawdowns, and the time in market. `None` without bars. |
 
 ### Formulas
 
@@ -483,6 +484,30 @@ TradingView has no counterpart here. The [`seasonality`] module answers
 
 [`Seasonality`] is `None` without closed trades.
 
+### Trade outcomes
+
+TradingView has no counterpart here. The [`outcomes`] module measures
+the run's tail risk and drawdown pain, and how much of it was spent in
+the market:
+
+- the [`RiskTail`] figures: the Value at Risk (the 5th percentile of
+  the returns, linearly interpolated like the analytics' distributions)
+  and the Conditional Value at Risk (the mean of the returns at or
+  below it) of the closed trades' returns — profit over entry value —
+  and of the equity curve's close-to-close returns, the first bar
+  measured against the initial capital. Bars after a non-positive
+  equity carry no return;
+- the pain index: the mean drawdown from the equity curve's running
+  peak, in currency;
+- the ulcer index: the root mean square of the equity curve's
+  drawdown percentages;
+- the time in market: the share of bars closed with a position,
+  percent.
+
+[`Outcomes`] is `None` without bars; its `trade_returns` is `None`
+without closed trades. The recovery factor is the report's
+`return_of_max_drawdown` (net profit over the max drawdown).
+
 ## Changes from OpenTern
 
 - **Bugs fixed:**
@@ -516,6 +541,8 @@ TradingView has no counterpart here. The [`seasonality`] module answers
     curve ([`rolling`]), beyond TradingView.
   - The seasonality analytics of the realized profit and loss ([`seasonality`]),
     beyond TradingView.
+  - The trade-outcome analytics of the run's tail risk, drawdown pain
+    and time in market ([`outcomes`]), beyond TradingView.
 - **Moved:** `allow_entry_in` moved from `Props` to the risk rules, where
   `strategy.risk.allow_entry_in` sets it.
 - **Not ported:** OpenTern's `quant/` (Strategy Lab), `paper.rs` and
@@ -536,6 +563,7 @@ TradingView has no counterpart here. The [`seasonality`] module answers
 | `src/analytics.rs` (unit tests) | The permutation analytics against hand-worked values: the fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin of known trade sets, and the splitmix64 reproducibility. |
 | `src/rolling.rs` (unit tests) | The rolling windows against hand-worked values: the trade windows' net profit, win rate, Sharpe and Sortino, the bar windows' equity change and up-bar share, and a short run having no analytics. |
 | `src/seasonality.rs` (unit tests) | The seasonality against hand-worked values: the realized profit and loss buckets on the exit time, the entry grid on the entry time, and a run without trades having no seasonality. |
+| `src/outcomes.rs` (unit tests) | The trade outcomes against hand-worked values: the interpolated VaR and CVaR, the pain and ulcer indexes, the time in market, and runs without equity or trades carrying no analytics. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -630,6 +658,9 @@ SDK property surfaces on declaring the names.
 [`SeasonYear`]: src/seasonality.rs
 [`SeasonWeekday`]: src/seasonality.rs
 [`SeasonEntryCell`]: src/seasonality.rs
+[`outcomes`]: src/outcomes.rs
+[`Outcomes`]: src/outcomes.rs
+[`RiskTail`]: src/outcomes.rs
 [`Lot`]: src/ledger.rs
 [`Trade`]: src/ledger.rs
 [`Report::new(&broker, &bars)`]: src/report.rs

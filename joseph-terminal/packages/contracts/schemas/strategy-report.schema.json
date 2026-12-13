@@ -89,6 +89,7 @@
         "monte_carlo",
         "rolling",
         "seasonality",
+        "outcomes",
         "properties"
       ],
       "properties": {
@@ -361,6 +362,17 @@
             }
           ],
           "description": "Seasonality analytics: the realized profit and loss by month, year and weekday, and the entry grid of profit and loss by entry hour and weekday; null without closed trades."
+        },
+        "outcomes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestOutcomes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Trade-outcome analytics beyond TradingView: the VaR and CVaR of the trades' and the equity's returns, the pain and ulcer indexes of the equity curve's drawdowns and the time in market; null without bars."
         },
         "properties": {
           "$ref": "#/$defs/BacktestProperties"
@@ -1170,6 +1182,79 @@
       ],
       "additionalProperties": false,
       "description": "One cell of the entry grid: trades opened in one UTC hour of one day of week."
+    },
+    "BacktestOutcomes": {
+      "title": "BacktestOutcomes",
+      "description": "The trade-outcome analytics beyond TradingView of one run: tail risk, drawdown pain and the time in market.",
+      "type": "object",
+      "properties": {
+        "trade_returns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestRiskTail"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The VaR and CVaR of the closed trades' returns (profit over entry value); null without closed trades."
+        },
+        "equity_returns": {
+          "$ref": "#/$defs/BacktestRiskTail",
+          "description": "The VaR and CVaR of the equity curve's close-to-close returns, the first bar measured against the initial capital."
+        },
+        "time_in_market": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Time in market: the share of bars closed with a position, percent."
+        },
+        "pain_index": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Pain index: the mean drawdown from the equity curve's running peak, in currency."
+        },
+        "ulcer_index": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Ulcer index: the root mean square of the equity curve's drawdown percentages."
+        }
+      },
+      "required": [
+        "trade_returns",
+        "equity_returns",
+        "time_in_market",
+        "pain_index",
+        "ulcer_index"
+      ],
+      "additionalProperties": false
+    },
+    "BacktestRiskTail": {
+      "title": "BacktestRiskTail",
+      "description": "Value at risk and conditional value at risk of one return population, at a fixed confidence level.",
+      "type": "object",
+      "properties": {
+        "confidence": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "description": "The confidence level, percent."
+        },
+        "var": {
+          "type": "number",
+          "description": "The (100 − confidence) percentile of the returns: the loss threshold the run does not cross with the confidence percent certainty, negative for a loss."
+        },
+        "cvar": {
+          "type": "number",
+          "description": "The mean of the returns at or below the VaR: the expected shortfall."
+        }
+      },
+      "required": [
+        "confidence",
+        "var",
+        "cvar"
+      ],
+      "additionalProperties": false
     },
     "BacktestPeriod": {
       "title": "BacktestPeriod",

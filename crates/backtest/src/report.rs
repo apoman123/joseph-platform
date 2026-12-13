@@ -23,6 +23,7 @@ use crate::analytics::{DEFAULT_DRAWS, DEFAULT_SEED, MonteCarlo, monte_carlo};
 use crate::bar::Bar;
 use crate::broker::Broker;
 use crate::ledger::{Trade, percent_of};
+use crate::outcomes::{DEFAULT_CONFIDENCE, Outcomes, outcomes};
 use crate::props::Props;
 use crate::rolling::{DEFAULT_ROLLING_BARS, DEFAULT_ROLLING_TRADES, Rolling, rolling};
 use crate::seasonality::{Seasonality, seasonality};
@@ -828,6 +829,11 @@ pub struct Report {
     /// entry grid of profit and loss by entry hour and weekday. None
     /// without closed trades.
     pub seasonality: Option<Seasonality>,
+    /// The trade-outcome analytics beyond TradingView: the VaR and CVaR
+    /// of the trades' and the equity's returns, the pain and ulcer
+    /// indexes of the equity curve's drawdowns, and the time in market.
+    /// None without bars.
+    pub outcomes: Option<Outcomes>,
     /// The Properties tab.
     pub properties: Properties,
 }
@@ -998,6 +1004,13 @@ impl Report {
             return report;
         }
         let equity = &broker.equity[..n];
+        report.outcomes = outcomes(
+            &broker.trades,
+            equity,
+            position,
+            capital,
+            DEFAULT_CONFIDENCE,
+        );
         // TradingView's benchmark buys the security when the strategy's
         // first position opens, not at the first bar's open; before any
         // fill the first bar's open stands in. The fill price carries the
@@ -1244,6 +1257,23 @@ mod tests {
         assert!((report.outperformance + 54.0).abs() < 1e-9);
         assert_eq!(report.net_profit_pct_of_largest_loss, Some(150.0));
         assert_eq!(report.return_of_max_drawdown, Some(1.5));
+        // The trade-outcome analytics: VaR and CVaR of the trades'
+        // returns (+10/100 and −4/110), the equity's close-to-close
+        // returns (the first against the capital), the time in market
+        // (bars 1 and 3) and the pain and ulcer indexes of the two
+        // drawdowns of 4.
+        let out = report.outcomes.as_ref().unwrap();
+        let trade_tail = out.trade_returns.as_ref().unwrap();
+        assert!((trade_tail.var - (-4.0 / 110.0 * 0.95 + 0.10 * 0.05)).abs() < 1e-12);
+        assert!((trade_tail.cvar + 4.0 / 110.0).abs() < 1e-12);
+        // The six sorted returns are −4/1010, 0, 0, 0, 0.004, 6/1004:
+        // the 5th percentile sits at position 0.25, −4/1010 × 0.75.
+        assert!((out.equity_returns.var + 3.0 / 1010.0).abs() < 1e-12);
+        assert!((out.equity_returns.cvar + 4.0 / 1010.0).abs() < 1e-12);
+        assert!((out.time_in_market - 100.0 / 3.0).abs() < 1e-9);
+        assert!((out.pain_index - 8.0 / 6.0).abs() < 1e-12);
+        let depth: f64 = 4.0 / 1010.0 * 100.0;
+        assert!((out.ulcer_index - (2.0 * depth * depth / 6.0).sqrt()).abs() < 1e-12);
         // Margin: one contract × close × 100% on bars 1 and 3.
         assert_eq!(report.max_margin_used, 110.0);
         assert_eq!(report.avg_margin_used, (104.0 + 110.0) / 2.0);

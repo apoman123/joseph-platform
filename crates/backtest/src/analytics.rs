@@ -87,7 +87,7 @@ fn distribution(values: &mut [f64]) -> Distribution {
 
 /// Returns the `q` percentile (0–1) of the SORTED `values`, linearly
 /// interpolated between the two order statistics around the position.
-fn percentile(sorted: &[f64], q: f64) -> f64 {
+pub(crate) fn percentile(sorted: &[f64], q: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
     }

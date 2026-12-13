@@ -344,7 +344,10 @@ Every strategy result, whatever the language, carries:
   rate, Sharpe and Sortino; and `seasonality`: the realized profit and
   loss by month, year and weekday, and the entry grid of profit and loss
   by entry hour and weekday — Joseph extensions beyond TradingView that
-  are `null` without enough data. `fills` are the broker's fills (bar,
+  are `null` without enough data. `outcomes` carries the VaR and CVaR of
+  the trades' and the equity's returns, the pain and ulcer indexes and
+  the time in market, also Joseph extensions. `fills` are the broker's
+  fills (bar,
   time, price, signed quantity, order id, comment, exit leg, commission)
   and `pending` the orders still waiting. The
   [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report)
@@ -378,6 +381,7 @@ still carry the same value in `pine.strategy` too).
 | Monte Carlo | Joseph extension beyond TradingView: the fan chart of the closed trades' permutation — the equity's P5, median and P95 after each trade, the risk of ruin and the final-equity and max-drawdown distributions; a note instead without closed trades |
 | Rolling windows | Joseph extension beyond TradingView: the windows of consecutive closed trades and of consecutive bars over the equity curve, charted as Sharpe, Sortino, win rate or net profit; a note instead without enough data |
 | Seasonality | Joseph extension beyond TradingView: the realized profit and loss by month and year as a calendar heatmap, by weekday as bars, and the entry grid of profit and loss by entry hour and weekday; a note instead without closed trades |
+| Trade outcomes | Joseph extension beyond TradingView: the VaR and CVaR tiles of the trades' and the equity's returns, the recovery factor, the pain and ulcer indexes, the closed trades' duration histogram, the MAE/MFE scatter and the time in market over the equity curve |
 
 The metrics show in the account currency, as percentages or both, and the
 List of trades and the metrics export as CSV (the trades with TradingView's
@@ -392,8 +396,11 @@ charts the windows of consecutive trades and of consecutive bars over
 the equity curve as the selected metric — Sharpe, Sortino, win rate or
 net profit. The Seasonality section charts when the run made and lost
 its money: the monthly calendar heatmap, the weekday bars and the entry
-grid of profit and loss by entry hour and weekday. The formulas are in the
-[`joseph-backtest` README](../../crates/backtest/README.md#strategy-report).
+grid of profit and loss by entry hour and weekday. The Trade outcomes
+section tiles the VaR and CVaR of the trades' and the equity's returns,
+the recovery factor, the pain and the ulcer indexes, and charts the
+closed trades' durations, the MAE/MFE scatter and the time in market.
+The formulas are in the [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report).
 
 **Strategy Properties.** *Strategy properties* edits what a run passes as
 `strategy_properties`: initial capital, base currency, order size and type,

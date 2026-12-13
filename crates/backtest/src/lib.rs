@@ -31,6 +31,7 @@ pub mod fills;
 pub mod ledger;
 pub mod order;
 pub mod outcome;
+pub mod outcomes;
 mod path;
 pub mod props;
 pub mod report;
@@ -54,6 +55,7 @@ pub use outcome::{
     CurvePoint, FillEffect, FillSide, LastBar, OrderAction, Protection, RoundTrip, SignalOrder,
     SimulatedFill, StrategyReport, Summary, report_metrics, summarize,
 };
+pub use outcomes::{DEFAULT_CONFIDENCE, Outcomes, RiskTail, outcomes};
 pub use props::{
     CloseEntriesRule, CommissionType, Props, PropsError, QtyType, merge_json, min_qty_for,
 };
